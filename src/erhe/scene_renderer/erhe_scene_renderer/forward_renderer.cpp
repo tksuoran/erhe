@@ -542,6 +542,7 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
             environment_key.set(Shader_int::SPECULAR_ANTI_ALIASING,                   static_cast<uint32_t>(parameters.specular_anti_aliasing));
             environment_key.set(Shader_int::FP16_PATHS,                               parameters.fp16_paths);
             environment_key.set(Shader_int::SHADER_MULTIVIEW_COUNT,                   view_count);
+            environment_key.set(Shader_bool::USE_SHADOW_TINT,                         parameters.shadow_tint);
 
             Render_bucket_list buckets;
             for (const auto& meshes : parameters.mesh_spans) {

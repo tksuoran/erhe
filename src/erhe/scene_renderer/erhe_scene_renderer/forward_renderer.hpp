@@ -289,6 +289,10 @@ public:
         Specular_anti_aliasing                                      specular_anti_aliasing{Specular_anti_aliasing::normal_kernel};
         // fp16 paths to prewarm (ERHE_FP16_PATHS axis). Same policy.
         uint32_t                                                    fp16_paths{0};
+        // The USE_SHADOW_TINT axis value to prewarm. With the shadow tint
+        // maps a pass takes either value (on in a frame whose shadow lists
+        // hold a tint caster), so a caller warms both.
+        bool                                                        shadow_tint{false};
     };
 
     // Returns the number of Device::warmup_render_pipeline calls issued

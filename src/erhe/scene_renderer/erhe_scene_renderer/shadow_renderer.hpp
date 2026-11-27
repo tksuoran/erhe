@@ -542,7 +542,10 @@ public:
     void prewarm_pipelines(
         std::span<const std::unique_ptr<erhe::graphics::Render_pass>>            render_passes,
         const std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>>&  mesh_spans,
-        Shadow_cull_mode                                                         cull_mode
+        Shadow_cull_mode                                                         cull_mode,
+        // enabled: also the tint casters' variants of mesh_spans (all three
+        // techniques) and their pipelines for render_passes.
+        Shadow_tint                                                              shadow_tint = Shadow_tint::disabled
     );
 
 private:

@@ -1823,10 +1823,76 @@ auto Shadow_renderer::render(const Render_parameters& parameters) -> bool
 void Shadow_renderer::prewarm_pipelines(
     std::span<const std::unique_ptr<erhe::graphics::Render_pass>>           render_passes,
     const std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>>& mesh_spans,
-    const Shadow_cull_mode                                                  cull_mode
+    const Shadow_cull_mode                                                  cull_mode,
+    const Shadow_tint                                                       shadow_tint
 )
 {
     ERHE_PROFILE_FUNCTION();
+
+    // The tint casters (doc/erhe/shadows.md "Transparent shadows"): their
+    // keys carry the material, so they are walked per mesh; the variants of
+    // the three techniques, and the pipelines of the technique render_passes
+    // are built for (a pass with a distance map has three color attachments).
+    if (shadow_tint == Shadow_tint::enabled) {
+        const Shader_bool_mask tint_bit      = make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_TINT);
+        const Shader_bool_mask distance_mask = tint_bit | make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_DISTANCE);
+        const Shader_bool_mask cube_mask     = tint_bit | make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_CUBE);
+        const std::size_t      cull_index    = static_cast<std::size_t>(cull_mode);
+        for (const Shader_bool_mask mask : { tint_bit, distance_mask, cube_mask }) {
+            Render_bucket_list tint_buckets;
+            for (const std::span<const std::shared_ptr<erhe::scene::Mesh>>& meshes : mesh_spans) {
+                bucket_primitives(
+                    tint_buckets,
+                    mask,
+                    Shader_bool_mask{0},
+                    m_mesh_memory,
+                    Shader_key{},
+                    meshes,
+                    shadow_caster_filter,
+                    erhe::primitive::Primitive_mode::polygon_fill,
+                    Blending_mode_policy::shadow_tint_primitives_only,
+                    erhe::primitive::Mesh_variant::optimized
+                );
+            }
+            for (const Render_bucket& bucket : tint_buckets.get_buckets()) {
+                const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(bucket.buffer_set.vertex_input_key);
+                const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache.get(bucket.shader_key, &vertex_input.vertex_format);
+                if ((stages == nullptr) || (mask == cube_mask)) {
+                    continue;
+                }
+                for (const std::unique_ptr<erhe::graphics::Render_pass>& render_pass : render_passes) {
+                    if (!render_pass) {
+                        continue;
+                    }
+                    const bool has_map = (render_pass->get_descriptor().color_attachments[2].texture != nullptr);
+                    if (has_map != (mask == distance_mask)) {
+                        continue;
+                    }
+                    const Tint_pass_blend blend = get_tint_pass_blend(
+                        has_map,
+                        (has_map || !m_graphics_device.get_reverse_depth()) ? Tint_depth_nearest::minimum : Tint_depth_nearest::maximum
+                    );
+                    for (erhe::graphics::Base_render_pipeline* base_pipeline : { &m_tint_pipelines[cull_index], &m_tint_pipelines_depth_clamp[cull_index] }) {
+                        for (const bool front_face_flip : { false, true }) {
+                            static_cast<void>(
+                                base_pipeline->get_pipeline_for(
+                                    render_pass->get_descriptor(),
+                                    &erhe::graphics::Color_blend_state::color_writes_disabled,
+                                    &stages->shader_stages,
+                                    vertex_input.vertex_input.get(),
+                                    &vertex_input.vertex_format,
+                                    front_face_flip,
+                                    bucket.double_sided,
+                                    erhe::graphics::Indirect_count_draw_support::disabled,
+                                    blend.tint
+                                )
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     // Mirror the runtime bucket walk in render() above: empty environment
     // key, accept_all_variant_signatures policy (material -> nullptr),

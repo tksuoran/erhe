@@ -327,6 +327,42 @@ TEST_P(Shadow_tint_gpu_test, additive_pane_casts_nothing)
     );
 }
 
+// alpha_test: a full shadow where the color pass keeps the fragment, none
+// where it discards (opacity against the default cutoff 0.5).
+TEST_P(Shadow_tint_gpu_test, alpha_tested_pane_casts_where_kept)
+{
+    add_slab(0.6f, 0.02f, make_pane(erhe::primitive::Material_blending_mode::alpha_test, glm::vec3{1.0f}, 0.75f));
+    for_each_image(
+        true,
+        [](const Visibility_image& image, const std::string& label) {
+            expect_color(measure(image, Region::interior, c_interior_extent), glm::vec3{0.0f}, label);
+        }
+    );
+}
+
+TEST_P(Shadow_tint_gpu_test, alpha_tested_pane_casts_nothing_where_discarded)
+{
+    add_slab(0.6f, 0.02f, make_pane(erhe::primitive::Material_blending_mode::alpha_test, glm::vec3{1.0f}, 0.25f));
+    for_each_image(
+        true,
+        [](const Visibility_image& image, const std::string& label) {
+            expect_color(measure(image, Region::interior, c_interior_extent), glm::vec3{1.0f}, label);
+        }
+    );
+}
+
+// screen_door: the dither's mean, 1 - coverage.
+TEST_P(Shadow_tint_gpu_test, screen_door_pane_casts_its_coverage)
+{
+    add_slab(0.6f, 0.02f, make_pane(erhe::primitive::Material_blending_mode::screen_door, glm::vec3{1.0f}, 0.25f));
+    for_each_image(
+        true,
+        [](const Visibility_image& image, const std::string& label) {
+            expect_color(measure(image, Region::interior, c_interior_extent), glm::vec3{0.75f}, label);
+        }
+    );
+}
+
 // A scene of occluders reads the same with and without the tint maps.
 TEST_P(Shadow_tint_gpu_test, occluders_are_unchanged_by_tint_maps)
 {

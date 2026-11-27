@@ -1607,6 +1607,13 @@ Limits:
   distances in its tint depth layer: every receiver of that light takes
   the tint, the nearest tint caster included.
 
+**Prewarm.** With the tint maps in effect at startup the editor's prewarm
+compiles both values of `USE_SHADOW_TINT` for the color passes
+(`Forward_renderer::Prewarm_parameters::shadow_tint`) and, per scene mesh,
+the tint casters' variants of the three techniques with the tint pipelines
+of the existing 2D passes (`Shadow_renderer::prewarm_pipelines()`). Turning
+the preset field on during a run compiles them at first use.
+
 **Shadow map cache.** The tint maps and
 `Render_parameters::tint_material_serial` are part of the cache
 configuration. The serial is `Material_set::get_write_count()` of the set
@@ -1621,8 +1628,8 @@ techniques, every depth format and filter case): a closed leaf slab casts
 its transmittance once; a single-layer leaf material on the same slab
 twice; two leaves multiply in either draw order; the leaf nearest the
 light is fully lit; a leaf under a leaf is shaded by it alone; a tint caster behind
-an occluder is not in the map; `alpha_blend`, `multiply` and `add` panes
-give their table values; a scene of occluders reads the same with and
+an occluder is not in the map; `alpha_blend`, `multiply`, `add`,
+`alpha_test` and `screen_door` panes give their table values; a scene of occluders reads the same with and
 without the maps. `Shadow_caster_class.*` (`test_shadow_caster_class.cpp`)
 covers the classification. Two headless scripts check the editor's
 draw-list path: `scripts/leaf_material_verify.py` (the tinted light behind

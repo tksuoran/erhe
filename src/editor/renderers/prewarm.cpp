@@ -73,6 +73,9 @@ void prewarm_all(
     const uint32_t shadow_technique = (context.app_settings != nullptr)
         ? static_cast<uint32_t>(context.app_settings->graphics.current_graphics_preset.shadow_technique)
         : 0u;
+    const bool shadow_tint =
+        (context.app_settings != nullptr) && (context.graphics_device != nullptr) &&
+        get_shadow_tint(context.app_settings->graphics.current_graphics_preset, *context.graphics_device);
     const erhe::scene_renderer::Specular_anti_aliasing specular_anti_aliasing = (context.app_settings != nullptr)
         ? static_cast<erhe::scene_renderer::Specular_anti_aliasing>(context.app_settings->graphics.current_graphics_preset.specular_anti_aliasing)
         : erhe::scene_renderer::Specular_anti_aliasing::normal_kernel;
@@ -182,7 +185,7 @@ void prewarm_all(
                 }
             }
 
-            const erhe::scene_renderer::Forward_renderer::Prewarm_parameters params{
+            erhe::scene_renderer::Forward_renderer::Prewarm_parameters params{
                 .blending_mode_policy          = data.blending_mode_policy,
                 .render_pipeline_states        = data.base_render_pipelines,
                 .mesh_spans                    = mesh_spans,
@@ -203,6 +206,12 @@ void prewarm_all(
                 .fp16_paths                    = fp16_paths
             };
             forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
+            // With the shadow tint maps a pass also runs the USE_SHADOW_TINT
+            // receivers, in the frames whose shadow lists hold a tint caster.
+            if (shadow_tint) {
+                params.shadow_tint = true;
+                forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
+            }
         }
 
         // Shadow variants the runtime would request for this scene's
@@ -229,15 +238,18 @@ void prewarm_all(
             ? static_cast<erhe::scene_renderer::Shadow_cull_mode>(context.app_settings->graphics.current_graphics_preset.shadow_cull_mode)
             : erhe::scene_renderer::Shadow_cull_mode::cull_back;
 
+        const erhe::scene_renderer::Shadow_tint shadow_tint_casters = shadow_tint
+            ? erhe::scene_renderer::Shadow_tint::enabled
+            : erhe::scene_renderer::Shadow_tint::disabled;
         if (shadow_nodes.empty()) {
-            context.shadow_renderer->prewarm_pipelines({}, shadow_mesh_spans, shadow_cull_mode);
+            context.shadow_renderer->prewarm_pipelines({}, shadow_mesh_spans, shadow_cull_mode, shadow_tint_casters);
             ++shadow_calls;
         } else {
             for (const std::shared_ptr<Shadow_render_node>& shadow_node : shadow_nodes) {
                 if (!shadow_node) {
                     continue;
                 }
-                context.shadow_renderer->prewarm_pipelines(shadow_node->get_render_passes(), shadow_mesh_spans, shadow_cull_mode);
+                context.shadow_renderer->prewarm_pipelines(shadow_node->get_render_passes(), shadow_mesh_spans, shadow_cull_mode, shadow_tint_casters);
                 ++shadow_calls;
             }
         }

@@ -17,14 +17,17 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `shadow_tint_depth_texture`, `shadow_cube_tint_texture`, `shadow_cube_tint_depth_texture`,
   `has_shadow_tint()`, `Light_interface::shadow_sampler_tint` and the `c_texture_heap_slot_shadow_tint*`
   bindings; `shader_key.hpp` - `Shader_bool::VARIANT_SHADOW_TINT`, `USE_SHADOW_TINT`; `draw_list.hpp` -
-  `Shadow_sub_variant::tint_depth`, `tint_distance`, `tint_cube`, `get_shadow_caster_class(Shadow_sub_variant)`;
+  `Shadow_sub_variant::tint_depth`, `tint_distance`, `tint_cube`, `get_shadow_caster_class(Shadow_sub_variant)`,
+  `Shadow_pass_winding`;
   `draw_list_key.hpp` - `Draw_list_key::caster_class`; `draw_list_scene.hpp` -
   `Draw_list_scene::set_shadow_tint()`, `get_shadow_tint()`, `has_shadow_tint_casters()`,
-  `Draw_list_scene_create_info::shadow_tint`, `Draw_shadow_parameters::color_blend_attachments`,
+  `Draw_list_scene_create_info::shadow_tint`, `Draw_shadow_parameters::color_blend_attachments` and `winding`,
   `Color_environment::shadow_tint_enabled`; `mesh_memory.hpp` -
   `Blending_mode_policy::shadow_occluder_primitives_only`, `shadow_tint_primitives_only`;
   `render_bucket_snapshot.hpp` - `Prepared_bucket::shadow_caster_class`; `program_interface.hpp` -
-  `Program_interface::shadow_tint_fragment_outputs`, `shadow_tint_after_map_fragment_outputs`.
+  `Program_interface::shadow_tint_fragment_outputs`, `shadow_tint_after_map_fragment_outputs`;
+  `forward_renderer.hpp` - `Forward_renderer::Prewarm_parameters::shadow_tint`; the `shadow_tint` argument of
+  `Shadow_renderer::prewarm_pipelines()`.
 - `erhe::graphics`: `render_pipeline.hpp` - `Color_blend_attachments`,
   `Base_render_pipeline_create_info::color_blend_attachments` (a blend state per color attachment),
   `get_color_blend()`, `has_color_blend_attachments()` and the `color_blend_attachments` argument of
