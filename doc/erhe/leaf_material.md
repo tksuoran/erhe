@@ -139,3 +139,4 @@ leaf cases of `Shader_key_*` (`erhe_scene_renderer` tests),
 
 - [../plans/leaf_material.md](../plans/leaf_material.md): textures, the baked
   translucency of Habel's thesis, the ray query path, USD.
+- [../plans/transparent_shadows.md](../plans/transparent_shadows.md): the light a leaf transmits tinting the receivers behind it.
