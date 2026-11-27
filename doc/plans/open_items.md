@@ -201,6 +201,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- An editor a verify script launches from the repository root writes the
+  same `logs/log.txt` as a windowed editor the user runs there, and
+  truncates it at its start; the scripts need a log path of their own.
+
 - Box3D: `ICollision_shape::get_penetration_depth()`
   (`box3d_collision_shape.cpp`, used by `find_overlaps()`) has not been
   compiled or run (no Box3D build tree on the machines used).
@@ -497,6 +501,13 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
 - In-place uploads in `doc/plans/mesh_memory.md` keep their write-after-read
   gap.
 - Metal: `MTLBinaryArchive` (audit item 18).
+- Frame pacing on Linux stays at 2 vsyncs per frame after the window was
+  unfocused (user report, 120 Hz display, Radeon 890M, 2026-11-27): the
+  unfocused frame rate cap drops the pacer to N = 2, the measured stage
+  time there (8.8 ms) stays above the 8.33 ms period, and each 31 frame
+  probe of N = 1 ends back at N = 2. The pacer has no CPU or GPU clock
+  ratio on Linux (`get_frame_pacing_status` shows 0), which is what lets it
+  upshift on Metal (`doc/frame_pacing/algorithm.md` item 19).
 - Vulkan on Mesa (RADV, Radeon 890M):
   `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
   a quarter of the expected fragment shader invocations (64 for 256, 4 for
