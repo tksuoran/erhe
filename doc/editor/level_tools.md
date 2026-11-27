@@ -3288,20 +3288,28 @@ taper (c4 share, default taper ratio 0.1), leaf flutter amplitude, and
 `Kit_wind_data` saying whether the generator states branch data, "Wind
 data"); every foliage shape states one and no other shape does
 (the `_old` comparison builds neither). The values, flexibility and taper
-ratio:
+ratio of each level:
 
-| Shape | Flexibility | Taper ratio |
-|---|---|---|
-| `nature.grass_tuft` | 1.0 | 0.05 |
-| `nature.leaf_plant` | 0.8 | 0.1 |
-| `nature.palm_shrub` | 0.6 | 0.1 |
-| `nature.bamboo` | 0.5 | 0.2 |
-| `nature.palm_clump` | 0.4 | 0.2 |
-| `nature.bush` | 0.35 | 0.1 |
-| `nature.palm` | 0.25 | 0.3 |
-| `nature.tree` | 0.15 | 0.2 |
-| `nature.blocky_tree` | 0.12 | 0.2 |
-| `nature.succulent` | 0.03 | 0.3 |
+| Shape | Level 0 flexibility | Level 0 taper ratio | Level 1 flexibility | Level 1 taper ratio |
+|---|---|---|---|---|
+| `nature.bush` | 0.35 | 0.1 | 0.5 | 0.1 |
+| `nature.grass_tuft` | 0.3 | 0.05 | 0.8 | 0.05 |
+| `nature.leaf_plant` | 0.25 | 0.1 | 0.3 | 0.2 |
+| `nature.palm_shrub` | 0.15 | 0.1 | 0.4 | 0.1 |
+| `nature.bamboo` | 0.15 | 0.2 | 0.6 | 0.05 |
+| `nature.palm` | 0.15 | 0.3 | 0.5 | 0.1 |
+| `nature.tree` | 0.15 | 0.2 | 0.4 | 0.1 |
+| `nature.palm_clump` | 0.12 | 0.2 | 0.35 | 0.2 |
+| `nature.blocky_tree` | 0.12 | 0.2 | 0.3 | 0.2 |
+| `nature.succulent` | 0.03 | 0.3 | 0.15 | 0.3 |
+
+A shape whose structure is branches from its base (the grass tuft, the palm
+shrub, the bamboo, the palm clump, the leaf plant) has a low level 0
+flexibility, so its branches carry the motion and it does not move twice,
+once with each level. A part fixed to a branch at one point turns with the
+branch's tangent there, so a large leaf on a stalk (a taro's heart, a
+palmetto's fan) swings by the stalk tip's turn: the shapes that carry such
+parts have the lower level 1 flexibilities.
 
 `Level_kits::update_piece_wind()` gives a piece's mesh its
 `erhe::scene::Wind_response` from its record's shape, with the level 0
@@ -3335,8 +3343,20 @@ scope: each ring takes its station's value and the cap points their end
 ring's, so a limb's whole root ring sits at w1 = 0.
 `Kit_mesh_builder::set_vertex_wind_branch(vertex, branch, w1)` puts an
 added vertex on a branch of its own outside any scope, for the radial
-branches of one ring solid. The scope's `set_leaf(leaf_x, leaf_side)` gives the leaf values of
-the vertices added after it. When a branch scope added vertices, `write()` stores the erhe::geometry vertex attributes
+branches of one ring solid or a part built before its branch is known. The scope's `set_leaf(leaf_x, leaf_side)` gives the leaf values of
+the vertices added after it.
+
+Generator helpers that build a part along a curve (`add_kit_sweep()` and
+`Kit_leaf`, the plants' ribbons and fronds on a `Leaf_arc`, the blades on a
+`Blade_arc`) take a `Kit_branch_w1`: `from_scope` (the default) gives their
+vertices the scope's current w1, for a part attached to a branch at one
+point or a part outside any branch; `by_arc_length` gives each station its
+arc length share along the part's centreline (`Kit_arc_length`, the
+cumulative chord lengths of 64 samples of the curve), the whole first
+station 0 and the tip point 1, for the part that is the branch. Such a helper
+states w1 through `Kit_mesh_builder::set_wind_w1()` (the scope's `set_w1()`
+for a helper given the builder alone) or `set_vertex_w1()` on a vertex it
+added; both require an open scope. When a branch scope added vertices, `write()` stores the erhe::geometry vertex attributes
 `wind_branch_origin`, `wind_branch_axis` and `wind_leaf`
 (`doc/erhe/geometry.md`) on every vertex, and `extract_kit_slot_mesh()`
 copies them with the vertices of a slot.
@@ -3351,9 +3371,12 @@ c4 share from `Kit_wind` and the length of the piece's longest branch,
 which bounds its level 1 motion (`doc/erhe/scene_renderer.md` "Wind
 response").
 
-`nature.tree` and `nature.bush` state `branches`. Their branch phases come
-from a random stream of their own (`Kit_random{seed, "wind"}`), so the
-positions of a seed are those of the generators without wind data:
+Every shape of the table states `branches`. The branch phases come from a
+random stream of their own (`Kit_random{seed, "wind"}`), so the positions of
+a seed are those of the generators without wind data. A branch's root is the
+centre of its first station, its tip the far end of its centreline, its w1
+the arc length share along the centreline, and what it carries has the w1 of
+its attachment point and follows it rigidly. Per shape:
 
 - broadleaf and bare tree: every limb from the trunk is a branch from the
   centre of its first station to the centre of its last, w1 by arc length
@@ -3370,11 +3393,48 @@ positions of a seed are those of the generators without wind data:
   points on the trunk are level 0;
 - bush: each twig is a branch like a limb, each clump of the lower ring a
   branch up from its base on the ground (w1 the height share, the base at
-  0). The heart clump and the small clumps on top are level 0.
+  0). The heart clump and the small clumps on top are level 0;
+- palm: the trunk, the crownshaft, the skirt of dead fan leaves and the nuts
+  are level 0 (the level 0 axis is the node's +Y, also for a leaning trunk);
+  each frond is a branch along its spine from the crown, each fan leaf a
+  branch along its stalk with the fan at w1 = 1;
+- palm clump: an areca or rhapis stem is a branch from its base on the
+  ground along its trunk, its crown (fronds or fans) at w1 = 1; a nipa's
+  stems are short stubs, level 0, and each of its fronds is a branch. The
+  root ball is level 0;
+- palm shrub: the stub, barrel or stem is level 0; each fan on its stalk
+  (the fan at w1 = 1), each cycad frond (its leaflets at the w1 where they
+  leave the rachis) and the spear or the cycad's young flush are branches,
+  the spear and the flush with the flexibility factor 0.5; a palmetto's dead
+  fans on the ground are level 0;
+- leaf plant: the stem, mound or trunk is level 0; each leaf is a branch (a
+  banana's or strelitzia's blade with its stalk on one arc, a taro's stalk
+  with its heart at w1 = 1, a fern frond with its leaflets along the
+  rachis), and the rolled leaf and the croziers are branches with the
+  flexibility factor 0.5; dead leaves (a banana's, a tree fern's) are
+  level 0;
+- succulent: the core or the yucca's trunk and the bud are level 0; each
+  live leaf is a branch from the crown with the flexibility factor 0.5
+  (agave, aloe) or 0.8 (a yucca's sword); a yucca's dead swords are level 0;
+- grass tuft: the tussock is level 0; each blade and each stalk (its ear or
+  plume part of it) is a branch from its base, the cap on the ground at
+  w1 = 0; a reed's cane is a branch whose panicle and leaves have the cane's
+  w1 where they leave it;
+- bamboo: each cane is a branch from its foot on the ground to its tip; its
+  node bands are its rings, and each spray's twig and leaves have the cane's
+  w1 at their node;
+- blocky tree: in the cluster form each beam from the trunk is a branch
+  (straight: w1 is the projection) and its canopy block follows its tip at
+  w1 = 1; the trunk, the root blocks and the top block are level 0, and the
+  cube and tiers forms have no branches.
 
-The tests are `Kit_nature_wind.*` and
-`Kit_nature_shapes.wind_data_leaves_tree_and_bush_positions_unchanged` in
-`src/editor/level/test/test_kit_shapes_nature.cpp`; `make_kit_geometry()`
+The tests are `Kit_nature_wind.*` (in the test file of each shape:
+`test_kit_shapes_nature.cpp`, `test_kit_shapes.cpp` for the palms,
+`test_kit_shapes_nature_plants.cpp`, `test_kit_shapes_build_13_16.cpp`,
+`test_kit_shapes_build_17_20.cpp`, `test_kit_shapes_build_21_24.cpp`, under
+`src/editor/level/test/`, with the shared checks in
+`kit_shape_test_support.cpp`) and
+`Kit_nature_shapes.wind_data_leaves_tree_and_bush_positions_unchanged`; `make_kit_geometry()`
 and `make_kit_part_geometries()` live in `src/editor/level/kit_geometry.cpp`
 so the level tests reach them.
 

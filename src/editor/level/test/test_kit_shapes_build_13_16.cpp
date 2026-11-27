@@ -599,3 +599,93 @@ TEST(Kit_stepping_stone, top_is_level_at_the_thickness)
 }
 
 } // anonymous namespace
+
+namespace {
+
+using editor::Kit_parameter_values;
+
+// The wind data draws from a random stream of its own: these constants were measured on the generators before they
+// emitted wind data.
+TEST(Kit_nature_wind, succulent_and_grass_tuft_positions_unchanged)
+{
+    expect_fingerprint(variant_values("nature.succulent", "form", "agave", 7), {0x1.41p+8, 0x1.23p+9, 0x1.3342df19p+0, 0x1.db97ba578p+5, -0x1.5c656fd9p-2, 0x1.39d0227ep+6, 0x1.55cd71889525p+14});
+    expect_fingerprint(variant_values("nature.succulent", "form", "aloe",  7), {0x1.41p+8, 0x1.23p+9, 0x1.7c2c02dd8p-1, 0x1.2afabe6bap+6, 0x1.9a85f1e8p-7, 0x1.5eb5867e8p+6, 0x1.aa01a5573597cp+14});
+    expect_fingerprint(variant_values("nature.succulent", "form", "yucca", 7), {0x1.9dp+8, 0x1.65p+9, -0x1.4f30606c9p+3, 0x1.9c575ca22p+7, 0x1.12f33d88c2p+5, 0x1.c6298f72cp+7, 0x1.d96c34b3981acp+16});
+    expect_fingerprint(variant_values("nature.grass_tuft", "form", "grass",  7), {0x1.5bp+8, 0x1.33p+9, -0x1.8af83b45ep+1, 0x1.566262985p+6, -0x1.09786a2564p+2, 0x1.ade3488c3p+6, 0x1.bcc995d6f2714p+14});
+    expect_fingerprint(variant_values("nature.grass_tuft", "form", "reed",   7), {0x1.cfp+8, 0x1.97p+9, -0x1.94cbc9b2p+2, 0x1.645a5fc27p+7, 0x1.1d4d5a124p+1, 0x1.761f1a69ap+7, 0x1.500c405ef99c8p+16});
+    expect_fingerprint(variant_values("nature.grass_tuft", "form", "pampas", 7), {0x1.87p+8, 0x1.5bp+9, -0x1.084cd787ep+2, 0x1.68c2e6a36p+6, -0x1.54c166ce44p+2, 0x1.c799418d5p+6, 0x1.16f2293ea7676p+15});
+}
+
+// Succulent: the body and the bud are level 0; each live leaf is a stiff branch from the crown, a yucca's dead swords
+// on its trunk level 0.
+TEST(Kit_nature_wind, succulent_leaves_are_stiff_branches)
+{
+    for (const char* form : {"agave", "aloe", "yucca"}) {
+        for (const int seed : {1, 7}) {
+            const Kit_parameter_values values = variant_values("nature.succulent", "form", form, seed);
+            SCOPED_TRACE(values.to_canonical_text());
+            const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+            const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+            const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+            const bool yucca  = (std::string_view{form} == "yucca");
+            const int  blades = yucca ? (2 * values.get_int("leaves")) : values.get_int("leaves");
+            expect_level0_vertices(wind);
+            EXPECT_EQ(glm::length(wind.back().axis), 0.0f) << "the bud is level 0";
+            EXPECT_EQ(static_cast<int>(groups.size()), yucca ? (blades - (blades / 4)) : blades);
+            for (const std::vector<uint32_t>& group : groups) {
+                static_cast<void>(expect_arc_branch(*mesh, wind, group, Arc_branch_expectation{.flexibility = yucca ? 0.8f : 0.5f}));
+            }
+        }
+    }
+}
+
+// Grass tuft: the tussock is level 0; each blade and each stalk (its ear or plume its own end) is a branch from the
+// base; a reed's cane is a branch whose panicle and leaves follow it where they leave it.
+TEST(Kit_nature_wind, grass_tuft_blades_and_canes_are_branches)
+{
+    for (const char* form : {"grass", "reed", "pampas"}) {
+        for (const int seed : {1, 7}) {
+            const Kit_parameter_values values = variant_values("nature.grass_tuft", "form", form, seed);
+            SCOPED_TRACE(values.to_canonical_text());
+            const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+            const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+            const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+            const std::string_view name{form};
+            const int blades = values.get_int("blades");
+            expect_level0_vertices(wind);
+            if (name == "reed") {
+                EXPECT_EQ(static_cast<int>(groups.size()), std::max(2, blades / 3));
+            } else {
+                EXPECT_EQ(static_cast<int>(groups.size()), blades + ((name == "pampas") ? (2 + (blades / 6)) : (1 + (blades / 10))));
+            }
+            for (const std::vector<uint32_t>& group : groups) {
+                const std::size_t rising = expect_arc_branch(*mesh, wind, group, Arc_branch_expectation{});
+                EXPECT_GT(wind[group.front()].root.y, 0.0f);
+                // The rings, then the base cap on the ground and the tip point.
+                ASSERT_GE(group.size(), rising + 2);
+                EXPECT_EQ(wind[group[rising]].w1, 0.0f);
+                EXPECT_EQ(get_vertex_point(*mesh, group[rising]).y, 0.0f) << "the base cap stands on the ground";
+                EXPECT_EQ(wind[group[rising + 1]].w1, 1.0f);
+                if (name == "reed") {
+                    EXPECT_GT(group.size(), rising + 2) << "the panicle and the leaves follow the cane";
+                    for (std::size_t k = rising + 2; k < group.size(); ++k) {
+                        EXPECT_GT(wind[group[k]].w1, 0.0f);
+                        EXPECT_LT(wind[group[k]].w1, 1.0f);
+                    }
+                } else {
+                    EXPECT_EQ(group.size(), rising + 2);
+                }
+            }
+        }
+    }
+}
+
+TEST(Kit_nature_wind, succulent_and_grass_tuft_keep_the_wind_attributes_through_the_slot_split)
+{
+    expect_wind_through_slot_split(variant_values("nature.succulent", "form", "yucca", 7));
+    expect_wind_through_slot_split(variant_values("nature.succulent", "form", "agave", 7));
+    expect_wind_through_slot_split(variant_values("nature.grass_tuft", "form", "reed", 7));
+    expect_wind_through_slot_split(variant_values("nature.grass_tuft", "form", "pampas", 7));
+}
+
+} // anonymous namespace

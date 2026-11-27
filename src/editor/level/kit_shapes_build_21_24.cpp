@@ -1262,6 +1262,7 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float       canopy       = values.get_float("canopy_size");
     const int         blocks       = std::clamp(values.get_int("blocks"), 1, blocky_block_max);
     Kit_random random{values.get_seed(), "blocky tree"};
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
 
     const float trunk = std::min(std::max(0.13f * canopy, 0.1f), 0.25f * trunk_height); // half the trunk's width
@@ -1319,10 +1320,26 @@ void generate_blocky_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const float     low   = trunk_height * random.next_range(0.5f, 0.85f);
             const glm::vec3 out   = around_y(angle);
             const glm::vec3 base  = (reach * out) + (low * y_axis);
+            const uint32_t  block_first = static_cast<uint32_t>(builder.get_positions().size());
             add_canopy_block(builder, base, glm::vec3{half, 2.0f * half, half}, angle + (yaw_range * next_signed(random)), random);
+            const uint32_t  block_end   = static_cast<uint32_t>(builder.get_positions().size());
             builder.set_slot(blocky_bark_slot);
             const float from = low * random.next_range(0.55f, 0.75f);
-            builder.add_beam((from * y_axis) + ((0.5f * trunk) * out), base + ((0.6f * half) * y_axis), 1.1f * trunk, 1.1f * trunk);
+            // The beam is a level 1 branch from the trunk, its root face at w1 = 0 and its tip face at 1; its block follows its tip.
+            const Kit_wind_branch beam{
+                .root = (from * y_axis) + ((0.5f * trunk) * out), .tip = base + ((0.6f * half) * y_axis), .phase = wind_random.next_unit(), .flexibility = 1.0f
+            };
+            for (uint32_t v = block_first; v < block_end; ++v) {
+                builder.set_vertex_wind_branch(v, beam, 1.0f);
+            }
+            const Kit_wind_branch_scope branch{builder, beam};
+            const uint32_t beam_first = static_cast<uint32_t>(builder.get_positions().size());
+            builder.add_beam(beam.root, beam.tip, 1.1f * trunk, 1.1f * trunk);
+            const glm::vec3 axis = beam.tip - beam.root;
+            for (uint32_t v = beam_first, end = static_cast<uint32_t>(builder.get_positions().size()); v < end; ++v) {
+                const bool at_tip = glm::dot(builder.get_positions()[v] - beam.root, axis) > (0.5f * glm::dot(axis, axis));
+                builder.set_vertex_w1(v, at_tip ? 1.0f : 0.0f);
+            }
         }
     }
     builder.write(mesh);
@@ -1818,7 +1835,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.blocky_tree";
         shape.foliage_radius  = 1.5f;
-        shape.wind            = Kit_wind{.flexibility = 0.12f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.3f, .leaf_amplitude = 0.08f};
+        shape.wind            = Kit_wind{.flexibility = 0.12f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.3f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .leaf_amplitude = 0.08f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Blocky tree";
         shape.description     =

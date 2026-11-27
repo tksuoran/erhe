@@ -2,6 +2,7 @@
 #include "level/kit_mesh_builder.hpp"
 
 #include "erhe_geometry/shapes/sweep.hpp"
+#include "erhe_math/curve_path.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -102,7 +103,7 @@ void add_sweep(
     }
     parameters.taper.emplace_back(1.0f, tip_scale);
     const uint32_t ring_count = static_cast<uint32_t>(parameters.spine_steps); // the last station is the tip
-    add_kit_sweep(builder, parameters, scratch);
+    add_kit_sweep(builder, parameters, scratch, leaf.w1);
     if (!lines.empty()) {
         ERHE_VERIFY(tip_scale == 0.0f);
         add_leaf_hard_edges(builder, base_vertex, profile_count, ring_count, lines);
@@ -204,11 +205,29 @@ void add_arched_folded_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO
 
 } // anonymous namespace
 
-void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch)
+void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, const Kit_branch_w1 w1)
 {
     scratch.clear(true, true);
     erhe::geometry::shapes::make_sweep(scratch, parameters);
+    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     builder.add_mesh(scratch);
+    if (w1 != Kit_branch_w1::by_arc_length) {
+        return;
+    }
+    // make_sweep() adds the rings of its stations in order, then the collapsed tip's vertex when the last scale is zero.
+    const uint32_t profile_count = static_cast<uint32_t>(parameters.profile.size());
+    const uint32_t steps         = static_cast<uint32_t>(std::max(1, parameters.spine_steps));
+    const uint32_t count         = scratch.vertices.nb();
+    ERHE_VERIFY((profile_count >= 3) && ((count % profile_count) <= 1));
+    std::vector<glm::vec3> bezier_scratch(parameters.spine.size());
+    const Kit_arc_length arc{[&parameters, &bezier_scratch](const float t) -> glm::vec3 {
+        return erhe::math::bezier_point(parameters.spine, t, bezier_scratch);
+    }};
+    for (uint32_t v = 0; v < count; ++v) {
+        const uint32_t ring = v / profile_count;
+        const float    t    = (ring < (count / profile_count)) ? (static_cast<float>(ring) / static_cast<float>(steps)) : 1.0f;
+        builder.set_vertex_w1(first + v, arc.get_share(t));
+    }
 }
 
 void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratch)

@@ -1794,3 +1794,98 @@ TEST(Kit_former_ids, records_of_other_parameters_do_not_read)
 }
 
 } // anonymous namespace
+
+namespace {
+
+using editor::Kit_parameter_values;
+
+// The wind data draws from a random stream of its own: these constants were measured on the generators before they
+// emitted wind data.
+TEST(Kit_nature_wind, palm_and_palm_clump_positions_unchanged)
+{
+    expect_fingerprint(variant_values("nature.palm", "species", "coconut", 7), {0x1.738p+9, 0x1.4dcp+10, -0x1.4839dd986233p+8, 0x1.e93fed474p+12, 0x1.520eef866bp+9, 0x1.efa409a318p+12, 0x1.9f71e943b4692p+22});
+    expect_fingerprint(variant_values("nature.palm", "species", "date",    7), {0x1.5dp+9, 0x1.3c8p+10, -0x1.9ac78664593fp+6, 0x1.dea4ecd9cp+12, 0x1.94845c067ap+7, 0x1.e27201dadp+12, 0x1.681fb21e8d41bp+22});
+    expect_fingerprint(variant_values("nature.palm", "species", "royal",   7), {0x1.5ap+9, 0x1.37p+10, -0x1.9f0856eaec5afp+5, 0x1.cc13cedep+12, 0x1.3ee023e27p+6, 0x1.d0387204p+12, 0x1.4d81e48cf36dcp+22});
+    expect_fingerprint(variant_values("nature.palm", "species", "fan",     7), {0x1.87p+9, 0x1.138p+10, -0x1.61c5be56336cap+7, 0x1.03eb8d912p+13, 0x1.5dc3c8ed1p+8, 0x1.06f778d374p+13, 0x1.b317356e8ab8ep+22});
+    expect_fingerprint(variant_values("nature.palm", "species", "bottle",  7), {0x1.6p+9, 0x1.3dp+10, -0x1.3f7e6fe0a78fap+6, 0x1.d34b775c6p+12, 0x1.19296ebff8p+7, 0x1.d7e1805e2p+12, 0x1.5e1de81ebf267p+22});
+    expect_fingerprint(variant_values("nature.palm_clump", "species", "areca",  7), {0x1.d3p+9, 0x1.824p+10, 0x1.ca9267fa29p+6, 0x1.5d6d631f78p+11, -0x1.20f2c377ecp+6, 0x1.6e2f3677b8p+11, 0x1.33bdad82569fbp+21});
+    expect_fingerprint(variant_values("nature.palm_clump", "species", "rhapis", 7), {0x1.118p+10, 0x1.784p+10, 0x1.6621b492dp+6, 0x1.aa3756a6f8p+11, -0x1.8e36fc2fbp+5, 0x1.b5941dc0c2p+11, 0x1.bc220b61e5a5cp+21});
+    expect_fingerprint(variant_values("nature.palm_clump", "species", "nipa",   7), {0x1.bfp+9, 0x1.6e4p+10, 0x1.c611bf5a4p+3, 0x1.6eadff927p+9, 0x1.de12e0588p+2, 0x1.ad4b914034p+9, 0x1.35bc96b943fa2p+19});
+}
+
+// Palm: the trunk is level 0; each frond or fan leaf is a branch from the crown, a fan leaf following its stalk's tip.
+TEST(Kit_nature_wind, palm_fronds_are_branches_from_the_crown)
+{
+    for (const char* species : {"coconut", "date", "royal", "fan", "bottle"}) {
+        for (const int seed : {1, 7}) {
+            const Kit_parameter_values values = variant_values("nature.palm", "species", species, seed);
+            SCOPED_TRACE(values.to_canonical_text());
+            const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+            const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+            const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+            EXPECT_EQ(static_cast<int>(groups.size()), values.get_int("fronds"));
+            expect_level0_vertices(wind);
+            const bool fan = (std::string_view{species} == "fan");
+            for (const std::vector<uint32_t>& group : groups) {
+                const std::size_t rising = expect_arc_branch(*mesh, wind, group, Arc_branch_expectation{});
+                EXPECT_GT(wind[group.front()].root.y, 0.5f * values.get_float("height"));
+                // A frond's sweep rises to its collapsed tip; a fan leaf follows at its stalk's tip.
+                EXPECT_EQ(rising, group.size());
+                if (fan) {
+                    const std::size_t at_tip = static_cast<std::size_t>(std::count_if(group.begin(), group.end(), [&wind](const uint32_t v) { return wind[v].w1 == 1.0f; }));
+                    EXPECT_GE(at_tip, 2u * 10u) << "the fan leaf's vertices";
+                }
+            }
+        }
+    }
+}
+
+// Palm clump: each areca or rhapis stem is a branch from the ground carrying its crown at its tip; a nipa's stems are
+// stubs at the ground, level 0, and its fronds the branches.
+TEST(Kit_nature_wind, palm_clump_stems_or_fronds_are_branches)
+{
+    for (const char* species : {"areca", "rhapis", "nipa"}) {
+        for (const int seed : {1, 7}) {
+            const Kit_parameter_values values = variant_values("nature.palm_clump", "species", species, seed);
+            SCOPED_TRACE(values.to_canonical_text());
+            const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+            const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+            const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+            const int stems = values.get_int("stems");
+            EXPECT_EQ(glm::length(wind.back().axis), 0.0f) << "the root ball is level 0";
+            if (std::string_view{species} == "nipa") {
+                expect_level0_vertices(wind);
+                const int total = std::min(stems * values.get_int("fronds"), 40);
+                int fronds = 0;
+                for (int i = 0; i < stems; ++i) {
+                    fronds += std::max(2, (total / stems) + ((i < (total % stems)) ? 1 : 0));
+                }
+                EXPECT_EQ(static_cast<int>(groups.size()), fronds);
+                for (const std::vector<uint32_t>& group : groups) {
+                    static_cast<void>(expect_arc_branch(*mesh, wind, group, Arc_branch_expectation{}));
+                }
+                continue;
+            }
+            EXPECT_EQ(static_cast<int>(groups.size()), stems);
+            EXPECT_GT(glm::length(wind.front().axis), 0.0f) << "the first stem starts the mesh";
+            for (const std::vector<uint32_t>& group : groups) {
+                const std::size_t rising = expect_arc_branch(*mesh, wind, group, Arc_branch_expectation{});
+                EXPECT_EQ(wind[group.front()].root.y, 0.0f) << "a stem rises from the ground";
+                // The trunk's rings rise to its tip ring; the crown follows at w1 = 1.
+                EXPECT_EQ(rising, group.size());
+                const std::size_t at_tip = static_cast<std::size_t>(std::count_if(group.begin(), group.end(), [&wind](const uint32_t v) { return wind[v].w1 == 1.0f; }));
+                EXPECT_GT(2 * at_tip, group.size()) << "the crown";
+            }
+        }
+    }
+}
+
+TEST(Kit_nature_wind, palm_and_palm_clump_keep_the_wind_attributes_through_the_slot_split)
+{
+    expect_wind_through_slot_split(variant_values("nature.palm", "species", "fan", 7));
+    expect_wind_through_slot_split(variant_values("nature.palm", "species", "royal", 7));
+    expect_wind_through_slot_split(variant_values("nature.palm_clump", "species", "areca", 7));
+    expect_wind_through_slot_split(variant_values("nature.palm_clump", "species", "nipa", 7));
+}
+
+} // anonymous namespace

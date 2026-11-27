@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -143,6 +144,12 @@ void add_fan_leaf(
     }
 }
 
+// The level 1 branches of a palm (doc/editor/level_tools.md "Wind data").
+enum class Palm_branches : unsigned int {
+    fronds = 0, // each frond or fan leaf from the crown; the trunk is level 0
+    stem        // the trunk from its base, carrying its crown at its tip: a clump's stem
+};
+
 // One palm of a palm shape: where it stands, its sizes and the detail of its crown (the clump's and the shrub's crowns
 // are lighter than the single palm's).
 class Palm_tree
@@ -165,6 +172,7 @@ public:
     float     lowest      {-1.0e9f}; // no frond control point lies lower: a low crown's fronds rest above the ground
     float     least_radius{0.08f};
     Kit_leaf_section frond_section{Kit_leaf_section::folded}; // folded_split: the former fronds of the *_old shapes
+    Palm_branches    branches{Palm_branches::fronds};
 };
 
 // A frond's segments across each half at a detail factor: two from 1.5 times the default where the palm has them.
@@ -193,7 +201,7 @@ void set_palm_detail(
     tree.nut_sides    = kit_detail_count(values, 6, 4, 12);
 }
 
-void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_species& species, const Palm_tree& tree, Kit_random& frond_random)
+void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_species& species, const Palm_tree& tree, Kit_random& frond_random, Kit_random& wind_random)
 {
     const float     height       = tree.height;
     const float     bend         = tree.bend;
@@ -220,6 +228,11 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
         tree.base + (0.25f * bend * lean) + glm::vec3{0.0f, 0.68f * trunk_height, 0.0f},
         tree.base + (bend * lean) + glm::vec3{0.0f, trunk_height, 0.0f}
     };
+    const bool frond_branches = (tree.branches == Palm_branches::fronds);
+    std::optional<Kit_wind_branch_scope> stem_branch;
+    if (!frond_branches) {
+        stem_branch.emplace(builder, Kit_wind_branch{.root = trunk_spine[0], .tip = trunk_spine[3], .phase = wind_random.next_unit(), .flexibility = 1.0f});
+    }
     builder.set_slot(palm_bark_slot);
     {
         erhe::geometry::shapes::Sweep_parameters trunk;
@@ -232,7 +245,10 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
             const float ring = ((i % 2) == 1) ? species.ring_amplitude : 0.0f;
             trunk.taper.emplace_back(t, evaluate_keys(species.taper, t) * (1.0f + ring));
         }
-        add_kit_sweep(builder, trunk, scratch);
+        add_kit_sweep(builder, trunk, scratch, frond_branches ? Kit_branch_w1::from_scope : Kit_branch_w1::by_arc_length);
+    }
+    if (stem_branch.has_value()) {
+        stem_branch->set_w1(1.0f); // the crown follows the stem's tip
     }
     const glm::vec3 trunk_top     = trunk_spine[3];
     const glm::vec3 trunk_tangent = cubic_tangent(trunk_spine, 1.0f);
@@ -260,6 +276,8 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
         const float     length      = frond_length * (0.85f + (0.25f * frond_random.next_unit())) * (1.0f - (0.25f * rank));
         const float     sag         = std::clamp(droop * (1.3f - (0.8f * rank)), 0.0f, 1.0f);
         const glm::vec3 base        = crown + ((0.4f * top_radius) * outward) - ((0.04f * length * (1.0f - rank)) * up);
+        const Kit_branch_w1 frond_w1 = frond_branches ? Kit_branch_w1::by_arc_length : Kit_branch_w1::from_scope;
+        std::optional<Kit_wind_branch_scope> frond_branch;
         if (species.crown == Palm_crown::feather) {
             Kit_leaf frond;
             frond.spine = {
@@ -276,6 +294,10 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
             frond.base_width = 0.12f;
             frond.steps      = tree.frond_steps;
             frond.across     = tree.frond_across;
+            frond.w1         = frond_w1;
+            if (frond_branches) {
+                frond_branch.emplace(builder, Kit_wind_branch{.root = frond.spine[0], .tip = frond.spine[3], .phase = wind_random.next_unit(), .flexibility = 1.0f});
+            }
             builder.set_slot(palm_foliage_slot);
             add_leaf(builder, frond, scratch);
         } else {
@@ -289,8 +311,16 @@ void add_palm_tree(Kit_mesh_builder& builder, GEO::Mesh& scratch, const Palm_spe
             stalk.widest_at  = 0.1f;
             stalk.base_width = 1.0f;
             stalk.steps      = 2;
+            stalk.w1         = frond_w1;
+            if (frond_branches) {
+                // The fan leaf follows its stalk's tip.
+                frond_branch.emplace(builder, Kit_wind_branch{.root = stalk.spine[0], .tip = stalk.spine[3], .phase = wind_random.next_unit(), .flexibility = 1.0f});
+            }
             builder.set_slot(palm_foliage_slot);
             add_leaf(builder, stalk, scratch);
+            if (frond_branch.has_value()) {
+                frond_branch->set_w1(1.0f);
+            }
             const float     tilt = elevation - glm::radians(10.0f + (30.0f * sag));
             const glm::vec3 u    = (std::cos(tilt) * outward) + (std::sin(tilt) * up);
             const glm::vec3 v    = glm::normalize(glm::cross(up, outward));
@@ -347,7 +377,8 @@ void generate_palm_fronds(const Kit_parameter_values& values, GEO::Mesh& mesh, c
     Kit_mesh_builder builder;
     GEO::Mesh        scratch{3, true};
     Kit_random       frond_random{values.get_seed(), "palm fronds"};
-    add_palm_tree(builder, scratch, species, tree, frond_random);
+    Kit_random       wind_random {values.get_seed(), "wind"};
+    add_palm_tree(builder, scratch, species, tree, frond_random, wind_random);
     builder.write(mesh);
 }
 
@@ -372,17 +403,18 @@ public:
     float        trunk;        // the trunk's share of the stem height or the size
     float        frond_length; // share of the stem height or the size
     float        least_radius;
+    Palm_branches branches; // stem where the stems carry the motion, fronds where they are short stubs at the ground
 };
 
 [[nodiscard]] auto get_clump_habit(const std::string_view species) -> Palm_habit
 {
     if (species == "rhapis") {
-        return Palm_habit{Palm_species{0.016f, 0.6f, 0.12f, 3, {{0.0f, 1.0f}, {1.0f, 0.85f}}, 0.0f, Palm_crown::fan, 15.0f, 75.0f, 0.5f, 0.0f, 0.0f, 0}, 1.0f, 0.42f, 0.015f};
+        return Palm_habit{Palm_species{0.016f, 0.6f, 0.12f, 3, {{0.0f, 1.0f}, {1.0f, 0.85f}}, 0.0f, Palm_crown::fan, 15.0f, 75.0f, 0.5f, 0.0f, 0.0f, 0}, 1.0f, 0.42f, 0.015f, Palm_branches::stem};
     }
     if (species == "nipa") {
-        return Palm_habit{Palm_species{0.4f, 0.1f, 0.0f, 2, {{0.0f, 1.2f}, {1.0f, 0.7f}}, 0.0f, Palm_crown::feather, 50.0f, 80.0f, 0.35f, 0.15f, 0.4f, 0}, 0.1f, 0.9f, 0.04f};
+        return Palm_habit{Palm_species{0.4f, 0.1f, 0.0f, 2, {{0.0f, 1.2f}, {1.0f, 0.7f}}, 0.0f, Palm_crown::feather, 50.0f, 80.0f, 0.35f, 0.15f, 0.4f, 0}, 0.1f, 0.9f, 0.04f, Palm_branches::fronds};
     }
-    return Palm_habit{Palm_species{0.016f, 1.0f, 0.08f, 3, {{0.0f, 1.25f}, {0.15f, 1.0f}, {1.0f, 0.8f}}, 0.0f, Palm_crown::feather, 20.0f, 70.0f, 0.9f, 0.2f, 0.5f, 0}, 1.0f, 0.5f, 0.02f}; // areca
+    return Palm_habit{Palm_species{0.016f, 1.0f, 0.08f, 3, {{0.0f, 1.25f}, {0.15f, 1.0f}, {1.0f, 0.8f}}, 0.0f, Palm_crown::feather, 20.0f, 70.0f, 0.9f, 0.2f, 0.5f, 0}, 1.0f, 0.5f, 0.02f, Palm_branches::stem}; // areca
 }
 
 // No control point of a frond or fan lower than this: the leaf's own reach below its spine stays above the ground.
@@ -405,6 +437,7 @@ void generate_palm_clump_fronds(const Kit_parameter_values& values, GEO::Mesh& m
 
     Kit_random stem_random {values.get_seed(), "palm clump stems"};
     Kit_random frond_random{values.get_seed(), "palm clump fronds"};
+    Kit_random wind_random {values.get_seed(), "wind"};
     Kit_mesh_builder builder;
     GEO::Mesh        scratch{3, true};
     const float first_heading = stem_random.next_range(0.0f, 2.0f * std::numbers::pi_v<float>);
@@ -428,7 +461,8 @@ void generate_palm_clump_fronds(const Kit_parameter_values& values, GEO::Mesh& m
         tree.lowest       = palm_lowest(habit.species, tree.frond_length);
         tree.least_radius = habit.least_radius;
         tree.frond_section = frond_section;
-        add_palm_tree(builder, scratch, habit.species, tree, frond_random);
+        tree.branches     = habit.branches;
+        add_palm_tree(builder, scratch, habit.species, tree, frond_random, wind_random);
     }
     // The root ball the stems rise from.
     builder.set_slot(palm_bark_slot);
@@ -486,6 +520,7 @@ public:
     float     power      {1.0f};             // above 1 the base stays straight and the end bends
     float     twist      {0.0f};             // radians the section turns about the midrib by the tip
     float     descent    {1.0f};
+    Kit_branch_w1 w1     {Kit_branch_w1::from_scope}; // by_arc_length: the ribbon or frond on the arc is a branch
 };
 
 class Leaf_frame
@@ -550,6 +585,30 @@ void fit_leaf_arc(Leaf_arc& arc, const float lowest)
     arc.descent = std::min(1.0f, room / std::max(fall, 1.0e-6f));
 }
 
+[[nodiscard]] auto make_leaf_arc_length(const Leaf_arc& arc) -> Kit_arc_length
+{
+    return Kit_arc_length{[&arc](const float s) -> glm::vec3 { return arc_frame(arc, s).center; }};
+}
+
+// The level 1 branch along an arc, from its base to its tip; the phase from the shape's wind stream.
+[[nodiscard]] auto make_leaf_arc_branch(const Leaf_arc& arc, Kit_random& wind_random, const float flexibility) -> Kit_wind_branch
+{
+    return Kit_wind_branch{.root = arc_frame(arc, 0.0f).center, .tip = arc_frame(arc, 1.0f).center, .phase = wind_random.next_unit(), .flexibility = flexibility};
+}
+
+// The w1 of each station of a part along an arc that is a branch; empty for a part that takes the scope's w1.
+void get_station_w1(const Leaf_arc& arc, const std::span<const float> at, std::vector<float>& out_w1)
+{
+    out_w1.clear();
+    if (arc.w1 != Kit_branch_w1::by_arc_length) {
+        return;
+    }
+    const Kit_arc_length length = make_leaf_arc_length(arc);
+    for (const float s : at) {
+        out_w1.push_back(length.get_share(s));
+    }
+}
+
 // Scales the points' heights about pivot_y so none lies under floor_y (pivot_y above it): one affine map.
 void flatten_above(const std::span<glm::vec3> points, const float pivot_y, const float floor_y)
 {
@@ -594,7 +653,12 @@ void add_ribbon(
     }
     const Leaf_frame first = arc_frame(arc, at.front());
     const glm::vec3  base  = first.center - ((0.5f * (half_widths.front() + thickness)) * first.along);
-    builder.add_ring_solid(points, 4, base, arc_frame(arc, 1.0f).center);
+    std::vector<float> station_w1;
+    get_station_w1(arc, at, station_w1);
+    builder.add_ring_solid(points, 4, base, arc_frame(arc, 1.0f).center, station_w1);
+    if (!station_w1.empty()) {
+        builder.set_vertex_w1(first_vertex + (4 * static_cast<uint32_t>(at.size())) + 1, 1.0f); // the tip point at the arc's end
+    }
     if (lines == Ribbon_lines::hard) {
         // add_ring_solid() adds the rings' points, then the base and the tip point.
         const uint32_t ring_count = static_cast<uint32_t>(at.size());
@@ -849,6 +913,7 @@ public:
     float         first         {0.15f}; // where the leaflets start along the rachis
 };
 
+// By arc length, leaves the scope's w1 at the last leaflet pair's: a part added after it in the scope states its own.
 void add_frond(Kit_mesh_builder& builder, const Frond& frond)
 {
     constexpr std::array<float, 5> at{0.0f, 0.25f, 0.5f, 0.75f, 0.97f};
@@ -861,7 +926,15 @@ void add_frond(Kit_mesh_builder& builder, const Frond& frond)
         rachis[(3 * k) + 2] = frame.center - ((1.2f * width) * frame.up);
     }
     const Leaf_frame start = arc_frame(frond.arc, 0.0f);
-    builder.add_ring_solid(rachis, 3, start.center - (frond.rachis_width * start.along), arc_frame(frond.arc, 1.0f).center);
+    std::vector<float> station_w1;
+    get_station_w1(frond.arc, at, station_w1);
+    const uint32_t rachis_tip = static_cast<uint32_t>(builder.get_positions().size() + rachis.size()) + 1;
+    builder.add_ring_solid(rachis, 3, start.center - (frond.rachis_width * start.along), arc_frame(frond.arc, 1.0f).center, station_w1);
+    std::optional<Kit_arc_length> rachis_length;
+    if (!station_w1.empty()) {
+        builder.set_vertex_w1(rachis_tip, 1.0f);
+        rachis_length.emplace(make_leaf_arc_length(frond.arc));
+    }
 
     const float covered = 0.96f - frond.first;
     const float spacing = covered * frond.arc.length / static_cast<float>(frond.pairs);
@@ -876,6 +949,9 @@ void add_frond(Kit_mesh_builder& builder, const Frond& frond)
         const float      length = frond.leaflet_length * share;
         const float      sweep  = frond.sweep + (0.4f * x);
         const float      inset  = 0.3f * frond.rachis_width * (1.0f - (0.7f * s));
+        if (rachis_length.has_value()) {
+            builder.set_wind_w1(rachis_length->get_share(s)); // the leaflet pair follows the rachis where it leaves it
+        }
         for (int side_index = 0; side_index < 2; ++side_index) {
             const float     sign      = (side_index == 0) ? 1.0f : -1.0f;
             const glm::vec3 lateral   = sign * frame.side;
@@ -971,8 +1047,10 @@ constexpr std::array<Stem_station, 3> shrub_stub   {{{0.0f, 1.25f, 0.25f}, {0.5f
 constexpr std::array<Stem_station, 4> shrub_caudex {{{0.0f, 0.95f, 0.1f}, {0.3f, 1.15f, 0.0f}, {0.7f, 1.1f, 0.0f}, {1.0f, 0.75f, 0.0f}}};
 constexpr std::array<Stem_station, 3> shrub_stem   {{{0.0f, 1.5f, 0.3f}, {0.2f, 1.0f, 0.0f}, {1.0f, 0.8f, 0.0f}}};
 
-// An unopened spear leaf standing in the crown.
-void add_spear(Kit_mesh_builder& builder, const glm::vec3& base, const glm::vec3& out, const float length, const float half_width, const float detail)
+constexpr float plant_shoot_flexibility = 0.5f; // a rolled spear or a crozier: stiffer than an open leaf
+
+// An unopened spear leaf standing in the crown, a level 1 branch of its own.
+void add_spear(Kit_mesh_builder& builder, Kit_random& wind_random, const glm::vec3& base, const glm::vec3& out, const float length, const float half_width, const float detail)
 {
     Blade spear;
     spear.arc.base        = base;
@@ -988,11 +1066,13 @@ void add_spear(Kit_mesh_builder& builder, const glm::vec3& base, const glm::vec3
     spear.widest_to       = 0.55f;
     spear.fold_base       = 0.9f;
     spear.fold_tip        = 0.9f;
+    spear.arc.w1          = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(spear.arc, wind_random, plant_shoot_flexibility)};
     add_blade(builder, spear);
 }
 
 // Palmetto: pleated fans on long stalks, the old ones low and drooping, a spear in the middle, dead fans on the ground.
-void add_palmetto(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, const float size, const int fronds, const float detail)
+void add_palmetto(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, Kit_random& wind_random, const float size, const int fronds, const float detail)
 {
     const float floor_y = 0.03f * size;
     builder.set_slot(plant_bark_slot);
@@ -1015,7 +1095,11 @@ void add_palmetto(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cel
         stalk.elevation_1 = stalk.elevation_0 - glm::radians(18.0f - (10.0f * rank));
         stalk.power       = 1.5f;
         fit_leaf_arc(stalk, floor_y + (0.3f * radius));
+        stalk.w1 = Kit_branch_w1::by_arc_length;
+        // The stalk is the branch; its fan follows the stalk's tip.
+        Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(stalk, wind_random, 1.0f)};
         add_stalk(builder, stalk, 0.012f * size, detail);
+        branch.set_w1(1.0f);
         const Leaf_frame tip  = arc_frame(stalk, 1.0f);
         const float      tilt = glm::radians(20.0f + (30.0f * (1.0f - rank)) + (8.0f * tilt_draw));
         add_fan(builder, Fan{
@@ -1034,7 +1118,7 @@ void add_palmetto(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cel
     }
     builder.set_slot(plant_shoot_slot);
     const float spear_azimuth = random.next_range(0.0f, two_pi);
-    add_spear(builder, glm::vec3{0.0f, 0.10f * size, 0.0f}, around_y(spear_azimuth), 0.5f * size, 0.035f * size, detail);
+    add_spear(builder, wind_random, glm::vec3{0.0f, 0.10f * size, 0.0f}, around_y(spear_azimuth), 0.5f * size, 0.035f * size, detail);
     builder.set_slot(plant_bark_slot);
     const int dead_count = 1 + static_cast<int>(cells.next_u32() % 2u);
     for (int k = 0; k < dead_count; ++k) {
@@ -1067,7 +1151,7 @@ void add_palmetto(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cel
 }
 
 // Cycad: a scaly barrel carrying a rosette of stiff feather fronds and a flush of new ones standing in the middle.
-void add_cycad(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, const float size, const int fronds, const float detail)
+void add_cycad(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, Kit_random& wind_random, const float size, const int fronds, const float detail)
 {
     const float floor_y = 0.03f * size;
     builder.set_slot(plant_bark_slot);
@@ -1095,6 +1179,8 @@ void add_cycad(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells,
         frond.sweep           = glm::radians(14.0f);
         frond.first           = 0.14f;
         fit_leaf_arc(frond.arc, floor_y + (0.5f * frond.leaflet_length));
+        frond.arc.w1 = Kit_branch_w1::by_arc_length;
+        const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(frond.arc, wind_random, 1.0f)};
         add_frond(builder, frond);
     }
     builder.set_slot(plant_shoot_slot);
@@ -1116,12 +1202,14 @@ void add_cycad(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells,
         frond.rise            = glm::radians(50.0f);
         frond.sweep           = glm::radians(35.0f);
         frond.first           = 0.2f;
+        frond.arc.w1          = Kit_branch_w1::by_arc_length;
+        const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(frond.arc, wind_random, plant_shoot_flexibility)};
         add_frond(builder, frond);
     }
 }
 
 // Seedling: a young palm, a few pleated undivided leaves standing on a thin stem.
-void add_seedling(Kit_mesh_builder& builder, Kit_random& random, const float size, const int fronds, const float detail)
+void add_seedling(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const float size, const int fronds, const float detail)
 {
     const float floor_y = 0.03f * size;
     builder.set_slot(plant_bark_slot);
@@ -1142,7 +1230,10 @@ void add_seedling(Kit_mesh_builder& builder, Kit_random& random, const float siz
         stalk.elevation_0 = glm::radians(50.0f + (34.0f * rank) + (5.0f * elevation_draw));
         stalk.elevation_1 = stalk.elevation_0 - glm::radians(10.0f);
         fit_leaf_arc(stalk, floor_y + (0.2f * radius));
+        stalk.w1 = Kit_branch_w1::by_arc_length;
+        Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(stalk, wind_random, 1.0f)};
         add_stalk(builder, stalk, 0.011f * size, detail);
+        branch.set_w1(1.0f);
         const Leaf_frame tip  = arc_frame(stalk, 1.0f);
         const float      tilt = glm::radians(6.0f + (16.0f * (1.0f - rank)) + (4.0f * tilt_draw));
         add_fan(builder, Fan{
@@ -1161,7 +1252,7 @@ void add_seedling(Kit_mesh_builder& builder, Kit_random& random, const float siz
     }
     builder.set_slot(plant_shoot_slot);
     const float spear_azimuth = random.next_range(0.0f, two_pi);
-    add_spear(builder, crown - glm::vec3{0.0f, 0.03f * size, 0.0f}, around_y(spear_azimuth), 0.5f * size, 0.028f * size, detail);
+    add_spear(builder, wind_random, crown - glm::vec3{0.0f, 0.03f * size, 0.0f}, around_y(spear_azimuth), 0.5f * size, 0.028f * size, detail);
 }
 
 void generate_palm_shrub(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -1172,13 +1263,14 @@ void generate_palm_shrub(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float            detail  = get_kit_detail_factor(values);
     Kit_random random{values.get_seed(), "palm shrub v2"};       // moves vertices
     Kit_random cells {values.get_seed(), "palm shrub v2 cells"}; // decides the topology: integer draws only
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
     if (species == "cycad") {
-        add_cycad(builder, random, cells, size, fronds, detail);
+        add_cycad(builder, random, cells, wind_random, size, fronds, detail);
     } else if (species == "seedling") {
-        add_seedling(builder, random, size, fronds, detail);
+        add_seedling(builder, random, wind_random, size, fronds, detail);
     } else {
-        add_palmetto(builder, random, cells, size, fronds, detail);
+        add_palmetto(builder, random, cells, wind_random, size, fronds, detail);
     }
     builder.write(mesh);
 }
@@ -1204,15 +1296,15 @@ public:
 };
 
 // A young leaf still rolled up, standing at the crown.
-void add_rolled_leaf(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& base, const float length, const float half_width, const float detail)
+void add_rolled_leaf(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const glm::vec3& base, const float length, const float half_width, const float detail)
 {
     const float azimuth = random.next_range(0.0f, two_pi);
     builder.set_slot(plant_shoot_slot);
-    add_spear(builder, base, around_y(azimuth), length, half_width, detail);
+    add_spear(builder, wind_random, base, around_y(azimuth), length, half_width, detail);
 }
 
 // Banana: broad oblong leaves arching from a stout stem, a rolled new leaf, dry leaves hanging down the stem.
-void add_banana(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, const Leaf_plant& plant)
+void add_banana(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, Kit_random& wind_random, const Leaf_plant& plant)
 {
     const float     height       = plant.height;
     const float     stem_height  = 0.45f * height;
@@ -1247,9 +1339,11 @@ void add_banana(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells
         blade.fold_base       = 0.45f;
         blade.fold_tip        = -0.2f;
         fit_leaf_arc(blade.arc, plant.floor_y + (0.5f * blade.half_width));
+        blade.arc.w1          = Kit_branch_w1::by_arc_length;
+        const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(blade.arc, wind_random, 1.0f)};
         add_blade(builder, blade);
     }
-    add_rolled_leaf(builder, random, crown - glm::vec3{0.0f, 0.03f * height, 0.0f}, 0.5f * height, 0.04f * height, plant.detail);
+    add_rolled_leaf(builder, random, wind_random, crown - glm::vec3{0.0f, 0.03f * height, 0.0f}, 0.5f * height, 0.04f * height, plant.detail);
     builder.set_slot(plant_bark_slot);
     const int dead_count = 1 + static_cast<int>(cells.next_u32() % 2u);
     for (int k = 0; k < dead_count; ++k) {
@@ -1273,7 +1367,7 @@ void add_banana(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells
 }
 
 // Taro: heart-shaped blades hanging from the tips of long stalks that rise from the ground.
-void add_taro(Kit_mesh_builder& builder, Kit_random& random, const Leaf_plant& plant)
+void add_taro(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Leaf_plant& plant)
 {
     const float height = plant.height;
     builder.set_slot(plant_bark_slot);
@@ -1296,7 +1390,11 @@ void add_taro(Kit_mesh_builder& builder, Kit_random& random, const Leaf_plant& p
         stalk.elevation_1 = stalk.elevation_0 - glm::radians(22.0f + (30.0f * plant.droop * (1.0f - (0.5f * rank))));
         stalk.power       = 1.5f;
         fit_leaf_arc(stalk, plant.floor_y + (0.3f * blade_length));
+        stalk.w1 = Kit_branch_w1::by_arc_length;
+        // The stalk is the branch; its blade follows the stalk's tip.
+        Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(stalk, wind_random, 1.0f)};
         add_stalk(builder, stalk, 0.011f * height, plant.detail);
+        branch.set_w1(1.0f);
         const float hang = glm::radians(38.0f + (28.0f * plant.droop) + (8.0f * hang_draw));
         add_heart(builder, Heart{
             .hub       = arc_frame(stalk, 1.0f).center + ((0.03f * blade_length) * y_axis),
@@ -1308,11 +1406,11 @@ void add_taro(Kit_mesh_builder& builder, Kit_random& random, const Leaf_plant& p
             .floor_y   = plant.floor_y
         });
     }
-    add_rolled_leaf(builder, random, glm::vec3{0.0f, 0.045f * height, 0.0f}, 0.55f * height, 0.03f * height, plant.detail);
+    add_rolled_leaf(builder, random, wind_random, glm::vec3{0.0f, 0.045f * height, 0.0f}, 0.55f * height, 0.03f * height, plant.detail);
 }
 
 // Strelitzia: paddle leaves on long stalks standing in one fan, alternately to either side.
-void add_strelitzia(Kit_mesh_builder& builder, Kit_random& random, const Leaf_plant& plant)
+void add_strelitzia(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Leaf_plant& plant)
 {
     const float height = plant.height;
     builder.set_slot(plant_bark_slot);
@@ -1346,13 +1444,15 @@ void add_strelitzia(Kit_mesh_builder& builder, Kit_random& random, const Leaf_pl
         blade.fold_base       = 0.55f;
         blade.fold_tip        = 0.05f;
         fit_leaf_arc(blade.arc, plant.floor_y + blade.half_width);
+        blade.arc.w1          = Kit_branch_w1::by_arc_length;
+        const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(blade.arc, wind_random, 1.0f)};
         add_blade(builder, blade);
     }
-    add_rolled_leaf(builder, random, glm::vec3{0.0f, 0.05f * height, 0.0f}, 0.6f * height, 0.028f * height, plant.detail);
+    add_rolled_leaf(builder, random, wind_random, glm::vec3{0.0f, 0.05f * height, 0.0f}, 0.6f * height, 0.028f * height, plant.detail);
 }
 
 // The fronds of a fern's crown at the base point, and its croziers.
-void add_fern_crown(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, const Leaf_plant& plant, const glm::vec3& crown, const float frond_length, const float low_elevation)
+void add_fern_crown(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, Kit_random& wind_random, const Leaf_plant& plant, const glm::vec3& crown, const float frond_length, const float low_elevation)
 {
     const float height = plant.height;
     const float first  = random.next_range(0.0f, two_pi);
@@ -1380,6 +1480,8 @@ void add_fern_crown(Kit_mesh_builder& builder, Kit_random& random, Kit_random& c
         frond.sag             = 0.12f;
         frond.first           = 0.12f;
         fit_leaf_arc(frond.arc, plant.floor_y + (0.3f * frond.leaflet_length));
+        frond.arc.w1          = Kit_branch_w1::by_arc_length;
+        const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(frond.arc, wind_random, 1.0f)};
         add_frond(builder, frond);
     }
     builder.set_slot(plant_shoot_slot);
@@ -1396,20 +1498,22 @@ void add_fern_crown(Kit_mesh_builder& builder, Kit_random& random, Kit_random& c
         arc.elevation_0 = glm::radians(80.0f);
         arc.elevation_1 = arc.elevation_0 + glm::radians(330.0f + (60.0f * curl_draw));
         arc.power       = 2.4f;
+        arc.w1          = Kit_branch_w1::by_arc_length;
+        const Kit_wind_branch_scope branch{builder, make_leaf_arc_branch(arc, wind_random, plant_shoot_flexibility)};
         add_crozier(builder, arc, 0.016f * height, plant.detail);
     }
 }
 
-void add_fern(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, const Leaf_plant& plant)
+void add_fern(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, Kit_random& wind_random, const Leaf_plant& plant)
 {
     const float height = plant.height;
     builder.set_slot(plant_bark_slot);
     static_cast<void>(add_stem(builder, random, plant_mound, 6, 0.07f * height, 0.06f * height, glm::vec3{0.0f}, 0.0f, plant.detail));
-    add_fern_crown(builder, random, cells, plant, glm::vec3{0.0f, 0.045f * height, 0.0f}, 0.95f * height, 36.0f);
+    add_fern_crown(builder, random, cells, wind_random, plant, glm::vec3{0.0f, 0.045f * height, 0.0f}, 0.95f * height, 36.0f);
 }
 
 // Tree fern: a fern's crown on a fibrous trunk, with dead fronds hanging under it.
-void add_tree_fern(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, const Leaf_plant& plant)
+void add_tree_fern(Kit_mesh_builder& builder, Kit_random& random, Kit_random& cells, Kit_random& wind_random, const Leaf_plant& plant)
 {
     const float     height       = plant.height;
     const float     trunk_height = 0.62f * height;
@@ -1437,7 +1541,7 @@ void add_tree_fern(Kit_mesh_builder& builder, Kit_random& random, Kit_random& ce
         frond.sag             = 0.3f;
         add_frond(builder, frond);
     }
-    add_fern_crown(builder, random, cells, plant, crown - glm::vec3{0.0f, 0.02f * height, 0.0f}, 0.66f * height, 8.0f);
+    add_fern_crown(builder, random, cells, wind_random, plant, crown - glm::vec3{0.0f, 0.02f * height, 0.0f}, 0.66f * height, 8.0f);
 }
 
 void generate_leaf_plant(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -1453,17 +1557,18 @@ void generate_leaf_plant(const Kit_parameter_values& values, GEO::Mesh& mesh)
     };
     Kit_random random{values.get_seed(), "leaf plant v2"};       // moves vertices
     Kit_random cells {values.get_seed(), "leaf plant v2 cells"}; // decides the topology: integer draws only
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
     if (form == "taro") {
-        add_taro(builder, random, plant);
+        add_taro(builder, random, wind_random, plant);
     } else if (form == "strelitzia") {
-        add_strelitzia(builder, random, plant);
+        add_strelitzia(builder, random, wind_random, plant);
     } else if (form == "fern") {
-        add_fern(builder, random, cells, plant);
+        add_fern(builder, random, cells, wind_random, plant);
     } else if (form == "tree_fern") {
-        add_tree_fern(builder, random, cells, plant);
+        add_tree_fern(builder, random, cells, wind_random, plant);
     } else {
-        add_banana(builder, random, cells, plant);
+        add_banana(builder, random, cells, wind_random, plant);
     }
     builder.write(mesh);
 }
@@ -1480,7 +1585,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.palm";
         shape.foliage_radius  = 2.0f;
-        shape.wind            = Kit_wind{.flexibility = 0.25f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.6f, .leaf_amplitude = 0.10f};
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.5f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .leaf_amplitude = 0.10f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Palm";
         shape.description     =
@@ -1513,7 +1618,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.leaf_plant";
         shape.foliage_radius  = 0.6f;
-        shape.wind            = Kit_wind{.flexibility = 0.80f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.8f, .leaf_amplitude = 0.15f};
+        shape.wind            = Kit_wind{.flexibility = 0.25f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.3f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .leaf_amplitude = 0.15f, .data = Kit_wind_data::branches};
         shape.former_ids      = {"nature.leaf_plant.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Leaf plant";
@@ -1549,7 +1654,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.palm_clump";
         shape.foliage_radius  = 1.0f;
-        shape.wind            = Kit_wind{.flexibility = 0.40f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .leaf_amplitude = 0.12f};
+        shape.wind            = Kit_wind{.flexibility = 0.12f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.35f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .leaf_amplitude = 0.12f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Palm clump";
         shape.description     =
@@ -1580,7 +1685,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.palm_shrub";
         shape.foliage_radius  = 0.6f;
-        shape.wind            = Kit_wind{.flexibility = 0.60f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.7f, .leaf_amplitude = 0.15f};
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.4f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .leaf_amplitude = 0.15f, .data = Kit_wind_data::branches};
         shape.former_ids      = {"nature.palm_shrub.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Palm shrub";

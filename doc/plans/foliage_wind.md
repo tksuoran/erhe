@@ -5,7 +5,8 @@ Status: in progress
 Idle and wind animation of vegetation kit shapes (`nature.tree`,
 `nature.bush`, `nature.palm`, `nature.palm_clump`, `nature.palm_shrub`,
 `nature.leaf_plant`, `nature.succulent`, `nature.grass_tuft`,
-`nature.bamboo`), as vertex displacement in `res/shaders/standard.vert`.
+`nature.bamboo`, `nature.blocky_tree`), as vertex displacement in
+`res/shaders/standard.vert`.
 The method follows Ralf Habel, "Real-time Rendering and Animation of
 Vegetation" (PhD thesis, TU Wien, 2009), chapter 4 "Physically Guided
 Animation of Trees" and section 2.3.2 "Grass Animation"; equation and
@@ -170,11 +171,10 @@ stream from the kit mesh builder to the shader's decode functions, is built
 animation flag and static content, is built (`doc/editor/level_tools.md`,
 `doc/editor/lightmap_baking.md`, `doc/editor/pvs.md`, `--only-flag`). Step 4c,
 the branch level for `nature.tree` and `nature.bush`, is built
-(`doc/erhe/scene_renderer.md` "Branch level", `--only-branches`).
+(`doc/erhe/scene_renderer.md` "Branch level", `--only-branches`). Step 5, the
+branch level for the other vegetation shapes and the cluster form of
+`nature.blocky_tree`, is built (`doc/editor/level_tools.md`).
 
-5. Branch level, the other shapes (visual). Palm fronds, palm clump stems,
-   palm shrub fronds, leaf plant stems and blades, bamboo culms and sprays,
-   grass blades and succulent leaves emit the D5 data.
 6. Wind direction and gusts (visual). W4, the gust fields of `Wind_config`
    (strength, size, speed).
 7. Leaf flutter (visual). W5. The generators emit leaf x and leaf side for
@@ -198,6 +198,11 @@ the branch level for `nature.tree` and `nature.bush`, is built
 - Shape detail for flutter: tree and bush crowns built from leaf cards
   where the clump solids hide the flutter (the user allows shape changes,
   2026-11-27).
+- A third hierarchy level, so that what a branch carries bends on its own:
+  the crown fronds of a palm clump stem, a reed's leaves, a bamboo culm's
+  sprays. They ride rigidly on their branch today.
+- A branch that bends along its own curve: a strongly curved blade or
+  crozier bends about the straight line from its root to its tip.
 - Conifer tiers built from separate boughs, each rooted on the trunk: a
   tier is one closed skirt today, whose columns share a resonance and join
   the trunk at its caps, so it ripples where boughs would swing.

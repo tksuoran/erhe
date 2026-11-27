@@ -785,3 +785,39 @@ TEST(Kit_rock_arch, low_and_narrow_openings_are_not_walkable)
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The wind data draws from a random stream of its own: these constants were measured on the generator before it
+// emitted wind data.
+TEST(Kit_nature_wind, bamboo_positions_unchanged)
+{
+    expect_fingerprint(explicit_values(get_shape("nature.bamboo"), 7), {0x1.8cp+9, 0x1.bp+9, 0x1.cd1f9eeacp+6, 0x1.34988cf2cp+11, 0x1.b379f4c878p+6, 0x1.3ebddc3ee4p+11, 0x1.00abd938ff598p+21});
+}
+
+// Bamboo: each cane is a branch from its foot on the ground to its tip; its twigs and leaves follow it at their node.
+TEST(Kit_nature_wind, bamboo_canes_are_branches_from_the_ground)
+{
+    const Kit_shape_definition& bamboo = get_shape("nature.bamboo");
+    for (const int seed : {1, 7, 23}) {
+        const Kit_parameter_values values = explicit_values(bamboo, seed);
+        SCOPED_TRACE(values.to_canonical_text());
+        const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+        const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+        const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+        EXPECT_EQ(static_cast<int>(groups.size()), values.get_int("culms"));
+        for (const std::vector<uint32_t>& group : groups) {
+            const std::size_t rising = expect_arc_branch(*mesh, wind, group, Arc_branch_expectation{});
+            EXPECT_EQ(wind[group.front()].root.y, 0.0f);
+            EXPECT_EQ(wind[group[rising - 1]].w1, 1.0f) << "the tip ring";
+            EXPECT_GT(group.size(), rising) << "the sprays";
+            for (std::size_t k = rising; k < group.size(); ++k) {
+                EXPECT_GT(wind[group[k]].w1, 0.5f) << "a spray at an upper node";
+                EXPECT_LT(wind[group[k]].w1, 1.0f);
+            }
+        }
+    }
+    expect_wind_through_slot_split(explicit_values(bamboo, 7));
+}
+
+} // anonymous namespace

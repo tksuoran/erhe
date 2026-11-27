@@ -53,12 +53,15 @@ branches shape (the wind vertex format), so the partition and the prepare run
 on flag-cleared wind-format pieces. The lightmap checks save the scene to
 logs/foliage_wind/ first, so its tiles go beside that file.
 
-Group branches (step 4c): a fourth scene with a broadleaf, a conifer and a
-bare tree and a bush (the level 1 branch shapes), strong wind, renders at 4
-times 0.3 s apart: each plant's pixels change between every two consecutive
-times. That the limbs swing on the trunk beyond the level 0 bend is asserted
-by the unit tests (Kit_nature_wind.*, Wind_response.*), not here. PNG renders
-of every time go to logs/foliage_wind/.
+Group branches (steps 4c and 5): a fourth scene with one piece of every level 1
+branch shape in three rows (a broadleaf, a conifer and a bare tree, the bush,
+two palms, two palm clumps, two palm shrubs, the five leaf plant forms, two
+succulents, two grass tufts, the bamboo and the cluster blocky tree), strong
+wind (15 m/s), renders at 4 times 0.3 s apart: each plant's pixels change
+between every two consecutive times. That the branches swing on their base
+beyond the level 0 bend is asserted by the unit tests (Kit_nature_wind.*,
+Wind_response.*), not here. PNG renders of the rest pose, of every strong wind
+time and of two light breeze (2 m/s) times go to logs/foliage_wind/.
 
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
@@ -114,10 +117,27 @@ PHASE_DIFFERENCE = 0.25
 # Group flag: two trees 9 m apart, through the spectrum camera.
 FLAG_PIECES = [("nature.tree", -4.0), ("nature.tree", 5.0)]
 
-# Group branches: the level 1 branch shapes, through the spectrum camera, in strong wind.
-BRANCH_PIECES = [("nature.tree", -7.0, {"species": "broadleaf"}), ("nature.tree", -1.5, {"species": "conifer"}),
-                 ("nature.tree", 3.5, {"species": "bare"}), ("nature.bush", 8.0, {})]
-BRANCH_WIND   = {"speed": 20.0, "turbulence": 3.0}
+# Group branches: the level 1 branch shapes in three rows, large at the back, through a camera of their own; every
+# value explicit (an empty derive list), sized so each piece reads in the render.
+BRANCH_PIECES = [
+    ("nature.tree", -10.0, {"species": "broadleaf", "derive": []}, -9.0), ("nature.tree", -5.0, {"species": "conifer", "derive": []}, -9.0),
+    ("nature.tree", 0.0, {"species": "bare", "derive": []}, -9.0), ("nature.palm", 5.0, {"species": "coconut", "height": 4.5, "frond_length": 2.0, "derive": []}, -9.0),
+    ("nature.palm", 10.0, {"species": "fan", "height": 4.5, "frond_length": 2.0, "derive": []}, -9.0), ("nature.bamboo", -14.5, {"derive": []}, -9.0),
+    ("nature.bush", -9.0, {"size": 1.4, "derive": []}, -2.0), ("nature.palm_clump", -5.5, {"species": "areca", "height": 2.5, "derive": []}, -2.0),
+    ("nature.palm_clump", -1.5, {"species": "nipa", "height": 2.5, "derive": []}, -2.0), ("nature.blocky_tree", 2.5, {"form": "cluster", "derive": []}, -2.0),
+    ("nature.leaf_plant", 7.0, {"form": "banana", "height": 2.5, "derive": []}, -2.0), ("nature.leaf_plant", 11.5, {"form": "tree_fern", "height": 2.5, "derive": []}, -2.0),
+    ("nature.grass_tuft", -6.0, {"form": "grass", "height": 1.2, "derive": []}, 4.0), ("nature.grass_tuft", -4.2, {"form": "reed", "height": 1.6, "derive": []}, 4.0),
+    ("nature.palm_shrub", -2.0, {"species": "palmetto", "size": 1.6, "derive": []}, 4.0), ("nature.palm_shrub", 0.5, {"species": "cycad", "size": 1.6, "derive": []}, 4.0),
+    ("nature.leaf_plant", 3.0, {"form": "taro", "height": 1.8, "derive": []}, 4.0), ("nature.leaf_plant", 5.2, {"form": "strelitzia", "height": 1.8, "derive": []}, 4.0),
+    ("nature.leaf_plant", 7.2, {"form": "fern", "height": 1.5, "derive": []}, 4.0), ("nature.succulent", 9.2, {"form": "agave", "size": 1.3, "derive": []}, 4.0),
+    ("nature.succulent", 11.0, {"form": "yucca", "size": 1.6, "derive": []}, 4.0)
+]
+BRANCH_CENTER = 2.5
+BRANCH_CAMERA = {"eye": [BRANCH_CENTER, 7.0, 17.0], "target": [BRANCH_CENTER, 1.8, -2.5], "fov_y_degrees": 45.0, "near": 0.1,
+                 "far": 200.0, "shadow_range": 50.0}
+BRANCH_SIZE   = (1600, 900)
+BRANCH_WIND   = {"speed": 15.0, "turbulence": 1.0}
+BREEZE_WIND   = {"speed": 2.0, "turbulence": 1.0}
 BRANCH_STEP   = 0.3
 BRANCH_TIMES  = 4
 
@@ -148,19 +168,21 @@ def read_pfm(path):
 
 
 class Session:
-    def __init__(self, editor, scene, center=ROW_CENTER, prefix=""):
+    def __init__(self, editor, scene, center=ROW_CENTER, prefix="", view=None, size=(WIDTH, HEIGHT)):
         self.e = editor
         self.scene = scene
         self.center = center
         self.prefix = prefix
+        self.view = view
+        self.size = size
         self.index = 0
 
     def render(self, label, output="linear", shader_debug=0):
         self.index += 1
         extension = "pfm" if output == "linear" else "png"
         path = os.path.join(OUTPUT_DIR, f"{self.prefix}{self.index:02d}_{label}.{extension}")
-        arguments = {"scene": self.scene, "camera": camera(self.center), "width": WIDTH, "height": HEIGHT, "output": output,
-                     "msaa_samples": 0, "path": path, "shader_debug": shader_debug}
+        arguments = {"scene": self.scene, "camera": self.view if self.view else camera(self.center), "width": self.size[0],
+                     "height": self.size[1], "output": output, "msaa_samples": 0, "path": path, "shader_debug": shader_debug}
         if output == "linear":
             arguments["color_format"] = "rgba32f"
         self.e.call("render_scene_image", arguments)
@@ -259,8 +281,10 @@ def build_scene(editor, pieces, center):
     requests = []
     for piece in pieces:
         shape, x = piece[0], piece[1]
-        request = {"shape": shape, "position": [x, 0.0, 0.0], "name": f"wind {shape} {x}"}
-        if len(piece) > 2:
+        z = piece[3] if len(piece) > 3 else 0.0
+        name = f"wind {shape} {x} {z}" if len(piece) > 3 else f"wind {shape} {x}"
+        request = {"shape": shape, "position": [x, 0.0, z], "name": name}
+        if (len(piece) > 2) and piece[2]:
             request["parameters"] = piece[2]
         requests.append(request)
     if not requests:
@@ -379,13 +403,18 @@ def run_spectrum(s, pieces):
 def run_branches(s, pieces):
     s.set_wind(False)
     rest_world = s.pixels("branches_world_rest", shader_debug=36)
+    pngs = [s.render("branches_rest", output="png")]
     columns = piece_pixels_of(rest_world, pieces)
-    labels = [f"{shape} {parameters.get('species', '')}".strip() for shape, _, parameters in BRANCH_PIECES]
+    labels = [" ".join([shape] + [value for value in parameters.values() if isinstance(value, str)]) for shape, _, parameters, _ in BRANCH_PIECES]
     for label, p in zip(labels, columns):
         print(f"  {label}: {len(p)} pixels")
+    s.set_wind(True, BREEZE_WIND)
+    for step in range(2):
+        if step > 0:
+            s.advance(BRANCH_STEP)
+        pngs.append(s.render(f"branches_breeze_t{step}", output="png"))
     s.set_wind(True, BRANCH_WIND)
     images = []
-    pngs = []
     for step in range(BRANCH_TIMES):
         if step > 0:
             s.advance(BRANCH_STEP)
@@ -396,8 +425,8 @@ def run_branches(s, pieces):
         check(f"branches: the {label} moves between every two times", (len(p) > 0) and (min(moved) >= MIN_CHANGED_PIXELS),
               f"changed pixels {moved} of {len(p)}")
     s.set_wind(False)
-    for step, png in enumerate(pngs):
-        print(f"  branches t{step}: {png}")
+    for png in pngs:
+        print(f"  branches: {png}")
 
 
 def piece_states(s):
@@ -679,8 +708,8 @@ def main():
             run_flag(Session(editor, scene, SPECTRUM_CENTER, "flag_"), pieces)
             editor.call("advance_time", {"mode": "manual"})
         if run_all or args.only_branches:
-            scene, pieces = build_scene(editor, BRANCH_PIECES, SPECTRUM_CENTER)
-            run_branches(Session(editor, scene, SPECTRUM_CENTER, "branches_"), pieces)
+            scene, pieces = build_scene(editor, BRANCH_PIECES, BRANCH_CENTER)
+            run_branches(Session(editor, scene, BRANCH_CENTER, "branches_", BRANCH_CAMERA, BRANCH_SIZE), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

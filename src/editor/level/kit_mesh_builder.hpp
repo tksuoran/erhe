@@ -46,6 +46,38 @@ public:
 
 class Kit_mesh_builder;
 
+// How a generator helper's vertices take w1 inside a branch scope (doc/editor/level_tools.md "Wind data").
+enum class Kit_branch_w1 : unsigned int {
+    from_scope = 0, // the scope's current w1: a part attached to the branch at one point, or a part outside any branch
+    by_arc_length   // each station its arc length share along the part's centreline: the part is the branch
+};
+
+// Arc length shares along a curve: the cumulative chord lengths of c_samples + 1 evenly spaced parameters, interpolated.
+class Kit_arc_length
+{
+public:
+    static constexpr int c_samples = 64;
+
+    // center(t) for t in [0, 1]; a zero-length curve gives the parameter itself.
+    template <typename Center>
+    explicit Kit_arc_length(const Center& center)
+    {
+        glm::vec3 previous = center(0.0f);
+        m_cumulative[0] = 0.0f;
+        for (int i = 1; i <= c_samples; ++i) {
+            const glm::vec3 point = center(static_cast<float>(i) / static_cast<float>(c_samples));
+            m_cumulative[static_cast<std::size_t>(i)] = m_cumulative[static_cast<std::size_t>(i - 1)] + glm::length(point - previous);
+            previous = point;
+        }
+    }
+
+    // The share of the arc length from t = 0 to t, clamped to [0, 1]; 1 at t = 1.
+    [[nodiscard]] auto get_share(float t) const -> float;
+
+private:
+    std::array<float, c_samples + 1> m_cumulative{};
+};
+
 // The vertices a builder adds while this scope lives belong to the branch (doc/editor/level_tools.md "Wind data");
 // before and after it they are level 0 only. Scopes do not nest.
 class Kit_wind_branch_scope
@@ -74,6 +106,10 @@ public:
     void set_vertex_wind  (uint32_t vertex, float w1, float leaf_x, float leaf_side);
     // Puts an added vertex on a branch of its own, outside any scope (the radial branches of one ring solid).
     void set_vertex_wind_branch(uint32_t vertex, const Kit_wind_branch& branch, float w1);
+    // The w1 of an added vertex of the open branch scope.
+    void set_vertex_w1    (uint32_t vertex, float w1);
+    // Inside a branch scope: as Kit_wind_branch_scope::set_w1(), for a helper given the builder alone.
+    void set_wind_w1      (float w1);
 
     // The material slot of the facets added after this call; 0 until set.
     void set_slot    (uint32_t slot);

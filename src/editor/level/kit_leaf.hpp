@@ -1,5 +1,7 @@
 #pragma once
 
+#include "level/kit_mesh_builder.hpp"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -9,8 +11,6 @@ namespace GEO { class Mesh; }
 namespace erhe::geometry::shapes { class Sweep_parameters; }
 
 namespace editor {
-
-class Kit_mesh_builder;
 
 // The cross section of a leaf (Q2 of doc/plans/level_kit_more_shapes.md).
 enum class Kit_leaf_section : unsigned int {
@@ -35,13 +35,15 @@ public:
     float                    roll      {0.0f}; // radians the section turns about the spine: pi / 2 stands the blade on edge
     int                      steps     {5};
     int                      across    {1};    // folded: segments across each half; above 1 the halves arch down toward their edges
+    Kit_branch_w1            w1        {Kit_branch_w1::from_scope};
 };
 
 // Adds the leaf's closed parts to the builder under its current slot (Kit_mesh_builder::add_mesh()); scratch is the
 // generator's mesh the sweeps are made in, cleared before each, so its attributes are made once per generator run.
 void add_leaf(Kit_mesh_builder& builder, const Kit_leaf& leaf, GEO::Mesh& scratch);
 
-// Sweeps into the scratch mesh, cleared first, and adds the result to the builder.
-void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch);
+// Sweeps into the scratch mesh, cleared first, and adds the result to the builder; by_arc_length gives each station
+// its arc length share along the spine as w1 (a branch scope is open).
+void add_kit_sweep(Kit_mesh_builder& builder, const erhe::geometry::shapes::Sweep_parameters& parameters, GEO::Mesh& scratch, Kit_branch_w1 w1 = Kit_branch_w1::from_scope);
 
 } // namespace editor

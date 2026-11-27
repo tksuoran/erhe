@@ -532,8 +532,14 @@ void add_bamboo_twig(Kit_mesh_builder& builder, const glm::vec3& anchor, const g
     }
 }
 
-void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const Bamboo_detail& detail, Kit_random& random)
+// The cane is a level 1 branch from its foot to its tip; its nodes, twigs and leaves follow it where they stand.
+void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const Bamboo_detail& detail, Kit_random& random, Kit_random& wind_random)
 {
+    const Kit_arc_length        length{[&cane](const float t) -> glm::vec3 { return cane.get_center(t); }};
+    Kit_wind_branch_scope branch{
+        builder,
+        Kit_wind_branch{.root = cane.get_center(0.0f), .tip = cane.get_center(1.0f), .phase = wind_random.next_unit(), .flexibility = 1.0f}
+    };
     const uint32_t n = static_cast<uint32_t>(detail.sides);
     const int      m = detail.internodes;
     // A node's band is about a cane's width high.
@@ -553,6 +559,7 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
     for (const glm::vec2& station : stations) {
         const glm::vec3 center      = cane.get_center(station.x);
         const float     ring_radius = cane.get_radius(station.x) * station.y;
+        branch.set_w1(length.get_share(station.x));
         for (uint32_t i = 0; i < n; ++i) {
             builder.add_vertex(center + (ring_radius * around_y(cane.phase + (two_pi * static_cast<float>(i) / static_cast<float>(n)))));
         }
@@ -589,7 +596,9 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
         const float     azimuth   = cane.phase + (golden_angle * static_cast<float>(node)) + (((s % 2) == 0) ? 0.0f : pi) + (0.6f * next_signed(random));
         const float     elevation = at_tip ? random.next_range(1.0f, 1.3f) : random.next_range(0.45f, 0.9f);
         const float     reach     = leaf_length * random.next_range(0.7f, 1.1f);
-        const glm::vec3 anchor    = cane.get_center(t - (at_tip ? (0.3f * band) : 0.0f));
+        const float     anchor_t  = t - (at_tip ? (0.3f * band) : 0.0f);
+        const glm::vec3 anchor    = cane.get_center(anchor_t);
+        branch.set_w1(length.get_share(anchor_t)); // the spray follows the cane at its node
         const glm::vec3 level     = around_y(azimuth);
         const glm::vec3 tip       = anchor + (reach * ((std::cos(elevation) * level) + (std::sin(elevation) * y_axis)));
         builder.set_slot(bamboo_cane_slot);
@@ -620,6 +629,7 @@ void generate_bamboo(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // The level of detail scales the canes' sides; the nodes, sprays and leaves are the plant's form.
     detail.sides = kit_detail_count(values, detail.sides, 3, 2 * detail.sides);
     Kit_random random{values.get_seed(), "bamboo"};
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
     const float first_azimuth = random.next_range(0.0f, two_pi);
     for (int c = 0; c < culms; ++c) {
@@ -636,7 +646,7 @@ void generate_bamboo(const Kit_parameter_values& values, GEO::Mesh& mesh)
         cane.lean   = lean * (0.35f + (0.65f * share)) * random.next_range(0.6f, 1.0f);
         cane.arch   = (0.04f + (1.4f * lean)) * random.next_range(0.5f, 1.0f);
         cane.phase  = random.next_range(0.0f, two_pi);
-        add_bamboo_cane(builder, cane, detail, random);
+        add_bamboo_cane(builder, cane, detail, random, wind_random);
     }
     builder.write(mesh);
 }
@@ -1426,7 +1436,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.bamboo";
         shape.foliage_radius  = 0.5f;
-        shape.wind            = Kit_wind{.flexibility = 0.50f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .leaf_amplitude = 0.15f};
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .leaf_amplitude = 0.15f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Bamboo";
         shape.description     =

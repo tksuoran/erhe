@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -689,6 +690,7 @@ public:
     float     power      {1.0f};             // above 1 the base stays straight and the end bends
     float     roll       {0.0f};             // radians the section turns about the midrib
     float     descent    {1.0f};
+    Kit_branch_w1 w1     {Kit_branch_w1::from_scope}; // by_arc_length: the blade on the arc is a branch
 };
 
 class Blade_frame
@@ -746,6 +748,17 @@ void fit_blade_arc(Blade_arc& arc, const float lowest)
     fall   *= arc.length / static_cast<float>(steps);
     const float room = std::max((arc.base.y + ascent) - lowest, 0.02f * arc.length);
     arc.descent = std::min(1.0f, room / std::max(fall, 1.0e-6f));
+}
+
+[[nodiscard]] auto make_blade_arc_length(const Blade_arc& arc) -> Kit_arc_length
+{
+    return Kit_arc_length{[&arc](const float s) -> glm::vec3 { return blade_frame(arc, s).center; }};
+}
+
+// The level 1 branch along a blade's arc, from its base to its tip; the phase from the shape's wind stream.
+[[nodiscard]] auto make_blade_branch(const Blade_arc& arc, Kit_random& wind_random, const float flexibility) -> Kit_wind_branch
+{
+    return Kit_wind_branch{.root = blade_frame(arc, 0.0f).center, .tip = blade_frame(arc, 1.0f).center, .phase = wind_random.next_unit(), .flexibility = flexibility};
 }
 
 // A ring of a blade: where on the arc, and its section in shares of the blade's half width.
@@ -834,6 +847,7 @@ void get_blade_stations(const Blade& blade, std::vector<Blade_station>& out_stat
     }
 }
 
+// By arc length, leaves the scope's w1 at 1 (its tip): a part added after it in the scope states its own.
 void add_blade(Kit_mesh_builder& builder, const Blade& blade)
 {
     std::vector<Blade_station> stations;
@@ -841,10 +855,17 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
     get_blade_stations(blade, stations, tip_from);
     const uint32_t    n          = (blade.section == Blade_section::thick) ? 4u : 3u;
     const std::size_t ring_count = stations.size();
+    std::optional<Kit_arc_length> length;
+    if (blade.arc.w1 == Kit_branch_w1::by_arc_length) {
+        length.emplace(make_blade_arc_length(blade.arc));
+    }
     uint32_t first = 0;
     for (std::size_t r = 0; r < ring_count; ++r) {
         const Blade_station& station = stations[r];
         const Blade_frame    frame   = blade_frame(blade.arc, station.at);
+        if (length.has_value()) {
+            builder.set_wind_w1((r == 0) ? 0.0f : length->get_share(station.at)); // the whole first ring at the root
+        }
         const glm::vec3      edge    = (blade.half_width * station.half_width) * frame.side;
         const glm::vec3      lift    = (blade.half_width * station.lift) * frame.up;
         const uint32_t       v       = builder.add_vertex(frame.center + edge + lift);
@@ -863,7 +884,13 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
         - ((0.4f * blade.half_width * first_station.half_width) * start.along)
         - ((0.3f * blade.half_width * first_station.depth) * start.up);
     const glm::vec3      under{blade.arc.base.x, 0.0f, blade.arc.base.z};
+    if (length.has_value()) {
+        builder.set_wind_w1(0.0f);
+    }
     const uint32_t       base_cap = builder.add_vertex((blade.foot == Blade_foot::on_ground) ? under : behind);
+    if (length.has_value()) {
+        builder.set_wind_w1(1.0f);
+    }
     const uint32_t       tip      = builder.add_vertex(blade_frame(blade.arc, 1.0f).center);
     builder.set_slot(blade.slot);
     for (uint32_t i = 0; i < n; ++i) {
@@ -940,6 +967,9 @@ constexpr std::array<Blade_station, 4> yucca_stations{{
     {0.00f, 0.55f, 0.30f, 0.50f}, {0.30f, 1.00f, 0.40f, 0.42f}, {0.68f, 0.80f, 0.32f, 0.30f}, {0.93f, 0.22f, 0.10f, 0.12f}
 }};
 
+constexpr float succulent_leaf_flexibility  = 0.5f; // an agave's or an aloe's thick leaf
+constexpr float succulent_sword_flexibility = 0.8f; // a yucca's thin sword
+
 constexpr std::array<glm::vec2, 3> succulent_core {{{0.0f, 1.0f}, {0.6f, 1.1f}, {1.0f, 0.6f}}};
 constexpr std::array<glm::vec2, 5> succulent_trunk{{{0.0f, 1.45f}, {0.07f, 1.1f}, {0.5f, 0.92f}, {0.93f, 1.0f}, {1.0f, 0.8f}}};
 
@@ -953,6 +983,7 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const bool             yucca  = (form == "yucca");
     const float            detail = get_kit_detail_factor(values);
     Kit_random random{values.get_seed(), "succulent"};
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
 
     // The stem: a low core at the ground, or a yucca's trunk carrying the head.
@@ -1035,6 +1066,12 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
             }
         }
         fit_blade_arc(blade.arc, floor_y + (0.6f * blade.half_width));
+        // A live leaf is a stiff branch from the crown; a yucca's dead ones lie on its trunk, level 0.
+        std::optional<Kit_wind_branch_scope> branch;
+        if (!(yucca && (k < dead))) {
+            blade.arc.w1 = Kit_branch_w1::by_arc_length;
+            branch.emplace(builder, make_blade_branch(blade.arc, wind_random, yucca ? succulent_sword_flexibility : succulent_leaf_flexibility));
+        }
         add_blade(builder, blade);
     }
 
@@ -1080,7 +1117,7 @@ public:
 };
 
 // An arching blade from the tussock, blade 0 at its center and the last at its edge.
-void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, const Tuft& tuft, const int k, const float reach, const float length, const float droop)
+void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Tuft& tuft, const int k, const float reach, const float length, const float droop)
 {
     const float     share   = (static_cast<float>(k) + 0.5f) / static_cast<float>(tuft.blades);
     const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * next_signed(random));
@@ -1105,6 +1142,8 @@ void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, const Tuft& t
     blade.slot            = grass_blade_slot;
     blade.tip_slot        = grass_blade_slot;
     fit_blade_arc(blade.arc, 0.02f * tuft.height);
+    blade.arc.w1          = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.arc, wind_random, 1.0f)};
     add_blade(builder, blade);
 }
 
@@ -1112,6 +1151,7 @@ void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, const Tuft& t
 void add_tuft_stalk(
     Kit_mesh_builder&                    builder,
     Kit_random&                          random,
+    Kit_random&                          wind_random,
     const Tuft&                          tuft,
     const int                            k,
     const float                          reach,
@@ -1143,11 +1183,22 @@ void add_tuft_stalk(
     blade.slot            = grass_blade_slot;
     blade.tip_slot        = grass_plume_slot;
     blade.tip_from        = 1;
+    blade.arc.w1          = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.arc, wind_random, 1.0f)};
     add_blade(builder, blade);
 }
 
-// A reed: an upright cane with a drooping panicle at its top; returns the cane's arc for its leaves.
-[[nodiscard]] auto add_reed_cane(Kit_mesh_builder& builder, Kit_random& random, const Tuft& tuft, const int k, const int canes, const float reach) -> Blade_arc
+// A reed cane's arc and its level 1 branch, which its panicle and its leaves follow.
+class Reed_cane
+{
+public:
+    Blade_arc       arc;
+    Kit_wind_branch branch;
+    Kit_arc_length  length;
+};
+
+// A reed: an upright cane with a drooping panicle at its top; returns the cane for its leaves.
+[[nodiscard]] auto add_reed_cane(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const Tuft& tuft, const int k, const int canes, const float reach) -> Reed_cane
 {
     const float     share   = (static_cast<float>(k) + 0.5f) / static_cast<float>(canes);
     const float     azimuth = tuft.turn + (golden_angle * static_cast<float>(k)) + (0.3f * next_signed(random));
@@ -1168,6 +1219,10 @@ void add_tuft_stalk(
     cane.half_width      = 0.0075f * tuft.height;
     cane.slot            = grass_blade_slot;
     cane.tip_slot        = grass_blade_slot;
+    cane.arc.w1          = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch       cane_branch = make_blade_branch(cane.arc, wind_random, 1.0f);
+    const Kit_arc_length        cane_length = make_blade_arc_length(cane.arc);
+    Kit_wind_branch_scope       branch{builder, cane_branch};
     add_blade(builder, cane);
 
     Blade panicle;
@@ -1183,14 +1238,16 @@ void add_tuft_stalk(
     panicle.half_width      = 0.011f * tuft.height;
     panicle.slot            = grass_plume_slot;
     panicle.tip_slot        = grass_plume_slot;
+    branch.set_w1(cane_length.get_share(0.95f)); // the panicle follows the cane where it stands
     add_blade(builder, panicle);
-    return cane.arc;
+    return Reed_cane{.arc = cane.arc, .branch = cane_branch, .length = cane_length};
 }
 
 void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
     const std::string_view form = values.get_enum("form");
     Kit_random random{values.get_seed(), "grass tuft"};
+    Kit_random wind_random{values.get_seed(), "wind"};
     Tuft tuft;
     tuft.height = values.get_float("height");
     tuft.spread = values.get_float("spread");
@@ -1205,12 +1262,13 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const int   levels = (tuft.blades + canes - 1) / canes;
         const float reach  = 0.16f * tuft.height * (0.4f + tuft.spread);
         add_stem(builder, tussock_rings, 6, 0.035f * tuft.height, 0.02f * tuft.height, glm::vec3{0.0f}, 0.025f * tuft.height, tuft.detail);
-        std::vector<Blade_arc> arcs;
+        std::vector<Reed_cane> reed_canes;
         for (int k = 0; k < canes; ++k) {
-            arcs.push_back(add_reed_cane(builder, random, tuft, k, canes, reach));
+            reed_canes.push_back(add_reed_cane(builder, random, wind_random, tuft, k, canes, reach));
         }
         for (int k = 0; k < tuft.blades; ++k) {
-            const Blade_arc& cane    = arcs[static_cast<std::size_t>(k % canes)];
+            const Reed_cane& reed    = reed_canes[static_cast<std::size_t>(k % canes)];
+            const Blade_arc& cane    = reed.arc;
             const float      level   = (static_cast<float>(k / canes) + 0.5f + (0.3f * next_signed(random))) / static_cast<float>(levels);
             const float      azimuth = (golden_angle * static_cast<float>(k)) + (0.4f * next_signed(random));
             const float      grow    = random.next_range(0.8f, 1.0f);
@@ -1218,7 +1276,8 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
             leaf.stations        = grass_stations;
             leaf.detail          = tuft.detail;
             leaf.arc.out         = around_y(azimuth);
-            leaf.arc.base        = blade_frame(cane, 0.2f + (0.6f * level)).center;
+            const float      on_cane = 0.2f + (0.6f * level);
+            leaf.arc.base        = blade_frame(cane, on_cane).center;
             leaf.arc.length      = 0.36f * tuft.height * grow;
             leaf.arc.elevation_0 = glm::radians(66.0f);
             leaf.arc.elevation_1 = glm::radians(66.0f - (40.0f + (60.0f * tuft.spread)));
@@ -1227,6 +1286,9 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
             leaf.slot            = grass_blade_slot;
             leaf.tip_slot        = grass_blade_slot;
             fit_blade_arc(leaf.arc, 0.03f * tuft.height);
+            // The leaf follows its cane where it leaves it.
+            Kit_wind_branch_scope branch{builder, reed.branch};
+            branch.set_w1(reed.length.get_share(on_cane));
             add_blade(builder, leaf);
         }
         builder.write(mesh);
@@ -1237,17 +1299,17 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
     add_stem(builder, tussock_rings, 6, 1.3f * reach, (pampas ? 0.07f : 0.05f) * tuft.height, glm::vec3{0.0f}, (pampas ? 0.09f : 0.065f) * tuft.height, tuft.detail);
     for (int k = 0; k < tuft.blades; ++k) {
         if (pampas) {
-            add_tuft_blade(builder, random, tuft, k, reach, 0.8f * tuft.height, glm::radians(125.0f));
+            add_tuft_blade(builder, random, wind_random, tuft, k, reach, 0.8f * tuft.height, glm::radians(125.0f));
         } else {
-            add_tuft_blade(builder, random, tuft, k, reach, 0.9f * tuft.height, glm::radians(40.0f + (80.0f * tuft.spread)));
+            add_tuft_blade(builder, random, wind_random, tuft, k, reach, 0.9f * tuft.height, glm::radians(40.0f + (80.0f * tuft.spread)));
         }
     }
     const int stalks = pampas ? (2 + (tuft.blades / 6)) : (1 + (tuft.blades / 10));
     for (int k = 0; k < stalks; ++k) {
         if (pampas) {
-            add_tuft_stalk(builder, random, tuft, k, reach, 0.0065f * tuft.height, 3.5f, plume_stations);
+            add_tuft_stalk(builder, random, wind_random, tuft, k, reach, 0.0065f * tuft.height, 3.5f, plume_stations);
         } else {
-            add_tuft_stalk(builder, random, tuft, k, reach, 0.005f * tuft.height, 1.6f, ear_stations);
+            add_tuft_stalk(builder, random, wind_random, tuft, k, reach, 0.005f * tuft.height, 1.6f, ear_stations);
         }
     }
     builder.write(mesh);
@@ -1761,7 +1823,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.succulent";
         shape.foliage_radius  = 0.4f;
-        shape.wind            = Kit_wind{.flexibility = 0.03f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.1f, .leaf_amplitude = 0.02f};
+        shape.wind            = Kit_wind{.flexibility = 0.03f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.15f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .leaf_amplitude = 0.02f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Succulent";
         shape.description     =
@@ -1791,7 +1853,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.grass_tuft";
         shape.foliage_radius  = 0.15f;
-        shape.wind            = Kit_wind{.flexibility = 1.00f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .level1_flexibility = 1.0f, .leaf_amplitude = 0.20f};
+        shape.wind            = Kit_wind{.flexibility = 0.30f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .level1_flexibility = 0.8f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .leaf_amplitude = 0.20f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Grass tuft";
         shape.description     =

@@ -1,5 +1,6 @@
 #include "kit_shape_test_support.hpp"
 
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shapes.hpp"
 
@@ -10,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace editor::kit_test {
@@ -253,6 +255,170 @@ auto get_all_rows() -> const std::vector<Kit_shape_rows>&
         return batches;
     }();
     return all;
+}
+
+auto get_vertex_point(const GEO::Mesh& mesh, const GEO::index_t vertex) -> glm::vec3
+{
+    const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, vertex);
+    return glm::vec3{p.x, p.y, p.z};
+}
+
+auto position_fingerprint(const GEO::Mesh& mesh) -> std::array<double, 7>
+{
+    std::array<double, 7> sums{static_cast<double>(mesh.vertices.nb()), static_cast<double>(mesh.facets.nb()), 0.0, 0.0, 0.0, 0.0, 0.0};
+    for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
+        const glm::vec3 p = get_vertex_point(mesh, v);
+        sums[2] += p.x;
+        sums[3] += p.y;
+        sums[4] += p.z;
+        sums[5] += glm::length(p);
+        sums[6] += static_cast<double>(v) * (static_cast<double>(p.x) + (2.0 * p.y) + (3.0 * p.z));
+    }
+    return sums;
+}
+
+void expect_fingerprint(const Kit_parameter_values& values, const std::array<double, 7>& expected)
+{
+    const std::array<double, 7> actual = position_fingerprint(*generate(values));
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        EXPECT_NEAR(actual[i], expected[i], 1.0e-3 + (1.0e-6 * std::abs(expected[i])))
+            << values.to_canonical_text() << " component " << i << " is " << std::hexfloat << actual[i];
+    }
+}
+
+auto variant_values(const char* shape_id, const char* enum_name, const char* variant, const int seed) -> Kit_parameter_values
+{
+    Kit_parameter_values values = explicit_values(get_shape(shape_id), seed);
+    EXPECT_TRUE(values.set_enum(enum_name, variant)) << shape_id << " " << enum_name << " " << variant;
+    return values;
+}
+
+auto read_vertex_wind(const GEO::Mesh& mesh) -> std::vector<Vertex_wind>
+{
+    const erhe::geometry::Mesh_attributes attributes{mesh};
+    std::vector<Vertex_wind> out;
+    for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
+        EXPECT_TRUE(attributes.vertex_wind_branch_origin.has(v) && attributes.vertex_wind_branch_axis.has(v) && attributes.vertex_wind_leaf.has(v)) << "vertex " << v;
+        const GEO::vec4f origin = attributes.vertex_wind_branch_origin.try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        const GEO::vec4f axis   = attributes.vertex_wind_branch_axis  .try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        const GEO::vec4f leaf   = attributes.vertex_wind_leaf         .try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        out.push_back(Vertex_wind{
+            .root  = glm::vec3{origin.x, origin.y, origin.z},
+            .w1    = origin.w,
+            .axis  = glm::vec3{axis.x, axis.y, axis.z},
+            .phase = axis.w,
+            .flex  = leaf.z
+        });
+    }
+    return out;
+}
+
+auto read_vertex_slots(const GEO::Mesh& mesh) -> std::vector<uint32_t>
+{
+    std::vector<uint32_t> facet_slots;
+    read_kit_facet_slots(mesh, facet_slots);
+    std::vector<uint32_t> vertex_slots(mesh.vertices.nb(), 0u);
+    for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+        for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
+            vertex_slots[mesh.facets.vertex(f, c)] = facet_slots[f];
+        }
+    }
+    return vertex_slots;
+}
+
+auto group_branches(const std::vector<Vertex_wind>& wind) -> std::vector<std::vector<uint32_t>>
+{
+    std::vector<std::vector<uint32_t>> groups;
+    for (uint32_t v = 0; v < wind.size(); ++v) {
+        if (glm::length(wind[v].axis) == 0.0f) {
+            continue;
+        }
+        bool found = false;
+        for (std::vector<uint32_t>& group : groups) {
+            if ((wind[group.front()].root == wind[v].root) && (wind[group.front()].axis == wind[v].axis)) {
+                group.push_back(v);
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            groups.push_back({v});
+        }
+    }
+    return groups;
+}
+
+auto expect_arc_branch(const GEO::Mesh& mesh, const std::vector<Vertex_wind>& wind, const std::vector<uint32_t>& group, const Arc_branch_expectation& expectation) -> std::size_t
+{
+    const Vertex_wind& branch = wind[group.front()];
+    const float        length = glm::length(branch.axis);
+    EXPECT_GT(length, 0.0f);
+    EXPECT_GE(branch.root.y, 0.0f);
+    EXPECT_GE(branch.phase, 0.0f);
+    EXPECT_LT(branch.phase, 1.0f);
+    for (const uint32_t v : group) {
+        EXPECT_GE(wind[v].w1, 0.0f) << "vertex " << v;
+        EXPECT_LE(wind[v].w1, 1.0f) << "vertex " << v;
+        EXPECT_EQ(wind[v].phase, branch.phase) << "vertex " << v;
+        EXPECT_FLOAT_EQ(wind[v].flex, expectation.flexibility) << "vertex " << v;
+    }
+    std::size_t root_count = 0;
+    while ((root_count < group.size()) && (wind[group[root_count]].w1 == 0.0f)) {
+        const uint32_t v = group[root_count];
+        EXPECT_EQ(v, group.front() + static_cast<uint32_t>(root_count)) << "the root station is consecutive";
+        EXPECT_LE(glm::length(get_vertex_point(mesh, v) - branch.root), expectation.root_reach * length) << "root station vertex " << v;
+        ++root_count;
+    }
+    EXPECT_GE(root_count, 3u) << "the whole root station has w1 = 0";
+    std::size_t rising = root_count;
+    while (((rising + 1) < group.size()) && (wind[group[rising + 1]].w1 >= wind[group[rising]].w1) && (group[rising + 1] == (group[rising] + 1))) {
+        ++rising;
+    }
+    EXPECT_GT(rising, root_count) << "stations after the root";
+    if (rising < group.size()) {
+        EXPECT_GE(wind[group[rising]].w1, 0.75f) << "the stations rise toward the tip";
+    }
+    const glm::vec3 tip = branch.root + branch.axis;
+    float tip_distance = std::numeric_limits<float>::max();
+    for (const uint32_t v : group) {
+        if (wind[v].w1 == 1.0f) {
+            tip_distance = std::min(tip_distance, glm::length(get_vertex_point(mesh, v) - tip));
+        }
+    }
+    EXPECT_LE(tip_distance, expectation.tip_reach * length) << "a vertex at w1 = 1 at the tip";
+    return rising + 1;
+}
+
+void expect_level0_vertices(const std::vector<Vertex_wind>& wind)
+{
+    uint32_t first_branch_vertex = 0;
+    while ((first_branch_vertex < wind.size()) && (glm::length(wind[first_branch_vertex].axis) == 0.0f)) {
+        ++first_branch_vertex;
+    }
+    EXPECT_GT(first_branch_vertex, 0u) << "the level 0 part is built first";
+    EXPECT_LT(first_branch_vertex, wind.size()) << "a branch follows";
+}
+
+void expect_wind_through_slot_split(const Kit_parameter_values& values)
+{
+    SCOPED_TRACE(values.to_canonical_text());
+    const std::shared_ptr<erhe::geometry::Geometry> whole = make_kit_geometry(values);
+    std::vector<std::shared_ptr<erhe::geometry::Geometry>> parts;
+    EXPECT_EQ(make_kit_part_geometries(values, parts), "");
+    std::size_t whole_branch_vertices = 0;
+    for (const Vertex_wind& vertex : read_vertex_wind(whole->get_mesh())) {
+        whole_branch_vertices += (glm::length(vertex.axis) > 0.0f) ? 1u : 0u;
+    }
+    std::size_t branch_vertices = 0;
+    for (const std::shared_ptr<erhe::geometry::Geometry>& part : parts) {
+        for (const Vertex_wind& vertex : read_vertex_wind(part->get_mesh())) {
+            branch_vertices += (glm::length(vertex.axis) > 0.0f) ? 1u : 0u;
+            EXPECT_GE(vertex.root.y, 0.0f);
+        }
+    }
+    EXPECT_GT(whole_branch_vertices, 0u);
+    // A vertex shared by two slots' facets is in both parts.
+    EXPECT_GE(branch_vertices, whole_branch_vertices);
 }
 
 } // namespace editor::kit_test

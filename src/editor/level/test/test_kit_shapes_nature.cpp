@@ -302,31 +302,6 @@ TEST(Kit_nature_shapes, bush_passes_at_the_corners_over_seeds)
     }
 }
 
-// The vertex and facet counts, the sums of the position components and an index-weighted sum (a reordering or a
-// swapped pair changes it): a fingerprint that holds across math libraries.
-[[nodiscard]] auto position_fingerprint(const GEO::Mesh& mesh) -> std::array<double, 7>
-{
-    std::array<double, 7> sums{static_cast<double>(mesh.vertices.nb()), static_cast<double>(mesh.facets.nb()), 0.0, 0.0, 0.0, 0.0, 0.0};
-    for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
-        const glm::vec3 p = point_of(mesh, v);
-        sums[2] += p.x;
-        sums[3] += p.y;
-        sums[4] += p.z;
-        sums[5] += glm::length(p);
-        sums[6] += static_cast<double>(v) * (static_cast<double>(p.x) + (2.0 * p.y) + (3.0 * p.z));
-    }
-    return sums;
-}
-
-void expect_fingerprint(const Kit_parameter_values& values, const std::array<double, 7>& expected)
-{
-    const std::array<double, 7> actual = position_fingerprint(*generate(values));
-    for (std::size_t i = 0; i < actual.size(); ++i) {
-        EXPECT_NEAR(actual[i], expected[i], 1.0e-3 + (1.0e-6 * std::abs(expected[i])))
-            << values.to_canonical_text() << " component " << i << " is " << std::hexfloat << actual[i];
-    }
-}
-
 // The wind data draws from a random stream of its own: the positions of a fixed seed are those of the generators
 // before they emitted wind data.
 TEST(Kit_nature_shapes, wind_data_leaves_tree_and_bush_positions_unchanged)
@@ -343,75 +318,6 @@ TEST(Kit_nature_shapes, wind_data_leaves_tree_and_bush_positions_unchanged)
         expect_fingerprint(values, entry.second);
     }
     expect_fingerprint(explicit_values(get_shape("nature.bush"), 7), {0x1.f4p+7, 0x1.c8p+8, -0x1.1b42a17f4p+3, 0x1.629088228p+6, 0x1.069a44c54p+2, 0x1.fe5f7d438p+6, 0x1.ad1a00baf7dp+14});
-}
-
-// The wind values of one vertex.
-class Vertex_wind
-{
-public:
-    glm::vec3 root  {0.0f};
-    float     w1    {0.0f};
-    glm::vec3 axis  {0.0f};
-    float     phase {0.0f};
-    float     flex  {0.0f};
-};
-
-// Every vertex's wind values; fails when a vertex lacks an attribute.
-[[nodiscard]] auto read_vertex_wind(const GEO::Mesh& mesh) -> std::vector<Vertex_wind>
-{
-    const erhe::geometry::Mesh_attributes attributes{mesh};
-    std::vector<Vertex_wind> out;
-    for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
-        EXPECT_TRUE(attributes.vertex_wind_branch_origin.has(v) && attributes.vertex_wind_branch_axis.has(v) && attributes.vertex_wind_leaf.has(v)) << "vertex " << v;
-        const GEO::vec4f origin = attributes.vertex_wind_branch_origin.try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
-        const GEO::vec4f axis   = attributes.vertex_wind_branch_axis  .try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
-        const GEO::vec4f leaf   = attributes.vertex_wind_leaf         .try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
-        out.push_back(Vertex_wind{
-            .root  = glm::vec3{origin.x, origin.y, origin.z},
-            .w1    = origin.w,
-            .axis  = glm::vec3{axis.x, axis.y, axis.z},
-            .phase = axis.w,
-            .flex  = leaf.z
-        });
-    }
-    return out;
-}
-
-// The slot of every vertex, from the facets that use it.
-[[nodiscard]] auto read_vertex_slots(const GEO::Mesh& mesh) -> std::vector<uint32_t>
-{
-    std::vector<uint32_t> facet_slots;
-    editor::read_kit_facet_slots(mesh, facet_slots);
-    std::vector<uint32_t> vertex_slots(mesh.vertices.nb(), 0u);
-    for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
-        for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
-            vertex_slots[mesh.facets.vertex(f, c)] = facet_slots[f];
-        }
-    }
-    return vertex_slots;
-}
-
-// The vertices of each branch (same root and axis), in index order, in the order the branches first appear.
-[[nodiscard]] auto group_branches(const std::vector<Vertex_wind>& wind) -> std::vector<std::vector<uint32_t>>
-{
-    std::vector<std::vector<uint32_t>> groups;
-    for (uint32_t v = 0; v < wind.size(); ++v) {
-        if (glm::length(wind[v].axis) == 0.0f) {
-            continue;
-        }
-        bool found = false;
-        for (std::vector<uint32_t>& group : groups) {
-            if ((wind[group.front()].root == wind[v].root) && (wind[group.front()].axis == wind[v].axis)) {
-                group.push_back(v);
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            groups.push_back({v});
-        }
-    }
-    return groups;
 }
 
 // A limb's branch: its first ring (the leading w1 = 0 vertices) is centred on the root at w1 = 0, its rings keep one w1

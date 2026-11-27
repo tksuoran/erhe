@@ -681,3 +681,52 @@ TEST(Kit_stone_lantern, the_caps_corners_turn_up_with_the_curve)
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The wind data draws from a random stream of its own: these constants were measured on the generator before it
+// emitted wind data.
+TEST(Kit_nature_wind, blocky_tree_positions_unchanged)
+{
+    expect_fingerprint(variant_values("nature.blocky_tree", "form", "cluster", 7), {0x1.8p+6, 0x1.2p+6, 0x1.0b791f38p+1, 0x1.ff0fbd0cp+6, -0x1.626bd88cp+4, 0x1.1dfe42b2p+7, 0x1.188462209b4p+13});
+}
+
+// Blocky tree, cluster form: each beam from the trunk is a branch, its block following its tip; the trunk, the root
+// blocks and the top cube are level 0.
+TEST(Kit_nature_wind, blocky_tree_beams_are_branches)
+{
+    for (const int seed : {1, 7, 23}) {
+        const Kit_parameter_values values = variant_values("nature.blocky_tree", "form", "cluster", seed);
+        SCOPED_TRACE(values.to_canonical_text());
+        const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+        const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+        const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+        expect_level0_vertices(wind);
+        EXPECT_EQ(static_cast<int>(groups.size()), values.get_int("blocks") - 1);
+        for (const std::vector<uint32_t>& group : groups) {
+            const Vertex_wind& branch = wind[group.front()];
+            EXPECT_GT(branch.root.y, 0.0f);
+            EXPECT_EQ(branch.flex, 1.0f);
+            // The block's vertices at w1 = 1, then the beam's eight corners: four at its root, four at its tip.
+            ASSERT_GT(group.size(), 8u);
+            const std::size_t beam = group.size() - 8;
+            const std::size_t at_root = static_cast<std::size_t>(std::count_if(group.begin() + static_cast<std::ptrdiff_t>(beam), group.end(), [&wind](const uint32_t v) { return wind[v].w1 == 0.0f; }));
+            EXPECT_EQ(at_root, 4u) << "the beam's root face";
+            for (std::size_t k = 0; k < group.size(); ++k) {
+                const uint32_t  v = group[k];
+                const glm::vec3 p = get_vertex_point(*mesh, v);
+                if (k < beam) {
+                    EXPECT_EQ(wind[v].w1, 1.0f) << "block vertex " << v;
+                    continue;
+                }
+                const float     w1  = wind[v].w1;
+                const glm::vec3 end = branch.root + (w1 * branch.axis);
+                EXPECT_TRUE((w1 == 0.0f) || (w1 == 1.0f)) << "beam corner " << v << " w1 " << w1;
+                EXPECT_LT(std::abs(glm::dot(p - end, branch.axis)), 1.0e-4f * glm::dot(branch.axis, branch.axis)) << "beam corner " << v;
+            }
+        }
+    }
+    expect_wind_through_slot_split(variant_values("nature.blocky_tree", "form", "cluster", 7));
+}
+
+} // anonymous namespace

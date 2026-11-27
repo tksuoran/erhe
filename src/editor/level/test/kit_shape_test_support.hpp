@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -136,5 +137,50 @@ template <typename T>
     }
     return all;
 }
+
+[[nodiscard]] auto get_vertex_point(const GEO::Mesh& mesh, GEO::index_t vertex) -> glm::vec3;
+
+// The vertex and facet counts, the sums of the position components and an index-weighted sum (a reordering or a
+// swapped pair changes it): a fingerprint that holds across math libraries.
+[[nodiscard]] auto position_fingerprint(const GEO::Mesh& mesh) -> std::array<double, 7>;
+void expect_fingerprint(const Kit_parameter_values& values, const std::array<double, 7>& expected);
+// The values of the shape with an explicit mask at the seed, the enum parameter set to the variant.
+[[nodiscard]] auto variant_values(const char* shape_id, const char* enum_name, const char* variant, int seed) -> Kit_parameter_values;
+
+// The wind values of one vertex (doc/editor/level_tools.md "Wind data").
+class Vertex_wind
+{
+public:
+    glm::vec3 root  {0.0f};
+    float     w1    {0.0f};
+    glm::vec3 axis  {0.0f};
+    float     phase {0.0f};
+    float     flex  {0.0f};
+};
+
+// Every vertex's wind values; fails when a vertex lacks an attribute.
+[[nodiscard]] auto read_vertex_wind(const GEO::Mesh& mesh) -> std::vector<Vertex_wind>;
+// The slot of every vertex, from the facets that use it.
+[[nodiscard]] auto read_vertex_slots(const GEO::Mesh& mesh) -> std::vector<uint32_t>;
+// The vertices of each branch (same root and axis), in index order, in the order the branches first appear.
+[[nodiscard]] auto group_branches(const std::vector<Vertex_wind>& wind) -> std::vector<std::vector<uint32_t>>;
+
+class Arc_branch_expectation
+{
+public:
+    float flexibility{1.0f};
+    float root_reach {0.35f}; // the root station lies within this share of the branch length of the root
+    float tip_reach  {0.05f}; // a vertex at w1 = 1 lies within this share of the branch length of the tip
+};
+
+// A branch along an arc (doc/editor/level_tools.md "Wind data"): root station at w1 = 0, rising stations, a tip vertex
+// at w1 = 1. Returns the count of the leading vertices whose w1 rises (the branch's own stations).
+auto expect_arc_branch(const GEO::Mesh& mesh, const std::vector<Vertex_wind>& wind, const std::vector<uint32_t>& group, const Arc_branch_expectation& expectation) -> std::size_t;
+
+// The mesh starts with level 0 vertices (a zero axis) and has a branch after them.
+void expect_level0_vertices(const std::vector<Vertex_wind>& wind);
+
+// make_kit_geometry() and make_kit_part_geometries() keep the wind attributes on every vertex of every slot part.
+void expect_wind_through_slot_split(const Kit_parameter_values& values);
 
 } // namespace editor::kit_test

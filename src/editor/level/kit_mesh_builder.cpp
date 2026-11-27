@@ -98,7 +98,7 @@ Kit_wind_branch_scope::~Kit_wind_branch_scope() noexcept
 
 void Kit_wind_branch_scope::set_w1(const float w1)
 {
-    m_builder.m_wind_w1 = w1;
+    m_builder.set_wind_w1(w1);
 }
 
 void Kit_wind_branch_scope::set_leaf(const float leaf_x, const float leaf_side)
@@ -128,6 +128,32 @@ void Kit_mesh_builder::set_vertex_wind_branch(const uint32_t vertex, const Kit_w
         .branch_axis   = glm::vec4{branch.tip - branch.root, branch.phase},
         .leaf          = glm::vec4{0.0f, 0.0f, branch.flexibility, 0.0f}
     };
+}
+
+void Kit_mesh_builder::set_vertex_w1(const uint32_t vertex, const float w1)
+{
+    ERHE_VERIFY(m_wind_branch.has_value() && (vertex < m_wind_vertices.size()));
+    m_wind_vertices[vertex].branch_origin.w = w1;
+}
+
+void Kit_mesh_builder::set_wind_w1(const float w1)
+{
+    ERHE_VERIFY(m_wind_branch.has_value());
+    m_wind_w1 = w1;
+}
+
+auto Kit_arc_length::get_share(const float t) const -> float
+{
+    const float total = m_cumulative.back();
+    const float u     = std::clamp(t, 0.0f, 1.0f);
+    if (!(total > 0.0f)) {
+        return u;
+    }
+    const float       x     = u * static_cast<float>(c_samples);
+    const std::size_t i     = std::min(static_cast<std::size_t>(x), static_cast<std::size_t>(c_samples - 1));
+    const float       f     = x - static_cast<float>(i);
+    const float       along = m_cumulative[i] + (f * (m_cumulative[i + 1] - m_cumulative[i]));
+    return (u >= 1.0f) ? 1.0f : std::min(along / total, 1.0f);
 }
 
 void Kit_mesh_builder::set_slot(const uint32_t slot)
