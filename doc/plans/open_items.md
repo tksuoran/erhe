@@ -107,6 +107,8 @@ the user's review.
     glass): built and verified on Vulkan, on in the desktop presets; the
     Metal and Windows runs
     (`doc/plans/transparent_shadows.md` "Verification open").
+28. Foliage wind animation: `doc/plans/foliage_wind.md` "Steps", in order;
+    the user looks at each visual step.
 
 ## Quest session follow-ups
 

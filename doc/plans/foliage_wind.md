@@ -1,0 +1,167 @@
+# Foliage wind animation
+
+Status: in progress
+
+Idle and wind animation of vegetation kit shapes (`nature.tree`,
+`nature.bush`, `nature.palm`, `nature.palm_clump`, `nature.palm_shrub`,
+`nature.leaf_plant`, `nature.succulent`, `nature.grass_tuft`,
+`nature.bamboo`), as vertex displacement in `res/shaders/standard.vert`.
+The method follows Ralf Habel, "Real-time Rendering and Animation of
+Vegetation" (PhD thesis, TU Wien, 2009), chapter 4 "Physically Guided
+Animation of Trees" and section 2.3.2 "Grass Animation"; equation and
+section numbers below are the thesis's. The document extends
+`doc/editor/level_tools.md` "Foliage paint" and `doc/erhe/scene_renderer.md`.
+
+One step is one commit and one coder brief
+(`doc/agents/orchestration_harness.md`). A step marked "visual" changes what
+the viewport shows; the user looks at it before the next step starts being
+reviewed. A done step is removed from "Steps" and what it built is described
+in the owning document.
+
+## Method
+
+No state is kept between frames: the displaced position of a vertex is a
+function of its rest position, its wind data and the wind state of the
+frame (thesis 4.3, "hierarchical vertex displacement").
+
+- W1 Hierarchy. A vegetation shape has three levels: level 0 is the trunk
+  (or the whole plant where there is no trunk), level 1 a branch (limb,
+  frond, spray, blade), and the leaf level. A vertex carries its normalized
+  coordinate along each level it belongs to, the thesis's vector w (figure
+  4.6): for a level above the vertex's own, the coordinate where its branch
+  is attached. The shader deforms level 0 first, then level 1, then the
+  leaf, each on the result of the one before (4.6).
+- W2 Beam. A branch bends as a tapered Euler-Bernoulli beam fixed at its
+  root. The deflection of the unit beam is `u(x) = c2 x^2 + c4 x^4` (4.8),
+  with c2 and c4 from the taper ratio (table 4.1), normalized so `u(1) = 1`.
+  The deflected vertex is length corrected: it moves along the tangent by
+  `d(x) = (u / u') (s - 1)`, `s = sqrt(1 + u'^2)`, so a strong bend turns
+  the branch instead of stretching it (4.9 - 4.11, 4.23).
+- W3 Motion. Each branch is an independent damped harmonic oscillator
+  driven by turbulent wind (4.5). Its amplitude spectrum is the wind
+  spectrum `P(f) ~ vm / (1 + f / vm)^(5/3)` (4.15) times the oscillator
+  response `1 / sqrt((fh^2 - f^2)^2 + (f gamma)^2)` (4.16), with the
+  resonance `fh = 2.55 L^-0.59` Hz of a leafy branch of length L (4.20).
+  The CPU samples that spectrum at K frequencies per level and the shader
+  sums K sinusoids per deflection axis, with a phase per branch. The thesis
+  stores the inverse Fourier transform in 2D motion textures (4.5.3); erhe
+  evaluates the same spectrum directly because its vertex shaders bind no
+  textures ("Later" has the texture form).
+- W4 Wind direction. The turbulent amplitude of a branch is offset by the
+  wind vector projected on the branch's two deflection axes (4.21, 4.22), so
+  strong wind leans the plant downwind. The wind strength is modulated by a
+  low-frequency gust field that travels over the world along the wind
+  direction (2.3.2), so a meadow shows gust fronts.
+- W5 Leaves. A leaf samples a turbulence field that moves through the plant
+  along the wind direction, so nearby leaves flutter together (4.7.2). It
+  flutters with a linear deflection `u(x) = A x` along its normal, and with
+  a torsion whose sign follows the side of the leaf's midrib the vertex is
+  on (4.7.1).
+- W6 Normals. Normal and tangent follow the deflection through the Jacobian
+  of the uncorrected deflection (4.14, 4.25, 4.26).
+
+## Design
+
+- D1 Wind state. `Wind_config` (codegen, `src/editor/config/definitions/`)
+  holds `enabled`, `direction` (degrees in the xz plane, the heading the
+  wind blows toward), `speed` (mean wind speed in m/s; a low speed is the
+  idle animation) and `turbulence` (a factor on the turbulent amplitude);
+  step 6 adds the gust fields. The editor settings hold the default and
+  `Scene_settings` an optional per-scene override, as for `Sky_config`. The
+  Settings window shows it; `get_scene_settings` / `set_scene_settings`
+  read and write it.
+- D2 Wind time is the editor's simulation time (`Time::get_simulation_time_ns()`),
+  carried to the render thread in `Frame_packet`. Paused time freezes the
+  foliage and MCP `advance_time` steps it.
+- D3 Shader inputs. `Wind_parameters` travels through
+  `Base_render_parameters` into the camera block, as `Sky_parameters` does,
+  in every pass that draws scene meshes (forward, depth prepass, every
+  shadow pass, ID): the wind vector, the time in seconds, the turbulence
+  factor, and per level K (frequency, amplitude) pairs of W3. The spectrum
+  sampling is a function of `Wind_config` alone and runs when the config
+  changes.
+- D4 Which meshes sway. `erhe::scene::Mesh` carries a wind response (off by
+  default): the level 0 length, flexibility and taper coefficients, the
+  level 1 flexibility and the leaf flutter amplitude. `Level_kits` sets it
+  on the pieces of a shape whose `Kit_shape_definition` states wind values.
+  `Shader_key` has a `USE_WIND` axis that follows the wind response, copied
+  into the depth, shadow and ID keys beside `USE_SKINNING`; the response
+  values go into the primitive record. A mesh without a wind response draws
+  with the shader it has today.
+- D5 Wind vertex data. A wind vertex format (a variant of the unskinned
+  format, as the skinned format is) adds one stream of three vec4
+  attributes:
+  `wind_hierarchy` = (w0, w1, leaf x, leaf side), `wind_branch_origin` =
+  (level 1 root in node space, branch phase), `wind_branch_axis` = (level 1
+  tip minus root in node space, level 1 taper). The thesis reads the
+  per-branch values from a branch data texture by branch index (table 4.2);
+  erhe stores them per vertex of the wind stream, which only vegetation
+  meshes have. `Kit_mesh_builder` takes the values from the generators and
+  writes them as Geogram vertex attributes; `extract_kit_slot_mesh` copies
+  them. A wind mesh whose format lacks the stream uses w0 = node-space
+  height over the level 0 length and has no level 1 or leaf motion.
+- D6 Bounds. The world bounding box of a mesh with a wind response is
+  padded by the largest displacement its response and the wind config give,
+  where `Mesh::get_aabb_world()` builds it. Ray tracing, CPU picking, the
+  lightmap baker and PVS keep the rest pose.
+- D7 Phase per piece. The level 0 phase and the gust sample come from the
+  node's world position (`world_from_node[3]`), so pieces that share one
+  mesh move differently.
+
+## Steps
+
+1. Wind state plumbing (no visual change). D1, D2, D3 without the spectrum
+   pairs: `Wind_config`, the scene override, the Settings window section,
+   the MCP settings tools, simulation time in `Frame_packet`,
+   `Wind_parameters` in the camera block for the forward, depth, shadow and
+   ID passes. Check: `set_scene_settings` / `get_scene_settings` round trip
+   of the wind fields over MCP.
+2. Whole-plant sway (visual). D4, D6, D7 and W2 at level 0 with the D5
+   fallback coordinate; the motion is a placeholder sum of sines. Every
+   vegetation shape states wind values. Check: a verify script group places
+   one piece of each vegetation shape, steps time with `advance_time` and
+   shows that two renders differ with wind on and are equal with wind off,
+   in the color image and in the shadow on the ground.
+3. Spectral motion (visual). W3: the spectrum sampling with unit tests (the
+   peak sits at fh for low damping, the amplitudes fall with frequency for
+   high damping), the pairs in the camera block, the shader sum, D6 from the
+   spectrum's amplitude.
+4. Branch level, trees (visual). D5 through the whole path (Geogram
+   attributes, `Kit_mesh_builder`, `extract_kit_slot_mesh`, the primitive
+   builder, the wind vertex format, shader inputs) and W1, W2 at level 1.
+   `nature.tree` and `nature.bush` emit the data: limbs swing on the trunk,
+   clumps follow their limb. Unit tests: every vertex of a limb has that
+   limb's origin and axis, w1 runs 0 - 1 along it and w0 is its attachment.
+5. Branch level, the other shapes (visual). Palm fronds, palm clump stems,
+   palm shrub fronds, leaf plant stems and blades, bamboo culms and sprays,
+   grass blades and succulent leaves emit the D5 data.
+6. Wind direction and gusts (visual). W4, the gust fields of `Wind_config`
+   (strength, size, speed).
+7. Leaf flutter (visual). W5. The generators emit leaf x and leaf side for
+   clump, blade, frond and leaf vertices.
+8. Normals (visual in specular and transmitted light). W6.
+9. Final pass. Selection outline and edge lines of a swaying mesh
+   (`content_line_ribbon.vert`, `compute_before_line.comp`), the wind
+   response through the world-space bake of prepared assets, the OpenGL
+   tree, `doc/editor/level_tools.md` and `doc/erhe/scene_renderer.md`
+   brought up to date, then the gates: `editor_level_tests`,
+   `scripts/level_tools_verify.py`, `ctest -L editor`.
+
+## Later
+
+- 2D motion textures (4.5.3): the spectra as inverse-FFT textures sampled
+  in the vertex shader along one trajectory per branch, when the sinusoid
+  sum shows up in a frame profile.
+- Shape detail for flutter: tree and bush crowns built from leaf cards
+  where the clump solids hide the flutter (the user allows shape changes,
+  2026-11-27).
+- A wind response on meshes that are no kit piece (imported vegetation the
+  user flags as foliage), with the D5 fallback coordinate.
+- The physical damping and mass of 4.5.1 per shape, in place of one damping
+  value per level.
+
+## For the user to review
+
+- The sinusoid sum in place of motion textures (W3).
+- Per-branch data in a vertex stream in place of a branch data texture (D5).
+- Wind is on by default at a low speed (D1).
