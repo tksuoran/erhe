@@ -225,7 +225,7 @@ one per frame in flight).
 `Wind_config` (`src/editor/config/definitions/wind_config.py`) is the wind
 of the foliage animation: `enabled` (default on), `direction_deg` (degrees
 in the xz plane, the heading the wind blows toward: 0 is +X, 90 is +Z),
-`speed` (mean wind speed in m/s, default 2) and `turbulence` (a factor on
+`speed` (mean wind speed in m/s, default 2, 0 - 30) and `turbulence` (0 - 4, a factor on
 the turbulent amplitude, default 1). The editor-global default is
 `Editor_settings_config::wind` (Settings window, "Wind"); `Scene_settings::wind`
 (scene settings `_version` 5) overrides it per scene (Properties window of
@@ -234,7 +234,9 @@ the Scene, MCP `get_scene_settings` / `set_scene_settings` `settings.wind`).
 `Scene_root::update_wind()` derives the time-independent part of the camera
 block `Wind_parameters` (`doc/erhe/scene_renderer.md` "Wind") from the
 scene's effective wind: velocity `speed * (cos d, 0, sin d)` and the
-turbulence, both zero when disabled. It runs where the effective wind
+turbulence, both zero when disabled, the speed and turbulence clamped to the
+ranges the swaying meshes' bounds assume (`erhe::scene::c_wind_bound_speed`,
+`c_wind_bound_turbulence`). It runs where the effective wind
 changes: `App_scenes::register_scene_root()` (a new or loaded scene), an
 edit of the Settings window section (`App_scenes::update_wind()`, every
 scene), an edit of the scene's override in the Properties window and MCP

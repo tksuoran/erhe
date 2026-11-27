@@ -1,0 +1,46 @@
+#pragma once
+
+#include "erhe_math/aabb.hpp"
+
+namespace erhe::scene {
+
+// The placeholder level 0 motion of res/shaders/erhe_wind.glsl (doc/erhe/scene_renderer.md
+// "Wind response"): the tip deflection, as a share of the level 0 length, at flexibility 1.
+inline constexpr float c_wind_max_tip_share     = 0.6f;  // the smooth saturation limit
+inline constexpr float c_wind_sway_gain         = 0.03f; // turbulent sway per m/s of wind speed and per unit turbulence
+inline constexpr float c_wind_lean_gain         = 0.01f; // steady lean per (m/s)^2 of wind speed
+// The largest wind the bounds account for: the top of the Wind_config UI ranges.
+inline constexpr float c_wind_bound_speed       = 30.0f;
+inline constexpr float c_wind_bound_turbulence  = 4.0f;
+
+// The c4 share c4 / (c2 + c4) of the tapered beam deflection u(x) = c2 x^2 + c4 x^4
+// (Habel 2009, table 4.1), by the taper ratio of the branch.
+inline constexpr float c_wind_c4_share_taper_0_05 = 0.772647f;
+inline constexpr float c_wind_c4_share_taper_0_1  = 0.545333f;
+inline constexpr float c_wind_c4_share_taper_0_2  = 0.256802f;
+inline constexpr float c_wind_c4_share_taper_0_3  = 0.063116f;
+
+// How a mesh sways in the wind (doc/erhe/scene_renderer.md "Wind response"). Level 0 bends
+// the whole mesh about its node +Y axis; the level 1 and leaf values are stored for the
+// branch and leaf levels of doc/plans/foliage_wind.md.
+class Wind_response
+{
+public:
+    [[nodiscard]] auto operator==(const Wind_response& other) const -> bool = default;
+
+    // The largest tip deflection share the level 0 motion reaches at c_wind_bound_speed
+    // and c_wind_bound_turbulence.
+    [[nodiscard]] auto get_max_tip_share() const -> float;
+
+    // The largest distance a vertex inside node_aabb moves (node space): the bound that
+    // pads the mesh's render bounds (Mesh::get_render_aabb_world()).
+    [[nodiscard]] auto get_node_padding(const erhe::math::Aabb& node_aabb) const -> float;
+
+    float level0_length     {1.0f}; // node-space plant height
+    float level0_flexibility{0.0f}; // factor on the tip deflection share
+    float level0_c4_share   {c_wind_c4_share_taper_0_1};
+    float level1_flexibility{0.0f};
+    float leaf_amplitude    {0.0f};
+};
+
+} // namespace erhe::scene

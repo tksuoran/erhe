@@ -539,6 +539,38 @@ void Level_kits::on_kit_piece_record_changed(const erhe::scene::Node& node)
     m_connector_indicators.forget_piece(node);
 }
 
+void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
+{
+    const std::optional<Kit_piece_data> record = read_kit_piece(mesh);
+    const Kit_shape_definition* const   shape  = record.has_value() ? m_library.find(record.value().shape) : nullptr;
+    if ((shape == nullptr) || !shape->wind.has_value()) {
+        mesh.set_wind_response(std::nullopt);
+        return;
+    }
+    // The plant height: the top of the generated geometry over the piece's origin (its base).
+    constexpr float minimum_length = 0.01f;
+    float top = minimum_length;
+    for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
+        if (!mesh_primitive.primitive) {
+            continue;
+        }
+        const erhe::math::Aabb node_aabb = mesh_primitive.primitive->get_bounding_box();
+        if (node_aabb.is_valid_3d()) {
+            top = std::max(top, node_aabb.max.y);
+        }
+    }
+    const Kit_wind& wind = shape->wind.value();
+    mesh.set_wind_response(
+        erhe::scene::Wind_response{
+            .level0_length      = top,
+            .level0_flexibility = wind.flexibility,
+            .level0_c4_share    = wind.c4_share,
+            .level1_flexibility = wind.level1_flexibility,
+            .leaf_amplitude     = wind.leaf_amplitude
+        }
+    );
+}
+
 Level_kits::~Level_kits() noexcept = default;
 
 auto Level_kits::get_library() const -> const Kit_shape_library&
@@ -1506,6 +1538,11 @@ auto Level_kits::refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erh
     if (!record.has_value() || (mesh->get_item_host() != &scene_root)) {
         return false; // no longer a piece of the scene
     }
+    {
+        // A loaded mesh sways as its shape does, also one this refresh keeps.
+        std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root.item_host_mutex};
+        update_piece_wind(*mesh);
+    }
     if (check_piece(*mesh).follows_kit) {
         ++refresh.report.follow_count; // an edit since the load gave it its brush
         return false;
@@ -1539,6 +1576,7 @@ auto Level_kits::refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erh
         if (record.value().shape != values.get_shape()->id) {
             mesh->set_value(Kit_piece::shape_property, values.get_shape()->id);
         }
+        update_piece_wind(*mesh);
     }
     refresh.report.light_change_count += m_light_sync.apply_now(scene_root, mesh, values);
     ++refresh.report.follow_count;
@@ -2078,6 +2116,10 @@ auto Level_kits::prepare_placements(
             insert.node->enable_flag_bits(Editor_item_flags::pass_through);
         }
         write_kit_piece(*insert.node.get(), Kit_piece_data{.shape = shape.id, .parameters = values[i].to_canonical_text()});
+        erhe::scene::Mesh* const piece_mesh = dynamic_cast<erhe::scene::Mesh*>(insert.node.get());
+        if (piece_mesh != nullptr) {
+            update_piece_wind(*piece_mesh);
+        }
         if (foliage) {
             insert.node->enable_flag_bits(Editor_item_flags::foliage);
             insert.node->set_value(Kit_piece::foliage_radius_property, placement.foliage_radius.value());
@@ -3007,11 +3049,13 @@ void apply_preview_primitives(App_context& context, const std::shared_ptr<erhe::
     if (item_host == nullptr) {
         // A removed piece: no raytrace scene to update and nothing shows it.
         mesh->set_primitives(primitives);
+        context.level_kits->update_piece_wind(*mesh);
         return;
     }
     {
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
         swap_mesh_primitives(mesh, primitives);
+        context.level_kits->update_piece_wind(*mesh);
     }
     context.app_message_bus->mesh_geometry_changed.send_message(Mesh_geometry_changed_message{.mesh = mesh});
 }

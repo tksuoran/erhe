@@ -639,7 +639,7 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                         Shader_key derived{};
                         {
                             ERHE_PROFILE_SCOPE("Shader_key::derive");
-                            derived = environment_key.derive(material.get(), vertex_format, vertex_space);
+                            derived = environment_key.derive(material.get(), vertex_format, vertex_space, Vertex_motion::rest);
                         }
                         derived.bool_mask |=  parameters.shader_key_force_enable_mask;
                         derived.bool_mask &= ~parameters.shader_key_force_disable_mask;

@@ -1426,6 +1426,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.bamboo";
         shape.foliage_radius  = 0.5f;
+        shape.wind            = Kit_wind{.flexibility = 0.50f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .leaf_amplitude = 0.15f};
         shape.kit             = "nature";
         shape.display_name    = "Bamboo";
         shape.description     =

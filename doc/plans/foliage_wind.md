@@ -82,13 +82,16 @@ frame (thesis 4.3, "hierarchical vertex displacement").
 - D3 Shader inputs. `Wind_parameters` travels with the render parameters
   of each pass into the camera block, as `Sky_parameters` does,
   in every pass that draws scene meshes (forward, depth prepass, every
-  shadow pass, ID): the wind vector, the turbulence factor, and per level K
-  (phase, frequency, amplitude) triples of W3. The CPU computes each phase
-  as `fract(frequency * time)` in double precision, so the shader adds a
-  branch's phase offset to a value in 0 - 1 and a long session keeps full
-  precision; the gust travel of W4 is sent the same way. The spectrum
-  sampling is a function of `Wind_config` alone and runs when the config
-  changes.
+  shadow pass, ID): the wind vector, the turbulence factor, the wind time and
+  per level K (frequency ratio, amplitude) pairs of W3. A frequency ratio is
+  a sinusoid's frequency over the level's resonance fh, so one table serves
+  branches of every length: the shader multiplies by the branch's own fh
+  (4.5.3 "Branch frequencies"). The wind time is sent wrapped to a period of
+  1024 s (computed in double precision) and the shader rounds every
+  frequency to a whole number of cycles per period, so the motion is
+  continuous across the wrap and a long session keeps full precision. The
+  spectrum sampling is a function of `Wind_config` alone and runs when the
+  config changes.
 - D4 Which meshes sway. `erhe::scene::Mesh` carries a wind response (off by
   default): the level 0 length, flexibility and taper coefficients, the
   level 1 flexibility and the leaf flutter amplitude. `Level_kits` sets it
@@ -103,13 +106,14 @@ frame (thesis 4.3, "hierarchical vertex displacement").
 
   | Attribute | Components | Decoded as |
   |---|---|---|
-  | `wind_branch_origin` | level 1 root x, y, z; w1 | root = `wind_origin_offset + v.xyz * wind_origin_scale` (node space); w1 as stored, 0 at the root and 1 at the tip, by arc length |
-  | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_length_scale * v^2`; phase = v turns |
+  | `wind_branch_origin` | level 1 root x, y, z; w1 | root = `wind_extent * (v.x - 0.5, v.y, v.z - 0.5)` (node space); w1 as stored, 0 at the root and 1 at the tip, by arc length |
+  | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_extent * v^2`; phase = v turns |
   | `wind_leaf` | leaf x; leaf side; level 1 flexibility; reserved | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility |
 
-  `wind_origin_offset`, `wind_origin_scale` (the box of the mesh's branch
-  roots) and `wind_length_scale` (its longest branch) are per mesh and
-  travel in the primitive record with the D4 values. A vertex of level 0
+  `wind_extent` is one length per mesh: the edge of the smallest cube that
+  stands on the node's xz plane, is centred on its +Y axis and holds every
+  branch root and the longest branch. It travels in the primitive record
+  with the D4 values, which take two vec4 of the record in all. A vertex of level 0
   (trunk) has length 0, which skips level 1. Why 8 bits are enough: every
   vertex of a branch stores the same root, axis, length and phase, so the
   quantization moves the whole branch's pivot or bend plane a little
@@ -123,32 +127,31 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   generators and writes them as Geogram vertex attributes;
   `extract_kit_slot_mesh` copies them. A wind mesh whose format lacks the
   stream has level 0 motion only.
-- D6 Bounds. The world bounding box of a mesh with a wind response is
-  padded by the largest displacement its response and the wind config give,
-  where `Mesh::get_aabb_world()` builds it. Ray tracing, CPU picking, the
-  lightmap baker and PVS keep the rest pose.
-- D7 Phase per piece. The level 0 phase and the gust sample come from the
-  node's world position (`world_from_node[3]`), so pieces that share one
-  mesh move differently.
+- D6 Bounds. `Mesh::get_render_aabb_world()` is the world bounding box
+  padded by the largest displacement the wind response allows at the upper
+  limits of `Wind_config`; culling, shadow fitting and the draw lists use
+  it. `Mesh::get_aabb_world()`, ray tracing, CPU picking, the level tools
+  and the lightmap baker keep the rest pose. For the PVS a mesh with a wind
+  response is dynamic content: the bake leaves it out and at run time it
+  takes the path of dynamic entries (user, 2026-11-27).
+- D7 Phase per piece. The level 0 phase and the gust sample are smooth
+  functions of the node's world position (`world_from_node[3]`), so pieces
+  that share one mesh move differently and a piece that is dragged keeps a
+  continuous motion.
 
 ## Steps
 
 Step 1, the wind state in the settings and the camera block, is built
 (`doc/erhe/scene_renderer.md` and
-`doc/editor/settings_codegen_scene_reference.md` "Wind").
+`doc/editor/settings_codegen_scene_reference.md` "Wind"). Step 2, the
+whole-plant sway, is built (`doc/erhe/scene_renderer.md` "Wind response",
+`doc/erhe/shadows.md` "Shadow map cache", `scripts/foliage_wind_verify.py
+--only-sway`); its motion is a placeholder until step 3.
 
-2. Whole-plant sway (visual). D4, D6, D7 and W1, W2 at level 0; the motion
-   is a placeholder sum of sines. Every vegetation shape states wind values. Check: a verify script group places
-   one piece of each vegetation shape, steps time with `advance_time` and
-   shows that two renders differ with wind on and are equal with wind off,
-   in the color image and in the shadow on the ground. The shadow map cache
-   (`doc/erhe/shadows.md` "Shadow map cache") redraws a pass that holds a
-   swaying caster while wind time advances. Content library thumbnails of
-   vegetation render with zero wind.
 3. Spectral motion (visual). W3: the spectrum sampling with unit tests (the
    peak sits at fh for low damping, the amplitudes fall with frequency for
-   high damping), the triples in the camera block, the shader sum, D6 from the
-   spectrum's amplitude.
+   high damping), the pairs in the camera block, the shader sum, D6 from the
+   spectrum's amplitude. Wind meshes are dynamic for the PVS (D6).
 4. Branch level, trees (visual). D5 through the whole path (Geogram
    attributes, `Kit_mesh_builder`, `extract_kit_slot_mesh`, the primitive
    builder, the wind vertex format, shader inputs) and W1, W2 at level 1.
@@ -168,7 +171,9 @@ Step 1, the wind state in the settings and the camera block, is built
    (`content_line_ribbon.vert`, `compute_before_line.comp`), the wind
    response through the world-space bake of prepared assets, the OpenGL
    tree, `doc/editor/level_tools.md` and `doc/erhe/scene_renderer.md`
-   brought up to date, then the gates: `editor_level_tests`,
+   brought up to date; shadow pass flags per pass under GPU-generated
+   commands (one plant flags every cached pass of its layer there); then the
+   gates: `editor_level_tests`,
    `scripts/level_tools_verify.py`, `ctest -L editor`.
 
 ## Later

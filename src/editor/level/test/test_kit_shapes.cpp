@@ -89,9 +89,13 @@ TEST(Kit_shape_library, foliage_shapes_are_the_vegetation_shapes)
         const std::map<std::string, float>::const_iterator i = expected.find(shape.id);
         if (i == expected.end()) {
             EXPECT_FALSE(shape.foliage_radius.has_value());
+            EXPECT_FALSE(shape.wind.has_value());
             continue;
         }
         ASSERT_TRUE(shape.foliage_radius.has_value());
+        // Every vegetation shape sways (doc/editor/level_tools.md "Wind").
+        ASSERT_TRUE(shape.wind.has_value());
+        EXPECT_GT(shape.wind.value().flexibility, 0.0f);
         EXPECT_EQ(shape.foliage_radius.value(), i->second);
         in_library_order.push_back(&shape);
     }

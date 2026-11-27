@@ -136,13 +136,14 @@ public:
     }
 
     const Vertex_input_entry& vertex_input_entry = mesh_memory.get_vertex_input(buffer_mesh->vertex_input_key);
+    const Vertex_motion       vertex_motion      = get_vertex_motion(mesh);
 
     switch (purpose) {
         case Draw_purpose::color: {
             // Primitive-derived components only: derive from an empty
             // environment key. The pass environment is combined at
             // resolution time (R17/R21).
-            result.key = Shader_key{}.derive(material, &vertex_input_entry.vertex_format, vertex_space);
+            result.key = Shader_key{}.derive(material, &vertex_input_entry.vertex_format, vertex_space, vertex_motion);
             break;
         }
         case Draw_purpose::shadow: {
@@ -152,17 +153,19 @@ public:
             // so no material bits leak in, then keep exactly those axes:
             // skinning, and how a_position is encoded - without the latter a
             // quantized mesh would rasterize its caster from raw [-1,1]
-            // positions while the lit pass decodes correctly.
+            // positions while the lit pass decodes correctly. The wind moves
+            // the caster as it moves the lit surface.
             if (result.caster_class == Shadow_caster_class::tint) {
                 // The tint caster evaluates the material up to the color
                 // pass's discard: the key is the color key.
-                result.key = Shader_key{}.derive(material, &vertex_input_entry.vertex_format, vertex_space);
+                result.key = Shader_key{}.derive(material, &vertex_input_entry.vertex_format, vertex_space, vertex_motion);
                 break;
             }
-            const Shader_key full = Shader_key{}.derive(nullptr, &vertex_input_entry.vertex_format, vertex_space);
+            const Shader_key full = Shader_key{}.derive(nullptr, &vertex_input_entry.vertex_format, vertex_space, vertex_motion);
             result.key = Shader_key{};
             result.key.set(Shader_bool::USE_SKINNING,         full.get(Shader_bool::USE_SKINNING));
             result.key.set(Shader_bool::WORLD_SPACE_VERTICES, full.get(Shader_bool::WORLD_SPACE_VERTICES));
+            result.key.set(Shader_bool::USE_WIND,             full.get(Shader_bool::USE_WIND));
             // Derived from buffer_mesh->vertex_input_key, while the variant is
             // compiled against buffer_set.vertex_input_key (the *expanded* format
             // for solid wireframe). Those agree for every mode even with the
@@ -279,7 +282,7 @@ public:
     // derive() with a null vertex format drops every has_<attribute> gate,
     // which hides use_aniso_control (only visible together with the aniso
     // vertex attribute) - fold it in explicitly.
-    uint64_t hash = Shader_key{}.derive(material, nullptr, Vertex_space::node).get_hash();
+    uint64_t hash = Shader_key{}.derive(material, nullptr, Vertex_space::node, Vertex_motion::rest).get_hash();
     if ((material != nullptr) && material->get_use_aniso_control()) {
         hash = erhe::hash::hash(static_cast<uint8_t>(1u), hash);
     }
@@ -802,6 +805,8 @@ void Draw_list_scene::write_entry_record(const Draw_list_object& object, const D
     write_slot_fields(record, offsets, object, m_material_set, *mesh, mesh_primitive, buffer_mesh);
     std::memcpy(record + offsets.base_vertex, &entry.base_vertex, sizeof(uint32_t));
     write_position_quantization_fields(record, offsets, buffer_mesh);
+    const glm::vec4 wind_record = get_wind_record(*mesh);
+    std::memcpy(record + offsets.wind_response, &wind_record, sizeof(glm::vec4));
 }
 
 // The culling box of one entry: its piece's box under the node's transform
@@ -820,7 +825,10 @@ auto Draw_list_scene::get_entry_world_aabb(const Draw_list_object& object, const
     ERHE_VERIFY(primitive != nullptr);
     const erhe::primitive::Buffer_mesh* const buffer_mesh = primitive->get_renderable_mesh(entry.variant);
     ERHE_VERIFY((buffer_mesh != nullptr) && (entry.piece_index < buffer_mesh->pieces.size()));
-    return buffer_mesh->pieces[entry.piece_index].bounding_box.transformed_by(mesh->world_from_node());
+    // A swaying mesh's piece moves as far as any vertex of its primitive.
+    const erhe::math::Aabb& piece_aabb = buffer_mesh->pieces[entry.piece_index].bounding_box;
+    const glm::vec3         pad{mesh->get_wind_node_padding(*primitive)};
+    return erhe::math::Aabb{.min = piece_aabb.min - pad, .max = piece_aabb.max + pad}.transformed_by(mesh->world_from_node());
 }
 
 void Draw_list_scene::write_object_bounds(const uint32_t object_index)
@@ -830,7 +838,7 @@ void Draw_list_scene::write_object_bounds(const uint32_t object_index)
     ERHE_VERIFY(mesh != nullptr);
     // Skinned entries carry no bounds: they are never culled, and the shadow
     // fit bounds the object from its posed joints at gather time.
-    const erhe::math::Aabb world_aabb = (object.mobility == Draw_mobility::skinned) ? erhe::math::Aabb{} : mesh->get_aabb_world();
+    const erhe::math::Aabb world_aabb = (object.mobility == Draw_mobility::skinned) ? erhe::math::Aabb{} : mesh->get_render_aabb_world();
     // A skinned object's geometry changed (a rebuilt primitive, a vertex
     // edit growing its joint boxes): the old posed bounds are recorded here
     // and the next publish records the new ones from the current joint
@@ -864,7 +872,7 @@ void Draw_list_scene::write_object_bounds(const uint32_t object_index)
         if (!mesh_primitive.primitive) {
             continue;
         }
-        const erhe::math::Aabb node_aabb = mesh_primitive.primitive->get_bounding_box();
+        const erhe::math::Aabb node_aabb = mesh->get_primitive_node_aabb(*mesh_primitive.primitive);
         if (!node_aabb.is_valid_3d()) {
             continue;
         }
@@ -1056,7 +1064,7 @@ void Draw_list_scene::write_object_transform(const uint32_t object_index)
     const Primitive_struct& offsets = m_primitive_interface.offsets;
     // The world bounds move with the node: keep the entries' culling AABB
     // current from the same hook (skinned entries are not culled).
-    const erhe::math::Aabb world_aabb = (object.mobility == Draw_mobility::skinned) ? erhe::math::Aabb{} : mesh->get_aabb_world();
+    const erhe::math::Aabb world_aabb = (object.mobility == Draw_mobility::skinned) ? erhe::math::Aabb{} : mesh->get_render_aabb_world();
     if (has_shadow_entries(object)) {
         record_changed_object_bounds(object);
         if (object.mobility != Draw_mobility::skinned) {
@@ -4520,6 +4528,7 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
         m_list_label.clear();
         fmt::format_to(std::back_inserter(m_list_label), "shadow draw list {} {} {} layer={} entries={}", list_index, c_str(key.mobility), c_str(parameters.sub_variant), key.layer_id, draw_list.entries.size());
         erhe::graphics::Scoped_debug_group list_scope{parameters.render_encoder.get_command_buffer(), std::string_view{m_list_label}};
+        const std::size_t entry_count_before = statistics.entry_count;
         draw_list_chunks(
             draw_list,
             parameters.render_encoder,
@@ -4536,6 +4545,10 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
             parameters.frame_index,
             statistics
         );
+        if (key.primitive_key.get(Shader_bool::USE_WIND)) {
+            const bool drew = gpu_commands || (statistics.entry_count > entry_count_before);
+            statistics.wind_casters = statistics.wind_casters || drew;
+        }
     }
     return statistics;
 }

@@ -64,6 +64,8 @@ erhe_target_sources_grouped(
     erhe_scene/transform_observer.hpp
     erhe_scene/trs_transform.cpp
     erhe_scene/trs_transform.hpp
+    erhe_scene/wind_response.cpp
+    erhe_scene/wind_response.hpp
     erhe_scene/xform.cpp
     erhe_scene/xform.hpp
     erhe_scene/xform_op.cpp

@@ -3,11 +3,13 @@
 #include "erhe_item/item.hpp"
 #include "erhe_scene/gprim.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_scene/wind_response.hpp"
 
 #include <glm/glm.hpp>
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace erhe::raytrace {
@@ -217,6 +219,18 @@ public:
     // (shadow caster culling via get_aabb_world, debug visualizations).
     [[nodiscard]] auto get_skinned_primitive_aabb_world(const erhe::primitive::Primitive& primitive) const -> erhe::math::Aabb;
 
+    // The world bounds of what the renderer draws: get_aabb_world() of the rest pose,
+    // padded by get_wind_node_padding() for a swaying mesh (culling, shadow fit).
+    [[nodiscard]] auto get_render_aabb_world () const -> erhe::math::Aabb;
+    // How the mesh sways in the wind; none (the default) draws the rest pose. A change
+    // re-registers the mesh like a primitive change (shader key, records, bounds).
+    void set_wind_response(const std::optional<Wind_response>& wind_response);
+    [[nodiscard]] auto get_wind_response() const -> const std::optional<Wind_response>&;
+    // The largest node-space displacement the wind response gives a vertex of the primitive, 0 without one.
+    [[nodiscard]] auto get_wind_node_padding  (const erhe::primitive::Primitive& primitive) const -> float;
+    // A primitive's node-space bounds, padded by get_wind_node_padding().
+    [[nodiscard]] auto get_primitive_node_aabb(const erhe::primitive::Primitive& primitive) const -> erhe::math::Aabb;
+
     Layer_id              layer_id{0xff};
     std::shared_ptr<Skin> skin; // TODO Make this a separate prim
     float                 point_size{3.0f};
@@ -258,6 +272,7 @@ private:
     erhe::raytrace::IScene*                          m_rt_scene{nullptr};
     std::vector<std::unique_ptr<Raytrace_primitive>> m_rt_primitives;
     bool                                             m_rt_primitives_dirty{false};
+    std::optional<Wind_response>                     m_wind_response;
 };
 
 [[nodiscard]] auto operator<(const Mesh& lhs, const Mesh& rhs) -> bool;

@@ -130,6 +130,7 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(IDENTITY_TEXTURE_TRANSFORM)       \
     X(USE_SKINNING)                     \
     X(WORLD_SPACE_VERTICES)             \
+    X(USE_WIND)                         \
     X(USE_VERTEX_VARYING_NORMAL)        \
     X(USE_VERTEX_VARYING_TANGENT)       \
     X(USE_VERTEX_VARYING_BITANGENT)     \
@@ -224,8 +225,22 @@ enum class Vertex_space : uint8_t
 
 [[nodiscard]] auto c_str(Vertex_space vertex_space) -> const char*;
 
-// The mesh's Vertex_space from its skin and its Item_flags::world_space.
+// The mesh's Vertex_space from its skin, its wind response and its Item_flags::world_space.
 [[nodiscard]] auto get_vertex_space(const erhe::scene::Mesh& mesh) -> Vertex_space;
+
+// Whether the standard vertex shader displaces the node-space position by the
+// wind (USE_WIND, doc/erhe/scene_renderer.md "Wind response"): a mesh with a
+// wind response sways; only with Vertex_space::node.
+enum class Vertex_motion : uint8_t
+{
+    rest = 0,
+    wind = 1
+};
+
+[[nodiscard]] auto c_str(Vertex_motion vertex_motion) -> const char*;
+
+// The mesh's Vertex_motion from its wind response.
+[[nodiscard]] auto get_vertex_motion(const erhe::scene::Mesh& mesh) -> Vertex_motion;
 
 class Shader_key
 {
@@ -291,7 +306,8 @@ public:
     [[nodiscard]] auto derive(
         const erhe::primitive::Material*       material,
         const erhe::dataformat::Vertex_format* vertex_format,
-        Vertex_space                           vertex_space
+        Vertex_space                           vertex_space,
+        Vertex_motion                          vertex_motion
     ) const -> Shader_key;
 
     Shader_bool_mask                                             bool_mask{0};

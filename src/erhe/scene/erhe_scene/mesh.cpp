@@ -506,6 +506,7 @@ Mesh::Mesh(const Mesh& src, erhe::for_clone)
     , skin      {src.skin}
     , point_size{src.point_size}
     , line_width{src.line_width}
+    , m_wind_response{src.m_wind_response}
 {
     rederive_render_flag_bits();
     set_primitives(src.get_primitives());
@@ -735,6 +736,51 @@ auto Mesh::get_aabb_world() const -> erhe::math::Aabb
     return aabb;
 }
 
+
+auto Mesh::get_render_aabb_world() const -> erhe::math::Aabb
+{
+    if (!m_wind_response.has_value() || skin) {
+        return get_aabb_world();
+    }
+    const glm::mat4 world_from_local = Xformable::world_from_node();
+    erhe::math::Aabb aabb;
+    for (const Mesh_primitive& mesh_primitive : m_primitives) {
+        aabb.include(get_primitive_node_aabb(*mesh_primitive.primitive).transformed_by(world_from_local));
+    }
+    return aabb;
+}
+
+void Mesh::set_wind_response(const std::optional<Wind_response>& wind_response)
+{
+    // The shader divides by the level 0 length.
+    ERHE_VERIFY(!wind_response.has_value() || (wind_response.value().level0_length > 0.0f));
+    ERHE_VERIFY(!wind_response.has_value() || (wind_response.value().level0_flexibility >= 0.0f));
+    if (m_wind_response == wind_response) {
+        return;
+    }
+    m_wind_response = wind_response;
+    notify_primitives_changed();
+}
+
+auto Mesh::get_wind_response() const -> const std::optional<Wind_response>&
+{
+    return m_wind_response;
+}
+
+auto Mesh::get_wind_node_padding(const erhe::primitive::Primitive& primitive) const -> float
+{
+    return m_wind_response.has_value() ? m_wind_response.value().get_node_padding(primitive.get_bounding_box()) : 0.0f;
+}
+
+auto Mesh::get_primitive_node_aabb(const erhe::primitive::Primitive& primitive) const -> erhe::math::Aabb
+{
+    const erhe::math::Aabb node_aabb = primitive.get_bounding_box();
+    if (!m_wind_response.has_value() || !node_aabb.is_valid_3d()) {
+        return node_aabb;
+    }
+    const glm::vec3 pad{get_wind_node_padding(primitive)};
+    return erhe::math::Aabb{.min = node_aabb.min - pad, .max = node_aabb.max + pad};
+}
 
 auto operator<(const Mesh& lhs, const Mesh& rhs) -> bool
 {

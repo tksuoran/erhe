@@ -60,7 +60,12 @@ public:
                                     // Texcoord dequantization affine, same contract as the position one:
                                     // decoded = a_texcoord_N * scale + offset. Channel 2 (lightmap) is never
                                     // affine-encoded and does not appear here.
+    std::size_t wind_response;      // vec4  4 * 4 bytes - get_wind_record(): x = level 0 length, y = level 0 flexibility,
+                                    // z = level 0 c4 share, w = level 1 flexibility; read under ERHE_USE_WIND only
 };
+
+// The primitive record's wind_response of a mesh (doc/erhe/scene_renderer.md "Wind response"); zero without one.
+[[nodiscard]] auto get_wind_record(const erhe::scene::Mesh& mesh) -> glm::vec4;
 
 // The position dequantization affine (erhe::primitive::Position_quantization;
 // each Buffer_mesh stores the one its build encoded with).

@@ -46,6 +46,7 @@ void add_former_build(std::vector<Kit_shape_definition>& shapes, const std::stri
     former.description  = fmt::format("The former build of {}, kept for comparison. {}", id, current->description);
     former.former_ids.clear();
     former.foliage_radius.reset();
+    former.wind.reset();
     // A snapshot for comparison: one level of detail.
     former.detail_counts.clear();
     former.detail_response = Kit_detail_response::fixed;
@@ -262,6 +263,10 @@ Kit_shape_library::Kit_shape_library()
     std::sort(names.begin(), names.end());
     ERHE_VERIFY(std::adjacent_find(names.begin(), names.end()) == names.end());
     for (const Kit_shape_definition& shape : m_shapes) {
+        if (shape.wind.has_value()) {
+            const Kit_wind& wind = shape.wind.value();
+            ERHE_VERIFY((wind.flexibility >= 0.0f) && (wind.c4_share >= 0.0f) && (wind.c4_share <= 1.0f));
+        }
         if (shape.foliage_radius.has_value()) {
             ERHE_VERIFY(std::isfinite(shape.foliage_radius.value()) && (shape.foliage_radius.value() > 0.0f));
             m_foliage_shapes.push_back(&shape);

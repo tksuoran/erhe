@@ -334,7 +334,8 @@ namespace {
 auto Shader_key::derive(
     const erhe::primitive::Material*       material,
     const erhe::dataformat::Vertex_format* vertex_format,
-    const Vertex_space                     vertex_space
+    const Vertex_space                     vertex_space,
+    const Vertex_motion                    vertex_motion
 ) const -> Shader_key
 {
     Shader_key key{};
@@ -385,6 +386,10 @@ auto Shader_key::derive(
     }
     if (vertex_space == Vertex_space::world) {
         key.set(Shader_bool::WORLD_SPACE_VERTICES, true);
+    }
+    // A world-space or skinned mesh keeps its rest pose.
+    if ((vertex_motion == Vertex_motion::wind) && (vertex_space == Vertex_space::node)) {
+        key.set(Shader_bool::USE_WIND, true);
     }
 
     // Color is always passed through if present
@@ -687,7 +692,25 @@ auto get_vertex_space(const erhe::scene::Mesh& mesh) -> Vertex_space
     if (mesh.skin) {
         return Vertex_space::skinned;
     }
+    // A swaying mesh bends in node space; the node path is exact for an identity world_from_node.
+    if (mesh.get_wind_response().has_value()) {
+        return Vertex_space::node;
+    }
     return ((mesh.get_flag_bits() & erhe::Item_flags::world_space) != 0) ? Vertex_space::world : Vertex_space::node;
+}
+
+auto c_str(const Vertex_motion vertex_motion) -> const char*
+{
+    switch (vertex_motion) {
+        case Vertex_motion::rest: return "rest";
+        case Vertex_motion::wind: return "wind";
+        default:                  return "?";
+    }
+}
+
+auto get_vertex_motion(const erhe::scene::Mesh& mesh) -> Vertex_motion
+{
+    return mesh.get_wind_response().has_value() ? Vertex_motion::wind : Vertex_motion::rest;
 }
 
 auto c_str(const Light_shading light_shading) -> const char*

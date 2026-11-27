@@ -1480,6 +1480,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.palm";
         shape.foliage_radius  = 2.0f;
+        shape.wind            = Kit_wind{.flexibility = 0.25f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.6f, .leaf_amplitude = 0.10f};
         shape.kit             = "nature";
         shape.display_name    = "Palm";
         shape.description     =
@@ -1512,6 +1513,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.leaf_plant";
         shape.foliage_radius  = 0.6f;
+        shape.wind            = Kit_wind{.flexibility = 0.80f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.8f, .leaf_amplitude = 0.15f};
         shape.former_ids      = {"nature.leaf_plant.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Leaf plant";
@@ -1547,6 +1549,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.palm_clump";
         shape.foliage_radius  = 1.0f;
+        shape.wind            = Kit_wind{.flexibility = 0.40f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .leaf_amplitude = 0.12f};
         shape.kit             = "nature";
         shape.display_name    = "Palm clump";
         shape.description     =
@@ -1577,6 +1580,7 @@ void add_nature_plant_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.palm_shrub";
         shape.foliage_radius  = 0.6f;
+        shape.wind            = Kit_wind{.flexibility = 0.60f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.7f, .leaf_amplitude = 0.15f};
         shape.former_ids      = {"nature.palm_shrub.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Palm shrub";

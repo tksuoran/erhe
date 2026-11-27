@@ -14,10 +14,10 @@ that ties them together live in `erhe::scene_renderer`.
   are a fixed-size `uint32_t[Shader_int::count]` array. The
   `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` X-macro lists are the single
   source of truth for which axes exist.
-- **`Shader_key::derive(material, vertex_format, mesh_has_skin)`**:
+- **`Shader_key::derive(material, vertex_format, vertex_space, vertex_motion)`**:
   builds a per-primitive key from the material's bound samplers, BxDF
   model, and flags, plus the vertex format's attribute presence and
-  the mesh's skin state. Asymmetric: callers seed the key with the
+  the mesh's vertex space and wind state. Asymmetric: callers seed the key with the
   scene-level axes (light counts, multiview view count, shader debug
   mode) and `derive` overlays the material + mesh axes on top.
 - **`Shader_variant_cache`** (`shader_variant_cache.{hpp,cpp}`):
@@ -77,7 +77,8 @@ mesh lacks tangents, the normal-mapping path drops out.
 | Macro | Set when |
 |-------|----------|
 | `ERHE_USE_SKINNING` | vertex format has `joint_indices` AND `joint_weights` AND the mesh has a `Skin` attached |
-| `ERHE_WORLD_SPACE_VERTICES` | every node from the scene root to the mesh has the identity transform (`Item_flags::world_space`) and the mesh has no `Skin` ("World-space vertices" below) |
+| `ERHE_WORLD_SPACE_VERTICES` | every node from the scene root to the mesh has the identity transform (`Item_flags::world_space`) and the mesh has neither a `Skin` nor a wind response ("World-space vertices" below) |
+| `ERHE_USE_WIND` | the mesh has an `erhe::scene::Wind_response` (`get_vertex_motion()`, `Vertex_motion::wind`) and no `Skin` (such a mesh has node-space vertices also under the identity path): `standard.vert` bends the node-space position by the wind (`doc/erhe/scene_renderer.md` "Wind response"). The shadow, depth-only, ID and tint keys keep it |
 | `ERHE_USE_VERTEX_VARYING_NORMAL` | vertex format has `normal` AND the BxDF is not `unlit` |
 | `ERHE_USE_VERTEX_VARYING_TANGENT` | vertex format has `tangent` AND `normal` AND (any texgen source is `tangent` OR (BxDF not `unlit` AND (material has a `normal` sampler OR the BxDF is anisotropic OR `material.use_circular_brushed_metal`))) |
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |
@@ -138,7 +139,7 @@ Properties window shows it as the read-only computed `world_space`
 (`doc/editor/world_space_bake.md`) and Reset Transform
 (`doc/editor/operations.md`) are the ways to get there. `get_vertex_space(const Mesh&)` (`shader_key.hpp`) maps a
 mesh to a `Vertex_space` - `node`, `skinned` (a `Skin`) or `world` (the
-flag) - which `Shader_key::derive()` takes; the three are mutually
+flag, on a mesh without a wind response) - which `Shader_key::derive()` takes; the three are mutually
 exclusive, and `standard.vert` refuses a key with both `ERHE_USE_SKINNING`
 and `ERHE_WORLD_SPACE_VERTICES`. The draw lists keep these meshes in lists
 of their own, `Draw_mobility::world_space`, whose color and shadow keys

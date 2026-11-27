@@ -201,19 +201,24 @@ private:
         // that drew the pass, or kept it with its column unchanged).
         uint64_t        lod_frame_index {0};
         bool            valid           {false};
+        // The pass drew a USE_WIND entry (Draw_statistics::wind_casters).
+        bool            wind_casters    {false};
     };
+    // Whether a drawn pass holds a swaying caster.
+    enum class Pass_wind : uint8_t
+    {
+        rest,
+        wind_casters
+    };
+    static void forget_wind_casters(std::vector<Pass>& passes);
 
-    // Starts a frame: forgets every pass when configuration differs from the
-    // last frame's (or after clear()); otherwise, when the published content
-    // moved, forgets the passes the changes reach (a flags change only when
-    // filter, the passes' caster filter, tells its old and new flags apart),
-    // or every pass when the changes do not start from the content the
-    // passes hold (a frame not drawn through this cache) or name no boxes.
+    // Forgets the passes a configuration, content or wind change reaches (doc/erhe/shadows.md "Shadow map cache").
     void begin_frame(
         const Configuration&                     configuration,
         std::span<const erhe::scene::Layer_id>   layers,
         const Draw_list_content_changes&         content,
-        const erhe::Item_filter&                 filter
+        const erhe::Item_filter&                 filter,
+        const Wind_parameters&                   wind
     );
     // How a pass selects the changed boxes' entries: culled by its view
     // (non-skinned entries), or never culled (skinned entries: the pass
@@ -247,7 +252,8 @@ private:
         const glm::mat4&       clip_from_world,
         const Cull_view_tests& view,
         Lod_column_change      lod_change,
-        uint64_t               frame_index
+        uint64_t               frame_index,
+        Pass_wind              pass_wind
     );
     static void count_drawn(std::vector<uint32_t>& draw_counts, std::size_t index);
 
@@ -258,6 +264,9 @@ private:
     // The content serial of the draw lists the valid passes were drawn
     // from or kept through.
     uint64_t                            m_content_serial{0};
+    // The wind the valid passes' swaying casters were drawn with: all zero
+    // for a zero wind velocity, under which no time moves them.
+    Wind_parameters                     m_wind{};
     std::vector<Pass>                   m_passes_2d;
     std::vector<Pass>                   m_cube_faces;
     cull_lanes::View_reach_scratch      m_reach_scratch;

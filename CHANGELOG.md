@@ -9,6 +9,13 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene`: wind response of a swaying mesh (`doc/erhe/scene_renderer.md` "Wind response").
+  `wind_response.hpp` - `Wind_response`, `c_wind_*` constants; `mesh.hpp` - `Mesh::set_wind_response()`,
+  `get_wind_response()`, `get_wind_node_padding()`, `get_primitive_node_aabb()`, `get_render_aabb_world()`.
+- `erhe::scene_renderer`: whole-plant sway (`doc/erhe/scene_renderer.md` "Wind response").
+  `shader_key.hpp` - `Shader_bool::USE_WIND`, `Vertex_motion`, `get_vertex_motion()`, the `vertex_motion`
+  parameter of `Shader_key::derive()`; `primitive_buffer.hpp` - `Primitive_struct::wind_response`,
+  `get_wind_record()`; `draw_list.hpp` - `Draw_statistics::wind_casters`.
 - `erhe::scene_renderer`: wind of the foliage animation (`doc/erhe/scene_renderer.md` "Wind").
   `camera_buffer.hpp` - `Wind_parameters`, `Camera_struct::wind`, `wind_time` (camera block fields `wind`,
   `wind_time`); `scene_pass_resources.hpp` - `Base_render_parameters::wind_parameters`; `shadow_renderer.hpp` -

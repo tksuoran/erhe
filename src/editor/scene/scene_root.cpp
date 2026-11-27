@@ -3162,8 +3162,11 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
     const Wind_config& wind = get_effective_wind(editor_settings, *this);
     m_wind_parameters = erhe::scene_renderer::Wind_parameters{};
     if (wind.enabled) {
-        const float heading = glm::radians(wind.direction_deg);
-        m_wind_parameters.wind = glm::vec4{std::cos(heading) * wind.speed, 0.0f, std::sin(heading) * wind.speed, wind.turbulence};
+        // At most the wind the Wind_response padding of the mesh bounds assumes.
+        const float heading    = glm::radians(wind.direction_deg);
+        const float speed      = std::clamp(wind.speed,      0.0f, erhe::scene::c_wind_bound_speed);
+        const float turbulence = std::clamp(wind.turbulence, 0.0f, erhe::scene::c_wind_bound_turbulence);
+        m_wind_parameters.wind = glm::vec4{std::cos(heading) * speed, 0.0f, std::sin(heading) * speed, turbulence};
     }
 }
 

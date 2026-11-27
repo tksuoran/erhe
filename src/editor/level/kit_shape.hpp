@@ -2,6 +2,8 @@
 
 #include "level/kit_standard_property.hpp"
 
+#include "erhe_scene/wind_response.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -300,6 +302,17 @@ enum class Kit_detail_response : unsigned int {
     scaled     // detail counts, or a generator scaling counts of its own with kit_detail_count()
 };
 
+// How the pieces of a vegetation shape sway in the wind (doc/editor/level_tools.md "Wind"): the values of the
+// pieces' erhe::scene::Wind_response but the length, which Level_kits takes from the piece's mesh.
+class Kit_wind
+{
+public:
+    float flexibility       {0.0f}; // level 0: the factor on the tip deflection
+    float c4_share          {erhe::scene::c_wind_c4_share_taper_0_1}; // level 0 taper (erhe::scene::c_wind_c4_share_taper_*)
+    float level1_flexibility{0.0f};
+    float leaf_amplitude    {0.0f};
+};
+
 class Kit_shape_definition
 {
 public:
@@ -331,6 +344,7 @@ public:
     std::vector<Kit_property_mapping> property_mappings; // C2.2: the standard properties the shape takes, onto parameters or slots
     Kit_supply_function        get_supply;             // optional (C3.3): the values a piece supplies over one of its connectors
     std::optional<float>       foliage_radius;         // meters; set: a foliage shape, the default radius of its items (doc/editor/level_tools.md "Foliage paint")
+    std::optional<Kit_wind>    wind;                   // set: the pieces sway in the wind (doc/editor/level_tools.md "Wind")
     std::vector<Kit_detail_count> detail_counts;       // count parameters the detail scales; Kit_shape_library makes such a shape scaled
     Kit_detail_response        detail_response        {Kit_detail_response::fixed};
 

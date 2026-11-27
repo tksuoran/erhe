@@ -326,6 +326,8 @@ public:
     // lod_counts are not counted on the CPU (they arrive with the retired
     // frame's count readback).
     bool        gpu_generated  {false};
+    // A USE_WIND shadow list drew entries (GPU-generated commands: had any to draw).
+    bool        wind_casters   {false};
 };
 
 // Resolved shader stages for one color view configuration (R19), overdraw

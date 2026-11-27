@@ -6,6 +6,7 @@
 #include "erhe_vertex_position.glsl"
 #include "erhe_vertex_tbn.glsl"
 #include "erhe_vertex_texcoord.glsl"
+#include "erhe_wind.glsl"
 
 #define a_valency_edge_count a_custom_2
 
@@ -187,6 +188,9 @@ vec3 erhe_min_axis(vec3 v)
 #if defined(ERHE_WORLD_SPACE_VERTICES) && defined(ERHE_USE_SKINNING)
 #   error "ERHE_WORLD_SPACE_VERTICES excludes ERHE_USE_SKINNING"
 #endif
+#if defined(ERHE_WORLD_SPACE_VERTICES) && defined(ERHE_USE_WIND)
+#   error "ERHE_WORLD_SPACE_VERTICES excludes ERHE_USE_WIND"
+#endif
 
 // Node-space directions to world space; world-space vertices need nothing.
 #if defined(ERHE_WORLD_SPACE_VERTICES)
@@ -282,14 +286,27 @@ void main()
         primitive.primitives[ERHE_PRIMITIVE_INDEX].position_offset.xyz
     );
 
-    vec4 position               = world_from_node * vec4(node_position, 1.0);
-    ERHE_VIEW_RELATIVE_PRECISE vec4 view_relative_position = view_relative_from_node * vec4(node_position, 1.0);
+    // The swayed position; node_position stays the rest position the texgen varyings follow.
+#if defined(ERHE_USE_WIND)
+    vec3 moved_position = node_position + erhe_wind_node_displacement(
+        node_position,
+        world_from_node,
+        primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_response,
+        camera.cameras[c_view_index].wind,
+        camera.cameras[c_view_index].wind_time.x
+    );
+#else
+    vec3 moved_position = node_position;
+#endif
+
+    vec4 position               = world_from_node * vec4(moved_position, 1.0);
+    ERHE_VIEW_RELATIVE_PRECISE vec4 view_relative_position = view_relative_from_node * vec4(moved_position, 1.0);
     gl_Position                 = camera.cameras[c_view_index].clip_from_view_relative * view_relative_position;
     // The bound on view_relative_position's fp32 rounding: the products
     // above round with the vertex's distance from its node origin (a large
     // mesh far from its node origin carries a large bound however near the
     // view origin its vertex is), the translation with its own magnitude.
-    float position_rounding     = get_vertex_position_rounding(mat3(world_from_node), node_position, view_relative_translation);
+    float position_rounding     = get_vertex_position_rounding(mat3(world_from_node), moved_position, view_relative_translation);
 #endif // ERHE_WORLD_SPACE_VERTICES
 
     // Object space tangent frame. Under the optimized variant's quaternion

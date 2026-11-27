@@ -361,6 +361,16 @@ layer or a cube face, the pass's clear included - when
   range sphere and octant of a cube face) is bitwise the one it was drawn
   with;
 - no draw-list change since it was drawn reaches that view;
+- it drew no swaying caster (an entry of a shadow list with the `USE_WIND`
+  key, `doc/erhe/scene_renderer.md` "Wind response"), or the wind
+  (`Render_parameters::wind_parameters`) is the one of the frame before: a
+  zero wind velocity counts as one wind whatever the time, so paused time,
+  disabled wind or a pass without a swaying caster keeps the pass, and
+  advancing wind time redraws the passes that drew one. A drawn pass
+  records whether it did (`Pass::wind_casters`, from
+  `Draw_statistics::wind_casters`: a `USE_WIND` list drew entries, or had
+  entries to draw under GPU-generated commands), so the test is one flag
+  per pass;
 - its casters' levels of detail are the ones it was drawn with
   (`doc/plans/lod_gpu_selection.md` section 4): a pass whose culling view
   has no LOD column drew the template range and is kept while the view has

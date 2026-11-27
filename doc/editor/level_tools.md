@@ -3278,6 +3278,43 @@ scene's foliage index; a foliage shape gives its items their default radius.
   such item (Debug, a stamp of 302 attempts: 0.9 s over 300 such items, 9 s
   over 1,200).
 
+### Wind
+
+The pieces of the foliage shapes sway in the scene's wind
+(`doc/erhe/scene_renderer.md` "Wind response"). A shape states how in
+`Kit_shape_definition::wind` (`Kit_wind`: level 0 flexibility, level 0
+taper as the c4 share of the beam deflection, level 1 flexibility, leaf
+flutter amplitude); every foliage shape states one and no other shape does
+(the `_old` comparison builds neither). The values, flexibility and taper
+ratio:
+
+| Shape | Flexibility | Taper ratio |
+|---|---|---|
+| `nature.grass_tuft` | 1.0 | 0.05 |
+| `nature.leaf_plant` | 0.8 | 0.1 |
+| `nature.palm_shrub` | 0.6 | 0.1 |
+| `nature.bamboo` | 0.5 | 0.2 |
+| `nature.palm_clump` | 0.4 | 0.2 |
+| `nature.bush` | 0.35 | 0.1 |
+| `nature.palm` | 0.25 | 0.3 |
+| `nature.tree` | 0.15 | 0.2 |
+| `nature.blocky_tree` | 0.12 | 0.2 |
+| `nature.succulent` | 0.03 | 0.3 |
+
+`Level_kits::update_piece_wind()` gives a piece's mesh its
+`erhe::scene::Wind_response` from its record's shape, with the level 0
+length the top of the mesh's primitive bounds over the piece's origin (at
+least 1 cm), and clears it for a shape without wind values. It runs where
+a piece's mesh gets its primitives: the placement, the refresh of a loaded
+scene (also for a piece that keeps its loaded mesh), the parameter edit and
+replace operation with its undo and redo, and the parameter preview. Pieces
+that share one mesh sway out of step: the phase comes from each node's
+world position. The Level Kit thumbnails show the rest pose: they render
+through a preview scene, whose wind is zero.
+
+`scripts/foliage_wind_verify.py --only-sway` places one piece of each
+foliage shape and compares renders of wind on, wind off and frozen time.
+
 ## Parameter rows
 
 `kit_parameter_rows.hpp` draws a piece's parameters for both windows that edit

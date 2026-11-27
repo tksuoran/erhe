@@ -1761,6 +1761,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.succulent";
         shape.foliage_radius  = 0.4f;
+        shape.wind            = Kit_wind{.flexibility = 0.03f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.1f, .leaf_amplitude = 0.02f};
         shape.kit             = "nature";
         shape.display_name    = "Succulent";
         shape.description     =
@@ -1790,6 +1791,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.grass_tuft";
         shape.foliage_radius  = 0.15f;
+        shape.wind            = Kit_wind{.flexibility = 1.00f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .level1_flexibility = 1.0f, .leaf_amplitude = 0.20f};
         shape.kit             = "nature";
         shape.display_name    = "Grass tuft";
         shape.description     =

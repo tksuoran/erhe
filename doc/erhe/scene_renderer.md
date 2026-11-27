@@ -364,5 +364,79 @@ editor fills it from the scene's `Wind_config`
 (`doc/editor/settings_codegen_scene_reference.md` "Wind") and its
 simulation time.
 
+### Wind response
+
+A mesh sways in the wind when it carries an `erhe::scene::Wind_response`
+(`Mesh::set_wind_response()`, none by default; `erhe_scene/wind_response.hpp`):
+the level 0 length (the plant height in node space), the level 0
+flexibility, the level 0 taper as the c4 share of the beam deflection (thesis
+table 4.1, constants `c_wind_c4_share_taper_*`), and the level 1 flexibility
+and leaf flutter amplitude, which the shader does not read yet
+(`doc/plans/foliage_wind.md`). A change of the response takes the route of a
+primitive change (`Scene_host::on_mesh_primitives_changed()`), so the draw
+lists register the mesh again: its shader keys, cached records and bounds
+follow the new response.
+
+- Shader key: `get_vertex_motion(mesh)` gives `Vertex_motion::wind` for a mesh
+  with a response; `Shader_key::derive()` sets `USE_WIND` from it for
+  `Vertex_space::node`, and `get_vertex_space(mesh)` gives `node` for a mesh
+  with a response that is not skinned, also when every node to it has the
+  identity transform (`Item_flags::world_space`; the node path is exact for
+  an identity `world_from_node`). A skinned mesh keeps its rest pose. The draw-list shadow keys and the depth-only, ID and tint keys keep
+  the axis next to `USE_SKINNING`, so the casters and the ID image sway with
+  the lit surface.
+- Primitive record: `wind_response` (`vec4`, the last field of `Primitive`;
+  `get_wind_record()`): x the level 0 length, y the level 0 flexibility, z the
+  c4 share, w the level 1 flexibility; zero for a mesh without a response.
+  Both record writers of `Primitive_buffer` and the draw-list record writer
+  write it.
+- Shader: `res/shaders/erhe_wind.glsl`, included by `standard.vert`, under
+  `ERHE_USE_WIND` adds `erhe_wind_node_displacement()` to the decoded
+  node-space position; every output derived from the position (clip
+  position, `v_position`, the shadow distance and cube varyings, the PVS
+  depth, the point size distance) takes the moved position, while the node
+  position and tangent texgen varyings keep the rest position, so textures
+  stay on the surface. Normals keep their rest direction.
+- Level 0 bend (thesis 4.8 - 4.11): the axis is the node +Y axis through the
+  node origin and `x = max(y, 0) / length`. The unit deflection is
+  `U(x) = c2 x^2 + c4 x^4` with `c2 = 1 - c4`, continued straight along the
+  tip tangent above `x = 1`. The tip amplitude `a` is a 2D vector in the
+  node's xz plane: the world-space amplitude projected on the node's
+  normalized x and z axes, so a yawed, tilted or uniformly scaled node bends
+  toward the wind. With `s = sqrt(1 + |a|^2 U'^2)` the axis point moves
+  to `(x - d / s, |a| U / s)` (`d = |a|^2 U U' / (s + 1)`, the length
+  correction written without a division by `U'`), and a vertex's horizontal
+  offset `q` from the axis turns with the axis tangent: its component along
+  `a` tilts by the tangent angle, the rest is unchanged. The displacement is
+  a sum of terms that each carry a factor of `a`, so a zero amplitude gives
+  the rest position bit for bit.
+- The editor clamps the wind to the speed and turbulence the bounds assume
+  (`c_wind_bound_speed`, `c_wind_bound_turbulence`; `Scene_root::update_wind()`),
+  the `hard_max` of the two `Wind_config` fields.
+- Motion (a placeholder that the spectral motion of the plan replaces): the
+  world-space amplitude is `flexibility * (turbulence * 0.03 * speed *
+  sway(t) + 0.01 * speed * velocity)` in the xz plane, `sway` two sums of
+  three sines (0.37 / 0.71 / 1.29 Hz and 0.43 / 0.89 / 1.53 Hz, weights 0.5,
+  0.3, 0.2) with a phase of `dot(origin.xz, (0.37, 0.23))` turns from the
+  node's world origin, smooth in the position, so pieces that share a mesh
+  move differently and a dragged piece moves continuously; the vector is saturated smoothly at a
+  tip share of 0.6 (`a / sqrt(1 + (|a| / 0.6)^2)`). At 2 m/s a tree
+  (flexibility 0.15) moves about 1.5 % of its height at the tip, a grass
+  tuft (1.0) about 10 %.
+- Bounds: `Mesh::get_aabb_world()` stays the rest bounds (level tools,
+  picking, ray tracing, the lightmap baker and PVS use them);
+  `Mesh::get_render_aabb_world()` pads each primitive's node-space box by
+  `Wind_response::get_node_padding()` before the world transform, and the
+  draw lists (entry and piece bounds, the caster node extent), the bucket
+  shadow path and the editor's color culling use it. The padding bounds the
+  motion at the top of the `Wind_config` UI ranges (30 m/s, turbulence 4)
+  from the response alone: with `A` the saturated tip share there, `x_m`
+  the box top over the length and `r` the box's largest horizontal distance
+  from the axis, it is `A (2 length U(x_m) + r U'(x_m))` - the axis point
+  moves at most `A U` along and across the axis, and an offset turns by at
+  most the tangent angle `A U'`.
+- Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
+  an input of the passes that hold a swaying caster.
+
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

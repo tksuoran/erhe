@@ -1818,6 +1818,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.blocky_tree";
         shape.foliage_radius  = 1.5f;
+        shape.wind            = Kit_wind{.flexibility = 0.12f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.3f, .leaf_amplitude = 0.08f};
         shape.kit             = "nature";
         shape.display_name    = "Blocky tree";
         shape.description     =

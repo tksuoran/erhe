@@ -773,6 +773,9 @@ public:
     void on_level_lengths_changed();
     // A Kit_piece record value or connector switch of the node was written (App_context::on_item_property_changed()).
     void on_kit_piece_record_changed(const erhe::scene::Node& node);
+    // The piece's wind response from its shape's Kit_wind and its mesh's height, none for a shape without one
+    // (doc/editor/level_tools.md "Wind"); called where a piece's mesh is made or its primitives are set.
+    void update_piece_wind(erhe::scene::Mesh& mesh) const;
 
     // D3.12: the connectors of the piece's record values in its local space, all or the enabled ones (U33) in the
     // shape's order (parses the record: once per drag, not per step).

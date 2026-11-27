@@ -132,6 +132,7 @@ void add_draw_statistics(Draw_statistics& total, const Draw_statistics& draw)
     total.culled_count    += draw.culled_count;
     total.lod_counts.add(draw.lod_counts);
     total.gpu_generated = total.gpu_generated || draw.gpu_generated;
+    total.wind_casters  = total.wind_casters  || draw.wind_casters;
 }
 
 void accumulate_pass_statistics(Shadow_draw_statistics* statistics, std::vector<Draw_statistics>& slots, const std::size_t slot, const Draw_statistics& pass)
@@ -194,11 +195,23 @@ void Shadow_map_cache::begin_frame(
     const Configuration&                         configuration,
     const std::span<const erhe::scene::Layer_id> layers,
     const Draw_list_content_changes&             content,
-    const erhe::Item_filter&                     filter
+    const erhe::Item_filter&                     filter,
+    const Wind_parameters&                       wind
 )
 {
     const bool same_layers = std::equal(layers.begin(), layers.end(), m_layers.begin(), m_layers.end());
     bool forget_all = !m_usable || !(configuration == m_configuration) || !same_layers;
+    // A zero wind velocity leaves every caster at rest, whatever the time.
+    const bool      still_air = (wind.wind.x == 0.0f) && (wind.wind.y == 0.0f) && (wind.wind.z == 0.0f);
+    Wind_parameters effective_wind{};
+    if (!still_air) {
+        effective_wind = wind;
+    }
+    const bool wind_moved = (effective_wind.wind != m_wind.wind) || (effective_wind.wind_time != m_wind.wind_time);
+    if (!forget_all && wind_moved) {
+        forget_wind_casters(m_passes_2d);
+        forget_wind_casters(m_cube_faces);
+    }
     if (!forget_all && (content.serial != m_content_serial)) {
         // The passes hold the content of m_content_serial: the published
         // changes describe the step from base_serial only. A frame this
@@ -248,10 +261,20 @@ void Shadow_map_cache::begin_frame(
     }
     m_configuration  = configuration;
     m_content_serial = content.serial;
+    m_wind           = effective_wind;
     if (!same_layers) {
         m_layers.assign(layers.begin(), layers.end());
     }
     m_usable = true;
+}
+
+void Shadow_map_cache::forget_wind_casters(std::vector<Pass>& passes)
+{
+    for (Pass& pass : passes) {
+        if (pass.wind_casters) {
+            pass.valid = false;
+        }
+    }
 }
 
 void Shadow_map_cache::forget_reached(std::vector<Pass>& passes, const Draw_list_bounds& changed_bounds, const Entry_culling entry_culling)
@@ -331,7 +354,8 @@ void Shadow_map_cache::store(
     const glm::mat4&        clip_from_world,
     const Cull_view_tests&  view,
     const Lod_column_change lod_change,
-    const uint64_t          frame_index
+    const uint64_t          frame_index,
+    const Pass_wind         pass_wind
 )
 {
     if (!m_usable) {
@@ -346,7 +370,8 @@ void Shadow_map_cache::store(
         .view            = view,
         .levels          = (lod_change == Lod_column_change::none) ? Pass_levels::template_range : Pass_levels::selected,
         .lod_frame_index = frame_index,
-        .valid           = true
+        .valid           = true,
+        .wind_casters    = (pass_wind == Pass_wind::wind_casters)
     };
 }
 
@@ -864,7 +889,7 @@ void Shadow_renderer::fit(const Render_parameters& parameters, Cull_views& cull_
                 if (!gather_receivers && !is_caster) {
                     continue; // nothing to gather for this mesh; skip the AABB compute
                 }
-                const erhe::math::Aabb aabb = mesh->get_aabb_world();
+                const erhe::math::Aabb aabb = mesh->get_render_aabb_world();
                 if (!aabb.is_valid_3d()) {
                     continue;
                 }
@@ -881,7 +906,7 @@ void Shadow_renderer::fit(const Render_parameters& parameters, Cull_views& cull_
                     const glm::mat4 world_from_node = mesh->world_from_node();
                     glm::vec3 node_abs_extent{0.0f};
                     for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
-                        const erhe::math::Aabb node_aabb = mesh_primitive.primitive->get_bounding_box();
+                        const erhe::math::Aabb node_aabb = mesh->get_primitive_node_aabb(*mesh_primitive.primitive);
                         if (!node_aabb.is_valid_3d()) {
                             continue;
                         }
@@ -1246,7 +1271,8 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             },
             parameters.draw_list_layers,
             content,
-            shadow_filter
+            shadow_filter,
+            parameters.wind_parameters
         );
     }
     // (Callers check draw_statistics, which owns flags.)
@@ -1391,6 +1417,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                 : m_tint_pipelines[cull_index];
         const erhe::graphics::Color_blend_state* const tint_color_blend = &erhe::graphics::Color_blend_state::color_writes_disabled;
 
+        Shadow_map_cache::Pass_wind pass_wind = Shadow_map_cache::Pass_wind::rest;
         if (parameters.draw_list_scene != nullptr) {
             Draw_statistics pass_statistics = parameters.draw_list_scene->draw_shadow(
                 Draw_shadow_parameters{
@@ -1431,6 +1458,9 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             if (parameters.draw_statistics != nullptr) {
                 accumulate_pass_statistics(parameters.draw_statistics, parameters.draw_statistics->shadow_map_2d, shadow_index, pass_statistics);
             }
+            if (pass_statistics.wind_casters) {
+                pass_wind = Shadow_map_cache::Pass_wind::wind_casters;
+            }
         } else {
             draw_shadow_casters(
                 parameters.command_buffer,
@@ -1469,7 +1499,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
         control_range.release();
         camera_range.release();
         if (map_cache != nullptr) {
-            map_cache->store(map_cache->m_passes_2d, shadow_index, light.get_id(), clip_from_world, pass_view, lod_change, frame_index);
+            map_cache->store(map_cache->m_passes_2d, shadow_index, light.get_id(), clip_from_world, pass_view, lod_change, frame_index, pass_wind);
             Shadow_map_cache::count_drawn(map_cache->m_draw_counts_2d, shadow_index);
         }
     }
@@ -1731,7 +1761,8 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                     record_face_statistics(parameters.draw_statistics, pass_index, pass_statistics);
                 }
                 if (map_cache != nullptr) {
-                    map_cache->store(map_cache->m_cube_faces, pass_index, cube_light_id, cube_key, face_view, lod_change, frame_index);
+                    const Shadow_map_cache::Pass_wind face_wind = pass_statistics.wind_casters ? Shadow_map_cache::Pass_wind::wind_casters : Shadow_map_cache::Pass_wind::rest;
+                    map_cache->store(map_cache->m_cube_faces, pass_index, cube_light_id, cube_key, face_view, lod_change, frame_index, face_wind);
                     Shadow_map_cache::count_drawn(map_cache->m_draw_counts_cube, pass_index);
                 }
             }
@@ -1941,7 +1972,7 @@ void Shadow_renderer::prewarm_pipelines(
     // is off both derive the same key and the extra gets are cache hits.
     {
         // All three sub-variants (depth-only, depth-only + distance, cube) x
-        // {node, world-space, skinned} x {content, optimized}: neither the distance
+        // {node, node with wind, world-space, skinned} x {content, optimized}: neither the distance
         // technique, the first point light, nor the first optimized-variant
         // caster compiles on the draw-list path.
         const Shader_bool_mask sub_variant_masks[] = {
@@ -1966,6 +1997,10 @@ void Shadow_renderer::prewarm_pipelines(
             key.bool_mask = mask;
             prewarm(key, m_mesh_memory.vertex_format_not_skinned);
             prewarm(key, m_mesh_memory.vertex_format_not_skinned_optimized);
+            key.set(Shader_bool::USE_WIND, true);
+            prewarm(key, m_mesh_memory.vertex_format_not_skinned);
+            prewarm(key, m_mesh_memory.vertex_format_not_skinned_optimized);
+            key.set(Shader_bool::USE_WIND, false);
             key.set(Shader_bool::WORLD_SPACE_VERTICES, true);
             prewarm(key, m_mesh_memory.vertex_format_not_skinned);
             prewarm(key, m_mesh_memory.vertex_format_not_skinned_optimized);

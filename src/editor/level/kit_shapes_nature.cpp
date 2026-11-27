@@ -1130,6 +1130,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.tree";
         shape.foliage_radius  = 1.5f;
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.4f, .leaf_amplitude = 0.10f};
         shape.former_ids      = {"nature.tree.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Tree";
@@ -1158,6 +1159,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.bush";
         shape.foliage_radius  = 0.6f;
+        shape.wind            = Kit_wind{.flexibility = 0.35f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.5f, .leaf_amplitude = 0.12f};
         shape.former_ids      = {"nature.bush.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Bush";

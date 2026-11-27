@@ -30,6 +30,7 @@ using erhe::scene_renderer::Shader_bool;
 using erhe::scene_renderer::Shader_int;
 using erhe::scene_renderer::Shader_key;
 using erhe::scene_renderer::Vertex_space;
+using erhe::scene_renderer::Vertex_motion;
 using erhe::scene_renderer::Specular_anti_aliasing;
 using erhe::scene_renderer::get_specular_anti_aliasing;
 using erhe::scene_renderer::set_specular_anti_aliasing_axis;
@@ -87,7 +88,7 @@ TEST(Shader_key_specular_anti_aliasing, anisotropic_with_tangents_keeps_the_mode
     for (const Bxdf_model bxdf_model : {Bxdf_model::anisotropic_brdf, Bxdf_model::anisotropic_engine_ready}) {
         const std::shared_ptr<Material> material = make_material(bxdf_model);
         for (const Specular_anti_aliasing mode : c_modes) {
-            const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node);
+            const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
             EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
             EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_BITANGENT));
             EXPECT_EQ(get_specular_anti_aliasing(key), mode);
@@ -100,7 +101,7 @@ TEST(Shader_key_specular_anti_aliasing, anisotropic_without_tangents_is_off)
     const Vertex_format             format   = make_format(false);
     const std::shared_ptr<Material> material = make_material(Bxdf_model::anisotropic_brdf);
     for (const Specular_anti_aliasing mode : c_modes) {
-        const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node);
+        const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
         EXPECT_FALSE(key.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
         EXPECT_EQ(get_specular_anti_aliasing(key), Specular_anti_aliasing::off);
     }
@@ -112,7 +113,7 @@ TEST(Shader_key_specular_anti_aliasing, other_bxdf_models_are_off)
     for (const Bxdf_model bxdf_model : {Bxdf_model::unlit, Bxdf_model::isotropic_brdf, Bxdf_model::anisotropic_slope, Bxdf_model::leaf}) {
         const std::shared_ptr<Material> material = make_material(bxdf_model);
         for (const Specular_anti_aliasing mode : c_modes) {
-            const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node);
+            const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
             EXPECT_EQ(get_specular_anti_aliasing(key), Specular_anti_aliasing::off);
         }
     }
@@ -131,8 +132,8 @@ TEST(Shader_key_specular_anti_aliasing, derive_equals_prepare_then_environment)
         for (const Bxdf_model bxdf_model : {Bxdf_model::isotropic_brdf, Bxdf_model::anisotropic_brdf, Bxdf_model::anisotropic_slope, Bxdf_model::anisotropic_engine_ready, Bxdf_model::leaf}) {
             const std::shared_ptr<Material> material = make_material(bxdf_model);
             for (const Specular_anti_aliasing mode : c_modes) {
-                const Shader_key full     = make_environment(mode).derive(material.get(), &format, Vertex_space::node);
-                Shader_key       prepared = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
+                const Shader_key full     = make_environment(mode).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+                Shader_key       prepared = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
                 EXPECT_EQ(get_specular_anti_aliasing(prepared), Specular_anti_aliasing::off);
                 set_specular_anti_aliasing_axis(prepared, mode);
                 EXPECT_EQ(prepared, full);
@@ -169,7 +170,7 @@ TEST(Shader_key_fp16_paths, lit_variants_keep_the_mask)
     for (const Bxdf_model bxdf_model : {Bxdf_model::isotropic_brdf, Bxdf_model::anisotropic_brdf, Bxdf_model::anisotropic_slope, Bxdf_model::anisotropic_engine_ready, Bxdf_model::leaf}) {
         const std::shared_ptr<Material> material = make_material(bxdf_model);
         for (const uint32_t mask : c_fp16_masks) {
-            const Shader_key key = make_fp16_environment(mask).derive(material.get(), &format, Vertex_space::node);
+            const Shader_key key = make_fp16_environment(mask).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
             EXPECT_EQ(get_fp16_paths(key), mask);
         }
     }
@@ -180,12 +181,12 @@ TEST(Shader_key_fp16_paths, unlit_position_pass_and_debug_variants_are_zero)
     const Vertex_format format = make_format(true);
     {
         const std::shared_ptr<Material> material = make_material(Bxdf_model::unlit);
-        const Shader_key key = make_fp16_environment(fp16_paths_all).derive(material.get(), &format, Vertex_space::node);
+        const Shader_key key = make_fp16_environment(fp16_paths_all).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
         EXPECT_EQ(get_fp16_paths(key), 0u);
     }
     const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
     for (const Shader_bool variant : {Shader_bool::VARIANT_DEPTH_ONLY, Shader_bool::VARIANT_ID_RENDER, Shader_bool::VARIANT_SHADOW_DISTANCE, Shader_bool::VARIANT_SHADOW_CUBE, Shader_bool::VARIANT_POINTS}) {
-        Shader_key key = make_fp16_environment(fp16_paths_all).derive(material.get(), &format, Vertex_space::node);
+        Shader_key key = make_fp16_environment(fp16_paths_all).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
         EXPECT_EQ(get_fp16_paths(key), fp16_paths_all);
         key.set(variant, true);
         set_fp16_paths_axis(key, fp16_paths_all);
@@ -194,7 +195,7 @@ TEST(Shader_key_fp16_paths, unlit_position_pass_and_debug_variants_are_zero)
     {
         Shader_key environment = make_fp16_environment(fp16_paths_all);
         environment.set(Shader_int::SHADER_DEBUG, 1u);
-        const Shader_key key = environment.derive(material.get(), &format, Vertex_space::node);
+        const Shader_key key = environment.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
         EXPECT_EQ(get_fp16_paths(key), 0u);
     }
 }
@@ -202,7 +203,7 @@ TEST(Shader_key_fp16_paths, unlit_position_pass_and_debug_variants_are_zero)
 TEST(Shader_key_fp16_paths, unknown_bits_are_dropped)
 {
     const Vertex_format format = make_format(false);
-    Shader_key key = make_fp16_environment(0u).derive(make_material(Bxdf_model::isotropic_brdf).get(), &format, Vertex_space::node);
+    Shader_key key = make_fp16_environment(0u).derive(make_material(Bxdf_model::isotropic_brdf).get(), &format, Vertex_space::node, Vertex_motion::rest);
     set_fp16_paths_axis(key, 0xffffffffu);
     EXPECT_EQ(get_fp16_paths(key), fp16_paths_all);
 }
@@ -214,8 +215,8 @@ TEST(Shader_key_fp16_paths, derive_equals_prepare_then_environment)
         for (const Bxdf_model bxdf_model : {Bxdf_model::unlit, Bxdf_model::isotropic_brdf, Bxdf_model::anisotropic_brdf}) {
             const std::shared_ptr<Material> material = make_material(bxdf_model);
             for (const uint32_t mask : c_fp16_masks) {
-                const Shader_key full     = make_fp16_environment(mask).derive(material.get(), &format, Vertex_space::node);
-                Shader_key       prepared = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
+                const Shader_key full     = make_fp16_environment(mask).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+                Shader_key       prepared = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
                 EXPECT_EQ(get_fp16_paths(prepared), 0u);
                 set_fp16_paths_axis(prepared, mask);
                 EXPECT_EQ(prepared, full);
@@ -228,9 +229,9 @@ TEST(Shader_key_vertex_space, world_sets_world_space_vertices_only)
 {
     const Vertex_format             format   = make_format(true);
     const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
-    const Shader_key node    = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
-    const Shader_key skinned = Shader_key{}.derive(material.get(), &format, Vertex_space::skinned);
-    const Shader_key world   = Shader_key{}.derive(material.get(), &format, Vertex_space::world);
+    const Shader_key node    = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+    const Shader_key skinned = Shader_key{}.derive(material.get(), &format, Vertex_space::skinned, Vertex_motion::rest);
+    const Shader_key world   = Shader_key{}.derive(material.get(), &format, Vertex_space::world, Vertex_motion::rest);
     EXPECT_FALSE(node.get(Shader_bool::WORLD_SPACE_VERTICES));
     // The format has no joint attributes: a skinned mesh keeps the node path.
     EXPECT_FALSE(skinned.get(Shader_bool::USE_SKINNING));
@@ -240,6 +241,34 @@ TEST(Shader_key_vertex_space, world_sets_world_space_vertices_only)
     Shader_key world_cleared = world;
     world_cleared.set(Shader_bool::WORLD_SPACE_VERTICES, false);
     EXPECT_EQ(world_cleared, node);
+}
+
+// USE_WIND follows the mesh's wind response, on the node path only (doc/erhe/scene_renderer.md "Wind response").
+TEST(Shader_key_vertex_motion, wind_sets_use_wind_on_the_node_path_only)
+{
+    const Vertex_format             format   = make_format(true);
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
+    const Shader_key rest  = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+    const Shader_key wind  = Shader_key{}.derive(material.get(), &format, Vertex_space::node,  Vertex_motion::wind);
+    const Shader_key world = Shader_key{}.derive(material.get(), &format, Vertex_space::world, Vertex_motion::wind);
+    EXPECT_FALSE(rest.get(Shader_bool::USE_WIND));
+    EXPECT_TRUE (wind.get(Shader_bool::USE_WIND));
+    EXPECT_FALSE(world.get(Shader_bool::USE_WIND));
+    Shader_key wind_cleared = wind;
+    wind_cleared.set(Shader_bool::USE_WIND, false);
+    EXPECT_EQ(wind_cleared, rest);
+    EXPECT_NE(wind.get_hash(), rest.get_hash());
+
+    erhe::scene_renderer::test::initialize_deviceless_test_logging();
+    const std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("mesh");
+    EXPECT_EQ(erhe::scene_renderer::get_vertex_motion(*mesh), Vertex_motion::rest);
+    mesh->set_wind_response(erhe::scene::Wind_response{.level0_length = 2.0f, .level0_flexibility = 0.5f});
+    EXPECT_EQ(erhe::scene_renderer::get_vertex_motion(*mesh), Vertex_motion::wind);
+    // A swaying mesh with the identity transform (Item_flags::world_space) still bends in node space.
+    EXPECT_EQ(erhe::scene_renderer::get_vertex_space(*mesh), Vertex_space::node);
+    mesh->set_wind_response(std::nullopt);
+    EXPECT_EQ(erhe::scene_renderer::get_vertex_motion(*mesh), Vertex_motion::rest);
+    EXPECT_EQ(erhe::scene_renderer::get_vertex_space(*mesh), Vertex_space::world);
 }
 
 TEST(Draw_mobility_vertex_space, follows_the_mesh_skin_and_world_space_flag)
@@ -252,7 +281,7 @@ TEST(Draw_mobility_vertex_space, follows_the_mesh_skin_and_world_space_flag)
     erhe::scene_renderer::test::initialize_deviceless_test_logging();
 
     // A new mesh without a parent is the root of its identity path.
-    const auto mesh = std::make_shared<erhe::scene::Mesh>("mesh");
+    const std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("mesh");
     EXPECT_EQ(get_vertex_space(*mesh), Vertex_space::world);
     EXPECT_EQ(get_draw_mobility(*mesh, Draw_mobility::dynamic), Draw_mobility::world_space);
     EXPECT_EQ(get_vertex_space(Draw_mobility::world_space), Vertex_space::world);
@@ -283,12 +312,12 @@ TEST(Shader_key_detail_blend, axes_follow_the_switch_and_the_noise_amount)
     // Switch off: noise values change nothing, the key is the plain material's (B6.2).
     material->set_detail_blend_noise_amount(0.5f);
     material->set_detail_blend_noise_space(Detail_blend_noise_space::world);
-    const Shader_key off = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
-    EXPECT_EQ(off, Shader_key{}.derive(plain.get(), &format, Vertex_space::node));
+    const Shader_key off = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_EQ(off, Shader_key{}.derive(plain.get(), &format, Vertex_space::node, Vertex_motion::rest));
 
     // Switch on, world space noise: no node position varying.
     material->set_detail_blend(true);
-    const Shader_key world = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
+    const Shader_key world = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_TRUE (world.get(Shader_bool::USE_DETAIL_BLEND));
     EXPECT_FALSE(world.get(Shader_bool::USE_DETAIL_BLEND_TEXTURE));
     EXPECT_TRUE (world.get(Shader_bool::USE_DETAIL_BLEND_NOISE));
@@ -297,25 +326,25 @@ TEST(Shader_key_detail_blend, axes_follow_the_switch_and_the_noise_amount)
 
     // Node space noise reads the node position varying.
     material->set_detail_blend_noise_space(Detail_blend_noise_space::node);
-    const Shader_key node = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
+    const Shader_key node = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_EQ  (node.get(Shader_int::DETAIL_BLEND_NOISE_SPACE), 1u);
     EXPECT_TRUE(node.get(Shader_bool::USE_VERTEX_VARYING_NODE_POSITION));
 
     // Noise amount 0: no noise axis, and the material identity (a null format) differs from amount 0.5.
-    const Shader_key identity_with_noise = Shader_key{}.derive(material.get(), nullptr, Vertex_space::node);
+    const Shader_key identity_with_noise = Shader_key{}.derive(material.get(), nullptr, Vertex_space::node, Vertex_motion::rest);
     material->set_detail_blend_noise_amount(0.0f);
-    const Shader_key no_noise = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
+    const Shader_key no_noise = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_TRUE (no_noise.get(Shader_bool::USE_DETAIL_BLEND));
     EXPECT_FALSE(no_noise.get(Shader_bool::USE_DETAIL_BLEND_NOISE));
     EXPECT_EQ   (no_noise.get(Shader_int::DETAIL_BLEND_NOISE_SPACE), 0u);
     EXPECT_FALSE(no_noise.get(Shader_bool::USE_VERTEX_VARYING_NODE_POSITION));
-    EXPECT_NE(identity_with_noise.get_hash(), Shader_key{}.derive(material.get(), nullptr, Vertex_space::node).get_hash());
+    EXPECT_NE(identity_with_noise.get_hash(), Shader_key{}.derive(material.get(), nullptr, Vertex_space::node, Vertex_motion::rest).get_hash());
 
     // A shader debug environment keeps the material axes (BD3.7).
     Shader_key debug_environment{};
     debug_environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(erhe::scene_renderer::Shader_debug::detail_blend_weight));
     material->set_detail_blend_noise_amount(0.5f);
-    const Shader_key debug = debug_environment.derive(material.get(), &format, Vertex_space::node);
+    const Shader_key debug = debug_environment.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_TRUE(debug.get(Shader_bool::USE_DETAIL_BLEND));
     EXPECT_TRUE(debug.get(Shader_bool::USE_DETAIL_BLEND_NOISE));
     EXPECT_TRUE(debug.get(Shader_bool::USE_VERTEX_VARYING_NODE_POSITION));
@@ -327,7 +356,7 @@ TEST(Shader_key_leaf, leaf_is_lit_and_reads_the_normal)
 {
     const Vertex_format             format   = make_format(false);
     const std::shared_ptr<Material> material = make_material(Bxdf_model::leaf);
-    const Shader_key                key      = Shader_key{}.derive(material.get(), &format, Vertex_space::node);
+    const Shader_key                key      = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_EQ(key.get(Shader_int::BXDF_MODEL), static_cast<uint32_t>(Bxdf_model::leaf));
     EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
 }

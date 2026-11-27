@@ -1224,7 +1224,7 @@ void App_rendering::prepare_wide_line_feed(
         if (!cull) {
             return true;
         }
-        const erhe::math::Aabb aabb = mesh.get_aabb_world();
+        const erhe::math::Aabb aabb = mesh.get_render_aabb_world();
         if (!aabb.is_valid_3d()) {
             return true;
         }
