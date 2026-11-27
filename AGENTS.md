@@ -245,6 +245,7 @@ Working notes live in `memory-bank/topics/<topic>.md`; per-machine per-topic fac
 |---|---|
 | `level_tools` | Level kit work: shape-work verification preferences, UI and verify-script debugging traps, coder and review workflow traps |
 | `performance` | How the user wants optimization sessions run (one measured improvement at a time; skip work rather than add machinery) |
+| `shadows` | Shadow work: verify-script and GPU-test traps |
 | `usd` | USD work: verify-script and GPU-test traps, the DrawModes import frame-time baseline |
 
 - **User triggers**: `mb`, `update memory bank`, or `check memory bank` - read `memory-bank/README.md` and follow its instructions.
