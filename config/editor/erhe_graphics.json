@@ -8,7 +8,7 @@
     "force_disable_vsync": false,
     "force_disable_reverse_depth": false,
     "use_draw_list_renderer": false,
-    "frame_pacing_enforce": true,
+    "frame_pacing_enforce": false,
     "frame_pacing_present_holdback": true,
     "frame_pacing_tier": "auto",
     "display_refresh_source": "auto",

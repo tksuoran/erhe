@@ -508,6 +508,10 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
   probe of N = 1 ends back at N = 2. The pacer has no CPU or GPU clock
   ratio on Linux (`get_frame_pacing_status` shows 0), which is what lets it
   upshift on Metal (`doc/frame_pacing/algorithm.md` item 19).
+  The same session ran at over 200 ms per frame for a time after the
+  window regained focus and recovered by itself; the cause is not found.
+  `frame_pacing_enforce` is false in `config/editor/erhe_graphics.json`
+  until this is diagnosed (user, 2026-11-27); turn it back on with the fix.
 - Vulkan on Mesa (RADV, Radeon 890M):
   `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
   a quarter of the expected fragment shader invocations (64 for 256, 4 for
