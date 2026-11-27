@@ -11,6 +11,9 @@ namespace erhe::scene_renderer {
 namespace {
 
 static_assert(c_wind_sample_count == 4, "the camera block packs one level's samples into one vec4");
+static_assert(c_wind_leaf_wave_count == c_wind_sample_count, "one leaf wave per leaf spectrum sample");
+static_assert(c_wind_leaf_wave_count == c_wind_leaf_cross_cycles.size());
+static_assert(c_wind_leaf_wave_count == c_wind_leaf_vertical_cycles.size());
 static_assert(c_wind_gust_wave_count == c_wind_gust_shares.size());
 static_assert(c_wind_gust_wave_count == c_wind_gust_angles_deg.size());
 static_assert(c_wind_gust_wave_count == c_wind_gust_wavelength_ratios.size());
@@ -87,12 +90,11 @@ auto sample_leaf_spectrum(const float mean_wind_speed) -> Wind_spectrum_samples
 
 void set_wind_spectra(Wind_parameters& parameters, const float mean_wind_speed)
 {
-    const std::array<Wind_spectrum_samples, c_wind_level_count> levels{
+    const std::array<Wind_spectrum_samples, c_wind_branch_level_count> levels{
         sample_branch_spectrum(get_branch_resonance_hz(c_wind_level0_reference_length), c_wind_level0_damping_ratio, mean_wind_speed),
-        sample_branch_spectrum(get_branch_resonance_hz(c_wind_level1_reference_length), c_wind_level1_damping_ratio, mean_wind_speed),
-        sample_leaf_spectrum(mean_wind_speed)
+        sample_branch_spectrum(get_branch_resonance_hz(c_wind_level1_reference_length), c_wind_level1_damping_ratio, mean_wind_speed)
     };
-    for (std::size_t level = 0; level < c_wind_level_count; ++level) {
+    for (std::size_t level = 0; level < c_wind_branch_level_count; ++level) {
         parameters.wind_frequency_ratios[level] = to_vec4(levels[level].frequency_ratios);
         parameters.wind_amplitudes[level]       = to_vec4(levels[level].amplitudes);
     }
@@ -127,6 +129,47 @@ auto get_wind_gust_factor(const Wind_parameters& parameters, const glm::vec2 pos
         gust += wave.w * std::sin(6.2831853f * turns);
     }
     return 1.0f + gust;
+}
+
+void set_wind_leaf_waves(Wind_parameters& parameters, const glm::vec2 heading_xz, const float mean_wind_speed)
+{
+    parameters.wind_leaf_waves      = {};
+    parameters.wind_leaf_amplitudes = glm::vec4{0.0f};
+    if (!(mean_wind_speed > 0.0f)) {
+        return;
+    }
+    const Wind_spectrum_samples samples   = sample_leaf_spectrum(mean_wind_speed);
+    const float                 period    = static_cast<float>(c_wind_time_period);
+    const float                 max_cycles = 1.0f / c_wind_leaf_min_wavelength;
+    const glm::vec3             along     {heading_xz.x, 0.0f, heading_xz.y};
+    const glm::vec3             across    {-heading_xz.y, 0.0f, heading_xz.x};
+    for (std::size_t wave = 0; wave < c_wind_leaf_wave_count; ++wave) {
+        const float frequency = samples.frequency_ratios[wave]; // Hz for the leaf level
+        // Frozen turbulence: k . v = f along the wind, with fixed cross-wind and vertical components.
+        glm::vec3   k         = ((frequency / mean_wind_speed) * along) + (c_wind_leaf_cross_cycles[wave] * across) + glm::vec3{0.0f, c_wind_leaf_vertical_cycles[wave], 0.0f};
+        const float cycles    = glm::length(k);
+        if (cycles > max_cycles) {
+            k *= max_cycles / cycles; // the wavelength floor keeps the frequency
+        }
+        parameters.wind_leaf_waves[wave]      = glm::vec4{k, std::round(frequency * period)};
+        parameters.wind_leaf_amplitudes[static_cast<glm::length_t>(wave)] = samples.amplitudes[wave];
+    }
+}
+
+auto get_wind_leaf_signals(const Wind_parameters& parameters, const glm::vec3& world_position, const glm::vec4& wind_time) -> glm::vec3
+{
+    glm::vec3 signals{0.0f};
+    for (std::size_t wave = 0; wave < c_wind_leaf_wave_count; ++wave) {
+        const glm::vec4& k     = parameters.wind_leaf_waves[wave];
+        const float      space = glm::dot(world_position, glm::vec3{k});
+        const float      time  = k.w * wind_time.x;
+        const float      turns = (space - std::floor(space)) - (time - std::floor(time));
+        const float      a     = parameters.wind_leaf_amplitudes[static_cast<glm::length_t>(wave)];
+        for (std::size_t signal = 0; signal < 3; ++signal) {
+            signals[static_cast<glm::length_t>(signal)] += a * std::sin(6.2831853f * (turns + c_wind_leaf_signal_phases[signal][wave]));
+        }
+    }
+    return signals;
 }
 
 auto make_wind_time(const double time_s) -> glm::vec4

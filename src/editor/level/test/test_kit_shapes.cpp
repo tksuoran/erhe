@@ -944,14 +944,15 @@ TEST(Kit_mesh_builder, wind_attributes_are_written_and_kept_per_slot)
         b0 = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
         b1 = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
         branch.set_w1(0.8f);
-        branch.set_leaf(0.5f, -1.0f);
         b2 = builder.add_vertex(glm::vec3{1.0f, 1.0f, 1.0f});
         builder.add_triangle(b0, b1, b2);
-        builder.set_vertex_wind(b1, 0.6f, 0.0f, 0.0f);
+        builder.set_vertex_wind(b1, 0.6f, 0.0f);
+        builder.set_vertex_leaf_x(b2, 0.5f);
     }
     builder.set_slot(0);
     const uint32_t z0 = builder.add_vertex(glm::vec3{0.0f, 2.0f, 0.0f});
     builder.add_triangle(t2, b0, z0);
+    builder.set_vertex_leaf_x(t1, 0.25f); // a leaf on level 0
 
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
@@ -972,9 +973,11 @@ TEST(Kit_mesh_builder, wind_attributes_are_written_and_kept_per_slot)
         EXPECT_EQ(leaf0.z, 0.5f);
         EXPECT_EQ(attributes.vertex_wind_branch_origin.get(b1).w, 0.6f); // set_vertex_wind()
         EXPECT_EQ(attributes.vertex_wind_branch_origin.get(b2).w, 0.8f); // set_w1()
-        EXPECT_EQ(attributes.vertex_wind_leaf.get(z0).x, 0.0f);          // the scope ended
-        EXPECT_EQ(attributes.vertex_wind_leaf.get(b2).x, 0.5f);
-        EXPECT_EQ(attributes.vertex_wind_leaf.get(b2).y, -1.0f);
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(z0).x, 0.0f);
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(b2).x, 0.5f);          // set_vertex_leaf_x()
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(b2).y, 0.0f);          // reserved
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(t1).x, 0.25f);
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(t1).z, 0.0f);          // level 0: no branch flexibility
     }
 
     std::vector<uint32_t> facet_slots;
@@ -1886,6 +1889,18 @@ TEST(Kit_nature_wind, palm_and_palm_clump_keep_the_wind_attributes_through_the_s
     expect_wind_through_slot_split(variant_values("nature.palm", "species", "royal", 7));
     expect_wind_through_slot_split(variant_values("nature.palm_clump", "species", "areca", 7));
     expect_wind_through_slot_split(variant_values("nature.palm_clump", "species", "nipa", 7));
+}
+
+} // anonymous namespace
+
+namespace {
+
+// The leaf coordinate: 0 on the trunk, the skirt and the nuts, 0 on a frond's rachis and a fan leaf's center.
+TEST(Kit_nature_wind, palm_and_palm_clump_leaf_coordinates_follow_the_rule)
+{
+    constexpr std::array<std::string_view, 1> wood{"bark"};
+    expect_leaf_coordinates("nature.palm", "species", wood, 0.9f, Kit_leaf_parts::each_attached);
+    expect_leaf_coordinates("nature.palm_clump", "species", wood, 0.9f, Kit_leaf_parts::each_attached);
 }
 
 } // anonymous namespace

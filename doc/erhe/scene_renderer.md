@@ -355,13 +355,15 @@ speed, m/s) and the turbulence factor in w; `wind_time` holds in x the wind
 time as a fraction [0, 1) of the period `c_wind_time_period` (1024 s) and
 in y the period in seconds (`make_wind_time()`, which wraps in double
 precision; all zero, the default, gives zero motion);
-`wind_frequency_ratios` and `wind_amplitudes` hold per level (index 0 level 0,
-1 level 1, 2 the leaf, `c_wind_level_count`) the K = 4 sinusoids of
+`wind_frequency_ratios` and `wind_amplitudes` hold per branch level (index 0
+level 0, 1 level 1, `c_wind_branch_level_count`) the K = 4 sinusoids of
 "Wind spectrum"; `wind_gust_waves` holds the `c_wind_gust_wave_count` = 3
-plane waves of "Gusts". `Camera_buffer::update()` / `update_views()` take it after
+plane waves of "Gusts"; `wind_leaf_waves` and `wind_leaf_amplitudes` hold the
+`c_wind_leaf_wave_count` = 4 waves of "Leaf flutter". `Camera_buffer::update()` / `update_views()` take it after
 `Sky_parameters` and write it into the camera block fields of the same names
-(`vec4 wind`, `vec4 wind_time`, `vec4 wind_frequency_ratios[3]`,
-`vec4 wind_amplitudes[3]`, `vec4 wind_gust_waves[3]` at the end of `Camera`; the GLSL declaration is
+(`vec4 wind`, `vec4 wind_time`, `vec4 wind_frequency_ratios[2]`,
+`vec4 wind_amplitudes[2]`, `vec4 wind_gust_waves[3]`, `vec4 wind_leaf_waves[4]`,
+`vec4 wind_leaf_amplitudes` at the end of `Camera`; the GLSL declaration is
 generated from the same `Shader_resource`). `Wind_parameters` compares with
 `==`; the shadow map cache redraws a pass with a swaying caster when it
 changes. It reaches the passes that draw
@@ -386,7 +388,8 @@ leaves the spectra zero when the wind is disabled.
   (`get_wind_power()`, thesis 4.15, 4.16; vm below 0.1 m/s takes the shape
   at 0.1 m/s). The damping is `gamma = 2 zeta fh` in Hz, so the damping
   ratio `zeta` is 1 at critical damping. The leaf level
-  (`sample_leaf_spectrum(vm)`) is `sqrt(Pw(f))` alone.
+  (`sample_leaf_spectrum(vm)`) is `sqrt(Pw(f))` alone; its samples are the
+  frequencies and amplitudes of the leaf waves ("Leaf flutter").
 - Sampling: K = 4 (`erhe::scene::c_wind_spectrum_sample_count`) logarithmic
   bands tile the range; a branch level's range is `[2 fh / 2^(8/3), 2 fh]`
   (bands of ratio `2^(2/3)`, so fh lies inside the third band), the leaf's
@@ -440,8 +443,7 @@ the level 0 length (the plant height in node space), the level 0
 flexibility, the level 0 taper as the c4 share of the beam deflection (thesis
 table 4.1, constants `c_wind_c4_share_taper_*`), the level 1 flexibility
 and c4 share ("Branch level"), the length of the longest branch (which only
-the bounds read) and the leaf flutter amplitude, which the shader does not
-read yet (`doc/plans/foliage_wind.md`). A change of the response takes the route of a
+the bounds read) and the leaf amplitude ("Leaf flutter"). A change of the response takes the route of a
 primitive change (`Scene_host::on_mesh_primitives_changed()`), so the draw
 lists register the mesh again: its shader keys, cached records and bounds
 follow the new response.
@@ -528,7 +530,8 @@ follow the new response.
   shadow path and the editor's color culling use it. The padding bounds the
   motion at the top of the `Wind_config` UI ranges (30 m/s, turbulence 4,
   gust strength 1: `c_wind_bound_gust_strength`, a gust factor of at most
-  2) from the response alone. The bound comes from the two saturations: a
+  2) from the response alone, the leaf flutter first ("Leaf flutter"
+  bounds), then level 1 and level 0. The bound comes from the two saturations: a
   sum of K sinusoids with `sum a_k^2 = 2` peaks at `sqrt(2 K)` per axis, the
   raw sway is at most twice and the raw lean four times its value without
   gusts, and the tip share is the saturated lean plus the saturated sway at
@@ -539,10 +542,11 @@ follow the new response.
   most the tangent angle `A U'`. A response with a longest branch `L1 > 0`
   adds the level 1 bound first: with `A1` the saturated level 1 tip share
   (`get_max_level1_tip_share()`: the level 1 flexibility with the same
-  raw bounds, the projected wind being at most the speed, below 0.4) and `D` the box diagonal, `P1 = A1 (2 L1 U1(1) + D U1'(1))` - a
-  branch's root and tip lie inside the box, so an offset from its axis is
-  at most `D`. The level 0 term is then taken over the box grown by `P1`,
-  and the padding is their sum. `Level_kits` sets `L1` when it builds the
+  raw bounds, the projected wind being at most the speed, below 0.4) and `D` the box diagonal, `P1 = A1 (2 L1 U1(1) + (D + PL) U1'(1))`,
+  with `PL` the leaf padding - a branch's root and tip lie inside the box,
+  so an offset from its axis is at most `D`, and at most `D + PL` after the
+  flutter. The level 0 term is then taken over the box grown by `PL + P1`,
+  and the padding is the sum of the three. `Level_kits` sets `L1` when it builds the
   piece's response: the longest `vertex_wind_branch_axis` of the piece's
   geometry, or the box diagonal where the geometry is not published.
 - Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
@@ -559,15 +563,16 @@ The per-vertex wind data of `doc/plans/foliage_wind.md` D5 (the level 1
 branch and the leaf) travels in a vertex stream of its own, which only meshes
 built with `Mesh_memory::make_wind_primitive_buffer_info()` have
 (`doc/erhe/mesh_memory.md` "Wind vertex format"). The shader moves vertices
-by the branch values ("Branch level"); the leaf x and side are not read yet.
+by the branch values ("Branch level") and the leaf coordinate ("Leaf flutter").
 
 - Stream: three `format_8_vec4_unorm` attributes, 12 bytes per vertex:
   `custom_attribute_wind_branch_origin` (`a_custom_5`: the level 1 root in
   the wind extent box and w1), `custom_attribute_wind_branch_axis`
   (`a_custom_6`: the octahedral axis direction, the square root of the axis
   length over the extent, the phase in turns) and
-  `custom_attribute_wind_leaf` (`a_custom_7`: leaf x, leaf side, the level 1
-  flexibility factor, the level 1 resonance over 4 Hz). The encoding is
+  `custom_attribute_wind_leaf` (`a_custom_7`: the leaf coordinate x, a
+  reserved byte, the level 1 flexibility factor, the level 1 resonance over
+  4 Hz). The encoding is
   `erhe_primitive/wind_vertex_encoding.hpp` (`doc/erhe/primitive.md` "Wind
   vertex stream").
 - Shader key: the `USE_WIND_VERTEX_STREAM` axis (`doc/erhe/shader_variants.md`)
@@ -583,7 +588,7 @@ by the branch values ("Branch level"); the leaf x and side are not read yet.
   mirror of the C++ decode: `erhe_wind_branch_root()`,
   `erhe_wind_branch_w1()`, `erhe_wind_branch_direction()`,
   `erhe_wind_branch_length()` (0 for a vertex of level 0 only),
-  `erhe_wind_branch_phase()`, `erhe_wind_leaf_x()`, `erhe_wind_leaf_side()`,
+  `erhe_wind_branch_phase()`, `erhe_wind_leaf_x()`,
   `erhe_wind_leaf_flexibility()` and `erhe_wind_leaf_resonance()` (`4 Hz *
   v`).
 - Primitive record: `wind_branch` (`vec4`, the last field of `Primitive`;
@@ -640,6 +645,72 @@ branch frame along, and keeps a limb's root on the trunk exactly.
   against both levels with the lean and the largest gust factor;
   `src/erhe/scene_renderer/test/test_wind_spectrum.cpp` checks the gust
   waves (`Wind_gusts.*`).
+
+### Leaf flutter
+
+A leaf vertex flutters in a turbulence field that the wind carries through
+the plant (thesis 4.7, `doc/plans/foliage_wind.md` W5).
+`erhe_wind_leaf_displacement()` is the innermost deformation:
+`standard.vert` computes `level0(level1(leaf(p)))` under
+`ERHE_USE_WIND_VERTEX_STREAM`, for a vertex whose leaf coordinate x
+(`erhe_wind_leaf_x()`, 0 where a leaf is attached and on wood, 1 at a leaf's
+tip) is above zero and whose primitive record's leaf amplitude A
+(`wind_branch.w`, node-space metres) is above zero.
+
+- Field (thesis 4.7.2): `set_wind_leaf_waves(parameters, heading_xz,
+  speed)` (`wind_spectrum.hpp`) writes K = 4 plane waves in
+  `Scene_root::update_wind()`, beside the gusts, when the effective
+  `Wind_config` changes; they are zero when the wind is disabled or the
+  speed is 0. Wave k takes the leaf spectrum's sample k: its frequency `f_k`
+  (0.5 - 8 Hz) as whole cycles per period in `wind_leaf_waves[k].w` and its
+  amplitude in `wind_leaf_amplitudes[k]`. Its world-space wave vector
+  (`wind_leaf_waves[k].xyz`, cycles per metre) is `f_k / speed` along the
+  heading (frozen turbulence: the pattern moves downwind with the wind) plus
+  a fixed cross-wind and vertical component per wave
+  (`c_wind_leaf_cross_cycles`, `c_wind_leaf_vertical_cycles`), so leaves
+  side by side and above one another decorrelate. A wave vector longer than
+  `1 / c_wind_leaf_min_wavelength` (1 m, so the vertices of one leaf move
+  nearly together) is shortened to it, keeping the frequency.
+- Signals: `erhe_wind_leaf_signals()` sums the waves at the vertex's rest
+  position in world space (`world_from_node` times the rest position), each
+  wave as `a_k sin(2 pi (fract(k . x) - fract(w_k t) + phase))`, three times
+  with the fixed phases `c_wind_leaf_signal_phases` (per signal and per
+  wave): two deflection signals and one torsion signal, each of RMS 1.
+  `get_wind_leaf_signals()` is the C++ mirror. The flutter frequency is the
+  wind's alone: no branch resonance enters.
+- Strength: `turbulence * c_wind_sway_gain * speed * G`, with G the gust
+  factor at the node origin, as for the sway.
+- Deflection (thesis 4.7.1, `u = A x`): `A x d`, with `d` the two
+  deflection signals times the strength, saturated together to
+  `c_wind_leaf_max_deflection` (1) by `erhe_wind_saturate()`, along the
+  carrying branch's deflection axes `e1`, `e2` ("Branch level"); a vertex
+  without a branch (length 0) deflects along the node's x and z axes.
+- Torsion: the vertex's offset from its branch's axis point at w1 turns
+  about the branch axis by the angle `A x c_wind_leaf_torsion_gain *
+  strength * s3` (0.5 radians per metre of amplitude per unit strength),
+  smoothly saturated to `c_wind_leaf_max_angle` (30 degrees). A vertex
+  without a branch gets no torsion.
+- Exactness: x = 0 (wood and every leaf's attachment, so parts stay joined)
+  gives exactly zero flutter, and a zero amplitude or strength gives the
+  level 1 input exactly.
+- Bounds (`Wind_response::get_max_leaf_deflection()`,
+  `get_max_leaf_angle()`): the deflection is at most `A` times the
+  saturation at the bound wind, the angle at most the saturated angle
+  there. The torsion moves a vertex by at most the chord `2 D sin(angle /
+  2)`: its offset from an axis point is at most the box diagonal `D`, since
+  the vertex and the axis point lie inside the box. Their sum is the leaf
+  padding `PL` of "Wind response", the torsion term only for a response
+  with branches.
+- Defines: `ERHE_WIND_LEAF_WAVE_COUNT`, `ERHE_WIND_LEAF_MAX_DEFLECTION`,
+  `ERHE_WIND_LEAF_MAX_ANGLE`, `ERHE_WIND_LEAF_TORSION_GAIN` and
+  `ERHE_WIND_LEAF_PHASE_0` - `_2` (vec4 literals of
+  `c_wind_leaf_signal_phases`).
+- Tests: `Wind_leaf_waves.*` (`test_wind_spectrum.cpp`: the frequency
+  rounding, the wavelength floor, zero speed, continuity across the wrap,
+  the field moving downwind) and `Wind_leaf_flutter.*` and
+  `Wind_response.node_padding_bounds_the_leaf_flutter`
+  (`test_wind_response.cpp`: zero at x = 0, the bounds, the vertex without
+  a branch, leaves moving with zero branch and plant flexibility).
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

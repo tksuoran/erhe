@@ -156,6 +156,7 @@ public:
     glm::vec3 axis  {0.0f};
     float     phase {0.0f};
     float     flex  {0.0f};
+    float     leaf_x{0.0f};
 };
 
 // Every vertex's wind values; fails when a vertex lacks an attribute.
@@ -181,6 +182,22 @@ auto expect_arc_branch(const GEO::Mesh& mesh, const std::vector<Vertex_wind>& wi
 void expect_level0_vertices(const std::vector<Vertex_wind>& wind);
 
 // make_kit_geometry() and make_kit_part_geometries() keep the wind attributes on every vertex of every slot part.
+// How the foliage parts of a shape take the leaf coordinate's 0 (doc/editor/level_tools.md "Wind data").
+enum class Kit_leaf_parts : unsigned int {
+    each_attached = 0, // every connected foliage part has a vertex at 0: where it is attached
+    continuous         // parts lying on another foliage part (a blocky tree's buds) take its coordinate there
+};
+
+// The leaf coordinate rule of every enum_name variant (or the defaults when enum_name is empty) at a few seeds: 0 on
+// every vertex of the wood slots, within [0, 1], 0 on each attached foliage part and above least_reach somewhere.
+void expect_leaf_coordinates(
+    const char*                         shape_id,
+    std::string_view                    enum_name,
+    std::span<const std::string_view>   wood_slots,
+    float                               least_reach,
+    Kit_leaf_parts                      parts
+);
+
 void expect_wind_through_slot_split(const Kit_parameter_values& values);
 
 } // namespace editor::kit_test

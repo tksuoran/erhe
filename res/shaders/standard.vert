@@ -302,8 +302,22 @@ void main()
     // level0(level1(p)): the limb bends in its rest frame, then the trunk carries the result (W1).
     float wind_gust = erhe_wind_gust_factor(world_from_node[3].xyz, camera.cameras[c_view_index].wind_time, camera.cameras[c_view_index].wind_gust_waves);
 #   if defined(ERHE_USE_WIND_VERTEX_STREAM)
-    vec3 branch_position = node_position + erhe_wind_branch_displacement(
+    // level0(level1(leaf(p))): the leaf flutters in its rest frame, sampling the field at its rest world position.
+    vec3 leaf_position = node_position + erhe_wind_leaf_displacement(
         node_position,
+        (world_from_node * vec4(node_position, 1.0)).xyz,
+        a_wind_branch_origin,
+        a_wind_branch_axis,
+        a_wind_leaf,
+        primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_branch,
+        camera.cameras[c_view_index].wind,
+        wind_gust,
+        camera.cameras[c_view_index].wind_time,
+        camera.cameras[c_view_index].wind_leaf_waves,
+        camera.cameras[c_view_index].wind_leaf_amplitudes
+    );
+    vec3 branch_position = leaf_position + erhe_wind_branch_displacement(
+        leaf_position,
         world_from_node[3].xyz,
         a_wind_branch_origin,
         a_wind_branch_axis,

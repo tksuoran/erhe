@@ -9,6 +9,14 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: the leaf flutter (`doc/erhe/scene_renderer.md` "Leaf flutter") - `Wind_parameters::wind_leaf_waves`,
+  `wind_leaf_amplitudes` (camera block `wind_leaf_waves[4]`, `wind_leaf_amplitudes`), `c_wind_leaf_wave_count`,
+  `set_wind_leaf_waves()`, `get_wind_leaf_signals()`, `c_wind_leaf_min_wavelength`, `c_wind_leaf_cross_cycles`,
+  `c_wind_leaf_vertical_cycles`, `c_wind_leaf_signal_phases`; the shader defines `ERHE_WIND_LEAF_WAVE_COUNT`,
+  `ERHE_WIND_LEAF_MAX_DEFLECTION`, `ERHE_WIND_LEAF_MAX_ANGLE`, `ERHE_WIND_LEAF_TORSION_GAIN`, `ERHE_WIND_LEAF_PHASE_0` - `_2`.
+- `erhe::scene`: the leaf flutter bound - `c_wind_leaf_max_deflection`, `c_wind_leaf_max_angle`,
+  `c_wind_leaf_torsion_gain`, `Wind_response::get_max_leaf_deflection()`, `get_max_leaf_angle()`; `get_node_padding()`
+  adds the flutter before the level 1 motion.
 - `erhe::scene_renderer`: the gust field (`doc/erhe/scene_renderer.md` "Gusts") - `Wind_parameters::wind_gust_waves`
   (camera block `wind_gust_waves[3]`), `c_wind_gust_wave_count`, `set_wind_gusts()`, `get_wind_gust_factor()`,
   `c_wind_gust_wavelength_ratios`, `c_wind_gust_angles_deg`, `c_wind_gust_shares`, `c_wind_gust_min_size`,
@@ -236,6 +244,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::scene_renderer`: `c_wind_level_count` and the leaf level of `Wind_parameters::wind_frequency_ratios` /
+  `wind_amplitudes`; the leaf waves take its place (`c_wind_branch_level_count`, two branch levels).
 - `erhe::scene_renderer`: `material_buffer.hpp` - `Material_struct::input_sources_padding`; the
   detail blend channels take its place in the record (`doc/erhe/scene_renderer.md` "Material records").
 - `erhe::raytrace`: the `tinybvh` backend's `cache/tinybvh` disk cache (and
@@ -322,6 +332,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene_renderer`: `set_wind_spectra()` writes the two branch levels; the camera block's
+  `wind_frequency_ratios` and `wind_amplitudes` are `vec4[2]`.
+- `erhe::primitive`: the wind leaf y byte is reserved and encoded 0 (it was the leaf side); `decode_wind_leaf()` returns
+  it as stored.
 - `erhe::graphics` (Vulkan): `Command_buffer::clear_texture()` leaves a colour texture whose image has neither sampled nor
   input attachment usage (a storage-only image) in `GENERAL` instead of `SHADER_READ_ONLY_OPTIMAL`, which such an image
   cannot take; `Texture_impl::get_vk_image_usage()` (`doc/erhe/vulkan_backend.md`).

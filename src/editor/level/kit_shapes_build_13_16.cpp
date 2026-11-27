@@ -794,6 +794,7 @@ public:
     std::size_t                    tip_from  {0}; // the bands from this one on and the tip are the tip slot's
     float                          detail    {1.0f}; // the detail factor (get_kit_detail_factor()) the stations follow
     int                            least_stations{3}; // the fewest stations at a low detail; the table's count keeps its shape
+    float                          tip_x     {0.0f}; // the leaf coordinate at the tip, 0 at the root station: 0 for a cane or a stalk
 };
 
 // The blade's stations at its detail: the table at the factor 1; more by interpolating between the table's stations
@@ -919,6 +920,11 @@ void add_blade(Kit_mesh_builder& builder, const Blade& blade)
         }
         builder.add_hard_edge(last + j, tip);
     }
+    if (blade.tip_x > 0.0f) {
+        // Rising along the blade and toward its edges by the distance from the root station's center.
+        const float root_radius = blade.half_width * std::max(first_station.half_width, first_station.depth);
+        builder.set_leaf_x_by_distance(first, start.center, root_radius, blade.tip_x);
+    }
 }
 
 // A stem of rings around the Y axis from the ground; a ring is (share of the height, share of the radius). The sides
@@ -969,6 +975,7 @@ constexpr std::array<Blade_station, 4> yucca_stations{{
 
 constexpr float succulent_leaf_flexibility  = 0.5f; // an agave's or an aloe's thick leaf
 constexpr float succulent_sword_flexibility = 0.8f; // a yucca's thin sword
+constexpr float succulent_leaf_tip_x        = 0.25f; // a stiff leaf flutters a little toward its tip
 
 constexpr std::array<glm::vec2, 3> succulent_core {{{0.0f, 1.0f}, {0.6f, 1.1f}, {1.0f, 0.6f}}};
 constexpr std::array<glm::vec2, 5> succulent_trunk{{{0.0f, 1.45f}, {0.07f, 1.1f}, {0.5f, 0.92f}, {0.93f, 1.0f}, {1.0f, 0.8f}}};
@@ -1069,7 +1076,8 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         // A live leaf is a stiff branch from the crown; a yucca's dead ones lie on its trunk, level 0.
         std::optional<Kit_wind_branch_scope> branch;
         if (!(yucca && (k < dead))) {
-            blade.arc.w1 = Kit_branch_w1::by_arc_length;
+            blade.arc.w1  = Kit_branch_w1::by_arc_length;
+            blade.tip_x   = succulent_leaf_tip_x;
             branch.emplace(builder, make_blade_branch(blade.arc, wind_random, yucca ? succulent_sword_flexibility : succulent_leaf_flexibility));
         }
         add_blade(builder, blade);
@@ -1141,6 +1149,7 @@ void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, Kit_random& w
     blade.half_width      = 0.022f * length;
     blade.slot            = grass_blade_slot;
     blade.tip_slot        = grass_blade_slot;
+    blade.tip_x           = 1.0f;
     fit_blade_arc(blade.arc, 0.02f * tuft.height);
     blade.arc.w1          = Kit_branch_w1::by_arc_length;
     const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.arc, wind_random, 1.0f)};
@@ -1238,6 +1247,7 @@ public:
     panicle.half_width      = 0.011f * tuft.height;
     panicle.slot            = grass_plume_slot;
     panicle.tip_slot        = grass_plume_slot;
+    panicle.tip_x           = 1.0f;
     branch.set_w1(cane_length.get_share(0.95f)); // the panicle follows the cane where it stands
     add_blade(builder, panicle);
     return Reed_cane{.arc = cane.arc, .branch = cane_branch, .length = cane_length};
@@ -1285,6 +1295,7 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
             leaf.half_width      = 0.02f * tuft.height;
             leaf.slot            = grass_blade_slot;
             leaf.tip_slot        = grass_blade_slot;
+            leaf.tip_x           = 1.0f;
             fit_blade_arc(leaf.arc, 0.03f * tuft.height);
             // The leaf follows its cane where it leaves it.
             Kit_wind_branch_scope branch{builder, reed.branch};
@@ -1823,7 +1834,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.succulent";
         shape.foliage_radius  = 0.4f;
-        shape.wind            = Kit_wind{.flexibility = 0.03f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.15f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .leaf_amplitude = 0.02f, .data = Kit_wind_data::branches};
+        shape.wind            = Kit_wind{.flexibility = 0.03f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .level1_flexibility = 0.15f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_3, .leaf_amplitude = 0.10f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Succulent";
         shape.description     =
@@ -1853,7 +1864,7 @@ void add_build_13_16_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.grass_tuft";
         shape.foliage_radius  = 0.15f;
-        shape.wind            = Kit_wind{.flexibility = 0.30f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .level1_flexibility = 0.8f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .leaf_amplitude = 0.20f, .data = Kit_wind_data::branches};
+        shape.wind            = Kit_wind{.flexibility = 0.30f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .level1_flexibility = 0.8f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .leaf_amplitude = 0.15f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Grass tuft";
         shape.description     =

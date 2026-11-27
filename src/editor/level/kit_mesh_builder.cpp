@@ -6,6 +6,7 @@
 #include <geogram/mesh/mesh.h>
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -74,7 +75,7 @@ auto Kit_mesh_builder::make_wind_vertex(const glm::vec3& position) const -> Wind
     return Wind_vertex{
         .branch_origin = glm::vec4{branch.root, w1},
         .branch_axis   = glm::vec4{axis, branch.phase},
-        .leaf          = glm::vec4{m_wind_leaf_x, m_wind_leaf_side, branch.flexibility, 0.0f}
+        .leaf          = glm::vec4{0.0f, 0.0f, branch.flexibility, 0.0f}
     };
 }
 
@@ -92,8 +93,6 @@ Kit_wind_branch_scope::~Kit_wind_branch_scope() noexcept
 {
     m_builder.m_wind_branch.reset();
     m_builder.m_wind_w1.reset();
-    m_builder.m_wind_leaf_x    = 0.0f;
-    m_builder.m_wind_leaf_side = 0.0f;
 }
 
 void Kit_wind_branch_scope::set_w1(const float w1)
@@ -101,19 +100,40 @@ void Kit_wind_branch_scope::set_w1(const float w1)
     m_builder.set_wind_w1(w1);
 }
 
-void Kit_wind_branch_scope::set_leaf(const float leaf_x, const float leaf_side)
-{
-    m_builder.m_wind_leaf_x    = leaf_x;
-    m_builder.m_wind_leaf_side = leaf_side;
-}
-
-void Kit_mesh_builder::set_vertex_wind(const uint32_t vertex, const float w1, const float leaf_x, const float leaf_side)
+void Kit_mesh_builder::set_vertex_wind(const uint32_t vertex, const float w1, const float leaf_x)
 {
     ERHE_VERIFY(vertex < m_wind_vertices.size());
     Wind_vertex& wind_vertex = m_wind_vertices[vertex];
     wind_vertex.branch_origin.w = w1;
     wind_vertex.leaf.x          = leaf_x;
-    wind_vertex.leaf.y          = leaf_side;
+}
+
+void Kit_mesh_builder::set_vertex_leaf_x(const uint32_t vertex, const float leaf_x)
+{
+    ERHE_VERIFY(vertex < m_positions.size());
+    if (m_wind_vertices.size() < m_positions.size()) {
+        m_wind_vertices.resize(m_positions.size()); // the level 0 vertices added before
+    }
+    m_wind_vertices[vertex].leaf.x = std::clamp(leaf_x, 0.0f, 1.0f);
+}
+
+void Kit_mesh_builder::set_leaf_x_by_distance(const uint32_t first, const glm::vec3& attachment, const float inner, const float tip_x)
+{
+    const uint32_t end = static_cast<uint32_t>(m_positions.size());
+    ERHE_VERIFY(first < end);
+    float nearest  = std::numeric_limits<float>::max();
+    float farthest = 0.0f;
+    for (uint32_t v = first; v < end; ++v) {
+        const float distance = glm::length(m_positions[v] - attachment);
+        nearest  = std::min(nearest, distance);
+        farthest = std::max(farthest, distance);
+    }
+    const float start = nearest + std::max(inner, 0.0f);
+    const float span  = farthest - start;
+    for (uint32_t v = first; v < end; ++v) {
+        const float share = (span > 0.0f) ? std::clamp((glm::length(m_positions[v] - attachment) - start) / span, 0.0f, 1.0f) : 0.0f;
+        set_vertex_leaf_x(v, tip_x * share);
+    }
 }
 
 void Kit_mesh_builder::set_vertex_wind_branch(const uint32_t vertex, const Kit_wind_branch& branch, const float w1)
@@ -123,10 +143,11 @@ void Kit_mesh_builder::set_vertex_wind_branch(const uint32_t vertex, const Kit_w
     if (m_wind_vertices.size() < m_positions.size()) {
         m_wind_vertices.resize(m_positions.size()); // the level 0 vertices added before
     }
+    const float leaf_x = m_wind_vertices[vertex].leaf.x; // a leaf coordinate stated before stays
     m_wind_vertices[vertex] = Wind_vertex{
         .branch_origin = glm::vec4{branch.root, w1},
         .branch_axis   = glm::vec4{branch.tip - branch.root, branch.phase},
-        .leaf          = glm::vec4{0.0f, 0.0f, branch.flexibility, 0.0f}
+        .leaf          = glm::vec4{leaf_x, 0.0f, branch.flexibility, 0.0f}
     };
 }
 

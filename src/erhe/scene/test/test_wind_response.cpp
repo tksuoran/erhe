@@ -96,6 +96,45 @@ auto branch_amplitude(const float flexibility, const glm::vec3 root, const glm::
     return combine(flexibility * lean(glm::vec2{glm::dot(wind, e1), glm::dot(wind, e2)}, speed, gust), flexibility * sway, erhe::scene::c_wind_level1_max_tip_share);
 }
 
+// Mirror of erhe_wind_saturate() for one value.
+auto saturate_angle(const float raw, const float max_angle) -> float
+{
+    return raw / std::sqrt(1.0f + ((raw * raw) / (max_angle * max_angle)));
+}
+
+// Mirror of erhe_wind_leaf_displacement() past the leaf signals: a vertex at leaf coordinate x on the branch from root
+// to tip at w1 (no branch when root == tip), leaf amplitude, strength and the three signals.
+auto leaf_displacement(
+    const glm::vec3 p,
+    const glm::vec3 root,
+    const glm::vec3 tip,
+    const float     w1,
+    const float     x,
+    const float     amplitude,
+    const float     strength,
+    const glm::vec3 signals
+) -> glm::vec3
+{
+    if (!(x > 0.0f) || !(amplitude > 0.0f)) {
+        return glm::vec3{0.0f};
+    }
+    const glm::vec2 deflection = (amplitude * x) * saturate(strength * glm::vec2{signals.x, signals.y}, erhe::scene::c_wind_leaf_max_deflection);
+    const float     length_1   = glm::length(tip - root);
+    if (!(length_1 > 0.0f)) {
+        return glm::vec3{deflection.x, 0.0f, deflection.y};
+    }
+    const glm::vec3 t          = (tip - root) / length_1;
+    const glm::vec3 reference  = (std::abs(t.y) < 0.99f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
+    const glm::vec3 e1         = glm::normalize(glm::cross(reference, t));
+    const glm::vec3 e2         = glm::cross(t, e1);
+    const float     raw_angle  = x * amplitude * erhe::scene::c_wind_leaf_torsion_gain * strength * signals.z;
+    const float     angle      = saturate_angle(raw_angle, erhe::scene::c_wind_leaf_max_angle);
+    const glm::vec3 q          = p - (root + (t * (length_1 * w1)));
+    const float     c          = std::cos(angle);
+    const glm::vec3 turned     = ((c - 1.0f) * q) + (std::sin(angle) * glm::cross(t, q)) + ((1.0f - c) * glm::dot(t, q) * t);
+    return (e1 * deflection.x) + (e2 * deflection.y) + turned;
+}
+
 // Every corner of box, displaced by amplitudes up to the tip share in 16 directions, stays inside the padded box.
 void expect_padding_holds(const erhe::math::Aabb& box, const erhe::scene::Wind_response& response)
 {
@@ -304,6 +343,145 @@ TEST(Wind_response, strong_lean_keeps_the_sway)
         );
         EXPECT_GT(without_lean, 0.0f);
         EXPECT_GE(with_lean, 0.6f * without_lean) << "ratio " << (with_lean / without_lean) << " axis " << axis.x << ", " << axis.y;
+    }
+}
+
+// The strength of the shader's leaf flutter at the bound wind and gust, and a signal at its peak (sqrt(2 K)).
+constexpr float c_bound_strength = (1.0f + erhe::scene::c_wind_bound_gust_strength) * erhe::scene::c_wind_sway_gain * erhe::scene::c_wind_bound_speed * erhe::scene::c_wind_bound_turbulence;
+
+// Leaf x = 0 (wood and every leaf's attachment) and a zero amplitude or strength give exactly zero flutter.
+TEST(Wind_leaf_flutter, is_zero_at_leaf_x_zero_and_for_zero_amplitude)
+{
+    const glm::vec3 root{0.0f, 1.0f, 0.0f};
+    const glm::vec3 tip {1.0f, 1.4f, 0.2f};
+    const glm::vec3 p   {0.6f, 1.5f, 0.3f};
+    const glm::vec3 signals{1.3f, -0.8f, 2.1f};
+    EXPECT_EQ(leaf_displacement(p, root, tip, 0.5f, 0.0f, 0.3f, 1.0f, signals), glm::vec3{0.0f});
+    EXPECT_EQ(leaf_displacement(p, root, tip, 0.5f, 0.7f, 0.0f, 1.0f, signals), glm::vec3{0.0f});
+    EXPECT_EQ(p + leaf_displacement(p, root, tip, 0.5f, 0.7f, 0.3f, 0.0f, signals), p);
+    EXPECT_GT(glm::length(leaf_displacement(p, root, tip, 0.5f, 0.7f, 0.3f, 1.0f, signals)), 0.0f);
+}
+
+// The deflection stays within amplitude * x * c_wind_leaf_max_deflection and the torsion angle within
+// c_wind_leaf_max_angle, at every strength up to the bound and the largest signals.
+TEST(Wind_leaf_flutter, deflection_and_torsion_stay_within_their_bounds)
+{
+    const glm::vec3 root{0.0f, 1.0f, 0.0f};
+    const glm::vec3 tip {0.0f, 1.0f, 1.5f};
+    const float     peak      = std::sqrt(2.0f * static_cast<float>(erhe::scene::c_wind_spectrum_sample_count));
+    const float     amplitude = 0.4f;
+    for (const float strength : {0.01f, 0.3f, 1.0f, c_bound_strength}) {
+        for (const float x : {0.25f, 1.0f}) {
+            for (const glm::vec3 signals : {glm::vec3{peak, peak, peak}, glm::vec3{-peak, peak, -peak}, glm::vec3{0.0f, -peak, peak}}) {
+                // On the axis the torsion has no lever: the deflection alone.
+                const glm::vec3 on_axis    = root + glm::vec3{0.0f, 0.0f, 0.75f};
+                const glm::vec3 deflection = leaf_displacement(on_axis, root, tip, 0.5f, x, amplitude, strength, glm::vec3{signals.x, signals.y, 0.0f});
+                EXPECT_LE(glm::length(deflection), (amplitude * x * erhe::scene::c_wind_leaf_max_deflection) * (1.0f + 1.0e-5f));
+                EXPECT_NEAR(deflection.z, 0.0f, 1.0e-6f) << "perpendicular to the branch";
+                // Off the axis, without deflection signals, the torsion turns the offset about the axis.
+                const glm::vec3 q          {0.3f, 0.2f, 0.0f};
+                const glm::vec3 p          = on_axis + q;
+                const glm::vec3 turned     = q + leaf_displacement(p, root, tip, 0.5f, x, amplitude, strength, glm::vec3{0.0f, 0.0f, signals.z});
+                EXPECT_NEAR(glm::length(turned), glm::length(q), 1.0e-5f) << "a rotation";
+                const float angle = std::acos(std::clamp(glm::dot(turned, q) / glm::dot(q, q), -1.0f, 1.0f));
+                EXPECT_LE(angle, erhe::scene::c_wind_leaf_max_angle + 1.0e-3f) << "strength " << strength;
+            }
+        }
+    }
+    // A strong wind reaches near the limits.
+    const glm::vec3 strong = leaf_displacement(root + glm::vec3{0.0f, 0.0f, 0.75f}, root, tip, 0.5f, 1.0f, amplitude, c_bound_strength, glm::vec3{peak, peak, 0.0f});
+    EXPECT_GE(glm::length(strong), 0.9f * amplitude * erhe::scene::c_wind_leaf_max_deflection);
+}
+
+// A leaf on level 0 (no branch) deflects along the node's x and z axes and gets no torsion.
+TEST(Wind_leaf_flutter, leaf_without_branch_deflects_along_the_node_axes)
+{
+    const glm::vec3 p{1.5f, 2.0f, -0.7f};
+    const glm::vec3 signals{0.8f, -1.1f, 1.7f};
+    const glm::vec3 d = leaf_displacement(p, glm::vec3{0.0f}, glm::vec3{0.0f}, 0.0f, 0.6f, 0.2f, 0.5f, signals);
+    EXPECT_EQ(d.y, 0.0f);
+    const glm::vec2 expected = (0.2f * 0.6f) * saturate(0.5f * glm::vec2{signals.x, signals.y}, erhe::scene::c_wind_leaf_max_deflection);
+    EXPECT_FLOAT_EQ(d.x, expected.x);
+    EXPECT_FLOAT_EQ(d.z, expected.y);
+    // No torsion: the torsion signal changes nothing.
+    EXPECT_EQ(d, leaf_displacement(p, glm::vec3{0.0f}, glm::vec3{0.0f}, 0.0f, 0.6f, 0.2f, 0.5f, glm::vec3{signals.x, signals.y, -3.0f}));
+}
+
+// The step 7 check: with zero branch and plant flexibility (zero level 1 and level 0 amplitudes) the leaves move, the
+// wood does not, and a leaf's attachment (leaf x 0) stays where the wood carrying it is.
+TEST(Wind_leaf_flutter, leaves_move_without_branch_and_plant_bending)
+{
+    const erhe::scene::Wind_response response{.level0_length = 3.0f, .level0_flexibility = 0.0f, .level1_flexibility = 0.0f, .level1_length = 1.2f, .leaf_amplitude = 0.2f};
+    const glm::vec3 root{0.0f, 1.5f, 0.0f};
+    const glm::vec3 tip {1.0f, 2.0f, 0.4f};
+    const glm::vec3 signals{1.2f, -0.6f, 0.9f};
+    const float     strength = 0.5f;
+    const auto moved = [&](const glm::vec3 p, const float w1, const float leaf_x) -> glm::vec3 {
+        const glm::vec3 leaf   = p + leaf_displacement(p, root, tip, w1, leaf_x, response.leaf_amplitude, strength, signals);
+        const glm::vec3 branch = leaf + branch_displacement(leaf, root, tip, w1, glm::vec2{0.0f}, response.level1_c4_share);
+        return branch + node_displacement(branch, glm::vec2{0.0f}, response);
+    };
+    const glm::vec3 wood      {0.5f, 1.75f, 0.2f};
+    const glm::vec3 attachment{1.0f, 2.0f, 0.4f};
+    const glm::vec3 leaf_tip  {1.3f, 2.3f, 0.5f};
+    EXPECT_EQ(moved(wood, 0.5f, 0.0f), wood);
+    EXPECT_EQ(moved(attachment, 1.0f, 0.0f), attachment);
+    EXPECT_GT(glm::length(moved(leaf_tip, 1.0f, 1.0f) - leaf_tip), 0.05f);
+}
+
+// The padding holds the leaf flutter at its bounds (deflection and torsion), then level 1 and level 0, for leaf
+// vertices of branches inside the box and of level 0.
+TEST(Wind_response, node_padding_bounds_the_leaf_flutter)
+{
+    const erhe::math::Aabb box{.min = glm::vec3{-1.2f, 0.0f, -1.0f}, .max = glm::vec3{1.1f, 3.0f, 1.3f}};
+    const std::array<glm::vec3, 3> roots{glm::vec3{0.0f, 1.0f, 0.0f}, glm::vec3{0.1f, 1.8f, -0.1f}, glm::vec3{0.0f}};
+    const std::array<glm::vec3, 3> tips {glm::vec3{1.1f, 1.6f, 0.2f}, glm::vec3{-1.2f, 2.4f, 1.3f}, glm::vec3{0.0f}};
+    const float peak = std::sqrt(2.0f * static_cast<float>(erhe::scene::c_wind_spectrum_sample_count));
+    for (const float leaf_amplitude : {0.1f, 0.5f}) {
+        erhe::scene::Wind_response response{
+            .level0_length      = 3.0f,
+            .level0_flexibility = 0.5f,
+            .level1_flexibility = 0.6f,
+            .level1_c4_share    = erhe::scene::c_wind_c4_share_taper_0_05,
+            .level1_length      = glm::length(tips[1] - roots[1]),
+            .leaf_amplitude     = leaf_amplitude
+        };
+        const float     padding = response.get_node_padding(box);
+        erhe::scene::Wind_response no_leaves = response;
+        no_leaves.leaf_amplitude = 0.0f;
+        EXPECT_GT(padding, no_leaves.get_node_padding(box));
+        EXPECT_GT(response.get_max_leaf_angle(), 0.0f);
+        EXPECT_LE(response.get_max_leaf_angle(), erhe::scene::c_wind_leaf_max_angle);
+        EXPECT_LE(response.get_max_leaf_deflection(), leaf_amplitude * erhe::scene::c_wind_leaf_max_deflection);
+        const glm::vec3 lo    = box.min - glm::vec3{padding};
+        const glm::vec3 hi    = box.max + glm::vec3{padding};
+        const float     slack = 1.0e-5f * (1.0f + padding);
+        const float     tip0  = response.get_max_tip_share();
+        const float     tip1  = response.get_max_level1_tip_share();
+        for (std::size_t branch = 0; branch < roots.size(); ++branch) {
+            const bool has_branch = glm::length(tips[branch] - roots[branch]) > 0.0f;
+            for (int corner = 0; corner < 8; ++corner) {
+                const glm::vec3 p{
+                    ((corner & 1) != 0) ? box.max.x : box.min.x,
+                    ((corner & 2) != 0) ? box.max.y : box.min.y,
+                    ((corner & 4) != 0) ? box.max.z : box.min.z
+                };
+                for (const glm::vec3 signals : {glm::vec3{peak, peak, peak}, glm::vec3{-peak, peak, -peak}}) {
+                    const float     w1 = 1.0f;
+                    const glm::vec3 p2 = p + leaf_displacement(p, roots[branch], tips[branch], w1, 1.0f, leaf_amplitude, c_bound_strength, signals);
+                    for (int direction = 0; direction < 8; ++direction) {
+                        const float     angle = (6.2831853f * static_cast<float>(direction)) / 8.0f;
+                        const glm::vec2 unit{std::cos(angle), std::sin(angle)};
+                        const glm::vec3 p1    = has_branch ? (p2 + branch_displacement(p2, roots[branch], tips[branch], w1, tip1 * unit, response.level1_c4_share)) : p2;
+                        const glm::vec3 moved = p1 + node_displacement(p1, tip0 * unit, response);
+                        for (int axis = 0; axis < 3; ++axis) {
+                            EXPECT_GE(moved[axis], lo[axis] - slack) << "branch " << branch << " corner " << corner;
+                            EXPECT_LE(moved[axis], hi[axis] + slack) << "branch " << branch << " corner " << corner;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

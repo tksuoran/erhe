@@ -159,7 +159,7 @@ static constexpr const char* c_centroid           = "centroid"          ; // cen
 static constexpr const char* c_aniso_control      = "aniso_control"     ; // controls anisotropy amount
 static constexpr const char* c_wind_branch_origin = "wind_branch_origin"; // level 1 root (xyz, node space), w1 (w); doc/erhe/geometry.md "Wind attributes"
 static constexpr const char* c_wind_branch_axis   = "wind_branch_axis"  ; // level 1 tip minus root (xyz), phase in turns (w)
-static constexpr const char* c_wind_leaf          = "wind_leaf"         ; // leaf x, leaf side, level 1 flexibility factor, reserved
+static constexpr const char* c_wind_leaf          = "wind_leaf"         ; // leaf x, reserved, level 1 flexibility factor, reserved
 static constexpr const char* c_edge_sharpness     = "edge_sharpness"    ; // semi-sharp crease sharpness (per edge); absent or 0 = smooth, +inf = infinitely sharp
 
 // Anisotropy control:

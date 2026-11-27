@@ -730,3 +730,15 @@ TEST(Kit_nature_wind, blocky_tree_beams_are_branches)
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The leaf coordinate: 0 on the trunk and beams and on each canopy block's foot; a bud on a block's side takes the
+// block's coordinate at its height.
+TEST(Kit_nature_wind, blocky_tree_leaf_coordinates_follow_the_rule)
+{
+    constexpr std::array<std::string_view, 1> wood{"bark"};
+    expect_leaf_coordinates("nature.blocky_tree", "form", wood, 0.9f, Kit_leaf_parts::continuous);
+}
+
+} // anonymous namespace

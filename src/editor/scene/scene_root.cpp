@@ -3176,6 +3176,7 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
         m_wind_parameters.wind = glm::vec4{heading_xz.x * speed, 0.0f, heading_xz.y * speed, turbulence};
         erhe::scene_renderer::set_wind_spectra(m_wind_parameters, speed);
         erhe::scene_renderer::set_wind_gusts(m_wind_parameters, heading_xz, speed, gust_strength, gust_size);
+        erhe::scene_renderer::set_wind_leaf_waves(m_wind_parameters, heading_xz, speed);
     }
 }
 

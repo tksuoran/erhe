@@ -131,7 +131,7 @@ auto encode_wind_vertex(const glm::vec4& branch_origin, const glm::vec4& branch_
     };
     bytes.leaf = {
         to_unorm8(leaf.x),
-        static_cast<uint8_t>(std::lround((std::clamp(leaf.y, -1.0f, 1.0f) * 127.0f) + 127.0f)),
+        0u, // reserved
         to_unorm8(leaf.z),
         to_unorm8(get_wind_branch_resonance(length) / c_wind_max_branch_resonance)
     };
@@ -159,7 +159,7 @@ auto decode_wind_leaf(const std::array<uint8_t, 4>& bytes) -> glm::vec4
 {
     return glm::vec4{
         from_unorm8(bytes[0]),
-        ((from_unorm8(bytes[1]) * 255.0f) - 127.0f) / 127.0f,
+        from_unorm8(bytes[1]),
         from_unorm8(bytes[2]),
         c_wind_max_branch_resonance * from_unorm8(bytes[3])
     };

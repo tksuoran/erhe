@@ -75,7 +75,7 @@ TEST(Wind_vertex_encoding, round_trip_stays_inside_the_stated_errors)
         EXPECT_LE(std::abs(axis_back.w - axis.w), c_half_step + 1.0e-6f) << "phase";
         EXPECT_LE(std::abs(leaf_back.x - leaf.x), c_half_step + 1.0e-6f);
         EXPECT_LE(std::abs(leaf_back.z - leaf.z), c_half_step + 1.0e-6f);
-        EXPECT_LE(std::abs(leaf_back.y - leaf.y), (0.5f / 127.0f) + 1.0e-6f);
+        EXPECT_EQ(leaf_back.y, 0.0f) << "reserved";
         const float resonance = erhe::primitive::get_wind_branch_resonance(length);
         EXPECT_LE(std::abs(leaf_back.w - resonance), (erhe::primitive::c_wind_max_branch_resonance * c_half_step) + 1.0e-5f) << "resonance";
     }
@@ -100,9 +100,11 @@ TEST(Wind_vertex_encoding, leaf_w_is_the_branch_resonance)
 TEST(Wind_vertex_encoding, exact_values)
 {
     const float extent = 2.0f;
-    for (const float side : {-1.0f, 0.0f, 1.0f}) {
-        const Wind_vertex_bytes bytes = erhe::primitive::encode_wind_vertex(glm::vec4{0.0f}, glm::vec4{0.0f}, glm::vec4{0.0f, side, 0.0f, 0.0f}, extent);
-        EXPECT_EQ(erhe::primitive::decode_wind_leaf(bytes.leaf).y, side);
+    // Leaf x 0 (wood, a leaf's attachment) and 1 (a leaf's tip) decode exactly; the reserved byte is 0 whatever y is.
+    for (const float leaf_x : {0.0f, 1.0f}) {
+        const Wind_vertex_bytes bytes = erhe::primitive::encode_wind_vertex(glm::vec4{0.0f}, glm::vec4{0.0f}, glm::vec4{leaf_x, 0.7f, 0.0f, 0.0f}, extent);
+        EXPECT_EQ(erhe::primitive::decode_wind_leaf(bytes.leaf).x, leaf_x);
+        EXPECT_EQ(bytes.leaf[1], 0u);
     }
     // A zero axis (level 0 only) decodes to length 0; a root at the origin and w1 = 0 decode exactly to zero w1.
     const Wind_vertex_bytes level0 = erhe::primitive::encode_wind_vertex(glm::vec4{0.0f}, glm::vec4{0.0f}, glm::vec4{0.0f}, extent);

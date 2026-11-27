@@ -3337,14 +3337,31 @@ destructor ends the branch, so later vertices are level 0 again, and scopes
 do not nest. Their w1 is the projection on root to tip, clamped to [0, 1],
 which fits a straight branch only: ring solids and curved blades state it,
 with the scope's `set_w1()` for the vertices added after it in a station
-loop or `Kit_mesh_builder::set_vertex_wind(vertex, w1, leaf_x, leaf_side)`
-on an added vertex. `add_ring_solid()` takes a per-station w1 span inside a
+loop or `Kit_mesh_builder::set_vertex_wind(vertex, w1, leaf_x)` on an
+added vertex. `add_ring_solid()` takes a per-station w1 span inside a
 scope: each ring takes its station's value and the cap points their end
 ring's, so a limb's whole root ring sits at w1 = 0.
 `Kit_mesh_builder::set_vertex_wind_branch(vertex, branch, w1)` puts an
 added vertex on a branch of its own outside any scope, for the radial
-branches of one ring solid or a part built before its branch is known. The scope's `set_leaf(leaf_x, leaf_side)` gives the leaf values of
-the vertices added after it.
+branches of one ring solid or a part built before its branch is known; it
+keeps a leaf coordinate stated before.
+
+A leaf vertex carries its leaf coordinate x (`doc/erhe/scene_renderer.md`
+"Leaf flutter"): 0 on wood and where a leaf is attached, rising to 1 at
+the leaf's tip or outer edge. `set_vertex_leaf_x(vertex, x)` states it on
+an added vertex inside or outside a branch scope (a leaf of level 0
+flutters along the node's axes);
+`set_leaf_x_by_distance(first, attachment, inner, tip_x)` gives the
+vertices from first to the last added 0 out to `inner` beyond the one
+nearest to the attachment point, rising with the distance from it to
+`tip_x` at the farthest. `Kit_leaf::leaf_x` (`Kit_leaf_x`) says how a
+swept leaf takes it: `none` (0: a stalk, a stiff or dead leaf), `along`
+(by the distance from its base: a blade) or `across` (the distance from
+the midrib over the widest half width, times the station's taper: a
+frond's leaflet rows, its rachis 0), with `Kit_leaf::tip_x` the value at
+the tip or edge. The plants' and the blades' helpers (`Blade::tip_x`,
+`Fan::tip_x`, `Heart::tip_x`, `Frond::leaflet_tip_x`) state theirs the same
+way; 0 there marks a dead part.
 
 Generator helpers that build a part along a curve (`add_kit_sweep()` and
 `Kit_leaf`, the plants' ribbons and fronds on a `Leaf_arc`, the blades on a
@@ -3428,13 +3445,51 @@ its attachment point and follows it rigidly. Per shape:
   w1 = 1; the trunk, the root blocks and the top block are level 0, and the
   cube and tiers forms have no branches.
 
+The leaf coordinate per shape (bark, trunks, stems, canes, culms, twigs,
+stalks, nuts and dead leaves are 0 throughout):
+
+- tree and bush: a clump is 0 at its attachment - its surface toward the
+  wood that carries it (a limb's elbow, the trunk's top, the trunk's axis
+  for a free crown clump, the ground under a bush's clumps) - out to a
+  fifth of its smallest radius beyond the nearest vertex, rising with the
+  distance from that point to 1 at the far side; a conifer tier is 0 on its
+  inner ring and its caps, rising with the distance from the trunk's axis
+  to 1 at the rim;
+- palm and palm clump: a feather frond is `across`, its rachis 0 and its
+  leaflet rows' edges 1 at the widest station; a fan leaf is 0 at its
+  center on the stalk, rising to 1 at the rim; the crownshaft is 0;
+- palm shrub and leaf plant: a fan and a heart rise from 0 at the hub to 1
+  at the rim; a blade (banana, strelitzia, the spear) rises by the distance
+  from its arc's base, 0 over its stalk, to 1 at its tip (the rolled spear
+  0.3); a frond's leaflets are 0 where they leave the rachis, 0.42 at their
+  ridge and 1 at their tip;
+- succulent: a live leaf rises by the distance from its base to 0.25 at its
+  tip (stiff leaves);
+- grass tuft: a blade, a reed's leaf and a reed's panicle rise by the
+  distance from their base to 1 at the tip; canes and the stalks with their
+  ears and plumes are 0;
+- bamboo: a leaf is 0 at its base on the twig, 0.5 at its edges, 0.42 at
+  its keel and 1 at its tip;
+- blocky tree: a canopy block with its top block and buds rises with the
+  height from 0 at its foot to 1 at its top.
+
+`Kit_wind::leaf_amplitude` is the node-space flutter at x = 1 and full
+saturation, in metres: tree 0.40, bush 0.30, palm 0.40, palm clump 0.30,
+palm shrub 0.25, leaf plant 0.30, succulent 0.10, grass tuft 0.15, bamboo
+0.30, blocky tree 0.15.
+
 The tests are `Kit_nature_wind.*` (in the test file of each shape:
 `test_kit_shapes_nature.cpp`, `test_kit_shapes.cpp` for the palms,
 `test_kit_shapes_nature_plants.cpp`, `test_kit_shapes_build_13_16.cpp`,
 `test_kit_shapes_build_17_20.cpp`, `test_kit_shapes_build_21_24.cpp`, under
 `src/editor/level/test/`, with the shared checks in
 `kit_shape_test_support.cpp`) and
-`Kit_nature_shapes.wind_data_leaves_tree_and_bush_positions_unchanged`; `make_kit_geometry()`
+`Kit_nature_shapes.wind_data_leaves_tree_and_bush_positions_unchanged`; the
+`Kit_nature_wind.*leaf_coordinates_follow_the_rule` tests check the leaf
+coordinate of every variant (`expect_leaf_coordinates()`: 0 on every wood
+slot vertex, within [0, 1], 0 on every connected foliage part, above 0.9
+somewhere; the succulent above 0.2; the blocky tree's buds take their
+block's coordinate). `make_kit_geometry()`
 and `make_kit_part_geometries()` live in `src/editor/level/kit_geometry.cpp`
 so the level tests reach them.
 

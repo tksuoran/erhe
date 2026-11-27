@@ -821,3 +821,14 @@ TEST(Kit_nature_wind, bamboo_canes_are_branches_from_the_ground)
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The leaf coordinate: 0 on the culms, nodes and twigs, each leaf 0 at its base on the twig.
+TEST(Kit_nature_wind, bamboo_leaf_coordinates_follow_the_rule)
+{
+    constexpr std::array<std::string_view, 2> wood{"cane", "bark"};
+    expect_leaf_coordinates("nature.bamboo", "", wood, 0.9f, Kit_leaf_parts::each_attached);
+}
+
+} // anonymous namespace

@@ -711,6 +711,25 @@ void add_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& c
     }
 }
 
+// The leaf coordinate of the clump added from first about center: 0 at its attachment, the clump's surface toward the
+// carrier (the wood that holds it), rising across the clump to 1 at the far side.
+void set_clump_leaf_x(Kit_mesh_builder& builder, const uint32_t first, const glm::vec3& center, const glm::vec3& radii, const glm::vec3& carrier)
+{
+    const glm::vec3 toward     = carrier - center;
+    const float     distance   = glm::length(toward);
+    const glm::vec3 direction  = (distance > 0.0f) ? (toward / distance) : glm::vec3{0.0f, -1.0f, 0.0f};
+    const glm::vec3 attachment = center + (radii * direction);
+    builder.set_leaf_x_by_distance(first, attachment, 0.2f * std::min({radii.x, radii.y, radii.z}), 1.0f);
+}
+
+// A clump that carries the leaf coordinate of set_clump_leaf_x().
+void add_leaf_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& center, const glm::vec3& radii, const Clump_base base, const float detail, const glm::vec3& carrier)
+{
+    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
+    add_clump(builder, random, center, radii, base, detail);
+    set_clump_leaf_x(builder, first, center, radii, carrier);
+}
+
 // A tapered closed tube through the centers in the vertical plane whose horizontal normal is side; pointed at its end.
 // station_w1, when given, is the w1 of each center inside the limb's branch scope.
 void add_limb(
@@ -866,18 +885,18 @@ void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
         builder.set_slot(tree_foliage_slot);
         branch.set_w1(1.0f);
         const glm::vec3 radii = (canopy_size * size_draw) * glm::vec3{0.29f, 0.22f, 0.29f};
-        add_clump(builder, random, end + glm::vec3{0.0f, 0.04f * canopy_size, 0.0f}, radii, Clump_base::round, detail);
+        add_leaf_clump(builder, random, end + glm::vec3{0.0f, 0.04f * canopy_size, 0.0f}, radii, Clump_base::round, detail, limb.centers[1]);
     }
     // The crown clump on the trunk's top and two small ones that break the outline.
     builder.set_slot(tree_foliage_slot);
-    add_clump(builder, random, glm::vec3{crown.x, trunk_height + (0.70f * canopy_height), crown.z}, canopy_size * glm::vec3{0.34f, 0.25f, 0.34f}, Clump_base::round, detail);
+    add_leaf_clump(builder, random, glm::vec3{crown.x, trunk_height + (0.70f * canopy_height), crown.z}, canopy_size * glm::vec3{0.34f, 0.25f, 0.34f}, Clump_base::round, detail, crown);
     for (int k = 0; k < 2; ++k) {
         const float azimuth    = random.next_range(0.0f, two_pi);
         const float reach_draw = random.next_range(0.30f, 0.38f);
         const float rise_draw  = random.next_range(0.35f, 0.80f);
         const glm::vec3 out    = around_y(azimuth);
         const glm::vec3 center{crown.x + (reach_draw * canopy_size * out.x), trunk_height + (rise_draw * canopy_height), crown.z + (reach_draw * canopy_size * out.z)};
-        add_clump(builder, random, center, canopy_size * glm::vec3{0.17f, 0.13f, 0.17f}, Clump_base::round, detail);
+        add_leaf_clump(builder, random, center, canopy_size * glm::vec3{0.17f, 0.13f, 0.17f}, Clump_base::round, detail, glm::vec3{crown.x, center.y, crown.z});
     }
 }
 
@@ -943,6 +962,18 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random&
             const float       w1     = std::clamp(glm::dot(points[point] - base, direction) / tier_length, 0.0f, 1.0f);
             builder.set_vertex_wind_branch(vertex, branch, (r == 1) ? (glm::length(points[point] - base) / tier_length) : w1);
         }
+    }
+    // The leaf coordinate: 0 at the trunk side (the inner ring and the caps), rising with the distance from the trunk to the rim.
+    const float inner = 0.28f * radius;
+    float       outer = inner;
+    for (const glm::vec3& point : points) {
+        outer = std::max(outer, glm::length(glm::vec2{point.x - base.x, point.z - base.z}));
+    }
+    const uint32_t end = static_cast<uint32_t>(builder.get_positions().size());
+    for (uint32_t v = first; v < end; ++v) {
+        const glm::vec3 p      = builder.get_positions()[v];
+        const float     radial = glm::length(glm::vec2{p.x - base.x, p.z - base.z});
+        builder.set_vertex_leaf_x(v, (outer > inner) ? std::clamp((radial - inner) / (outer - inner), 0.0f, 1.0f) : 0.0f);
     }
 }
 
@@ -1018,7 +1049,7 @@ void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wi
         if (b < tuft_count) {
             builder.set_slot(tree_foliage_slot);
             branch.set_w1(1.0f);
-            add_clump(builder, random, end, canopy_size * glm::vec3{0.09f, 0.07f, 0.09f}, Clump_base::round, detail);
+            add_leaf_clump(builder, random, end, canopy_size * glm::vec3{0.09f, 0.07f, 0.09f}, Clump_base::round, detail, limb.centers[1]);
         }
     }
 }
@@ -1057,7 +1088,7 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
 
     // The heart on the origin, a ring of lower clumps about it, small ones on top.
     builder.set_slot(bush_foliage_slot);
-    add_clump(builder, random, glm::vec3{0.0f}, size * glm::vec3{0.30f, 0.56f, 0.30f}, Clump_base::flat, detail);
+    add_leaf_clump(builder, random, glm::vec3{0.0f}, size * glm::vec3{0.30f, 0.56f, 0.30f}, Clump_base::flat, detail, glm::vec3{0.0f, -1.0f, 0.0f});
     const int   ring_count    = 4 + static_cast<int>(random.next_u32() % 2u);
     const float first_azimuth = random.next_range(0.0f, two_pi);
     for (int k = 0; k < ring_count; ++k) {
@@ -1072,14 +1103,14 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
             builder,
             Kit_wind_branch{.root = center, .tip = center + glm::vec3{0.0f, size * height_draw, 0.0f}, .phase = wind_random.next_unit(), .flexibility = 1.0f}
         };
-        add_clump(builder, random, center, size * glm::vec3{width_draw, height_draw, width_draw}, Clump_base::flat, detail);
+        add_leaf_clump(builder, random, center, size * glm::vec3{width_draw, height_draw, width_draw}, Clump_base::flat, detail, center - glm::vec3{0.0f, 1.0f, 0.0f});
     }
     for (int k = 0; k < 2; ++k) {
         const float azimuth    = random.next_range(0.0f, two_pi);
         const float reach_draw = random.next_range(0.10f, 0.22f);
         const float rise_draw  = random.next_range(0.36f, 0.46f);
         const glm::vec3 out    = around_y(azimuth);
-        add_clump(builder, random, glm::vec3{reach_draw * size * out.x, rise_draw * size, reach_draw * size * out.z}, size * glm::vec3{0.14f, 0.12f, 0.14f}, Clump_base::round, detail);
+        add_leaf_clump(builder, random, glm::vec3{reach_draw * size * out.x, rise_draw * size, reach_draw * size * out.z}, size * glm::vec3{0.14f, 0.12f, 0.14f}, Clump_base::round, detail, glm::vec3{0.0f});
     }
 
     // Twigs out of the heart, past the leaves.
@@ -1213,7 +1244,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.tree";
         shape.foliage_radius  = 1.5f;
-        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.4f, .leaf_amplitude = 0.10f, .data = Kit_wind_data::branches};
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.4f, .leaf_amplitude = 0.40f, .data = Kit_wind_data::branches};
         shape.former_ids      = {"nature.tree.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Tree";
@@ -1242,7 +1273,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.bush";
         shape.foliage_radius  = 0.6f;
-        shape.wind            = Kit_wind{.flexibility = 0.35f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.5f, .leaf_amplitude = 0.12f, .data = Kit_wind_data::branches};
+        shape.wind            = Kit_wind{.flexibility = 0.35f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.5f, .leaf_amplitude = 0.30f, .data = Kit_wind_data::branches};
         shape.former_ids      = {"nature.bush.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Bush";

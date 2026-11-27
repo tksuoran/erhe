@@ -1,7 +1,7 @@
 #ifndef ERHE_WIND_GLSL
 #define ERHE_WIND_GLSL
 
-// Level 0 sway and level 1 branch bend (doc/erhe/scene_renderer.md "Wind response"); ERHE_WIND_* come from
+// Level 0 sway, level 1 branch bend and leaf flutter (doc/erhe/scene_renderer.md "Wind response"); ERHE_WIND_* come from
 // Program_interface::add_program_defines().
 
 #if defined(ERHE_USE_WIND)
@@ -167,15 +167,10 @@ float erhe_wind_branch_phase(vec4 branch_axis)
     return branch_axis.w;
 }
 
+// 0 where a leaf is attached and on wood, 1 at a leaf's tip.
 float erhe_wind_leaf_x(vec4 leaf)
 {
     return leaf.x;
-}
-
-// In [-1, 1], 0 on the midrib.
-float erhe_wind_leaf_side(vec4 leaf)
-{
-    return ((leaf.y * 255.0) - 127.0) / 127.0;
 }
 
 // The factor on the mesh's level 1 flexibility (wind_branch.y).
@@ -239,6 +234,68 @@ vec3 erhe_wind_branch_displacement(
     vec3 q      = vec3(dot(offset, e1), dot(offset, t), dot(offset, e2));
     vec3 d      = erhe_wind_beam_displacement(length_1, x, q, a, wind_branch.z);
     return (e1 * d.x) + (t * d.y) + (e2 * d.z);
+}
+
+const vec4 erhe_wind_leaf_phase_0 = ERHE_WIND_LEAF_PHASE_0;
+const vec4 erhe_wind_leaf_phase_1 = ERHE_WIND_LEAF_PHASE_1;
+const vec4 erhe_wind_leaf_phase_2 = ERHE_WIND_LEAF_PHASE_2;
+
+// The leaf turbulence field (doc/erhe/scene_renderer.md "Leaf flutter") at a world position: two deflection signals
+// and the torsion signal, each RMS 1, on the same waves. Mirrors get_wind_leaf_signals().
+vec3 erhe_wind_leaf_signals(vec3 world_position, vec4 wind_time, vec4 waves[ERHE_WIND_LEAF_WAVE_COUNT], vec4 amplitudes)
+{
+    vec3 signals = vec3(0.0);
+    for (int k = 0; k < ERHE_WIND_LEAF_WAVE_COUNT; ++k) {
+        float turns = fract(dot(world_position, waves[k].xyz)) - fract(waves[k].w * wind_time.x);
+        signals += amplitudes[k] * vec3(
+            sin(erhe_wind_two_pi * (turns + erhe_wind_leaf_phase_0[k])),
+            sin(erhe_wind_two_pi * (turns + erhe_wind_leaf_phase_1[k])),
+            sin(erhe_wind_two_pi * (turns + erhe_wind_leaf_phase_2[k]))
+        );
+    }
+    return signals;
+}
+
+// The node-space leaf flutter of rest position p (doc/erhe/scene_renderer.md "Leaf flutter"); exactly zero at
+// leaf x = 0 and for a zero amplitude or strength. world_rest is p in world space.
+vec3 erhe_wind_leaf_displacement(
+    vec3  p,
+    vec3  world_rest,
+    vec4  branch_origin,
+    vec4  branch_axis,
+    vec4  leaf,
+    vec4  wind_branch,
+    vec4  wind,
+    float gust,
+    vec4  wind_time,
+    vec4  waves[ERHE_WIND_LEAF_WAVE_COUNT],
+    vec4  amplitudes
+)
+{
+    float x         = erhe_wind_leaf_x(leaf);
+    float amplitude = wind_branch.w;
+    if (!(x > 0.0) || !(amplitude > 0.0)) {
+        return vec3(0.0);
+    }
+    vec3  s          = erhe_wind_leaf_signals(world_rest, wind_time, waves, amplitudes);
+    float strength   = wind.w * ERHE_WIND_SWAY_GAIN * length(wind.xyz) * gust;
+    vec2  deflection = (amplitude * x) * erhe_wind_saturate(strength * s.xy, ERHE_WIND_LEAF_MAX_DEFLECTION);
+    float length_1   = erhe_wind_branch_length(branch_axis, wind_branch.x);
+    if (!(length_1 > 0.0)) {
+        return vec3(deflection.x, 0.0, deflection.y);
+    }
+    vec3 t = erhe_wind_branch_direction(branch_axis);
+    vec3 e1;
+    vec3 e2;
+    erhe_wind_branch_basis(t, e1, e2);
+    float raw_angle = x * amplitude * ERHE_WIND_LEAF_TORSION_GAIN * strength * s.z;
+    float angle     = raw_angle * inversesqrt(1.0 + ((raw_angle * raw_angle) / (ERHE_WIND_LEAF_MAX_ANGLE * ERHE_WIND_LEAF_MAX_ANGLE)));
+    vec3  axis_point = erhe_wind_branch_root(branch_origin, wind_branch.x) + (t * (length_1 * erhe_wind_branch_w1(branch_origin)));
+    vec3  q          = p - axis_point;
+    float c          = cos(angle);
+    // Rodrigues' rotation of q about t, minus q.
+    vec3  turned     = ((c - 1.0) * q) + (sin(angle) * cross(t, q)) + ((1.0 - c) * dot(t, q) * t);
+    return (e1 * deflection.x) + (e2 * deflection.y) + turned;
 }
 
 #endif // ERHE_USE_WIND

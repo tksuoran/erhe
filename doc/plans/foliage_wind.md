@@ -65,10 +65,15 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   low-frequency gust field that travels over the world along the wind
   direction (2.3.2), so a meadow shows gust fronts.
 - W5 Leaves. A leaf samples a turbulence field that moves through the plant
-  along the wind direction, so nearby leaves flutter together (4.7.2). It
-  flutters with a linear deflection `u(x) = A x` along its normal, and with
-  a torsion whose sign follows the side of the leaf's midrib the vertex is
-  on (4.7.1).
+  along the wind direction, so nearby leaves flutter together (4.7.2); its
+  spectrum is the wind's alone, without an oscillator. A leaf vertex
+  carries its leaf coordinate, 0 where the leaf is attached and 1 at its
+  tip. The flutter has the thesis's two parts (4.7.1): a linear deflection
+  `u = A x` in the leaf coordinate x, and a torsion. erhe has no leaf frame
+  per vertex, so both use the frame of the branch that carries the leaf:
+  the deflection is along the branch's two deflection axes, and the
+  torsion turns the vertex about the branch's axis by an angle that grows
+  with x. A leaf on the trunk uses the node's axes.
 - W6 Normals. Normal and tangent follow the deflection through the Jacobian
   of the uncorrected deflection (4.14, 4.25, 4.26).
 
@@ -114,10 +119,11 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   response values go into the primitive record. A mesh without a wind
   response draws with the shader it has today, at its rest pose.
 - D4.1 Static and dynamic content. An item with the flag set is dynamic
-  content: the PVS bake and the lightmap baker leave it out, and at run
-  time the PVS draws it as it draws other dynamic entries. An item with the
-  flag cleared is static content: both bakes include it. One predicate over
-  the mesh (no skin, no wind response) is what both bakes ask.
+  content: the PVS bake, the lightmap baker and the world-space bake of
+  prepared assets leave it out, and at run time the PVS draws it as it
+  draws other dynamic entries (user, 2026-11-27). An item with the flag
+  cleared is static content: the three bakes include it. One predicate
+  over the mesh (no skin, no wind response) is what they ask.
 - D5 Wind vertex data. A wind vertex format (a variant of the unskinned
   format, as the skinned format is) adds one stream of 12 bytes per vertex,
   three attributes of four 8-bit unorm components each:
@@ -126,7 +132,7 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   |---|---|---|
   | `wind_branch_origin` | level 1 root x, y, z; w1 | root = `wind_extent * (v.x - 0.5, v.y, v.z - 0.5)` (node space); w1 as stored, 0 at the root and 1 at the tip, by arc length |
   | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_extent * v^2`; phase = v turns |
-  | `wind_leaf` | leaf x; leaf side; level 1 flexibility; level 1 resonance | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility; resonance = `4 Hz * v`, stored from the branch's node-space length so the shader takes no power per vertex |
+  | `wind_leaf` | leaf x; reserved; level 1 flexibility; level 1 resonance | leaf x as stored (0 where the leaf is attached and on wood, 1 at the leaf's tip); flexibility as a factor on the shape's level 1 flexibility; resonance = `4 Hz * v`, stored from the branch's node-space length so the shader takes no power per vertex |
 
   `wind_extent` is one length per primitive: the edge of the smallest cube
   that stands on the node's xz plane, is centred on its +Y axis and holds
@@ -180,21 +186,30 @@ branch level for the other vegetation shapes and the cluster form of
 direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
 "Gusts", `--only-direction`, `--only-gusts`).
 
-7. Leaf flutter (visual). W5. The generators emit leaf x and leaf side for
-   clump, blade, frond and leaf vertices.
+7. Leaf flutter (visual; the user ranks it below the other steps: a
+   problem found in its review moves to "Later" instead of holding the
+   step). W5: the leaf waves of the turbulence field in
+   the camera block, the shader's deflection and torsion as the innermost
+   deformation, the bound, and the generators' leaf coordinate on clump,
+   blade, frond, fan and leaf vertices. Check: with the branch and plant
+   flexibility of a test wind response at zero the leaves still move, wood
+   does not, and a part stays joined where its leaf coordinate is 0.
 8. Normals (visual in specular and transmitted light). W6.
 9. Final pass. Selection outline and edge lines of a swaying mesh
-   (`content_line_ribbon.vert`, `compute_before_line.comp`), the wind
-   response through the world-space bake of prepared assets, the OpenGL
-   tree, `doc/editor/level_tools.md` and `doc/erhe/scene_renderer.md`
-   brought up to date; shadow pass flags per pass under GPU-generated
-   commands (one plant flags every cached pass of its layer there); render
-   bounds padded for the configured wind in place of the 30 m/s limit, which
-   pads every plant by more than its height; then the gates: `editor_level_tests`,
-   `scripts/level_tools_verify.py`, `ctest -L editor`.
+   (`content_line_ribbon.vert`, `compute_before_line.comp`); the world-space
+   bake of prepared assets leaves out an item with the foliage animation
+   flag set, by the D4.1 predicate, so it stays a node-space mesh with its
+   wind response; shadow pass flags per pass under GPU-generated commands
+   (one plant flags every cached pass of its layer there); render bounds
+   padded for the configured wind in place of the 30 m/s limit, which pads
+   every plant by more than its height; `doc/editor/level_tools.md` and
+   `doc/erhe/scene_renderer.md` brought up to date; then the gates:
+   `editor_level_tests`, `scripts/level_tools_verify.py`, `ctest -L editor`.
 
 ## Later
 
+- The OpenGL tree: built and run with the wind animation (user,
+  2026-11-27: skipped for now).
 - 2D motion textures (4.5.3): the spectra as inverse-FFT textures sampled
   in the vertex shader along one trajectory per branch, when the sinusoid
   sum shows up in a frame profile.
@@ -219,4 +234,6 @@ direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
 - The sinusoid sum in place of motion textures (W3).
 - Per-branch data in a 12 byte vertex stream in place of a branch data
   texture, and its encoding (D5).
+- Leaf flutter in the frame of the carrying branch in place of the leaf's
+  own tangent frame (W5).
 - Wind is on by default at a low speed (D1).

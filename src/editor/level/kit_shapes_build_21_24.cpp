@@ -1226,6 +1226,7 @@ enum class Blocky_form : unsigned int { cube = 0, tiers, cluster };
 // side, and its buds.
 void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, const glm::vec3& size, const float yaw, Kit_random& random)
 {
+    const uint32_t first = static_cast<uint32_t>(builder.get_positions().size());
     builder.set_slot(blocky_foliage_slot);
     add_turned_box(builder, base_center, size, yaw);
     const glm::vec3 ax = around_y(yaw);
@@ -1252,6 +1253,16 @@ void add_canopy_block(Kit_mesh_builder& builder, const glm::vec3& base_center, c
         const glm::vec3 normal = on_x ? ((sign * size.x) * ax) : ((sign * size.z) * az);
         const glm::vec3 aside  = on_x ? ((slide * size.z) * az) : ((slide * size.x) * ax);
         add_turned_box(builder, base_center + normal + aside + (up * y_axis), glm::vec3{bud, 2.0f * bud, bud}, yaw);
+    }
+    // The leaf coordinate: 0 on the block's foot, where its trunk or beam holds it, rising with the height to its top.
+    const uint32_t end = static_cast<uint32_t>(builder.get_positions().size());
+    float          top = base_center.y;
+    for (uint32_t v = first; v < end; ++v) {
+        top = std::max(top, builder.get_positions()[v].y);
+    }
+    for (uint32_t v = first; v < end; ++v) {
+        const float rise = builder.get_positions()[v].y - base_center.y;
+        builder.set_vertex_leaf_x(v, (top > base_center.y) ? std::clamp(rise / (top - base_center.y), 0.0f, 1.0f) : 0.0f);
     }
 }
 
@@ -1835,7 +1846,7 @@ void add_build_21_24_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.blocky_tree";
         shape.foliage_radius  = 1.5f;
-        shape.wind            = Kit_wind{.flexibility = 0.12f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.3f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .leaf_amplitude = 0.08f, .data = Kit_wind_data::branches};
+        shape.wind            = Kit_wind{.flexibility = 0.12f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.3f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .leaf_amplitude = 0.15f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Blocky tree";
         shape.description     =

@@ -382,3 +382,15 @@ TEST(Kit_nature_wind, palm_shrub_and_leaf_plant_keep_the_wind_attributes_through
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The leaf coordinate: 0 on stems, stalks and dead leaves, 0 where each leaf, fan, heart or leaflet is attached.
+TEST(Kit_nature_wind, palm_shrub_and_leaf_plant_leaf_coordinates_follow_the_rule)
+{
+    constexpr std::array<std::string_view, 1> wood{"bark"};
+    expect_leaf_coordinates("nature.palm_shrub", "species", wood, 0.9f, Kit_leaf_parts::each_attached);
+    expect_leaf_coordinates("nature.leaf_plant", "form", wood, 0.9f, Kit_leaf_parts::each_attached);
+}
+
+} // anonymous namespace

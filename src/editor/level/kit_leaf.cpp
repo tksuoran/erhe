@@ -47,6 +47,22 @@ void make_wedge(const glm::vec2 a, const glm::vec2 b, const float thickness, std
     out_profile = (area > 0.0f) ? std::vector<glm::vec2>{a, b, ridge} : std::vector<glm::vec2>{a, ridge, b};
 }
 
+// The taper keys (t, scale) interpolated linearly at t.
+[[nodiscard]] auto get_taper(const std::span<const glm::vec2> keys, const float t) -> float
+{
+    if (t <= keys.front().x) {
+        return keys.front().y;
+    }
+    for (std::size_t i = 1; i < keys.size(); ++i) {
+        if (t <= keys[i].x) {
+            const float span = keys[i].x - keys[i - 1].x;
+            const float u    = (span > 0.0f) ? ((t - keys[i - 1].x) / span) : 1.0f;
+            return keys[i - 1].y + (u * (keys[i].y - keys[i - 1].y));
+        }
+    }
+    return keys.back().y;
+}
+
 enum class Base_cap : unsigned int {
     sweep = 0, // the sweep's own start cap: a convex profile
     none       // the caller caps the base ring
@@ -84,6 +100,17 @@ void add_sweep(
 {
     const uint32_t base_vertex   = static_cast<uint32_t>(builder.get_positions().size());
     const uint32_t profile_count = static_cast<uint32_t>(profile.size());
+    // Each profile point's share of the half width, before the roll: the leaf coordinate across.
+    std::vector<float> across(profile.size(), 0.0f);
+    if (leaf.leaf_x == Kit_leaf_x::across) {
+        float half = 0.0f;
+        for (const glm::vec2& p : profile) {
+            half = std::max(half, std::abs(p.x));
+        }
+        for (std::size_t j = 0; j < profile.size(); ++j) {
+            across[j] = (half > 0.0f) ? (std::abs(profile[j].x) / half) : 0.0f;
+        }
+    }
     if (leaf.roll != 0.0f) {
         const float c = std::cos(leaf.roll);
         const float s = std::sin(leaf.roll);
@@ -104,6 +131,20 @@ void add_sweep(
     parameters.taper.emplace_back(1.0f, tip_scale);
     const uint32_t ring_count = static_cast<uint32_t>(parameters.spine_steps); // the last station is the tip
     add_kit_sweep(builder, parameters, scratch, leaf.w1);
+    const uint32_t end = static_cast<uint32_t>(builder.get_positions().size());
+    if ((leaf.leaf_x == Kit_leaf_x::along) && (end > base_vertex)) {
+        builder.set_leaf_x_by_distance(base_vertex, leaf.spine[0], 0.0f, leaf.tip_x);
+    } else if (leaf.leaf_x == Kit_leaf_x::across) {
+        // The rings of the stations, then a collapsed tip on the midrib (0); the distance from the midrib over the
+        // leaf's widest half, so a narrow base moves little.
+        const uint32_t rings = (end - base_vertex) / profile_count;
+        for (uint32_t v = base_vertex; v < end; ++v) {
+            const uint32_t offset = v - base_vertex;
+            const uint32_t ring   = offset / profile_count;
+            const float    width  = (ring < rings) ? get_taper(parameters.taper, static_cast<float>(ring) / static_cast<float>(parameters.spine_steps)) : 0.0f;
+            builder.set_vertex_leaf_x(v, leaf.tip_x * width * across[offset % profile_count]);
+        }
+    }
     if (!lines.empty()) {
         ERHE_VERIFY(tip_scale == 0.0f);
         add_leaf_hard_edges(builder, base_vertex, profile_count, ring_count, lines);

@@ -91,8 +91,6 @@ public:
     // w1 of the vertices added after this call. Without it w1 is the projection on root - tip clamped to [0, 1],
     // which is right for a straight branch only: ring solids and curved blades state w1.
     void set_w1  (float w1);
-    // Leaf x (0 at the leaf base) and leaf side ([-1, 1], 0 on the midrib) of the vertices added after this call; 0, 0 at first.
-    void set_leaf(float leaf_x, float leaf_side);
 
 private:
     Kit_mesh_builder& m_builder;
@@ -103,8 +101,15 @@ class Kit_mesh_builder
 {
 public:
     // The per-vertex values of an added branch vertex, for the vertices a solid adds (the stations of a ring solid).
-    void set_vertex_wind  (uint32_t vertex, float w1, float leaf_x, float leaf_side);
-    // Puts an added vertex on a branch of its own, outside any scope (the radial branches of one ring solid).
+    void set_vertex_wind  (uint32_t vertex, float w1, float leaf_x);
+    // The leaf coordinate of an added vertex, inside or outside a branch scope: 0 on wood and where a leaf is
+    // attached, 1 at a leaf's tip (doc/editor/level_tools.md "Wind data").
+    void set_vertex_leaf_x(uint32_t vertex, float leaf_x);
+    // The leaf coordinate of the vertices from first to the last added: 0 out to inner beyond the one nearest to
+    // attachment, rising with the distance from attachment to tip_x at the farthest.
+    void set_leaf_x_by_distance(uint32_t first, const glm::vec3& attachment, float inner, float tip_x);
+    // Puts an added vertex on a branch of its own, outside any scope (the radial branches of one ring solid); its leaf
+    // coordinate stays.
     void set_vertex_wind_branch(uint32_t vertex, const Kit_wind_branch& branch, float w1);
     // The w1 of an added vertex of the open branch scope.
     void set_vertex_w1    (uint32_t vertex, float w1);
@@ -168,7 +173,7 @@ private:
     public:
         glm::vec4 branch_origin{0.0f}; // xyz root, w w1
         glm::vec4 branch_axis  {0.0f}; // xyz tip - root, w phase
-        glm::vec4 leaf         {0.0f}; // leaf x, leaf side, flexibility factor, 0
+        glm::vec4 leaf         {0.0f}; // leaf x, reserved, flexibility factor, 0
     };
     [[nodiscard]] auto make_wind_vertex(const glm::vec3& position) const -> Wind_vertex;
     friend class Kit_wind_branch_scope;
@@ -176,8 +181,6 @@ private:
     std::vector<Wind_vertex>           m_wind_vertices; // parallel to m_positions once a branch was set
     std::optional<Kit_wind_branch>     m_wind_branch;
     std::optional<float>               m_wind_w1;
-    float                              m_wind_leaf_x   {0.0f};
-    float                              m_wind_leaf_side{0.0f};
 };
 
 // The angle of a polygon at its corner, radians; 0 for a corner with a zero-length side.

@@ -2,7 +2,7 @@
 """Foliage wind: headless checks of doc/erhe/scene_renderer.md "Wind response".
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
-                                           [--only-direction] [--only-gusts]
+                                           [--only-direction] [--only-gusts] [--only-flutter]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -36,7 +36,7 @@ foliage animation flag (level_get_pieces foliage_animation and wind). With the
 flag cleared on one tree (set_item_property foliage_animation false):
 
   - between two times only the other tree's pixels change;
-  - the cleared tree's pixels equal its wind-off render (the rest pose);
+  - the cleared tree's pixels equal its wind-off render in the same flag state (the rest pose);
   - undo of the edit makes it move again and redo stops it again;
   - set_item_flags setting the flag again makes it move again;
   - lightmap partition (lightmap_prepare_tiles, no full bake): the flagged
@@ -77,6 +77,17 @@ moves downwind: the column shift that best matches the later profile to the earl
 (speed * dt = 3 m) within one column (1.5 m). With gust strength 0 the columns respond uniformly: the
 profile's spread (standard deviation over mean) is below half of its spread with gusts. PNG renders of the gust
 field at two times go to logs/foliage_wind/.
+
+Group flutter (step 7): a seventh scene with a broadleaf tree, a coconut palm and a banana leaf plant, in a strong
+wind (15 m/s, turbulence 1). The pixel classes per plant come from a base color render of the rest pose (shader_debug
+37): foliage (green over red) and wood (red over green) below half the height of the lowest foliage pixel, which no
+moving leaf covers and the crown's moving shadow mostly misses. Between two renders 0.1 s apart - short for the branch bend,
+long for the 2 - 8 Hz flutter - the mean color change per foliage pixel, averaged over 4 steps, is above 1.5 times
+that per wood pixel, for each plant (a count of changed pixels sees the shading of a bending trunk shift as much as a leaf moving). Every plant stays intact: at every time the
+foliage-colored pixel count of its band of image columns stays within half of the rest count (a leaf turning face-on
+grows its area). That the leaves move with the branch and plant flexibility at zero, that wood and every leaf's attachment stay
+put and that the motion keeps its bounds is asserted by the unit tests (Wind_leaf_flutter.*, Wind_leaf_waves.*,
+Kit_nature_wind.*leaf_coordinates*). PNG renders of two times go to logs/foliage_wind/.
 
 Every group but gusts sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
@@ -180,6 +191,18 @@ GUST_SPEED   = 5.0
 GUST_WIND    = {"direction_deg": 0.0, "speed": GUST_SPEED, "turbulence": 0.2, "gust_strength": 1.0, "gust_size": 12.0}
 GUST_STEP    = 0.6
 GUST_TIMES   = 4
+
+# Group flutter: a tree, a palm and a leaf plant in a strong wind, renders 0.1 s apart.
+FLUTTER_PIECES = [("nature.tree", -4.5, {"species": "broadleaf", "derive": []}), ("nature.palm", 1.0, {"species": "coconut", "height": 4.5, "frond_length": 2.0, "derive": []}),
+                  ("nature.leaf_plant", 5.5, {"form": "banana", "height": 2.5, "derive": []})]
+FLUTTER_CAMERA = {"eye": [0.5, 3.5, 13.0], "target": [0.5, 2.6, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
+                  "shadow_range": 40.0}
+FLUTTER_SIZE   = (1400, 800)
+FLUTTER_WIND   = {"speed": 15.0, "turbulence": 1.0, "gust_strength": 0.0}
+FLUTTER_STEP   = 0.1
+FLUTTER_TIMES  = 5
+BASE_COLOR     = 37  # shader_debug "Base Color (resolved)"
+FLUTTER_RATIO  = 1.5 # the foliage's mean change over the wood's
 
 
 def camera(center=ROW_CENTER):
@@ -746,7 +769,6 @@ def run_flag(s, pieces):
           json.dumps(piece_states(s)))
     s.set_wind(False)
     columns = piece_pixels_of(s.pixels("flag_world_rest", shader_debug=36), pieces)
-    rest = s.pixels("flag_rest")
     for (shape, x), p in zip(FLAG_PIECES, columns):
         print(f"  {shape} at x {x}: {len(p)} pixels")
     s.set_wind(True)
@@ -761,7 +783,12 @@ def run_flag(s, pieces):
     check("the flag edit is one undo entry", len(s.e.call("get_undo_redo_stack").get("undo", [])) == depth + 1)
     moved, cleared = moved_counts(s, "flag_cleared", columns)
     check("flag cleared on one: only the other tree moves", (moved[0] == 0) and (moved[1] >= MIN_CHANGED_PIXELS), f"changed pixels {moved}")
-    at_rest = changed_count(rest, cleared, columns[0])
+    # The wind-off reference in the same flag state: the shadow fit follows the casters' render bounds, which the
+    # cleared tree's flag changes, so a reference from before the edit samples its shadows on another texel grid.
+    s.set_wind(False)
+    rest_cleared = s.pixels("flag_cleared_off")
+    s.set_wind(True)
+    at_rest = changed_count(rest_cleared, cleared, columns[0])
     check("flag cleared: the tree draws its rest pose (equal to its wind-off render)", (len(columns[0]) > 0) and (at_rest == 0),
           f"{at_rest} of {len(columns[0])} pixels differ")
     png = s.render("flag_cleared", output="png")
@@ -809,6 +836,74 @@ def run_flag(s, pieces):
     print(f"  flag cleared: {png}")
 
 
+def mean_change(a, b, indices):
+    """The mean over indices of the summed absolute channel differences."""
+    total = 0.0
+    for i in indices:
+        pa, pb = a[i], b[i]
+        total += abs(pa[0] - pb[0]) + abs(pa[1] - pb[1]) + abs(pa[2] - pb[2])
+    return total / max(len(indices), 1)
+
+
+def color_classes(base, indices):
+    """The foliage (green over red) and wood (red over green) pixels among indices, by the rest pose's base color."""
+    foliage = [i for i in indices if base[i][1] > 1.15 * base[i][0]]
+    wood    = [i for i in indices if base[i][0] > 1.15 * base[i][1]]
+    return foliage, wood
+
+
+def run_flutter(s, pieces):
+    s.set_wind(False)
+    rest_world = s.pixels("flutter_world_rest", shader_debug=36)
+    rest_base  = s.pixels("flutter_base_rest", shader_debug=BASE_COLOR)
+    columns    = piece_pixels_of(rest_world, pieces)
+    classes    = []
+    for column in columns:
+        foliage, wood = color_classes(rest_base, column)
+        # The lower half of the wood under the foliage: the trunk, which no moving leaf covers and the crown's
+        # moving shadow mostly misses.
+        lowest = min((rest_world[i][1] for i in foliage), default=0.0)
+        classes.append((foliage, [i for i in wood if rest_world[i][1] < (0.5 * lowest)]))
+    labels     = [shape for shape, _, _ in FLUTTER_PIECES]
+    for label, (foliage, wood) in zip(labels, classes):
+        print(f"  {label}: {len(foliage)} foliage pixels, {len(wood)} lower wood pixels")
+    s.set_wind(True, FLUTTER_WIND)
+    images = []
+    bases  = []
+    pngs   = []
+    for step in range(FLUTTER_TIMES):
+        if step > 0:
+            s.advance(FLUTTER_STEP)
+        images.append(s.pixels(f"flutter_t{step}"))
+        bases.append(s.pixels(f"flutter_base_t{step}", shader_debug=BASE_COLOR))
+        pngs.append(s.render(f"flutter_t{step}", output="png"))
+    for label, (foliage, wood) in zip(labels, classes):
+        # The mean color change per pixel, averaged over the steps: a fluttering leaf replaces what a pixel shows, a
+        # bending trunk shifts its shading (a count of changed pixels sees both alike).
+        foliage_changes = [mean_change(images[step - 1], images[step], foliage) for step in range(1, FLUTTER_TIMES)]
+        wood_changes    = [mean_change(images[step - 1], images[step], wood) for step in range(1, FLUTTER_TIMES)]
+        foliage_change  = sum(foliage_changes) / len(foliage_changes)
+        wood_change     = sum(wood_changes) / len(wood_changes)
+        check(f"flutter: the {label} foliage changes more than its wood in {FLUTTER_STEP} s steps",
+              (len(foliage) > 0) and (len(wood) > 0) and (foliage_change > FLUTTER_RATIO * wood_change),
+              f"foliage {[round(c, 4) for c in foliage_changes]} over {len(foliage)} pixels, wood {[round(c, 4) for c in wood_changes]} over {len(wood)}")
+    # Intact: the foliage-colored pixels of each plant's band of image columns (the lean carries a plant out of its
+    # rest bounds, not out of its band) stay within half of the rest count (a leaf turning face-on grows its area).
+    width   = s.size[0]
+    centers = [sum(i % width for i in column) / max(len(column), 1) for column in columns]
+    edges   = [0.0] + [0.5 * (centers[i] + centers[i + 1]) for i in range(len(centers) - 1)] + [float(width)]
+    def band_foliage(base, k):
+        return sum(1 for i, pixel in enumerate(base) if (edges[k] <= (i % width) < edges[k + 1]) and (pixel[1] > 1.15 * pixel[0]))
+    for k, label in enumerate(labels):
+        rest   = band_foliage(rest_base, k)
+        counts = [band_foliage(base, k) for base in bases]
+        check(f"flutter: the {label} stays intact (foliage pixels of its band within half of the rest count)",
+              (rest > 0) and all(abs(count - rest) <= (rest / 2.0) for count in counts), f"rest {rest}, times {counts}")
+    s.set_wind(False)
+    for png in pngs:
+        print(f"  flutter: {png}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -818,8 +913,10 @@ def main():
     parser.add_argument("--only-branches", action="store_true", help="run only the branch level group")
     parser.add_argument("--only-direction", action="store_true", help="run only the wind direction lean group")
     parser.add_argument("--only-gusts", action="store_true", help="run only the gust field group")
+    parser.add_argument("--only-flutter", action="store_true", help="run only the leaf flutter group")
     args = parser.parse_args()
-    run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts)
+    run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
+                   or args.only_flutter)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -851,6 +948,10 @@ def main():
         if run_all or args.only_gusts:
             scene, pieces = build_scene(editor, GUST_PIECES, 0.0)
             run_gusts(Session(editor, scene, 0.0, "gusts_", GUST_CAMERA, GUST_SIZE), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_flutter:
+            scene, pieces = build_scene(editor, FLUTTER_PIECES, 0.5)
+            run_flutter(Session(editor, scene, 0.5, "flutter_", FLUTTER_CAMERA, FLUTTER_SIZE), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

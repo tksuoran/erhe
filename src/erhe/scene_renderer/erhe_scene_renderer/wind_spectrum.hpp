@@ -49,7 +49,7 @@ public:
 // The leaf level: the wind spectrum alone over [c_wind_leaf_min_frequency, c_wind_leaf_max_frequency].
 [[nodiscard]] auto sample_leaf_spectrum(float mean_wind_speed) -> Wind_spectrum_samples;
 
-// Writes the three levels' samples at mean_wind_speed into the spectrum fields of parameters.
+// Writes the two branch levels' samples at mean_wind_speed into the spectrum fields of parameters.
 void set_wind_spectra(Wind_parameters& parameters, float mean_wind_speed);
 
 // The gust field of doc/erhe/scene_renderer.md "Gusts" (Habel 2009, 2.3.2): plane waves around the heading.
@@ -69,6 +69,27 @@ void set_wind_gusts(Wind_parameters& parameters, glm::vec2 heading_xz, float mea
 
 // Mirror of erhe_wind_gust_factor() in res/shaders/erhe_wind.glsl: 1 + the gust field at world xz and wind_time.
 [[nodiscard]] auto get_wind_gust_factor(const Wind_parameters& parameters, glm::vec2 position_xz, const glm::vec4& wind_time) -> float;
+
+// The leaf turbulence field of doc/erhe/scene_renderer.md "Leaf flutter" (Habel 2009, 4.7.2): plane waves at the
+// leaf spectrum's frequencies, frozen turbulence carried downwind.
+// The shortest wavelength (m), so the vertices of one leaf move nearly together (thesis: 4 times the largest leaf).
+inline constexpr float c_wind_leaf_min_wavelength = 1.0f;
+// Each wave's fixed cross-wind and vertical wave vector components (cycles per metre).
+inline constexpr std::array<float, 4> c_wind_leaf_cross_cycles   { 0.31f, -0.23f,  0.37f, -0.17f};
+inline constexpr std::array<float, 4> c_wind_leaf_vertical_cycles{ 0.19f,  0.29f, -0.27f, -0.41f};
+// The fixed phase (turns) per signal (two deflections, the torsion) and per wave: decorrelated signals.
+inline constexpr std::array<std::array<float, 4>, 3> c_wind_leaf_signal_phases{{
+    {0.00f, 0.17f, 0.53f, 0.71f},
+    {0.25f, 0.61f, 0.83f, 0.37f},
+    {0.47f, 0.09f, 0.29f, 0.91f}
+}};
+
+// Writes the leaf waves for the unit xz heading and the mean speed (m/s) into parameters.wind_leaf_waves and
+// wind_leaf_amplitudes; zero for a speed of 0.
+void set_wind_leaf_waves(Wind_parameters& parameters, glm::vec2 heading_xz, float mean_wind_speed);
+
+// Mirror of erhe_wind_leaf_signals() in res/shaders/erhe_wind.glsl: the three leaf signals at a world position.
+[[nodiscard]] auto get_wind_leaf_signals(const Wind_parameters& parameters, const glm::vec3& world_position, const glm::vec4& wind_time) -> glm::vec3;
 
 // The camera block's wind_time: x = the fraction of c_wind_time_period at time_s (in double), y = the period.
 [[nodiscard]] auto make_wind_time(double time_s) -> glm::vec4;

@@ -515,3 +515,16 @@ TEST(Kit_nature_wind, kit_geometry_keeps_the_wind_attributes_through_the_slot_sp
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The leaf coordinate (doc/editor/level_tools.md "Wind data"): 0 on bark, 0 where each clump or tier meets its wood,
+// rising across the foliage.
+TEST(Kit_nature_wind, tree_and_bush_leaf_coordinates_follow_the_rule)
+{
+    constexpr std::array<std::string_view, 1> wood{"bark"};
+    expect_leaf_coordinates("nature.tree", "species", wood, 0.9f, Kit_leaf_parts::each_attached);
+    expect_leaf_coordinates("nature.bush", "", wood, 0.9f, Kit_leaf_parts::each_attached);
+}
+
+} // anonymous namespace

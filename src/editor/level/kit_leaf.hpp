@@ -20,6 +20,13 @@ enum class Kit_leaf_section : unsigned int {
     folded_split // folded's former build for comparison: two separate halves crossing at the midrib, capped at the tip
 };
 
+// The leaf coordinate a Kit_leaf's vertices take (doc/editor/level_tools.md "Wind data").
+enum class Kit_leaf_x : unsigned int {
+    none = 0, // 0: a stalk, a stiff or a dead leaf
+    along,    // by the distance from the base: a blade or a leaf attached at its base
+    across    // by the distance from the midrib: a frond's leaflet rows, its rachis 0
+};
+
 // One leaf, frond or blade: a section swept along a cubic Bezier spine, widest from widest_at to widest_end, tapered to a point.
 class Kit_leaf
 {
@@ -36,6 +43,8 @@ public:
     int                      steps     {5};
     int                      across    {1};    // folded: segments across each half; above 1 the halves arch down toward their edges
     Kit_branch_w1            w1        {Kit_branch_w1::from_scope};
+    Kit_leaf_x               leaf_x    {Kit_leaf_x::none};
+    float                    tip_x     {1.0f}; // the leaf coordinate at the tip or the outer edge
 };
 
 // Adds the leaf's closed parts to the builder under its current slot (Kit_mesh_builder::add_mesh()); scratch is the

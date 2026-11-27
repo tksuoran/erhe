@@ -689,3 +689,15 @@ TEST(Kit_nature_wind, succulent_and_grass_tuft_keep_the_wind_attributes_through_
 }
 
 } // anonymous namespace
+
+namespace {
+
+// The leaf coordinate: a grass blade and a reed leaf rise from 0 at their root; canes and stalks stay 0. A succulent's
+// stiff leaves reach a quarter at their tips (their dry points share the bark slot, so no slot is all wood).
+TEST(Kit_nature_wind, succulent_and_grass_tuft_leaf_coordinates_follow_the_rule)
+{
+    expect_leaf_coordinates("nature.grass_tuft", "form", {}, 0.9f, Kit_leaf_parts::each_attached);
+    expect_leaf_coordinates("nature.succulent", "form", {}, 0.2f, Kit_leaf_parts::each_attached);
+}
+
+} // anonymous namespace

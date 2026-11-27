@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace editor::kit_test {
 
@@ -306,8 +307,9 @@ auto read_vertex_wind(const GEO::Mesh& mesh) -> std::vector<Vertex_wind>
             .root  = glm::vec3{origin.x, origin.y, origin.z},
             .w1    = origin.w,
             .axis  = glm::vec3{axis.x, axis.y, axis.z},
-            .phase = axis.w,
-            .flex  = leaf.z
+            .phase  = axis.w,
+            .flex   = leaf.z,
+            .leaf_x = leaf.x
         });
     }
     return out;
@@ -419,6 +421,99 @@ void expect_wind_through_slot_split(const Kit_parameter_values& values)
     EXPECT_GT(whole_branch_vertices, 0u);
     // A vertex shared by two slots' facets is in both parts.
     EXPECT_GE(branch_vertices, whole_branch_vertices);
+}
+
+namespace {
+
+void expect_leaf_coordinates_of(const Kit_parameter_values& values, const std::span<const std::string_view> wood_slots, const float least_reach, const Kit_leaf_parts parts)
+{
+    SCOPED_TRACE(values.to_canonical_text());
+    const Kit_shape_definition&      shape = *values.get_shape();
+    const std::unique_ptr<GEO::Mesh> mesh  = generate(values);
+    const std::vector<Vertex_wind>   wind  = read_vertex_wind(*mesh);
+    std::vector<uint32_t> facet_slots;
+    read_kit_facet_slots(*mesh, facet_slots);
+    std::vector<bool> is_wood_slot(shape.material_slots.size(), false);
+    for (std::size_t slot = 0; slot < shape.material_slots.size(); ++slot) {
+        is_wood_slot[slot] = std::find(wood_slots.begin(), wood_slots.end(), shape.material_slots[slot]) != wood_slots.end();
+    }
+    // Wood vertices, and the foliage parts as connected components of the foliage facets.
+    const GEO::index_t   vertex_count = mesh->vertices.nb();
+    std::vector<bool>    on_wood   (vertex_count, false);
+    std::vector<bool>    on_foliage(vertex_count, false);
+    std::vector<GEO::index_t> parent(vertex_count);
+    for (GEO::index_t v = 0; v < vertex_count; ++v) {
+        parent[v] = v;
+    }
+    const auto find = [&parent](GEO::index_t v) -> GEO::index_t {
+        while (parent[v] != v) {
+            parent[v] = parent[parent[v]];
+            v = parent[v];
+        }
+        return v;
+    };
+    for (GEO::index_t f = 0; f < mesh->facets.nb(); ++f) {
+        const bool wood = is_wood_slot[facet_slots[f]];
+        const GEO::index_t first = mesh->facets.vertex(f, 0);
+        for (GEO::index_t c = 0; c < mesh->facets.nb_vertices(f); ++c) {
+            const GEO::index_t v = mesh->facets.vertex(f, c);
+            if (wood) {
+                on_wood[v] = true;
+            } else {
+                on_foliage[v] = true;
+                parent[find(v)] = find(first);
+            }
+        }
+    }
+    float reach = 0.0f;
+    std::vector<float> part_least(vertex_count, std::numeric_limits<float>::max());
+    for (GEO::index_t v = 0; v < vertex_count; ++v) {
+        const float x = wind[v].leaf_x;
+        EXPECT_GE(x, 0.0f) << "vertex " << v;
+        EXPECT_LE(x, 1.0f) << "vertex " << v;
+        if (on_wood[v]) {
+            EXPECT_EQ(x, 0.0f) << "wood vertex " << v;
+        } else if (on_foliage[v]) {
+            reach = std::max(reach, x);
+            const GEO::index_t part = find(v);
+            part_least[part] = std::min(part_least[part], x);
+        }
+    }
+    EXPECT_GT(reach, least_reach) << "the foliage flutters";
+    if (parts == Kit_leaf_parts::each_attached) {
+        for (GEO::index_t v = 0; v < vertex_count; ++v) {
+            if (on_foliage[v] && (find(v) == v)) {
+                EXPECT_EQ(part_least[v], 0.0f) << "the foliage part of vertex " << v << " has its attachment at 0";
+            }
+        }
+    }
+}
+
+} // anonymous namespace
+
+void expect_leaf_coordinates(
+    const char*                             shape_id,
+    const std::string_view                  enum_name,
+    const std::span<const std::string_view> wood_slots,
+    const float                             least_reach,
+    const Kit_leaf_parts                    parts
+)
+{
+    const Kit_shape_definition& shape = get_shape(shape_id);
+    for (const int seed : {1, 7}) {
+        if (enum_name.empty()) {
+            Kit_parameter_values values = explicit_values(shape, seed);
+            expect_leaf_coordinates_of(values, wood_slots, least_reach, parts);
+            continue;
+        }
+        const std::optional<std::size_t> index = shape.find_parameter(enum_name);
+        ASSERT_TRUE(index.has_value()) << shape_id << " " << enum_name;
+        for (const std::string& variant : shape.parameters[index.value()].enum_values) {
+            Kit_parameter_values values = explicit_values(shape, seed);
+            EXPECT_TRUE(values.set_enum(enum_name, variant)) << shape_id << " " << variant;
+            expect_leaf_coordinates_of(values, wood_slots, least_reach, parts);
+        }
+    }
 }
 
 } // namespace editor::kit_test

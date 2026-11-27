@@ -506,6 +506,12 @@ void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm
     const uint32_t r = builder.add_vertex(middle - ((0.5f * width) * left));
     const uint32_t k = builder.add_vertex(middle - ((0.22f * width) * y_axis));
     const uint32_t t = builder.add_vertex(base + (length * out) + (((lift - droop) * length) * y_axis));
+    // The leaf coordinate: 0 at the base on the twig, 1 at the tip.
+    builder.set_vertex_leaf_x(b, 0.0f);
+    builder.set_vertex_leaf_x(l, 0.5f);
+    builder.set_vertex_leaf_x(r, 0.5f);
+    builder.set_vertex_leaf_x(k, 0.42f);
+    builder.set_vertex_leaf_x(t, 1.0f);
     builder.add_triangle(b, r, l);
     builder.add_triangle(t, l, r);
     builder.add_triangle(b, l, k);
@@ -1436,7 +1442,7 @@ void add_build_17_20_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.bamboo";
         shape.foliage_radius  = 0.5f;
-        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .leaf_amplitude = 0.15f, .data = Kit_wind_data::branches};
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.6f, .level1_c4_share = erhe::scene::c_wind_c4_share_taper_0_05, .leaf_amplitude = 0.30f, .data = Kit_wind_data::branches};
         shape.kit             = "nature";
         shape.display_name    = "Bamboo";
         shape.description     =

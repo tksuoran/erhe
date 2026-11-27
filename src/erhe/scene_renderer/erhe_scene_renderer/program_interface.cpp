@@ -3,6 +3,7 @@
 #include "erhe_scene_renderer/buffer_binding_points.hpp"
 #include "erhe_scene_renderer/light_cluster.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
+#include "erhe_scene_renderer/wind_spectrum.hpp"
 #include "erhe_scene/wind_response.hpp"
 #include "erhe_primitive/wind_vertex_encoding.hpp"
 
@@ -14,6 +15,7 @@
 
 #include <fmt/format.h>
 
+#include <array>
 #include <string>
 
 namespace erhe::graphics { class Vertex_attribute; }
@@ -316,6 +318,12 @@ namespace {
     return text;
 }
 
+// A GLSL vec4 literal of four values.
+[[nodiscard]] auto glsl_vec4(const std::array<float, 4>& values) -> std::string
+{
+    return fmt::format("vec4({}, {}, {}, {})", glsl_float(values[0]), glsl_float(values[1]), glsl_float(values[2]), glsl_float(values[3]));
+}
+
 } // anonymous namespace
 
 void Program_interface::add_program_defines(std::vector<std::pair<std::string, std::string>>& defines) const
@@ -333,6 +341,13 @@ void Program_interface::add_program_defines(std::vector<std::pair<std::string, s
     defines.emplace_back("ERHE_WIND_LEVEL1_MAX_TIP_SHARE", glsl_float(erhe::scene::c_wind_level1_max_tip_share));
     defines.emplace_back("ERHE_WIND_MAX_BRANCH_RESONANCE", glsl_float(erhe::primitive::c_wind_max_branch_resonance));
     defines.emplace_back("ERHE_WIND_GUST_WAVE_COUNT", std::to_string(c_wind_gust_wave_count));
+    defines.emplace_back("ERHE_WIND_LEAF_WAVE_COUNT", std::to_string(c_wind_leaf_wave_count));
+    defines.emplace_back("ERHE_WIND_LEAF_MAX_DEFLECTION", glsl_float(erhe::scene::c_wind_leaf_max_deflection));
+    defines.emplace_back("ERHE_WIND_LEAF_MAX_ANGLE",      glsl_float(erhe::scene::c_wind_leaf_max_angle));
+    defines.emplace_back("ERHE_WIND_LEAF_TORSION_GAIN",   glsl_float(erhe::scene::c_wind_leaf_torsion_gain));
+    defines.emplace_back("ERHE_WIND_LEAF_PHASE_0", glsl_vec4(c_wind_leaf_signal_phases[0]));
+    defines.emplace_back("ERHE_WIND_LEAF_PHASE_1", glsl_vec4(c_wind_leaf_signal_phases[1]));
+    defines.emplace_back("ERHE_WIND_LEAF_PHASE_2", glsl_vec4(c_wind_leaf_signal_phases[2]));
 }
 
 auto Program_interface::make_prototype(
