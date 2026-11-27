@@ -1329,7 +1329,6 @@ auto Scene_builder::make_directional_light(
     light->set_light_type(Light::Type::directional);
     light->set_color(color);
     light->set_intensity(intensity);
-    light->set_range(0.0f);
     light->set_cast_shadow(cast_shadow);
     light->layer_id    = m_scene_root->layers().light()->id;
     light->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui | editor::Editor_item_flags::show_debug_visualizations);
