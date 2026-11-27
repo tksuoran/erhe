@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: the gust and leaf pattern advection (`doc/erhe/scene_renderer.md` "Advection") -
+  `Wind_advection`, `advance_wind_advection()`, `set_wind_advection_phases()`, `get_leaf_wave_weight()`,
+  `c_wind_leaf_wave_vectors`.
 - `erhe::scene`: render bounds that follow the configured wind (`doc/erhe/scene_renderer.md` "Wind response") -
   `Wind_bound`, `get_wind_bound_limit()`, `Scene::set_wind_bound()` / `get_wind_bound()`, `Wind_response::level1_offset`
   and `leaf_offset`; `Wind_response::get_max_tip_share()`, `get_max_level1_tip_share()`, `get_max_leaf_deflection()`,
@@ -254,6 +257,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::scene_renderer`: `c_wind_leaf_cross_cycles` and `c_wind_leaf_vertical_cycles` (replaced by the fixed
+  `c_wind_leaf_wave_vectors`).
 - `erhe::scene_renderer`: `c_wind_level_count` and the leaf level of `Wind_parameters::wind_frequency_ratios` /
   `wind_amplitudes`; the leaf waves take its place (`c_wind_branch_level_count`, two branch levels).
 - `erhe::scene_renderer`: `material_buffer.hpp` - `Material_struct::input_sources_padding`; the
@@ -342,6 +347,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene_renderer`: the gust and leaf waves are fixed in the world and carried by the accumulated wind -
+  `set_wind_gusts(parameters, strength, size)` drops the heading and speed, `c_wind_gust_angles_deg` are world
+  directions (0, 60, 120) and `c_wind_gust_shares` a third each; `get_wind_gust_factor()` and `get_wind_leaf_signals()`
+  drop the wind time; the z of `wind_gust_waves` and the w of `wind_leaf_waves` are the advected phase in turns.
 - `erhe::scene_renderer`: `set_wind_spectra()` writes the two branch levels; the camera block's
   `wind_frequency_ratios` and `wind_amplitudes` are `vec4[2]`.
 - `erhe::primitive`: the wind leaf y byte is reserved and encoded 0 (it was the leaf side); `decode_wind_leaf()` returns

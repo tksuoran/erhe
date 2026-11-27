@@ -13,6 +13,7 @@
 #include "erhe_scene_renderer/joint_poses.hpp"
 #include "erhe_scene_renderer/light_set.hpp"
 #include "erhe_scene_renderer/material_set.hpp"
+#include "erhe_scene_renderer/wind_spectrum.hpp"
 #include "scene/draw_list_scene_dependencies.hpp"
 #include "scene/variant_table.hpp"
 
@@ -21,6 +22,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -892,6 +894,8 @@ private:
     // Fills out from the live scene and the effective settings (the
     // per-scene overrides of editor_settings).
     void capture_render_settings(const Editor_settings_config& editor_settings, int64_t wind_time_ns, Scene_render_settings& out) const;
+    // M2: carries the gust and leaf patterns by the wind from the last frame's wind time to wind_time_ns.
+    void advance_wind(int64_t wind_time_ns);
     // Resolves slot's light set from the light layer under
     // light_count_limits, re-resolving the layout when the lights were
     // invalidated since the slot's last resolve.
@@ -926,6 +930,9 @@ private:
     Scene_settings                                  m_scene_settings;
     // The wind of the effective Wind_config without its time (update_wind()).
     erhe::scene_renderer::Wind_parameters           m_wind_parameters{};
+    // The gust and leaf patterns' advection (advance_wind()), main thread; the wind time it last advanced to.
+    erhe::scene_renderer::Wind_advection            m_wind_advection{};
+    std::optional<int64_t>                          m_wind_advection_time_ns{};
     Variant_table                                   m_variant_table;
 
     std::shared_ptr<Item_tree_window>               m_node_tree_window;

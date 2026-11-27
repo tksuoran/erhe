@@ -8,6 +8,7 @@
 #include <glm/trigonometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 
@@ -150,37 +151,36 @@ TEST(Wind_spectrum, wind_time_wraps_continuously)
     }
 }
 
-// The gust waves of doc/erhe/scene_renderer.md "Gusts".
+// The gust waves of doc/erhe/scene_renderer.md "Gusts", with the wind velocity of the heading and speed.
 [[nodiscard]] auto make_gusts(const float heading_deg, const float speed, const float strength, const float size) -> erhe::scene_renderer::Wind_parameters
 {
     erhe::scene_renderer::Wind_parameters parameters{};
     const float heading = glm::radians(heading_deg);
-    erhe::scene_renderer::set_wind_gusts(parameters, glm::vec2{std::cos(heading), std::sin(heading)}, speed, strength, size);
+    parameters.wind = glm::vec4{std::cos(heading) * speed, 0.0f, std::sin(heading) * speed, 1.0f};
+    erhe::scene_renderer::set_wind_gusts(parameters, strength, size);
     return parameters;
 }
 
-// The gust field at the unwrapped time, in double precision.
-[[nodiscard]] auto reference_gust(const erhe::scene_renderer::Wind_parameters& parameters, const glm::vec2 position, const double time_s) -> double
+// parameters with the phases of advection after dt_s seconds of its wind.
+[[nodiscard]] auto advected(erhe::scene_renderer::Wind_parameters parameters, erhe::scene_renderer::Wind_advection& advection, const double dt_s) -> erhe::scene_renderer::Wind_parameters
 {
-    const double period = erhe::scene_renderer::c_wind_time_period;
-    double gust = 0.0;
-    for (const glm::vec4& wave : parameters.wind_gust_waves) {
-        const double turns = (static_cast<double>(position.x) * wave.x) + (static_cast<double>(position.y) * wave.y) - (static_cast<double>(wave.z) * (time_s / period));
-        gust += static_cast<double>(wave.w) * std::sin(6.283185307179586 * turns);
-    }
-    return gust;
+    erhe::scene_renderer::advance_wind_advection(advection, parameters, dt_s);
+    erhe::scene_renderer::set_wind_advection_phases(parameters, advection);
+    return parameters;
 }
 
 TEST(Wind_gusts, field_is_within_one)
 {
     for (const float heading_deg : {0.0f, 37.0f, 180.0f, 290.0f}) {
         const erhe::scene_renderer::Wind_parameters parameters = make_gusts(heading_deg, 12.0f, 1.0f, 8.0f);
+        erhe::scene_renderer::Wind_advection advection{};
         float largest = 0.0f;
-        for (int i = -40; i <= 40; ++i) {
-            for (int j = -40; j <= 40; ++j) {
-                for (const double time_s : {0.0, 0.37, 5.1, 300.0}) {
+        for (const double dt_s : {0.0, 0.37, 5.1, 300.0}) {
+            const erhe::scene_renderer::Wind_parameters moved = advected(parameters, advection, dt_s);
+            for (int i = -40; i <= 40; ++i) {
+                for (int j = -40; j <= 40; ++j) {
                     const glm::vec2 position{1.3f * static_cast<float>(i), 1.3f * static_cast<float>(j)};
-                    const float     g = erhe::scene_renderer::get_wind_gust_factor(parameters, position, erhe::scene_renderer::make_wind_time(time_s)) - 1.0f;
+                    const float     g = erhe::scene_renderer::get_wind_gust_factor(moved, position) - 1.0f;
                     largest = std::max(largest, std::abs(g));
                 }
             }
@@ -195,115 +195,104 @@ TEST(Wind_gusts, zero_strength_is_factor_one)
     const erhe::scene_renderer::Wind_parameters parameters = make_gusts(30.0f, 12.0f, 0.0f, 8.0f);
     const erhe::scene_renderer::Wind_parameters still{};
     EXPECT_EQ(parameters.wind_gust_waves, still.wind_gust_waves);
+    erhe::scene_renderer::Wind_advection advection{};
+    const erhe::scene_renderer::Wind_parameters moved = advected(parameters, advection, 12.3);
+    for (const double phase : advection.gust_phases) {
+        EXPECT_EQ(phase, 0.0) << "zero waves do not advance";
+    }
     for (const float x : {-3.0f, 0.0f, 17.5f}) {
-        EXPECT_EQ(erhe::scene_renderer::get_wind_gust_factor(parameters, glm::vec2{x, 2.0f * x}, erhe::scene_renderer::make_wind_time(12.3)), 1.0f);
+        EXPECT_EQ(erhe::scene_renderer::get_wind_gust_factor(moved, glm::vec2{x, 2.0f * x}), 1.0f);
     }
 }
 
-TEST(Wind_gusts, field_is_continuous_across_the_wrap)
+// The wave vectors are fixed in the world: the speed and the heading do not change them.
+TEST(Wind_gusts, wave_vectors_are_independent_of_the_wind)
 {
-    const double period = erhe::scene_renderer::c_wind_time_period;
-    const erhe::scene_renderer::Wind_parameters parameters = make_gusts(20.0f, 30.0f, 1.0f, 1.0f);
-    for (const glm::vec4& wave : parameters.wind_gust_waves) {
-        EXPECT_EQ(wave.z, std::round(wave.z)) << "whole cycles per period";
-    }
-    for (const double wrap : {period, 7.0 * period, 1000.0 * period}) {
-        for (const double offset : {-1.0e-3, -1.0e-4, 0.0, 1.0e-4, 1.0e-3}) {
-            const double    time_s   = wrap + offset;
-            const glm::vec2 position{3.7f, -11.2f};
-            const float     wrapped  = erhe::scene_renderer::get_wind_gust_factor(parameters, position, erhe::scene_renderer::make_wind_time(time_s)) - 1.0f;
-            EXPECT_NEAR(static_cast<double>(wrapped), reference_gust(parameters, position, time_s), 0.02) << "time " << time_s;
-        }
-    }
+    const erhe::scene_renderer::Wind_parameters a = make_gusts(0.0f, 5.0f, 1.0f, 12.0f);
+    const erhe::scene_renderer::Wind_parameters b = make_gusts(77.0f, 23.0f, 1.0f, 12.0f);
+    EXPECT_EQ(a.wind_gust_waves, b.wind_gust_waves);
 }
 
-// The field moves downwind at the speed: g(x, t) = g(x - v dt, t - dt) up to the rounding of each frequency to
-// whole cycles per period (at most 0.5 / 1024 Hz, so 2 pi * 0.5 * dt / 1024 per unit amplitude: 0.006 for dt 2 s).
+// The field moves downwind at the speed: g(x, t) = g(x - v dt, t - dt), exact up to float precision.
 TEST(Wind_gusts, field_moves_downwind)
 {
     const float speed = 6.0f;
-    const float dt    = 2.0f;
-    for (const float heading_deg : {0.0f, 180.0f, 63.0f}) {
+    const float dt    = 1.7f;
+    for (const float heading_deg : {0.0f, 180.0f, 63.0f, 90.0f}) {
         const erhe::scene_renderer::Wind_parameters parameters = make_gusts(heading_deg, speed, 1.0f, 8.0f);
+        erhe::scene_renderer::Wind_advection advection{};
+        const erhe::scene_renderer::Wind_parameters p0 = advected(parameters, advection, 8.0);
+        const erhe::scene_renderer::Wind_parameters p1 = advected(parameters, advection, static_cast<double>(dt));
         const float     heading = glm::radians(heading_deg);
         const glm::vec2 step    = (speed * dt) * glm::vec2{std::cos(heading), std::sin(heading)};
-        const glm::vec4 t1      = erhe::scene_renderer::make_wind_time(10.0);
-        const glm::vec4 t0      = erhe::scene_renderer::make_wind_time(10.0 - static_cast<double>(dt));
         float downwind = 0.0f;
         float upwind   = 0.0f;
         float still    = 0.0f;
         for (int i = -20; i <= 20; ++i) {
             for (int j = -20; j <= 20; ++j) {
                 const glm::vec2 x{0.9f * static_cast<float>(i), 0.9f * static_cast<float>(j)};
-                const float     g = erhe::scene_renderer::get_wind_gust_factor(parameters, x, t1);
-                downwind = std::max(downwind, std::abs(g - erhe::scene_renderer::get_wind_gust_factor(parameters, x - step, t0)));
-                upwind   = std::max(upwind,   std::abs(g - erhe::scene_renderer::get_wind_gust_factor(parameters, x + step, t0)));
-                still    = std::max(still,    std::abs(g - erhe::scene_renderer::get_wind_gust_factor(parameters, x, t0)));
+                const float     g = erhe::scene_renderer::get_wind_gust_factor(p1, x);
+                downwind = std::max(downwind, std::abs(g - erhe::scene_renderer::get_wind_gust_factor(p0, x - step)));
+                upwind   = std::max(upwind,   std::abs(g - erhe::scene_renderer::get_wind_gust_factor(p0, x + step)));
+                still    = std::max(still,    std::abs(g - erhe::scene_renderer::get_wind_gust_factor(p0, x)));
             }
         }
-        EXPECT_LE(downwind, 0.01f) << "heading " << heading_deg;
+        EXPECT_LE(downwind, 1.0e-4f) << "heading " << heading_deg;
         EXPECT_GT(upwind, 0.5f) << "heading " << heading_deg;
         EXPECT_GT(still, 0.5f) << "heading " << heading_deg;
     }
 }
 
-// The leaf waves of doc/erhe/scene_renderer.md "Leaf flutter".
-[[nodiscard]] auto make_leaf_waves(const float heading_deg, const float speed) -> erhe::scene_renderer::Wind_parameters
+// The leaf waves of doc/erhe/scene_renderer.md "Leaf flutter", with the wind velocity of the heading and speed.
+[[nodiscard]] auto make_leaf_waves(const float heading_deg, const float speed, const float turbulence = 1.0f) -> erhe::scene_renderer::Wind_parameters
 {
     erhe::scene_renderer::Wind_parameters parameters{};
     const float heading = glm::radians(heading_deg);
+    parameters.wind = glm::vec4{std::cos(heading) * speed, 0.0f, std::sin(heading) * speed, turbulence};
     erhe::scene_renderer::set_wind_leaf_waves(parameters, glm::vec2{std::cos(heading), std::sin(heading)}, speed);
     return parameters;
 }
 
-// The leaf signals at the unwrapped time, in double precision.
-[[nodiscard]] auto reference_leaf_signals(const erhe::scene_renderer::Wind_parameters& parameters, const glm::vec3 position, const double time_s) -> glm::dvec3
+// Each wave is a fixed world wave vector; its amplitude is the leaf spectrum weight at its frequency |k0 . v|,
+// normalized to RMS 1.
+TEST(Wind_leaf_waves, amplitudes_are_the_leaf_spectrum_at_each_frequency)
 {
-    const double period = erhe::scene_renderer::c_wind_time_period;
-    glm::dvec3 signals{0.0};
-    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_leaf_wave_count; ++k) {
-        const glm::vec4& wave  = parameters.wind_leaf_waves[k];
-        const double     turns = glm::dot(glm::dvec3{position}, glm::dvec3{wave.x, wave.y, wave.z}) - (static_cast<double>(wave.w) * (time_s / period));
-        for (std::size_t signal = 0; signal < 3; ++signal) {
-            const double phase = static_cast<double>(erhe::scene_renderer::c_wind_leaf_signal_phases[signal][k]);
-            signals[static_cast<glm::length_t>(signal)] += static_cast<double>(parameters.wind_leaf_amplitudes[static_cast<glm::length_t>(k)]) * std::sin(6.283185307179586 * (turns + phase));
+    for (const float speed : {0.5f, 5.0f, 12.0f, 30.0f}) {
+        const erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(20.0f, speed);
+        const glm::vec3 velocity{parameters.wind};
+        float power  = 0.0f;
+        float scale  = 0.0f;
+        for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_leaf_wave_count; ++k) {
+            const glm::vec4&            wave = parameters.wind_leaf_waves[k];
+            const std::array<float, 3>& k0   = erhe::scene_renderer::c_wind_leaf_wave_vectors[k];
+            EXPECT_EQ(glm::vec3{wave}, (glm::vec3{k0[0], k0[1], k0[2]})) << "wave " << k;
+            EXPECT_LE(glm::length(glm::vec3{wave}), (1.0f / erhe::scene_renderer::c_wind_leaf_min_wavelength) * (1.0f + 1.0e-3f)) << "wave " << k;
+            const float a      = parameters.wind_leaf_amplitudes[static_cast<glm::length_t>(k)];
+            const float weight = erhe::scene_renderer::get_leaf_wave_weight(std::abs(glm::dot(glm::vec3{wave}, velocity)), speed);
+            if (k == 0) {
+                scale = a / weight;
+            }
+            EXPECT_NEAR(a, scale * weight, 1.0e-5f) << "speed " << speed << " wave " << k;
+            power += 0.5f * a * a;
         }
-    }
-    return signals;
-}
-
-// Each wave is the leaf spectrum sample's frequency at whole cycles per period, with its amplitude; along the wind its
-// wave vector is f / speed, so the pattern moves with the wind.
-TEST(Wind_leaf_waves, frequencies_are_the_leaf_spectrum_at_whole_cycles)
-{
-    const float speed = 12.0f;
-    const erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(0.0f, speed);
-    const Wind_spectrum_samples samples = erhe::scene_renderer::sample_leaf_spectrum(speed);
-    const float period = static_cast<float>(erhe::scene_renderer::c_wind_time_period);
-    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_leaf_wave_count; ++k) {
-        const glm::vec4& wave = parameters.wind_leaf_waves[k];
-        EXPECT_EQ(wave.w, std::round(wave.w)) << "whole cycles per period, wave " << k;
-        EXPECT_NEAR(wave.w / period, samples.frequency_ratios[k], 0.5f / period) << "wave " << k;
-        EXPECT_EQ(parameters.wind_leaf_amplitudes[static_cast<glm::length_t>(k)], samples.amplitudes[k]) << "wave " << k;
-        EXPECT_LT(glm::length(glm::vec3{wave}), 1.0f / erhe::scene_renderer::c_wind_leaf_min_wavelength) << "no floor at this speed, wave " << k;
-        EXPECT_NEAR(wave.x, samples.frequency_ratios[k] / speed, 1.0e-6f) << "along the wind, wave " << k;
-        EXPECT_NE(wave.y, 0.0f) << "vertical, wave " << k;
-        EXPECT_NE(wave.z, 0.0f) << "cross-wind, wave " << k;
+        EXPECT_NEAR(power, 1.0f, 1.0e-5f) << "speed " << speed;
     }
 }
 
-// In a light wind the along-wind wave vector would be shorter than a leaf: the floor shortens the wave vector to the
-// minimum wavelength and keeps the frequency.
-TEST(Wind_leaf_waves, wavelength_floor_keeps_the_frequency)
+// For every heading at least two waves travel with at least 0.7 of their horizontal wave vector along the wind.
+TEST(Wind_leaf_waves, two_waves_travel_for_every_heading)
 {
-    const float speed = 0.5f;
-    const erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(40.0f, speed);
-    const Wind_spectrum_samples samples = erhe::scene_renderer::sample_leaf_spectrum(speed);
-    const float period = static_cast<float>(erhe::scene_renderer::c_wind_time_period);
-    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_leaf_wave_count; ++k) {
-        const glm::vec4& wave = parameters.wind_leaf_waves[k];
-        EXPECT_NEAR(glm::length(glm::vec3{wave}), 1.0f / erhe::scene_renderer::c_wind_leaf_min_wavelength, 1.0e-5f) << "wave " << k;
-        EXPECT_NEAR(wave.w / period, samples.frequency_ratios[k], 0.5f / period) << "wave " << k;
+    for (int tenth = 0; tenth < 3600; ++tenth) {
+        const float     heading = glm::radians(0.1f * static_cast<float>(tenth));
+        const glm::vec2 h{std::cos(heading), std::sin(heading)};
+        int travelling = 0;
+        for (const std::array<float, 3>& k0 : erhe::scene_renderer::c_wind_leaf_wave_vectors) {
+            const glm::vec2 horizontal{k0[0], k0[2]};
+            if (std::abs(glm::dot(horizontal, h)) >= 0.7f * glm::length(horizontal)) {
+                ++travelling;
+            }
+        }
+        EXPECT_GE(travelling, 2) << "heading " << (0.1f * static_cast<float>(tenth));
     }
 }
 
@@ -313,39 +302,22 @@ TEST(Wind_leaf_waves, zero_speed_is_no_field)
     const erhe::scene_renderer::Wind_parameters still{};
     EXPECT_EQ(parameters.wind_leaf_waves, still.wind_leaf_waves);
     EXPECT_EQ(parameters.wind_leaf_amplitudes, still.wind_leaf_amplitudes);
-    const glm::vec3 signals = erhe::scene_renderer::get_wind_leaf_signals(parameters, glm::vec3{3.0f, 1.0f, -2.0f}, erhe::scene_renderer::make_wind_time(12.3));
+    const glm::vec3 signals = erhe::scene_renderer::get_wind_leaf_signals(parameters, glm::vec3{3.0f, 1.0f, -2.0f});
     EXPECT_EQ(signals, glm::vec3{0.0f});
 }
 
-TEST(Wind_leaf_waves, field_is_continuous_across_the_wrap)
-{
-    const double period = erhe::scene_renderer::c_wind_time_period;
-    const erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(20.0f, 6.0f);
-    for (const double wrap : {period, 7.0 * period, 1000.0 * period}) {
-        for (const double offset : {-1.0e-3, -1.0e-4, 0.0, 1.0e-4, 1.0e-3}) {
-            const double     time_s    = wrap + offset;
-            const glm::vec3  position{3.7f, 1.4f, -11.2f};
-            const glm::vec3  wrapped   = erhe::scene_renderer::get_wind_leaf_signals(parameters, position, erhe::scene_renderer::make_wind_time(time_s));
-            const glm::dvec3 reference = reference_leaf_signals(parameters, position, time_s);
-            for (int signal = 0; signal < 3; ++signal) {
-                EXPECT_NEAR(static_cast<double>(wrapped[signal]), reference[signal], 0.02) << "time " << time_s << " signal " << signal;
-            }
-        }
-    }
-}
-
-// Frozen turbulence: s(x, t) = s(x - v dt, t - dt) up to the rounding of each frequency to whole cycles per period;
-// the three signals are decorrelated.
+// Frozen turbulence: s(x, t) = s(x - v dt, t - dt), exact up to float precision; the three signals are decorrelated.
 TEST(Wind_leaf_waves, field_moves_downwind)
 {
     const float speed = 12.0f;
     const float dt    = 0.5f;
     for (const float heading_deg : {0.0f, 180.0f, 63.0f}) {
         const erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(heading_deg, speed);
+        erhe::scene_renderer::Wind_advection advection{};
+        const erhe::scene_renderer::Wind_parameters p0 = advected(parameters, advection, 9.5);
+        const erhe::scene_renderer::Wind_parameters p1 = advected(parameters, advection, static_cast<double>(dt));
         const float     heading = glm::radians(heading_deg);
         const glm::vec3 step    = (speed * dt) * glm::vec3{std::cos(heading), 0.0f, std::sin(heading)};
-        const glm::vec4 t1      = erhe::scene_renderer::make_wind_time(10.0);
-        const glm::vec4 t0      = erhe::scene_renderer::make_wind_time(10.0 - static_cast<double>(dt));
         float downwind = 0.0f;
         float upwind   = 0.0f;
         float still    = 0.0f;
@@ -353,17 +325,85 @@ TEST(Wind_leaf_waves, field_moves_downwind)
         for (int i = -10; i <= 10; ++i) {
             for (int j = -10; j <= 10; ++j) {
                 const glm::vec3 x{0.37f * static_cast<float>(i), 0.5f, 0.41f * static_cast<float>(j)};
-                const glm::vec3 s = erhe::scene_renderer::get_wind_leaf_signals(parameters, x, t1);
-                downwind = std::max(downwind, glm::length(s - erhe::scene_renderer::get_wind_leaf_signals(parameters, x - step, t0)));
-                upwind   = std::max(upwind,   glm::length(s - erhe::scene_renderer::get_wind_leaf_signals(parameters, x + step, t0)));
-                still    = std::max(still,    glm::length(s - erhe::scene_renderer::get_wind_leaf_signals(parameters, x, t0)));
+                const glm::vec3 s = erhe::scene_renderer::get_wind_leaf_signals(p1, x);
+                downwind = std::max(downwind, glm::length(s - erhe::scene_renderer::get_wind_leaf_signals(p0, x - step)));
+                upwind   = std::max(upwind,   glm::length(s - erhe::scene_renderer::get_wind_leaf_signals(p0, x + step)));
+                still    = std::max(still,    glm::length(s - erhe::scene_renderer::get_wind_leaf_signals(p0, x)));
                 across   = std::max(across,   std::abs(s.x - s.z));
             }
         }
-        EXPECT_LE(downwind, 0.02f) << "heading " << heading_deg;
+        EXPECT_LE(downwind, 1.0e-4f) << "heading " << heading_deg;
         EXPECT_GT(upwind, 0.5f) << "heading " << heading_deg;
         EXPECT_GT(still, 0.5f) << "heading " << heading_deg;
         EXPECT_GT(across, 0.5f) << "heading " << heading_deg;
+    }
+}
+
+// An edit of the speed, heading or turbulence at one instant keeps every gust and leaf phase: the signal changes
+// only through the amplitudes.
+TEST(Wind_advection, config_change_keeps_every_phase)
+{
+    erhe::scene_renderer::Wind_advection advection{};
+    erhe::scene_renderer::Wind_parameters before = make_leaf_waves(10.0f, 5.0f, 1.0f);
+    erhe::scene_renderer::set_wind_gusts(before, 1.0f, 12.0f);
+    before = advected(before, advection, 40.0);
+    erhe::scene_renderer::Wind_parameters after = make_leaf_waves(11.0f, 5.1f, 2.0f);
+    erhe::scene_renderer::set_wind_gusts(after, 1.0f, 12.0f);
+    after = advected(after, advection, 0.0);
+    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_gust_wave_count; ++k) {
+        EXPECT_EQ(before.wind_gust_waves[k], after.wind_gust_waves[k]) << "gust wave " << k;
+    }
+    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_leaf_wave_count; ++k) {
+        EXPECT_EQ(before.wind_leaf_waves[k], after.wind_leaf_waves[k]) << "leaf wave " << k;
+    }
+    const glm::vec2 far_xz{200.0f, 150.0f};
+    EXPECT_EQ(erhe::scene_renderer::get_wind_gust_factor(before, far_xz), erhe::scene_renderer::get_wind_gust_factor(after, far_xz));
+}
+
+// Paused time leaves the phases unchanged.
+TEST(Wind_advection, zero_step_keeps_the_phases)
+{
+    erhe::scene_renderer::Wind_advection advection{};
+    erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(33.0f, 9.0f);
+    erhe::scene_renderer::set_wind_gusts(parameters, 0.7f, 20.0f);
+    erhe::scene_renderer::advance_wind_advection(advection, parameters, 3.25);
+    const erhe::scene_renderer::Wind_advection held = advection;
+    for (int frame = 0; frame < 100; ++frame) {
+        erhe::scene_renderer::advance_wind_advection(advection, parameters, 0.0);
+    }
+    EXPECT_EQ(advection.gust_phases, held.gust_phases);
+    EXPECT_EQ(advection.leaf_phases, held.leaf_phases);
+}
+
+// The wrap in double keeps precision: 10^6 frames of 1/60 s at 30 m/s equal the closed form within 1e-6 turns.
+TEST(Wind_advection, long_run_keeps_precision)
+{
+    erhe::scene_renderer::Wind_advection advection{};
+    erhe::scene_renderer::Wind_parameters parameters = make_leaf_waves(47.0f, 30.0f);
+    erhe::scene_renderer::set_wind_gusts(parameters, 1.0f, 1.0f);
+    const double dt_s   = 1.0 / 60.0;
+    const int    frames = 1000000;
+    for (int frame = 0; frame < frames; ++frame) {
+        erhe::scene_renderer::advance_wind_advection(advection, parameters, dt_s);
+    }
+    const glm::dvec3 velocity{parameters.wind};
+    const double     time_s = static_cast<double>(frames) * dt_s;
+    const auto turn_distance = [](const double a, const double b) -> double {
+        const double d = std::abs(a - b);
+        return std::min(d, 1.0 - d);
+    };
+    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_gust_wave_count; ++k) {
+        const glm::vec4& w = parameters.wind_gust_waves[k];
+        const double     f = (static_cast<double>(w.x) * velocity.x) + (static_cast<double>(w.y) * velocity.z);
+        const double     r = (f * time_s) - std::floor(f * time_s);
+        EXPECT_LT(turn_distance(advection.gust_phases[k], r), 1.0e-6) << "gust wave " << k;
+        EXPECT_GE(advection.gust_phases[k], 0.0);
+        EXPECT_LT(advection.gust_phases[k], 1.0);
+    }
+    for (std::size_t k = 0; k < erhe::scene_renderer::c_wind_leaf_wave_count; ++k) {
+        const double f = glm::dot(glm::dvec3{glm::vec3{parameters.wind_leaf_waves[k]}}, velocity);
+        const double r = (f * time_s) - std::floor(f * time_s);
+        EXPECT_LT(turn_distance(advection.leaf_phases[k], r), 1.0e-6) << "leaf wave " << k;
     }
 }
 
@@ -381,7 +421,7 @@ TEST(Wind_bound, follows_the_parameters)
     const glm::vec2 heading{0.6f, 0.8f};
     parameters.wind = glm::vec4{heading.x * 15.0f, 0.0f, heading.y * 15.0f, 1.5f};
     erhe::scene_renderer::set_wind_spectra(parameters, 15.0f);
-    erhe::scene_renderer::set_wind_gusts(parameters, heading, 15.0f, 0.5f, 20.0f);
+    erhe::scene_renderer::set_wind_gusts(parameters, 0.5f, 20.0f);
     erhe::scene_renderer::set_wind_leaf_waves(parameters, heading, 15.0f);
     const erhe::scene::Wind_bound bound = erhe::scene_renderer::get_wind_bound(parameters);
     EXPECT_NEAR(bound.speed, 15.0f, 1.0e-4f);

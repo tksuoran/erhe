@@ -228,8 +228,12 @@ in the xz plane, the heading the wind blows toward: 0 is +X, 90 is +Z),
 `speed` (mean wind speed in m/s, default 2, 0 - 30), `turbulence` (0 - 4, a factor on
 the turbulent amplitude, default 1), `gust_strength` (0 - 1, default 0.5, the share
 by which gusts raise and lower the wind strength; 0 is a steady wind) and
-`gust_size` (metres, default 20, 1 - 200, the length of a gust front along the
-wind; `Wind_config` version 2 adds the two). The editor-global default is
+`gust_size` (metres, default 20, 1 - 200, the wavelength of the main gust
+wave, so the size of the gust patches; `Wind_config` version 2 adds the two).
+An edit of `speed`, `direction_deg`, `turbulence` or `gust_strength` keeps
+the gust and leaf patterns in place and changes the motion in proportion to
+the edit; an edit of `gust_size` rescales the gust pattern about the world
+origin (`doc/erhe/scene_renderer.md` "Gusts"). The editor-global default is
 `Editor_settings_config::wind` (Settings window, "Wind"); `Scene_settings::wind`
 (scene settings `_version` 5) overrides it per scene (Properties window of
 the Scene, MCP `get_scene_settings` / `set_scene_settings` `settings.wind`).
@@ -249,7 +253,9 @@ edit of the Settings window section (`App_scenes::update_wind()`, every
 scene), an edit of the scene's override in the Properties window and MCP
 `set_scene_settings`. A preview root is never registered and keeps zero
 wind. `capture_render_settings()` (M2) copies it into the frame's
-`Scene_render_settings::wind_parameters` with the wind time, which every
+`Scene_render_settings::wind_parameters` with the wind time and the gust and
+leaf phases that `Scene_root::advance_wind()` advanced to it
+(`doc/erhe/scene_renderer.md` "Advection"), which every
 pass reads: the forward and depth passes (`Composition_pass::render`), the
 shadow passes (`Shadow_render_node`) and the ID passes
 (`App_rendering::render_id`, `Scene_id_capture`, the headset pick); the PVS

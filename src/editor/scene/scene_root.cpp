@@ -3175,7 +3175,7 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
         const glm::vec2 heading_xz{std::cos(heading), std::sin(heading)};
         m_wind_parameters.wind = glm::vec4{heading_xz.x * speed, 0.0f, heading_xz.y * speed, turbulence};
         erhe::scene_renderer::set_wind_spectra(m_wind_parameters, speed);
-        erhe::scene_renderer::set_wind_gusts(m_wind_parameters, heading_xz, speed, gust_strength, gust_size);
+        erhe::scene_renderer::set_wind_gusts(m_wind_parameters, gust_strength, gust_size);
         erhe::scene_renderer::set_wind_leaf_waves(m_wind_parameters, heading_xz, speed);
     }
     // The render bounds of the swaying meshes follow the wind they are drawn with, from this change on.
@@ -3197,11 +3197,23 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
     }
 }
 
+void Scene_root::advance_wind(const int64_t wind_time_ns)
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    // The first frame of the scene starts the advection; paused time gives dt = 0.
+    const double dt_s = m_wind_advection_time_ns.has_value()
+        ? (static_cast<double>(wind_time_ns - m_wind_advection_time_ns.value()) * 1.0e-9)
+        : 0.0;
+    m_wind_advection_time_ns = wind_time_ns;
+    erhe::scene_renderer::advance_wind_advection(m_wind_advection, m_wind_parameters, dt_s);
+}
+
 void Scene_root::capture_render_settings(const Editor_settings_config& editor_settings, const int64_t wind_time_ns, Scene_render_settings& out) const
 {
     out.sky                = get_effective_sky               (editor_settings, *this);
     out.wind_parameters    = m_wind_parameters;
     out.wind_parameters.wind_time = erhe::scene_renderer::make_wind_time(static_cast<double>(wind_time_ns) * 1.0e-9);
+    erhe::scene_renderer::set_wind_advection_phases(out.wind_parameters, m_wind_advection);
     out.shadow_frustum_fit = get_effective_shadow_frustum_fit(editor_settings, *this);
     out.clear_color        = get_effective_clear_color       (editor_settings, *this);
     const erhe::scene::Scene& scene = get_scene();
@@ -3267,6 +3279,7 @@ void Scene_root::snapshot_render_settings(
     // The frame's slot: the render phase of another frame in flight reads
     // its own.
     Render_snapshot_slot& slot = get_render_snapshot_slot(frame_index, frames_in_flight);
+    advance_wind(wind_time_ns);
     capture_render_settings(editor_settings, wind_time_ns, slot.render_settings);
 
     // The lights: the resolved set under the active graphics preset's per

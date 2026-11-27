@@ -82,8 +82,8 @@ public:
     std::size_t wind_time;                // vec4 x = wind time as a fraction of the period, y = the period (s), zw unused
     std::size_t wind_frequency_ratios;    // vec4[2] per branch level the K frequency ratios
     std::size_t wind_amplitudes;          // vec4[2] per branch level the K amplitudes
-    std::size_t wind_gust_waves;          // vec4[3] per gust wave xy = wave vector (cycles/m), z = cycles per period, w = amplitude
-    std::size_t wind_leaf_waves;          // vec4[4] per leaf wave xyz = wave vector (cycles/m), w = cycles per period
+    std::size_t wind_gust_waves;          // vec4[3] per gust wave xy = wave vector (cycles/m), z = advected phase (turns), w = amplitude
+    std::size_t wind_leaf_waves;          // vec4[4] per leaf wave xyz = wave vector (cycles/m), w = advected phase (turns)
     std::size_t wind_leaf_amplitudes;     // vec4 the leaf waves' amplitudes
 };
 
@@ -191,11 +191,11 @@ public:
     // Per branch level (0, 1) the K frequency ratios and amplitudes of set_wind_spectra(); zero is no sway.
     std::array<glm::vec4, c_wind_branch_level_count> wind_frequency_ratios{};
     std::array<glm::vec4, c_wind_branch_level_count> wind_amplitudes{};
-    // Per gust wave of set_wind_gusts(): xy = world xz wave vector (cycles per metre), z = whole cycles per
-    // period, w = amplitude (the amplitudes sum to the gust strength); zero is a steady wind.
+    // Per gust wave of set_wind_gusts(): xy = world xz wave vector (cycles per metre), z = advected phase (turns,
+    // set_wind_advection_phases()), w = amplitude (the amplitudes sum to the gust strength); zero is a steady wind.
     std::array<glm::vec4, c_wind_gust_wave_count> wind_gust_waves{};
-    // Per leaf wave of set_wind_leaf_waves(): xyz = world wave vector (cycles per metre), w = whole cycles per
-    // period; and the waves' amplitudes. Zero is no flutter.
+    // Per leaf wave of set_wind_leaf_waves(): xyz = world wave vector (cycles per metre), w = advected phase
+    // (turns, set_wind_advection_phases()); and the waves' amplitudes. Zero is no flutter.
     std::array<glm::vec4, c_wind_leaf_wave_count> wind_leaf_waves{};
     glm::vec4                                     wind_leaf_amplitudes{0.0f};
 

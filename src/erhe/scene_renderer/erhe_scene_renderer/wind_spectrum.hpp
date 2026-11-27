@@ -52,31 +52,35 @@ public:
 // Writes the two branch levels' samples at mean_wind_speed into the spectrum fields of parameters.
 void set_wind_spectra(Wind_parameters& parameters, float mean_wind_speed);
 
-// The gust field of doc/erhe/scene_renderer.md "Gusts" (Habel 2009, 2.3.2): plane waves around the heading.
+// The gust field of doc/erhe/scene_renderer.md "Gusts" (Habel 2009, 2.3.2): fixed plane waves carried by the wind.
 // Wavelength of each wave over the gust size, incommensurate ratios.
 inline constexpr std::array<float, 3> c_wind_gust_wavelength_ratios{1.0f, 0.7549f, 1.3247f};
-// Angle (degrees) of each wave's travel direction from the wind heading.
-inline constexpr std::array<float, 3> c_wind_gust_angles_deg       {0.0f, 25.0f, -25.0f};
+// World direction (degrees from +X toward +Z) of each wave vector, spread over the plane.
+inline constexpr std::array<float, 3> c_wind_gust_angles_deg       {0.0f, 60.0f, 120.0f};
 // The gust size range (m), the hard range of the editor's Wind_config::gust_size.
 inline constexpr float c_wind_gust_min_size = 1.0f;
 inline constexpr float c_wind_gust_max_size = 200.0f;
 // Share of each wave in the gust strength; the shares sum to 1, so |g| <= 1.
-inline constexpr std::array<float, 3> c_wind_gust_shares           {0.5f, 0.25f, 0.25f};
+inline constexpr std::array<float, 3> c_wind_gust_shares           {1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f};
 
-// Writes the gust waves for the unit xz heading, the mean speed (m/s), the strength (0 - 1) and the gust size (m)
-// into parameters.wind_gust_waves; each wave travels downwind at the speed, at whole cycles per c_wind_time_period.
-void set_wind_gusts(Wind_parameters& parameters, glm::vec2 heading_xz, float mean_wind_speed, float gust_strength, float gust_size_m);
+// Writes the gust wave vectors and amplitudes for the strength (0 - 1) and the gust size (m) into
+// parameters.wind_gust_waves, leaving their phases (z) zero; independent of the wind speed and heading.
+void set_wind_gusts(Wind_parameters& parameters, float gust_strength, float gust_size_m);
 
-// Mirror of erhe_wind_gust_factor() in res/shaders/erhe_wind.glsl: 1 + the gust field at world xz and wind_time.
-[[nodiscard]] auto get_wind_gust_factor(const Wind_parameters& parameters, glm::vec2 position_xz, const glm::vec4& wind_time) -> float;
+// Mirror of erhe_wind_gust_factor() in res/shaders/erhe_wind.glsl: 1 + the gust field at world xz.
+[[nodiscard]] auto get_wind_gust_factor(const Wind_parameters& parameters, glm::vec2 position_xz) -> float;
 
-// The leaf turbulence field of doc/erhe/scene_renderer.md "Leaf flutter" (Habel 2009, 4.7.2): plane waves at the
-// leaf spectrum's frequencies, frozen turbulence carried downwind.
+// The leaf turbulence field of doc/erhe/scene_renderer.md "Leaf flutter" (Habel 2009, 4.7.2): fixed plane waves
+// carried by the wind (frozen turbulence); a wave's frequency is k0 . v.
 // The shortest wavelength (m), so the vertices of one leaf move nearly together (thesis: 4 times the largest leaf).
 inline constexpr float c_wind_leaf_min_wavelength = 1.0f;
-// Each wave's fixed cross-wind and vertical wave vector components (cycles per metre).
-inline constexpr std::array<float, 4> c_wind_leaf_cross_cycles   { 0.31f, -0.23f,  0.37f, -0.17f};
-inline constexpr std::array<float, 4> c_wind_leaf_vertical_cycles{ 0.19f,  0.29f, -0.27f, -0.41f};
+// Each wave's fixed world wave vector (cycles per metre): wavelengths 1, 1.6, 2.5 and 4 m, headings 10, 55, 100, 145 deg.
+inline constexpr std::array<std::array<float, 3>, 4> c_wind_leaf_wave_vectors{{
+    { 0.9228f,  0.3500f,  0.1627f},
+    { 0.3201f, -0.2813f,  0.4572f},
+    {-0.0663f,  0.1200f,  0.3758f},
+    {-0.1877f, -0.1000f,  0.1314f}
+}};
 // The fixed phase (turns) per signal (two deflections, the torsion) and per wave: decorrelated signals.
 inline constexpr std::array<std::array<float, 4>, 3> c_wind_leaf_signal_phases{{
     {0.00f, 0.17f, 0.53f, 0.71f},
@@ -84,12 +88,32 @@ inline constexpr std::array<std::array<float, 4>, 3> c_wind_leaf_signal_phases{{
     {0.47f, 0.09f, 0.29f, 0.91f}
 }};
 
-// Writes the leaf waves for the unit xz heading and the mean speed (m/s) into parameters.wind_leaf_waves and
-// wind_leaf_amplitudes; zero for a speed of 0.
+// The leaf amplitude weight of a wave at frequency_hz (before normalization): sqrt(Pw(f) f), rolled off above
+// c_wind_leaf_max_frequency; zero at f = 0.
+[[nodiscard]] auto get_leaf_wave_weight(float frequency_hz, float mean_wind_speed) -> float;
+
+// Writes the leaf wave vectors into parameters.wind_leaf_waves (phases w zero) and the amplitudes, from the leaf
+// spectrum at each wave's frequency |k0 . v| for the unit xz heading and the mean speed (m/s), normalized to
+// RMS 1, into wind_leaf_amplitudes; zero for a speed of 0.
 void set_wind_leaf_waves(Wind_parameters& parameters, glm::vec2 heading_xz, float mean_wind_speed);
 
 // Mirror of erhe_wind_leaf_signals() in res/shaders/erhe_wind.glsl: the three leaf signals at a world position.
-[[nodiscard]] auto get_wind_leaf_signals(const Wind_parameters& parameters, const glm::vec3& world_position, const glm::vec4& wind_time) -> glm::vec3;
+[[nodiscard]] auto get_wind_leaf_signals(const Wind_parameters& parameters, const glm::vec3& world_position) -> glm::vec3;
+
+// The accumulated advection of the gust and leaf patterns: per wave k0 . D, D the time integral of the wind
+// velocity, in turns wrapped to [0, 1), kept in double so a long run keeps full precision.
+class Wind_advection
+{
+public:
+    std::array<double, 3> gust_phases{};
+    std::array<double, 4> leaf_phases{};
+};
+
+// Advances every phase by k0 . v * dt_s, v the wind velocity of parameters; dt_s = 0 leaves them unchanged.
+void advance_wind_advection(Wind_advection& advection, const Wind_parameters& parameters, double dt_s);
+
+// Writes the phases of advection into the gust waves' z and the leaf waves' w of parameters.
+void set_wind_advection_phases(Wind_parameters& parameters, const Wind_advection& advection);
 
 // What the wind of parameters can reach, the input of the render bounds (erhe::scene::Wind_response::get_node_padding()):
 // its speed and turbulence, the largest gust factor and each level's spectral peak.

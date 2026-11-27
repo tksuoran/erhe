@@ -3,7 +3,7 @@
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
                                            [--only-direction] [--only-gusts] [--only-flutter] [--only-bounds]
-                                           [--only-normals]
+                                           [--only-normals] [--only-continuity]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -111,7 +111,15 @@ the mean of n.y * sign(n.x) is negative (positive for a lean toward -X), and its
 With the foliage animation flag cleared on both plants the normal image in the wind equals the wind-off one. PNG
 renders of the lit tree and of the normal view in the wind go to logs/foliage_wind/.
 
-Every group but gusts and bounds sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
+Group continuity: an eighth scene far from the world origin (a 5 x 5 field of grass tufts
+1.5 m apart and a broadleaf tree around x = 200, z = 150) in a gusty wind (5 m/s, turbulence 1, gust strength 1,
+gust size 12 m), time frozen after 40 s of wind. A small edit of the wind - speed 5.0 to 5.1, then direction_deg 0
+to 1 - with no time step between the renders changes the plants' pixels by less than a quarter of what 0.5 s of
+motion changes (the mean color change per plant pixel): the gust and leaf patterns are carried by the accumulated
+wind (doc/erhe/scene_renderer.md "Gusts"), so an edit changes only amplitudes and the lean, in proportion to the
+edit. PNG renders before and after each edit go to logs/foliage_wind/.
+
+Every group but gusts, bounds and continuity sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
@@ -251,6 +259,20 @@ NORMAL_CAMERA = {"eye": [0.25, 2.6, 8.5], "target": [0.25, 2.0, 0.0], "fov_y_deg
                  "shadow_range": 40.0}
 NORMAL_SIZE   = (1200, 800)
 NORMAL_WIND   = {"speed": 15.0, "turbulence": 0.0, "gust_strength": 0.0}
+# Group continuity: plants far from the world origin, where a spatial phase jump is large.
+CONTINUITY_X      = 200.0
+CONTINUITY_Z      = 150.0
+CONTINUITY_PIECES = ([("nature.grass_tuft", round(CONTINUITY_X - 3.0 + (1.5 * i), 3), None, round(CONTINUITY_Z + 1.5 + (1.5 * j), 3))
+                      for j in range(5) for i in range(5)]
+                     + [("nature.tree", CONTINUITY_X + 4.0, {"species": "broadleaf", "derive": []}, CONTINUITY_Z - 3.0)])
+CONTINUITY_CAMERA = {"eye": [CONTINUITY_X + 1.0, 9.0, CONTINUITY_Z + 16.0], "target": [CONTINUITY_X + 1.0, 2.0, CONTINUITY_Z],
+                     "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0, "shadow_range": 40.0}
+CONTINUITY_SIZE   = (1200, 800)
+CONTINUITY_WIND   = {"direction_deg": 0.0, "speed": 5.0, "turbulence": 1.0, "gust_strength": 1.0, "gust_size": 12.0}
+CONTINUITY_WARMUP = 40.0
+CONTINUITY_STEP   = 0.5
+# An edit's mean change per plant pixel over that of a CONTINUITY_STEP of motion.
+CONTINUITY_RATIO  = 0.25
 VERTEX_NORMAL = 1  # shader_debug "vertex normal": srgb_to_linear(0.5 + 0.5 n)
 # The measured trunk tilt over the one the lean predicts.
 NORMAL_TILT_RATIO = (0.3, 3.0)
@@ -371,7 +393,7 @@ def identical(a, b):
     return a == b
 
 
-def build_scene(editor, pieces, center):
+def build_scene(editor, pieces, center, center_z=0.0):
     before = set(editor.scene_names())
     editor.call("create_scene")
     deadline = time.monotonic() + 60.0
@@ -386,9 +408,9 @@ def build_scene(editor, pieces, center):
                                     "roughness": 0.9, "metallic": 0.0})
     editor.wait_idle()
     editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Ground", "size": [80.0, 0.2, 40.0],
-                                 "position": [center, -0.1, -8.0], "motion_mode": "none", "material_name": "Ground Material"})
+                                 "position": [center, -0.1, center_z - 8.0], "motion_mode": "none", "material_name": "Ground Material"})
     editor.call("create_light", {"scene_name": scene, "name": "Sun", "type": "directional", "intensity": 3.0,
-                                 "position": [center, 20.0, 10.0]})
+                                 "position": [center, 20.0, center_z + 10.0]})
     editor.wait_idle()
     half = math.radians(-SUN_TILT) * 0.5
     editor.call("set_node_transform", {"scene_name": scene, "node_name": "Sun", "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
@@ -1152,6 +1174,30 @@ def run_bounds_edge(e):
     print(f"  view edge, default wind: {png_default}")
 
 
+def run_continuity(s, pieces):
+    s.set_wind(False)
+    world = s.pixels("continuity_world_rest", shader_debug=36)
+    plant = [i for i, (_, y, _) in enumerate(world) if y > 0.03]
+    print(f"  continuity: {len(plant)} plant pixels")
+    s.set_wind(True, CONTINUITY_WIND)
+    s.advance(CONTINUITY_WARMUP)
+    edits = [("speed", dict(CONTINUITY_WIND, speed=5.1)), ("direction", dict(CONTINUITY_WIND, speed=5.1, direction_deg=1.0))]
+    for label, wind in edits:
+        before = s.pixels(f"continuity_{label}_before")
+        s.render(f"continuity_{label}_before", output="png")
+        s.set_wind(True, wind)
+        after = s.pixels(f"continuity_{label}_after")
+        s.render(f"continuity_{label}_after", output="png")
+        s.advance(CONTINUITY_STEP)
+        moved = s.pixels(f"continuity_{label}_moved")
+        edit_change = mean_change(before, after, plant)
+        step_change = mean_change(after, moved, plant)
+        check(f"continuity: a small {label} edit changes the plants less than {CONTINUITY_STEP} s of motion does",
+              (step_change > 0.0) and (edit_change < CONTINUITY_RATIO * step_change),
+              f"mean change {edit_change:.5f} by the edit, {step_change:.5f} by the time step (ratio {edit_change / max(step_change, 1e-12):.3f})")
+    s.set_wind(False)
+
+
 def run_bounds(e):
     scene, _ = build_scene(e, BOUNDS_PIECES, 10.0)
     run_bounds_padding(Session(e, scene, 10.0, "bounds_"))
@@ -1171,9 +1217,10 @@ def main():
     parser.add_argument("--only-flutter", action="store_true", help="run only the leaf flutter group")
     parser.add_argument("--only-bounds", action="store_true", help="run only the render bounds group")
     parser.add_argument("--only-normals", action="store_true", help="run only the normals group")
+    parser.add_argument("--only-continuity", action="store_true", help="run only the wind edit continuity group")
     args = parser.parse_args()
     run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
-                   or args.only_flutter or args.only_bounds or args.only_normals)
+                   or args.only_flutter or args.only_bounds or args.only_normals or args.only_continuity)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -1216,6 +1263,10 @@ def main():
         if run_all or args.only_normals:
             scene, pieces = build_scene(editor, NORMAL_PIECES, 0.0)
             run_normals(Session(editor, scene, 0.0, "normals_", NORMAL_CAMERA, NORMAL_SIZE), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_continuity:
+            scene, pieces = build_scene(editor, CONTINUITY_PIECES, CONTINUITY_X, CONTINUITY_Z)
+            run_continuity(Session(editor, scene, CONTINUITY_X, "continuity_", CONTINUITY_CAMERA, CONTINUITY_SIZE), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

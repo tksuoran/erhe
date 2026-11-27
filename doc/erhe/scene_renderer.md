@@ -358,8 +358,10 @@ precision; all zero, the default, gives zero motion);
 `wind_frequency_ratios` and `wind_amplitudes` hold per branch level (index 0
 level 0, 1 level 1, `c_wind_branch_level_count`) the K = 4 sinusoids of
 "Wind spectrum"; `wind_gust_waves` holds the `c_wind_gust_wave_count` = 3
-plane waves of "Gusts"; `wind_leaf_waves` and `wind_leaf_amplitudes` hold the
-`c_wind_leaf_wave_count` = 4 waves of "Leaf flutter". `Camera_buffer::update()` / `update_views()` take it after
+plane waves of "Gusts" (xy the wave vector, z the advected phase, w the
+amplitude); `wind_leaf_waves` (xyz the wave vector, w the advected phase) and
+`wind_leaf_amplitudes` hold the `c_wind_leaf_wave_count` = 4 waves of "Leaf
+flutter". The advected phases come from "Advection". `Camera_buffer::update()` / `update_views()` take it after
 `Sky_parameters` and write it into the camera block fields of the same names
 (`vec4 wind`, `vec4 wind_time`, `vec4 wind_frequency_ratios[2]`,
 `vec4 wind_amplitudes[2]`, `vec4 wind_gust_waves[3]`, `vec4 wind_leaf_waves[4]`,
@@ -388,8 +390,9 @@ leaves the spectra zero when the wind is disabled.
   (`get_wind_power()`, thesis 4.15, 4.16; vm below 0.1 m/s takes the shape
   at 0.1 m/s). The damping is `gamma = 2 zeta fh` in Hz, so the damping
   ratio `zeta` is 1 at critical damping. The leaf level
-  (`sample_leaf_spectrum(vm)`) is `sqrt(Pw(f))` alone; its samples are the
-  frequencies and amplitudes of the leaf waves ("Leaf flutter").
+  (`sample_leaf_spectrum(vm)`) is `sqrt(Pw(f))` alone over 0.5 - 8 Hz;
+  the leaf waves weigh the same spectrum at their own frequencies ("Leaf
+  flutter").
 - Sampling: K = 4 (`erhe::scene::c_wind_spectrum_sample_count`) logarithmic
   bands tile the range; a branch level's range is `[2 fh / 2^(8/3), 2 fh]`
   (bands of ratio `2^(2/3)`, so fh lies inside the third band), the leaf's
@@ -403,7 +406,7 @@ leaves the spectra zero when the wind is disabled.
   `fh = 2.55 L^-0.59` Hz = 1.13 Hz, `get_branch_resonance_hz()`, thesis
   4.20) with `zeta = 0.9`; level 1 a 1 m limb (2.55 Hz) with `zeta = 0.4`.
   A branch of another length uses the same ratios times its own fh.
-- Time: the shader rounds every sinusoid's frequency to whole cycles per
+- Time: the shader rounds every branch sinusoid's frequency to whole cycles per
   period and multiplies the whole cycle count by the period fraction
   (`round(f P) * x`), so the motion is continuous across the wrap and the
   phase error stays about 1e-3 cycle at 10 Hz however long the session.
@@ -411,24 +414,33 @@ leaves the spectra zero when the wind is disabled.
 ### Gusts
 
 The gust field (thesis 2.3.2) is a factor `1 + g(x, t)` on the wind
-strength, `g` a sum of three plane waves over the world xz plane that
-travel downwind at the wind speed, so a meadow shows gust fronts.
-`set_wind_gusts(parameters, heading_xz, speed, strength, size)`
-(`wind_spectrum.hpp`) computes them in `Scene_root::update_wind()`, when the
-effective `Wind_config` changes, and leaves them zero (a factor of exactly
-1) when the wind is disabled or the strength is 0.
+strength, `g` a sum of three plane waves over the world xz plane, a pattern
+fixed in space that the wind carries along (frozen turbulence), so a meadow
+shows gust patches drifting downwind at the wind speed.
+`set_wind_gusts(parameters, strength, size)` (`wind_spectrum.hpp`) computes
+the waves in `Scene_root::update_wind()`, when the effective `Wind_config`
+changes, and leaves them zero (a factor of exactly 1) when the wind is
+disabled or the strength is 0.
 
-- Wave k travels along the heading turned by `c_wind_gust_angles_deg`
-  (0, +25, -25 degrees), with the wavelength `size *
-  c_wind_gust_wavelength_ratios` (1, 0.7549, 1.3247: incommensurate) and
-  the amplitude `strength * c_wind_gust_shares` (0.5, 0.25, 0.25; the
-  shares sum to 1, so `|g| <= strength`).
-- `wind_gust_waves[k]`: xy the wave vector `k_k` in cycles per metre, z its
-  frequency `k_k . v` (v the wind velocity) rounded to whole cycles per
-  period, w the amplitude. The shader's `erhe_wind_gust_factor()` sums
-  `w sin(2 pi (fract(k . x) - fract(z * wind_time.x)))`, so the pattern
-  moves with v up to the rounding (at most 0.5 / 1024 Hz) and is continuous
-  across the wrap; `get_wind_gust_factor()` is its C++ mirror.
+- Wave k has the fixed world direction `c_wind_gust_angles_deg` (0, 60,
+  120 degrees from +X toward +Z, whatever the heading), the wavelength
+  `size * c_wind_gust_wavelength_ratios` (1, 0.7549, 1.3247:
+  incommensurate) and the amplitude `strength * c_wind_gust_shares` (a
+  third each; the shares sum to 1, so `|g| <= strength`).
+- `wind_gust_waves[k]`: xy the wave vector `k0_k` in cycles per metre, z
+  the advected phase `k0_k . D` in turns ("Advection"), w the amplitude. The
+  shader's `erhe_wind_gust_factor()` sums `w sin(2 pi (fract(k0 . x) - z))`,
+  that is `g(x - D)`: the whole pattern moves with the wind velocity.
+  `get_wind_gust_factor()` is its C++ mirror.
+- A wave whose direction is perpendicular to the wind does not travel: for
+  every heading at most one wave (a third of the strength) is nearly
+  still, and the other two have at least cos 30 = 0.87 of their wave vector
+  along the wind.
+- Edits: a speed or heading edit changes only how fast and which way D
+  grows, so the pattern keeps its place and the motion stays continuous; a
+  strength edit scales the amplitudes; a gust size edit rescales `k0`,
+  which shifts the pattern in proportion to the distance from the world
+  origin (accepted for a rarely edited size).
 - The sample point is the node's world origin (`world_from_node[3]`,
   `doc/plans/foliage_wind.md` D7): the whole plant has one gust value, so
   it moves as one and pieces a few metres apart catch a front at different
@@ -701,6 +713,31 @@ branch frame along, and keeps a limb's root on the trunk exactly.
   `src/erhe/scene_renderer/test/test_wind_spectrum.cpp` checks the gust
   waves (`Wind_gusts.*`) and `get_wind_bound()` (`Wind_bound.*`).
 
+### Advection
+
+The gust and leaf patterns are fixed functions of space carried by the
+accumulated displacement of the air `D(t)`, the time integral of the wind
+velocity v: a wave with the fixed wave vector `k0` has the phase
+`k0 . (x - D)` at x. `Wind_advection` (`wind_spectrum.hpp`) holds per gust
+wave and per leaf wave the phase `k0 . D` in turns, in double precision,
+wrapped to [0, 1) at every step, so a long run keeps full precision.
+`advance_wind_advection(advection, parameters, dt)` adds `k0 . v dt` with the
+wave vectors and wind velocity of `parameters`;
+`set_wind_advection_phases(parameters, advection)` writes the phases into the
+gust waves' z and the leaf waves' w.
+
+The editor's `Scene_root` keeps one `Wind_advection` beside its
+`Wind_parameters` (main thread). `Scene_root::advance_wind()` advances it in
+M2, before the frame's render settings capture, by the difference of the
+frame's smooth simulation time (`Time::get_smooth_simulation_time_ns()`) and
+the one it last advanced to: paused time gives dt = 0, MCP `advance_time`
+steps it exactly, and the first frame of a created or loaded scene has
+dt = 0. The capture copies the phases into the frame's `Wind_parameters`. A
+config edit changes `k0` (gust size only) or v, never the phases, so the
+gust and leaf signals stay continuous; only their amplitudes and the lean
+follow the edit, in proportion to it. A preview scene (zero wind) does not
+advance.
+
 ### Leaf flutter
 
 A leaf vertex flutters in a turbulence field that the wind carries through
@@ -716,19 +753,28 @@ tip) is above zero and whose primitive record's leaf amplitude A
   speed)` (`wind_spectrum.hpp`) writes K = 4 plane waves in
   `Scene_root::update_wind()`, beside the gusts, when the effective
   `Wind_config` changes; they are zero when the wind is disabled or the
-  speed is 0. Wave k takes the leaf spectrum's sample k: its frequency `f_k`
-  (0.5 - 8 Hz) as whole cycles per period in `wind_leaf_waves[k].w` and its
-  amplitude in `wind_leaf_amplitudes[k]`. Its world-space wave vector
-  (`wind_leaf_waves[k].xyz`, cycles per metre) is `f_k / speed` along the
-  heading (frozen turbulence: the pattern moves downwind with the wind) plus
-  a fixed cross-wind and vertical component per wave
-  (`c_wind_leaf_cross_cycles`, `c_wind_leaf_vertical_cycles`), so leaves
-  side by side and above one another decorrelate. A wave vector longer than
-  `1 / c_wind_leaf_min_wavelength` (1 m, so the vertices of one leaf move
-  nearly together) is shortened to it, keeping the frequency.
+  speed is 0. Wave k has the fixed world wave vector
+  `c_wind_leaf_wave_vectors[k]` (`wind_leaf_waves[k].xyz`, cycles per
+  metre): wavelengths 1, 1.6, 2.5 and 4 m (the shortest is
+  `c_wind_leaf_min_wavelength`, so the vertices of one leaf move nearly
+  together), horizontal headings 10, 55, 100 and 145 degrees and a vertical
+  component each, so leaves side by side and above one another decorrelate.
+  The pattern is carried by the wind ("Advection"; the phase in
+  `wind_leaf_waves[k].w`), so the frequency a leaf sees is `f_k = |k0_k . v|`
+  and rises with the wind speed.
+- Amplitudes: `wind_leaf_amplitudes[k]` is `get_leaf_wave_weight(f_k, vm)`,
+  `sqrt(Pw(f) f)` (the logarithmic band weighting of "Wind spectrum") times
+  a roll-off `1 / sqrt(1 + (f / 8 Hz)^4)` that keeps the flutter below the
+  frame rate, normalized to RMS 1 (`sum a_k^2 / 2 = 1`); zero at f = 0.
+- A wave perpendicular to the wind does not travel and has amplitude 0.
+  For every heading at least two waves have at least 0.71 of their
+  horizontal wave vector along the wind (the worst case, 0.707, at the
+  headings 10 + 45 n degrees).
+- Edits: a speed or heading edit changes the waves' frequencies and
+  amplitudes but not their phases, so the flutter stays continuous.
 - Signals: `erhe_wind_leaf_signals()` sums the waves at the vertex's rest
   position in world space (`world_from_node` times the rest position), each
-  wave as `a_k sin(2 pi (fract(k . x) - fract(w_k t) + phase))`, three times
+  wave as `a_k sin(2 pi (fract(k0 . x) - w_k + phase))`, three times
   with the fixed phases `c_wind_leaf_signal_phases` (per signal and per
   wave): two deflection signals and one torsion signal, each of RMS 1.
   `get_wind_leaf_signals()` is the C++ mirror. The flutter frequency is the

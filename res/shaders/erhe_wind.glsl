@@ -46,13 +46,13 @@ vec2 erhe_wind_combine(vec2 lean, vec2 sway, float max_share)
     return erhe_wind_saturate(lean, ERHE_WIND_LEAN_SHARE * max_share) + erhe_wind_saturate(sway, ERHE_WIND_SWAY_SHARE * max_share);
 }
 
-// The gust factor 1 + g on the wind strength at the node origin (doc/erhe/scene_renderer.md "Gusts"): plane waves
-// travelling downwind, each at whole cycles per period; exactly 1 for zero waves. Mirrors get_wind_gust_factor().
-float erhe_wind_gust_factor(vec3 node_origin, vec4 wind_time, vec4 waves[ERHE_WIND_GUST_WAVE_COUNT])
+// The gust factor 1 + g on the wind strength at the node origin (doc/erhe/scene_renderer.md "Gusts"): fixed plane
+// waves shifted by their advected phase; exactly 1 for zero waves. Mirrors get_wind_gust_factor().
+float erhe_wind_gust_factor(vec3 node_origin, vec4 waves[ERHE_WIND_GUST_WAVE_COUNT])
 {
     float gust = 0.0;
     for (int k = 0; k < ERHE_WIND_GUST_WAVE_COUNT; ++k) {
-        float turns = fract(dot(node_origin.xz, waves[k].xy)) - fract(waves[k].z * wind_time.x);
+        float turns = fract(dot(node_origin.xz, waves[k].xy)) - waves[k].z;
         gust += waves[k].w * sin(erhe_wind_two_pi * turns);
     }
     return 1.0 + gust;
@@ -268,11 +268,11 @@ const vec4 erhe_wind_leaf_phase_2 = ERHE_WIND_LEAF_PHASE_2;
 
 // The leaf turbulence field (doc/erhe/scene_renderer.md "Leaf flutter") at a world position: two deflection signals
 // and the torsion signal, each RMS 1, on the same waves. Mirrors get_wind_leaf_signals().
-vec3 erhe_wind_leaf_signals(vec3 world_position, vec4 wind_time, vec4 waves[ERHE_WIND_LEAF_WAVE_COUNT], vec4 amplitudes)
+vec3 erhe_wind_leaf_signals(vec3 world_position, vec4 waves[ERHE_WIND_LEAF_WAVE_COUNT], vec4 amplitudes)
 {
     vec3 signals = vec3(0.0);
     for (int k = 0; k < ERHE_WIND_LEAF_WAVE_COUNT; ++k) {
-        float turns = fract(dot(world_position, waves[k].xyz)) - fract(waves[k].w * wind_time.x);
+        float turns = fract(dot(world_position, waves[k].xyz)) - waves[k].w;
         signals += amplitudes[k] * vec3(
             sin(erhe_wind_two_pi * (turns + erhe_wind_leaf_phase_0[k])),
             sin(erhe_wind_two_pi * (turns + erhe_wind_leaf_phase_1[k])),
@@ -293,7 +293,6 @@ vec3 erhe_wind_leaf_displacement(
     vec4  wind_branch,
     vec4  wind,
     float gust,
-    vec4  wind_time,
     vec4  waves[ERHE_WIND_LEAF_WAVE_COUNT],
     vec4  amplitudes,
     out vec4 turn
@@ -305,7 +304,7 @@ vec3 erhe_wind_leaf_displacement(
     if (!(x > 0.0) || !(amplitude > 0.0)) {
         return vec3(0.0);
     }
-    vec3  s          = erhe_wind_leaf_signals(world_rest, wind_time, waves, amplitudes);
+    vec3  s          = erhe_wind_leaf_signals(world_rest, waves, amplitudes);
     float strength   = wind.w * ERHE_WIND_SWAY_GAIN * length(wind.xyz) * gust;
     vec2  deflection = (amplitude * x) * erhe_wind_saturate(strength * s.xy, ERHE_WIND_LEAF_MAX_DEFLECTION);
     float length_1   = erhe_wind_branch_length(branch_axis, wind_branch.x);

@@ -21,9 +21,11 @@ in the owning document.
 
 ## Method
 
-No state is kept between frames: the displaced position of a vertex is a
-function of its rest position, its wind data and the wind state of the
-frame (thesis 4.3, "hierarchical vertex displacement").
+The shader keeps no state between frames: the displaced position of a
+vertex is a function of its rest position, its wind data and the wind
+state of the frame (thesis 4.3, "hierarchical vertex displacement"). The
+wind state holds one accumulated phase per gust and leaf wave, which the
+editor integrates per scene (D3).
 
 - W1 Hierarchy. A vegetation shape has three levels: level 0 is the trunk
   (or the whole plant where there is no trunk), level 1 a branch (limb,
@@ -62,8 +64,8 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   strong wind leans the plant downwind. The lean and the turbulent sway are
   each limited to a share of the level's largest deflection, so a plant in
   strong wind leans and still moves. The wind strength is modulated by a
-  low-frequency gust field that travels over the world along the wind
-  direction (2.3.2), so a meadow shows gust fronts.
+  low-frequency gust field (2.3.2): a pattern fixed in the world that the
+  wind carries along, so a meadow shows gust patches moving downwind.
 - W5 Leaves. A leaf samples a turbulence field that moves through the plant
   along the wind direction, so nearby leaves flutter together (4.7.2); its
   spectrum is the wind's alone, without an oscillator. A leaf vertex
@@ -108,7 +110,11 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   frequency to a whole number of cycles per period, so the motion is
   continuous across the wrap and a long session keeps full precision. The
   spectrum sampling is a function of `Wind_config` alone and runs when the
-  config changes.
+  config changes. The gust and leaf waves have fixed world wave vectors and
+  carry an advected phase `k0 . D` that the editor integrates each frame as
+  `k0 . v dt` in double precision (`Wind_advection`), so an edit of the wind
+  config changes no phase; only the branch sinusoids use the wrapped wind
+  time. An edit of the gust size rescales the gust waves.
 - D4 Which meshes sway. An authored item flag, foliage animation, says
   whether an item is animated (user, 2026-11-27). It is saved, loaded,
   copied, shown in the Properties window and set over MCP as the `foliage`
@@ -230,6 +236,10 @@ The user tests steps 1 - 8 in a windowed build before step 9 starts (user,
   not carry; they are 11 - 21 degrees off the deformed surface in strong
   wind. The refinement is the term of the turn's change along the axis
   times the offset.
+- Leaf flutter frequency follows the wind speed (a leaf wave's frequency
+  is its wave vector times the wind velocity): below 2 Hz at the default
+  breeze, and up to 12 - 28 Hz at 30 m/s, where the 8 Hz roll-off leaves
+  much of the weight on a 12 Hz wave. A frequency window to tune.
 - Leaf flutter follow-ups: a frond's base ring has a leaf coordinate above
   zero at the crown where its base taper is above zero; crown clumps
   outside a branch flutter along the node axes without torsion, unlike
