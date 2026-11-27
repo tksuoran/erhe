@@ -564,6 +564,7 @@ void Ray_trace_renderer::render(
         camera.get_exposure(),
         erhe::scene_renderer::Grid_parameters{},
         erhe::scene_renderer::Sky_parameters{},
+        erhe::scene_renderer::Wind_parameters{},
         m_graphics_device.get_frame_index(),
         m_graphics_device.get_reverse_depth(),
         info.coordinate_conventions.native_depth_range,

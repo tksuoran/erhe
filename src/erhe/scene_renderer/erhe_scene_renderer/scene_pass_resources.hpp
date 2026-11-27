@@ -90,6 +90,9 @@ public:
     // checker pattern) written to the camera UBO; ignored by passes
     // that do not draw the sky.
     const Sky_parameters                                               sky_parameters   {};
+    // The wind of the foliage animation, written to the camera UBO; zero
+    // (no wind) for passes that draw no scene meshes.
+    const Wind_parameters                                              wind_parameters  {};
     // The per-pixel counts of the overdraw variants (Program_interface::
     // overdraw_count_block), bound for a pass whose draws count overdraw;
     // null otherwise (nothing is bound at the binding).

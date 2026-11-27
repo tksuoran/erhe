@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: wind of the foliage animation (`doc/erhe/scene_renderer.md` "Wind").
+  `camera_buffer.hpp` - `Wind_parameters`, `Camera_struct::wind`, `wind_time` (camera block fields `wind`,
+  `wind_time`); `scene_pass_resources.hpp` - `Base_render_parameters::wind_parameters`; `shadow_renderer.hpp` -
+  `Shadow_renderer::Render_parameters::wind_parameters`.
 - `erhe::scene_renderer`: transparent shadows (`doc/erhe/shadows.md` "Transparent shadows").
   `shadow_caster_class.hpp` - `Shadow_tint`, `Shadow_caster_class`, `get_shadow_caster_class()`;
   `shadow_renderer.hpp` - `Shadow_renderer::Render_parameters::tint_texture`, `tint_depth_texture`,
@@ -273,6 +277,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene_renderer`: `Camera_buffer::update()` (both overloads) and `update_views()` take a
+  `const Wind_parameters&` after the `Sky_parameters` argument.
 - `erhe::codegen`: `erhe_codegen_source_settings()` compiles generated units unoptimized and without the
   shared precompiled header on every compiler, not only MSVC (`doc/erhe/codegen.md` "Build settings").
 - `erhe::texgen`: `convert()` / `conversion_template()` from `rgb` or `rgba` to `grayscale` take the red

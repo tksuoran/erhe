@@ -487,6 +487,7 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
         };
         const bool level_lengths_changed = (lengths_of(sr->get_scene_settings().level) != lengths_of(new_settings.level));
         sr->get_scene_settings() = new_settings;
+        sr->update_wind(*m_context.editor_settings);
         if (export_settings_changed) {
             sr->on_export_settings_changed();
         }

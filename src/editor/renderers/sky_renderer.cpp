@@ -511,6 +511,7 @@ void Sky_renderer::render_atmosphere(const Render_context& context)
         exposure,
         erhe::scene_renderer::Grid_parameters{},
         sky_parameters,
+        erhe::scene_renderer::Wind_parameters{},
         0,
         context.scene_view.get_reverse_depth(),
         context.scene_view.get_depth_range(),

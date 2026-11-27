@@ -1394,6 +1394,9 @@ set(_config_sources
     ${_config_out}/viewport_config_data.hpp
     ${_config_out}/viewport_config_data_serialization.hpp
     ${_config_out}/viewport_config_data.cpp
+    ${_config_out}/wind_config.hpp
+    ${_config_out}/wind_config_serialization.hpp
+    ${_config_out}/wind_config.cpp
     ${_config_out}/window_config.hpp
     ${_config_out}/window_config_serialization.hpp
     ${_config_out}/window_config.cpp

@@ -967,6 +967,7 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
             .reverse_depth         = m_scene_view.get_reverse_depth(),
             .depth_range           = m_scene_view.get_depth_range(),
             .conventions           = m_scene_view.get_conventions(),
+            .wind_parameters       = scene_render_settings.wind_parameters,
             .fit_settings          = &result.fit_settings,
             .shadow_map_footprint  = shadow_map_footprint,
             .depth_bias_constant   = depth_bias_constant,

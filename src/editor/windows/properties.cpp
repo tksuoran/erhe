@@ -63,6 +63,7 @@
 #include "config/generated/physics_config_serialization.hpp"
 #include "config/generated/shadow_frustum_fit_config_serialization.hpp"
 #include "config/generated/sky_config_serialization.hpp"
+#include "config/generated/wind_config_serialization.hpp"
 
 #include "erhe_defer/defer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -559,8 +560,8 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     // Whole-config-group override: an "Override" checkbox that engages the
     // scene's optional (seeded from the current editor value) or clears it,
     // followed by the group's editable fields when engaged.
-    auto override_struct = [this, show_developer](auto& optional_field, const auto& editor_value, const char* name) {
-        add_entry({Property_row_id::properties_scene_override, reinterpret_cast<std::uintptr_t>(&optional_field)}, std::string{name}, [&optional_field, &editor_value]() {
+    auto override_struct = [this, show_developer](auto& optional_field, const auto& editor_value, const char* name, const std::function<void()>& on_edit = {}) {
+        add_entry({Property_row_id::properties_scene_override, reinterpret_cast<std::uintptr_t>(&optional_field)}, std::string{name}, [&optional_field, &editor_value, on_edit]() {
             bool overridden = optional_field.has_value();
             if (ImGui::Checkbox("##", &overridden)) {
                 if (overridden) {
@@ -568,15 +569,19 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
                 } else {
                     optional_field.reset();
                 }
+                if (on_edit) {
+                    on_edit();
+                }
             }
         }, "Override this setting for this scene. Unchecked uses the editor-global default.");
         if (optional_field.has_value()) {
             const std::string section_label = std::string{name} + " (scene override)";
-            add_config_section(*this, show_developer, optional_field.value(), section_label.c_str());
+            add_config_section(*this, show_developer, optional_field.value(), section_label.c_str(), on_edit);
         }
     };
 
     override_struct(scene_settings.sky,                settings.sky,                "Sky");
+    override_struct(scene_settings.wind,               settings.wind,               "Wind", [scene_root, &settings]() { scene_root->update_wind(settings); });
     override_struct(scene_settings.grid,               settings.grid,               "Grid");
     override_struct(scene_settings.physics,            settings.physics,            "Physics");
     override_struct(scene_settings.shadow_frustum_fit, settings.shadow_frustum_fit, "Shadow Frustum Fit");

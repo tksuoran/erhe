@@ -104,6 +104,8 @@ public:
     // the frame's slot (Scene_root::prepare_shadow_bounds) and publishes its
     // draw lists into the frame's slot (Scene_root::publish_draw_lists).
     void snapshot_render_settings();
+    // Every registered scene recomputes its wind (an edit of the editor-global Wind_config).
+    void update_wind();
 
     // M2, every frame (the indirect diffuse ticks run in R on hidden frames
     // too), after update_material_sets() settled the forward sets' slots:

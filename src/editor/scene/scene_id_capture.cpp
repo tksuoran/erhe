@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "editor_log.hpp"
 #include "renderers/id_renderer.hpp"
+#include "renderers/render_settings.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -233,6 +234,7 @@ void Scene_id_capture_node::execute_rendergraph_node(erhe::graphics::Command_buf
             .reverse_depth  = device.get_reverse_depth(),
             .depth_range    = device.get_info().coordinate_conventions.native_depth_range,
             .conventions    = device.get_info().coordinate_conventions,
+            .wind_parameters = slot.scene_root->get_render_settings(frame_index).wind_parameters,
             .joint_buffer   = joint_buffer,
             .joint_poses    = joint_poses
         },

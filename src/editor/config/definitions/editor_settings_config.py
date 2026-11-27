@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Editor_settings_config",
-    version=23,
+    version=24,
     short_desc="Editor settings",
     long_desc="Runtime-editable settings saved to editor_settings.json.",
     developer=False,
@@ -80,6 +80,8 @@ struct("Editor_settings_config",
         field("thumbnails",           StructRef("Thumbnails_config"),      added_in=1),
         field("transform_tool",       StructRef("Transform_tool_config"), added_in=1),
         field("viewport",             StructRef("Viewport_config_data"),  added_in=1),
+        # The wind of the foliage animation (doc/editor/settings_codegen_scene_reference.md "Wind").
+        field("wind",                 StructRef("Wind_config"),            added_in=24),
         field("graphics_preset_name", String, added_in=1, default='"Medium"'),
         field("imgui",                StructRef("Imgui_settings_config"), added_in=1),
         field("icons",                StructRef("Icon_settings_config"),  added_in=1),

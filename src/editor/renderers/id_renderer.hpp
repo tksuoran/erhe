@@ -121,6 +121,7 @@ public:
         bool                               reverse_depth{true};
         erhe::math::Depth_range            depth_range{erhe::math::Depth_range::zero_to_one};
         erhe::math::Coordinate_conventions conventions;
+        erhe::scene_renderer::Wind_parameters wind_parameters{}; // the scene's wind (Scene_render_settings::wind_parameters)
 
         // Joint UBO/SSBO that standard.{vert,frag} reads under
         // ERHE_USE_SKINNING; the id pass uses the same shader pair via
@@ -172,6 +173,7 @@ public:
         bool                                              reverse_depth{true};
         erhe::math::Depth_range                           depth_range{erhe::math::Depth_range::zero_to_one};
         erhe::math::Coordinate_conventions                conventions;
+        erhe::scene_renderer::Wind_parameters             wind_parameters{}; // as Render_parameters::wind_parameters
         erhe::scene_renderer::Joint_buffer*               joint_buffer{nullptr}; // as Render_parameters::joint_buffer
         std::span<const erhe::scene_renderer::Joint_pose> joint_poses{};
     };

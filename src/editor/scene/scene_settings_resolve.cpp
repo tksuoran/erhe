@@ -17,6 +17,12 @@ auto get_effective_sky(const Editor_settings_config& editor_settings, const Scen
     return overrides.sky.has_value() ? overrides.sky.value() : editor_settings.sky;
 }
 
+auto get_effective_wind(const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Wind_config&
+{
+    const Scene_settings& overrides = scene_root.get_scene_settings();
+    return overrides.wind.has_value() ? overrides.wind.value() : editor_settings.wind;
+}
+
 auto get_effective_grid(const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Grid_config&
 {
     const Scene_settings& overrides = scene_root.get_scene_settings();

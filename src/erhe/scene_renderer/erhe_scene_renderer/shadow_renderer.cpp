@@ -1344,6 +1344,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             1.0f,                      // exposure
             Grid_parameters{},         // unused by shadow pass shaders
             Sky_parameters{},          // unused by shadow pass shaders
+            parameters.wind_parameters,
             0,                         // frame number
             parameters.reverse_depth,
             parameters.depth_range
@@ -1597,6 +1598,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                         1.0f,                      // exposure
                         Grid_parameters{},
                         Sky_parameters{},
+                        parameters.wind_parameters,
                         0,                         // frame number
                         parameters.reverse_depth,
                         parameters.depth_range,

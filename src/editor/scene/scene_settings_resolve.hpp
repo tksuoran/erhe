@@ -7,6 +7,7 @@
 // into the global namespace by erhe_codegen.
 struct Editor_settings_config;
 struct Sky_config;
+struct Wind_config;
 struct Grid_config;
 struct Physics_config;
 struct Shadow_frustum_fit_config;
@@ -21,6 +22,7 @@ class Scene_root;
 // reference is valid for as long as both the editor settings and the scene root
 // outlive the call.
 [[nodiscard]] auto get_effective_sky               (const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Sky_config&;
+[[nodiscard]] auto get_effective_wind              (const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Wind_config&;
 [[nodiscard]] auto get_effective_grid              (const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Grid_config&;
 [[nodiscard]] auto get_effective_physics           (const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Physics_config&;
 [[nodiscard]] auto get_effective_shadow_frustum_fit(const Editor_settings_config& editor_settings, const Scene_root& scene_root) -> const Shadow_frustum_fit_config&;

@@ -102,6 +102,10 @@ void App_scenes::register_scene_root(const std::shared_ptr<Scene_root>& scene_ro
         m_scene_roots.push_back(scene_root);
     }
 
+    if (m_context.editor_settings != nullptr) {
+        scene_root->update_wind(*m_context.editor_settings);
+    }
+
     // A root re-registered after a close (undo) keeps the Draw_list_scene it
     // had, with the setting of that time.
     erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
@@ -744,6 +748,14 @@ void App_scenes::update_node_transforms()
     }
 }
 
+void App_scenes::update_wind()
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
+        scene_root->update_wind(*m_context.editor_settings);
+    }
+}
+
 void App_scenes::snapshot_render_settings()
 {
     ERHE_PROFILE_FUNCTION();
@@ -788,11 +800,12 @@ void App_scenes::snapshot_render_settings()
         .hysteresis_band  = std::clamp(graphics_preset.lod_hysteresis_band, 0.0f, erhe::scene_renderer::max_lod_hysteresis_band),
         .cpu_selection    = static_cast<erhe::scene_renderer::Lod_cpu_selection>(static_cast<unsigned int>(graphics_preset.lod_cpu_selection))
     };
+    const int64_t wind_time_ns = m_context.time->get_smooth_simulation_time_ns();
     for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
         // Order: the joint pose capture assigns the skins' joint slots, the
         // publish bakes them into the draw list records and copies the
         // changed lists (doc/editor/editor.md "Frame phases").
-        scene_root->snapshot_render_settings(*m_context.editor_settings, *m_context.render_settings, frame_index, frames_in_flight);
+        scene_root->snapshot_render_settings(*m_context.editor_settings, *m_context.render_settings, wind_time_ns, frame_index, frames_in_flight);
         scene_root->prepare_shadow_bounds(frame_index, frames_in_flight);
         scene_root->publish_draw_lists(frame_index, frames_in_flight, cull_classification, occlusion_culling, pvs_culling, lod_settings);
     }

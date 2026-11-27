@@ -67,6 +67,8 @@ public:
     // the deterministic clock).
     [[nodiscard]] auto get_frame_advance_ns                  () const -> int64_t;
     [[nodiscard]] auto get_simulation_time_ns                () const -> int64_t;
+    // Simulation time plus the fixed-step accumulator remainder: advances by the frame's simulation advance.
+    [[nodiscard]] auto get_smooth_simulation_time_ns         () const -> int64_t;
     [[nodiscard]] auto get_host_system_time_ns               () const -> int64_t;
     [[nodiscard]] auto get_host_system_last_frame_duration_ns() const -> int64_t;
     [[nodiscard]] auto get_frame_number                      () const -> uint64_t;

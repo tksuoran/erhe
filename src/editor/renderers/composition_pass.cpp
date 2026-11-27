@@ -645,6 +645,8 @@ void Composition_pass::render(const Render_context& context, const Composition_p
     const bool counting = (prepared.overdraw != erhe::scene_renderer::Overdraw_count::off);
     ERHE_VERIFY(!counting || (context.overdraw_count_buffer != nullptr));
 
+    const Scene_render_settings& scene_render_settings = scene_root->get_render_settings(context.app_context.graphics_device->get_frame_index());
+
     if (prepared.use_draw_lists) {
         erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
         ERHE_VERIFY(draw_list_scene != nullptr);
@@ -660,7 +662,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                     .viewport          = context.viewport,
                     .views             = view_parameters.views,
                     .exposure          = exposure,
-                    .ambient_light     = scene_root->get_render_settings(context.app_context.graphics_device->get_frame_index()).ambient_light,
+                    .ambient_light     = scene_render_settings.ambient_light,
                     .light_projections = context.scene_view.get_light_projections(),
                     .shadow_debug_light_index = context.shadow_debug_light_index,
                     .joint_poses       = scene_root->get_render_joint_poses(context.app_context.graphics_device->get_frame_index()),
@@ -670,6 +672,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                     .reverse_depth     = view_parameters.reverse_depth,
                     .depth_range       = view_parameters.depth_range,
                     .conventions       = view_parameters.conventions,
+                    .wind_parameters   = scene_render_settings.wind_parameters,
                     .overdraw_count_buffer = counting ? context.overdraw_count_buffer : nullptr,
                     .debug_label       = get_name(),
                 },
@@ -744,7 +747,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                 .viewport          = context.viewport,
                 .views             = context.views,
                 .exposure          = exposure,
-                .ambient_light     = scene_root->get_render_settings(context.app_context.graphics_device->get_frame_index()).ambient_light,
+                .ambient_light     = scene_render_settings.ambient_light,
                 .light_projections = context.scene_view.get_light_projections(),
                 .shadow_debug_light_index = context.shadow_debug_light_index,
                 .joint_poses       = scene_root->get_render_joint_poses(context.app_context.graphics_device->get_frame_index()),
@@ -754,6 +757,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                 .reverse_depth     = context.scene_view.get_reverse_depth(),
                 .depth_range       = context.scene_view.get_depth_range(),
                 .conventions       = context.scene_view.get_conventions(),
+                .wind_parameters   = scene_render_settings.wind_parameters,
                 .overdraw_count_buffer = counting ? context.overdraw_count_buffer : nullptr,
                 .debug_label       = get_name(),
             },

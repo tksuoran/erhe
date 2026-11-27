@@ -16,6 +16,7 @@
 #include "renderers/content_draws.hpp"
 
 #include "erhe_scene/camera_snapshot.hpp"
+#include "erhe_scene_renderer/camera_buffer.hpp"
 
 #include <glm/glm.hpp>
 
@@ -138,6 +139,8 @@ class Scene_render_settings
 {
 public:
     Sky_config                   sky               {};
+    // The scene's wind (Scene_root::update_wind) with the frame's wind time.
+    erhe::scene_renderer::Wind_parameters wind_parameters{};
     Shadow_frustum_fit_config    shadow_frustum_fit{};
     glm::vec4                    clear_color       {0.0f, 0.0f, 0.0f, 0.4f};
     // Scene::get_ambient_light()

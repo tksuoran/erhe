@@ -184,6 +184,11 @@ auto Time::get_simulation_time_ns() const -> int64_t
     return m_simulation_time_ns;
 }
 
+auto Time::get_smooth_simulation_time_ns() const -> int64_t
+{
+    return m_simulation_time_ns + m_simulation_time_accumulator;
+}
+
 auto Time::get_host_system_time_ns() const -> int64_t
 {
     return m_host_system_time_ns;

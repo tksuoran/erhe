@@ -322,6 +322,8 @@ public:
         bool                                                               reverse_depth{true};
         erhe::math::Depth_range                                            depth_range{erhe::math::Depth_range::zero_to_one};
         erhe::math::Coordinate_conventions                                 conventions;
+        // The wind of the foliage animation, written to every pass's camera UBO.
+        Wind_parameters                                                    wind_parameters{};
 
         // Optional tight directional shadow frustum fit settings;
         // nullptr gives the legacy stable fit. Must outlive the render call.

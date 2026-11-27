@@ -51,6 +51,7 @@
 #include "config/generated/shadow_frustum_fit_config_serialization.hpp"
 #include "config/generated/shadow_technique_mode.hpp"
 #include "config/generated/sky_config_serialization.hpp"
+#include "config/generated/wind_config_serialization.hpp"
 #include "config/generated/specular_anti_aliasing_mode.hpp"
 #include "config/generated/lod_cpu_selection.hpp"
 #include "config/generated/text_renderer_config.hpp"
@@ -938,6 +939,7 @@ void Settings_window::imgui()
         add_config_section(settings.scene);
         add_config_section(settings.shadow_frustum_fit);
         add_config_section(settings.sky);
+        add_config_section(settings.wind, nullptr, [this]() { m_context.app_scenes->update_wind(); });
         add_config_section(settings.thumbnails);
         add_config_section(settings.transform_tool);
 

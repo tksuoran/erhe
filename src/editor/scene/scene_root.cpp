@@ -3156,9 +3156,22 @@ auto Scene_root::get_render_snapshot_slot(const uint64_t frame_index, const std:
     return m_render_snapshot_slots[frame_index % frames_in_flight];
 }
 
-void Scene_root::capture_render_settings(const Editor_settings_config& editor_settings, Scene_render_settings& out) const
+void Scene_root::update_wind(const Editor_settings_config& editor_settings)
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    const Wind_config& wind = get_effective_wind(editor_settings, *this);
+    m_wind_parameters = erhe::scene_renderer::Wind_parameters{};
+    if (wind.enabled) {
+        const float heading = glm::radians(wind.direction_deg);
+        m_wind_parameters.wind = glm::vec4{std::cos(heading) * wind.speed, 0.0f, std::sin(heading) * wind.speed, wind.turbulence};
+    }
+}
+
+void Scene_root::capture_render_settings(const Editor_settings_config& editor_settings, const int64_t wind_time_ns, Scene_render_settings& out) const
 {
     out.sky                = get_effective_sky               (editor_settings, *this);
+    out.wind_parameters    = m_wind_parameters;
+    out.wind_parameters.wind_time = glm::vec4{static_cast<float>(static_cast<double>(wind_time_ns) * 1.0e-9), 0.0f, 0.0f, 0.0f};
     out.shadow_frustum_fit = get_effective_shadow_frustum_fit(editor_settings, *this);
     out.clear_color        = get_effective_clear_color       (editor_settings, *this);
     const erhe::scene::Scene& scene = get_scene();
@@ -3213,6 +3226,7 @@ void Scene_root::resolve_light_set(
 void Scene_root::snapshot_render_settings(
     const Editor_settings_config& editor_settings,
     const Render_settings&        render_settings,
+    const int64_t                 wind_time_ns,
     const uint64_t                frame_index,
     const std::size_t             frames_in_flight
 )
@@ -3223,7 +3237,7 @@ void Scene_root::snapshot_render_settings(
     // The frame's slot: the render phase of another frame in flight reads
     // its own.
     Render_snapshot_slot& slot = get_render_snapshot_slot(frame_index, frames_in_flight);
-    capture_render_settings(editor_settings, slot.render_settings);
+    capture_render_settings(editor_settings, wind_time_ns, slot.render_settings);
 
     // The lights: the resolved set under the active graphics preset's per
     // light type limits (the shadow limits are also what the shadow node
@@ -3258,7 +3272,8 @@ auto Scene_root::snapshot_preview_render_settings(
 {
     ERHE_PROFILE_FUNCTION();
     Render_snapshot_slot& slot = get_render_snapshot_slot(frame_index, frames_in_flight);
-    capture_render_settings(editor_settings, slot.render_settings);
+    // A preview root is never registered, so its wind stays zero (rest pose).
+    capture_render_settings(editor_settings, 0, slot.render_settings);
     resolve_light_set(slot, light_count_limits, light_array_capacity);
     slot.frame_index = frame_index;
     return *slot.light_set;

@@ -75,14 +75,18 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   `Scene_settings` an optional per-scene override, as for `Sky_config`. The
   Settings window shows it; `get_scene_settings` / `set_scene_settings`
   read and write it.
-- D2 Wind time is the editor's simulation time (`Time::get_simulation_time_ns()`),
-  carried to the render thread in `Frame_packet`. Paused time freezes the
-  foliage and MCP `advance_time` steps it.
-- D3 Shader inputs. `Wind_parameters` travels through
-  `Base_render_parameters` into the camera block, as `Sky_parameters` does,
+- D2 Wind time is the editor's simulation time plus the remainder of its
+  fixed-step accumulator, so it advances smoothly with the frame time; it
+  reaches the render thread in the frame's render settings copy. Paused
+  time freezes the foliage and MCP `advance_time` steps it.
+- D3 Shader inputs. `Wind_parameters` travels with the render parameters
+  of each pass into the camera block, as `Sky_parameters` does,
   in every pass that draws scene meshes (forward, depth prepass, every
-  shadow pass, ID): the wind vector, the time in seconds, the turbulence
-  factor, and per level K (frequency, amplitude) pairs of W3. The spectrum
+  shadow pass, ID): the wind vector, the turbulence factor, and per level K
+  (phase, frequency, amplitude) triples of W3. The CPU computes each phase
+  as `fract(frequency * time)` in double precision, so the shader adds a
+  branch's phase offset to a value in 0 - 1 and a long session keeps full
+  precision; the gust travel of W4 is sent the same way. The spectrum
   sampling is a function of `Wind_config` alone and runs when the config
   changes.
 - D4 Which meshes sway. `erhe::scene::Mesh` carries a wind response (off by
@@ -129,20 +133,21 @@ frame (thesis 4.3, "hierarchical vertex displacement").
 
 ## Steps
 
-1. Wind state plumbing (no visual change). D1, D2, D3 without the spectrum
-   pairs: `Wind_config`, the scene override, the Settings window section,
-   the MCP settings tools, simulation time in `Frame_packet`,
-   `Wind_parameters` in the camera block for the forward, depth, shadow and
-   ID passes. Check: `set_scene_settings` / `get_scene_settings` round trip
-   of the wind fields over MCP.
+Step 1, the wind state in the settings and the camera block, is built
+(`doc/erhe/scene_renderer.md` and
+`doc/editor/settings_codegen_scene_reference.md` "Wind").
+
 2. Whole-plant sway (visual). D4, D6, D7 and W1, W2 at level 0; the motion
    is a placeholder sum of sines. Every vegetation shape states wind values. Check: a verify script group places
    one piece of each vegetation shape, steps time with `advance_time` and
    shows that two renders differ with wind on and are equal with wind off,
-   in the color image and in the shadow on the ground.
+   in the color image and in the shadow on the ground. The shadow map cache
+   (`doc/erhe/shadows.md` "Shadow map cache") redraws a pass that holds a
+   swaying caster while wind time advances. Content library thumbnails of
+   vegetation render with zero wind.
 3. Spectral motion (visual). W3: the spectrum sampling with unit tests (the
    peak sits at fh for low damping, the amplitudes fall with frequency for
-   high damping), the pairs in the camera block, the shader sum, D6 from the
+   high damping), the triples in the camera block, the shader sum, D6 from the
    spectrum's amplitude.
 4. Branch level, trees (visual). D5 through the whole path (Geogram
    attributes, `Kit_mesh_builder`, `extract_kit_slot_mesh`, the primitive

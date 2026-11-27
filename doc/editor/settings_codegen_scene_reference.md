@@ -63,6 +63,7 @@ global.
 | `thumbnails` | Thumbnails_config | thumbnail render cache capacity + size | Global |
 | `transform_tool` | Transform_tool_config | gizmo show translate/rotate | Global |
 | `viewport` | Viewport_config_data | polygon fill, edge lines, corner points, centroids, bbox/sphere toggles | Scene |
+| `wind` | Wind_config | wind of the foliage animation (see "Wind") | Scene |
 | `graphics_preset_name` | string | active graphics quality preset name | Global |
 | `imgui` | Imgui_settings_config | UI font paths + sizes | Global |
 | `icons` | Icon_settings_config | UI icon sizes | Global |
@@ -207,17 +208,47 @@ Scene, which is also where a scene's ambient light is edited.
 `src/editor/scene/scene_settings_resolve.hpp` is the single place that resolves
 an effective value - the scene's override when it is engaged, the editor
 setting otherwise: `get_effective_sky`, `get_effective_grid`,
-`get_effective_physics`, `get_effective_shadow_frustum_fit`,
+`get_effective_wind`, `get_effective_physics`, `get_effective_shadow_frustum_fit`,
 `get_effective_camera_controls`, `get_effective_clear_color`,
 `get_effective_post_processing`. A consumer that reads its setting once at init
 time has to be refactored to ask per scene before the corresponding override
 can take effect. The render phase does not call these helpers: it reads
 `Scene_root::get_render_settings(frame_index)`, the per-scene copy (sky,
-shadow frustum fit, clear color; one per frame in flight) that
+wind, shadow frustum fit, clear color; one per frame in flight) that
 `Scene_root::snapshot_render_settings` resolves in M2
 (`doc/editor/editor.md` "Frame phases and the render thread"), beside the
 editor-global `Render_settings` copy of `App_context::render_settings` (also
 one per frame in flight).
+
+### Wind
+
+`Wind_config` (`src/editor/config/definitions/wind_config.py`) is the wind
+of the foliage animation: `enabled` (default on), `direction_deg` (degrees
+in the xz plane, the heading the wind blows toward: 0 is +X, 90 is +Z),
+`speed` (mean wind speed in m/s, default 2) and `turbulence` (a factor on
+the turbulent amplitude, default 1). The editor-global default is
+`Editor_settings_config::wind` (Settings window, "Wind"); `Scene_settings::wind`
+(scene settings `_version` 5) overrides it per scene (Properties window of
+the Scene, MCP `get_scene_settings` / `set_scene_settings` `settings.wind`).
+
+`Scene_root::update_wind()` derives the time-independent part of the camera
+block `Wind_parameters` (`doc/erhe/scene_renderer.md` "Wind") from the
+scene's effective wind: velocity `speed * (cos d, 0, sin d)` and the
+turbulence, both zero when disabled. It runs where the effective wind
+changes: `App_scenes::register_scene_root()` (a new or loaded scene), an
+edit of the Settings window section (`App_scenes::update_wind()`, every
+scene), an edit of the scene's override in the Properties window and MCP
+`set_scene_settings`. A preview root is never registered and keeps zero
+wind. `capture_render_settings()` (M2) copies it into the frame's
+`Scene_render_settings::wind_parameters` with the wind time, which every
+pass reads: the forward and depth passes (`Composition_pass::render`), the
+shadow passes (`Shadow_render_node`) and the ID passes
+(`App_rendering::render_id`, `Scene_id_capture`, the headset pick); the PVS
+bake writes none. The wind time is `Time::get_smooth_simulation_time_ns()`,
+the simulation time plus the fixed-step accumulator remainder, so it
+advances by each frame's simulation advance rather than in whole 1/240 s
+steps; paused and manual time freeze it, MCP `advance_time` steps it, and
+under `ERHE_DETERMINISTIC_CLOCK` it is an exact multiple of the frame step.
 
 ---
 

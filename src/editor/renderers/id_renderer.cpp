@@ -943,6 +943,7 @@ void Id_renderer::render(const Render_parameters& parameters, const Id_pass_prep
         1.0f,
         erhe::scene_renderer::Grid_parameters{}, // unused by id pass shaders
         erhe::scene_renderer::Sky_parameters{},  // unused by id pass shaders
+        parameters.wind_parameters,
         0,
         parameters.reverse_depth,
         parameters.depth_range
@@ -1123,6 +1124,7 @@ void Id_renderer::render_image(const Image_render_parameters& parameters, const 
         1.0f,
         erhe::scene_renderer::Grid_parameters{}, // unused by id pass shaders
         erhe::scene_renderer::Sky_parameters{},  // unused by id pass shaders
+        parameters.wind_parameters,
         0,
         parameters.reverse_depth,
         parameters.depth_range

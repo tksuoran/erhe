@@ -2220,6 +2220,7 @@ void App_rendering::render_id(const Render_context& context)
             .reverse_depth      = context.scene_view.get_reverse_depth(),
             .depth_range        = context.scene_view.get_depth_range(),
             .conventions        = context.scene_view.get_conventions(),
+            .wind_parameters    = scene_root->get_render_settings(m_context.graphics_device->get_frame_index()).wind_parameters,
             .joint_buffer       = joint_buffer,
             .joint_poses        = joint_poses,
         },

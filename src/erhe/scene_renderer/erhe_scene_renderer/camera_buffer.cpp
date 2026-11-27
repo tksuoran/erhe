@@ -55,6 +55,8 @@ Camera_interface::Camera_interface(erhe::graphics::Device& graphics_device, cons
         .frame_number             = camera_struct.add_uvec2("frame_number"            )->get_offset_in_parent(),
         .view_origin              = camera_struct.add_vec4 ("view_origin"             )->get_offset_in_parent(),
         .clip_from_view_relative  = camera_struct.add_mat4 ("clip_from_view_relative" )->get_offset_in_parent(),
+        .wind                     = camera_struct.add_vec4 ("wind"                    )->get_offset_in_parent(),
+        .wind_time                = camera_struct.add_vec4 ("wind_time"               )->get_offset_in_parent(),
     }
     , max_camera_count{static_cast<std::size_t>(max_camera_count)}
     , view_count{static_cast<std::size_t>(view_count)}
@@ -103,6 +105,7 @@ void write_camera_entry(
     float                                     exposure,
     const Grid_parameters&                    grid_parameters,
     const Sky_parameters&                     sky_parameters,
+    const Wind_parameters&                    wind_parameters,
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
@@ -187,6 +190,8 @@ void write_camera_entry(
     write(gpu_data, write_offset + offsets.frame_number,         as_span(frame_number                        ));
     write(gpu_data, write_offset + offsets.view_origin,             as_span(view_origin_vec4       ));
     write(gpu_data, write_offset + offsets.clip_from_view_relative, as_span(clip_from_view_relative));
+    write(gpu_data, write_offset + offsets.wind,                    as_span(wind_parameters.wind     ));
+    write(gpu_data, write_offset + offsets.wind_time,               as_span(wind_parameters.wind_time));
 }
 
 } // anonymous namespace
@@ -197,6 +202,7 @@ auto Camera_buffer::update(
     float                                     exposure,
     const Grid_parameters&                    grid_parameters,
     const Sky_parameters&                     sky_parameters,
+    const Wind_parameters&                    wind_parameters,
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
@@ -222,7 +228,7 @@ auto Camera_buffer::update(
         gpu_data, 0, offsets,
         camera.projection(), world_from_camera,
         viewport,
-        exposure, grid_parameters, sky_parameters, frame_number,
+        exposure, grid_parameters, sky_parameters, wind_parameters, frame_number,
         reverse_depth, depth_range, conventions,
         get_view_origin(world_from_camera.get_matrix())
     );
@@ -243,6 +249,7 @@ auto Camera_buffer::update(
     float                                     exposure,
     const Grid_parameters&                    grid_parameters,
     const Sky_parameters&                     sky_parameters,
+    const Wind_parameters&                    wind_parameters,
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
@@ -263,7 +270,7 @@ auto Camera_buffer::update(
         camera_projection,
         world_from_camera,
         viewport,
-        exposure, grid_parameters, sky_parameters, frame_number,
+        exposure, grid_parameters, sky_parameters, wind_parameters, frame_number,
         reverse_depth, depth_range, conventions,
         get_view_origin(world_from_camera.get_matrix())
     );
@@ -282,6 +289,7 @@ auto Camera_buffer::update_views(
     float                                     exposure,
     const Grid_parameters&                    grid_parameters,
     const Sky_parameters&                     sky_parameters,
+    const Wind_parameters&                    wind_parameters,
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
@@ -315,7 +323,7 @@ auto Camera_buffer::update_views(
             view.camera->projection(),
             view.camera->world_from_node_transform(),
             view.viewport,
-            exposure, grid_parameters, sky_parameters, frame_number,
+            exposure, grid_parameters, sky_parameters, wind_parameters, frame_number,
             reverse_depth, depth_range, conventions,
             view_origin
         );

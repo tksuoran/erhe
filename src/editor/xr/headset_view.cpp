@@ -1143,6 +1143,7 @@ void Headset_view::update_id_render(erhe::graphics::Command_buffer& command_buff
             .reverse_depth      = get_reverse_depth(),
             .depth_range        = get_depth_range(),
             .conventions        = get_conventions(),
+            .wind_parameters    = scene_root->get_render_settings(m_context.graphics_device->get_frame_index()).wind_parameters,
             .joint_buffer       = joint_buffer,
             .joint_poses        = joint_poses
         }

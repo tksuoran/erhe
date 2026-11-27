@@ -78,6 +78,8 @@ public:
     // pass (the first view's position, get_view_origin()).
     std::size_t view_origin;              // vec4 xyz = view origin in world, w = 0
     std::size_t clip_from_view_relative;  // mat4 clip_from_world * translate(view_origin), composed in double
+    std::size_t wind;                     // vec4 xyz = world-space wind velocity (m/s), w = turbulence factor
+    std::size_t wind_time;                // vec4 x = wind time (s), yzw unused
 };
 
 // The view origin of a pass whose (first) camera has this world_from_camera:
@@ -165,6 +167,17 @@ public:
     glm::vec4 atmosphere          {32.0f,  0.5f,    0.99996f, 30.0f};
 };
 
+// Wind of the foliage animation (doc/erhe/scene_renderer.md "Wind"), written
+// to the camera UBO of every pass that draws scene meshes. The default is no wind.
+class Wind_parameters
+{
+public:
+    // xyz = world-space wind velocity (heading times speed, m/s), w = turbulence factor.
+    glm::vec4 wind     {0.0f, 0.0f, 0.0f, 0.0f};
+    // x = wind time in seconds, yzw unused.
+    glm::vec4 wind_time{0.0f, 0.0f, 0.0f, 0.0f};
+};
+
 class Camera_interface
 {
 public:
@@ -209,6 +222,7 @@ public:
         float                                     exposure,
         const Grid_parameters&                    grid_parameters,
         const Sky_parameters&                     sky_parameters,
+        const Wind_parameters&                    wind_parameters,
         uint64_t                                  frame_number,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,
@@ -230,6 +244,7 @@ public:
         float                                     exposure,
         const Grid_parameters&                    grid_parameters,
         const Sky_parameters&                     sky_parameters,
+        const Wind_parameters&                    wind_parameters,
         uint64_t                                  frame_number,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,
@@ -246,6 +261,7 @@ public:
         float                                     exposure,
         const Grid_parameters&                    grid_parameters,
         const Sky_parameters&                     sky_parameters,
+        const Wind_parameters&                    wind_parameters,
         uint64_t                                  frame_number,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,

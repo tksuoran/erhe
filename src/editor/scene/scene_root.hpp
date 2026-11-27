@@ -615,6 +615,8 @@ public:
     // are resolved by the helpers in scene/scene_settings_resolve.hpp.
     [[nodiscard]] auto get_scene_settings()       -> Scene_settings&;
     [[nodiscard]] auto get_scene_settings() const -> const Scene_settings&;
+    // Recomputes the wind from the effective Wind_config; called where it changes (registration, settings edits).
+    void update_wind(const Editor_settings_config& editor_settings);
 
     // M2 (App_scenes::snapshot_render_settings): resolves the overrides the
     // render phase reads into the copy get_render_settings() returns, so
@@ -626,9 +628,11 @@ public:
     // The render settings copy and the light set (get_light_set()) are one
     // per frame in flight: this fills the slot frame_index %
     // frames_in_flight, which no other frame in flight reads.
+    // wind_time_ns: Time::get_smooth_simulation_time_ns() of the frame.
     void               snapshot_render_settings(
         const Editor_settings_config& editor_settings,
         const Render_settings&        render_settings,
+        int64_t                       wind_time_ns,
         uint64_t                      frame_index,
         std::size_t                   frames_in_flight
     );
@@ -887,7 +891,7 @@ private:
     [[nodiscard]] auto get_render_snapshot_slot(uint64_t frame_index, std::size_t frames_in_flight) -> Render_snapshot_slot&;
     // Fills out from the live scene and the effective settings (the
     // per-scene overrides of editor_settings).
-    void capture_render_settings(const Editor_settings_config& editor_settings, Scene_render_settings& out) const;
+    void capture_render_settings(const Editor_settings_config& editor_settings, int64_t wind_time_ns, Scene_render_settings& out) const;
     // Resolves slot's light set from the light layer under
     // light_count_limits, re-resolving the layout when the lights were
     // invalidated since the slot's last resolve.
@@ -920,6 +924,8 @@ private:
     std::shared_ptr<erhe::scene::Scene>             m_scene;
     Scene_layers                                    m_layers;
     Scene_settings                                  m_scene_settings;
+    // The wind of the effective Wind_config without its time (update_wind()).
+    erhe::scene_renderer::Wind_parameters           m_wind_parameters{};
     Variant_table                                   m_variant_table;
 
     std::shared_ptr<Item_tree_window>               m_node_tree_window;
