@@ -34,21 +34,57 @@ vec2 erhe_wind_spectral_sum(vec3 node_origin, float resonance, float phase, vec4
     return sway;
 }
 
-// Smooth saturation after the sum, so the tip share stays below max_share whatever the spectrum.
+// Smooth saturation, so the tip share stays below max_share whatever the spectrum.
 vec2 erhe_wind_saturate(vec2 amplitude, float max_share)
 {
     return amplitude * inversesqrt(1.0 + (dot(amplitude, amplitude) / (max_share * max_share)));
 }
 
-// The world-space tip deflection (xz, a share of the level 0 length): the spectrum's sinusoids plus a lean, saturated.
-vec2 erhe_wind_world_amplitude(vec3 node_origin, float flexibility, float resonance, vec4 wind, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+// Lean and sway saturated separately to their shares of max_share, so the sway keeps its range in a strong lean.
+vec2 erhe_wind_combine(vec2 lean, vec2 sway, float max_share)
+{
+    return erhe_wind_saturate(lean, ERHE_WIND_LEAN_SHARE * max_share) + erhe_wind_saturate(sway, ERHE_WIND_SWAY_SHARE * max_share);
+}
+
+// The gust factor 1 + g on the wind strength at the node origin (doc/erhe/scene_renderer.md "Gusts"): plane waves
+// travelling downwind, each at whole cycles per period; exactly 1 for zero waves. Mirrors get_wind_gust_factor().
+float erhe_wind_gust_factor(vec3 node_origin, vec4 wind_time, vec4 waves[ERHE_WIND_GUST_WAVE_COUNT])
+{
+    float gust = 0.0;
+    for (int k = 0; k < ERHE_WIND_GUST_WAVE_COUNT; ++k) {
+        float turns = fract(dot(node_origin.xz, waves[k].xy)) - fract(waves[k].z * wind_time.x);
+        gust += waves[k].w * sin(erhe_wind_two_pi * turns);
+    }
+    return 1.0 + gust;
+}
+
+// The lean on two deflection axes (thesis 4.21, 4.22): the wind velocity projected on them, times speed and the
+// gust factor squared (a force goes with speed squared).
+vec2 erhe_wind_lean(vec2 projected_wind, float speed, float gust)
+{
+    return (ERHE_WIND_LEAN_GAIN * speed * gust * gust) * projected_wind;
+}
+
+// The world-space tip deflection (xz, a share of the level 0 length): the spectrum's sinusoids and the lean.
+vec2 erhe_wind_world_amplitude(vec3 node_origin, float flexibility, float resonance, vec4 wind, float gust, vec4 wind_time, vec4 ratios, vec4 amplitudes)
 {
     vec2 sway = erhe_wind_spectral_sum(node_origin, resonance, 0.0, wind_time, ratios, amplitudes);
     float speed = length(wind.xyz);
-    sway *= flexibility * wind.w * ERHE_WIND_SWAY_GAIN * speed;
-    // lean_gain * speed^2 along the wind direction.
-    vec2 lean = (flexibility * ERHE_WIND_LEAN_GAIN * speed) * wind.xz;
-    return erhe_wind_saturate(sway + lean, ERHE_WIND_MAX_TIP_SHARE);
+    sway *= wind.w * ERHE_WIND_SWAY_GAIN * speed * gust;
+    return erhe_wind_combine(flexibility * erhe_wind_lean(wind.xz, speed, gust), flexibility * sway, ERHE_WIND_MAX_TIP_SHARE);
+}
+
+// The wind velocity in node space: on the node's normalized axes.
+vec3 erhe_wind_node_velocity(mat4 world_from_node, vec4 wind)
+{
+    vec3 node_x = world_from_node[0].xyz;
+    vec3 node_y = world_from_node[1].xyz;
+    vec3 node_z = world_from_node[2].xyz;
+    return vec3(
+        dot(wind.xyz, node_x) * inversesqrt(max(dot(node_x, node_x), 1.0e-20)),
+        dot(wind.xyz, node_y) * inversesqrt(max(dot(node_y, node_y), 1.0e-20)),
+        dot(wind.xyz, node_z) * inversesqrt(max(dot(node_z, node_z), 1.0e-20))
+    );
 }
 
 // The tapered beam (Habel 2009, 4.8 - 4.11) in its frame (deflection axis 1, beam axis, deflection axis 2): the
@@ -80,9 +116,9 @@ vec3 erhe_wind_beam_displacement(float beam_length, float x, vec3 q, vec2 a, flo
 }
 
 // The node-space displacement of rest position p by the level 0 bend; exactly zero for a zero amplitude.
-vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_response, vec4 wind, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_response, vec4 wind, float gust, vec4 wind_time, vec4 ratios, vec4 amplitudes)
 {
-    vec2 world_amplitude = erhe_wind_world_amplitude(world_from_node[3].xyz, wind_response.y, wind_response.w, wind, wind_time, ratios, amplitudes);
+    vec2 world_amplitude = erhe_wind_world_amplitude(world_from_node[3].xyz, wind_response.y, wind_response.w, wind, gust, wind_time, ratios, amplitudes);
     vec3 node_x = world_from_node[0].xyz;
     vec3 node_z = world_from_node[2].xyz;
     vec3 world_amplitude_3 = vec3(world_amplitude.x, 0.0, world_amplitude.y);
@@ -172,6 +208,8 @@ vec3 erhe_wind_branch_displacement(
     vec4 leaf,
     vec4 wind_branch,
     vec4 wind,
+    vec3 node_wind,
+    float gust,
     vec4 wind_time,
     vec4 ratios,
     vec4 amplitudes
@@ -190,8 +228,11 @@ vec3 erhe_wind_branch_displacement(
     erhe_wind_branch_basis(t, e1, e2);
     vec2  sway  = erhe_wind_spectral_sum(node_origin, erhe_wind_leaf_resonance(leaf), erhe_wind_branch_phase(branch_axis), wind_time, ratios, amplitudes);
     float speed = length(wind.xyz);
-    vec2  a     = erhe_wind_saturate(
-        sway * (wind_branch.y * erhe_wind_leaf_flexibility(leaf) * wind.w * ERHE_WIND_SWAY_GAIN * speed),
+    vec2  lean  = erhe_wind_lean(vec2(dot(node_wind, e1), dot(node_wind, e2)), speed, gust);
+    float flexibility = wind_branch.y * erhe_wind_leaf_flexibility(leaf);
+    vec2  a     = erhe_wind_combine(
+        flexibility * lean,
+        flexibility * (sway * (wind.w * ERHE_WIND_SWAY_GAIN * speed * gust)),
         ERHE_WIND_LEVEL1_MAX_TIP_SHARE
     );
     vec3 offset = p - (o + (t * (length_1 * x)));

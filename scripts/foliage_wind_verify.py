@@ -2,6 +2,7 @@
 """Foliage wind: headless checks of doc/erhe/scene_renderer.md "Wind response".
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
+                                           [--only-direction] [--only-gusts]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -63,6 +64,22 @@ beyond the level 0 bend is asserted by the unit tests (Kit_nature_wind.*,
 Wind_response.*), not here. PNG renders of the rest pose, of every strong wind
 time and of two light breeze (2 m/s) times go to logs/foliage_wind/.
 
+Group direction (step 6): a fifth scene with a tree and a grass tuft, seen from +Z, in a strong steady wind
+(12 m/s, turbulence 0, gust strength 0: the lean alone). For direction_deg 0 the mean world x of each plant's
+crown pixels (world-position renders, the upper half of the plant) lies right (+X) of its wind-off value, for
+180 left of it. PNG renders of both directions go to logs/foliage_wind/.
+
+Group gusts (step 6): a sixth scene with a 12 x 12 field of grass tufts 1.5 m apart, seen from above, wind along
++X at 5 m/s, turbulence 0.2, gust strength 1, gust size 12 m
+(8 columns, so the main wave's alias lies outside the +-3 column shift search). Per column of tufts (across the wind) the response
+is the count of pixels that differ from the wind-off render. Between renders 0.6 s apart the response profile
+moves downwind: the column shift that best matches the later profile to the earlier one is 2 columns
+(speed * dt = 3 m) within one column (1.5 m). With gust strength 0 the columns respond uniformly: the
+profile's spread (standard deviation over mean) is below half of its spread with gusts. PNG renders of the gust
+field at two times go to logs/foliage_wind/.
+
+Every group but gusts sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
+
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
 line per check, exit code 1 when any check fails.
@@ -100,7 +117,8 @@ HEIGHT     = 600
 TIME_STEP  = 0.7
 SUN_TILT   = 35.0  # degrees below the horizon; the sun shines toward -Z
 SCENE_SETTINGS_VERSION = 5
-WIND       = {"_version": 1, "enabled": True, "direction_deg": 0.0, "speed": 8.0, "turbulence": 3.0}
+WIND       = {"_version": 2, "enabled": True, "direction_deg": 0.0, "speed": 8.0, "turbulence": 3.0, "gust_strength": 0.0,
+              "gust_size": 20.0}
 # A pixel changed when a channel moved by more than this (linear, exposure 1).
 DIFFERENCE = 1.0e-3
 MIN_CHANGED_PIXELS = 4
@@ -140,6 +158,28 @@ BRANCH_WIND   = {"speed": 15.0, "turbulence": 1.0}
 BREEZE_WIND   = {"speed": 2.0, "turbulence": 1.0}
 BRANCH_STEP   = 0.3
 BRANCH_TIMES  = 4
+
+# Group direction: a tree and a grass tuft seen from +Z, so a lean along X is sideways in the image.
+DIRECTION_PIECES = [("nature.tree", -4.0), ("nature.grass_tuft", 4.0, {"form": "grass", "height": 1.5, "derive": []})]
+DIRECTION_CAMERA = {"eye": [0.0, 3.0, 16.0], "target": [0.0, 2.5, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
+                    "shadow_range": 40.0}
+DIRECTION_SIZE   = (1200, 800)
+DIRECTION_WIND   = {"speed": 12.0, "turbulence": 0.0, "gust_strength": 0.0}
+# The crown's mean x moves by at least this (m) toward the side the wind blows toward.
+MIN_LEAN = 0.05
+
+# Group gusts: a field of grass tufts, seen from above.
+GUST_COLUMNS = 12
+GUST_SPACING = 1.5
+GUST_PIECES  = [("nature.grass_tuft", round((i - 5.5) * GUST_SPACING, 3), None, round((j - 5.5) * GUST_SPACING, 3))
+                for j in range(GUST_COLUMNS) for i in range(GUST_COLUMNS)]
+GUST_CAMERA  = {"eye": [0.0, 26.0, 4.0], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
+                "shadow_range": 40.0}
+GUST_SIZE    = (900, 900)
+GUST_SPEED   = 5.0
+GUST_WIND    = {"direction_deg": 0.0, "speed": GUST_SPEED, "turbulence": 0.2, "gust_strength": 1.0, "gust_size": 12.0}
+GUST_STEP    = 0.6
+GUST_TIMES   = 4
 
 
 def camera(center=ROW_CENTER):
@@ -429,6 +469,97 @@ def run_branches(s, pieces):
         print(f"  branches: {png}")
 
 
+def crown_mean_x(world, pieces, index):
+    """The mean world x of the upper half of a plant's pixels: inside its rest bounds grown by 2 m."""
+    lo, hi = pieces[index]["world_aabb"]["min"], pieces[index]["world_aabb"]["max"]
+    half = 0.5 * hi[1]
+    xs = [x for (x, y, z) in world if (y >= half) and (lo[0] - 2.0 <= x <= hi[0] + 2.0) and (lo[2] - 2.0 <= z <= hi[2] + 2.0)]
+    return ((sum(xs) / len(xs)) if xs else None), len(xs)
+
+
+def run_direction(s, pieces):
+    s.set_wind(False)
+    rest = s.pixels("direction_world_rest", shader_debug=36)
+    rest_x = [crown_mean_x(rest, pieces, i) for i in range(len(pieces))]
+    pngs = [s.render("direction_rest", output="png")]
+    for direction, sign in ((0.0, 1.0), (180.0, -1.0)):
+        s.set_wind(True, dict(DIRECTION_WIND, direction_deg=direction))
+        world = s.pixels(f"direction_world_{int(direction)}", shader_debug=36)
+        pngs.append(s.render(f"direction_{int(direction)}", output="png"))
+        for i, piece in enumerate(DIRECTION_PIECES):
+            (x0, n0), (x1, n1) = rest_x[i], crown_mean_x(world, pieces, i)
+            lean = (x1 - x0) if ((x0 is not None) and (x1 is not None)) else 0.0
+            check(f"direction: the {piece[0]} leans toward {'+X' if sign > 0.0 else '-X'} for direction_deg {direction:g}",
+                  (sign * lean) > MIN_LEAN, f"crown mean x {x0} -> {x1} ({n0} -> {n1} pixels)")
+    s.set_wind(False)
+    for png in pngs:
+        print(f"  direction: {png}")
+
+
+def column_profile(rest_world, off, image):
+    """Per column of tufts: the pixels that differ from the wind-off render, by the rest world x of the pixel."""
+    profile = [0] * GUST_COLUMNS
+    first = -5.5 * GUST_SPACING
+    for index, (pa, pb) in enumerate(zip(off, image)):
+        if (abs(pa[0] - pb[0]) <= DIFFERENCE) and (abs(pa[1] - pb[1]) <= DIFFERENCE) and (abs(pa[2] - pb[2]) <= DIFFERENCE):
+            continue
+        x, _, z = rest_world[index]
+        column = int(round((x - first) / GUST_SPACING))
+        if (0 <= column < GUST_COLUMNS) and (abs(z) <= 0.5 * GUST_COLUMNS * GUST_SPACING):
+            profile[column] += 1
+    return profile
+
+
+def best_shift(earlier, later, limit=3):
+    """The column shift s (|s| <= limit) whose later[c + s] best matches earlier[c] (normalized correlation)."""
+    def normalized(values):
+        mean = sum(values) / len(values)
+        return [v - mean for v in values]
+    a, b = normalized(earlier), normalized(later)
+    scores = {}
+    for shift in range(-limit, limit + 1):
+        pairs = [(a[c], b[c + shift]) for c in range(GUST_COLUMNS) if 0 <= c + shift < GUST_COLUMNS]
+        num = sum(x * y for x, y in pairs)
+        den = math.sqrt(sum(x * x for x, _ in pairs) * sum(y * y for _, y in pairs)) or 1.0
+        scores[shift] = num / den
+    return max(scores, key=scores.get), scores
+
+
+def spread(profile):
+    mean = sum(profile) / len(profile)
+    return (math.sqrt(sum((v - mean) ** 2 for v in profile) / len(profile)) / mean) if mean > 0.0 else 0.0
+
+
+def run_gusts(s, pieces):
+    s.set_wind(False)
+    rest_world = s.pixels("gusts_world_rest", shader_debug=36)
+    off = s.pixels("gusts_off")
+    s.set_wind(True, dict(GUST_WIND, gust_strength=0.0))
+    steady = column_profile(rest_world, off, s.pixels("gusts_steady"))
+    s.set_wind(True, GUST_WIND)
+    profiles = []
+    pngs = []
+    for step in range(GUST_TIMES):
+        if step > 0:
+            s.advance(GUST_STEP)
+        profiles.append(column_profile(rest_world, off, s.pixels(f"gusts_t{step}")))
+        if step < 2:
+            pngs.append(s.render(f"gusts_t{step}", output="png"))
+        print(f"  gusts t{step}: {profiles[-1]}")
+    print(f"  gusts steady: {steady}")
+    expected = round((GUST_SPEED * GUST_STEP) / GUST_SPACING)
+    for step in range(1, GUST_TIMES):
+        shift, scores = best_shift(profiles[step - 1], profiles[step])
+        check(f"gusts: the response moves downwind between t{step - 1} and t{step}", abs(shift - expected) <= 1,
+              f"best column shift {shift} (expected {expected} +- 1), correlation {scores[shift]:.2f}")
+    gust_spread = sum(spread(p) for p in profiles) / len(profiles)
+    check("gusts: with gust strength 0 the columns respond uniformly", spread(steady) < 0.5 * gust_spread,
+          f"spread {spread(steady):.3f} steady, {gust_spread:.3f} with gusts")
+    s.set_wind(False)
+    for png in pngs:
+        print(f"  gusts: {png}")
+
+
 def piece_states(s):
     by_name = {piece["name"]: piece for piece in s.e.call("level_get_pieces", {"scene_name": s.scene})["pieces"]}
     return [(by_name[f"wind {shape} {x}"]["foliage_animation"], by_name[f"wind {shape} {x}"]["wind"]) for shape, x in FLAG_PIECES]
@@ -685,8 +816,10 @@ def main():
     parser.add_argument("--only-spectrum", action="store_true", help="run only the spectrum group")
     parser.add_argument("--only-flag", action="store_true", help="run only the foliage animation flag group")
     parser.add_argument("--only-branches", action="store_true", help="run only the branch level group")
+    parser.add_argument("--only-direction", action="store_true", help="run only the wind direction lean group")
+    parser.add_argument("--only-gusts", action="store_true", help="run only the gust field group")
     args = parser.parse_args()
-    run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches)
+    run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -710,6 +843,14 @@ def main():
         if run_all or args.only_branches:
             scene, pieces = build_scene(editor, BRANCH_PIECES, BRANCH_CENTER)
             run_branches(Session(editor, scene, BRANCH_CENTER, "branches_", BRANCH_CAMERA, BRANCH_SIZE), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_direction:
+            scene, pieces = build_scene(editor, DIRECTION_PIECES, 0.0)
+            run_direction(Session(editor, scene, 0.0, "direction_", DIRECTION_CAMERA, DIRECTION_SIZE), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_gusts:
+            scene, pieces = build_scene(editor, GUST_PIECES, 0.0)
+            run_gusts(Session(editor, scene, 0.0, "gusts_", GUST_CAMERA, GUST_SIZE), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

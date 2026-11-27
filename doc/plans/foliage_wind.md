@@ -59,7 +59,9 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   textures ("Later" has the texture form).
 - W4 Wind direction. The turbulent amplitude of a branch is offset by the
   wind vector projected on the branch's two deflection axes (4.21, 4.22), so
-  strong wind leans the plant downwind. The wind strength is modulated by a
+  strong wind leans the plant downwind. The lean and the turbulent sway are
+  each limited to a share of the level's largest deflection, so a plant in
+  strong wind leans and still moves. The wind strength is modulated by a
   low-frequency gust field that travels over the world along the wind
   direction (2.3.2), so a meadow shows gust fronts.
 - W5 Leaves. A leaf samples a turbulence field that moves through the plant
@@ -73,10 +75,11 @@ frame (thesis 4.3, "hierarchical vertex displacement").
 ## Design
 
 - D1 Wind state. `Wind_config` (codegen, `src/editor/config/definitions/`)
-  holds `enabled`, `direction` (degrees in the xz plane, the heading the
-  wind blows toward), `speed` (mean wind speed in m/s; a low speed is the
-  idle animation) and `turbulence` (a factor on the turbulent amplitude);
-  step 6 adds the gust fields. The editor settings hold the default and
+  holds `enabled`, `direction_deg` (degrees in the xz plane, the heading
+  the wind blows toward), `speed` (mean wind speed in m/s; a low speed is
+  the idle animation), `turbulence` (a factor on the turbulent amplitude),
+  the gust strength and the gust size (the length of a gust front along the
+  wind, in metres). The editor settings hold the default and
   `Scene_settings` an optional per-scene override, as for `Sky_config`. The
   Settings window shows it; `get_scene_settings` / `set_scene_settings`
   read and write it.
@@ -173,10 +176,10 @@ animation flag and static content, is built (`doc/editor/level_tools.md`,
 the branch level for `nature.tree` and `nature.bush`, is built
 (`doc/erhe/scene_renderer.md` "Branch level", `--only-branches`). Step 5, the
 branch level for the other vegetation shapes and the cluster form of
-`nature.blocky_tree`, is built (`doc/editor/level_tools.md`).
+`nature.blocky_tree`, is built (`doc/editor/level_tools.md`). Step 6, the wind
+direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
+"Gusts", `--only-direction`, `--only-gusts`).
 
-6. Wind direction and gusts (visual). W4, the gust fields of `Wind_config`
-   (strength, size, speed).
 7. Leaf flutter (visual). W5. The generators emit leaf x and leaf side for
    clump, blade, frond and leaf vertices.
 8. Normals (visual in specular and transmitted light). W6.

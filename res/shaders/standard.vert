@@ -300,6 +300,7 @@ void main()
     // The swayed position; node_position stays the rest position the texgen varyings follow.
 #if defined(ERHE_USE_WIND)
     // level0(level1(p)): the limb bends in its rest frame, then the trunk carries the result (W1).
+    float wind_gust = erhe_wind_gust_factor(world_from_node[3].xyz, camera.cameras[c_view_index].wind_time, camera.cameras[c_view_index].wind_gust_waves);
 #   if defined(ERHE_USE_WIND_VERTEX_STREAM)
     vec3 branch_position = node_position + erhe_wind_branch_displacement(
         node_position,
@@ -309,6 +310,8 @@ void main()
         a_wind_leaf,
         primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_branch,
         camera.cameras[c_view_index].wind,
+        erhe_wind_node_velocity(world_from_node, camera.cameras[c_view_index].wind),
+        wind_gust,
         camera.cameras[c_view_index].wind_time,
         camera.cameras[c_view_index].wind_frequency_ratios[1],
         camera.cameras[c_view_index].wind_amplitudes[1]
@@ -321,6 +324,7 @@ void main()
         world_from_node,
         primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_response,
         camera.cameras[c_view_index].wind,
+        wind_gust,
         camera.cameras[c_view_index].wind_time,
         camera.cameras[c_view_index].wind_frequency_ratios[0],
         camera.cameras[c_view_index].wind_amplitudes[0]

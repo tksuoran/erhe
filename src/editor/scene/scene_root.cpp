@@ -3170,8 +3170,12 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
         const float heading    = glm::radians(wind.direction_deg);
         const float speed      = std::clamp(wind.speed,      0.0f, erhe::scene::c_wind_bound_speed);
         const float turbulence = std::clamp(wind.turbulence, 0.0f, erhe::scene::c_wind_bound_turbulence);
-        m_wind_parameters.wind = glm::vec4{std::cos(heading) * speed, 0.0f, std::sin(heading) * speed, turbulence};
+        const float gust_strength = std::clamp(wind.gust_strength, 0.0f, erhe::scene::c_wind_bound_gust_strength);
+        const float gust_size     = std::clamp(wind.gust_size, erhe::scene_renderer::c_wind_gust_min_size, erhe::scene_renderer::c_wind_gust_max_size);
+        const glm::vec2 heading_xz{std::cos(heading), std::sin(heading)};
+        m_wind_parameters.wind = glm::vec4{heading_xz.x * speed, 0.0f, heading_xz.y * speed, turbulence};
         erhe::scene_renderer::set_wind_spectra(m_wind_parameters, speed);
+        erhe::scene_renderer::set_wind_gusts(m_wind_parameters, heading_xz, speed, gust_strength, gust_size);
     }
 }
 

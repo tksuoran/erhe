@@ -9,12 +9,20 @@ namespace erhe::scene {
 
 namespace {
 
-// The bound of the turbulent sway sum over both axes at the bound wind, per unit flexibility.
-[[nodiscard]] auto get_sway_bound() -> float
+// The raw (unsaturated) turbulent sway over both axes at the bound wind and gust, per unit flexibility.
+[[nodiscard]] auto get_raw_sway_bound() -> float
 {
     // K amplitudes with sum a_k^2 = 2 peak at sum a_k <= sqrt(2 K) per axis (Cauchy-Schwarz); two axes.
     const float axis_peak = std::sqrt(2.0f * static_cast<float>(c_wind_spectrum_sample_count));
-    return c_wind_sway_gain * c_wind_bound_speed * c_wind_bound_turbulence * axis_peak * std::sqrt(2.0f);
+    const float gust      = 1.0f + c_wind_bound_gust_strength;
+    return gust * c_wind_sway_gain * c_wind_bound_speed * c_wind_bound_turbulence * axis_peak * std::sqrt(2.0f);
+}
+
+// The raw lean at the bound wind and gust, per unit flexibility; the projected wind is at most the speed.
+[[nodiscard]] auto get_raw_lean_bound() -> float
+{
+    const float gust = 1.0f + c_wind_bound_gust_strength;
+    return gust * gust * c_wind_lean_gain * c_wind_bound_speed * c_wind_bound_speed;
 }
 
 // The shader's saturation, raw / sqrt(1 + (raw / max)^2), is increasing in raw.
@@ -22,6 +30,13 @@ namespace {
 {
     const float ratio = raw / max_share;
     return raw / std::sqrt(1.0f + (ratio * ratio));
+}
+
+// The lean and the sway saturated separately and added, below max_share.
+[[nodiscard]] auto saturate_sum(const float flexibility, const float max_share) -> float
+{
+    const float f = std::max(flexibility, 0.0f);
+    return saturate(f * get_raw_lean_bound(), c_wind_lean_share * max_share) + saturate(f * get_raw_sway_bound(), c_wind_sway_share * max_share);
 }
 
 // u and u' of the unit beam at x (beyond the tip the straight extension).
@@ -41,14 +56,13 @@ void beam(const float x, const float c4, float& u, float& u_slope)
 
 auto Wind_response::get_max_tip_share() const -> float
 {
-    const float lean = c_wind_lean_gain * c_wind_bound_speed * c_wind_bound_speed;
-    return saturate(std::max(level0_flexibility, 0.0f) * (get_sway_bound() + lean), c_wind_max_tip_share);
+    return saturate_sum(level0_flexibility, c_wind_max_tip_share);
 }
 
 auto Wind_response::get_max_level1_tip_share() const -> float
 {
-    // The vertex flexibility factor is at most 1; level 1 has no lean.
-    return saturate(std::max(level1_flexibility, 0.0f) * get_sway_bound(), c_wind_level1_max_tip_share);
+    // The vertex flexibility factor is at most 1.
+    return saturate_sum(level1_flexibility, c_wind_level1_max_tip_share);
 }
 
 auto Wind_response::get_node_padding(const erhe::math::Aabb& node_aabb) const -> float

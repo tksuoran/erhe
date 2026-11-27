@@ -8,13 +8,18 @@ namespace erhe::scene {
 // passed to the shaders as ERHE_WIND_* defines: the tip deflection, as a share of the level 0 length.
 inline constexpr float c_wind_max_tip_share     = 0.6f;   // the smooth saturation limit
 inline constexpr float c_wind_level1_max_tip_share = 0.4f; // the level 1 limit, as a share of the branch length
+// The lean and the sway saturate separately, to these shares of a level's limit; the shares sum to 1.
+inline constexpr float c_wind_lean_share        = 0.6f;
+inline constexpr float c_wind_sway_share        = 1.0f - c_wind_lean_share;
 inline constexpr float c_wind_sway_gain         = 0.015f; // RMS turbulent sway per m/s of wind speed and per unit turbulence
-inline constexpr float c_wind_lean_gain         = 0.01f;  // steady lean per (m/s)^2 of wind speed
+inline constexpr float c_wind_lean_gain         = 0.01f;  // steady lean per (m/s)^2 of wind speed, both levels
 // Sinusoids per level and axis; their amplitudes have a root mean square sum of 1.
 inline constexpr int   c_wind_spectrum_sample_count = 4;
 // The largest wind the bounds account for: the top of the Wind_config UI ranges.
 inline constexpr float c_wind_bound_speed       = 30.0f;
 inline constexpr float c_wind_bound_turbulence  = 4.0f;
+// The largest gust strength: the gust factor on the wind strength is at most 1 + this.
+inline constexpr float c_wind_bound_gust_strength = 1.0f;
 
 // The c4 share c4 / (c2 + c4) of the tapered beam deflection u(x) = c2 x^2 + c4 x^4
 // (Habel 2009, table 4.1), by the taper ratio of the branch.
@@ -31,8 +36,8 @@ class Wind_response
 public:
     [[nodiscard]] auto operator==(const Wind_response& other) const -> bool = default;
 
-    // The largest tip deflection share the level 0 motion reaches at c_wind_bound_speed
-    // and c_wind_bound_turbulence.
+    // The largest tip deflection share the level 0 motion reaches at c_wind_bound_speed,
+    // c_wind_bound_turbulence and c_wind_bound_gust_strength.
     [[nodiscard]] auto get_max_tip_share() const -> float;
     // The same for the level 1 motion of a branch, as a share of the branch length.
     [[nodiscard]] auto get_max_level1_tip_share() const -> float;

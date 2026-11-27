@@ -5,6 +5,9 @@
 
 #include <gtest/gtest.h>
 
+#include <glm/trigonometric.hpp>
+
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 
@@ -144,6 +147,103 @@ TEST(Wind_spectrum, wind_time_wraps_continuously)
             const float  wrapped = shader_sum(samples, resonance, erhe::scene_renderer::make_wind_time(time_s));
             EXPECT_NEAR(static_cast<double>(wrapped), reference_sum(samples, resonance, time_s), 0.02) << "time " << time_s;
         }
+    }
+}
+
+// The gust waves of doc/erhe/scene_renderer.md "Gusts".
+[[nodiscard]] auto make_gusts(const float heading_deg, const float speed, const float strength, const float size) -> erhe::scene_renderer::Wind_parameters
+{
+    erhe::scene_renderer::Wind_parameters parameters{};
+    const float heading = glm::radians(heading_deg);
+    erhe::scene_renderer::set_wind_gusts(parameters, glm::vec2{std::cos(heading), std::sin(heading)}, speed, strength, size);
+    return parameters;
+}
+
+// The gust field at the unwrapped time, in double precision.
+[[nodiscard]] auto reference_gust(const erhe::scene_renderer::Wind_parameters& parameters, const glm::vec2 position, const double time_s) -> double
+{
+    const double period = erhe::scene_renderer::c_wind_time_period;
+    double gust = 0.0;
+    for (const glm::vec4& wave : parameters.wind_gust_waves) {
+        const double turns = (static_cast<double>(position.x) * wave.x) + (static_cast<double>(position.y) * wave.y) - (static_cast<double>(wave.z) * (time_s / period));
+        gust += static_cast<double>(wave.w) * std::sin(6.283185307179586 * turns);
+    }
+    return gust;
+}
+
+TEST(Wind_gusts, field_is_within_one)
+{
+    for (const float heading_deg : {0.0f, 37.0f, 180.0f, 290.0f}) {
+        const erhe::scene_renderer::Wind_parameters parameters = make_gusts(heading_deg, 12.0f, 1.0f, 8.0f);
+        float largest = 0.0f;
+        for (int i = -40; i <= 40; ++i) {
+            for (int j = -40; j <= 40; ++j) {
+                for (const double time_s : {0.0, 0.37, 5.1, 300.0}) {
+                    const glm::vec2 position{1.3f * static_cast<float>(i), 1.3f * static_cast<float>(j)};
+                    const float     g = erhe::scene_renderer::get_wind_gust_factor(parameters, position, erhe::scene_renderer::make_wind_time(time_s)) - 1.0f;
+                    largest = std::max(largest, std::abs(g));
+                }
+            }
+        }
+        EXPECT_LE(largest, 1.0f + 1.0e-5f) << "heading " << heading_deg;
+        EXPECT_GT(largest, 0.5f) << "heading " << heading_deg;
+    }
+}
+
+TEST(Wind_gusts, zero_strength_is_factor_one)
+{
+    const erhe::scene_renderer::Wind_parameters parameters = make_gusts(30.0f, 12.0f, 0.0f, 8.0f);
+    const erhe::scene_renderer::Wind_parameters still{};
+    EXPECT_EQ(parameters.wind_gust_waves, still.wind_gust_waves);
+    for (const float x : {-3.0f, 0.0f, 17.5f}) {
+        EXPECT_EQ(erhe::scene_renderer::get_wind_gust_factor(parameters, glm::vec2{x, 2.0f * x}, erhe::scene_renderer::make_wind_time(12.3)), 1.0f);
+    }
+}
+
+TEST(Wind_gusts, field_is_continuous_across_the_wrap)
+{
+    const double period = erhe::scene_renderer::c_wind_time_period;
+    const erhe::scene_renderer::Wind_parameters parameters = make_gusts(20.0f, 30.0f, 1.0f, 1.0f);
+    for (const glm::vec4& wave : parameters.wind_gust_waves) {
+        EXPECT_EQ(wave.z, std::round(wave.z)) << "whole cycles per period";
+    }
+    for (const double wrap : {period, 7.0 * period, 1000.0 * period}) {
+        for (const double offset : {-1.0e-3, -1.0e-4, 0.0, 1.0e-4, 1.0e-3}) {
+            const double    time_s   = wrap + offset;
+            const glm::vec2 position{3.7f, -11.2f};
+            const float     wrapped  = erhe::scene_renderer::get_wind_gust_factor(parameters, position, erhe::scene_renderer::make_wind_time(time_s)) - 1.0f;
+            EXPECT_NEAR(static_cast<double>(wrapped), reference_gust(parameters, position, time_s), 0.02) << "time " << time_s;
+        }
+    }
+}
+
+// The field moves downwind at the speed: g(x, t) = g(x - v dt, t - dt) up to the rounding of each frequency to
+// whole cycles per period (at most 0.5 / 1024 Hz, so 2 pi * 0.5 * dt / 1024 per unit amplitude: 0.006 for dt 2 s).
+TEST(Wind_gusts, field_moves_downwind)
+{
+    const float speed = 6.0f;
+    const float dt    = 2.0f;
+    for (const float heading_deg : {0.0f, 180.0f, 63.0f}) {
+        const erhe::scene_renderer::Wind_parameters parameters = make_gusts(heading_deg, speed, 1.0f, 8.0f);
+        const float     heading = glm::radians(heading_deg);
+        const glm::vec2 step    = (speed * dt) * glm::vec2{std::cos(heading), std::sin(heading)};
+        const glm::vec4 t1      = erhe::scene_renderer::make_wind_time(10.0);
+        const glm::vec4 t0      = erhe::scene_renderer::make_wind_time(10.0 - static_cast<double>(dt));
+        float downwind = 0.0f;
+        float upwind   = 0.0f;
+        float still    = 0.0f;
+        for (int i = -20; i <= 20; ++i) {
+            for (int j = -20; j <= 20; ++j) {
+                const glm::vec2 x{0.9f * static_cast<float>(i), 0.9f * static_cast<float>(j)};
+                const float     g = erhe::scene_renderer::get_wind_gust_factor(parameters, x, t1);
+                downwind = std::max(downwind, std::abs(g - erhe::scene_renderer::get_wind_gust_factor(parameters, x - step, t0)));
+                upwind   = std::max(upwind,   std::abs(g - erhe::scene_renderer::get_wind_gust_factor(parameters, x + step, t0)));
+                still    = std::max(still,    std::abs(g - erhe::scene_renderer::get_wind_gust_factor(parameters, x, t0)));
+            }
+        }
+        EXPECT_LE(downwind, 0.01f) << "heading " << heading_deg;
+        EXPECT_GT(upwind, 0.5f) << "heading " << heading_deg;
+        EXPECT_GT(still, 0.5f) << "heading " << heading_deg;
     }
 }
 

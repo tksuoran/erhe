@@ -357,10 +357,11 @@ in y the period in seconds (`make_wind_time()`, which wraps in double
 precision; all zero, the default, gives zero motion);
 `wind_frequency_ratios` and `wind_amplitudes` hold per level (index 0 level 0,
 1 level 1, 2 the leaf, `c_wind_level_count`) the K = 4 sinusoids of
-"Wind spectrum". `Camera_buffer::update()` / `update_views()` take it after
+"Wind spectrum"; `wind_gust_waves` holds the `c_wind_gust_wave_count` = 3
+plane waves of "Gusts". `Camera_buffer::update()` / `update_views()` take it after
 `Sky_parameters` and write it into the camera block fields of the same names
 (`vec4 wind`, `vec4 wind_time`, `vec4 wind_frequency_ratios[3]`,
-`vec4 wind_amplitudes[3]` at the end of `Camera`; the GLSL declaration is
+`vec4 wind_amplitudes[3]`, `vec4 wind_gust_waves[3]` at the end of `Camera`; the GLSL declaration is
 generated from the same `Shader_resource`). `Wind_parameters` compares with
 `==`; the shadow map cache redraws a pass with a swaying caster when it
 changes. It reaches the passes that draw
@@ -403,6 +404,33 @@ leaves the spectra zero when the wind is disabled.
   period and multiplies the whole cycle count by the period fraction
   (`round(f P) * x`), so the motion is continuous across the wrap and the
   phase error stays about 1e-3 cycle at 10 Hz however long the session.
+
+### Gusts
+
+The gust field (thesis 2.3.2) is a factor `1 + g(x, t)` on the wind
+strength, `g` a sum of three plane waves over the world xz plane that
+travel downwind at the wind speed, so a meadow shows gust fronts.
+`set_wind_gusts(parameters, heading_xz, speed, strength, size)`
+(`wind_spectrum.hpp`) computes them in `Scene_root::update_wind()`, when the
+effective `Wind_config` changes, and leaves them zero (a factor of exactly
+1) when the wind is disabled or the strength is 0.
+
+- Wave k travels along the heading turned by `c_wind_gust_angles_deg`
+  (0, +25, -25 degrees), with the wavelength `size *
+  c_wind_gust_wavelength_ratios` (1, 0.7549, 1.3247: incommensurate) and
+  the amplitude `strength * c_wind_gust_shares` (0.5, 0.25, 0.25; the
+  shares sum to 1, so `|g| <= strength`).
+- `wind_gust_waves[k]`: xy the wave vector `k_k` in cycles per metre, z its
+  frequency `k_k . v` (v the wind velocity) rounded to whole cycles per
+  period, w the amplitude. The shader's `erhe_wind_gust_factor()` sums
+  `w sin(2 pi (fract(k . x) - fract(z * wind_time.x)))`, so the pattern
+  moves with v up to the rounding (at most 0.5 / 1024 Hz) and is continuous
+  across the wrap; `get_wind_gust_factor()` is its C++ mirror.
+- The sample point is the node's world origin (`world_from_node[3]`,
+  `doc/plans/foliage_wind.md` D7): the whole plant has one gust value, so
+  it moves as one and pieces a few metres apart catch a front at different
+  times. Both levels take the factor: linearly on the turbulent amplitude,
+  squared on the lean.
 
 ### Wind response
 
@@ -474,32 +502,44 @@ follow the new response.
   per k (0.37, 0.23 / -0.19, 0.41 / 0.29, -0.31 / -0.43, -0.17 turns per
   metre), smooth in the position, so pieces that share a mesh or stand a
   few metres apart move differently and a dragged piece moves
-  continuously. The world-space amplitude is `flexibility * (turbulence *
-  c_wind_sway_gain * speed * sum + c_wind_lean_gain * speed * velocity)` in
-  the xz plane (sway gain 0.015, lean gain 0.01), saturated smoothly after
-  the sum at the tip share `c_wind_max_tip_share` (`a / sqrt(1 + (|a| /
-  0.6)^2)`). The constants reach the shader as the defines
-  `ERHE_WIND_SWAY_GAIN`, `ERHE_WIND_LEAN_GAIN`, `ERHE_WIND_MAX_TIP_SHARE`,
-  `ERHE_WIND_LEVEL1_MAX_TIP_SHARE` and `ERHE_WIND_MAX_BRANCH_RESONANCE`
-  (`Program_interface::add_program_defines()`).
+  continuously. With `G` the gust factor ("Gusts"), the world-space amplitude
+  is `flexibility * (G turbulence c_wind_sway_gain speed sum + G^2
+  c_wind_lean_gain speed velocity)` in the xz plane (sway gain 0.015, lean
+  gain 0.01). The two terms saturate separately and are then added
+  (`erhe_wind_combine()`): the lean smoothly to `c_wind_lean_share` (0.6)
+  of the tip share `c_wind_max_tip_share` (0.6), the sway to
+  `c_wind_sway_share` (0.4) of it (`a / sqrt(1 + (|a| / m)^2)` with m the
+  share), so the sum stays below the tip share and a strong lean leaves the
+  sway its range. The second term is
+  the lean (thesis 4.21, 4.22): the wind velocity projected on the
+  deflection axes, which in world xz are the axes themselves, times a gain
+  that grows with the speed (a force goes with the speed squared), so the
+  plant leans downwind and leans further in a gust (`erhe_wind_lean()`).
+  The constants reach the shader as the defines
+  `ERHE_WIND_SWAY_GAIN`, `ERHE_WIND_LEAN_GAIN`, `ERHE_WIND_LEAN_SHARE`,
+  `ERHE_WIND_SWAY_SHARE`, `ERHE_WIND_MAX_TIP_SHARE`,
+  `ERHE_WIND_LEVEL1_MAX_TIP_SHARE`, `ERHE_WIND_MAX_BRANCH_RESONANCE` and
+  `ERHE_WIND_GUST_WAVE_COUNT` (`Program_interface::add_program_defines()`).
 - Bounds: `Mesh::get_aabb_world()` stays the rest bounds (level tools,
   picking, ray tracing and the lightmap baker use them);
   `Mesh::get_render_aabb_world()` pads each primitive's node-space box by
   `Wind_response::get_node_padding()` before the world transform, and the
   draw lists (entry and piece bounds, the caster node extent), the bucket
   shadow path and the editor's color culling use it. The padding bounds the
-  motion at the top of the `Wind_config` UI ranges (30 m/s, turbulence 4)
-  from the response alone. The bound comes from the saturation, applied
-  after the sum: a sum of K sinusoids with `sum a_k^2 = 2` peaks at
-  `sqrt(2 K)` per axis, and whatever the spectrum the saturated tip share
-  stays below 0.6. With `A` the saturated tip share there, `x_m`
+  motion at the top of the `Wind_config` UI ranges (30 m/s, turbulence 4,
+  gust strength 1: `c_wind_bound_gust_strength`, a gust factor of at most
+  2) from the response alone. The bound comes from the two saturations: a
+  sum of K sinusoids with `sum a_k^2 = 2` peaks at `sqrt(2 K)` per axis, the
+  raw sway is at most twice and the raw lean four times its value without
+  gusts, and the tip share is the saturated lean plus the saturated sway at
+  those values, below 0.6 whatever the spectrum. With `A` the saturated tip share there, `x_m`
   the box top over the length and `r` the box's largest horizontal distance
   from the axis, it is `A (2 length U(x_m) + r U'(x_m))` - the axis point
   moves at most `A U` along and across the axis, and an offset turns by at
   most the tangent angle `A U'`. A response with a longest branch `L1 > 0`
   adds the level 1 bound first: with `A1` the saturated level 1 tip share
-  (`get_max_level1_tip_share()`: the level 1 flexibility, no lean, below
-  0.4) and `D` the box diagonal, `P1 = A1 (2 L1 U1(1) + D U1'(1))` - a
+  (`get_max_level1_tip_share()`: the level 1 flexibility with the same
+  raw bounds, the projected wind being at most the speed, below 0.4) and `D` the box diagonal, `P1 = A1 (2 L1 U1(1) + D U1'(1))` - a
   branch's root and tip lie inside the box, so an offset from its axis is
   at most `D`. The level 0 term is then taken over the box grown by `P1`,
   and the padding is their sum. `Level_kits` sets `L1` when it builds the
@@ -573,14 +613,19 @@ branch frame along, and keeps a limb's root on the trunk exactly.
   limb at one w1 follows the limb rigidly. The beam is level 0's, with the
   level 1 c4 share (`wind_branch.z`) and `L`.
 - Amplitude per deflection axis: the level 1 flexibility (`wind_branch.y`)
-  times the vertex's flexibility factor times turbulence times
+  times the vertex's flexibility factor times the sum of the sway and the
+  lean. The sway is the gust factor times turbulence times
   `c_wind_sway_gain * speed` times the level 1 spectral sum: the level 1
   ratio / amplitude pairs of the camera block at the branch's resonance
   from the stream, frequencies rounded to whole cycles per period as level
   0 does, with the stream's per-branch phase plus the node's spatial phase
-  and level 0's fixed phase per axis and per k. It is saturated after the
-  sum at the tip share `c_wind_level1_max_tip_share` (0.4 of `L`). Level 1
-  has no lean.
+  and level 0's fixed phase per axis and per k. The lean is level 0's
+  (`erhe_wind_lean()`, thesis 4.21, 4.22) on the wind velocity in node
+  space (`erhe_wind_node_velocity()`: on the node's normalized axes)
+  projected on `e1` and `e2`: a branch across the wind leans downwind, a
+  branch along the wind gets no lean. Lean and sway saturate separately to
+  their shares of the tip share `c_wind_level1_max_tip_share` (0.4 of `L`)
+  and are added, as at level 0.
 - Resonance: the encoder stores `min(2.55 L^-0.59, 4) / 4` (thesis 4.20,
   `get_wind_branch_resonance()`, `c_wind_max_branch_resonance`, the same
   4 Hz ceiling as level 0's `c_wind_level0_max_resonance_hz`) from the
@@ -590,8 +635,11 @@ branch frame along, and keeps a limb's root on the trunk exactly.
   limb's root ring stays where level 0 puts it; a zero amplitude gives the
   level 0 result exactly.
 - Mirrors: `src/erhe/scene/test/test_wind_response.cpp` mirrors the beam,
-  the level 0 and the branch displacement and checks the bounds padding
-  against both levels.
+  the level 0 and the branch displacement, the lean and the saturation,
+  checks the lean direction at both levels and checks the bounds padding
+  against both levels with the lean and the largest gust factor;
+  `src/erhe/scene_renderer/test/test_wind_spectrum.cpp` checks the gust
+  waves (`Wind_gusts.*`).
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

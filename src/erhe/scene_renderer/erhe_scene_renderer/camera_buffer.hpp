@@ -82,6 +82,7 @@ public:
     std::size_t wind_time;                // vec4 x = wind time as a fraction of the period, y = the period (s), zw unused
     std::size_t wind_frequency_ratios;    // vec4[3] per level the K frequency ratios
     std::size_t wind_amplitudes;          // vec4[3] per level the K amplitudes
+    std::size_t wind_gust_waves;          // vec4[3] per gust wave xy = wave vector (cycles/m), z = cycles per period, w = amplitude
 };
 
 // The view origin of a pass whose (first) camera has this world_from_camera:
@@ -171,6 +172,8 @@ public:
 
 // Spectrum levels of Wind_parameters: level 0 (trunk), level 1 (branch) and the leaf.
 inline constexpr std::size_t c_wind_level_count = 3;
+// Plane waves of the gust field (doc/erhe/scene_renderer.md "Gusts").
+inline constexpr std::size_t c_wind_gust_wave_count = 3;
 
 // Wind of the foliage animation (doc/erhe/scene_renderer.md "Wind"), written
 // to the camera UBO of every pass that draws scene meshes. The default is no wind.
@@ -184,6 +187,9 @@ public:
     // Per level (0, 1, leaf) the K frequency ratios and amplitudes of set_wind_spectra(); zero is no sway.
     std::array<glm::vec4, c_wind_level_count> wind_frequency_ratios{};
     std::array<glm::vec4, c_wind_level_count> wind_amplitudes{};
+    // Per gust wave of set_wind_gusts(): xy = world xz wave vector (cycles per metre), z = whole cycles per
+    // period, w = amplitude (the amplitudes sum to the gust strength); zero is a steady wind.
+    std::array<glm::vec4, c_wind_gust_wave_count> wind_gust_waves{};
 
     [[nodiscard]] auto operator==(const Wind_parameters& other) const -> bool = default;
 };

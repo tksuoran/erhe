@@ -9,6 +9,13 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: the gust field (`doc/erhe/scene_renderer.md` "Gusts") - `Wind_parameters::wind_gust_waves`
+  (camera block `wind_gust_waves[3]`), `c_wind_gust_wave_count`, `set_wind_gusts()`, `get_wind_gust_factor()`,
+  `c_wind_gust_wavelength_ratios`, `c_wind_gust_angles_deg`, `c_wind_gust_shares`, `c_wind_gust_min_size`,
+  `c_wind_gust_max_size`; the shader defines `ERHE_WIND_GUST_WAVE_COUNT`, `ERHE_WIND_LEAN_SHARE`, `ERHE_WIND_SWAY_SHARE`.
+- `erhe::scene`: the lean and gust bound (`doc/erhe/scene_renderer.md` "Wind response") - `c_wind_bound_gust_strength`,
+  `c_wind_lean_share`, `c_wind_sway_share`; `get_max_tip_share()` and `get_max_level1_tip_share()` are the separately
+  saturated lean and sway at the largest gust factor, at both levels.
 - `erhe::primitive`: the level 1 resonance in the wind leaf w byte (`doc/erhe/primitive.md` "Wind vertex stream") -
   `c_wind_max_branch_resonance`, `get_wind_branch_resonance()`, `compute_wind_max_branch_length()`; `encode_wind_vertex()`
   writes the byte and `decode_wind_leaf()` returns the resonance in Hz as w.

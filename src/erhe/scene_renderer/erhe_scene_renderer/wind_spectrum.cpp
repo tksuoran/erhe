@@ -1,6 +1,8 @@
 #include "erhe_scene_renderer/wind_spectrum.hpp"
 #include "erhe_scene_renderer/camera_buffer.hpp"
 
+#include <glm/trigonometric.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -9,6 +11,9 @@ namespace erhe::scene_renderer {
 namespace {
 
 static_assert(c_wind_sample_count == 4, "the camera block packs one level's samples into one vec4");
+static_assert(c_wind_gust_wave_count == c_wind_gust_shares.size());
+static_assert(c_wind_gust_wave_count == c_wind_gust_angles_deg.size());
+static_assert(c_wind_gust_wave_count == c_wind_gust_wavelength_ratios.size());
 
 // Each sample's position inside its band, as a fraction of the band's logarithmic width: irrational-looking,
 // so the frequency ratios are incommensurate (thesis 4.5.3).
@@ -91,6 +96,37 @@ void set_wind_spectra(Wind_parameters& parameters, const float mean_wind_speed)
         parameters.wind_frequency_ratios[level] = to_vec4(levels[level].frequency_ratios);
         parameters.wind_amplitudes[level]       = to_vec4(levels[level].amplitudes);
     }
+}
+
+void set_wind_gusts(Wind_parameters& parameters, const glm::vec2 heading_xz, const float mean_wind_speed, const float gust_strength, const float gust_size_m)
+{
+    parameters.wind_gust_waves = {};
+    if (!(gust_strength > 0.0f) || !(gust_size_m > 0.0f)) {
+        return;
+    }
+    const float period = static_cast<float>(c_wind_time_period);
+    for (std::size_t wave = 0; wave < c_wind_gust_wave_count; ++wave) {
+        const float     angle      = glm::radians(c_wind_gust_angles_deg[wave]);
+        const float     c          = std::cos(angle);
+        const float     s          = std::sin(angle);
+        const glm::vec2 direction  {(c * heading_xz.x) - (s * heading_xz.y), (s * heading_xz.x) + (c * heading_xz.y)};
+        const glm::vec2 wave_vector = direction / (gust_size_m * c_wind_gust_wavelength_ratios[wave]);
+        // A pattern moving at the wind velocity v has the frequency k . v (Hz), rounded to whole cycles per period.
+        const float     frequency   = glm::dot(wave_vector, heading_xz * mean_wind_speed);
+        parameters.wind_gust_waves[wave] = glm::vec4{wave_vector, std::round(frequency * period), gust_strength * c_wind_gust_shares[wave]};
+    }
+}
+
+auto get_wind_gust_factor(const Wind_parameters& parameters, const glm::vec2 position_xz, const glm::vec4& wind_time) -> float
+{
+    float gust = 0.0f;
+    for (const glm::vec4& wave : parameters.wind_gust_waves) {
+        const float space = glm::dot(position_xz, glm::vec2{wave.x, wave.y});
+        const float time  = wave.z * wind_time.x;
+        const float turns = (space - std::floor(space)) - (time - std::floor(time));
+        gust += wave.w * std::sin(6.2831853f * turns);
+    }
+    return 1.0f + gust;
 }
 
 auto make_wind_time(const double time_s) -> glm::vec4

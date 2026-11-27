@@ -225,18 +225,22 @@ one per frame in flight).
 `Wind_config` (`src/editor/config/definitions/wind_config.py`) is the wind
 of the foliage animation: `enabled` (default on), `direction_deg` (degrees
 in the xz plane, the heading the wind blows toward: 0 is +X, 90 is +Z),
-`speed` (mean wind speed in m/s, default 2, 0 - 30) and `turbulence` (0 - 4, a factor on
-the turbulent amplitude, default 1). The editor-global default is
+`speed` (mean wind speed in m/s, default 2, 0 - 30), `turbulence` (0 - 4, a factor on
+the turbulent amplitude, default 1), `gust_strength` (0 - 1, default 0.5, the share
+by which gusts raise and lower the wind strength; 0 is a steady wind) and
+`gust_size` (metres, default 20, 1 - 200, the length of a gust front along the
+wind; `Wind_config` version 2 adds the two). The editor-global default is
 `Editor_settings_config::wind` (Settings window, "Wind"); `Scene_settings::wind`
 (scene settings `_version` 5) overrides it per scene (Properties window of
 the Scene, MCP `get_scene_settings` / `set_scene_settings` `settings.wind`).
 
 `Scene_root::update_wind()` derives the time-independent part of the camera
 block `Wind_parameters` (`doc/erhe/scene_renderer.md` "Wind") from the
-scene's effective wind: velocity `speed * (cos d, 0, sin d)` and the
-turbulence, both zero when disabled, the speed and turbulence clamped to the
-ranges the swaying meshes' bounds assume (`erhe::scene::c_wind_bound_speed`,
-`c_wind_bound_turbulence`). It runs where the effective wind
+scene's effective wind: velocity `speed * (cos d, 0, sin d)`, the
+turbulence and the gust waves (`set_wind_gusts()`), all zero when disabled, the
+speed, turbulence and gust strength clamped to the ranges the swaying meshes'
+bounds assume (`erhe::scene::c_wind_bound_speed`, `c_wind_bound_turbulence`,
+`c_wind_bound_gust_strength`). It runs where the effective wind
 changes: `App_scenes::register_scene_root()` (a new or loaded scene), an
 edit of the Settings window section (`App_scenes::update_wind()`, every
 scene), an edit of the scene's override in the Properties window and MCP

@@ -328,8 +328,11 @@ void Program_interface::add_program_defines(std::vector<std::pair<std::string, s
     defines.emplace_back("ERHE_WIND_MAX_TIP_SHARE", glsl_float(erhe::scene::c_wind_max_tip_share));
     defines.emplace_back("ERHE_WIND_SWAY_GAIN",     glsl_float(erhe::scene::c_wind_sway_gain));
     defines.emplace_back("ERHE_WIND_LEAN_GAIN",     glsl_float(erhe::scene::c_wind_lean_gain));
+    defines.emplace_back("ERHE_WIND_LEAN_SHARE",    glsl_float(erhe::scene::c_wind_lean_share));
+    defines.emplace_back("ERHE_WIND_SWAY_SHARE",    glsl_float(erhe::scene::c_wind_sway_share));
     defines.emplace_back("ERHE_WIND_LEVEL1_MAX_TIP_SHARE", glsl_float(erhe::scene::c_wind_level1_max_tip_share));
     defines.emplace_back("ERHE_WIND_MAX_BRANCH_RESONANCE", glsl_float(erhe::primitive::c_wind_max_branch_resonance));
+    defines.emplace_back("ERHE_WIND_GUST_WAVE_COUNT", std::to_string(c_wind_gust_wave_count));
 }
 
 auto Program_interface::make_prototype(

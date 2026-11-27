@@ -4,6 +4,7 @@
 #include "erhe_scene/wind_response.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/trigonometric.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -55,6 +56,44 @@ auto branch_displacement(const glm::vec3 p, const glm::vec3 root, const glm::vec
     const glm::vec3 offset      = p - (root + (t * (beam_length * w1)));
     const glm::vec3 d           = beam_displacement(beam_length, w1, glm::vec3{glm::dot(offset, e1), glm::dot(offset, t), glm::dot(offset, e2)}, a, c4);
     return (e1 * d.x) + (t * d.y) + (e2 * d.z);
+}
+
+// Mirror of erhe_wind_saturate().
+auto saturate(const glm::vec2 a, const float max_share) -> glm::vec2
+{
+    return a / std::sqrt(1.0f + (glm::dot(a, a) / (max_share * max_share)));
+}
+
+// Mirror of erhe_wind_combine().
+auto combine(const glm::vec2 lean_amplitude, const glm::vec2 sway_amplitude, const float max_share) -> glm::vec2
+{
+    return saturate(lean_amplitude, erhe::scene::c_wind_lean_share * max_share) + saturate(sway_amplitude, erhe::scene::c_wind_sway_share * max_share);
+}
+
+// Mirror of erhe_wind_lean(): the wind projected on two deflection axes, with the gust factor.
+auto lean(const glm::vec2 projected_wind, const float speed, const float gust) -> glm::vec2
+{
+    return (erhe::scene::c_wind_lean_gain * speed * gust * gust) * projected_wind;
+}
+
+// Mirror of erhe_wind_world_amplitude() for a spectral sum value (per axis) and turbulence.
+auto world_amplitude(const float flexibility, const glm::vec3 wind, const float turbulence, const float gust, const glm::vec2 spectral_sum) -> glm::vec2
+{
+    const float     speed = glm::length(wind);
+    const glm::vec2 sway  = spectral_sum * (turbulence * erhe::scene::c_wind_sway_gain * speed * gust);
+    return combine(flexibility * lean(glm::vec2{wind.x, wind.z}, speed, gust), flexibility * sway, erhe::scene::c_wind_max_tip_share);
+}
+
+// Mirror of the level 1 amplitude of erhe_wind_branch_displacement() for an identity node.
+auto branch_amplitude(const float flexibility, const glm::vec3 root, const glm::vec3 tip, const glm::vec3 wind, const float turbulence, const float gust, const glm::vec2 spectral_sum) -> glm::vec2
+{
+    const glm::vec3 t         = glm::normalize(tip - root);
+    const glm::vec3 reference = (std::abs(t.y) < 0.99f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
+    const glm::vec3 e1        = glm::normalize(glm::cross(reference, t));
+    const glm::vec3 e2        = glm::cross(t, e1);
+    const float     speed     = glm::length(wind);
+    const glm::vec2 sway      = spectral_sum * (turbulence * erhe::scene::c_wind_sway_gain * speed * gust);
+    return combine(flexibility * lean(glm::vec2{glm::dot(wind, e1), glm::dot(wind, e2)}, speed, gust), flexibility * sway, erhe::scene::c_wind_level1_max_tip_share);
 }
 
 // Every corner of box, displaced by amplitudes up to the tip share in 16 directions, stays inside the padded box.
@@ -184,6 +223,88 @@ TEST(Wind_response, level_1_is_zero_at_the_root_and_for_zero_amplitude)
     const glm::vec3 still = p + branch_displacement(p, root, tip, 0.6f, glm::vec2{0.0f}, erhe::scene::c_wind_c4_share_taper_0_1);
     EXPECT_EQ(still, p);
     EXPECT_GT(glm::length(branch_displacement(p, root, tip, 0.6f, glm::vec2{0.3f, -0.2f}, erhe::scene::c_wind_c4_share_taper_0_1)), 0.0f);
+}
+
+// Pure lean (turbulence 0) of a branch-free plant: the tip moves downwind for opposite headings, more in a gust.
+TEST(Wind_response, level_0_leans_downwind)
+{
+    const erhe::scene::Wind_response response{.level0_length = 2.0f, .level0_flexibility = 0.3f};
+    const glm::vec3 tip{0.0f, 2.0f, 0.0f};
+    for (const float heading_deg : {0.0f, 180.0f, 90.0f}) {
+        const float     heading = glm::radians(heading_deg);
+        const glm::vec3 w_hat{std::cos(heading), 0.0f, std::sin(heading)};
+        float previous = 0.0f;
+        for (const float gust : {0.5f, 1.0f, 2.0f}) {
+            const glm::vec2 a    = world_amplitude(response.level0_flexibility, 6.0f * w_hat, 0.0f, gust, glm::vec2{0.0f});
+            const float     drift = glm::dot(node_displacement(tip, a, response), w_hat);
+            EXPECT_GT(drift, previous) << "heading " << heading_deg << " gust " << gust;
+            previous = drift;
+        }
+    }
+}
+
+// Level 1 lean: a branch across the wind leans downwind, a branch along the wind gets no lean.
+TEST(Wind_response, level_1_leans_across_the_wind_only)
+{
+    const glm::vec3 root{0.0f, 1.0f, 0.0f};
+    const float     c4 = erhe::scene::c_wind_c4_share_taper_0_1;
+    for (const float sign : {1.0f, -1.0f}) {
+        const glm::vec3 wind{6.0f * sign, 0.0f, 0.0f};
+        const glm::vec3 across_tip = root + glm::vec3{0.0f, 0.2f, 1.0f};
+        const glm::vec2 across     = branch_amplitude(0.6f, root, across_tip, wind, 0.0f, 1.0f, glm::vec2{0.0f});
+        EXPECT_GT(sign * branch_displacement(across_tip, root, across_tip, 1.0f, across, c4).x, 0.0f) << "sign " << sign;
+        const glm::vec3 along_tip = root + glm::vec3{1.0f, 0.0f, 0.0f};
+        const glm::vec2 along     = branch_amplitude(0.6f, root, along_tip, wind, 0.0f, 1.0f, glm::vec2{0.0f});
+        EXPECT_EQ(along, glm::vec2{0.0f}) << "sign " << sign;
+    }
+}
+
+// The shader's amplitudes at the bound wind (speed, turbulence, the largest spectral sum, the largest gust factor
+// and every heading) stay within the tip shares the padding assumes.
+TEST(Wind_response, tip_shares_bound_the_lean_and_the_gust)
+{
+    const float axis_peak = std::sqrt(2.0f * static_cast<float>(erhe::scene::c_wind_spectrum_sample_count));
+    const float gust      = 1.0f + erhe::scene::c_wind_bound_gust_strength;
+    const glm::vec3 root{0.0f, 1.0f, 0.0f};
+    for (const float flexibility : {0.15f, 1.0f, 3.0f}) {
+        const erhe::scene::Wind_response response{.level0_length = 2.0f, .level0_flexibility = flexibility, .level1_flexibility = flexibility};
+        for (int direction = 0; direction < 16; ++direction) {
+            const float     heading = (6.2831853f * static_cast<float>(direction)) / 16.0f;
+            const glm::vec3 wind    = erhe::scene::c_wind_bound_speed * glm::vec3{std::cos(heading), 0.0f, std::sin(heading)};
+            for (const glm::vec2 sum : {glm::vec2{axis_peak, axis_peak}, glm::vec2{-axis_peak, axis_peak}, glm::vec2{0.0f}}) {
+                const glm::vec2 a0 = world_amplitude(flexibility, wind, erhe::scene::c_wind_bound_turbulence, gust, sum);
+                EXPECT_LE(glm::length(a0), response.get_max_tip_share() * (1.0f + 1.0e-5f));
+                const glm::vec2 a1 = branch_amplitude(flexibility, root, root + glm::vec3{0.0f, 0.3f, 1.0f}, wind, erhe::scene::c_wind_bound_turbulence, gust, sum);
+                EXPECT_LE(glm::length(a1), response.get_max_level1_tip_share() * (1.0f + 1.0e-5f));
+            }
+        }
+    }
+}
+
+// At the bound wind speed the strong lean leaves the sway its range: the peak-to-peak tip motion of a grass
+// blade (level 1 flexibility 0.8) is at least 60 % of the same sway's motion without lean (the bent beam turns part of it into axial motion).
+TEST(Wind_response, strong_lean_keeps_the_sway)
+{
+    const glm::vec3 root{0.0f, 0.0f, 0.0f};
+    const glm::vec3 tip {0.0f, 1.0f, 0.05f};
+    const float     c4    = erhe::scene::c_wind_c4_share_taper_0_05;
+    const float     speed = erhe::scene::c_wind_bound_speed;
+    for (const glm::vec2 axis : {glm::vec2{1.0f, 0.0f}, glm::vec2{0.0f, 1.0f}}) {
+        const glm::vec2 peak = 1.4f * axis; // a typical peak of the RMS 1 sum
+        const auto tip_at = [&](const glm::vec3 wind, const glm::vec2 sum) -> glm::vec3 {
+            return branch_displacement(tip, root, tip, 1.0f, branch_amplitude(0.8f, root, tip, wind, 1.0f, 1.0f, sum), c4);
+        };
+        const glm::vec3 wind{speed, 0.0f, 0.0f};
+        const float with_lean = glm::length(tip_at(wind, peak) - tip_at(wind, -peak));
+        // The same sway with zero lean.
+        const glm::vec2 sway_only_plus  = combine(glm::vec2{0.0f}, 0.8f * (peak * (erhe::scene::c_wind_sway_gain * speed)), erhe::scene::c_wind_level1_max_tip_share);
+        const glm::vec2 sway_only_minus = -sway_only_plus;
+        const float without_lean = glm::length(
+            branch_displacement(tip, root, tip, 1.0f, sway_only_plus, c4) - branch_displacement(tip, root, tip, 1.0f, sway_only_minus, c4)
+        );
+        EXPECT_GT(without_lean, 0.0f);
+        EXPECT_GE(with_lean, 0.6f * without_lean) << "ratio " << (with_lean / without_lean) << " axis " << axis.x << ", " << axis.y;
+    }
 }
 
 } // anonymous namespace

@@ -52,6 +52,24 @@ public:
 // Writes the three levels' samples at mean_wind_speed into the spectrum fields of parameters.
 void set_wind_spectra(Wind_parameters& parameters, float mean_wind_speed);
 
+// The gust field of doc/erhe/scene_renderer.md "Gusts" (Habel 2009, 2.3.2): plane waves around the heading.
+// Wavelength of each wave over the gust size, incommensurate ratios.
+inline constexpr std::array<float, 3> c_wind_gust_wavelength_ratios{1.0f, 0.7549f, 1.3247f};
+// Angle (degrees) of each wave's travel direction from the wind heading.
+inline constexpr std::array<float, 3> c_wind_gust_angles_deg       {0.0f, 25.0f, -25.0f};
+// The gust size range (m), the hard range of the editor's Wind_config::gust_size.
+inline constexpr float c_wind_gust_min_size = 1.0f;
+inline constexpr float c_wind_gust_max_size = 200.0f;
+// Share of each wave in the gust strength; the shares sum to 1, so |g| <= 1.
+inline constexpr std::array<float, 3> c_wind_gust_shares           {0.5f, 0.25f, 0.25f};
+
+// Writes the gust waves for the unit xz heading, the mean speed (m/s), the strength (0 - 1) and the gust size (m)
+// into parameters.wind_gust_waves; each wave travels downwind at the speed, at whole cycles per c_wind_time_period.
+void set_wind_gusts(Wind_parameters& parameters, glm::vec2 heading_xz, float mean_wind_speed, float gust_strength, float gust_size_m);
+
+// Mirror of erhe_wind_gust_factor() in res/shaders/erhe_wind.glsl: 1 + the gust field at world xz and wind_time.
+[[nodiscard]] auto get_wind_gust_factor(const Wind_parameters& parameters, glm::vec2 position_xz, const glm::vec4& wind_time) -> float;
+
 // The camera block's wind_time: x = the fraction of c_wind_time_period at time_s (in double), y = the period.
 [[nodiscard]] auto make_wind_time(double time_s) -> glm::vec4;
 
