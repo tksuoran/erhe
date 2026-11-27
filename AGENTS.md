@@ -243,6 +243,7 @@ Working notes live in `memory-bank/topics/<topic>.md`; per-machine per-topic fac
 
 | Topic file | Holds |
 |---|---|
+| `foliage_wind` | Foliage wind work: the user's rules for dynamic content and packing, verify-script and MCP traps, shader mirror traps |
 | `level_tools` | Level kit work: shape-work verification preferences, UI and verify-script debugging traps, coder and review workflow traps |
 | `performance` | How the user wants optimization sessions run (one measured improvement at a time; skip work rather than add machinery) |
 | `shadows` | Shadow work: verify-script and GPU-test traps |

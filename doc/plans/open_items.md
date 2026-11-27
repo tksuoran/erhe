@@ -108,8 +108,9 @@ the user's review.
     Metal and Windows runs
     (`doc/plans/transparent_shadows.md` "Verification open").
 28. Foliage wind animation: steps 1 - 8 are built; the user's windowed
-    test and review of the planner's choices come first, then step 9
-    (`doc/plans/foliage_wind.md` "Steps", "For the user to review").
+    test comes first (`doc/plans/foliage_wind.md` "User test"), then step 9
+    on the user's word ("Steps to build"). Working notes:
+    `memory-bank/topics/foliage_wind.md`.
 
 ## Quest session follow-ups
 

@@ -201,8 +201,23 @@ the render bounds following the configured wind, is built
 the normals following the deformation, is built
 (`doc/erhe/scene_renderer.md` "Normals", `--only-normals`).
 
-The user tests steps 1 - 8 in a windowed build before step 9 starts (user,
-2026-11-27); "For the user to review" lists the planner's choices.
+## User test
+
+The user tests steps 1 - 8 in a windowed Vulkan build
+(`build/Ninja_Vulkan_Release`) before step 9 starts (user, 2026-11-27).
+Step 9 starts on the user's word.
+
+- To check: an edit of wind speed or direction changes the motion smoothly
+  (`--only-continuity`; the gust and leaf waves carry advected phases, D3).
+  The user saw the jump before that change and has not looked since.
+- To check: the look of the leaf flutter and of the gusts with the advected
+  phases ("Later" has the flutter frequency window).
+- To rule on: "For the user to review".
+- Verification state: `scripts/foliage_wind_verify.py` passes whole, also
+  under the Vulkan validation layer. The gates of step 9 have not run.
+  Nothing is pushed.
+
+## Steps to build
 
 9. Final pass. The world-space bake of prepared assets leaves out an item
    with the foliage animation flag set, by the D4.1 predicate, so it stays
