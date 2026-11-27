@@ -15,6 +15,12 @@ graphics preset field `shadow_tint`, off in every committed preset.
   macOS. Run `Gpu_test.multiple_render_targets_independent_blend`,
   `Shadow_tint_gpu_test.*`, `scripts/leaf_material_verify.py` and
   `scripts/shadow_tint_verify.py` on the Metal and the MoltenVK builds.
+- **OpenGL editor.** On OpenGL (Mesa radeonsi)
+  `Gpu_test.multiple_render_targets_independent_blend` and
+  `Shadow_tint_gpu_test.*` pass. The two editor scripts are not run there:
+  the OpenGL editor does not start on that driver
+  (`open_items.md` "Graphics backends and frame pacing"). Run them on an
+  OpenGL driver the editor starts on.
 - **Point cubes in the GPU tests.** The shadow GPU test fixture has
   directional and spot lights only; the cubes' tint maps are covered by
   the point group of `scripts/shadow_tint_verify.py` (the editor's

@@ -1637,8 +1637,16 @@ surfaces nearest the light lit as without the maps) and
 `scripts/shadow_tint_verify.py` (a directional, a spot and a point light
 in turn: a leaf, an `alpha_blend` pane and both over a floor, a
 transmission color edit reaching the cached passes; the draw-list path,
-and with `--bucket-path` the render bucket path). Verified on Vulkan
-(RADV); see "Future work" for the open backends.
+and with `--bucket-path` the render bucket path). The GPU tests pass on
+Vulkan (RADV, with the validation layer) and OpenGL (radeonsi); the
+scripts on Vulkan. See "Future work" for the open backends.
+
+Measured on a Radeon 890M (Vulkan, Medium preset: 2048 x 2048 maps,
+`pcf_4x4`, one directional light, about 90 palms, leaf plants, bamboo
+and shrubs, the shadow map cache off so that the pass draws every
+frame): the shadow pass 1.24 ms without and 2.11 ms with the tint maps,
+the viewport's forward pass 1.40 ms and 1.66 ms. With the cache on a
+static scene pays the forward pass difference only.
 
 ## Shadow verification
 

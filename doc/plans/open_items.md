@@ -494,6 +494,10 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
 - In-place uploads in `doc/plans/mesh_memory.md` keep their write-after-read
   gap.
 - Metal: `MTLBinaryArchive` (audit item 18).
+- OpenGL on Mesa (radeonsi): the editor aborts at startup with the shader
+  compile error "Read from write-only variable `cull_lod_levels`"
+  (`cull_compact.comp` reads the block `gpu_cull_classifier.cpp` declares
+  write-only). The GPU tests of the OpenGL tree run; the editor does not.
 - MoltenVK: the SPIRV-Cross inline-precise-helper fix needs an upstream PR
   and release (`doc/plans/apple_gpu_shader_gap.md`); swapchain min image
   count per present mode is untested on MoltenVK.
