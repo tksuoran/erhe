@@ -276,6 +276,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
+import curve_verify as cv  # noqa: E402
 
 HEADLESS_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
 DEBUG_EDITOR    = "build/Ninja_Vulkan_Debug/bin/editor"
@@ -23225,9 +23226,15 @@ def main():
                 for step in steps:
                     step(editor, window_scene, stairs)
                 if preview(editor).get("rotation_step_degrees") != rotation_step:
+                    # The window draws its placement settings for the scene of the last hovered viewport; a step may
+                    # have hovered a scene it closed since, whose empty viewport tab is in front.
+                    view = cv.viewport_of(editor, window_scene)
+                    editor.call("mouse_wheel", {"x": view["x"] + 0.5 * view["width"], "y": view["y"] + 0.5 * view["height"], "dy": 0.0})
+                    editor.wait_idle()
                     open_window(editor, WINDOW)
                     click(editor, "Rotation Step")
-                    editor.call("imgui_click", {"label": f"{rotation_step} deg"})
+                    # The combo names its steps in whole degrees; the preview reports a float.
+                    editor.call("imgui_click", {"label": f"{round(rotation_step)} deg"})
                 # The window's steps make the Brush tool active and press hotbar keys; the found tool comes back.
                 saved.restore()
                 check(f"the Level Kit window steps leave the tool they found active ({json.dumps(saved.tool)}), kit mode ended (U56)",
