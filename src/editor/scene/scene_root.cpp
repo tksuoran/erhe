@@ -88,6 +88,7 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/skin.hpp"
 #include "erhe_scene_renderer/draw_list_scene.hpp"
+#include "erhe_scene_renderer/wind_spectrum.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
@@ -3167,6 +3168,7 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
         const float speed      = std::clamp(wind.speed,      0.0f, erhe::scene::c_wind_bound_speed);
         const float turbulence = std::clamp(wind.turbulence, 0.0f, erhe::scene::c_wind_bound_turbulence);
         m_wind_parameters.wind = glm::vec4{std::cos(heading) * speed, 0.0f, std::sin(heading) * speed, turbulence};
+        erhe::scene_renderer::set_wind_spectra(m_wind_parameters, speed);
     }
 }
 
@@ -3174,7 +3176,7 @@ void Scene_root::capture_render_settings(const Editor_settings_config& editor_se
 {
     out.sky                = get_effective_sky               (editor_settings, *this);
     out.wind_parameters    = m_wind_parameters;
-    out.wind_parameters.wind_time = glm::vec4{static_cast<float>(static_cast<double>(wind_time_ns) * 1.0e-9), 0.0f, 0.0f, 0.0f};
+    out.wind_parameters.wind_time = erhe::scene_renderer::make_wind_time(static_cast<double>(wind_time_ns) * 1.0e-9);
     out.shadow_frustum_fit = get_effective_shadow_frustum_fit(editor_settings, *this);
     out.clear_color        = get_effective_clear_color       (editor_settings, *this);
     const erhe::scene::Scene& scene = get_scene();

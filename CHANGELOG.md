@@ -9,6 +9,14 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: spectral wind motion (`doc/erhe/scene_renderer.md` "Wind spectrum").
+  `wind_spectrum.hpp` - `Wind_spectrum_samples`, `sample_branch_spectrum()`, `sample_leaf_spectrum()`,
+  `get_branch_resonance_hz()`, `get_wind_power()`, `set_wind_spectra()`, `make_wind_time()`, `c_wind_*`
+  constants; `camera_buffer.hpp` - `c_wind_level_count`, `Wind_parameters::wind_frequency_ratios`,
+  `wind_amplitudes`, `operator==`, `Camera_struct::wind_frequency_ratios`, `wind_amplitudes` (camera block
+  fields of the same names).
+- `erhe::scene`: `pvs_database.hpp` - `is_pvs_static_shape()`; `wind_response.hpp` -
+  `c_wind_spectrum_sample_count`.
 - `erhe::scene`: wind response of a swaying mesh (`doc/erhe/scene_renderer.md` "Wind response").
   `wind_response.hpp` - `Wind_response`, `c_wind_*` constants; `mesh.hpp` - `Mesh::set_wind_response()`,
   `get_wind_response()`, `get_wind_node_padding()`, `get_primitive_node_aabb()`, `get_render_aabb_world()`.
@@ -284,6 +292,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene_renderer`: `get_wind_record()` takes the node's `world_from_node`; the record's w is the
+  level 0 resonance in Hz in place of the level 1 flexibility. `Wind_parameters::wind_time` holds the time
+  wrapped to `c_wind_time_period` in x and the period in y.
+- `erhe::scene`: `c_wind_sway_gain` is the gain on the unit-RMS sinusoid sum (0.015).
 - `erhe::scene_renderer`: `Camera_buffer::update()` (both overloads) and `update_views()` take a
   `const Wind_parameters&` after the `Sky_parameters` argument.
 - `erhe::codegen`: `erhe_codegen_source_settings()` compiles generated units unoptimized and without the

@@ -293,7 +293,9 @@ void main()
         world_from_node,
         primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_response,
         camera.cameras[c_view_index].wind,
-        camera.cameras[c_view_index].wind_time.x
+        camera.cameras[c_view_index].wind_time,
+        camera.cameras[c_view_index].wind_frequency_ratios[0],
+        camera.cameras[c_view_index].wind_amplitudes[0]
     );
 #else
     vec3 moved_position = node_position;

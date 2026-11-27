@@ -17,6 +17,8 @@
 
 namespace erhe::scene {
 
+class Mesh;
+
 // A potentially visible set database (doc/plans/pvs.md "Database";
 // doc/erhe/scene.md "Potentially visible sets"): per cell of a uniform grid,
 // one bit per column (a baked draw-list entry). Cells are grouped into
@@ -125,6 +127,9 @@ static_assert(sizeof(Pvs_page_entry) == 16);
 // The Pvs_column::world_bounds values of a world AABB: min x, y, z, then
 // max x, y, z.
 [[nodiscard]] auto make_pvs_world_bounds(const erhe::math::Aabb& world_aabb) -> std::array<float, 6>;
+// False for a mesh whose vertices move relative to its node (skinned, or with a wind
+// response): the PVS treats it as dynamic content (doc/editor/pvs.md D3).
+[[nodiscard]] auto is_pvs_static_shape(const Mesh& mesh) -> bool;
 // compute_pvs_transform_hash() of the two above: what the bake records for
 // a baked entry and what the staleness rule (doc/plans/pvs.md D4) compares
 // a registered entry's state with.

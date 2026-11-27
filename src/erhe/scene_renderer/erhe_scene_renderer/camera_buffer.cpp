@@ -57,6 +57,8 @@ Camera_interface::Camera_interface(erhe::graphics::Device& graphics_device, cons
         .clip_from_view_relative  = camera_struct.add_mat4 ("clip_from_view_relative" )->get_offset_in_parent(),
         .wind                     = camera_struct.add_vec4 ("wind"                    )->get_offset_in_parent(),
         .wind_time                = camera_struct.add_vec4 ("wind_time"               )->get_offset_in_parent(),
+        .wind_frequency_ratios    = camera_struct.add_vec4 ("wind_frequency_ratios", c_wind_level_count)->get_offset_in_parent(),
+        .wind_amplitudes          = camera_struct.add_vec4 ("wind_amplitudes",       c_wind_level_count)->get_offset_in_parent(),
     }
     , max_camera_count{static_cast<std::size_t>(max_camera_count)}
     , view_count{static_cast<std::size_t>(view_count)}
@@ -192,6 +194,10 @@ void write_camera_entry(
     write(gpu_data, write_offset + offsets.clip_from_view_relative, as_span(clip_from_view_relative));
     write(gpu_data, write_offset + offsets.wind,                    as_span(wind_parameters.wind     ));
     write(gpu_data, write_offset + offsets.wind_time,               as_span(wind_parameters.wind_time));
+    for (std::size_t level = 0; level < c_wind_level_count; ++level) {
+        write(gpu_data, write_offset + offsets.wind_frequency_ratios + (level * sizeof(glm::vec4)), as_span(wind_parameters.wind_frequency_ratios[level]));
+        write(gpu_data, write_offset + offsets.wind_amplitudes       + (level * sizeof(glm::vec4)), as_span(wind_parameters.wind_amplitudes[level]));
+    }
 }
 
 } // anonymous namespace

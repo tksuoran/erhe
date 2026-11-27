@@ -9,8 +9,9 @@ namespace erhe::scene {
 
 auto Wind_response::get_max_tip_share() const -> float
 {
-    // Two horizontal axes of unit sine sums: the sway vector is at most sqrt(2) long.
-    const float sway = c_wind_sway_gain * c_wind_bound_speed * c_wind_bound_turbulence * std::sqrt(2.0f);
+    // K amplitudes with sum a_k^2 = 2 peak at sum a_k <= sqrt(2 K) per axis (Cauchy-Schwarz); two axes.
+    const float axis_peak = std::sqrt(2.0f * static_cast<float>(c_wind_spectrum_sample_count));
+    const float sway      = c_wind_sway_gain * c_wind_bound_speed * c_wind_bound_turbulence * axis_peak * std::sqrt(2.0f);
     const float lean = c_wind_lean_gain * c_wind_bound_speed * c_wind_bound_speed;
     const float raw  = std::max(level0_flexibility, 0.0f) * (sway + lean);
     // The shader's saturation, raw / sqrt(1 + (raw / max)^2), is increasing in raw.

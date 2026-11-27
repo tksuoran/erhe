@@ -4,11 +4,13 @@
 
 namespace erhe::scene {
 
-// The placeholder level 0 motion of res/shaders/erhe_wind.glsl (doc/erhe/scene_renderer.md
-// "Wind response"): the tip deflection, as a share of the level 0 length, at flexibility 1.
-inline constexpr float c_wind_max_tip_share     = 0.6f;  // the smooth saturation limit
-inline constexpr float c_wind_sway_gain         = 0.03f; // turbulent sway per m/s of wind speed and per unit turbulence
-inline constexpr float c_wind_lean_gain         = 0.01f; // steady lean per (m/s)^2 of wind speed
+// The level 0 motion of res/shaders/erhe_wind.glsl (doc/erhe/scene_renderer.md "Wind response"),
+// passed to the shaders as ERHE_WIND_* defines: the tip deflection, as a share of the level 0 length.
+inline constexpr float c_wind_max_tip_share     = 0.6f;   // the smooth saturation limit
+inline constexpr float c_wind_sway_gain         = 0.015f; // RMS turbulent sway per m/s of wind speed and per unit turbulence
+inline constexpr float c_wind_lean_gain         = 0.01f;  // steady lean per (m/s)^2 of wind speed
+// Sinusoids per level and axis; their amplitudes have a root mean square sum of 1.
+inline constexpr int   c_wind_spectrum_sample_count = 4;
 // The largest wind the bounds account for: the top of the Wind_config UI ranges.
 inline constexpr float c_wind_bound_speed       = 30.0f;
 inline constexpr float c_wind_bound_turbulence  = 4.0f;

@@ -351,11 +351,19 @@ each re-renders on its next draw.
 
 `Wind_parameters` (`camera_buffer.hpp`) is the wind of the foliage
 animation: `wind` holds the world-space wind velocity in xyz (heading times
-speed, m/s) and the turbulence factor in w, `wind_time` the wind time in
-seconds in x. `Camera_buffer::update()` / `update_views()` take it after
-`Sky_parameters` and write it into the camera block fields `wind` and
-`wind_time` (two `vec4`s at the end of `Camera`; the GLSL declaration is
-generated from the same `Shader_resource`). It reaches the passes that draw
+speed, m/s) and the turbulence factor in w; `wind_time` holds in x the wind
+time as a fraction [0, 1) of the period `c_wind_time_period` (1024 s) and
+in y the period in seconds (`make_wind_time()`, which wraps in double
+precision; all zero, the default, gives zero motion);
+`wind_frequency_ratios` and `wind_amplitudes` hold per level (index 0 level 0,
+1 level 1, 2 the leaf, `c_wind_level_count`) the K = 4 sinusoids of
+"Wind spectrum". `Camera_buffer::update()` / `update_views()` take it after
+`Sky_parameters` and write it into the camera block fields of the same names
+(`vec4 wind`, `vec4 wind_time`, `vec4 wind_frequency_ratios[3]`,
+`vec4 wind_amplitudes[3]` at the end of `Camera`; the GLSL declaration is
+generated from the same `Shader_resource`). `Wind_parameters` compares with
+`==`; the shadow map cache redraws a pass with a swaying caster when it
+changes. It reaches the passes that draw
 scene meshes through `Base_render_parameters::wind_parameters` (forward,
 depth-only and draw-list passes) and `Shadow_renderer::Render_parameters::
 wind_parameters` (every 2D and cube shadow pass); the default is zero wind
@@ -363,6 +371,38 @@ and time, which the other passes (sky, cube, texel, ray trace) write. The
 editor fills it from the scene's `Wind_config`
 (`doc/editor/settings_codegen_scene_reference.md` "Wind") and its
 simulation time.
+
+### Wind spectrum
+
+`wind_spectrum.hpp` samples the motion spectrum of thesis 4.5 on the CPU;
+the editor calls `set_wind_spectra(parameters, speed)` in
+`Scene_root::update_wind()`, when the effective `Wind_config` changes, and
+leaves the spectra zero when the wind is disabled.
+
+- A branch level (`sample_branch_spectrum(fh, zeta, vm)`) has the amplitude
+  spectrum `A(f) = sqrt(Pw(f)) / sqrt((fh^2 - f^2)^2 + (gamma f)^2)` with
+  the wind power spectrum `Pw(f) = vm / (1 + f / vm)^(5/3)`
+  (`get_wind_power()`, thesis 4.15, 4.16; vm below 0.1 m/s takes the shape
+  at 0.1 m/s). The damping is `gamma = 2 zeta fh` in Hz, so the damping
+  ratio `zeta` is 1 at critical damping. The leaf level
+  (`sample_leaf_spectrum(vm)`) is `sqrt(Pw(f))` alone.
+- Sampling: K = 4 (`erhe::scene::c_wind_spectrum_sample_count`) logarithmic
+  bands tile the range; a branch level's range is `[2 fh / 2^(8/3), 2 fh]`
+  (bands of ratio `2^(2/3)`, so fh lies inside the third band), the leaf's
+  0.5 - 8 Hz. Each sample sits at a fixed fraction of its band's
+  logarithmic width (0.5858, 0.4495, 0.4142, 0.5352), so the frequency
+  ratios are incommensurate (thesis 4.5.3). Sample k has the amplitude
+  `A(f_k) sqrt(band width)`; the amplitudes are scaled so the summed
+  signal has a root mean square of 1 (`sum a_k^2 / 2 = 1`). A sample's
+  frequency ratio is `f_k / fh` (for the leaf, f_k in Hz).
+- Levels: level 0 is a 4 m trunk (`c_wind_level0_reference_length`,
+  `fh = 2.55 L^-0.59` Hz = 1.13 Hz, `get_branch_resonance_hz()`, thesis
+  4.20) with `zeta = 0.9`; level 1 a 1 m limb (2.55 Hz) with `zeta = 0.4`.
+  A branch of another length uses the same ratios times its own fh.
+- Time: the shader rounds every sinusoid's frequency to whole cycles per
+  period and multiplies the whole cycle count by the period fraction
+  (`round(f P) * x`), so the motion is continuous across the wrap and the
+  phase error stays about 1e-3 cycle at 10 Hz however long the session.
 
 ### Wind response
 
@@ -386,10 +426,15 @@ follow the new response.
   the axis next to `USE_SKINNING`, so the casters and the ID image sway with
   the lit surface.
 - Primitive record: `wind_response` (`vec4`, the last field of `Primitive`;
-  `get_wind_record()`): x the level 0 length, y the level 0 flexibility, z the
-  c4 share, w the level 1 flexibility; zero for a mesh without a response.
-  Both record writers of `Primitive_buffer` and the draw-list record writer
-  write it.
+  `get_wind_record(mesh, world_from_node)`): x the level 0 length, y the
+  level 0 flexibility, z the c4 share, w the level 0 resonance fh in Hz of
+  the plant's world height (the level 0 length times the length of the
+  node's +Y axis), at most `c_wind_level0_max_resonance_hz` (4 Hz: thesis
+  4.20 is fitted to branches, and a 0.2 m tuft would get 6.6 Hz with
+  sinusoids up to 10.6 Hz, which buzz and alias); zero for a mesh without a response. Both
+  record writers of `Primitive_buffer` and the draw-list record writer write
+  it, the draw lists with the transform fields, so a scale change updates
+  fh.
 - Shader: `res/shaders/erhe_wind.glsl`, included by `standard.vert`, under
   `ERHE_USE_WIND` adds `erhe_wind_node_displacement()` to the decoded
   node-space position; every output derived from the position (clip
@@ -413,30 +458,41 @@ follow the new response.
 - The editor clamps the wind to the speed and turbulence the bounds assume
   (`c_wind_bound_speed`, `c_wind_bound_turbulence`; `Scene_root::update_wind()`),
   the `hard_max` of the two `Wind_config` fields.
-- Motion (a placeholder that the spectral motion of the plan replaces): the
-  world-space amplitude is `flexibility * (turbulence * 0.03 * speed *
-  sway(t) + 0.01 * speed * velocity)` in the xz plane, `sway` two sums of
-  three sines (0.37 / 0.71 / 1.29 Hz and 0.43 / 0.89 / 1.53 Hz, weights 0.5,
-  0.3, 0.2) with a phase of `dot(origin.xz, (0.37, 0.23))` turns from the
-  node's world origin, smooth in the position, so pieces that share a mesh
-  move differently and a dragged piece moves continuously; the vector is saturated smoothly at a
-  tip share of 0.6 (`a / sqrt(1 + (|a| / 0.6)^2)`). At 2 m/s a tree
-  (flexibility 0.15) moves about 1.5 % of its height at the tip, a grass
-  tuft (1.0) about 10 %.
+- Motion: per horizontal axis the sum of level 0's four sinusoids of
+  "Wind spectrum", sinusoid k at `ratio_k * fh` (fh from the record) with
+  amplitude `a_k`, the same frequencies on both axes and a fixed phase per
+  axis and per k. Each sinusoid adds a phase of `dot(origin.xz, g_k)` turns
+  from the node's world origin, `g_k` a different direction and wavelength
+  per k (0.37, 0.23 / -0.19, 0.41 / 0.29, -0.31 / -0.43, -0.17 turns per
+  metre), smooth in the position, so pieces that share a mesh or stand a
+  few metres apart move differently and a dragged piece moves
+  continuously. The world-space amplitude is `flexibility * (turbulence *
+  c_wind_sway_gain * speed * sum + c_wind_lean_gain * speed * velocity)` in
+  the xz plane (sway gain 0.015, lean gain 0.01), saturated smoothly after
+  the sum at the tip share `c_wind_max_tip_share` (`a / sqrt(1 + (|a| /
+  0.6)^2)`). The constants reach the shader as the defines
+  `ERHE_WIND_SWAY_GAIN`, `ERHE_WIND_LEAN_GAIN` and `ERHE_WIND_MAX_TIP_SHARE`
+  (`Program_interface::add_program_defines()`).
 - Bounds: `Mesh::get_aabb_world()` stays the rest bounds (level tools,
-  picking, ray tracing, the lightmap baker and PVS use them);
+  picking, ray tracing and the lightmap baker use them);
   `Mesh::get_render_aabb_world()` pads each primitive's node-space box by
   `Wind_response::get_node_padding()` before the world transform, and the
   draw lists (entry and piece bounds, the caster node extent), the bucket
   shadow path and the editor's color culling use it. The padding bounds the
   motion at the top of the `Wind_config` UI ranges (30 m/s, turbulence 4)
-  from the response alone: with `A` the saturated tip share there, `x_m`
+  from the response alone. The bound comes from the saturation, applied
+  after the sum: a sum of K sinusoids with `sum a_k^2 = 2` peaks at
+  `sqrt(2 K)` per axis, and whatever the spectrum the saturated tip share
+  stays below 0.6. With `A` the saturated tip share there, `x_m`
   the box top over the length and `r` the box's largest horizontal distance
   from the axis, it is `A (2 length U(x_m) + r U'(x_m))` - the axis point
   moves at most `A U` along and across the axis, and an offset turns by at
   most the tangent angle `A U'`.
 - Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
   an input of the passes that hold a swaying caster.
+- PVS: a mesh with a response is dynamic content
+  (`erhe::scene::is_pvs_static_shape()`, `doc/editor/pvs.md` D3): the bake
+  gives it no column and `Draw_list_scene` registers its entries untracked.
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

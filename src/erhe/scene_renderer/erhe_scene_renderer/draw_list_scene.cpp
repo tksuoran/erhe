@@ -695,8 +695,9 @@ namespace {
 // Same math as Primitive_buffer::write_primitive(): the normal matrix is the
 // transposed adjugate, mirrored for negative-determinant nodes (the node
 // flag is maintained by Node::update_transform()).
-void write_transform_fields(std::byte* record, const Primitive_struct& offsets, const erhe::scene::Node& node)
+void write_transform_fields(std::byte* record, const Primitive_struct& offsets, const erhe::scene::Mesh& mesh)
 {
+    const erhe::scene::Node& node = mesh;
     const glm::mat4 world_from_node      = node.world_from_node();
     const bool      negative_determinant = (node.get_flag_bits() & erhe::Item_flags::negative_determinant) == erhe::Item_flags::negative_determinant;
     constexpr glm::mat4 invert_normal{
@@ -711,6 +712,9 @@ void write_transform_fields(std::byte* record, const Primitive_struct& offsets, 
         : normal_transform_;
     std::memcpy(record + offsets.world_from_node,  &world_from_node,  sizeof(glm::mat4));
     std::memcpy(record + offsets.normal_transform, &normal_transform, sizeof(glm::mat4));
+    // The level 0 resonance follows the node scale.
+    const glm::vec4 wind_record = get_wind_record(mesh, world_from_node);
+    std::memcpy(record + offsets.wind_response, &wind_record, sizeof(glm::vec4));
 }
 
 // The material slot comes from the OBJECT, not from the set: membership was
@@ -788,13 +792,12 @@ void Draw_list_scene::write_entry_record(const Draw_list_object& object, const D
     const Primitive_struct&  offsets = m_primitive_interface.offsets;
     const erhe::scene::Mesh* mesh    = object.info.mesh.get();
     ERHE_VERIFY(mesh != nullptr);
-    const erhe::scene::Node* node = mesh;
     const std::vector<erhe::scene::Mesh_primitive>& mesh_primitives = mesh->get_primitives();
     ERHE_VERIFY(entry.mesh_primitive_index < mesh_primitives.size());
     const erhe::scene::Mesh_primitive& mesh_primitive = mesh_primitives[entry.mesh_primitive_index];
 
     std::memset(record, 0, m_primitive_record_stride);
-    write_transform_fields(record, offsets, *node);
+    write_transform_fields(record, offsets, *mesh);
     // color / size: pass-dependent, patched by Primitive_buffer::update() per
     // draw; zero here.
     std::memcpy(record + offsets.lightmap_scale_offset, &mesh_primitive.lightmap_uv_scale_offset, sizeof(glm::vec4));
@@ -805,8 +808,6 @@ void Draw_list_scene::write_entry_record(const Draw_list_object& object, const D
     write_slot_fields(record, offsets, object, m_material_set, *mesh, mesh_primitive, buffer_mesh);
     std::memcpy(record + offsets.base_vertex, &entry.base_vertex, sizeof(uint32_t));
     write_position_quantization_fields(record, offsets, buffer_mesh);
-    const glm::vec4 wind_record = get_wind_record(*mesh);
-    std::memcpy(record + offsets.wind_response, &wind_record, sizeof(glm::vec4));
 }
 
 // The culling box of one entry: its piece's box under the node's transform
@@ -887,6 +888,10 @@ void Draw_list_scene::write_object_bounds(const uint32_t object_index)
 auto Draw_list_scene::find_pvs_column(const Draw_list_object& object, const uint32_t mesh_primitive_index) const -> uint32_t
 {
     if (!m_pvs_database || !object.info.mesh) {
+        return erhe::scene::Pvs_database::untracked_column;
+    }
+    // Dynamic content (a skinned or swaying mesh) is never culled by the PVS, whatever the bake held.
+    if (!erhe::scene::is_pvs_static_shape(*object.info.mesh)) {
         return erhe::scene::Pvs_database::untracked_column;
     }
     const std::string_view uid = m_pvs_identity_function
@@ -1075,7 +1080,7 @@ void Draw_list_scene::write_object_transform(const uint32_t object_index)
     object.has_world_aabb = true;
     const float max_axis_scale = get_max_axis_scale(*node);
     for (const Draw_list_entry_location& location : object.locations) {
-        write_transform_fields(get_record(location), offsets, *node);
+        write_transform_fields(get_record(location), offsets, *mesh);
         Draw_list&             draw_list  = edit_draw_list(location.draw_list_index);
         Draw_list_entry&       entry      = draw_list.entries[location.entry_index];
         const erhe::math::Aabb entry_aabb = get_entry_world_aabb(object, entry, world_aabb);

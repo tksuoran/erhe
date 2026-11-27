@@ -67,7 +67,11 @@ viewpoints is not conservative; it stays the verification oracle (the
   visible when any of its triangles is.
 - Column: the database's index of one baked entry, assigned at bake time.
   At runtime every entry maps to its column or to "untracked" (never
-  culled by the PVS).
+  culled by the PVS). The dynamic entries - skinned meshes and meshes with
+  a wind response (`is_pvs_static_shape()`) - are untracked whatever the
+  database holds (`Draw_list_scene::find_pvs_column()`); a mesh that gains a
+  wind response after the bake re-registers untracked, which drops its
+  column and marks the database stale (D4).
 - Identity of a baked entry: the mesh node's glTF uid
   (`Item::get_gltf_uid()`, which every item has from its creation,
   `doc/editor/scene_serialization.md` "Unique IDs") and the mesh primitive
@@ -109,7 +113,9 @@ viewpoints is not conservative; it stays the verification oracle (the
   box to the static content's bounds). The cells are a uniform grid over
   the box (`Pvs_baker` in `doc/editor/renderers.md` computes it).
 - D3 Static set. The bake gives a column to the entries that are content,
-  visible at bake time, not skinned, with valid bounds, opaque or alpha
+  visible at bake time, not skinned and without a wind response (the
+  vertices of either move relative to the node;
+  `erhe::scene::is_pvs_static_shape()`), with valid bounds, opaque or alpha
   tested, on a node whose ancestors and itself carry no rigid body of a
   motion mode other than static and are the target of no animation
   (`Pvs_baker` in `doc/editor/renderers.md` names the checks). Translucent

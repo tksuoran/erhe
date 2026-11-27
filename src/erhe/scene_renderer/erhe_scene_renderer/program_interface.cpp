@@ -3,12 +3,15 @@
 #include "erhe_scene_renderer/buffer_binding_points.hpp"
 #include "erhe_scene_renderer/light_cluster.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
+#include "erhe_scene/wind_response.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
 
 #include <string>
 
@@ -300,12 +303,30 @@ Program_interface::Program_interface(
     bind_group_layout = std::make_unique<erhe::graphics::Bind_group_layout>(graphics_device, layout_create_info);
 }
 
+namespace {
+
+// A GLSL float literal that reads back as value.
+[[nodiscard]] auto glsl_float(const float value) -> std::string
+{
+    std::string text = fmt::format("{}", value);
+    if (text.find_first_of(".e") == std::string::npos) {
+        text += ".0";
+    }
+    return text;
+}
+
+} // anonymous namespace
+
 void Program_interface::add_program_defines(std::vector<std::pair<std::string, std::string>>& defines) const
 {
     defines.emplace_back("ERHE_SHADOW_MAPS", "1");
     defines.emplace_back("ERHE_GRID_LABELS", "1");
     // The light cluster header stride of light_cluster.data[] (light_cluster.hpp).
     defines.emplace_back("ERHE_LIGHT_CLUSTER_HEADER_UINT_COUNT", std::to_string(c_light_cluster_header_uint_count) + "u");
+    // The level 0 wind motion constants of erhe_wind.glsl (erhe_scene/wind_response.hpp).
+    defines.emplace_back("ERHE_WIND_MAX_TIP_SHARE", glsl_float(erhe::scene::c_wind_max_tip_share));
+    defines.emplace_back("ERHE_WIND_SWAY_GAIN",     glsl_float(erhe::scene::c_wind_sway_gain));
+    defines.emplace_back("ERHE_WIND_LEAN_GAIN",     glsl_float(erhe::scene::c_wind_lean_gain));
 }
 
 auto Program_interface::make_prototype(

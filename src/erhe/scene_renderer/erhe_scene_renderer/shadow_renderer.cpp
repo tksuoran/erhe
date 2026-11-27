@@ -207,7 +207,7 @@ void Shadow_map_cache::begin_frame(
     if (!still_air) {
         effective_wind = wind;
     }
-    const bool wind_moved = (effective_wind.wind != m_wind.wind) || (effective_wind.wind_time != m_wind.wind_time);
+    const bool wind_moved = !(effective_wind == m_wind);
     if (!forget_all && wind_moved) {
         forget_wind_casters(m_passes_2d);
         forget_wind_casters(m_cube_faces);

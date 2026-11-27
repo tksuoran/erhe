@@ -27,6 +27,7 @@ add_executable(${_target}
     test_shader_define_constants.cpp
     test_shader_key.cpp
     test_shadow_caster_class.cpp
+    test_wind_spectrum.cpp
 )
 
 target_link_libraries(${_target}

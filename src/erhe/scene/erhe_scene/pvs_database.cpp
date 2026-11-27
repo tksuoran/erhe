@@ -1,4 +1,5 @@
 #include "erhe_scene/pvs_database.hpp"
+#include "erhe_scene/mesh.hpp"
 
 #include "erhe_hash/hash.hpp"
 
@@ -71,6 +72,11 @@ auto make_pvs_world_bounds(const erhe::math::Aabb& world_aabb) -> std::array<flo
         world_aabb.min.x, world_aabb.min.y, world_aabb.min.z,
         world_aabb.max.x, world_aabb.max.y, world_aabb.max.z
     };
+}
+
+auto is_pvs_static_shape(const Mesh& mesh) -> bool
+{
+    return !mesh.skin && !mesh.get_wind_response().has_value();
 }
 
 auto compute_pvs_transform_hash(const glm::mat4& world_from_node, const erhe::math::Aabb& world_aabb) -> uint64_t

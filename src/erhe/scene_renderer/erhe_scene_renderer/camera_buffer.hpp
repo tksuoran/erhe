@@ -79,7 +79,9 @@ public:
     std::size_t view_origin;              // vec4 xyz = view origin in world, w = 0
     std::size_t clip_from_view_relative;  // mat4 clip_from_world * translate(view_origin), composed in double
     std::size_t wind;                     // vec4 xyz = world-space wind velocity (m/s), w = turbulence factor
-    std::size_t wind_time;                // vec4 x = wind time (s), yzw unused
+    std::size_t wind_time;                // vec4 x = wind time as a fraction of the period, y = the period (s), zw unused
+    std::size_t wind_frequency_ratios;    // vec4[3] per level the K frequency ratios
+    std::size_t wind_amplitudes;          // vec4[3] per level the K amplitudes
 };
 
 // The view origin of a pass whose (first) camera has this world_from_camera:
@@ -167,6 +169,9 @@ public:
     glm::vec4 atmosphere          {32.0f,  0.5f,    0.99996f, 30.0f};
 };
 
+// Spectrum levels of Wind_parameters: level 0 (trunk), level 1 (branch) and the leaf.
+inline constexpr std::size_t c_wind_level_count = 3;
+
 // Wind of the foliage animation (doc/erhe/scene_renderer.md "Wind"), written
 // to the camera UBO of every pass that draws scene meshes. The default is no wind.
 class Wind_parameters
@@ -174,8 +179,13 @@ class Wind_parameters
 public:
     // xyz = world-space wind velocity (heading times speed, m/s), w = turbulence factor.
     glm::vec4 wind     {0.0f, 0.0f, 0.0f, 0.0f};
-    // x = wind time in seconds, yzw unused.
+    // x = wind time as a fraction [0, 1) of the period, y = the period in seconds (make_wind_time()), zw unused.
     glm::vec4 wind_time{0.0f, 0.0f, 0.0f, 0.0f};
+    // Per level (0, 1, leaf) the K frequency ratios and amplitudes of set_wind_spectra(); zero is no sway.
+    std::array<glm::vec4, c_wind_level_count> wind_frequency_ratios{};
+    std::array<glm::vec4, c_wind_level_count> wind_amplitudes{};
+
+    [[nodiscard]] auto operator==(const Wind_parameters& other) const -> bool = default;
 };
 
 class Camera_interface

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Foliage wind: headless checks of doc/erhe/scene_renderer.md "Wind response".
 
-    python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway]
+    python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -18,6 +18,17 @@ rgba32f) and compares them pixel by pixel:
 
 The pixel classes come from a world-position render (shader_debug 36) and a
 color render of the rest pose. PNG renders of wind on at t0 and t1 go to logs/foliage_wind/.
+
+Group spectrum (step 3): a second scene with two trees and two grass tufts,
+the pieces of one shape 5 m apart. Renders at 8 times 0.25 s apart:
+
+  - the motion does not repeat with the lowest sinusoid: the color image at
+    t0 differs from every later image over every piece;
+  - the pieces of one shape do not sway in phase: the mean world x of each
+    piece's pixels (world-position renders) traces a different path over the
+    8 times for the two pieces.
+
+PNG renders of the first two times go to logs/foliage_wind/.
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
 line per check, exit code 1 when any check fails.
@@ -59,7 +70,19 @@ DIFFERENCE = 1.0e-3
 MIN_CHANGED_PIXELS = 4
 
 
-def camera():
+# Group spectrum: shape, position; the pieces of one shape 5 m apart.
+SPECTRUM_PIECES = [("nature.tree", -6.0), ("nature.tree", -1.0), ("nature.grass_tuft", 2.0), ("nature.grass_tuft", 7.0)]
+SPECTRUM_CENTER = 0.5
+SPECTRUM_STEP   = 0.25
+SPECTRUM_TIMES  = 8
+# The two pieces of a shape are out of phase when their sway paths differ by this share of the larger path.
+PHASE_DIFFERENCE = 0.25
+
+
+def camera(center=ROW_CENTER):
+    if center == SPECTRUM_CENTER:
+        return {"eye": [SPECTRUM_CENTER, 4.0, 16.0], "target": [SPECTRUM_CENTER, 2.0, 0.0], "fov_y_degrees": 45.0, "near": 0.1,
+                "far": 200.0, "shadow_range": 60.0}
     return {"eye": [ROW_CENTER, 6.0, 24.0], "target": [ROW_CENTER, 3.0, -2.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
             "shadow_range": 80.0}
 
@@ -82,16 +105,18 @@ def read_pfm(path):
 
 
 class Session:
-    def __init__(self, editor, scene):
+    def __init__(self, editor, scene, center=ROW_CENTER, prefix=""):
         self.e = editor
         self.scene = scene
+        self.center = center
+        self.prefix = prefix
         self.index = 0
 
     def render(self, label, output="linear", shader_debug=0):
         self.index += 1
         extension = "pfm" if output == "linear" else "png"
-        path = os.path.join(OUTPUT_DIR, f"{self.index:02d}_{label}.{extension}")
-        arguments = {"scene": self.scene, "camera": camera(), "width": WIDTH, "height": HEIGHT, "output": output,
+        path = os.path.join(OUTPUT_DIR, f"{self.prefix}{self.index:02d}_{label}.{extension}")
+        arguments = {"scene": self.scene, "camera": camera(self.center), "width": WIDTH, "height": HEIGHT, "output": output,
                      "msaa_samples": 0, "path": path, "shader_debug": shader_debug}
         if output == "linear":
             arguments["color_format"] = "rgba32f"
@@ -167,7 +192,7 @@ def identical(a, b):
     return a == b
 
 
-def build_scene(editor):
+def build_scene(editor, pieces, center):
     before = set(editor.scene_names())
     editor.call("create_scene")
     deadline = time.monotonic() + 60.0
@@ -182,13 +207,13 @@ def build_scene(editor):
                                     "roughness": 0.9, "metallic": 0.0})
     editor.wait_idle()
     editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Ground", "size": [80.0, 0.2, 40.0],
-                                 "position": [ROW_CENTER, -0.1, -8.0], "motion_mode": "none", "material_name": "Ground Material"})
+                                 "position": [center, -0.1, -8.0], "motion_mode": "none", "material_name": "Ground Material"})
     editor.call("create_light", {"scene_name": scene, "name": "Sun", "type": "directional", "intensity": 3.0,
-                                 "position": [ROW_CENTER, 20.0, 10.0]})
+                                 "position": [center, 20.0, 10.0]})
     editor.wait_idle()
     half = math.radians(-SUN_TILT) * 0.5
     editor.call("set_node_transform", {"scene_name": scene, "node_name": "Sun", "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
-    requests = [{"shape": shape, "position": [x, 0.0, 0.0], "name": f"wind {shape}"} for shape, x in PIECES]
+    requests = [{"shape": shape, "position": [x, 0.0, 0.0], "name": f"wind {shape} {x}"} for shape, x in pieces]
     reply = editor.call("level_place_pieces", {"scene_name": scene, "pieces": requests})
     editor.wait_idle()
     return scene, reply["pieces"]
@@ -237,16 +262,76 @@ def run_sway(s, pieces):
         check("shadow map cache: wind on redraws the sun's layer while time advances", count_on_1 > count_on_0)
 
     s.set_wind(False)
-    s.e.call("advance_time", {"mode": "wall_clock"})
     print(f"  wind on t0: {png_0}")
     print(f"  wind on t1: {png_1}")
+
+
+def piece_pixels_of(world, pieces):
+    """Per piece: the pixel indices inside its rest bounds (above the ground)."""
+    margin = 0.3
+    result = [[] for _ in pieces]
+    for index, (x, y, z) in enumerate(world):
+        if y < 0.03:
+            continue
+        for i, piece in enumerate(pieces):
+            lo, hi = piece["world_aabb"]["min"], piece["world_aabb"]["max"]
+            if (lo[0] - margin <= x <= hi[0] + margin) and (lo[2] - margin <= z <= hi[2] + margin) and (y <= hi[1] + margin):
+                result[i].append(index)
+                break
+    return result
+
+
+def mean_world_x(world, indices, lo, hi):
+    """The mean world x of the pixels in indices that still show the piece (inside its padded column)."""
+    xs = [world[i][0] for i in indices if (world[i][1] >= 0.03) and (lo - 1.0 <= world[i][0] <= hi + 1.0)]
+    return (sum(xs) / len(xs)) if xs else 0.0
+
+
+def run_spectrum(s, pieces):
+    s.set_wind(False)
+    rest_world = s.pixels("spectrum_world_rest", shader_debug=36)
+    columns = piece_pixels_of(rest_world, pieces)
+    for (shape, x), p in zip(SPECTRUM_PIECES, columns):
+        print(f"  {shape} at x {x}: {len(p)} pixels")
+    s.set_wind(True)
+    images = []
+    paths = []
+    pngs = []
+    for step in range(SPECTRUM_TIMES):
+        if step > 0:
+            s.advance(SPECTRUM_STEP)
+        images.append(s.pixels(f"spectrum_t{step}"))
+        world = s.pixels(f"spectrum_world_t{step}", shader_debug=36)
+        paths.append([mean_world_x(world, p, piece["world_aabb"]["min"][0], piece["world_aabb"]["max"][0])
+                      for p, piece in zip(columns, pieces)])
+        if step < 2:
+            pngs.append(s.render(f"spectrum_t{step}", output="png"))
+
+    for i, ((shape, x), p) in enumerate(zip(SPECTRUM_PIECES, columns)):
+        moved = [changed_count(images[0], images[step], p) for step in range(1, SPECTRUM_TIMES)]
+        check(f"spectrum: {shape} at x {x} differs at every later time from t0", (len(p) > 0) and (min(moved) >= MIN_CHANGED_PIXELS),
+              f"changed pixels {moved}")
+    for shape in sorted({shape for shape, _ in SPECTRUM_PIECES}):
+        first, second = [i for i, (name, _) in enumerate(SPECTRUM_PIECES) if name == shape]
+        sway_a = [row[first] - paths[0][first] for row in paths]
+        sway_b = [row[second] - paths[0][second] for row in paths]
+        scale = max(max(abs(v) for v in sway_a), max(abs(v) for v in sway_b))
+        difference = max(abs(a - b) for a, b in zip(sway_a, sway_b))
+        check(f"spectrum: the two {shape} pieces 5 m apart sway out of phase", (scale > 0.0) and (difference > PHASE_DIFFERENCE * scale),
+              f"largest path difference {difference:.4f} m of {scale:.4f} m")
+
+    s.set_wind(False)
+    print(f"  spectrum t0: {pngs[0]}")
+    print(f"  spectrum t1: {pngs[1]}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     parser.add_argument("--only-sway", action="store_true", help="run only the sway group")
+    parser.add_argument("--only-spectrum", action="store_true", help="run only the spectrum group")
     args = parser.parse_args()
+    run_all = not (args.only_sway or args.only_spectrum)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -255,9 +340,14 @@ def main():
         editor.wait_idle()
         # Manual time from the start: the frames before the freeze do not move the wind time.
         editor.call("advance_time", {"mode": "manual"})
-        scene, pieces = build_scene(editor)
-        s = Session(editor, scene)
-        run_sway(s, pieces)
+        if run_all or args.only_sway:
+            scene, pieces = build_scene(editor, PIECES, ROW_CENTER)
+            run_sway(Session(editor, scene), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_spectrum:
+            scene, pieces = build_scene(editor, SPECTRUM_PIECES, SPECTRUM_CENTER)
+            run_spectrum(Session(editor, scene, SPECTRUM_CENTER, "spectrum_"), pieces)
+        editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

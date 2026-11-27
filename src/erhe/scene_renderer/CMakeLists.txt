@@ -75,6 +75,8 @@ erhe_target_sources_grouped(
     erhe_scene_renderer/shadow_renderer.hpp
     erhe_scene_renderer/texel_renderer.cpp
     erhe_scene_renderer/texel_renderer.hpp
+    erhe_scene_renderer/wind_spectrum.cpp
+    erhe_scene_renderer/wind_spectrum.hpp
 
     erhe_scene_renderer/caster_extents_identity.hpp
     erhe_scene_renderer/cull_classification.hpp

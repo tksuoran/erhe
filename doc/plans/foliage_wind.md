@@ -46,7 +46,9 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   driven by turbulent wind (4.5). Its amplitude spectrum is the wind
   spectrum `P(f) ~ vm / (1 + f / vm)^(5/3)` (4.15) times the oscillator
   response `1 / sqrt((fh^2 - f^2)^2 + (f gamma)^2)` (4.16), with the
-  resonance `fh = 2.55 L^-0.59` Hz of a leafy branch of length L (4.20).
+  resonance `fh = 2.55 L^-0.59` Hz of a leafy branch of length L (4.20),
+  at most 4 Hz: the fit is for branches, and a higher value makes small
+  plants buzz.
   The CPU samples that spectrum at K frequencies per level and the shader
   sums K sinusoids per deflection axis, with a phase per branch. The thesis
   stores the inverse Fourier transform in 2D motion textures (4.5.3); erhe
@@ -146,12 +148,10 @@ Step 1, the wind state in the settings and the camera block, is built
 `doc/editor/settings_codegen_scene_reference.md` "Wind"). Step 2, the
 whole-plant sway, is built (`doc/erhe/scene_renderer.md` "Wind response",
 `doc/erhe/shadows.md` "Shadow map cache", `scripts/foliage_wind_verify.py
---only-sway`); its motion is a placeholder until step 3.
+--only-sway`). Step 3, the spectral motion and wind meshes as dynamic PVS
+content, is built (`doc/erhe/scene_renderer.md` "Wind spectrum",
+`doc/editor/pvs.md`, `--only-spectrum`).
 
-3. Spectral motion (visual). W3: the spectrum sampling with unit tests (the
-   peak sits at fh for low damping, the amplitudes fall with frequency for
-   high damping), the pairs in the camera block, the shader sum, D6 from the
-   spectrum's amplitude. Wind meshes are dynamic for the PVS (D6).
 4. Branch level, trees (visual). D5 through the whole path (Geogram
    attributes, `Kit_mesh_builder`, `extract_kit_slot_mesh`, the primitive
    builder, the wind vertex format, shader inputs) and W1, W2 at level 1.
@@ -172,8 +172,9 @@ whole-plant sway, is built (`doc/erhe/scene_renderer.md` "Wind response",
    response through the world-space bake of prepared assets, the OpenGL
    tree, `doc/editor/level_tools.md` and `doc/erhe/scene_renderer.md`
    brought up to date; shadow pass flags per pass under GPU-generated
-   commands (one plant flags every cached pass of its layer there); then the
-   gates: `editor_level_tests`,
+   commands (one plant flags every cached pass of its layer there); render
+   bounds padded for the configured wind in place of the 30 m/s limit, which
+   pads every plant by more than its height; then the gates: `editor_level_tests`,
    `scripts/level_tools_verify.py`, `ctest -L editor`.
 
 ## Later

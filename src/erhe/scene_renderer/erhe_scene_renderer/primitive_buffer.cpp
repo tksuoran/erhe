@@ -1,6 +1,7 @@
 // #define SPDLOG_ACTIVE_LEVEL SPDLOG_LEVEL_TRACE
 
 #include "erhe_scene_renderer/primitive_buffer.hpp"
+#include "erhe_scene_renderer/wind_spectrum.hpp"
 #include "erhe_scene_renderer/draw_list.hpp"
 #include "erhe_scene_renderer/material_set.hpp"
 #include "erhe_scene_renderer/buffer_binding_points.hpp"
@@ -58,14 +59,19 @@ Primitive_interface::Primitive_interface(erhe::graphics::Device& graphics_device
     primitive_block.add_struct("primitives", &primitive_struct, erhe::graphics::Shader_resource::unsized_array);
 }
 
-auto get_wind_record(const erhe::scene::Mesh& mesh) -> glm::vec4
+auto get_wind_record(const erhe::scene::Mesh& mesh, const glm::mat4& world_from_node) -> glm::vec4
 {
     const std::optional<erhe::scene::Wind_response>& response = mesh.get_wind_response();
     if (!response.has_value()) {
         return glm::vec4{0.0f};
     }
     const erhe::scene::Wind_response& wind = response.value();
-    return glm::vec4{wind.level0_length, wind.level0_flexibility, wind.level0_c4_share, wind.level1_flexibility};
+    // The resonance of the plant's world height: the node +Y axis carries the scale along the axis.
+    const float world_length = wind.level0_length * glm::length(glm::vec3{world_from_node[1]});
+    const float resonance    = (world_length > 0.0f)
+        ? std::min(get_branch_resonance_hz(world_length), c_wind_level0_max_resonance_hz)
+        : c_wind_level0_max_resonance_hz;
+    return glm::vec4{wind.level0_length, wind.level0_flexibility, wind.level0_c4_share, resonance};
 }
 
 namespace {
@@ -219,7 +225,7 @@ void Primitive_buffer::write_primitive(
     write(primitive_gpu_data, write_offset + offsets.position_offset,       as_span(quantization.offset));
     write(primitive_gpu_data, write_offset + offsets.texcoord_scale,        as_span(texcoord_quantization.scale ));
     write(primitive_gpu_data, write_offset + offsets.texcoord_offset,       as_span(texcoord_quantization.offset));
-    const glm::vec4 wind_record = get_wind_record(*mesh);
+    const glm::vec4 wind_record = get_wind_record(*mesh, world_from_node);
     write(primitive_gpu_data, write_offset + offsets.wind_response,         as_span(wind_record));
     write_offset += entry_size;
 

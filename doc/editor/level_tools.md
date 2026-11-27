@@ -3313,7 +3313,10 @@ world position. The Level Kit thumbnails show the rest pose: they render
 through a preview scene, whose wind is zero.
 
 `scripts/foliage_wind_verify.py --only-sway` places one piece of each
-foliage shape and compares renders of wind on, wind off and frozen time.
+foliage shape and compares renders of wind on, wind off and frozen time;
+`--only-spectrum` renders two trees and two grass tufts at 8 times and
+checks that the motion does not repeat and that pieces 5 m apart sway out
+of phase.
 
 ## Parameter rows
 
