@@ -155,10 +155,10 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   `extract_kit_slot_mesh` copies them. A wind mesh whose format lacks the
   stream has level 0 motion only.
 - D6 Bounds. `Mesh::get_render_aabb_world()` is the world bounding box
-  padded by the largest displacement the wind response allows at the upper
-  limits of `Wind_config`; culling, shadow fitting and the draw lists use
-  it. `Mesh::get_aabb_world()`, ray tracing, CPU picking and the level
-  tools keep the rest pose.
+  padded by the largest displacement the wind response gives under the
+  configured wind; culling, shadow fitting and the draw lists use it, and a
+  change of the wind config refreshes it. `Mesh::get_aabb_world()`, ray
+  tracing, CPU picking and the level tools keep the rest pose.
 - D7 Phase per piece. The level 0 phase and the gust sample are smooth
   functions of the node's world position (`world_from_node[3]`), so pieces
   that share one mesh move differently and a piece that is dragged keeps a
@@ -184,27 +184,30 @@ the branch level for `nature.tree` and `nature.bush`, is built
 branch level for the other vegetation shapes and the cluster form of
 `nature.blocky_tree`, is built (`doc/editor/level_tools.md`). Step 6, the wind
 direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
-"Gusts", `--only-direction`, `--only-gusts`).
+"Gusts", `--only-direction`, `--only-gusts`). Step 7, the leaf flutter, is
+built (`doc/erhe/scene_renderer.md` "Leaf flutter", `--only-flutter`).
 
-7. Leaf flutter (visual; the user ranks it below the other steps: a
-   problem found in its review moves to "Later" instead of holding the
-   step). W5: the leaf waves of the turbulence field in
-   the camera block, the shader's deflection and torsion as the innermost
-   deformation, the bound, and the generators' leaf coordinate on clump,
-   blade, frond, fan and leaf vertices. Check: with the branch and plant
-   flexibility of a test wind response at zero the leaves still move, wood
-   does not, and a part stays joined where its leaf coordinate is 0.
+7b. Render bounds (visual in shadow sharpness). D6 as a tight bound: the
+   padding of `Mesh::get_render_aabb_world()` is the largest displacement
+   the configured wind gives - each level's deflection at its tip, plus the
+   chord a carried offset sweeps when it turns (at most twice the offset
+   times the sine of half the turn), the leaf deflection, and the torsion
+   chord over the largest distance of a leaf vertex from its branch axis.
+   A change of the effective `Wind_config` refreshes the bounds of the
+   meshes with a wind response, at the change. Check: the padding of each
+   vegetation shape at the default wind and at the limits, as numbers in
+   the report; the C++ mirror test bounds the shader's displacement; the
+   shadow of a small scene with and without a tree is equally sharp.
 8. Normals (visual in specular and transmitted light). W6.
 9. Final pass. Selection outline and edge lines of a swaying mesh
    (`content_line_ribbon.vert`, `compute_before_line.comp`); the world-space
    bake of prepared assets leaves out an item with the foliage animation
    flag set, by the D4.1 predicate, so it stays a node-space mesh with its
    wind response; shadow pass flags per pass under GPU-generated commands
-   (one plant flags every cached pass of its layer there); render bounds
-   padded for the configured wind in place of the 30 m/s limit, which pads
-   every plant by more than its height; `doc/editor/level_tools.md` and
-   `doc/erhe/scene_renderer.md` brought up to date; then the gates:
-   `editor_level_tests`, `scripts/level_tools_verify.py`, `ctest -L editor`.
+   (one plant flags every cached pass of its layer there);
+   `doc/editor/level_tools.md` and `doc/erhe/scene_renderer.md` brought up
+   to date; then the gates: `editor_level_tests`,
+   `scripts/level_tools_verify.py`, `ctest -L editor`.
 
 ## Later
 
@@ -221,6 +224,10 @@ direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
   sprays. They ride rigidly on their branch today.
 - A branch that bends along its own curve: a strongly curved blade or
   crozier bends about the straight line from its root to its tip.
+- Leaf flutter follow-ups: a frond's base ring has a leaf coordinate above
+  zero at the crown where its base taper is above zero; crown clumps
+  outside a branch flutter along the node axes without torsion, unlike
+  limb clumps; the breeze shimmer is 1 - 2 cm on a tree.
 - Conifer tiers built from separate boughs, each rooted on the trunk: a
   tier is one closed skirt today, whose columns share a resonance and join
   the trunk at its caps, so it ripples where boughs would swing.
