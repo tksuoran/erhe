@@ -818,11 +818,24 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
 }
 
 #if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+// The tint of a receiver behind the tint caster nearest the light. The tint
+// map's product holds every tint caster in front of the nearest occluder, a
+// receiver that is itself one included: receiver_transmittance is what the
+// receiver's own surface wrote (vec3(1.0) for a receiver that wrote
+// nothing), divided out here.
+vec3 erhe_shadow_tint_behind(vec3 tint, vec3 receiver_transmittance)
+{
+    return min(tint / max(receiver_transmittance, vec3(1.0e-4)), vec3(1.0));
+}
+#endif
+
+#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
 // The light's visibility times the transmittance of the tint casters between
 // the light and the receiver (doc/erhe/shadows.md "Transparent shadows"): the
 // tint map's product, taken where the receiver is behind the tint caster
-// nearest the light. Arguments as sample_light_visibility().
-vec3 sample_light_transmission(vec3 view_relative_position, float vertex_rounding, uint light_index, uint shadow_record, vec4 receiver_plane) {
+// nearest the light. Arguments as sample_light_visibility();
+// receiver_transmittance as erhe_shadow_tint_behind().
+vec3 sample_light_transmission(vec3 view_relative_position, float vertex_rounding, uint light_index, uint shadow_record, vec4 receiver_plane, vec3 receiver_transmittance) {
     float visibility = sample_light_map(view_relative_position, vertex_rounding, light_index, shadow_record, receiver_plane, false);
     if (!(visibility > 0.0)) {
         return vec3(0.0);
@@ -834,7 +847,7 @@ vec3 sample_light_transmission(vec3 view_relative_position, float vertex_roundin
     Light_shadowed light          = light_shadowed_array.lights[shadow_record];
     vec3           receiver_point = get_light_relative_position(view_relative_position, light.view_origin.xyz);
     vec4           h              = light.texture_from_view_relative * vec4(receiver_point, 1.0);
-    vec3           tint           = textureLod(s_shadow_tint, vec3(h.xy / h.w, light.shadow_params.y), 0.0).rgb;
+    vec3           tint           = erhe_shadow_tint_behind(textureLod(s_shadow_tint, vec3(h.xy / h.w, light.shadow_params.y), 0.0).rgb, receiver_transmittance);
     return visibility * mix(tint, vec3(1.0), in_front);
 }
 #endif
@@ -998,7 +1011,7 @@ float sample_point_light_visibility(vec3 view_relative_position, float vertex_ro
 
 #if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
 // As sample_light_transmission(), for a point light's cube.
-vec3 sample_point_light_transmission(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane)
+vec3 sample_point_light_transmission(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane, vec3 receiver_transmittance)
 {
     float visibility = sample_point_light_map(view_relative_position, vertex_rounding, light_view_origin, cube_index, caster_vertex_rounding, receiver_plane, false);
     if (!(visibility > 0.0)) {
@@ -1009,7 +1022,7 @@ vec3 sample_point_light_transmission(vec3 view_relative_position, float vertex_r
         return vec3(visibility);
     }
     vec3 light_to_receiver = get_light_relative_position(view_relative_position, light_view_origin);
-    vec3 tint              = textureLod(s_shadow_cube_tint, vec4(light_to_receiver, cube_index), 0.0).rgb;
+    vec3 tint              = erhe_shadow_tint_behind(textureLod(s_shadow_cube_tint, vec4(light_to_receiver, cube_index), 0.0).rgb, receiver_transmittance);
     return visibility * mix(tint, vec3(1.0), in_front);
 }
 #endif
@@ -1077,7 +1090,7 @@ float sample_point_light_visibility_normal_offset(vec3 view_relative_position, v
 // The normal-offset lookups with the tint maps: one nearest fetch of the
 // tint depth at the offset receiver decides whether it is behind the tint
 // caster nearest the light.
-vec3 sample_light_transmission_normal_offset(vec3 view_relative_position, vec3 geometric_normal, uint shadow_record) {
+vec3 sample_light_transmission_normal_offset(vec3 view_relative_position, vec3 geometric_normal, uint shadow_record, vec3 receiver_transmittance) {
     float visibility = sample_light_visibility_normal_offset(view_relative_position, geometric_normal, shadow_record);
     if (!(visibility > 0.0)) {
         return vec3(0.0);
@@ -1102,10 +1115,10 @@ vec3 sample_light_transmission_normal_offset(vec3 view_relative_position, vec3 g
     float cdd            = camera.cameras[c_view_index].clip_depth_direction;
     bool  in_front       = ((-cdd) * clamp(p.z, 0.0, 1.0)) >= ((-cdd) * textureLod(s_shadow_tint_depth, uv_layer, 0.0).r);
 #   endif
-    return in_front ? vec3(visibility) : (visibility * textureLod(s_shadow_tint, uv_layer, 0.0).rgb);
+    return in_front ? vec3(visibility) : (visibility * erhe_shadow_tint_behind(textureLod(s_shadow_tint, uv_layer, 0.0).rgb, receiver_transmittance));
 }
 
-vec3 sample_point_light_transmission_normal_offset(vec3 view_relative_position, vec3 geometric_normal, uint shadow_record) {
+vec3 sample_point_light_transmission_normal_offset(vec3 view_relative_position, vec3 geometric_normal, uint shadow_record, vec3 receiver_transmittance) {
     float visibility = sample_point_light_visibility_normal_offset(view_relative_position, geometric_normal, shadow_record);
     if (!(visibility > 0.0)) {
         return vec3(0.0);
@@ -1122,7 +1135,7 @@ vec3 sample_point_light_transmission_normal_offset(vec3 view_relative_position, 
     light_to_receiver      += (lit_normal * (texels.x * texel * sin_theta)) + (to_light * (texels.y * texel));
     vec4  direction_cube    = vec4(light_to_receiver, light.shadow_params.z);
     bool  in_front          = length(light_to_receiver) <= textureLod(s_shadow_cube_tint_depth, direction_cube, 0.0).r;
-    return in_front ? vec3(visibility) : (visibility * textureLod(s_shadow_cube_tint, direction_cube, 0.0).rgb);
+    return in_front ? vec3(visibility) : (visibility * erhe_shadow_tint_behind(textureLod(s_shadow_cube_tint, direction_cube, 0.0).rgb, receiver_transmittance));
 }
 #endif
 

@@ -696,13 +696,22 @@ void main()
     // (doc/erhe/shadows.md "Transparent shadows").
 #  if defined(ERHE_USE_SHADOW_TINT)
 #    if defined(ERHE_SHADOW_NORMAL_OFFSET)
-#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD))
-#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD))
+#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD), shadow_receiver_transmittance)
+#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD), shadow_receiver_transmittance)
 #    else
-#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane)
-#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane)
+#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane, shadow_receiver_transmittance)
+#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane, shadow_receiver_transmittance)
 #    endif
 #    define ERHE_TRANSMISSION_TYPE vec3
+    // What this surface wrote into the tint maps as a tint caster
+    // (erhe_shadow_tint_transmittance() of an opaque or alpha-tested leaf),
+    // which the lookups divide out of the tint they read.
+#    if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) && \
+        ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_OPAQUE) || (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST))
+    vec3 shadow_receiver_transmittance = vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w);
+#    else
+    vec3 shadow_receiver_transmittance = vec3(1.0);
+#    endif
 #    define ERHE_TRANSMISSION_TO_ACC(X) acc_vec3(X)
 #  else
 #    define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))

@@ -1572,7 +1572,8 @@ factor is a color (`sample_light_transmission()`,
 ```
 v        = visibility against the shadow map (as without tint maps)
 in_front = the same comparison against the tint depth map
-factor   = v * mix(tint, 1, in_front)
+behind   = min(tint / receiver_transmittance, 1)
+factor   = v * mix(behind, 1, in_front)
 ```
 
 The second comparison is `sample_light_map()` / `sample_point_light_map()`
@@ -1583,16 +1584,21 @@ value and resolves in front, exactly as a lit occluder resolves lit
 against its own depth. The tint color is one bilinear fetch. A receiver
 that is the nearest tint caster keeps its full light (a leaf's own
 transmission is its BSDF's transmissive lobe); every receiver behind it
-takes the product. `Shader_debug::shadow_visibility` shows the factor.
+takes the product. The product holds every tint caster in front of the
+nearest occluder, a receiver that is itself one included, so an opaque or
+alpha-tested leaf receiver divides out `receiver_transmittance`, what its
+own surface wrote (`erhe_shadow_tint_behind()`; 1 for every other
+receiver): a leaf under one other leaf is shaded by that leaf alone. `Shader_debug::shadow_visibility` shows the factor.
 The normal-offset lookups decide `in_front` with one nearest fetch at the
 offset receiver.
 
 Limits:
 
 - The tint is the product over every tint caster in front of the nearest
-  occluder, so a tint caster under another one is shaded by the casters
-  behind it and by itself as well as by those in front; the caster
-  nearest the light and every occluder are exact.
+  occluder, so a tint caster inside a stack is shaded by the casters
+  behind it as well as by those in front (a leaf's own layer is divided
+  out; a translucent caster's is not). The caster nearest the light,
+  a leaf under one other leaf and every occluder are exact.
 - A receiver in front of a tint caster that is not itself in the maps (a
   mesh without `shadow_cast`) can take the tint when another tint caster
   is nearer the light than it.
@@ -1614,7 +1620,7 @@ station of the shadow sampling tests, spot and directional lights, both
 techniques, every depth format and filter case): a closed leaf slab casts
 its transmittance once; a single-layer leaf material on the same slab
 twice; two leaves multiply in either draw order; the leaf nearest the
-light is fully lit; a leaf under a leaf is shaded; a tint caster behind
+light is fully lit; a leaf under a leaf is shaded by it alone; a tint caster behind
 an occluder is not in the map; `alpha_blend`, `multiply` and `add` panes
 give their table values; a scene of occluders reads the same with and
 without the maps. `Shadow_caster_class.*` (`test_shadow_caster_class.cpp`)

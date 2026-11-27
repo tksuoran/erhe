@@ -257,9 +257,10 @@ TEST_P(Shadow_tint_gpu_test, nearest_leaf_is_fully_lit)
     );
 }
 
-// A leaf under another leaf is shaded by it (the view shows the low leaf;
-// the high one is above the view's depth range).
-TEST_P(Shadow_tint_gpu_test, leaf_under_a_leaf_is_shaded)
+// A leaf under another leaf is shaded by that leaf alone: its own
+// transmittance is divided out of the tint map's product (the view shows
+// the low leaf; the high one is above the view's depth range).
+TEST_P(Shadow_tint_gpu_test, leaf_under_a_leaf_is_shaded_by_it_alone)
 {
     const std::shared_ptr<erhe::primitive::Material> leaf = make_leaf(0.02f);
     add_slab(0.1f, 0.02f, leaf);
@@ -267,13 +268,7 @@ TEST_P(Shadow_tint_gpu_test, leaf_under_a_leaf_is_shaded)
     for_each_image(
         true,
         [](const Visibility_image& image, const std::string& label) {
-            const Region_color interior = measure(image, Region::interior, c_interior_extent);
-            const glm::vec3    upper    = leaf_transmittance();
-            EXPECT_GT(interior.count, 0) << label;
-            EXPECT_LE(interior.mean.x, upper.x + c_tolerance) << label;
-            EXPECT_LE(interior.mean.y, upper.y + c_tolerance) << label;
-            EXPECT_LE(interior.mean.z, upper.z + c_tolerance) << label;
-            EXPECT_GT(interior.mean.y, 0.0f) << label;
+            expect_color(measure(image, Region::interior, c_interior_extent), leaf_transmittance(), label);
         }
     );
 }
