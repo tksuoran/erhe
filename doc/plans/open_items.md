@@ -494,6 +494,10 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
 - In-place uploads in `doc/plans/mesh_memory.md` keep their write-after-read
   gap.
 - Metal: `MTLBinaryArchive` (audit item 18).
+- Vulkan on Mesa (RADV, Radeon 890M):
+  `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
+  a quarter of the expected fragment shader invocations (64 for 256, 4 for
+  16, 1 for 4), so `erhe_graphics_gpu_tests` fails under `ctest` there.
 - OpenGL on Mesa (radeonsi): the editor aborts at startup with the shader
   compile error "Read from write-only variable `cull_lod_levels`"
   (`cull_compact.comp` reads the block `gpu_cull_classifier.cpp` declares
