@@ -468,10 +468,13 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
     const Kit_wind& wind     = shape->wind.value();
     const bool      branches = (wind.data == Kit_wind_data::branches);
     // The plant height: the top of the generated geometry over the piece's origin (its base); the longest branch
-    // bounds the level 1 motion (the box diagonal holds every branch where the geometry is not at hand).
+    // and the vertices' largest offsets from their branch axes bound the level 1 and leaf motion (the box diagonal
+    // stands for each where the geometry is not at hand).
     constexpr float minimum_length = 0.01f;
     float top           = minimum_length;
     float level1_length = 0.0f;
+    float level1_offset = 0.0f;
+    float leaf_offset   = 0.0f;
     for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
         if (!mesh_primitive.primitive) {
             continue;
@@ -484,9 +487,17 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
             const std::shared_ptr<erhe::primitive::Primitive_render_shape>& render_shape = mesh_primitive.primitive->get_render_shape(erhe::primitive::Mesh_variant::original);
             const std::shared_ptr<erhe::geometry::Geometry>                  geometry     = render_shape ? render_shape->get_geometry_const() : std::shared_ptr<erhe::geometry::Geometry>{};
             if (geometry) {
-                level1_length = std::max(level1_length, erhe::primitive::compute_wind_max_branch_length(geometry->get_mesh()));
+                const erhe::primitive::Wind_branch_offsets offsets = erhe::primitive::compute_wind_branch_offsets(geometry->get_mesh());
+                // A snorm16 position quantized into the box is off by at most diagonal / 65534.
+                const float quantum = node_aabb.is_valid_3d() ? (glm::length(node_aabb.max - node_aabb.min) / 32768.0f) : 0.0f;
+                level1_length = std::max(level1_length, offsets.max_length);
+                level1_offset = std::max(level1_offset, offsets.branch_offset + quantum);
+                leaf_offset   = std::max(leaf_offset,   offsets.leaf_offset + quantum);
             } else if (node_aabb.is_valid_3d()) {
-                level1_length = std::max(level1_length, glm::length(node_aabb.max - node_aabb.min));
+                const float diagonal = glm::length(node_aabb.max - node_aabb.min);
+                level1_length = std::max(level1_length, diagonal);
+                level1_offset = std::max(level1_offset, diagonal);
+                leaf_offset   = std::max(leaf_offset,   diagonal);
             }
         }
     }
@@ -498,7 +509,9 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
             .level1_flexibility = wind.level1_flexibility,
             .level1_c4_share    = wind.level1_c4_share,
             .level1_length      = level1_length,
-            .leaf_amplitude     = wind.leaf_amplitude
+            .leaf_amplitude     = wind.leaf_amplitude,
+            .level1_offset      = level1_offset,
+            .leaf_offset        = leaf_offset
         }
     );
 }

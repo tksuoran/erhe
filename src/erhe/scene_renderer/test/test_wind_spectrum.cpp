@@ -368,3 +368,28 @@ TEST(Wind_leaf_waves, field_moves_downwind)
 }
 
 } // anonymous namespace
+
+// The render bounds' wind: none for zero parameters; the speed, turbulence and largest gust factor of the parameters,
+// and per level a peak between the RMS value 1 and the Cauchy-Schwarz limit sqrt(2 K).
+TEST(Wind_bound, follows_the_parameters)
+{
+    const erhe::scene::Wind_bound none = erhe::scene_renderer::get_wind_bound(erhe::scene_renderer::Wind_parameters{});
+    EXPECT_EQ(none.speed, 0.0f);
+    EXPECT_EQ(none.gust_factor, 1.0f);
+    EXPECT_EQ(none.level0_peak, 0.0f);
+    erhe::scene_renderer::Wind_parameters parameters{};
+    const glm::vec2 heading{0.6f, 0.8f};
+    parameters.wind = glm::vec4{heading.x * 15.0f, 0.0f, heading.y * 15.0f, 1.5f};
+    erhe::scene_renderer::set_wind_spectra(parameters, 15.0f);
+    erhe::scene_renderer::set_wind_gusts(parameters, heading, 15.0f, 0.5f, 20.0f);
+    erhe::scene_renderer::set_wind_leaf_waves(parameters, heading, 15.0f);
+    const erhe::scene::Wind_bound bound = erhe::scene_renderer::get_wind_bound(parameters);
+    EXPECT_NEAR(bound.speed, 15.0f, 1.0e-4f);
+    EXPECT_EQ(bound.turbulence, 1.5f);
+    EXPECT_NEAR(bound.gust_factor, 1.5f, 1.0e-6f);
+    const float limit = std::sqrt(2.0f * static_cast<float>(erhe::scene::c_wind_spectrum_sample_count));
+    for (const float peak : {bound.level0_peak, bound.level1_peak, bound.leaf_peak}) {
+        EXPECT_GE(peak, 1.0f);
+        EXPECT_LE(peak, limit * (1.0f + 1.0e-5f));
+    }
+}

@@ -185,32 +185,25 @@ branch level for the other vegetation shapes and the cluster form of
 `nature.blocky_tree`, is built (`doc/editor/level_tools.md`). Step 6, the wind
 direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
 "Gusts", `--only-direction`, `--only-gusts`). Step 7, the leaf flutter, is
-built (`doc/erhe/scene_renderer.md` "Leaf flutter", `--only-flutter`).
+built (`doc/erhe/scene_renderer.md` "Leaf flutter", `--only-flutter`). Step 7b,
+the render bounds following the configured wind, is built
+(`doc/erhe/scene_renderer.md` "Wind response", `--only-bounds`).
 
-7b. Render bounds (visual in shadow sharpness). D6 as a tight bound: the
-   padding of `Mesh::get_render_aabb_world()` is the largest displacement
-   the configured wind gives - each level's deflection at its tip, plus the
-   chord a carried offset sweeps when it turns (at most twice the offset
-   times the sine of half the turn), the leaf deflection, and the torsion
-   chord over the largest distance of a leaf vertex from its branch axis.
-   A change of the effective `Wind_config` refreshes the bounds of the
-   meshes with a wind response, at the change. Check: the padding of each
-   vegetation shape at the default wind and at the limits, as numbers in
-   the report; the C++ mirror test bounds the shader's displacement; the
-   shadow of a small scene with and without a tree is equally sharp.
 8. Normals (visual in specular and transmitted light). W6.
-9. Final pass. Selection outline and edge lines of a swaying mesh
-   (`content_line_ribbon.vert`, `compute_before_line.comp`); the world-space
-   bake of prepared assets leaves out an item with the foliage animation
-   flag set, by the D4.1 predicate, so it stays a node-space mesh with its
-   wind response; shadow pass flags per pass under GPU-generated commands
-   (one plant flags every cached pass of its layer there);
-   `doc/editor/level_tools.md` and `doc/erhe/scene_renderer.md` brought up
-   to date; then the gates: `editor_level_tests`,
-   `scripts/level_tools_verify.py`, `ctest -L editor`.
+9. Final pass. The world-space bake of prepared assets leaves out an item
+   with the foliage animation flag set, by the D4.1 predicate, so it stays
+   a node-space mesh with its wind response; shadow pass flags per pass
+   under GPU-generated commands (one plant flags every cached pass of its
+   layer there); `doc/editor/level_tools.md` and
+   `doc/erhe/scene_renderer.md` brought up to date; then the gates:
+   `editor_level_tests`, `scripts/level_tools_verify.py`,
+   `ctest -L editor`.
 
 ## Later
 
+- Selection outline and edge lines of a swaying mesh
+  (`content_line_ribbon.vert`, `compute_before_line.comp`): they draw at
+  the rest pose (user, 2026-11-27: deferred).
 - The OpenGL tree: built and run with the wind animation (user,
   2026-11-27: skipped for now).
 - 2D motion textures (4.5.3): the spectra as inverse-FFT textures sampled

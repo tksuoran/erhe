@@ -238,9 +238,12 @@ the Scene, MCP `get_scene_settings` / `set_scene_settings` `settings.wind`).
 block `Wind_parameters` (`doc/erhe/scene_renderer.md` "Wind") from the
 scene's effective wind: velocity `speed * (cos d, 0, sin d)`, the
 turbulence and the gust waves (`set_wind_gusts()`), all zero when disabled, the
-speed, turbulence and gust strength clamped to the ranges the swaying meshes'
-bounds assume (`erhe::scene::c_wind_bound_speed`, `c_wind_bound_turbulence`,
-`c_wind_bound_gust_strength`). It runs where the effective wind
+speed, turbulence and gust strength clamped to the config's ranges
+(`erhe::scene::c_wind_bound_speed`, `c_wind_bound_turbulence`,
+`c_wind_bound_gust_strength`). At the same change it sets the scene's
+`Wind_bound` and refreshes the render bounds of the swaying meshes, which
+follow the configured wind (`doc/erhe/scene_renderer.md` "Wind
+response"). It runs where the effective wind
 changes: `App_scenes::register_scene_root()` (a new or loaded scene), an
 edit of the Settings window section (`App_scenes::update_wind()`, every
 scene), an edit of the scene's override in the Properties window and MCP

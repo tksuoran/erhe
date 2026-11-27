@@ -34,8 +34,16 @@ public:
 // The same over the vertices of a mesh that carry the wind attributes (erhe::geometry vertex_wind_*); 0 when none does.
 [[nodiscard]] auto compute_wind_extent(const GEO::Mesh& mesh) -> float;
 
-// The length of the longest branch axis (vertex_wind_branch_axis xyz) of the mesh; 0 when no vertex has one.
-[[nodiscard]] auto compute_wind_max_branch_length(const GEO::Mesh& mesh) -> float;
+// The largest node-space branch quantities of a mesh as the shader decodes them (encoded against
+// compute_wind_extent(mesh)); all 0 when no vertex has a branch.
+class Wind_branch_offsets
+{
+public:
+    float max_length   {0.0f}; // the longest branch axis
+    float branch_offset{0.0f}; // the largest distance of a vertex on a branch from its axis point (root + axis w1)
+    float leaf_offset  {0.0f}; // the largest distance of a vertex with leaf x above 0 from its branch axis line
+};
+[[nodiscard]] auto compute_wind_branch_offsets(const GEO::Mesh& mesh) -> Wind_branch_offsets;
 
 // True when any vertex of the mesh carries the wind attributes.
 [[nodiscard]] auto has_wind_attributes(const GEO::Mesh& mesh) -> bool;

@@ -6,8 +6,8 @@
 #include <geogram/mesh/mesh.h>
 
 #include <algorithm>
-#include <limits>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <unordered_map>

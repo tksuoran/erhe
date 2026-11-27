@@ -85,17 +85,40 @@ auto compute_wind_extent(const GEO::Mesh& mesh) -> float
     return extent;
 }
 
-auto compute_wind_max_branch_length(const GEO::Mesh& mesh) -> float
+auto compute_wind_branch_offsets(const GEO::Mesh& mesh) -> Wind_branch_offsets
 {
     const erhe::geometry::Mesh_attributes attributes{mesh};
-    float max_length = 0.0f;
+    const float         extent = compute_wind_extent(mesh);
+    Wind_branch_offsets offsets{};
     for (GEO::index_t vertex : mesh.vertices) {
-        const std::optional<GEO::vec4f> axis = attributes.vertex_wind_branch_axis.try_get(vertex);
-        if (axis.has_value()) {
-            max_length = std::max(max_length, glm::length(glm::vec3{axis->x, axis->y, axis->z}));
+        const std::optional<GEO::vec4f> origin = attributes.vertex_wind_branch_origin.try_get(vertex);
+        const std::optional<GEO::vec4f> axis   = attributes.vertex_wind_branch_axis  .try_get(vertex);
+        const std::optional<GEO::vec4f> leaf   = attributes.vertex_wind_leaf         .try_get(vertex);
+        // As the primitive builder writes it: a missing value is zero.
+        const glm::vec4 origin_value = origin.has_value() ? glm::vec4{origin->x, origin->y, origin->z, origin->w} : glm::vec4{0.0f};
+        const glm::vec4 axis_value   = axis  .has_value() ? glm::vec4{axis->x,   axis->y,   axis->z,   axis->w  } : glm::vec4{0.0f};
+        const glm::vec4 leaf_value   = leaf  .has_value() ? glm::vec4{leaf->x,   leaf->y,   leaf->z,   leaf->w  } : glm::vec4{0.0f};
+        const Wind_vertex_bytes bytes = encode_wind_vertex(origin_value, axis_value, leaf_value, extent);
+        const glm::vec4 decoded_origin = decode_wind_branch_origin(bytes.branch_origin, extent);
+        const glm::vec4 decoded_axis   = decode_wind_branch_axis  (bytes.branch_axis, extent);
+        const glm::vec4 decoded_leaf   = decode_wind_leaf         (bytes.leaf);
+        const glm::vec3 branch         = glm::vec3{decoded_axis};
+        const float     length         = glm::length(branch);
+        if (!(length > 0.0f)) {
+            continue;
+        }
+        const GEO::vec3f p      = erhe::geometry::get_pointf(mesh.vertices, vertex);
+        const glm::vec3  offset = glm::vec3{p.x, p.y, p.z} - (glm::vec3{decoded_origin} + (branch * decoded_origin.w));
+        const float      r      = glm::length(offset);
+        offsets.max_length    = std::max(offsets.max_length, length);
+        offsets.branch_offset = std::max(offsets.branch_offset, r);
+        if (decoded_leaf.x > 0.0f) {
+            // The torsion turns the offset about the axis: only its part across the axis moves.
+            const glm::vec3 t = branch / length;
+            offsets.leaf_offset = std::max(offsets.leaf_offset, glm::length(offset - (glm::dot(offset, t) * t)));
         }
     }
-    return max_length;
+    return offsets;
 }
 
 auto has_wind_attributes(const GEO::Mesh& mesh) -> bool

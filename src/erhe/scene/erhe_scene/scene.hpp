@@ -5,6 +5,7 @@
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_scene/layout_system.hpp"
 #include "erhe_scene/lod_system.hpp"
+#include "erhe_scene/wind_response.hpp"
 
 #include <glm/glm.hpp>
 
@@ -300,6 +301,11 @@ public:
     // The one writer entry point: writes the local value.
     void set_ambient_light(const glm::vec3& value) { set_value(ambient_light_property, value); }
 
+    // The wind the scene is drawn with, as the render bounds of its swaying meshes see it (Mesh::get_render_aabb_world()).
+    // The host sets it where the wind changes and refreshes those meshes' bounds (doc/erhe/scene_renderer.md "Wind response").
+    void set_wind_bound(const Wind_bound& wind_bound) { m_wind_bound = wind_bound; }
+    [[nodiscard]] auto get_wind_bound() const -> const Wind_bound& { return m_wind_bound; }
+
 private:
     // Recomputes the world transform of every Xformable below `prim`,
     // recursing THROUGH the prims that have no transform of their own.
@@ -308,6 +314,7 @@ private:
     // Mirror of the effective value of ambient_light_property, refreshed in
     // on_property_changed().
     glm::vec3                                 m_ambient_light{0.0f, 0.0f, 0.0f};
+    Wind_bound                                m_wind_bound{};
     Scene_host*                               m_host       {nullptr};
     std::shared_ptr<erhe::scene::Node>        m_root_node;
     std::vector<std::shared_ptr<Node>>        m_transform_update_nodes;

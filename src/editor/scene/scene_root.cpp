@@ -3166,7 +3166,7 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
     const Wind_config& wind = get_effective_wind(editor_settings, *this);
     m_wind_parameters = erhe::scene_renderer::Wind_parameters{};
     if (wind.enabled) {
-        // At most the wind the Wind_response padding of the mesh bounds assumes.
+        // At most the top of the Wind_config ranges.
         const float heading    = glm::radians(wind.direction_deg);
         const float speed      = std::clamp(wind.speed,      0.0f, erhe::scene::c_wind_bound_speed);
         const float turbulence = std::clamp(wind.turbulence, 0.0f, erhe::scene::c_wind_bound_turbulence);
@@ -3177,6 +3177,23 @@ void Scene_root::update_wind(const Editor_settings_config& editor_settings)
         erhe::scene_renderer::set_wind_spectra(m_wind_parameters, speed);
         erhe::scene_renderer::set_wind_gusts(m_wind_parameters, heading_xz, speed, gust_strength, gust_size);
         erhe::scene_renderer::set_wind_leaf_waves(m_wind_parameters, heading_xz, speed);
+    }
+    // The render bounds of the swaying meshes follow the wind they are drawn with, from this change on.
+    const erhe::scene::Wind_bound wind_bound = erhe::scene_renderer::get_wind_bound(m_wind_parameters);
+    if (wind_bound == m_scene->get_wind_bound()) {
+        return;
+    }
+    m_scene->set_wind_bound(wind_bound);
+    if (!m_draw_list_scene) {
+        return;
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{item_host_mutex};
+    for (const std::shared_ptr<erhe::scene::Mesh_layer>& layer : m_scene->get_mesh_layers()) {
+        for (const std::shared_ptr<erhe::scene::Mesh>& mesh : layer->meshes) {
+            if (mesh->get_wind_response().has_value()) {
+                m_draw_list_scene->enqueue_bounds_update(mesh);
+            }
+        }
     }
 }
 

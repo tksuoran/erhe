@@ -493,9 +493,10 @@ follow the new response.
   `erhe_wind_beam_displacement()`, in the frame (deflection axis 1, beam
   axis, deflection axis 2); it also turns an offset component along the
   beam axis, which level 0 does not have.
-- The editor clamps the wind to the speed and turbulence the bounds assume
-  (`c_wind_bound_speed`, `c_wind_bound_turbulence`; `Scene_root::update_wind()`),
-  the `hard_max` of the two `Wind_config` fields.
+- The editor clamps the wind to the top of the `Wind_config` ranges
+  (`c_wind_bound_speed`, `c_wind_bound_turbulence`,
+  `c_wind_bound_gust_strength`; `Scene_root::update_wind()`), the `hard_max`
+  of those fields.
 - Motion: per horizontal axis the sum of level 0's four sinusoids of
   "Wind spectrum", sinusoid k at `ratio_k * fh` (fh from the record) with
   amplitude `a_k`, the same frequencies on both axes and a fixed phase per
@@ -527,28 +528,65 @@ follow the new response.
   `Mesh::get_render_aabb_world()` pads each primitive's node-space box by
   `Wind_response::get_node_padding()` before the world transform, and the
   draw lists (entry and piece bounds, the caster node extent), the bucket
-  shadow path and the editor's color culling use it. The padding bounds the
-  motion at the top of the `Wind_config` UI ranges (30 m/s, turbulence 4,
-  gust strength 1: `c_wind_bound_gust_strength`, a gust factor of at most
-  2) from the response alone, the leaf flutter first ("Leaf flutter"
-  bounds), then level 1 and level 0. The bound comes from the two saturations: a
-  sum of K sinusoids with `sum a_k^2 = 2` peaks at `sqrt(2 K)` per axis, the
-  raw sway is at most twice and the raw lean four times its value without
-  gusts, and the tip share is the saturated lean plus the saturated sway at
-  those values, below 0.6 whatever the spectrum. With `A` the saturated tip share there, `x_m`
-  the box top over the length and `r` the box's largest horizontal distance
-  from the axis, it is `A (2 length U(x_m) + r U'(x_m))` - the axis point
-  moves at most `A U` along and across the axis, and an offset turns by at
-  most the tangent angle `A U'`. A response with a longest branch `L1 > 0`
-  adds the level 1 bound first: with `A1` the saturated level 1 tip share
-  (`get_max_level1_tip_share()`: the level 1 flexibility with the same
-  raw bounds, the projected wind being at most the speed, below 0.4) and `D` the box diagonal, `P1 = A1 (2 L1 U1(1) + (D + PL) U1'(1))`,
-  with `PL` the leaf padding - a branch's root and tip lie inside the box,
-  so an offset from its axis is at most `D`, and at most `D + PL` after the
-  flutter. The level 0 term is then taken over the box grown by `PL + P1`,
-  and the padding is the sum of the three. `Level_kits` sets `L1` when it builds the
-  piece's response: the longest `vertex_wind_branch_axis` of the piece's
-  geometry, or the box diagonal where the geometry is not published.
+  shadow path and the editor's color culling use it. The padding is the
+  largest displacement the scene's wind gives a vertex of the box: it
+  follows the configured wind, so a light breeze pads by centimetres and
+  no wind pads by nothing. Its input is the scene's `erhe::scene::Wind_bound`
+  (`Scene::get_wind_bound()`; a mesh outside a scene pads by nothing):
+  the speed, the turbulence, the largest gust factor `G` (1 plus the sum
+  of the gust wave amplitudes) and per level the spectral peak `P` (the
+  sum of the level's amplitudes, the largest value of one axis's sum).
+  `erhe::scene_renderer::get_wind_bound()` derives it from the
+  `Wind_parameters` the scene draws with, and `Scene_root::update_wind()`,
+  the change site of the effective `Wind_config`, sets it on the scene and,
+  when it changed, queues the bounds of every mesh of the scene with a
+  response (`Draw_list_scene::enqueue_bounds_update()`, the route of a
+  bounds change that rewrites the entry, piece and GPU cull bounds and
+  records the old and new caster bounds for the shadow map cache).
+  `get_wind_bound_limit()` is the bound at the top of the ranges for any
+  RMS 1 spectrum (`P = sqrt(2 K)`).
+- The amplitudes (`get_max_tip_share()`, `get_max_level1_tip_share()`):
+  the raw lean per unit flexibility is at most `G^2 c_wind_lean_gain
+  speed^2` (the projected wind is at most the speed), the raw sway at most
+  `G turbulence c_wind_sway_gain speed sqrt(2) P` (two axes), and the
+  level's tip share bound `A` is the two saturated as the shader saturates
+  them and added - below the level's limit (0.6 at level 0, 0.4 at level
+  1) whatever the wind.
+- Sheared nodes: where the node's normalized axes are not orthogonal (a
+  non-uniformly scaled parent over a rotated child), the node-space wind
+  and level 0 amplitude can exceed their world lengths; both tip shares
+  are multiplied by `get_wind_axis_factor()`, `sqrt(1 +` the largest row
+  sum of the absolute cosines between the axes`)` (Gershgorin), which is 1
+  for orthogonal axes. `Mesh::get_wind_node_padding()` takes it from the
+  node's world transform.
+- One level's bend: for a point at beam coordinate `x` the length corrected
+  axis point moves `L U(x) a sqrt(2 / (s (s + 1)))`, `s = sqrt(1 + (a
+  U'(x))^2)`, which grows with `a`; the offset `q` from it turns with the
+  tangent by `atan(a U'(x))` and sweeps the chord `c |q|`, `c = 2 sin(angle
+  / 2)`. That chord is parallel to the axis point's motion for the part of
+  `q` along the axis and perpendicular to it for the part across, so a
+  bound `qa` along and `qc` across gives `sqrt((d + c qa)^2 + (c qc)^2)` with
+  `d` the axis term, both at `a = A`. Above the tip (`x > 1`) the axis
+  continues straight from the tip, so such a point is the tip's axis point
+  with an offset longer along the axis by `L (x - 1)`.
+- The levels add: the leaf padding `PL` ("Leaf flutter" bounds), then
+  level 1 at `x = 1` with an offset of any direction of at most
+  `Wind_response::level1_offset + PL` (`level1_offset` the largest distance
+  of a branch vertex from its axis point), then level 0 for the box grown
+  by `PI = PL + P1`: `x` the grown box top over the length, the offset
+  across the axis at most the box's largest horizontal distance from +Y
+  plus `PI`. The padding is `PI` plus the level 0 term. `Level_kits` sets
+  `level1_length`, `level1_offset` and `leaf_offset` when it builds the
+  piece's response, from the decoded wind vertex stream of the piece's
+  geometry (`erhe::primitive::compute_wind_branch_offsets()`), the two
+  offsets grown by the snorm16 position quantum (the box diagonal over
+  32768), or the box diagonal for each where the geometry is not
+  published. The optimized variant and its levels of detail draw the
+  same vertices with the same wind extent (the optimizer welds and
+  reorders, the levels are index ranges), so the original geometry's
+  offsets hold for every drawn variant.
+- MCP: `level_get_pieces` reports a piece's `render_aabb` beside its rest
+  `world_aabb`.
 - Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
   an input of the passes that hold a swaying caster.
 - PVS and lightmaps: a mesh with a response is dynamic content
@@ -643,8 +681,14 @@ branch frame along, and keeps a limb's root on the trunk exactly.
   the level 0 and the branch displacement, the lean and the saturation,
   checks the lean direction at both levels and checks the bounds padding
   against both levels with the lean and the largest gust factor;
+  `Wind_response.node_padding_bounds_the_mirrored_displacement` composes
+  the three levels over a small plant at 2 m/s, 15 m/s and the limits and
+  holds the padding within three times the largest mirrored displacement,
+  also with a level 0 length below the plant top (the extension above the
+  tip); `Wind_response.axis_factor_bounds_sheared_node_axes` checks the
+  sheared-axis factor;
   `src/erhe/scene_renderer/test/test_wind_spectrum.cpp` checks the gust
-  waves (`Wind_gusts.*`).
+  waves (`Wind_gusts.*`) and `get_wind_bound()` (`Wind_bound.*`).
 
 ### Leaf flutter
 
@@ -694,13 +738,14 @@ tip) is above zero and whose primitive record's leaf amplitude A
   gives exactly zero flutter, and a zero amplitude or strength gives the
   level 1 input exactly.
 - Bounds (`Wind_response::get_max_leaf_deflection()`,
-  `get_max_leaf_angle()`): the deflection is at most `A` times the
-  saturation at the bound wind, the angle at most the saturated angle
-  there. The torsion moves a vertex by at most the chord `2 D sin(angle /
-  2)`: its offset from an axis point is at most the box diagonal `D`, since
-  the vertex and the axis point lie inside the box. Their sum is the leaf
-  padding `PL` of "Wind response", the torsion term only for a response
-  with branches.
+  `get_max_leaf_angle()`): with `S = G turbulence c_wind_sway_gain speed
+  P` (`P` the leaf spectrum's peak) the deflection is at most `A` times the
+  saturation of `sqrt(2) S`, the angle at most the saturation of `A
+  c_wind_leaf_torsion_gain S`. The torsion turns a vertex about its branch
+  axis, moving it by at most the chord `2 r sin(angle / 2)` with `r` the
+  largest distance of a vertex with leaf x above zero from its branch axis
+  line (`Wind_response::leaf_offset`). Their sum is the leaf padding `PL`
+  of "Wind response", the torsion term only for a response with branches.
 - Defines: `ERHE_WIND_LEAF_WAVE_COUNT`, `ERHE_WIND_LEAF_MAX_DEFLECTION`,
   `ERHE_WIND_LEAF_MAX_ANGLE`, `ERHE_WIND_LEAF_TORSION_GAIN` and
   `ERHE_WIND_LEAF_PHASE_0` - `_2` (vec4 literals of

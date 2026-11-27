@@ -2097,6 +2097,8 @@ auto Mcp_server::query_level_pieces(const json& args) -> std::string
         piece["foliage_animation"] = (node->get_flag_bits() & Editor_item_flags::foliage_animation) != 0;
         const erhe::scene::Mesh* const piece_mesh = dynamic_cast<const erhe::scene::Mesh*>(node.get());
         piece["wind"] = (piece_mesh != nullptr) && piece_mesh->get_wind_response().has_value();
+        // The bounds culling and the shadow fit read: world_aabb padded by the scene's wind for a swaying piece.
+        piece["render_aabb"] = (piece_mesh != nullptr) ? aabb_json(piece_mesh->get_render_aabb_world()) : json(nullptr);
         bool has_lightmap = false;
         if (piece_mesh != nullptr) {
             for (const erhe::scene::Mesh_primitive& mesh_primitive : piece_mesh->get_primitives()) {

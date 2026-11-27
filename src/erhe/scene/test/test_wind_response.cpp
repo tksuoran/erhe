@@ -5,14 +5,22 @@
 
 #include <glm/glm.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 namespace {
+
+// The wind the editor's Wind_config ranges allow, for any spectrum.
+auto limit() -> erhe::scene::Wind_bound
+{
+    return erhe::scene::get_wind_bound_limit();
+}
 
 // Mirror of erhe_wind_beam_displacement() in res/shaders/erhe_wind.glsl: (deflection 1, axis, deflection 2).
 auto beam_displacement(const float beam_length, const float x, const glm::vec3 q, const glm::vec2 a, const float c4) -> glm::vec3
@@ -138,10 +146,10 @@ auto leaf_displacement(
 // Every corner of box, displaced by amplitudes up to the tip share in 16 directions, stays inside the padded box.
 void expect_padding_holds(const erhe::math::Aabb& box, const erhe::scene::Wind_response& response)
 {
-    const float     padding  = response.get_node_padding(box);
+    const float     padding  = response.get_node_padding(box, limit(), 1.0f);
     const glm::vec3 lo       = box.min - glm::vec3{padding};
     const glm::vec3 hi       = box.max + glm::vec3{padding};
-    const float     tip      = response.get_max_tip_share();
+    const float     tip      = response.get_max_tip_share(limit());
     const float     slack    = 1.0e-5f * (1.0f + padding);
     const std::array<float, 4> magnitudes{0.25f, 0.5f, 0.75f, 1.0f};
     for (int corner = 0; corner < 8; ++corner) {
@@ -183,16 +191,17 @@ TEST(Wind_response, node_padding_bounds_the_level_0_motion)
 {
     const erhe::math::Aabb box{.min = glm::vec3{-0.5f, 0.0f, -0.5f}, .max = glm::vec3{0.5f, 2.0f, 0.5f}};
     erhe::scene::Wind_response response{.level0_length = 2.0f, .level0_flexibility = 0.0f};
-    EXPECT_EQ(response.get_node_padding(box), 0.0f);
+    EXPECT_EQ(response.get_node_padding(box, limit(), 1.0f), 0.0f);
     response.level0_flexibility = 0.1f;
-    const float stiff = response.get_node_padding(box);
+    const float stiff = response.get_node_padding(box, limit(), 1.0f);
     response.level0_flexibility = 1.0f;
-    const float flexible = response.get_node_padding(box);
+    const float flexible = response.get_node_padding(box, limit(), 1.0f);
     EXPECT_GT(stiff, 0.0f);
     EXPECT_GT(flexible, stiff);
-    EXPECT_LE(response.get_max_tip_share(), erhe::scene::c_wind_max_tip_share);
-    // The tip moves at most the tip share of the length along and across the axis.
-    EXPECT_GE(flexible, 2.0f * response.get_max_tip_share() * 2.0f);
+    EXPECT_LE(response.get_max_tip_share(limit()), erhe::scene::c_wind_max_tip_share);
+    // At least the plant tip's own displacement at the largest amplitude.
+    const glm::vec2 a{response.get_max_tip_share(limit()), 0.0f};
+    EXPECT_GE(flexible, glm::length(node_displacement(glm::vec3{0.0f, 2.0f, 0.0f}, a, response)));
 }
 
 // Level 1 then level 0 (W1): branches with roots and tips inside the box, every w1 and amplitude up to the
@@ -213,17 +222,19 @@ TEST(Wind_response, node_padding_bounds_the_level_1_motion)
         for (std::size_t i = 0; i < roots.size(); ++i) {
             response.level1_length = std::max(response.level1_length, glm::length(tips[i] - roots[i]));
         }
-        const float     padding = response.get_node_padding(box);
+        // The corners and the axis points lie inside the box.
+        response.level1_offset = glm::length(box.max - box.min);
+        const float     padding = response.get_node_padding(box, limit(), 1.0f);
         const glm::vec3 lo      = box.min - glm::vec3{padding};
         const glm::vec3 hi      = box.max + glm::vec3{padding};
         const float     slack   = 1.0e-5f * (1.0f + padding);
-        const float     tip0    = response.get_max_tip_share();
-        const float     tip1    = response.get_max_level1_tip_share();
+        const float     tip0    = response.get_max_tip_share(limit());
+        const float     tip1    = response.get_max_level1_tip_share(limit());
         EXPECT_GT(tip1, 0.0f);
         EXPECT_LE(tip1, erhe::scene::c_wind_level1_max_tip_share);
         erhe::scene::Wind_response level0_only = response;
         level0_only.level1_length = 0.0f;
-        EXPECT_GT(padding, level0_only.get_node_padding(box));
+        EXPECT_GT(padding, level0_only.get_node_padding(box, limit(), 1.0f));
         for (std::size_t branch = 0; branch < roots.size(); ++branch) {
             for (int corner = 0; corner < 8; ++corner) {
                 const glm::vec3 p{
@@ -312,9 +323,9 @@ TEST(Wind_response, tip_shares_bound_the_lean_and_the_gust)
             const glm::vec3 wind    = erhe::scene::c_wind_bound_speed * glm::vec3{std::cos(heading), 0.0f, std::sin(heading)};
             for (const glm::vec2 sum : {glm::vec2{axis_peak, axis_peak}, glm::vec2{-axis_peak, axis_peak}, glm::vec2{0.0f}}) {
                 const glm::vec2 a0 = world_amplitude(flexibility, wind, erhe::scene::c_wind_bound_turbulence, gust, sum);
-                EXPECT_LE(glm::length(a0), response.get_max_tip_share() * (1.0f + 1.0e-5f));
+                EXPECT_LE(glm::length(a0), response.get_max_tip_share(limit()) * (1.0f + 1.0e-5f));
                 const glm::vec2 a1 = branch_amplitude(flexibility, root, root + glm::vec3{0.0f, 0.3f, 1.0f}, wind, erhe::scene::c_wind_bound_turbulence, gust, sum);
-                EXPECT_LE(glm::length(a1), response.get_max_level1_tip_share() * (1.0f + 1.0e-5f));
+                EXPECT_LE(glm::length(a1), response.get_max_level1_tip_share(limit()) * (1.0f + 1.0e-5f));
             }
         }
     }
@@ -444,20 +455,22 @@ TEST(Wind_response, node_padding_bounds_the_leaf_flutter)
             .level1_flexibility = 0.6f,
             .level1_c4_share    = erhe::scene::c_wind_c4_share_taper_0_05,
             .level1_length      = glm::length(tips[1] - roots[1]),
-            .leaf_amplitude     = leaf_amplitude
+            .leaf_amplitude     = leaf_amplitude,
+            .level1_offset      = glm::length(box.max - box.min),
+            .leaf_offset        = glm::length(box.max - box.min)
         };
-        const float     padding = response.get_node_padding(box);
+        const float     padding = response.get_node_padding(box, limit(), 1.0f);
         erhe::scene::Wind_response no_leaves = response;
         no_leaves.leaf_amplitude = 0.0f;
-        EXPECT_GT(padding, no_leaves.get_node_padding(box));
-        EXPECT_GT(response.get_max_leaf_angle(), 0.0f);
-        EXPECT_LE(response.get_max_leaf_angle(), erhe::scene::c_wind_leaf_max_angle);
-        EXPECT_LE(response.get_max_leaf_deflection(), leaf_amplitude * erhe::scene::c_wind_leaf_max_deflection);
+        EXPECT_GT(padding, no_leaves.get_node_padding(box, limit(), 1.0f));
+        EXPECT_GT(response.get_max_leaf_angle(limit()), 0.0f);
+        EXPECT_LE(response.get_max_leaf_angle(limit()), erhe::scene::c_wind_leaf_max_angle);
+        EXPECT_LE(response.get_max_leaf_deflection(limit()), leaf_amplitude * erhe::scene::c_wind_leaf_max_deflection);
         const glm::vec3 lo    = box.min - glm::vec3{padding};
         const glm::vec3 hi    = box.max + glm::vec3{padding};
         const float     slack = 1.0e-5f * (1.0f + padding);
-        const float     tip0  = response.get_max_tip_share();
-        const float     tip1  = response.get_max_level1_tip_share();
+        const float     tip0  = response.get_max_tip_share(limit());
+        const float     tip1  = response.get_max_level1_tip_share(limit());
         for (std::size_t branch = 0; branch < roots.size(); ++branch) {
             const bool has_branch = glm::length(tips[branch] - roots[branch]) > 0.0f;
             for (int corner = 0; corner < 8; ++corner) {
@@ -482,6 +495,185 @@ TEST(Wind_response, node_padding_bounds_the_leaf_flutter)
                 }
             }
         }
+    }
+}
+
+// One vertex of a mirrored plant: its rest position, branch (root == tip for level 0 only), w1 and leaf x.
+class Plant_vertex
+{
+public:
+    glm::vec3 p;
+    glm::vec3 root;
+    glm::vec3 tip;
+    float     w1;
+    float     leaf_x;
+};
+
+// A tree in miniature: a trunk, two side limbs, a limb along +Y (the other branch basis) and leaves on each, one
+// leaf on the trunk.
+auto make_plant() -> std::vector<Plant_vertex>
+{
+    std::vector<Plant_vertex> vertices;
+    for (const float y : {0.0f, 3.0f}) {
+        for (const float x : {-0.15f, 0.15f}) {
+            for (const float z : {-0.15f, 0.15f}) {
+                vertices.push_back(Plant_vertex{.p = glm::vec3{x, y, z}, .root = glm::vec3{0.0f}, .tip = glm::vec3{0.0f}, .w1 = 0.0f, .leaf_x = 0.0f});
+            }
+        }
+    }
+    vertices.push_back(Plant_vertex{.p = glm::vec3{0.7f, 3.3f, 0.6f}, .root = glm::vec3{0.0f}, .tip = glm::vec3{0.0f}, .w1 = 0.0f, .leaf_x = 1.0f});
+    const std::array<glm::vec3, 3> roots{glm::vec3{0.0f, 1.5f, 0.0f}, glm::vec3{0.0f, 2.2f, 0.0f}, glm::vec3{0.0f, 2.6f, 0.0f}};
+    const std::array<glm::vec3, 3> tips {glm::vec3{1.4f, 2.3f, 0.3f}, glm::vec3{-1.0f, 3.0f, -0.8f}, glm::vec3{0.05f, 3.6f, 0.0f}};
+    const std::array<glm::vec3, 3> leaf_offsets{glm::vec3{0.25f, 0.3f, 0.1f}, glm::vec3{-0.3f, 0.1f, 0.25f}, glm::vec3{0.0f, 0.35f, -0.3f}};
+    for (std::size_t branch = 0; branch < roots.size(); ++branch) {
+        const glm::vec3 axis = tips[branch] - roots[branch];
+        for (const float w1 : {0.0f, 0.5f, 1.0f}) {
+            for (const glm::vec3 offset : {glm::vec3{0.06f, 0.0f, 0.0f}, glm::vec3{-0.06f, 0.0f, 0.06f}}) {
+                vertices.push_back(Plant_vertex{.p = roots[branch] + (w1 * axis) + offset, .root = roots[branch], .tip = tips[branch], .w1 = w1, .leaf_x = 0.0f});
+            }
+        }
+        for (const glm::vec3 offset : leaf_offsets) {
+            vertices.push_back(Plant_vertex{.p = tips[branch] + offset, .root = roots[branch], .tip = tips[branch], .w1 = 1.0f, .leaf_x = 1.0f});
+            vertices.push_back(Plant_vertex{.p = tips[branch] + (0.5f * offset), .root = roots[branch], .tip = tips[branch], .w1 = 1.0f, .leaf_x = 0.5f});
+        }
+    }
+    return vertices;
+}
+
+// A wind of the editor's Wind_config, with the spectrum peaks of the limit (any RMS 1 spectrum).
+auto make_wind_bound(const float speed, const float turbulence, const float gust_strength) -> erhe::scene::Wind_bound
+{
+    erhe::scene::Wind_bound wind = limit();
+    wind.speed       = speed;
+    wind.turbulence  = turbulence;
+    wind.gust_factor = 1.0f + gust_strength;
+    return wind;
+}
+
+// The padding holds the mirrored shader displacement, level0(level1(leaf(p))), of every vertex of the plant over
+// wind headings, gust factors and spectral sums (per axis up to the peak) at a breeze, a strong wind and the limits,
+// and is within c_tightness of the largest displacement found (1.6, 2.6 and 2.9 times it), so a loosening fails here.
+TEST(Wind_response, node_padding_bounds_the_mirrored_displacement)
+{
+    constexpr float c_tightness = 3.0f;
+    const std::vector<Plant_vertex> vertices = make_plant();
+    erhe::math::Aabb box{};
+    for (const Plant_vertex& vertex : vertices) {
+        box.include(vertex.p);
+    }
+    erhe::scene::Wind_response response{
+        .level0_length      = box.max.y,
+        .level0_flexibility = 0.15f,
+        .level0_c4_share    = erhe::scene::c_wind_c4_share_taper_0_2,
+        .level1_flexibility = 0.4f,
+        .level1_c4_share    = erhe::scene::c_wind_c4_share_taper_0_1,
+        .leaf_amplitude     = 0.4f
+    };
+    // As Level_kits computes them (erhe::primitive::compute_wind_branch_offsets()).
+    for (const Plant_vertex& vertex : vertices) {
+        const float beam_length = glm::length(vertex.tip - vertex.root);
+        if (!(beam_length > 0.0f)) {
+            continue;
+        }
+        const glm::vec3 t = (vertex.tip - vertex.root) / beam_length;
+        const glm::vec3 q = vertex.p - (vertex.root + ((vertex.tip - vertex.root) * vertex.w1));
+        response.level1_length = std::max(response.level1_length, beam_length);
+        response.level1_offset = std::max(response.level1_offset, glm::length(q));
+        if (vertex.leaf_x > 0.0f) {
+            response.leaf_offset = std::max(response.leaf_offset, glm::length(q - (glm::dot(q, t) * t)));
+        }
+    }
+    const float peak = limit().level0_peak;
+    std::vector<glm::vec2> sums;
+    for (int i = 0; i < 8; ++i) {
+        const float angle = (6.2831853f * static_cast<float>(i)) / 8.0f;
+        sums.push_back(peak * glm::vec2{std::cos(angle), std::sin(angle)});
+    }
+    for (const glm::vec2 corner : {glm::vec2{1.0f, 1.0f}, glm::vec2{-1.0f, 1.0f}, glm::vec2{1.0f, -1.0f}, glm::vec2{-1.0f, -1.0f}}) {
+        sums.push_back(peak * corner);
+    }
+    const std::array<glm::vec3, 4> leaf_signals{
+        glm::vec3{peak, peak, peak}, glm::vec3{-peak, peak, -peak}, glm::vec3{peak, -peak, peak}, glm::vec3{-peak, -peak, -peak}
+    };
+    class Wind_case
+    {
+    public:
+        const char* name;
+        float       speed;
+        float       turbulence;
+        float       gust_strength;
+    };
+    const std::array<Wind_case, 3> winds{
+        Wind_case{"breeze",  2.0f,  1.0f, 0.5f},
+        Wind_case{"strong", 15.0f,  1.0f, 0.5f},
+        Wind_case{"limits", erhe::scene::c_wind_bound_speed, erhe::scene::c_wind_bound_turbulence, erhe::scene::c_wind_bound_gust_strength}
+    };
+    // The plant height, and a shorter level 0 length, so the bend's straight extension above the tip carries the crown.
+    const float plant_height = response.level0_length;
+    for (const float level0_length : {plant_height, 0.75f * plant_height}) {
+    response.level0_length = level0_length;
+    for (const Wind_case& wind_case : winds) {
+        const erhe::scene::Wind_bound wind    = make_wind_bound(wind_case.speed, wind_case.turbulence, wind_case.gust_strength);
+        const float                   padding = response.get_node_padding(box, wind, 1.0f);
+        const glm::vec3               lo      = box.min - glm::vec3{padding};
+        const glm::vec3               hi      = box.max + glm::vec3{padding};
+        const float                   slack   = 1.0e-5f * (1.0f + padding);
+        float largest = 0.0f;
+        for (int heading_index = 0; heading_index < 8; ++heading_index) {
+            const float     heading = (6.2831853f * static_cast<float>(heading_index)) / 8.0f;
+            const glm::vec3 wind_velocity = wind_case.speed * glm::vec3{std::cos(heading), 0.0f, std::sin(heading)};
+            for (const float gust : {1.0f, wind.gust_factor}) {
+                const float strength = wind_case.turbulence * erhe::scene::c_wind_sway_gain * wind_case.speed * gust;
+                for (const glm::vec2 sum0 : sums) {
+                    const glm::vec2 a0 = world_amplitude(response.level0_flexibility, wind_velocity, wind_case.turbulence, gust, sum0);
+                    for (const glm::vec2 sum1 : sums) {
+                        for (const glm::vec3 signals : leaf_signals) {
+                            for (const Plant_vertex& vertex : vertices) {
+                                const bool      has_branch = glm::length(vertex.tip - vertex.root) > 0.0f;
+                                const glm::vec3 p2 = vertex.p + leaf_displacement(vertex.p, vertex.root, vertex.tip, vertex.w1, vertex.leaf_x, response.leaf_amplitude, strength, signals);
+                                glm::vec3 p1 = p2;
+                                if (has_branch) {
+                                    const glm::vec2 a1 = branch_amplitude(response.level1_flexibility, vertex.root, vertex.tip, wind_velocity, wind_case.turbulence, gust, sum1);
+                                    p1 = p2 + branch_displacement(p2, vertex.root, vertex.tip, vertex.w1, a1, response.level1_c4_share);
+                                }
+                                const glm::vec3 moved = p1 + node_displacement(p1, a0, response);
+                                largest = std::max(largest, glm::length(moved - vertex.p));
+                                for (int axis = 0; axis < 3; ++axis) {
+                                    ASSERT_GE(moved[axis], lo[axis] - slack) << wind_case.name << " length " << level0_length;
+                                    ASSERT_LE(moved[axis], hi[axis] + slack) << wind_case.name << " length " << level0_length;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        EXPECT_GT(largest, 0.0f) << wind_case.name;
+        EXPECT_LE(padding, c_tightness * largest) << wind_case.name << " length " << level0_length << ": padding " << padding << " largest displacement " << largest;
+    }
+    }
+    EXPECT_EQ(response.get_node_padding(box, erhe::scene::Wind_bound{}, 1.0f), 0.0f);
+    EXPECT_EQ(response.get_node_padding(box, make_wind_bound(0.0f, erhe::scene::c_wind_bound_turbulence, 1.0f), 1.0f), 0.0f);
+}
+
+// The node axis factor: 1 for a rotated, scaled node, above 1 for sheared axes, and the node-space coordinates of
+// a world vector on the normalized sheared axes stay within it times the vector's length.
+TEST(Wind_response, axis_factor_bounds_sheared_node_axes)
+{
+    EXPECT_NEAR(erhe::scene::get_wind_axis_factor(glm::mat4{1.0f}), 1.0f, 1.0e-6f);
+    EXPECT_NEAR(erhe::scene::get_wind_axis_factor(glm::rotate(glm::mat4{1.0f}, 0.7f, glm::vec3{0.3f, 0.9f, 0.1f})), 1.0f, 1.0e-5f);
+    // A non-uniformly scaled parent over a rotated child: the node axes in world space are not orthogonal.
+    const glm::mat4 world_from_node = glm::scale(glm::mat4{1.0f}, glm::vec3{3.0f, 1.0f, 1.0f}) * glm::rotate(glm::mat4{1.0f}, 0.6f, glm::vec3{0.0f, 1.0f, 0.0f});
+    const float factor = erhe::scene::get_wind_axis_factor(world_from_node);
+    EXPECT_GT(factor, 1.01f);
+    const glm::vec3 node_x = glm::normalize(glm::vec3{world_from_node[0]});
+    const glm::vec3 node_y = glm::normalize(glm::vec3{world_from_node[1]});
+    const glm::vec3 node_z = glm::normalize(glm::vec3{world_from_node[2]});
+    for (int i = 0; i < 32; ++i) {
+        const float     angle = (6.2831853f * static_cast<float>(i)) / 32.0f;
+        const glm::vec3 w{std::cos(angle), 0.0f, std::sin(angle)};
+        const glm::vec3 coordinates{glm::dot(w, node_x), glm::dot(w, node_y), glm::dot(w, node_z)};
+        EXPECT_LE(glm::length(coordinates), factor * (1.0f + 1.0e-5f));
     }
 }
 

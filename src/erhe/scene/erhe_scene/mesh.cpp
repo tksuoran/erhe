@@ -769,7 +769,16 @@ auto Mesh::get_wind_response() const -> const std::optional<Wind_response>&
 
 auto Mesh::get_wind_node_padding(const erhe::primitive::Primitive& primitive) const -> float
 {
-    return m_wind_response.has_value() ? m_wind_response.value().get_node_padding(primitive.get_bounding_box()) : 0.0f;
+    if (!m_wind_response.has_value()) {
+        return 0.0f;
+    }
+    // Outside a scene no wind reaches the mesh.
+    const Scene* const scene = get_scene();
+    if (scene == nullptr) {
+        return 0.0f;
+    }
+    const float axis_factor = get_wind_axis_factor(Xformable::world_from_node());
+    return m_wind_response.value().get_node_padding(primitive.get_bounding_box(), scene->get_wind_bound(), axis_factor);
 }
 
 auto Mesh::get_primitive_node_aabb(const erhe::primitive::Primitive& primitive) const -> erhe::math::Aabb

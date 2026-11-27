@@ -486,7 +486,11 @@ and decodes it as the shader does (`decode_wind_branch_origin()`,
 `compute_wind_extent()` gives the edge of the encoding box from spans of
 origins and axes or from the vertices of a mesh, and
 `has_wind_attributes()` tells whether any vertex of a mesh has them;
-`compute_wind_max_branch_length()` gives the longest branch axis of a mesh.
+`compute_wind_branch_offsets()` gives, from the values as the shader
+decodes them, the longest branch axis of a mesh, the largest distance of a
+branch vertex from its axis point and the largest distance of a leaf vertex
+from its branch axis line (the inputs of the render bounds,
+`doc/erhe/scene_renderer.md` "Wind response").
 The leaf vec4's x byte is the leaf coordinate, 0 where a leaf is attached
 and on wood and 1 at a leaf's tip (`doc/erhe/scene_renderer.md` "Leaf
 flutter"); its y byte is reserved and encoded 0; its z byte is the level 1

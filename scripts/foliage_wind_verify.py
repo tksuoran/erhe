@@ -2,7 +2,7 @@
 """Foliage wind: headless checks of doc/erhe/scene_renderer.md "Wind response".
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
-                                           [--only-direction] [--only-gusts] [--only-flutter]
+                                           [--only-direction] [--only-gusts] [--only-flutter] [--only-bounds]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -36,7 +36,8 @@ foliage animation flag (level_get_pieces foliage_animation and wind). With the
 flag cleared on one tree (set_item_property foliage_animation false):
 
   - between two times only the other tree's pixels change;
-  - the cleared tree's pixels equal its wind-off render in the same flag state (the rest pose);
+  - the cleared tree's pixels equal its wind-off render in the same flag state (the rest pose), and its
+    world positions (shader_debug 36) in the wind equal those of the flagged tree's wind-off render;
   - undo of the edit makes it move again and redo stops it again;
   - set_item_flags setting the flag again makes it move again;
   - lightmap partition (lightmap_prepare_tiles, no full bake): the flagged
@@ -89,7 +90,17 @@ grows its area). That the leaves move with the branch and plant flexibility at z
 put and that the motion keeps its bounds is asserted by the unit tests (Wind_leaf_flutter.*, Wind_leaf_waves.*,
 Kit_nature_wind.*leaf_coordinates*). PNG renders of two times go to logs/foliage_wind/.
 
-Every group but gusts sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
+Group bounds (step 7b): the render bounds follow the configured wind (doc/erhe/scene_renderer.md "Wind
+response"). A tree, a bush, a palm, a grass tuft and a bamboo: level_get_pieces render_aabb over world_aabb pads by
+nothing with wind off, by less than 2 m at the default wind (2 m/s, turbulence 1, gust strength 0.5), and more at
+15 m/s and at the limits (30 m/s, turbulence 4, gust strength 1); the paddings are printed. A ground slab and a box
+in the default wind: the ground around the box and its shadow is pixel-identical with and without a tree 15 m away.
+A tree just left of the view (beyond its rest extent): not drawn at rest, drawn when a strong +X wind leans it into
+the view, not drawn again at the default wind; render_scene_image draws unculled, so the refresh is checked on the
+draw list entries' culling bounds (get_draw_lists), which equal render_aabb and grow and shrink at each change. PNG renders of the shadow scene and of
+the view edge at both winds go to logs/foliage_wind/.
+
+Every group but gusts and bounds sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
@@ -203,6 +214,25 @@ FLUTTER_STEP   = 0.1
 FLUTTER_TIMES  = 5
 BASE_COLOR     = 37  # shader_debug "Base Color (resolved)"
 FLUTTER_RATIO  = 1.5 # the foliage's mean change over the wood's
+
+# Group bounds: one piece of each shape whose padding the report states, the shadow scene and the view edge scene.
+BOUNDS_PIECES = [("nature.tree", 0.0, {"species": "broadleaf", "derive": []}), ("nature.bush", 5.0), ("nature.palm", 10.0),
+                 ("nature.grass_tuft", 15.0), ("nature.bamboo", 20.0)]
+DEFAULT_WIND  = {"speed": 2.0, "turbulence": 1.0, "gust_strength": 0.5}
+STRONG_WIND   = {"speed": 15.0, "turbulence": 1.0, "gust_strength": 0.5}
+LIMIT_WIND    = {"speed": 30.0, "turbulence": 4.0, "gust_strength": 1.0}
+# The largest padding (m) of a piece at the default wind.
+MAX_DEFAULT_PADDING = 2.0
+SHADOW_CAMERA = {"eye": [0.0, 5.0, 7.0], "target": [0.0, 0.0, -1.5], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
+                 "shadow_range": 40.0}
+SHADOW_SIZE   = (800, 600)
+SHADOW_TREE_X = 15.0
+# The view edge camera: the tree stands left of the view, beyond its rest extent, and leans into it in a +X wind.
+EDGE_CAMERA   = {"eye": [0.0, 3.0, 12.0], "target": [0.0, 2.0, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
+                 "shadow_range": 40.0}
+EDGE_SIZE     = (800, 600)
+EDGE_TREE_X   = -7.8
+EDGE_WIND     = {"direction_deg": 0.0, "speed": 15.0, "turbulence": 1.0, "gust_strength": 0.0}
 
 
 def camera(center=ROW_CENTER):
@@ -768,7 +798,8 @@ def run_flag(s, pieces):
     check("placed trees carry the foliage animation flag and a wind response", piece_states(s) == [(True, True), (True, True)],
           json.dumps(piece_states(s)))
     s.set_wind(False)
-    columns = piece_pixels_of(s.pixels("flag_world_rest", shader_debug=36), pieces)
+    world_rest = s.pixels("flag_world_rest", shader_debug=36)
+    columns = piece_pixels_of(world_rest, pieces)
     for (shape, x), p in zip(FLAG_PIECES, columns):
         print(f"  {shape} at x {x}: {len(p)} pixels")
     s.set_wind(True)
@@ -783,14 +814,19 @@ def run_flag(s, pieces):
     check("the flag edit is one undo entry", len(s.e.call("get_undo_redo_stack").get("undo", [])) == depth + 1)
     moved, cleared = moved_counts(s, "flag_cleared", columns)
     check("flag cleared on one: only the other tree moves", (moved[0] == 0) and (moved[1] >= MIN_CHANGED_PIXELS), f"changed pixels {moved}")
-    # The wind-off reference in the same flag state: the shadow fit follows the casters' render bounds, which the
-    # cleared tree's flag changes, so a reference from before the edit samples its shadows on another texel grid.
+    # The color reference is the wind-off render in the same flag state: the shadow fit follows the casters' render
+    # bounds, which the flag changes, so the shadows of another flag state sample another texel grid.
     s.set_wind(False)
     rest_cleared = s.pixels("flag_cleared_off")
     s.set_wind(True)
     at_rest = changed_count(rest_cleared, cleared, columns[0])
     check("flag cleared: the tree draws its rest pose (equal to its wind-off render)", (len(columns[0]) > 0) and (at_rest == 0),
           f"{at_rest} of {len(columns[0])} pixels differ")
+    # Across the flag states, shadow-independent: the cleared tree in the wind draws the flagged tree's rest positions.
+    world_cleared = s.pixels("flag_cleared_world", shader_debug=36)
+    across = changed_count(world_rest, world_cleared, columns[0])
+    check("flag cleared: the tree's world positions in the wind equal the flagged tree's wind-off positions",
+          (len(columns[0]) > 0) and (across == 0), f"{across} of {len(columns[0])} pixels differ")
     png = s.render("flag_cleared", output="png")
 
     s.e.call("undo")
@@ -904,6 +940,116 @@ def run_flutter(s, pieces):
         print(f"  flutter: {png}")
 
 
+def padding_of(piece):
+    """The largest side of the render bounds' padding over the rest bounds (m), None without either."""
+    world, render = piece.get("world_aabb"), piece.get("render_aabb")
+    if not world or not render:
+        return None
+    return max(max(w - r for w, r in zip(world["min"], render["min"])), max(r - w for w, r in zip(world["max"], render["max"])))
+
+
+def run_bounds_padding(s):
+    paddings = {}
+    for label, enabled, wind in [("off", False, DEFAULT_WIND), ("default", True, DEFAULT_WIND), ("strong", True, STRONG_WIND),
+                                 ("limits", True, LIMIT_WIND)]:
+        s.set_wind(enabled, wind)
+        paddings[label] = {piece["shape"]: padding_of(piece) for piece in s.e.call("level_get_pieces", {"scene_name": s.scene})["pieces"]}
+        print(f"  render bounds padding (m) at {label}: " + ", ".join(f"{shape} {value:.3f}" for shape, value in paddings[label].items()))
+    shapes = [piece[0] for piece in BOUNDS_PIECES]
+    check("level_get_pieces reports render_aabb for every piece", all(paddings["default"].get(shape) is not None for shape in shapes))
+    if not all(paddings["default"].get(shape) is not None for shape in shapes):
+        return
+    check("wind off: the render bounds are the rest bounds", all(abs(paddings["off"][shape]) < 1.0e-5 for shape in shapes), json.dumps(paddings["off"]))
+    check(f"default wind: every piece pads by less than {MAX_DEFAULT_PADDING} m",
+          all(0.0 < paddings["default"][shape] < MAX_DEFAULT_PADDING for shape in shapes), json.dumps(paddings["default"]))
+    check("the padding grows with the wind (default < strong <= limits)",
+          all(paddings["default"][shape] < paddings["strong"][shape] <= paddings["limits"][shape] for shape in shapes))
+    s.set_wind(False)
+
+
+def ground_region(world, x_range, z_range):
+    """The pixel indices of the ground inside the world xz rectangle."""
+    return [i for i, (x, y, z) in enumerate(world) if (abs(y) < 0.02) and (x_range[0] <= x <= x_range[1]) and (z_range[0] <= z <= z_range[1])]
+
+
+def run_bounds_shadow(e):
+    scene, _ = build_scene(e, [], 0.0)
+    s = Session(e, scene, 0.0, "bounds_shadow_", SHADOW_CAMERA, SHADOW_SIZE)
+    e.call("create_shape", {"scene_name": scene, "shape": "box", "name": "Caster", "size": [1.0, 1.0, 1.0], "position": [0.0, 0.5, 0.0],
+                            "motion_mode": "none", "material_name": "Ground Material"})
+    e.wait_idle()
+    s.set_wind(True, DEFAULT_WIND)
+    world = s.pixels("world_position", shader_debug=36)
+    # The box's shadow falls toward -Z (the sun shines toward -Z): the ground around the box and behind it.
+    region = ground_region(world, (-1.5, 1.5), (-3.5, 1.0))
+    without_tree = s.pixels("without_tree")
+    png_without = s.render("without_tree", output="png")
+    e.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "nature.tree", "position": [SHADOW_TREE_X, 0.0, 0.0],
+                                                                   "name": "far tree", "parameters": {"species": "broadleaf", "derive": []}}]})
+    e.wait_idle()
+    with_tree = s.pixels("with_tree")
+    png_with = s.render("with_tree", output="png")
+    differ = changed_count(without_tree, with_tree, region)
+    check(f"default wind: a tree {SHADOW_TREE_X} m away leaves the box's shadow region unchanged", (len(region) > 0) and (differ == 0),
+          f"{differ} of {len(region)} pixels differ")
+    s.set_wind(False)
+    print(f"  shadow without the tree: {png_without}")
+    print(f"  shadow with the tree:    {png_with}")
+
+
+def run_bounds_edge(e):
+    scene, pieces = build_scene(e, [("nature.tree", EDGE_TREE_X, {"species": "broadleaf", "derive": []})], 0.0)
+    s = Session(e, scene, 0.0, "bounds_edge_", EDGE_CAMERA, EDGE_SIZE)
+    left_of = EDGE_TREE_X + 4.0
+
+    def tree_pixels(label):
+        return sum(1 for (x, y, z) in s.pixels(label, shader_debug=36) if (y > 0.05) and (x < left_of))
+
+    name = pieces[0]["name"]
+
+    def paddings():
+        """The render_aabb padding and the padding of the draw list entries' culling bounds, one flush after the change."""
+        s.e.wait_frames(2)
+        piece = s.e.call("level_get_pieces", {"scene_name": scene})["pieces"][0]
+        entries = s.e.call("get_draw_lists", {"scene_name": scene, "mesh_name": name}).get("entries", [])
+        boxes = [entry["world_aabb"] for entry in entries if entry.get("world_aabb")]
+        if not boxes:
+            return padding_of(piece), None
+        union = {"min": [min(box["min"][i] for box in boxes) for i in range(3)], "max": [max(box["max"][i] for box in boxes) for i in range(3)]}
+        return padding_of(piece), padding_of({"world_aabb": piece["world_aabb"], "render_aabb": union})
+
+    # render_scene_image draws the draw lists unculled (no cull view): the refresh is shown on the entries' culling bounds.
+    s.set_wind(False)
+    rest = tree_pixels("rest")
+    rest_padding = paddings()
+    s.set_wind(True, EDGE_WIND)
+    strong = tree_pixels("strong")
+    png_strong = s.render("strong", output="png")
+    strong_padding = paddings()
+    s.set_wind(True, DEFAULT_WIND)
+    default = tree_pixels("default")
+    png_default = s.render("default", output="png")
+    default_padding = paddings()
+    print(f"  view edge tree padding (render_aabb, draw list entries): off {rest_padding}, strong {strong_padding}, default {default_padding}")
+    check("view edge: the tree's rest pose lies outside the view", rest == 0, f"{rest} pixels")
+    check("view edge: in a strong wind the tree leans into the view", strong > 0, f"{strong} pixels")
+    check("view edge: back at the default wind the tree is outside the view again", default == 0, f"{default} pixels")
+    matches = all((entry is not None) and (abs(entry - piece) < 1.0e-3) for piece, entry in (rest_padding, strong_padding, default_padding))
+    check("the draw list entries' culling bounds follow the wind at each change (grown at strong, shrunk at default)",
+          matches and (strong_padding[1] > default_padding[1] > rest_padding[1]),
+          f"off {rest_padding}, strong {strong_padding}, default {default_padding}")
+    s.set_wind(False)
+    print(f"  view edge, strong wind:  {png_strong}")
+    print(f"  view edge, default wind: {png_default}")
+
+
+def run_bounds(e):
+    scene, _ = build_scene(e, BOUNDS_PIECES, 10.0)
+    run_bounds_padding(Session(e, scene, 10.0, "bounds_"))
+    run_bounds_shadow(e)
+    run_bounds_edge(e)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -914,9 +1060,10 @@ def main():
     parser.add_argument("--only-direction", action="store_true", help="run only the wind direction lean group")
     parser.add_argument("--only-gusts", action="store_true", help="run only the gust field group")
     parser.add_argument("--only-flutter", action="store_true", help="run only the leaf flutter group")
+    parser.add_argument("--only-bounds", action="store_true", help="run only the render bounds group")
     args = parser.parse_args()
     run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
-                   or args.only_flutter)
+                   or args.only_flutter or args.only_bounds)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -952,6 +1099,9 @@ def main():
         if run_all or args.only_flutter:
             scene, pieces = build_scene(editor, FLUTTER_PIECES, 0.5)
             run_flutter(Session(editor, scene, 0.5, "flutter_", FLUTTER_CAMERA, FLUTTER_SIZE), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_bounds:
+            run_bounds(editor)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

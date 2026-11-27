@@ -172,6 +172,26 @@ auto get_wind_leaf_signals(const Wind_parameters& parameters, const glm::vec3& w
     return signals;
 }
 
+auto get_wind_bound(const Wind_parameters& parameters) -> erhe::scene::Wind_bound
+{
+    // A sum of sinusoids is at most the sum of its amplitudes' magnitudes.
+    const auto peak_of = [](const glm::vec4& amplitudes) -> float {
+        return std::abs(amplitudes.x) + std::abs(amplitudes.y) + std::abs(amplitudes.z) + std::abs(amplitudes.w);
+    };
+    float gust = 0.0f;
+    for (const glm::vec4& wave : parameters.wind_gust_waves) {
+        gust += std::abs(wave.w);
+    }
+    return erhe::scene::Wind_bound{
+        .speed       = glm::length(glm::vec3{parameters.wind}),
+        .turbulence  = std::abs(parameters.wind.w),
+        .gust_factor = 1.0f + gust,
+        .level0_peak = peak_of(parameters.wind_amplitudes[0]),
+        .level1_peak = peak_of(parameters.wind_amplitudes[1]),
+        .leaf_peak   = peak_of(parameters.wind_leaf_amplitudes)
+    };
+}
+
 auto make_wind_time(const double time_s) -> glm::vec4
 {
     const double wrapped = time_s - (std::floor(time_s / c_wind_time_period) * c_wind_time_period);

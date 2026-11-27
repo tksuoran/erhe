@@ -226,7 +226,8 @@ public:
     // re-registers the mesh like a primitive change (shader key, records, bounds).
     void set_wind_response(const std::optional<Wind_response>& wind_response);
     [[nodiscard]] auto get_wind_response() const -> const std::optional<Wind_response>&;
-    // The largest node-space displacement the wind response gives a vertex of the primitive, 0 without one.
+    // The largest node-space displacement the wind response gives a vertex of the primitive under the scene's
+    // Scene::get_wind_bound(); 0 without a wind response or a scene.
     [[nodiscard]] auto get_wind_node_padding  (const erhe::primitive::Primitive& primitive) const -> float;
     // A primitive's node-space bounds, padded by get_wind_node_padding().
     [[nodiscard]] auto get_primitive_node_aabb(const erhe::primitive::Primitive& primitive) const -> erhe::math::Aabb;

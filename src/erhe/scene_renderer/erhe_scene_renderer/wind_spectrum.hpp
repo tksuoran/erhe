@@ -91,6 +91,10 @@ void set_wind_leaf_waves(Wind_parameters& parameters, glm::vec2 heading_xz, floa
 // Mirror of erhe_wind_leaf_signals() in res/shaders/erhe_wind.glsl: the three leaf signals at a world position.
 [[nodiscard]] auto get_wind_leaf_signals(const Wind_parameters& parameters, const glm::vec3& world_position, const glm::vec4& wind_time) -> glm::vec3;
 
+// What the wind of parameters can reach, the input of the render bounds (erhe::scene::Wind_response::get_node_padding()):
+// its speed and turbulence, the largest gust factor and each level's spectral peak.
+[[nodiscard]] auto get_wind_bound(const Wind_parameters& parameters) -> erhe::scene::Wind_bound;
+
 // The camera block's wind_time: x = the fraction of c_wind_time_period at time_s (in double), y = the period.
 [[nodiscard]] auto make_wind_time(double time_s) -> glm::vec4;
 

@@ -9,6 +9,16 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene`: render bounds that follow the configured wind (`doc/erhe/scene_renderer.md` "Wind response") -
+  `Wind_bound`, `get_wind_bound_limit()`, `Scene::set_wind_bound()` / `get_wind_bound()`, `Wind_response::level1_offset`
+  and `leaf_offset`; `Wind_response::get_max_tip_share()`, `get_max_level1_tip_share()`, `get_max_leaf_deflection()`,
+  `get_max_leaf_angle()` and `get_node_padding()` take a `Wind_bound` (`get_node_padding()` also the node's
+  `get_wind_axis_factor()`, for sheared node axes), and the padding is the length corrected bend of
+  each level with the turn chord of its offset; `Mesh::get_wind_node_padding()` and `get_render_aabb_world()` use the
+  scene's bound (no padding outside a scene).
+- `erhe::scene_renderer`: `get_wind_bound()` derives the render bounds' `Wind_bound` from `Wind_parameters`.
+- `erhe::primitive`: `Wind_branch_offsets` and `compute_wind_branch_offsets()` (the longest branch and the largest
+  offsets from the branch axes, as the shader decodes them) in place of `compute_wind_max_branch_length()`.
 - `erhe::scene_renderer`: the leaf flutter (`doc/erhe/scene_renderer.md` "Leaf flutter") - `Wind_parameters::wind_leaf_waves`,
   `wind_leaf_amplitudes` (camera block `wind_leaf_waves[4]`, `wind_leaf_amplitudes`), `c_wind_leaf_wave_count`,
   `set_wind_leaf_waves()`, `get_wind_leaf_signals()`, `c_wind_leaf_min_wavelength`, `c_wind_leaf_cross_cycles`,
@@ -25,7 +35,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `c_wind_lean_share`, `c_wind_sway_share`; `get_max_tip_share()` and `get_max_level1_tip_share()` are the separately
   saturated lean and sway at the largest gust factor, at both levels.
 - `erhe::primitive`: the level 1 resonance in the wind leaf w byte (`doc/erhe/primitive.md` "Wind vertex stream") -
-  `c_wind_max_branch_resonance`, `get_wind_branch_resonance()`, `compute_wind_max_branch_length()`; `encode_wind_vertex()`
+  `c_wind_max_branch_resonance`, `get_wind_branch_resonance()`; `encode_wind_vertex()`
   writes the byte and `decode_wind_leaf()` returns the resonance in Hz as w.
 - `erhe::scene`: the level 1 branch bound (`doc/erhe/scene_renderer.md` "Wind response") - `Wind_response::level1_length`,
   `get_max_level1_tip_share()`, `c_wind_level1_max_tip_share`; `get_node_padding()` adds the level 1 motion.
