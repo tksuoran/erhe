@@ -104,9 +104,9 @@ the user's review.
     land mass, and a review of the other shapes' defaults
     (`doc/plans/level_kit_normals.md` "For the user to decide").
 27. Transparent shadows (tinted light through leaf materials, cutouts and
-    glass): built and verified on Vulkan; the user's windowed review and
-    the preset default ("For the user to decide"), then the Metal and
-    Windows runs (`doc/plans/transparent_shadows.md` "Verification open").
+    glass): built and verified on Vulkan, on in the desktop presets; the
+    Metal and Windows runs
+    (`doc/plans/transparent_shadows.md` "Verification open").
 
 ## Quest session follow-ups
 

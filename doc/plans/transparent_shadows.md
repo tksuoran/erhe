@@ -6,7 +6,8 @@ Extends [../erhe/shadows.md](../erhe/shadows.md) "Transparent shadows",
 which describes what is built: the tint color and tint depth maps beside
 each shadow map, the caster classes, the transmittance per blending mode,
 the receiver lookup and the shadow map cache rule. The feature is the
-graphics preset field `shadow_tint`, off in every committed preset.
+graphics preset field `shadow_tint`, on in the committed desktop presets
+(`config/editor/graphics_presets.json`) and off in the OpenXR preset.
 
 ## Verification open
 
@@ -17,8 +18,10 @@ graphics preset field `shadow_tint`, off in every committed preset.
   `scripts/shadow_tint_verify.py` on the Metal and the MoltenVK builds.
 - **The two numpy scripts.** `scripts/shadow_verify.py` and
   `scripts/shadow_map_cache_check.py` (the gates of the shadow path with
-  the tint maps off, and of the cache) need numpy; run both on a machine
-  that has it, and add a tint group to `shadow_map_cache_check.py` (a
+  the tint maps off, and of the cache) need numpy. The desktop presets
+  turn `shadow_tint` on: make both scripts set it off
+  (`set_graphics_preset`) for their existing groups, run them on a machine
+  that has numpy, and add a tint group to `shadow_map_cache_check.py` (a
   moved leaf, an edited transmission, the preset switch).
 - **OpenGL editor.** On OpenGL (Mesa radeonsi)
   `Gpu_test.multiple_render_targets_independent_blend` and
@@ -47,11 +50,7 @@ graphics preset field `shadow_tint`, off in every committed preset.
 
 ## For the user to decide
 
-1. The default of `shadow_tint` in the committed desktop presets
-   (`config/editor/graphics_presets.json`), after a windowed review. It
-   adds 8 bytes per shadow map texel (32 MB for 4 layers of 1024 x 1024,
-   25 MB for 2 cubes of 512) and one more draw per pass.
-2. `transmission` materials (glTF `alphaMode` OPAQUE with
+1. `transmission` materials (glTF `alphaMode` OPAQUE with
    KHR_materials_transmission) are occluders. Recommended: make them tint
    casters (`T = base color * transmission`) in the plan that adds
    transmission shading, so the shadow and the surface change together.

@@ -1,7 +1,7 @@
 {
     "presets": [
         {
-            "_version": 2,
+            "_version": 11,
             "name": "Low",
             "msaa_sample_count": 2,
             "bindless_textures": false,
@@ -14,6 +14,7 @@
             "shadow_depth_bias_slope": 0,
             "shadow_cull_mode": "cull_back",
             "shadow_technique": "depth",
+            "shadow_tint": true,
             "point_shadow_resolution": 512,
             "directional_shadow_light_count": 6,
             "directional_unshadowed_light_count": 0,
@@ -23,7 +24,7 @@
             "point_unshadowed_light_count": 2
         },
         {
-            "_version": 2,
+            "_version": 11,
             "name": "Medium",
             "msaa_sample_count": 4,
             "bindless_textures": false,
@@ -36,6 +37,7 @@
             "shadow_depth_bias_slope": 0,
             "shadow_cull_mode": "cull_back",
             "shadow_technique": "depth",
+            "shadow_tint": true,
             "point_shadow_resolution": 1024,
             "directional_shadow_light_count": 4,
             "directional_unshadowed_light_count": 4,
@@ -45,7 +47,7 @@
             "point_unshadowed_light_count": 4
         },
         {
-            "_version": 2,
+            "_version": 11,
             "name": "High",
             "msaa_sample_count": 4,
             "bindless_textures": false,
@@ -58,6 +60,7 @@
             "shadow_depth_bias_slope": 0,
             "shadow_cull_mode": "cull_back",
             "shadow_technique": "depth",
+            "shadow_tint": true,
             "point_shadow_resolution": 2048,
             "directional_shadow_light_count": 8,
             "directional_unshadowed_light_count": 8,

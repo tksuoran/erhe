@@ -1495,7 +1495,8 @@ Transparent Shadow Maps" (2018) in its variant with a secondary depth:
   cubes).
 
 The graphics preset field `shadow_tint` (Settings window "Transparent
-Shadows", MCP `set_graphics_preset`; off in every committed preset) turns
+Shadows", MCP `set_graphics_preset`; on in the committed desktop presets,
+off in the OpenXR preset) turns
 them on. `get_shadow_tint()` (`shadow_render_node.hpp`) is the value in
 effect: the preset's field with `shadow_enable`, on a device with
 `Device_info::independent_blend` whose two formats are renderable with
