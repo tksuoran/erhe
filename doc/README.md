@@ -538,7 +538,7 @@ flowchart TD
 - [plans/shader_fp16.md](plans/shader_fp16.md) (in progress): Standard shader fp16 paths: switchable half-precision chains with boundary statements, test stations, gates and first results
 - [plans/shadow_robustness.md](plans/shadow_robustness.md) (proposed): Shadow robustness future work (Metal verification, forward pass cost profiling and optimization)
 - [plans/shadows.md](plans/shadows.md) (proposed): Shadow follow-ups
-- [plans/transparent_shadows.md](plans/transparent_shadows.md) (proposed): Transparent shadows: tinted light through leaf materials and translucent casters (tint color and tint depth maps beside each shadow map)
+- [plans/transparent_shadows.md](plans/transparent_shadows.md) (in progress): Transparent shadows, remaining work: Metal and Windows verification, point cubes in the GPU tests, debug views, the preset default
 - [plans/texture_graph.md](plans/texture_graph.md) (proposed): Texture graph backlog
 - [plans/texture_memory.md](plans/texture_memory.md) (proposed): Per-scene texture memory cost
 - [plans/timeline_editor.md](plans/timeline_editor.md) (in progress): Animation window remaining work: dope sheet, tangent handles, interpolation editing

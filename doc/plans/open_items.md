@@ -15,7 +15,8 @@ The tasks a session continuing earlier work picks up, in order (`AGENTS.md`
 decision or hardware (Quest, the external 120 Hz display, an NVIDIA GPU):
 ask the user which to pick. Item 14 starts with writing its plan. Items 15,
 17, 18 and 20 wait for the user's review. Item 21 continues at its final pass. Item 22 waits
-for the user's test. Items 26 and 27 wait for the user's rulings.
+for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
+the user's review.
 
 0. The user rulings on the D8 coder decisions ("Prepared assets" below,
    `doc/plans/prepared_assets_design.md` D8).
@@ -102,10 +103,10 @@ for the user's test. Items 26 and 27 wait for the user's rulings.
 26. Level kit normals: the default shading of the rocks, the cliff and the
     land mass, and a review of the other shapes' defaults
     (`doc/plans/level_kit_normals.md` "For the user to decide").
-27. Transparent shadows (tinted light through leaf materials and
-    translucent casters): the
-    user's rulings ("For the user to decide"), then the build order of
-    `doc/plans/transparent_shadows.md`.
+27. Transparent shadows (tinted light through leaf materials, cutouts and
+    glass): built and verified on Vulkan; the user's windowed review and
+    the preset default ("For the user to decide"), then the Metal and
+    Windows runs (`doc/plans/transparent_shadows.md` "Verification open").
 
 ## Quest session follow-ups
 

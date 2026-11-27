@@ -1631,12 +1631,13 @@ light is fully lit; a leaf under a leaf is shaded by it alone; a tint caster beh
 an occluder is not in the map; `alpha_blend`, `multiply`, `add`,
 `alpha_test` and `screen_door` panes give their table values; a scene of occluders reads the same with and
 without the maps. `Shadow_caster_class.*` (`test_shadow_caster_class.cpp`)
-covers the classification. Two headless scripts check the editor's
-draw-list path: `scripts/leaf_material_verify.py` (the tinted light behind
-a leaf, the surfaces nearest the light lit as without the maps) and
+covers the classification. Two headless scripts check the editor:
+`scripts/leaf_material_verify.py` (the tinted light behind a leaf, the
+surfaces nearest the light lit as without the maps) and
 `scripts/shadow_tint_verify.py` (a directional, a spot and a point light
 in turn: a leaf, an `alpha_blend` pane and both over a floor, a
-transmission color edit reaching the cached passes). Verified on Vulkan
+transmission color edit reaching the cached passes; the draw-list path,
+and with `--bucket-path` the render bucket path). Verified on Vulkan
 (RADV); see "Future work" for the open backends.
 
 ## Shadow verification

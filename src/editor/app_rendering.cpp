@@ -980,7 +980,7 @@ void App_rendering::handle_graphics_settings_changed(Graphics_preset_entry* grap
     }
     // The draw lists classify their shadow casters for the same maps.
     if (m_context.app_scenes != nullptr) {
-        m_context.app_scenes->set_shadow_tint(tint);
+        m_context.app_scenes->set_shadow_tint(tint ? erhe::scene_renderer::Shadow_tint::enabled : erhe::scene_renderer::Shadow_tint::disabled);
     }
 }
 

@@ -673,13 +673,9 @@ void Shadow_renderer::draw_shadow_casters(
 
 namespace {
 
-// The blend states of a pass with tint maps (doc/erhe/shadows.md
-// "Transparent shadows"). Attachment order: the technique's own color map
-// when the pass has one (the distance map, a cube face), tint color, tint
-// depth. occluder: the technique's map only; nullptr when the occluders'
-// single state already fits (no map: every color write off). tint: the
-// transmittance multiplied into the tint color, the value nearest the light
-// kept in the tint depth.
+// The per-attachment blend states of a pass with tint maps
+// (doc/erhe/shadows.md "Transparent shadows", "Pass"). occluder is null
+// when the occluders' single state already fits.
 class Tint_pass_blend
 {
 public:
@@ -693,8 +689,17 @@ enum class Tint_depth_nearest : uint8_t
     maximum  // reverse depth
 };
 
-[[nodiscard]] auto get_tint_pass_blend(const bool has_map_attachment, const Tint_depth_nearest nearest) -> Tint_pass_blend
+// Whether the pass has the technique's own color map (the distance map, a
+// cube face) as attachment 0, before the tint maps.
+enum class Tint_pass_map : uint8_t
 {
+    none,
+    present
+};
+
+[[nodiscard]] auto get_tint_pass_blend(const Tint_pass_map pass_map, const Tint_depth_nearest nearest) -> Tint_pass_blend
+{
+    const bool has_map_attachment = (pass_map == Tint_pass_map::present);
     using erhe::graphics::Blend_equation_mode;
     using erhe::graphics::Blending_factor;
     using erhe::graphics::Color_blend_attachments;
@@ -1375,7 +1380,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
         const bool draw_tint = static_cast<bool>(parameters.tint_texture);
         const Tint_pass_blend tint_blend = draw_tint
             ? get_tint_pass_blend(
-                parameters.use_distance,
+                parameters.use_distance ? Tint_pass_map::present : Tint_pass_map::none,
                 (parameters.use_distance || !parameters.reverse_depth) ? Tint_depth_nearest::minimum : Tint_depth_nearest::maximum
             )
             : Tint_pass_blend{};
@@ -1616,7 +1621,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                     // With tint maps: as the 2D passes.
                     const bool draw_tint = static_cast<bool>(parameters.point_cube_tint_texture);
                     const Tint_pass_blend tint_blend = draw_tint
-                        ? get_tint_pass_blend(true, Tint_depth_nearest::minimum)
+                        ? get_tint_pass_blend(Tint_pass_map::present, Tint_depth_nearest::minimum)
                         : Tint_pass_blend{};
                     // The tint casters keep the face culling of the 2D
                     // passes (one layer per surface facing the light, and
@@ -1869,7 +1874,7 @@ void Shadow_renderer::prewarm_pipelines(
                         continue;
                     }
                     const Tint_pass_blend blend = get_tint_pass_blend(
-                        has_map,
+                        has_map ? Tint_pass_map::present : Tint_pass_map::none,
                         (has_map || !m_graphics_device.get_reverse_depth()) ? Tint_depth_nearest::minimum : Tint_depth_nearest::maximum
                     );
                     for (erhe::graphics::Base_render_pipeline* base_pipeline : { &m_tint_pipelines[cull_index], &m_tint_pipelines_depth_clamp[cull_index] }) {

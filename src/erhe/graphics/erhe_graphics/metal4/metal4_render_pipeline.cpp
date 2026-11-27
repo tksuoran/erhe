@@ -112,8 +112,8 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
     }
 
     // Color blend state
-    const Color_blend_state& color_blend = (base.color_blend != nullptr) ? *base.color_blend : erhe::graphics::Color_blend_state::color_blend_disabled;
     for (unsigned int i = 0; i < std::max(1u, create_info.color_attachment_count); ++i) {
+        const Color_blend_state& color_blend = base.get_color_blend(i);
         MTL4::RenderPipelineColorAttachmentDescriptor* color_att = desc->colorAttachments()->object(static_cast<NS::UInteger>(i));
         if (color_blend.enabled) {
             color_att->setBlendingState(MTL4::BlendStateEnabled);

@@ -6,7 +6,7 @@ The scene: a floor whose top is the plane y = 0, a closed 2 cm leaf slab
 alpha_blend, half covering, red), both parked far away, and one light 4 m
 above the origin shining down. The camera sits low and looks at the floor
 under the casters without seeing them. For a directional, a spot and a point
-light in turn, with the scene's draw lists:
+light in turn:
 
   - without the tint maps (graphics preset shadow_tint off) the leaf is an
     occluder;
@@ -17,7 +17,9 @@ light in turn, with the scene's draw lists:
     the next frame (the shadow map cache redraws the passes);
   - with the casters parked the floor is lit as without the tint maps.
 
-    python3 scripts/shadow_tint_verify.py [--editor <path>] [--only-<light type>]
+    python3 scripts/shadow_tint_verify.py [--editor <path>] [--only-<light type>] [--bucket-path]
+
+--bucket-path runs the same checks with the draw lists off.
 
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
@@ -174,6 +176,7 @@ def main():
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     for light_type in LIGHT_TYPES:
         parser.add_argument(f"--only-{light_type}", action="store_true")
+    parser.add_argument("--bucket-path", action="store_true", help="draw with the draw lists off (the render bucket path)")
     args = parser.parse_args()
     selected = [t for t in LIGHT_TYPES if getattr(args, f"only_{t}")] or list(LIGHT_TYPES)
 
@@ -183,6 +186,8 @@ def main():
         scene_path = write_scene(work_dir)
         for light_type in selected:
             editor.call("reset_editor_state")
+            editor.wait_idle()
+            editor.call("set_graphics_preset", {"use_draw_lists": not args.bucket_path})
             editor.wait_idle()
             scene = editor.open_foreign(scene_path)
             light = {"scene_name": scene, "name": "Light", "type": light_type, "intensity": 3.0 if light_type == "directional" else 40.0,

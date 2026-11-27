@@ -6,6 +6,7 @@
 #include "erhe_primitive/enums.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene_renderer/pvs_residency.hpp"
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 
 #include <glm/glm.hpp>
 
@@ -123,7 +124,7 @@ public:
     // Whether the scenes' shadow draw lists hold tint casters
     // (get_shadow_tint() of the active graphics preset); called from the
     // preset's change site.
-    void set_shadow_tint(bool value);
+    void set_shadow_tint(erhe::scene_renderer::Shadow_tint value);
 
     // Main thread, from the change sites of the editor settings
     // pvs_resident_pages and pvs_stream_radius_pages (Settings window, MCP
@@ -207,7 +208,7 @@ private:
     App_context&                                m_context;
     ERHE_PROFILE_MUTEX(std::mutex,              m_mutex);
     std::vector<std::shared_ptr<Scene_root>>    m_scene_roots;
-    bool                                        m_shadow_tint{false}; // set_shadow_tint()
+    erhe::scene_renderer::Shadow_tint           m_shadow_tint{erhe::scene_renderer::Shadow_tint::disabled}; // set_shadow_tint()
     // Scratch of rebuild_display_colors(); cleared after use, capacity kept.
     std::vector<std::shared_ptr<Scene_root>>          m_display_color_roots;
     std::vector<std::shared_ptr<erhe::scene::Mesh>>   m_display_color_meshes;
