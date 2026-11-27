@@ -3330,8 +3330,12 @@ do not nest. Their w1 is the projection on root to tip, clamped to [0, 1],
 which fits a straight branch only: ring solids and curved blades state it,
 with the scope's `set_w1()` for the vertices added after it in a station
 loop or `Kit_mesh_builder::set_vertex_wind(vertex, w1, leaf_x, leaf_side)`
-on an added vertex, for the vertices a solid such as `add_ring_solid()`
-adds. The scope's `set_leaf(leaf_x, leaf_side)` gives the leaf values of
+on an added vertex. `add_ring_solid()` takes a per-station w1 span inside a
+scope: each ring takes its station's value and the cap points their end
+ring's, so a limb's whole root ring sits at w1 = 0.
+`Kit_mesh_builder::set_vertex_wind_branch(vertex, branch, w1)` puts an
+added vertex on a branch of its own outside any scope, for the radial
+branches of one ring solid. The scope's `set_leaf(leaf_x, leaf_side)` gives the leaf values of
 the vertices added after it. When a branch scope added vertices, `write()` stores the erhe::geometry vertex attributes
 `wind_branch_origin`, `wind_branch_axis` and `wind_leaf`
 (`doc/erhe/geometry.md`) on every vertex, and `extract_kit_slot_mesh()`
@@ -3343,7 +3347,36 @@ has `data = Kit_wind_data::branches` with
 format; the primitive builder computes each part's wind extent from its own
 vertices (`doc/erhe/primitive.md` "Wind vertex stream"), so scaled brushes
 and slot parts encode correctly. `update_piece_wind()` also sets the level 1
-c4 share from `Kit_wind`. No shape sets `branches` yet.
+c4 share from `Kit_wind` and the length of the piece's longest branch,
+which bounds its level 1 motion (`doc/erhe/scene_renderer.md` "Wind
+response").
+
+`nature.tree` and `nature.bush` state `branches`. Their branch phases come
+from a random stream of their own (`Kit_random{seed, "wind"}`), so the
+positions of a seed are those of the generators without wind data:
+
+- broadleaf and bare tree: every limb from the trunk is a branch from the
+  centre of its first station to the centre of its last, w1 by arc length
+  per station; the leaf clump at its tip has w1 = 1, the bare tree's fork
+  the w1 of the limb's elbow station, so they follow the limb rigidly. The
+  trunk and the crown clumps on it are level 0;
+- conifer: each column of a tier's skirt (its inner, rim and upper points)
+  is a branch from the trunk's axis at the tier's base toward its rim
+  point. Every column of a tier has the length of the tier's longest
+  column, so the resonance, the amplitude scale and the taper are one around
+  the closed skirt; w1 is the projection over that length, the rim at its
+  distance over it. The phase runs one turn around the tier, so
+  neighbouring columns move nearly together. The skirt's cap
+  points on the trunk are level 0;
+- bush: each twig is a branch like a limb, each clump of the lower ring a
+  branch up from its base on the ground (w1 the height share, the base at
+  0). The heart clump and the small clumps on top are level 0.
+
+The tests are `Kit_nature_wind.*` and
+`Kit_nature_shapes.wind_data_leaves_tree_and_bush_positions_unchanged` in
+`src/editor/level/test/test_kit_shapes_nature.cpp`; `make_kit_geometry()`
+and `make_kit_part_geometries()` live in `src/editor/level/kit_geometry.cpp`
+so the level tests reach them.
 
 #### Foliage animation
 

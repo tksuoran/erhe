@@ -3,6 +3,7 @@
 #include "level/kit_connection_flow.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_connector_indicators.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_item.hpp"
 #include "level/kit_item_payload.hpp"
 #include "level/kit_layout_indicators.hpp"
@@ -554,13 +555,6 @@ public:
 // A new material of the palette material's color, owned by no content library.
 [[nodiscard]] auto make_palette_material(const Kit_palette_material& palette) -> std::shared_ptr<erhe::primitive::Material>;
 
-// The whole mesh of the values, every slot. Any thread: the generators read only the values and the library.
-[[nodiscard]] auto make_kit_geometry(const Kit_parameter_values& values) -> std::shared_ptr<erhe::geometry::Geometry>;
-// One geometry per material slot of the shape (D2.1); returns the problem, empty when every slot has facets. Any thread.
-[[nodiscard]] auto make_kit_part_geometries(
-    const Kit_parameter_values&                             values,
-    std::vector<std::shared_ptr<erhe::geometry::Geometry>>& out_parts
-) -> std::string;
 // The normal style the shape's renderable meshes are built with.
 [[nodiscard]] auto get_kit_normal_style(const Kit_parameter_values& values) -> erhe::primitive::Normal_style;
 

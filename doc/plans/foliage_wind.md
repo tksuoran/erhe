@@ -122,7 +122,7 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   |---|---|---|
   | `wind_branch_origin` | level 1 root x, y, z; w1 | root = `wind_extent * (v.x - 0.5, v.y, v.z - 0.5)` (node space); w1 as stored, 0 at the root and 1 at the tip, by arc length |
   | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_extent * v^2`; phase = v turns |
-  | `wind_leaf` | leaf x; leaf side; level 1 flexibility; level 1 resonance | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility; resonance = `8 Hz * v`, stored from the branch's node-space length so the shader takes no power per vertex |
+  | `wind_leaf` | leaf x; leaf side; level 1 flexibility; level 1 resonance | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility; resonance = `4 Hz * v`, stored from the branch's node-space length so the shader takes no power per vertex |
 
   `wind_extent` is one length per primitive: the edge of the smallest cube
   that stands on the node's xz plane, is centred on its +Y axis and holds
@@ -168,16 +168,10 @@ stream from the kit mesh builder to the shader's decode functions, is built
 (`doc/erhe/scene_renderer.md`, `doc/erhe/mesh_memory.md`,
 `doc/erhe/primitive.md`); no generator emits the data yet. Step 4b, the foliage
 animation flag and static content, is built (`doc/editor/level_tools.md`,
-`doc/editor/lightmap_baking.md`, `doc/editor/pvs.md`, `--only-flag`).
+`doc/editor/lightmap_baking.md`, `doc/editor/pvs.md`, `--only-flag`). Step 4c,
+the branch level for `nature.tree` and `nature.bush`, is built
+(`doc/erhe/scene_renderer.md` "Branch level", `--only-branches`).
 
-4c. Branch level, trees (visual). W1, W2 at level 1 in the shader, a
-   `Shader_key` axis for the wind vertex stream (in the depth, shadow and ID
-   keys and the prewarm lists), a per-station w1 for ring solids.
-   `nature.tree` and `nature.bush` emit the data: limbs swing on the trunk,
-   clumps follow their limb. Unit tests: every vertex of a limb has that
-   limb's root and axis, w1 runs 0 - 1 along it with the whole root ring at
-   0, roots have y >= 0, and the kit geometry keeps the attributes on every
-   vertex through the slot split.
 5. Branch level, the other shapes (visual). Palm fronds, palm clump stems,
    palm shrub fronds, leaf plant stems and blades, bamboo culms and sprays,
    grass blades and succulent leaves emit the D5 data.
@@ -204,6 +198,9 @@ animation flag and static content, is built (`doc/editor/level_tools.md`,
 - Shape detail for flutter: tree and bush crowns built from leaf cards
   where the clump solids hide the flutter (the user allows shape changes,
   2026-11-27).
+- Conifer tiers built from separate boughs, each rooted on the trunk: a
+  tier is one closed skirt today, whose columns share a resonance and join
+  the trunk at its caps, so it ripples where boughs would swing.
 - A wind response on meshes that are no kit piece (imported vegetation the
   user flags as foliage), with level 0 motion.
 - The physical damping and mass of 4.5.1 per shape, in place of one damping

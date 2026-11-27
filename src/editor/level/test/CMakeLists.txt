@@ -38,6 +38,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_layout_values.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_leaf.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_light.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../kit_geometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_mesh_builder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_piece.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../kit_replace.cpp

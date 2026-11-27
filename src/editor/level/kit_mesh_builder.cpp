@@ -116,6 +116,20 @@ void Kit_mesh_builder::set_vertex_wind(const uint32_t vertex, const float w1, co
     wind_vertex.leaf.y          = leaf_side;
 }
 
+void Kit_mesh_builder::set_vertex_wind_branch(const uint32_t vertex, const Kit_wind_branch& branch, const float w1)
+{
+    ERHE_VERIFY(!m_wind_branch.has_value());
+    ERHE_VERIFY(vertex < m_positions.size());
+    if (m_wind_vertices.size() < m_positions.size()) {
+        m_wind_vertices.resize(m_positions.size()); // the level 0 vertices added before
+    }
+    m_wind_vertices[vertex] = Wind_vertex{
+        .branch_origin = glm::vec4{branch.root, w1},
+        .branch_axis   = glm::vec4{branch.tip - branch.root, branch.phase},
+        .leaf          = glm::vec4{0.0f, 0.0f, branch.flexibility, 0.0f}
+    };
+}
+
 void Kit_mesh_builder::set_slot(const uint32_t slot)
 {
     m_slot = slot;
@@ -230,7 +244,13 @@ void Kit_mesh_builder::add_ring_solid_paired_caps(const std::span<const glm::vec
     }
 }
 
-void Kit_mesh_builder::add_ring_solid(const std::span<const glm::vec3> ring_points, const int segments, const glm::vec3& bottom_point, const glm::vec3& top_point)
+void Kit_mesh_builder::add_ring_solid(
+    const std::span<const glm::vec3> ring_points,
+    const int                        segments,
+    const glm::vec3&                 bottom_point,
+    const glm::vec3&                 top_point,
+    const std::span<const float>     station_w1
+)
 {
     ERHE_VERIFY((segments >= 3) && ((ring_points.size() % static_cast<std::size_t>(segments)) == 0) && (ring_points.size() >= static_cast<std::size_t>(segments)));
     const uint32_t n      = static_cast<uint32_t>(segments);
@@ -238,6 +258,14 @@ void Kit_mesh_builder::add_ring_solid(const std::span<const glm::vec3> ring_poin
     const uint32_t last   = base + (static_cast<uint32_t>(ring_points.size()) - n);
     const uint32_t bottom = add_vertex(bottom_point);
     const uint32_t top    = add_vertex(top_point);
+    if (!station_w1.empty()) {
+        ERHE_VERIFY(m_wind_branch.has_value() && (station_w1.size() * n == ring_points.size()));
+        for (uint32_t v = base; v < bottom; ++v) {
+            m_wind_vertices[v].branch_origin.w = station_w1[(v - base) / n];
+        }
+        m_wind_vertices[bottom].branch_origin.w = station_w1.front();
+        m_wind_vertices[top   ].branch_origin.w = station_w1.back();
+    }
     for (uint32_t i = 0; i < n; ++i) {
         const uint32_t j = (i + 1) % n;
         add_triangle(bottom, base + j, base + i);

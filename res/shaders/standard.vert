@@ -10,9 +10,12 @@
 
 #define a_valency_edge_count a_custom_2
 
-// The wind vertex stream (erhe::dataformat::custom_attribute_wind_*), decoded by erhe_wind.glsl.
-#if defined(ERHE_ATTRIBUTE_a_custom_5) && defined(ERHE_ATTRIBUTE_a_custom_6) && defined(ERHE_ATTRIBUTE_a_custom_7)
-#   define ERHE_WIND_VERTEX_STREAM
+// The wind vertex stream (erhe::dataformat::custom_attribute_wind_*), decoded by erhe_wind.glsl; the key axis says
+// whether it is read, since a variant compiles against the first vertex format of its key.
+#if defined(ERHE_USE_WIND_VERTEX_STREAM)
+#   if !defined(ERHE_USE_WIND) || !defined(ERHE_ATTRIBUTE_a_custom_5) || !defined(ERHE_ATTRIBUTE_a_custom_6) || !defined(ERHE_ATTRIBUTE_a_custom_7)
+#       error "ERHE_USE_WIND_VERTEX_STREAM needs ERHE_USE_WIND and the wind vertex attributes"
+#   endif
 #   define a_wind_branch_origin a_custom_5
 #   define a_wind_branch_axis   a_custom_6
 #   define a_wind_leaf          a_custom_7
@@ -296,8 +299,25 @@ void main()
 
     // The swayed position; node_position stays the rest position the texgen varyings follow.
 #if defined(ERHE_USE_WIND)
-    vec3 moved_position = node_position + erhe_wind_node_displacement(
+    // level0(level1(p)): the limb bends in its rest frame, then the trunk carries the result (W1).
+#   if defined(ERHE_USE_WIND_VERTEX_STREAM)
+    vec3 branch_position = node_position + erhe_wind_branch_displacement(
         node_position,
+        world_from_node[3].xyz,
+        a_wind_branch_origin,
+        a_wind_branch_axis,
+        a_wind_leaf,
+        primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_branch,
+        camera.cameras[c_view_index].wind,
+        camera.cameras[c_view_index].wind_time,
+        camera.cameras[c_view_index].wind_frequency_ratios[1],
+        camera.cameras[c_view_index].wind_amplitudes[1]
+    );
+#   else
+    vec3 branch_position = node_position;
+#   endif
+    vec3 moved_position = branch_position + erhe_wind_node_displacement(
+        branch_position,
         world_from_node,
         primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_response,
         camera.cameras[c_view_index].wind,

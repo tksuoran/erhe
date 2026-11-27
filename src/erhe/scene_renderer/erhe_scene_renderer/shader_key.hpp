@@ -131,6 +131,7 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(USE_SKINNING)                     \
     X(WORLD_SPACE_VERTICES)             \
     X(USE_WIND)                         \
+    X(USE_WIND_VERTEX_STREAM)           \
     X(USE_VERTEX_VARYING_NORMAL)        \
     X(USE_VERTEX_VARYING_TANGENT)       \
     X(USE_VERTEX_VARYING_BITANGENT)     \
@@ -529,6 +530,9 @@ inline constexpr uint32_t fp16_paths_all = 0xffu;
 // depth, shadow, ID, unlit and debug variants never multiply. Applied where
 // set_specular_anti_aliasing_axis() is applied.
 void set_fp16_paths_axis(Shader_key& key, uint32_t mask);
+
+// ORs force_enable into the key's bools and clears force_disable; USE_WIND_VERTEX_STREAM goes with USE_WIND.
+void apply_shader_bool_force_masks(Shader_key& key, Shader_bool_mask force_enable, Shader_bool_mask force_disable);
 
 // The FP16_PATHS axis value of a key.
 [[nodiscard]] auto get_fp16_paths(const Shader_key& key) -> uint32_t;

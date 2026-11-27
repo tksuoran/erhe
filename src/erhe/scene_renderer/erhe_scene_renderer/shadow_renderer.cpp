@@ -1972,7 +1972,7 @@ void Shadow_renderer::prewarm_pipelines(
     // is off both derive the same key and the extra gets are cache hits.
     {
         // All three sub-variants (depth-only, depth-only + distance, cube) x
-        // {node, node with wind, world-space, skinned} x {content, optimized}: neither the distance
+        // {node, node with wind, node with the wind stream, world-space, skinned} x {content, optimized}: neither the distance
         // technique, the first point light, nor the first optimized-variant
         // caster compiles on the draw-list path.
         const Shader_bool_mask sub_variant_masks[] = {
@@ -2000,6 +2000,10 @@ void Shadow_renderer::prewarm_pipelines(
             key.set(Shader_bool::USE_WIND, true);
             prewarm(key, m_mesh_memory.vertex_format_not_skinned);
             prewarm(key, m_mesh_memory.vertex_format_not_skinned_optimized);
+            key.set(Shader_bool::USE_WIND_VERTEX_STREAM, true);
+            prewarm(key, m_mesh_memory.vertex_format_wind);
+            prewarm(key, m_mesh_memory.vertex_format_wind_optimized);
+            key.set(Shader_bool::USE_WIND_VERTEX_STREAM, false);
             key.set(Shader_bool::USE_WIND, false);
             key.set(Shader_bool::WORLD_SPACE_VERTICES, true);
             prewarm(key, m_mesh_memory.vertex_format_not_skinned);

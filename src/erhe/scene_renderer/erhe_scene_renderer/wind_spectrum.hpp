@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_primitive/wind_vertex_encoding.hpp"
 #include "erhe_scene/wind_response.hpp"
 
 #include <glm/glm.hpp>
@@ -23,8 +24,8 @@ inline constexpr float  c_wind_leaf_min_frequency      = 0.5f;  // Hz
 inline constexpr float  c_wind_leaf_max_frequency      = 8.0f;  // Hz
 // Below this mean wind speed (m/s) the spectrum keeps the shape it has at this speed.
 inline constexpr float  c_wind_spectrum_min_speed      = 0.1f;
-// The highest level 0 resonance (Hz): 4.20 is fitted to branches; a short tuft would buzz and alias.
-inline constexpr float  c_wind_level0_max_resonance_hz = 4.0f;
+// The highest level 0 resonance (Hz): the ceiling of both levels.
+inline constexpr float  c_wind_level0_max_resonance_hz = erhe::primitive::c_wind_max_branch_resonance;
 // The period the wind time wraps at (s); the shader rounds frequencies to whole cycles per period.
 inline constexpr double c_wind_time_period             = 1024.0;
 

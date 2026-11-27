@@ -79,6 +79,7 @@ mesh lacks tangents, the normal-mapping path drops out.
 | `ERHE_USE_SKINNING` | vertex format has `joint_indices` AND `joint_weights` AND the mesh has a `Skin` attached |
 | `ERHE_WORLD_SPACE_VERTICES` | every node from the scene root to the mesh has the identity transform (`Item_flags::world_space`) and the mesh has neither a `Skin` nor a wind response ("World-space vertices" below) |
 | `ERHE_USE_WIND` | the mesh has an `erhe::scene::Wind_response` (`get_vertex_motion()`, `Vertex_motion::wind`) and no `Skin` (such a mesh has node-space vertices also under the identity path): `standard.vert` bends the node-space position by the wind (`doc/erhe/scene_renderer.md` "Wind response"). The shadow, depth-only, ID and tint keys keep it |
+| `ERHE_USE_WIND_VERTEX_STREAM` | `ERHE_USE_WIND` and the vertex format has the three wind attributes (`custom_attribute_wind_*`, the wind vertex format): `standard.vert` reads the stream and bends each branch before level 0 (`doc/erhe/scene_renderer.md` "Branch level"). An axis of its own because a variant compiles against the first vertex format of its key. The shadow, depth-only, ID and tint keys keep it |
 | `ERHE_USE_VERTEX_VARYING_NORMAL` | vertex format has `normal` AND the BxDF is not `unlit` |
 | `ERHE_USE_VERTEX_VARYING_TANGENT` | vertex format has `tangent` AND `normal` AND (any texgen source is `tangent` OR (BxDF not `unlit` AND (material has a `normal` sampler OR the BxDF is anisotropic OR `material.use_circular_brushed_metal`))) |
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |

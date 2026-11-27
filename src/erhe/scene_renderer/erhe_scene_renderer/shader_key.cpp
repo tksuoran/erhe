@@ -379,6 +379,11 @@ auto Shader_key::derive(
     const bool has_aniso_control = (vertex_format != nullptr) && vertex_format_has_attribute(*vertex_format, usage::custom,        erhe::dataformat::custom_attribute_aniso_control);
     const bool has_joint_indices = (vertex_format != nullptr) && vertex_format_has_attribute(*vertex_format, usage::joint_indices, 0);
     const bool has_joint_weights = (vertex_format != nullptr) && vertex_format_has_attribute(*vertex_format, usage::joint_weights, 0);
+    const bool has_wind_stream   =
+        (vertex_format != nullptr) &&
+        vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wind_branch_origin) &&
+        vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wind_branch_axis) &&
+        vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wind_leaf);
 
     // Skinning: needs both joint attributes AND the mesh actually has a Skin.
     if (has_joint_indices && has_joint_weights && (vertex_space == Vertex_space::skinned)) {
@@ -390,6 +395,10 @@ auto Shader_key::derive(
     // A world-space or skinned mesh keeps its rest pose.
     if ((vertex_motion == Vertex_motion::wind) && (vertex_space == Vertex_space::node)) {
         key.set(Shader_bool::USE_WIND, true);
+        // The variant cache compiles against the first format of a key, so the stream is an axis of its own.
+        if (has_wind_stream) {
+            key.set(Shader_bool::USE_WIND_VERTEX_STREAM, true);
+        }
     }
 
     // Color is always passed through if present
@@ -636,6 +645,15 @@ void apply_shader_debug_varyings(Shader_key& key, const erhe::dataformat::Vertex
     }
     if (has_aniso_control) {
         key.set(Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL, true);
+    }
+}
+
+void apply_shader_bool_force_masks(Shader_key& key, const Shader_bool_mask force_enable, const Shader_bool_mask force_disable)
+{
+    key.bool_mask |=  force_enable;
+    key.bool_mask &= ~force_disable;
+    if (!key.get(Shader_bool::USE_WIND)) {
+        key.set(Shader_bool::USE_WIND_VERTEX_STREAM, false);
     }
 }
 

@@ -1,4 +1,5 @@
 #include "level/level_kits.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_thumbnails.hpp"
 
 #include "level/kit_layout.hpp"
@@ -51,6 +52,7 @@
 #include "erhe_raytrace/iscene.hpp"
 #include "erhe_scene/curve.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_primitive/wind_vertex_encoding.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -92,82 +94,8 @@ namespace {
 }
 
 
-// Smooth shapes keep their base rims hard: an edge sharper than this is a crease.
-constexpr float c_smooth_crease_angle_degrees = 80.0f;
 // How far the placement ray behind a hovered foliage mesh reaches.
 constexpr float c_placement_ray_distance = 10000.0f;
-
-// The angle of the facet at its corner, radians.
-[[nodiscard]] auto get_corner_angle(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> float
-{
-    const GEO::index_t count    = mesh.facets.nb_vertices(facet);
-    const GEO::vec3f   position = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, local_corner));
-    const GEO::vec3f   previous = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, (local_corner + count - 1) % count));
-    const GEO::vec3f   next     = erhe::geometry::get_pointf(mesh.vertices, mesh.facets.vertex(facet, (local_corner + 1) % count));
-    return get_kit_corner_angle(
-        glm::vec3{previous.x, previous.y, previous.z}, glm::vec3{position.x, position.y, position.z}, glm::vec3{next.x, next.y, next.z}
-    );
-}
-
-class Vertex_facet
-{
-public:
-    GEO::index_t facet;
-    float        weight; // the facet's angle at the vertex: a quad split into two triangles weighs as the quad
-};
-
-// Corner normals averaged over the facets around each vertex within the crease angle of the corner's facet; a corner
-// the generator gave a normal (at a hard edge, Kit_mesh_builder::add_hard_edge()) keeps it.
-void set_crease_corner_normals(erhe::geometry::Geometry& geometry, const float crease_angle_degrees)
-{
-    const GEO::Mesh&                 mesh       = geometry.get_mesh();
-    erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
-    const float cos_limit = std::cos(glm::radians(crease_angle_degrees));
-
-    std::vector<GEO::vec3f>                facet_normals(mesh.facets.nb());
-    std::vector<std::vector<Vertex_facet>> vertex_facets(mesh.vertices.nb());
-    for (const GEO::index_t facet : mesh.facets) {
-        facet_normals[facet] = GEO::normalize(erhe::geometry::mesh_facet_normalf(mesh, facet));
-        for (GEO::index_t local_corner = 0, end = mesh.facets.nb_vertices(facet); local_corner < end; ++local_corner) {
-            vertex_facets[mesh.facets.vertex(facet, local_corner)].push_back(
-                Vertex_facet{.facet = facet, .weight = get_corner_angle(mesh, facet, local_corner)}
-            );
-        }
-    }
-    for (const GEO::index_t facet : mesh.facets) {
-        const GEO::vec3f facet_normal = facet_normals[facet];
-        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-            if (attributes.corner_normal.has(corner)) {
-                continue;
-            }
-            GEO::vec3f sum{0.0f, 0.0f, 0.0f};
-            for (const Vertex_facet& other : vertex_facets[mesh.facet_corners.vertex(corner)]) {
-                if (GEO::dot(facet_normal, facet_normals[other.facet]) >= cos_limit) {
-                    sum += other.weight * facet_normals[other.facet];
-                }
-            }
-            attributes.corner_normal.set(corner, (GEO::length(sum) > 0.0f) ? GEO::normalize(sum) : facet_normal);
-        }
-    }
-}
-
-void process_kit_geometry(const Kit_parameter_values& values, erhe::geometry::Geometry& geometry)
-{
-    const Kit_normal_style style = get_kit_shading(values);
-    geometry.process(
-        {
-            .flags =
-                erhe::geometry::Geometry::process_flag_connect |
-                erhe::geometry::Geometry::process_flag_build_edges |
-                erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates
-        }
-    );
-    if (style == Kit_normal_style::smooth) {
-        set_crease_corner_normals(geometry, c_smooth_crease_angle_degrees);
-    } else if (style == Kit_normal_style::smooth_with_hard_edges) {
-        set_crease_corner_normals(geometry, values.get_shape()->hard_edge_angle_degrees);
-    }
-}
 
 } // anonymous namespace
 
@@ -179,51 +107,6 @@ auto get_kit_normal_style(const Kit_parameter_values& values) -> erhe::primitive
         case Kit_normal_style::faceted:
         default:                                       return erhe::primitive::Normal_style::polygon_normals;
     }
-}
-
-// The brush's geometry, hull and triangle mesh collision shape; a thumbnail's one part.
-auto make_kit_geometry(const Kit_parameter_values& values) -> std::shared_ptr<erhe::geometry::Geometry>
-{
-    const Kit_shape_definition& shape = *values.get_shape();
-    std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>(shape.display_name);
-    GEO::Mesh& mesh = geometry->get_mesh();
-    shape.generator(values, mesh);
-    // The parts carry the slots; the whole geometry keeps no kit attribute.
-    if (mesh.facets.attributes().is_defined(c_kit_slot_attribute)) {
-        mesh.facets.attributes().delete_attribute_store(c_kit_slot_attribute);
-    }
-    process_kit_geometry(values, *geometry.get());
-    return geometry;
-}
-
-auto make_kit_part_geometries(
-    const Kit_parameter_values&                             values,
-    std::vector<std::shared_ptr<erhe::geometry::Geometry>>& out_parts
-) -> std::string
-{
-    const Kit_shape_definition& shape = *values.get_shape();
-    out_parts.clear();
-    GEO::Mesh mesh{3, true};
-    shape.generator(values, mesh);
-    std::vector<uint32_t> facet_slots;
-    read_kit_facet_slots(mesh, facet_slots);
-    for (const uint32_t slot : facet_slots) {
-        if (slot >= shape.material_slots.size()) {
-            return fmt::format("a facet names slot {}, the shape has {} slots", slot, shape.material_slots.size());
-        }
-    }
-    for (std::size_t slot = 0, end = shape.material_slots.size(); slot < end; ++slot) {
-        std::shared_ptr<erhe::geometry::Geometry> part = std::make_shared<erhe::geometry::Geometry>(
-            fmt::format("{} {}", shape.display_name, shape.material_slots[slot])
-        );
-        extract_kit_slot_mesh(mesh, facet_slots, static_cast<uint32_t>(slot), part->get_mesh());
-        if (part->get_mesh().facets.nb() == 0) {
-            return fmt::format("slot '{}' has no facets", shape.material_slots[slot]);
-        }
-        process_kit_geometry(values, *part.get());
-        out_parts.push_back(std::move(part));
-    }
-    return {};
 }
 
 namespace {
@@ -582,9 +465,13 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
         mesh.set_wind_response(std::nullopt);
         return;
     }
-    // The plant height: the top of the generated geometry over the piece's origin (its base).
+    const Kit_wind& wind     = shape->wind.value();
+    const bool      branches = (wind.data == Kit_wind_data::branches);
+    // The plant height: the top of the generated geometry over the piece's origin (its base); the longest branch
+    // bounds the level 1 motion (the box diagonal holds every branch where the geometry is not at hand).
     constexpr float minimum_length = 0.01f;
-    float top = minimum_length;
+    float top           = minimum_length;
+    float level1_length = 0.0f;
     for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
         if (!mesh_primitive.primitive) {
             continue;
@@ -593,8 +480,16 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
         if (node_aabb.is_valid_3d()) {
             top = std::max(top, node_aabb.max.y);
         }
+        if (branches) {
+            const std::shared_ptr<erhe::primitive::Primitive_render_shape>& render_shape = mesh_primitive.primitive->get_render_shape(erhe::primitive::Mesh_variant::original);
+            const std::shared_ptr<erhe::geometry::Geometry>                  geometry     = render_shape ? render_shape->get_geometry_const() : std::shared_ptr<erhe::geometry::Geometry>{};
+            if (geometry) {
+                level1_length = std::max(level1_length, erhe::primitive::compute_wind_max_branch_length(geometry->get_mesh()));
+            } else if (node_aabb.is_valid_3d()) {
+                level1_length = std::max(level1_length, glm::length(node_aabb.max - node_aabb.min));
+            }
+        }
     }
-    const Kit_wind& wind = shape->wind.value();
     mesh.set_wind_response(
         erhe::scene::Wind_response{
             .level0_length      = top,
@@ -602,6 +497,7 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
             .level0_c4_share    = wind.c4_share,
             .level1_flexibility = wind.level1_flexibility,
             .level1_c4_share    = wind.level1_c4_share,
+            .level1_length      = level1_length,
             .leaf_amplitude     = wind.leaf_amplitude
         }
     );

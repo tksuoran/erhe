@@ -271,6 +271,39 @@ TEST(Shader_key_vertex_motion, wind_sets_use_wind_on_the_node_path_only)
     EXPECT_EQ(erhe::scene_renderer::get_vertex_space(*mesh), Vertex_space::world);
 }
 
+// USE_WIND_VERTEX_STREAM needs USE_WIND and all three wind attributes (doc/erhe/shader_variants.md).
+TEST(Shader_key_vertex_motion, wind_stream_axis_follows_the_format_and_the_response)
+{
+    const Vertex_format plain_format = make_format(true);
+    Vertex_format       wind_format  = make_format(true);
+    wind_format.streams.push_back(
+        Vertex_stream{
+            3,
+            {
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_branch_origin},
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_branch_axis},
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_leaf}
+            }
+        }
+    );
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
+    const Shader_key wind_stream = Shader_key{}.derive(material.get(), &wind_format,  Vertex_space::node, Vertex_motion::wind);
+    const Shader_key wind_rest   = Shader_key{}.derive(material.get(), &wind_format,  Vertex_space::node, Vertex_motion::rest);
+    const Shader_key plain_wind  = Shader_key{}.derive(material.get(), &plain_format, Vertex_space::node, Vertex_motion::wind);
+    EXPECT_TRUE (wind_stream.get(Shader_bool::USE_WIND));
+    EXPECT_TRUE (wind_stream.get(Shader_bool::USE_WIND_VERTEX_STREAM));
+    EXPECT_FALSE(wind_rest.get(Shader_bool::USE_WIND));
+    EXPECT_FALSE(wind_rest.get(Shader_bool::USE_WIND_VERTEX_STREAM));
+    EXPECT_TRUE (plain_wind.get(Shader_bool::USE_WIND));
+    EXPECT_FALSE(plain_wind.get(Shader_bool::USE_WIND_VERTEX_STREAM));
+    EXPECT_NE(wind_stream.get_hash(), plain_wind.get_hash());
+    // A force-disabled USE_WIND takes the stream axis with it.
+    Shader_key masked = wind_stream;
+    erhe::scene_renderer::apply_shader_bool_force_masks(masked, 0u, erhe::scene_renderer::make_shader_bool_mask(Shader_bool::USE_WIND));
+    EXPECT_FALSE(masked.get(Shader_bool::USE_WIND));
+    EXPECT_FALSE(masked.get(Shader_bool::USE_WIND_VERTEX_STREAM));
+}
+
 TEST(Draw_mobility_vertex_space, follows_the_mesh_skin_and_world_space_flag)
 {
     using erhe::scene_renderer::Draw_mobility;

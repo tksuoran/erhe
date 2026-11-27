@@ -4,6 +4,7 @@
 #include "erhe_scene_renderer/light_cluster.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
 #include "erhe_scene/wind_response.hpp"
+#include "erhe_primitive/wind_vertex_encoding.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/device.hpp"
@@ -323,10 +324,12 @@ void Program_interface::add_program_defines(std::vector<std::pair<std::string, s
     defines.emplace_back("ERHE_GRID_LABELS", "1");
     // The light cluster header stride of light_cluster.data[] (light_cluster.hpp).
     defines.emplace_back("ERHE_LIGHT_CLUSTER_HEADER_UINT_COUNT", std::to_string(c_light_cluster_header_uint_count) + "u");
-    // The level 0 wind motion constants of erhe_wind.glsl (erhe_scene/wind_response.hpp).
+    // The wind motion constants of erhe_wind.glsl (erhe_scene/wind_response.hpp, erhe_primitive/wind_vertex_encoding.hpp).
     defines.emplace_back("ERHE_WIND_MAX_TIP_SHARE", glsl_float(erhe::scene::c_wind_max_tip_share));
     defines.emplace_back("ERHE_WIND_SWAY_GAIN",     glsl_float(erhe::scene::c_wind_sway_gain));
     defines.emplace_back("ERHE_WIND_LEAN_GAIN",     glsl_float(erhe::scene::c_wind_lean_gain));
+    defines.emplace_back("ERHE_WIND_LEVEL1_MAX_TIP_SHARE", glsl_float(erhe::scene::c_wind_level1_max_tip_share));
+    defines.emplace_back("ERHE_WIND_MAX_BRANCH_RESONANCE", glsl_float(erhe::primitive::c_wind_max_branch_resonance));
 }
 
 auto Program_interface::make_prototype(

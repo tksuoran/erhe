@@ -1390,8 +1390,7 @@ void bucket_primitives(
             ) {
                 shader_key.set(Shader_int::SHADER_DEBUG, 0u);
             }
-            shader_key.bool_mask |=  boolean_mask_force_enable;
-            shader_key.bool_mask &= ~boolean_mask_force_disable;
+            apply_shader_bool_force_masks(shader_key, boolean_mask_force_enable, boolean_mask_force_disable);
             // The depth-only (selection stencil mask) and ID variants are not
             // counted (doc/plans/overdraw_visualization.md O2).
             if (shader_key.get(Shader_bool::VARIANT_DEPTH_ONLY) || shader_key.get(Shader_bool::VARIANT_ID_RENDER)) {

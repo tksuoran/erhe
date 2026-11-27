@@ -1,6 +1,7 @@
 #include "kit_shape_test_support.hpp"
 
 #include "level/kit_connector.hpp"
+#include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_shape.hpp"
 #include "level/kit_shape_checks.hpp"
@@ -13,11 +14,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Tests of the rock, the land mass, the hill, the tree and the bush (kit_shapes_nature.cpp).
@@ -296,6 +299,312 @@ TEST(Kit_nature_shapes, bush_passes_at_the_corners_over_seeds)
     ASSERT_EQ(bush.material_slots, (std::vector<std::string>{"foliage", "bark"}));
     for (const int seed : sweep_seeds(bush)) {
         for_each_corner(explicit_values(bush, seed), {"size", "twigs"}, expect_valid_with_every_slot);
+    }
+}
+
+// The vertex and facet counts, the sums of the position components and an index-weighted sum (a reordering or a
+// swapped pair changes it): a fingerprint that holds across math libraries.
+[[nodiscard]] auto position_fingerprint(const GEO::Mesh& mesh) -> std::array<double, 7>
+{
+    std::array<double, 7> sums{static_cast<double>(mesh.vertices.nb()), static_cast<double>(mesh.facets.nb()), 0.0, 0.0, 0.0, 0.0, 0.0};
+    for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
+        const glm::vec3 p = point_of(mesh, v);
+        sums[2] += p.x;
+        sums[3] += p.y;
+        sums[4] += p.z;
+        sums[5] += glm::length(p);
+        sums[6] += static_cast<double>(v) * (static_cast<double>(p.x) + (2.0 * p.y) + (3.0 * p.z));
+    }
+    return sums;
+}
+
+void expect_fingerprint(const Kit_parameter_values& values, const std::array<double, 7>& expected)
+{
+    const std::array<double, 7> actual = position_fingerprint(*generate(values));
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        EXPECT_NEAR(actual[i], expected[i], 1.0e-3 + (1.0e-6 * std::abs(expected[i])))
+            << values.to_canonical_text() << " component " << i << " is " << std::hexfloat << actual[i];
+    }
+}
+
+// The wind data draws from a random stream of its own: the positions of a fixed seed are those of the generators
+// before they emitted wind data.
+TEST(Kit_nature_shapes, wind_data_leaves_tree_and_bush_positions_unchanged)
+{
+    const Kit_shape_definition& tree = get_shape("nature.tree");
+    const std::vector<std::pair<std::string, std::array<double, 7>>> species_fingerprints{
+        {"broadleaf", {0x1.f2p+7, 0x1.cap+8, -0x1.5e85e9ecc8p+4, 0x1.d8e87ba4p+8, 0x1.2759a736a4p+4, 0x1.e952fbb8p+8, 0x1.1482614fba36cp+17}},
+        {"conifer",   {0x1.3cp+7, 0x1.28p+8, 0x1.2549a6738p+0,  0x1.42fc4ed2p+8, 0x1.3d408c205p+0,  0x1.4a0b9bdbcp+8, 0x1.ddcf1046dceacp+15}},
+        {"bare",      {0x1p+8,    0x1.dp+8,  0x1.2d4e53337cp+4, 0x1.0d2ec843p+9, 0x1.c6a924f13p+4,  0x1.13de5517cp+9, 0x1.4adbc765e0398p+17}}
+    };
+    for (const std::pair<std::string, std::array<double, 7>>& entry : species_fingerprints) {
+        Kit_parameter_values values = explicit_values(tree, 7);
+        ASSERT_TRUE(values.set_enum("species", entry.first));
+        expect_fingerprint(values, entry.second);
+    }
+    expect_fingerprint(explicit_values(get_shape("nature.bush"), 7), {0x1.f4p+7, 0x1.c8p+8, -0x1.1b42a17f4p+3, 0x1.629088228p+6, 0x1.069a44c54p+2, 0x1.fe5f7d438p+6, 0x1.ad1a00baf7dp+14});
+}
+
+// The wind values of one vertex.
+class Vertex_wind
+{
+public:
+    glm::vec3 root  {0.0f};
+    float     w1    {0.0f};
+    glm::vec3 axis  {0.0f};
+    float     phase {0.0f};
+    float     flex  {0.0f};
+};
+
+// Every vertex's wind values; fails when a vertex lacks an attribute.
+[[nodiscard]] auto read_vertex_wind(const GEO::Mesh& mesh) -> std::vector<Vertex_wind>
+{
+    const erhe::geometry::Mesh_attributes attributes{mesh};
+    std::vector<Vertex_wind> out;
+    for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
+        EXPECT_TRUE(attributes.vertex_wind_branch_origin.has(v) && attributes.vertex_wind_branch_axis.has(v) && attributes.vertex_wind_leaf.has(v)) << "vertex " << v;
+        const GEO::vec4f origin = attributes.vertex_wind_branch_origin.try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        const GEO::vec4f axis   = attributes.vertex_wind_branch_axis  .try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        const GEO::vec4f leaf   = attributes.vertex_wind_leaf         .try_get(v).value_or(GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f});
+        out.push_back(Vertex_wind{
+            .root  = glm::vec3{origin.x, origin.y, origin.z},
+            .w1    = origin.w,
+            .axis  = glm::vec3{axis.x, axis.y, axis.z},
+            .phase = axis.w,
+            .flex  = leaf.z
+        });
+    }
+    return out;
+}
+
+// The slot of every vertex, from the facets that use it.
+[[nodiscard]] auto read_vertex_slots(const GEO::Mesh& mesh) -> std::vector<uint32_t>
+{
+    std::vector<uint32_t> facet_slots;
+    editor::read_kit_facet_slots(mesh, facet_slots);
+    std::vector<uint32_t> vertex_slots(mesh.vertices.nb(), 0u);
+    for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+        for (GEO::index_t c = 0; c < mesh.facets.nb_vertices(f); ++c) {
+            vertex_slots[mesh.facets.vertex(f, c)] = facet_slots[f];
+        }
+    }
+    return vertex_slots;
+}
+
+// The vertices of each branch (same root and axis), in index order, in the order the branches first appear.
+[[nodiscard]] auto group_branches(const std::vector<Vertex_wind>& wind) -> std::vector<std::vector<uint32_t>>
+{
+    std::vector<std::vector<uint32_t>> groups;
+    for (uint32_t v = 0; v < wind.size(); ++v) {
+        if (glm::length(wind[v].axis) == 0.0f) {
+            continue;
+        }
+        bool found = false;
+        for (std::vector<uint32_t>& group : groups) {
+            if ((wind[group.front()].root == wind[v].root) && (wind[group.front()].axis == wind[v].axis)) {
+                group.push_back(v);
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            groups.push_back({v});
+        }
+    }
+    return groups;
+}
+
+// A limb's branch: its first ring (the leading w1 = 0 vertices) is centred on the root at w1 = 0, its rings keep one w1
+// each rising to 1 at the last ring, whose centre is the tip; what follows the limb (clumps, forks) has one w1 each part.
+void expect_limb_branch(const GEO::Mesh& mesh, const std::vector<Vertex_wind>& wind, const std::vector<uint32_t>& group, const std::size_t attached_bark_ring)
+{
+    const Vertex_wind& branch = wind[group.front()];
+    std::size_t sides = 0;
+    while ((sides < group.size()) && (wind[group[sides]].w1 == 0.0f)) {
+        ++sides;
+    }
+    ASSERT_GE(sides, 3u);
+    ASSERT_GE(group.size(), (3 * sides) + 2);
+    const float scale = 1.0e-4f * (1.0f + glm::length(branch.root) + glm::length(branch.axis));
+    std::array<glm::vec3, 3> ring_centers{};
+    std::array<float, 3>     ring_w1{};
+    for (std::size_t r = 0; r < 3; ++r) {
+        ring_w1[r] = wind[group[r * sides]].w1;
+        for (std::size_t i = 0; i < sides; ++i) {
+            const uint32_t v = group[(r * sides) + i];
+            EXPECT_EQ(group[(r * sides) + i], group.front() + static_cast<uint32_t>((r * sides) + i)) << "the limb's rings are consecutive";
+            EXPECT_EQ(wind[v].w1, ring_w1[r]) << "ring " << r;
+            ring_centers[r] += point_of(mesh, v) / static_cast<float>(sides);
+        }
+    }
+    EXPECT_EQ(ring_w1[0], 0.0f);
+    EXPECT_GT(ring_w1[1], 0.0f);
+    EXPECT_LT(ring_w1[1], 1.0f);
+    EXPECT_EQ(ring_w1[2], 1.0f);
+    EXPECT_LT(glm::length(ring_centers[0] - branch.root), scale) << "the root is the first ring's centre";
+    EXPECT_LT(glm::length(ring_centers[2] - (branch.root + branch.axis)), scale) << "the tip is the last ring's centre";
+    EXPECT_EQ(wind[group[3 * sides]].w1, 0.0f);       // the bottom cap point
+    EXPECT_EQ(wind[group[(3 * sides) + 1]].w1, 1.0f); // the top cap point
+    EXPECT_GE(branch.root.y, 0.0f);
+    EXPECT_GE(branch.phase, 0.0f);
+    EXPECT_LT(branch.phase, 1.0f);
+    EXPECT_EQ(branch.flex, 1.0f);
+    const std::vector<uint32_t> slots = read_vertex_slots(mesh);
+    for (std::size_t k = (3 * sides) + 2; k < group.size(); ++k) {
+        const uint32_t v = group[k];
+        const float expected = (slots[v] == slots[group.front()]) ? ring_w1[attached_bark_ring] : 1.0f;
+        EXPECT_EQ(wind[v].w1, expected) << "attached vertex " << v;
+    }
+}
+
+[[nodiscard]] auto tree_values(const std::string& species, const int seed) -> Kit_parameter_values
+{
+    Kit_parameter_values values = explicit_values(get_shape("nature.tree"), seed);
+    EXPECT_TRUE(values.set_enum("species", species));
+    return values;
+}
+
+// The trunk is built first and stays level 0: every vertex before the first branch vertex has a zero axis.
+void expect_level0_trunk(const std::vector<Vertex_wind>& wind, const std::vector<std::vector<uint32_t>>& groups)
+{
+    ASSERT_FALSE(groups.empty());
+    const uint32_t first_branch_vertex = groups.front().front();
+    EXPECT_GE(first_branch_vertex, (5u * 4u) + 2u); // five trunk stations of at least four points and the caps
+    for (uint32_t v = 0; v < first_branch_vertex; ++v) {
+        EXPECT_EQ(glm::length(wind[v].axis), 0.0f) << "trunk vertex " << v;
+    }
+}
+
+// Broadleaf and bare: every limb from the trunk is a branch; its clump (and the bare tree's fork) follows it.
+TEST(Kit_nature_wind, tree_limbs_are_branches_their_clumps_follow)
+{
+    for (const std::string species : {"broadleaf", "bare"}) {
+        for (const int seed : {1, 7, 23}) {
+            const Kit_parameter_values values = tree_values(species, seed);
+            SCOPED_TRACE(values.to_canonical_text());
+            const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+            const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+            const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+            EXPECT_GE(groups.size(), 3u);
+            expect_level0_trunk(wind, groups);
+            for (const std::vector<uint32_t>& group : groups) {
+                // The bare tree's fork leaves the limb's elbow (ring 1).
+                expect_limb_branch(*mesh, wind, group, 1);
+            }
+        }
+    }
+}
+
+// Conifer: each column of a tier's skirt is a branch from the trunk's axis to its rim point.
+TEST(Kit_nature_wind, conifer_tier_columns_are_branches_from_the_trunk)
+{
+    for (const int seed : {1, 7, 23}) {
+        const Kit_parameter_values values = tree_values("conifer", seed);
+        SCOPED_TRACE(values.to_canonical_text());
+        const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+        const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+        const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+        EXPECT_GE(groups.size(), 4u * 5u);
+        expect_level0_trunk(wind, groups);
+        // The tiers: columns sharing one root, in index order.
+        std::vector<std::vector<const std::vector<uint32_t>*>> tiers;
+        for (const std::vector<uint32_t>& group : groups) {
+            ASSERT_EQ(group.size(), 3u);
+            if (tiers.empty() || (wind[tiers.back().front()->front()].root != wind[group.front()].root)) {
+                tiers.emplace_back();
+            }
+            tiers.back().push_back(&group);
+        }
+        EXPECT_GE(tiers.size(), 4u);
+        for (const std::vector<const std::vector<uint32_t>*>& tier : tiers) {
+            const std::size_t sides       = tier.size();
+            const Vertex_wind& first      = wind[tier.front()->front()];
+            const float        tier_length = glm::length(first.axis);
+            float              longest_rim = 0.0f;
+            EXPECT_GT(first.root.y, 0.0f);
+            for (std::size_t i = 0; i < sides; ++i) {
+                const std::vector<uint32_t>& group  = *tier[i];
+                const Vertex_wind&           branch = wind[group.front()];
+                // One axis length per tier: one resonance and amplitude scale around the closed skirt.
+                EXPECT_NEAR(glm::length(branch.axis), tier_length, 1.0e-5f * tier_length) << "column " << i;
+                // The phase runs one turn around the tier.
+                const float turns = branch.phase - first.phase - (static_cast<float>(i) / static_cast<float>(sides));
+                EXPECT_NEAR(turns - std::round(turns), 0.0f, 1.0e-5f) << "column " << i;
+                // The rim point lies on the column's axis at its w1.
+                const glm::vec3 rim = point_of(*mesh, group[1]);
+                EXPECT_LT(glm::length(rim - (branch.root + (wind[group[1]].w1 * branch.axis))), 1.0e-4f * tier_length) << "column " << i;
+                longest_rim = std::max(longest_rim, wind[group[1]].w1);
+                for (const uint32_t v : group) {
+                    EXPECT_GE(wind[v].w1, 0.0f);
+                    EXPECT_LE(wind[v].w1, 1.0f);
+                }
+            }
+            EXPECT_FLOAT_EQ(longest_rim, 1.0f);
+        }
+    }
+}
+
+// Bush: each twig is a branch like a limb, each lower clump a branch up from its base on the ground.
+TEST(Kit_nature_wind, bush_twigs_and_lower_clumps_are_branches)
+{
+    const Kit_shape_definition& bush = get_shape("nature.bush");
+    for (const int seed : {1, 7, 23}) {
+        const Kit_parameter_values values = explicit_values(bush, seed);
+        SCOPED_TRACE(values.to_canonical_text());
+        const std::unique_ptr<GEO::Mesh>         mesh   = generate(values);
+        const std::vector<Vertex_wind>           wind   = read_vertex_wind(*mesh);
+        const std::vector<uint32_t>              slots  = read_vertex_slots(*mesh);
+        const std::vector<std::vector<uint32_t>> groups = group_branches(wind);
+        int twig_count = 0;
+        for (const std::vector<uint32_t>& group : groups) {
+            const Vertex_wind& branch = wind[group.front()];
+            EXPECT_GE(branch.root.y, 0.0f);
+            if (slots[group.front()] == 1u) {
+                expect_limb_branch(*mesh, wind, group, 1);
+                ++twig_count;
+            } else {
+                EXPECT_EQ(branch.root.y, 0.0f);
+                float lowest_w1 = 1.0f;
+                for (const uint32_t v : group) {
+                    EXPECT_GE(wind[v].w1, 0.0f);
+                    EXPECT_LE(wind[v].w1, 1.0f);
+                    if (point_of(*mesh, v).y == 0.0f) {
+                        lowest_w1 = std::min(lowest_w1, wind[v].w1);
+                        EXPECT_EQ(wind[v].w1, 0.0f) << "a base vertex on the ground";
+                    }
+                }
+                EXPECT_EQ(lowest_w1, 0.0f);
+            }
+        }
+        EXPECT_EQ(twig_count, values.get_int("twigs"));
+        // The heart clump on the origin is level 0.
+        EXPECT_EQ(glm::length(wind[0].axis), 0.0f);
+    }
+}
+
+// make_kit_geometry() and make_kit_part_geometries() keep the wind attributes on every vertex.
+TEST(Kit_nature_wind, kit_geometry_keeps_the_wind_attributes_through_the_slot_split)
+{
+    std::vector<Kit_parameter_values> cases{tree_values("broadleaf", 7), tree_values("conifer", 7), tree_values("bare", 7), explicit_values(get_shape("nature.bush"), 7)};
+    for (const Kit_parameter_values& values : cases) {
+        SCOPED_TRACE(values.to_canonical_text());
+        const std::shared_ptr<erhe::geometry::Geometry> whole = editor::make_kit_geometry(values);
+        std::vector<std::shared_ptr<erhe::geometry::Geometry>> parts;
+        EXPECT_EQ(editor::make_kit_part_geometries(values, parts), "");
+        std::size_t whole_branch_vertices = 0;
+        for (const Vertex_wind& vertex : read_vertex_wind(whole->get_mesh())) {
+            whole_branch_vertices += (glm::length(vertex.axis) > 0.0f) ? 1u : 0u;
+        }
+        std::size_t branch_vertices = 0;
+        for (const std::shared_ptr<erhe::geometry::Geometry>& part : parts) {
+            for (const Vertex_wind& vertex : read_vertex_wind(part->get_mesh())) {
+                branch_vertices += (glm::length(vertex.axis) > 0.0f) ? 1u : 0u;
+                EXPECT_GE(vertex.root.y, 0.0f);
+            }
+        }
+        EXPECT_GT(branch_vertices, 0u);
+        // Every slot keeps the branch vertices of its facets: no vertex is shared between the slots of these shapes.
+        EXPECT_EQ(branch_vertices, whole_branch_vertices);
     }
 }
 

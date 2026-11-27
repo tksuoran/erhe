@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Foliage wind: headless checks of doc/erhe/scene_renderer.md "Wind response".
 
-    python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag]
+    python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -48,7 +48,18 @@ flag cleared on one tree (set_item_property foliage_animation false):
     are older than Kit_piece.version 1 (the flag and the version stripped)
     loads with the flag set on both trees.
 
-PNG renders of the cleared state go to logs/foliage_wind/.
+PNG renders of the cleared state go to logs/foliage_wind/. The trees are a
+branches shape (the wind vertex format), so the partition and the prepare run
+on flag-cleared wind-format pieces. The lightmap checks save the scene to
+logs/foliage_wind/ first, so its tiles go beside that file.
+
+Group branches (step 4c): a fourth scene with a broadleaf, a conifer and a
+bare tree and a bush (the level 1 branch shapes), strong wind, renders at 4
+times 0.3 s apart: each plant's pixels change between every two consecutive
+times. That the limbs swing on the trunk beyond the level 0 bend is asserted
+by the unit tests (Kit_nature_wind.*, Wind_response.*), not here. PNG renders
+of every time go to logs/foliage_wind/.
+
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
 line per check, exit code 1 when any check fails.
@@ -58,6 +69,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import struct
 import sys
 import time
@@ -101,6 +113,13 @@ PHASE_DIFFERENCE = 0.25
 
 # Group flag: two trees 9 m apart, through the spectrum camera.
 FLAG_PIECES = [("nature.tree", -4.0), ("nature.tree", 5.0)]
+
+# Group branches: the level 1 branch shapes, through the spectrum camera, in strong wind.
+BRANCH_PIECES = [("nature.tree", -7.0, {"species": "broadleaf"}), ("nature.tree", -1.5, {"species": "conifer"}),
+                 ("nature.tree", 3.5, {"species": "bare"}), ("nature.bush", 8.0, {})]
+BRANCH_WIND   = {"speed": 20.0, "turbulence": 3.0}
+BRANCH_STEP   = 0.3
+BRANCH_TIMES  = 4
 
 
 def camera(center=ROW_CENTER):
@@ -158,8 +177,8 @@ class Session:
                 return
         raise RuntimeError("advance_time did not drain")
 
-    def set_wind(self, enabled):
-        wind = dict(WIND, enabled=enabled)
+    def set_wind(self, enabled, overrides=None):
+        wind = dict(WIND, enabled=enabled, **(overrides or {}))
         self.e.call("set_scene_settings", {"scene_name": self.scene, "merge": True,
                                            "settings": {"_version": SCENE_SETTINGS_VERSION, "wind": wind}})
         self.e.wait_idle()
@@ -237,7 +256,15 @@ def build_scene(editor, pieces, center):
     editor.wait_idle()
     half = math.radians(-SUN_TILT) * 0.5
     editor.call("set_node_transform", {"scene_name": scene, "node_name": "Sun", "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
-    requests = [{"shape": shape, "position": [x, 0.0, 0.0], "name": f"wind {shape} {x}"} for shape, x in pieces]
+    requests = []
+    for piece in pieces:
+        shape, x = piece[0], piece[1]
+        request = {"shape": shape, "position": [x, 0.0, 0.0], "name": f"wind {shape} {x}"}
+        if len(piece) > 2:
+            request["parameters"] = piece[2]
+        requests.append(request)
+    if not requests:
+        return scene, []
     reply = editor.call("level_place_pieces", {"scene_name": scene, "pieces": requests})
     editor.wait_idle()
     return scene, reply["pieces"]
@@ -349,6 +376,30 @@ def run_spectrum(s, pieces):
     print(f"  spectrum t1: {pngs[1]}")
 
 
+def run_branches(s, pieces):
+    s.set_wind(False)
+    rest_world = s.pixels("branches_world_rest", shader_debug=36)
+    columns = piece_pixels_of(rest_world, pieces)
+    labels = [f"{shape} {parameters.get('species', '')}".strip() for shape, _, parameters in BRANCH_PIECES]
+    for label, p in zip(labels, columns):
+        print(f"  {label}: {len(p)} pixels")
+    s.set_wind(True, BRANCH_WIND)
+    images = []
+    pngs = []
+    for step in range(BRANCH_TIMES):
+        if step > 0:
+            s.advance(BRANCH_STEP)
+        images.append(s.pixels(f"branches_t{step}"))
+        pngs.append(s.render(f"branches_t{step}", output="png"))
+    for label, p in zip(labels, columns):
+        moved = [changed_count(images[step - 1], images[step], p) for step in range(1, BRANCH_TIMES)]
+        check(f"branches: the {label} moves between every two times", (len(p) > 0) and (min(moved) >= MIN_CHANGED_PIXELS),
+              f"changed pixels {moved} of {len(p)}")
+    s.set_wind(False)
+    for step, png in enumerate(pngs):
+        print(f"  branches t{step}: {png}")
+
+
 def piece_states(s):
     by_name = {piece["name"]: piece for piece in s.e.call("level_get_pieces", {"scene_name": s.scene})["pieces"]}
     return [(by_name[f"wind {shape} {x}"]["foliage_animation"], by_name[f"wind {shape} {x}"]["wind"]) for shape, x in FLAG_PIECES]
@@ -412,6 +463,12 @@ def run_lightmap(s, pieces, columns):
     names = [f"wind {shape} {x}" for shape, x in FLAG_PIECES]
     ids = [piece["id"] for piece in pieces]
     ground = [n["id"] for n in s.e.call("get_scene_nodes", {"scene_name": s.scene})["nodes"] if n.get("name") == "Ground"]
+    # A saved scene keeps its tiles beside its file under logs/, not in the shared untitled.lightmap of the working directory.
+    scene_path = os.path.join(OUTPUT_DIR, "flag_lightmap_scene.gltf")
+    shutil.rmtree(scene_path + ".lightmap", ignore_errors=True)
+    job = s.e.client.save("save_scene", {"scene_name": s.scene, "path": scene_path, "set_as_source": True})
+    if job.get("state") != "done":
+        raise RuntimeError(f"save_scene {scene_path} failed: {json.dumps(job)[:400]}")
     set_flag(s, ids[0], False)
     wait_states(s, [(False, False), (True, True)])
     for node_id in ground + ids:
@@ -598,8 +655,9 @@ def main():
     parser.add_argument("--only-sway", action="store_true", help="run only the sway group")
     parser.add_argument("--only-spectrum", action="store_true", help="run only the spectrum group")
     parser.add_argument("--only-flag", action="store_true", help="run only the foliage animation flag group")
+    parser.add_argument("--only-branches", action="store_true", help="run only the branch level group")
     args = parser.parse_args()
-    run_all = not (args.only_sway or args.only_spectrum or args.only_flag)
+    run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -619,6 +677,10 @@ def main():
         if run_all or args.only_flag:
             scene, pieces = build_scene(editor, FLAG_PIECES, SPECTRUM_CENTER)
             run_flag(Session(editor, scene, SPECTRUM_CENTER, "flag_"), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_branches:
+            scene, pieces = build_scene(editor, BRANCH_PIECES, SPECTRUM_CENTER)
+            run_branches(Session(editor, scene, SPECTRUM_CENTER, "branches_"), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

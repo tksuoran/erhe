@@ -7,6 +7,7 @@ namespace erhe::scene {
 // The level 0 motion of res/shaders/erhe_wind.glsl (doc/erhe/scene_renderer.md "Wind response"),
 // passed to the shaders as ERHE_WIND_* defines: the tip deflection, as a share of the level 0 length.
 inline constexpr float c_wind_max_tip_share     = 0.6f;   // the smooth saturation limit
+inline constexpr float c_wind_level1_max_tip_share = 0.4f; // the level 1 limit, as a share of the branch length
 inline constexpr float c_wind_sway_gain         = 0.015f; // RMS turbulent sway per m/s of wind speed and per unit turbulence
 inline constexpr float c_wind_lean_gain         = 0.01f;  // steady lean per (m/s)^2 of wind speed
 // Sinusoids per level and axis; their amplitudes have a root mean square sum of 1.
@@ -23,8 +24,8 @@ inline constexpr float c_wind_c4_share_taper_0_2  = 0.256802f;
 inline constexpr float c_wind_c4_share_taper_0_3  = 0.063116f;
 
 // How a mesh sways in the wind (doc/erhe/scene_renderer.md "Wind response"). Level 0 bends
-// the whole mesh about its node +Y axis; the level 1 and leaf values are stored for the
-// branch and leaf levels of doc/plans/foliage_wind.md.
+// the whole mesh about its node +Y axis, level 1 each branch of the wind vertex stream about
+// its own axis; the leaf values are stored for the leaf level of doc/plans/foliage_wind.md.
 class Wind_response
 {
 public:
@@ -33,6 +34,8 @@ public:
     // The largest tip deflection share the level 0 motion reaches at c_wind_bound_speed
     // and c_wind_bound_turbulence.
     [[nodiscard]] auto get_max_tip_share() const -> float;
+    // The same for the level 1 motion of a branch, as a share of the branch length.
+    [[nodiscard]] auto get_max_level1_tip_share() const -> float;
 
     // The largest distance a vertex inside node_aabb moves (node space): the bound that
     // pads the mesh's render bounds (Mesh::get_render_aabb_world()).
@@ -43,6 +46,7 @@ public:
     float level0_c4_share   {c_wind_c4_share_taper_0_1};
     float level1_flexibility{0.0f};
     float level1_c4_share   {c_wind_c4_share_taper_0_1};
+    float level1_length     {0.0f}; // node-space length of the longest branch; 0 for a mesh without branch data
     float leaf_amplitude    {0.0f};
 };
 

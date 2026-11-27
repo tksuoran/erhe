@@ -47,6 +47,14 @@ namespace {
 
 } // anonymous namespace
 
+auto get_wind_branch_resonance(const float length) -> float
+{
+    if (!(length > 0.0f)) {
+        return 0.0f;
+    }
+    return std::min(2.55f * std::pow(length, -0.59f), c_wind_max_branch_resonance);
+}
+
 auto compute_wind_extent(const std::span<const glm::vec4> branch_origins, const std::span<const glm::vec4> branch_axes) -> float
 {
     float extent = 0.0f;
@@ -75,6 +83,19 @@ auto compute_wind_extent(const GEO::Mesh& mesh) -> float
         );
     }
     return extent;
+}
+
+auto compute_wind_max_branch_length(const GEO::Mesh& mesh) -> float
+{
+    const erhe::geometry::Mesh_attributes attributes{mesh};
+    float max_length = 0.0f;
+    for (GEO::index_t vertex : mesh.vertices) {
+        const std::optional<GEO::vec4f> axis = attributes.vertex_wind_branch_axis.try_get(vertex);
+        if (axis.has_value()) {
+            max_length = std::max(max_length, glm::length(glm::vec3{axis->x, axis->y, axis->z}));
+        }
+    }
+    return max_length;
 }
 
 auto has_wind_attributes(const GEO::Mesh& mesh) -> bool
@@ -112,7 +133,7 @@ auto encode_wind_vertex(const glm::vec4& branch_origin, const glm::vec4& branch_
         to_unorm8(leaf.x),
         static_cast<uint8_t>(std::lround((std::clamp(leaf.y, -1.0f, 1.0f) * 127.0f) + 127.0f)),
         to_unorm8(leaf.z),
-        0u
+        to_unorm8(get_wind_branch_resonance(length) / c_wind_max_branch_resonance)
     };
     return bytes;
 }
@@ -140,7 +161,7 @@ auto decode_wind_leaf(const std::array<uint8_t, 4>& bytes) -> glm::vec4
         from_unorm8(bytes[0]),
         ((from_unorm8(bytes[1]) * 255.0f) - 127.0f) / 127.0f,
         from_unorm8(bytes[2]),
-        0.0f
+        c_wind_max_branch_resonance * from_unorm8(bytes[3])
     };
 }
 

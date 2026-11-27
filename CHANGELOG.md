@@ -9,6 +9,15 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: the level 1 resonance in the wind leaf w byte (`doc/erhe/primitive.md` "Wind vertex stream") -
+  `c_wind_max_branch_resonance`, `get_wind_branch_resonance()`, `compute_wind_max_branch_length()`; `encode_wind_vertex()`
+  writes the byte and `decode_wind_leaf()` returns the resonance in Hz as w.
+- `erhe::scene`: the level 1 branch bound (`doc/erhe/scene_renderer.md` "Wind response") - `Wind_response::level1_length`,
+  `get_max_level1_tip_share()`, `c_wind_level1_max_tip_share`; `get_node_padding()` adds the level 1 motion.
+- `erhe::scene_renderer`: the `Shader_bool::USE_WIND_VERTEX_STREAM` key axis and the level 1 branch bend
+  (`doc/erhe/scene_renderer.md` "Branch level"); `apply_shader_bool_force_masks()` (a cleared `USE_WIND` clears the
+  stream axis); the forward and shadow prewarm lists warm the wind formats; `c_wind_level0_max_resonance_hz` is
+  `erhe::primitive::c_wind_max_branch_resonance` (4 Hz, both levels).
 - `erhe::primitive`: wind vertex stream encoding (`doc/erhe/primitive.md` "Wind vertex stream"). `wind_vertex_encoding.hpp` -
   `Wind_vertex_bytes`, `compute_wind_extent()` (spans and mesh), `has_wind_attributes()`, `encode_wind_vertex()`,
   `decode_wind_branch_origin()`, `decode_wind_branch_axis()`, `decode_wind_leaf()`; `Buffer_mesh::wind_extent`;

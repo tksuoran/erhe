@@ -485,8 +485,13 @@ and decodes it as the shader does (`decode_wind_branch_origin()`,
 `decode_wind_branch_axis()`, `decode_wind_leaf()`).
 `compute_wind_extent()` gives the edge of the encoding box from spans of
 origins and axes or from the vertices of a mesh, and
-`has_wind_attributes()` tells whether any vertex of a mesh has them. The
-primitive builder writes the stream when the vertex format has the three
+`has_wind_attributes()` tells whether any vertex of a mesh has them;
+`compute_wind_max_branch_length()` gives the longest branch axis of a mesh.
+The leaf vec4's w byte is the level 1 resonance: `encode_wind_vertex()`
+stores `get_wind_branch_resonance(L) / c_wind_max_branch_resonance`, with
+`get_wind_branch_resonance(L) = min(2.55 L^-0.59, 4)` Hz of the node-space
+branch length `L` (0 for a branch of length 0), and `decode_wind_leaf()`
+returns it in Hz. The primitive builder writes the stream when the vertex format has the three
 custom attributes (`custom_attribute_wind_*`): it encodes each corner's
 vertex values against `compute_wind_extent()` of the mesh being built,
 when the mesh has the wind attributes, a vertex without values as level 0

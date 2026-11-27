@@ -712,7 +712,15 @@ void add_clump(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& c
 }
 
 // A tapered closed tube through the centers in the vertical plane whose horizontal normal is side; pointed at its end.
-void add_limb(Kit_mesh_builder& builder, const std::span<const glm::vec3> centers, const std::span<const float> radii, const glm::vec3& side, const int sides)
+// station_w1, when given, is the w1 of each center inside the limb's branch scope.
+void add_limb(
+    Kit_mesh_builder&                builder,
+    const std::span<const glm::vec3> centers,
+    const std::span<const float>     radii,
+    const glm::vec3&                 side,
+    const int                        sides,
+    const std::span<const float>     station_w1 = {}
+)
 {
     std::vector<glm::vec3> points;
     points.reserve(centers.size() * static_cast<std::size_t>(sides));
@@ -729,8 +737,23 @@ void add_limb(Kit_mesh_builder& builder, const std::span<const glm::vec3> center
     const glm::vec3 start_along = glm::normalize(centers[1] - centers[0]);
     const glm::vec3 end_along   = glm::normalize(centers[last] - centers[last - 1]);
     const uint32_t  first       = static_cast<uint32_t>(builder.get_positions().size());
-    builder.add_ring_solid(points, sides, centers[0] - (radii[0] * start_along), centers[last] + ((2.0f * radii[last]) * end_along));
+    builder.add_ring_solid(points, sides, centers[0] - (radii[0] * start_along), centers[last] + ((2.0f * radii[last]) * end_along), station_w1);
     builder.set_smooth_from(first); // round however few its sides
+}
+
+// The arc length share of each center along the polyline: w1 of a limb's stations.
+[[nodiscard]] auto get_arc_shares(const std::array<glm::vec3, 3>& centers) -> std::array<float, 3>
+{
+    const float first = glm::length(centers[1] - centers[0]);
+    const float total = first + glm::length(centers[2] - centers[1]);
+    return std::array<float, 3>{0.0f, (total > 0.0f) ? (first / total) : 0.0f, 1.0f};
+}
+
+// The level 1 branch of a limb: from the center of its first station to the center of its last; the phase from the
+// shape's wind stream, which leaves the geometry's random stream alone.
+[[nodiscard]] auto make_limb_branch(const std::array<glm::vec3, 3>& centers, Kit_random& wind_random) -> Kit_wind_branch
+{
+    return Kit_wind_branch{.root = centers[0], .tip = centers[2], .phase = wind_random.next_unit(), .flexibility = 1.0f};
 }
 
 constexpr uint32_t tree_bark_slot    = 0;
@@ -781,19 +804,37 @@ void add_trunk(Kit_mesh_builder& builder, Kit_random& random, const Tree_trunk& 
 }
 
 // A limb from the trunk at the share t of its height out to the end, with an elbow lifted above the straight line.
-void add_branch(Kit_mesh_builder& builder, const Tree_trunk& trunk, const float t, const glm::vec3& end, const float radius, const float lift, const float detail)
+class Tree_limb
+{
+public:
+    std::array<glm::vec3, 3> centers{};
+    std::array<float, 3>     radii{};
+    glm::vec3                side{0.0f};
+    std::array<float, 3>     w1{}; // by arc length
+};
+
+[[nodiscard]] auto make_tree_limb(const Tree_trunk& trunk, const float t, const glm::vec3& end, const float radius, const float lift) -> Tree_limb
 {
     // No lower than the limb's own width above the ground.
     const glm::vec3 start  = trunk.center(std::max(t, 2.2f * radius / trunk.height));
     const glm::vec3 out    = end - start;
-    const glm::vec3 side   = glm::normalize(glm::vec3{out.z, 0.0f, -out.x});
     const glm::vec3 elbow  = start + (0.5f * out) + glm::vec3{0.0f, lift, 0.0f};
-    const std::array<glm::vec3, 3> centers{start, elbow, end};
-    const std::array<float, 3>     radii{radius, 0.75f * radius, 0.45f * radius};
-    add_limb(builder, centers, radii, side, kit_detail_count(detail, tree_limb_sides, 3, 2 * tree_limb_sides));
+    Tree_limb limb{
+        .centers = {start, elbow, end},
+        .radii   = {radius, 0.75f * radius, 0.45f * radius},
+        .side    = glm::normalize(glm::vec3{out.z, 0.0f, -out.x})
+    };
+    limb.w1 = get_arc_shares(limb.centers);
+    return limb;
 }
 
-void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, const float trunk_height, const float canopy_size, const float detail)
+// The limb's tube; called inside the limb's branch scope.
+void add_tree_limb(Kit_mesh_builder& builder, const Tree_limb& limb, const float detail)
+{
+    add_limb(builder, limb.centers, limb.radii, limb.side, kit_detail_count(detail, tree_limb_sides, 3, 2 * tree_limb_sides), limb.w1);
+}
+
+void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const float trunk_height, const float canopy_size, const float detail)
 {
     const float canopy_height = 0.85f * canopy_size;
     Tree_trunk trunk;
@@ -817,9 +858,13 @@ void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, const float tr
         const float size_draw    = random.next_range(0.85f, 1.15f);
         const glm::vec3 out = around_y(first_azimuth + (two_pi * (static_cast<float>(b) + (0.3f * azimuth_draw)) / static_cast<float>(branch_count)));
         const glm::vec3 end{crown.x + (reach_draw * canopy_size * out.x), trunk_height + (rise_draw * canopy_height), crown.z + (reach_draw * canopy_size * out.z)};
+        // The limb is a level 1 branch; its clump follows the limb's tip.
+        const Tree_limb       limb = make_tree_limb(trunk, trunk_share * start_draw, end, 0.5f * trunk.radius, 0.06f * canopy_size);
+        Kit_wind_branch_scope branch{builder, make_limb_branch(limb.centers, wind_random)};
         builder.set_slot(tree_bark_slot);
-        add_branch(builder, trunk, trunk_share * start_draw, end, 0.5f * trunk.radius, 0.06f * canopy_size, detail);
+        add_tree_limb(builder, limb, detail);
         builder.set_slot(tree_foliage_slot);
+        branch.set_w1(1.0f);
         const glm::vec3 radii = (canopy_size * size_draw) * glm::vec3{0.29f, 0.22f, 0.29f};
         add_clump(builder, random, end + glm::vec3{0.0f, 0.04f * canopy_size, 0.0f}, radii, Clump_base::round, detail);
     }
@@ -837,7 +882,8 @@ void add_broadleaf(Kit_mesh_builder& builder, Kit_random& random, const float tr
 }
 
 // A tier of a conifer: a skirt with a ragged drooping edge, hollow underneath, closed about the trunk.
-void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, const glm::vec3& base, const float radius, const float height, const float detail)
+// Each column of the skirt (inner, rim and upper point) is a level 1 branch from the trunk's axis to its rim point.
+void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const glm::vec3& base, const float radius, const float height, const float detail)
 {
     constexpr int own_sides = 9;
     const float phase = random.next_range(0.0f, two_pi);
@@ -876,9 +922,31 @@ void add_conifer_tier(Kit_mesh_builder& builder, Kit_random& random, const glm::
     builder.add_ring_solid(points, sides, base + glm::vec3{0.0f, 0.16f * height, 0.0f}, base + glm::vec3{0.0f, height, 0.0f});
     builder.set_smooth_from(first);
     builder.add_hard_loop(first + static_cast<uint32_t>(sides), static_cast<uint32_t>(sides)); // the drooping rim
+    // One turn of phase around the tier: neighbouring branches move nearly together. The caps stay on the trunk.
+    // Every column has the tier's longest length, so resonance and amplitude scale are one around the closed skirt.
+    float tier_length = 0.0f;
+    for (int i = 0; i < sides; ++i) {
+        tier_length = std::max(tier_length, glm::length(points[static_cast<std::size_t>(sides + i)] - base));
+    }
+    const float tier_phase = wind_random.next_unit();
+    for (int i = 0; i < sides; ++i) {
+        const glm::vec3       direction = glm::normalize(points[static_cast<std::size_t>(sides + i)] - base);
+        const Kit_wind_branch branch{
+            .root        = base,
+            .tip         = base + (tier_length * direction),
+            .phase       = std::fmod(tier_phase + (static_cast<float>(i) / static_cast<float>(sides)), 1.0f),
+            .flexibility = 1.0f
+        };
+        for (int r = 0; r < 3; ++r) {
+            const std::size_t point  = static_cast<std::size_t>((r * sides) + i);
+            const uint32_t    vertex = first + static_cast<uint32_t>(point);
+            const float       w1     = std::clamp(glm::dot(points[point] - base, direction) / tier_length, 0.0f, 1.0f);
+            builder.set_vertex_wind_branch(vertex, branch, (r == 1) ? (glm::length(points[point] - base) / tier_length) : w1);
+        }
+    }
 }
 
-void add_conifer(Kit_mesh_builder& builder, Kit_random& random, const float trunk_height, const float canopy_size, const float detail)
+void add_conifer(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const float trunk_height, const float canopy_size, const float detail)
 {
     const float canopy_height = 1.4f * canopy_size;
     Tree_trunk trunk;
@@ -900,12 +968,12 @@ void add_conifer(Kit_mesh_builder& builder, Kit_random& random, const float trun
         const float radius      = 0.5f * canopy_size * (1.0f - (0.78f * share)) * (1.0f + (0.08f * radius_draw));
         const float height      = ((k + 1) == tier_count) ? (trunk_height + canopy_height - y) : (1.75f * step);
         const glm::vec3 axis    = trunk.center(y / trunk.height);
-        add_conifer_tier(builder, random, glm::vec3{axis.x, y, axis.z}, radius, height, detail);
+        add_conifer_tier(builder, random, wind_random, glm::vec3{axis.x, y, axis.z}, radius, height, detail);
     }
 }
 
 // A bare tree: forked limbs and a few last tufts of leaves.
-void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, const float trunk_height, const float canopy_size, const float detail)
+void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, Kit_random& wind_random, const float trunk_height, const float canopy_size, const float detail)
 {
     constexpr int branch_count = 4;
     constexpr int tuft_count   = 3;
@@ -933,8 +1001,12 @@ void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, const float tr
         const glm::vec3 start    = trunk.center(t);
         const glm::vec3 out      = around_y(azimuth);
         const glm::vec3 end      = start + (reach * out) + glm::vec3{0.0f, rise_draw * canopy_size, 0.0f};
+        // The limb is a level 1 branch; the fork and the tuft follow it where they leave it.
+        const Tree_limb       limb = make_tree_limb(trunk, t, end, 0.42f * trunk.radius, 0.05f * canopy_size);
+        Kit_wind_branch_scope branch{builder, make_limb_branch(limb.centers, wind_random)};
         builder.set_slot(tree_bark_slot);
-        add_branch(builder, trunk, t, end, 0.42f * trunk.radius, 0.05f * canopy_size, detail);
+        add_tree_limb(builder, limb, detail);
+        branch.set_w1(limb.w1[1]);
         // The fork leaves the limb's elbow to one side.
         const glm::vec3 elbow      = start + (0.5f * (end - start)) + glm::vec3{0.0f, 0.05f * canopy_size, 0.0f};
         const glm::vec3 fork_out   = around_y(azimuth + (fork_side * fork_turn));
@@ -945,6 +1017,7 @@ void add_bare_tree(Kit_mesh_builder& builder, Kit_random& random, const float tr
         add_limb(builder, centers, radii, fork_side_normal, kit_detail_count(detail, tree_limb_sides, 3, 2 * tree_limb_sides));
         if (b < tuft_count) {
             builder.set_slot(tree_foliage_slot);
+            branch.set_w1(1.0f);
             add_clump(builder, random, end, canopy_size * glm::vec3{0.09f, 0.07f, 0.09f}, Clump_base::round, detail);
         }
     }
@@ -957,13 +1030,14 @@ void generate_tree(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const std::string_view species      = values.get_enum("species");
     const float            detail       = get_kit_detail_factor(values);
     Kit_random random{values.get_seed()};
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
     if (species == "conifer") {
-        add_conifer(builder, random, trunk_height, canopy_size, detail);
+        add_conifer(builder, random, wind_random, trunk_height, canopy_size, detail);
     } else if (species == "bare") {
-        add_bare_tree(builder, random, trunk_height, canopy_size, detail);
+        add_bare_tree(builder, random, wind_random, trunk_height, canopy_size, detail);
     } else {
-        add_broadleaf(builder, random, trunk_height, canopy_size, detail);
+        add_broadleaf(builder, random, wind_random, trunk_height, canopy_size, detail);
     }
     builder.write(mesh);
 }
@@ -978,6 +1052,7 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const int   twigs = std::clamp(values.get_int("twigs"), 1, bush_twig_max);
     const float detail = get_kit_detail_factor(values);
     Kit_random random{values.get_seed()};
+    Kit_random wind_random{values.get_seed(), "wind"};
     Kit_mesh_builder builder;
 
     // The heart on the origin, a ring of lower clumps about it, small ones on top.
@@ -991,7 +1066,13 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const float width_draw   = random.next_range(0.20f, 0.27f);
         const float height_draw  = random.next_range(0.26f, 0.46f);
         const glm::vec3 out = around_y(first_azimuth + (two_pi * (static_cast<float>(k) + (0.3f * azimuth_draw)) / static_cast<float>(ring_count)));
-        add_clump(builder, random, (reach_draw * size) * out, size * glm::vec3{width_draw, height_draw, width_draw}, Clump_base::flat, detail);
+        // A level 1 branch up the clump from its base on the ground: w1 by height, so the base stays put.
+        const glm::vec3       center = (reach_draw * size) * out;
+        Kit_wind_branch_scope branch{
+            builder,
+            Kit_wind_branch{.root = center, .tip = center + glm::vec3{0.0f, size * height_draw, 0.0f}, .phase = wind_random.next_unit(), .flexibility = 1.0f}
+        };
+        add_clump(builder, random, center, size * glm::vec3{width_draw, height_draw, width_draw}, Clump_base::flat, detail);
     }
     for (int k = 0; k < 2; ++k) {
         const float azimuth    = random.next_range(0.0f, two_pi);
@@ -1015,7 +1096,9 @@ void generate_bush(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec3 elbow = start + (0.55f * (end - start)) + ((0.05f * size) * out);
         const std::array<glm::vec3, 3> centers{start, elbow, end};
         const std::array<float, 3>     radii{0.022f * size, 0.016f * size, 0.009f * size};
-        add_limb(builder, centers, radii, side, kit_detail_count(detail, 4, 3, 8));
+        const std::array<float, 3>     w1 = get_arc_shares(centers);
+        const Kit_wind_branch_scope    branch{builder, make_limb_branch(centers, wind_random)};
+        add_limb(builder, centers, radii, side, kit_detail_count(detail, 4, 3, 8), w1);
     }
     builder.write(mesh);
 }
@@ -1130,7 +1213,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.tree";
         shape.foliage_radius  = 1.5f;
-        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.4f, .leaf_amplitude = 0.10f};
+        shape.wind            = Kit_wind{.flexibility = 0.15f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_2, .level1_flexibility = 0.4f, .leaf_amplitude = 0.10f, .data = Kit_wind_data::branches};
         shape.former_ids      = {"nature.tree.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Tree";
@@ -1159,7 +1242,7 @@ void add_nature_shapes(std::vector<Kit_shape_definition>& shapes)
         Kit_shape_definition shape;
         shape.id              = "nature.bush";
         shape.foliage_radius  = 0.6f;
-        shape.wind            = Kit_wind{.flexibility = 0.35f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.5f, .leaf_amplitude = 0.12f};
+        shape.wind            = Kit_wind{.flexibility = 0.35f, .c4_share = erhe::scene::c_wind_c4_share_taper_0_1, .level1_flexibility = 0.5f, .leaf_amplitude = 0.12f, .data = Kit_wind_data::branches};
         shape.former_ids      = {"nature.bush.v2"};
         shape.kit             = "nature";
         shape.display_name    = "Bush";

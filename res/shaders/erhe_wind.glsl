@@ -1,7 +1,8 @@
 #ifndef ERHE_WIND_GLSL
 #define ERHE_WIND_GLSL
 
-// Level 0 sway (doc/erhe/scene_renderer.md "Wind response"); ERHE_WIND_* come from Program_interface::add_program_defines().
+// Level 0 sway and level 1 branch bend (doc/erhe/scene_renderer.md "Wind response"); ERHE_WIND_* come from
+// Program_interface::add_program_defines().
 
 #if defined(ERHE_USE_WIND)
 
@@ -19,43 +20,43 @@ float erhe_wind_cycles(float frequency, vec4 wind_time)
     return round(frequency * wind_time.y) * wind_time.x;
 }
 
-// The world-space tip deflection (xz, a share of the level 0 length): the spectrum's sinusoids plus a lean, saturated.
-vec2 erhe_wind_world_amplitude(vec3 node_origin, float flexibility, float resonance, vec4 wind, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+// The spectrum's sinusoids at resonance (Hz) with a phase (turns): per-axis amplitude sums, unscaled.
+vec2 erhe_wind_spectral_sum(vec3 node_origin, float resonance, float phase, vec4 wind_time, vec4 ratios, vec4 amplitudes)
 {
     vec2 sway = vec2(0.0);
     for (int k = 0; k < 4; ++k) {
-        float turns = fract(erhe_wind_cycles(ratios[k] * resonance, wind_time)) + fract(dot(node_origin.xz, erhe_wind_phase_gradient[k]));
+        float turns = fract(erhe_wind_cycles(ratios[k] * resonance, wind_time)) + fract(dot(node_origin.xz, erhe_wind_phase_gradient[k])) + phase;
         sway += amplitudes[k] * vec2(
             sin(erhe_wind_two_pi * (turns + erhe_wind_axis_phase_x[k])),
             sin(erhe_wind_two_pi * (turns + erhe_wind_axis_phase_z[k]))
         );
     }
+    return sway;
+}
+
+// Smooth saturation after the sum, so the tip share stays below max_share whatever the spectrum.
+vec2 erhe_wind_saturate(vec2 amplitude, float max_share)
+{
+    return amplitude * inversesqrt(1.0 + (dot(amplitude, amplitude) / (max_share * max_share)));
+}
+
+// The world-space tip deflection (xz, a share of the level 0 length): the spectrum's sinusoids plus a lean, saturated.
+vec2 erhe_wind_world_amplitude(vec3 node_origin, float flexibility, float resonance, vec4 wind, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+{
+    vec2 sway = erhe_wind_spectral_sum(node_origin, resonance, 0.0, wind_time, ratios, amplitudes);
     float speed = length(wind.xyz);
     sway *= flexibility * wind.w * ERHE_WIND_SWAY_GAIN * speed;
     // lean_gain * speed^2 along the wind direction.
     vec2 lean = (flexibility * ERHE_WIND_LEAN_GAIN * speed) * wind.xz;
-    vec2 amplitude = sway + lean;
-    // Saturated after the sum, so the tip share stays below ERHE_WIND_MAX_TIP_SHARE whatever the spectrum.
-    return amplitude * inversesqrt(1.0 + (dot(amplitude, amplitude) / (ERHE_WIND_MAX_TIP_SHARE * ERHE_WIND_MAX_TIP_SHARE)));
+    return erhe_wind_saturate(sway + lean, ERHE_WIND_MAX_TIP_SHARE);
 }
 
-// The node-space displacement of rest position p by the level 0 bend; exactly zero for a zero amplitude.
-vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_response, vec4 wind, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+// The tapered beam (Habel 2009, 4.8 - 4.11) in its frame (deflection axis 1, beam axis, deflection axis 2): the
+// displacement of a point at coordinate x whose offset from its axis point is q, for the tip amplitude a (a share
+// of length on the two deflection axes). The axis point bends and is length corrected; q turns with the tangent.
+vec3 erhe_wind_beam_displacement(float beam_length, float x, vec3 q, vec2 a, float c4)
 {
-    vec2 world_amplitude = erhe_wind_world_amplitude(world_from_node[3].xyz, wind_response.y, wind_response.w, wind, wind_time, ratios, amplitudes);
-    vec3 node_x = world_from_node[0].xyz;
-    vec3 node_z = world_from_node[2].xyz;
-    vec3 world_amplitude_3 = vec3(world_amplitude.x, 0.0, world_amplitude.y);
-    // The bend plane in node space: the world amplitude on the node's x and z axes.
-    vec2 a = vec2(
-        dot(world_amplitude_3, node_x) * inversesqrt(max(dot(node_x, node_x), 1.0e-20)),
-        dot(world_amplitude_3, node_z) * inversesqrt(max(dot(node_z, node_z), 1.0e-20))
-    );
-
-    float length_0 = wind_response.x;
-    float c4       = wind_response.z;
-    float c2       = 1.0 - c4;
-    float x        = max(p.y, 0.0) / length_0;
+    float c2 = 1.0 - c4;
     float u;       // unit-amplitude deflection
     float u_slope; // its derivative
     if (x <= 1.0) {
@@ -70,11 +71,29 @@ vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_respons
     float a2 = dot(a, a);
     float s  = sqrt(1.0 + (a2 * u_slope * u_slope));
     // (s - 1) = u'^2 / (s + 1): the length correction without dividing by u'.
-    float s_s1 = s * (s + 1.0);
-    float qa   = dot(p.xz, a);
-    float lateral  = ((length_0 * u) / s) - ((qa * u_slope * u_slope) / s_s1);
-    float vertical = -(((length_0 * a2 * u * u_slope) / s_s1) + ((qa * u_slope) / s));
-    return vec3(a.x * lateral, vertical, a.y * lateral);
+    float s_s1  = s * (s + 1.0);
+    float qa    = dot(q.xz, a);
+    float slope2 = u_slope * u_slope;
+    float lateral = ((beam_length * u) / s) - ((qa * slope2) / s_s1) + ((q.y * u_slope) / s);
+    float axial   = -(((beam_length * a2 * u * u_slope) / s_s1) + ((qa * u_slope) / s) + ((q.y * a2 * slope2) / s_s1));
+    return vec3(a.x * lateral, axial, a.y * lateral);
+}
+
+// The node-space displacement of rest position p by the level 0 bend; exactly zero for a zero amplitude.
+vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_response, vec4 wind, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+{
+    vec2 world_amplitude = erhe_wind_world_amplitude(world_from_node[3].xyz, wind_response.y, wind_response.w, wind, wind_time, ratios, amplitudes);
+    vec3 node_x = world_from_node[0].xyz;
+    vec3 node_z = world_from_node[2].xyz;
+    vec3 world_amplitude_3 = vec3(world_amplitude.x, 0.0, world_amplitude.y);
+    // The bend plane in node space: the world amplitude on the node's x and z axes.
+    vec2 a = vec2(
+        dot(world_amplitude_3, node_x) * inversesqrt(max(dot(node_x, node_x), 1.0e-20)),
+        dot(world_amplitude_3, node_z) * inversesqrt(max(dot(node_z, node_z), 1.0e-20))
+    );
+    float length_0 = wind_response.x;
+    float x        = max(p.y, 0.0) / length_0;
+    return erhe_wind_beam_displacement(length_0, x, vec3(p.x, 0.0, p.z), a, wind_response.z);
 }
 
 // Wind vertex stream decode (doc/erhe/scene_renderer.md "Wind vertex stream"); mirrors erhe_primitive/wind_vertex_encoding.cpp.
@@ -127,6 +146,58 @@ float erhe_wind_leaf_side(vec4 leaf)
 float erhe_wind_leaf_flexibility(vec4 leaf)
 {
     return leaf.z;
+}
+
+// The level 1 resonance (Hz) of the vertex's branch; 0 for a vertex of level 0 only.
+float erhe_wind_leaf_resonance(vec4 leaf)
+{
+    return ERHE_WIND_MAX_BRANCH_RESONANCE * leaf.w;
+}
+
+// Two unit deflection axes perpendicular to the unit branch axis t, a function of t alone.
+void erhe_wind_branch_basis(vec3 t, out vec3 e1, out vec3 e2)
+{
+    vec3 reference = (abs(t.y) < 0.99) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    e1 = normalize(cross(reference, t));
+    e2 = cross(t, e1);
+}
+
+// The node-space displacement of rest position p by its branch's level 1 bend (doc/erhe/scene_renderer.md "Branch
+// level"); zero at w1 = 0, for a zero amplitude and for a vertex of level 0 only. wind_branch is the primitive record's.
+vec3 erhe_wind_branch_displacement(
+    vec3 p,
+    vec3 node_origin,
+    vec4 branch_origin,
+    vec4 branch_axis,
+    vec4 leaf,
+    vec4 wind_branch,
+    vec4 wind,
+    vec4 wind_time,
+    vec4 ratios,
+    vec4 amplitudes
+)
+{
+    float extent   = wind_branch.x;
+    float length_1 = erhe_wind_branch_length(branch_axis, extent);
+    if (!(length_1 > 0.0)) {
+        return vec3(0.0);
+    }
+    vec3  t = erhe_wind_branch_direction(branch_axis);
+    vec3  o = erhe_wind_branch_root(branch_origin, extent);
+    float x = erhe_wind_branch_w1(branch_origin);
+    vec3  e1;
+    vec3  e2;
+    erhe_wind_branch_basis(t, e1, e2);
+    vec2  sway  = erhe_wind_spectral_sum(node_origin, erhe_wind_leaf_resonance(leaf), erhe_wind_branch_phase(branch_axis), wind_time, ratios, amplitudes);
+    float speed = length(wind.xyz);
+    vec2  a     = erhe_wind_saturate(
+        sway * (wind_branch.y * erhe_wind_leaf_flexibility(leaf) * wind.w * ERHE_WIND_SWAY_GAIN * speed),
+        ERHE_WIND_LEVEL1_MAX_TIP_SHARE
+    );
+    vec3 offset = p - (o + (t * (length_1 * x)));
+    vec3 q      = vec3(dot(offset, e1), dot(offset, t), dot(offset, e2));
+    vec3 d      = erhe_wind_beam_displacement(length_1, x, q, a, wind_branch.z);
+    return (e1 * d.x) + (t * d.y) + (e2 * d.z);
 }
 
 #endif // ERHE_USE_WIND

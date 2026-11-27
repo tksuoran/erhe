@@ -76,7 +76,25 @@ TEST(Wind_vertex_encoding, round_trip_stays_inside_the_stated_errors)
         EXPECT_LE(std::abs(leaf_back.x - leaf.x), c_half_step + 1.0e-6f);
         EXPECT_LE(std::abs(leaf_back.z - leaf.z), c_half_step + 1.0e-6f);
         EXPECT_LE(std::abs(leaf_back.y - leaf.y), (0.5f / 127.0f) + 1.0e-6f);
+        const float resonance = erhe::primitive::get_wind_branch_resonance(length);
+        EXPECT_LE(std::abs(leaf_back.w - resonance), (erhe::primitive::c_wind_max_branch_resonance * c_half_step) + 1.0e-5f) << "resonance";
     }
+}
+
+// The leaf w byte: the level 1 resonance 2.55 L^-0.59 Hz of the node-space axis length, capped, 0 for no branch.
+TEST(Wind_vertex_encoding, leaf_w_is_the_branch_resonance)
+{
+    const float max_resonance = erhe::primitive::c_wind_max_branch_resonance;
+    EXPECT_EQ(erhe::primitive::get_wind_branch_resonance(0.0f), 0.0f);
+    EXPECT_NEAR(erhe::primitive::get_wind_branch_resonance(1.0f), 2.55f, 1.0e-6f);
+    EXPECT_NEAR(erhe::primitive::get_wind_branch_resonance(4.0f), 2.55f * std::pow(4.0f, -0.59f), 1.0e-6f);
+    EXPECT_EQ(erhe::primitive::get_wind_branch_resonance(0.01f), max_resonance);
+    const Wind_vertex_bytes level0 = erhe::primitive::encode_wind_vertex(glm::vec4{0.0f}, glm::vec4{0.0f}, glm::vec4{0.0f}, 2.0f);
+    EXPECT_EQ(level0.leaf[3], 0u);
+    EXPECT_EQ(erhe::primitive::decode_wind_leaf(level0.leaf).w, 0.0f);
+    const Wind_vertex_bytes twig = erhe::primitive::encode_wind_vertex(glm::vec4{0.0f}, glm::vec4{0.0f, 0.01f, 0.0f, 0.0f}, glm::vec4{0.0f}, 2.0f);
+    EXPECT_EQ(twig.leaf[3], 255u);
+    EXPECT_EQ(erhe::primitive::decode_wind_leaf(twig.leaf).w, max_resonance);
 }
 
 TEST(Wind_vertex_encoding, exact_values)

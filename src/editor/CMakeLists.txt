@@ -413,6 +413,8 @@ erhe_target_sources_grouped(
     level/kit_leaf.hpp
     level/kit_light.cpp
     level/kit_light.hpp
+    level/kit_geometry.cpp
+    level/kit_geometry.hpp
     level/kit_mesh_builder.cpp
     level/kit_mesh_builder.hpp
     level/kit_parameter_rows.cpp

@@ -410,9 +410,10 @@ A mesh sways in the wind when it carries an `erhe::scene::Wind_response`
 (`Mesh::set_wind_response()`, none by default; `erhe_scene/wind_response.hpp`):
 the level 0 length (the plant height in node space), the level 0
 flexibility, the level 0 taper as the c4 share of the beam deflection (thesis
-table 4.1, constants `c_wind_c4_share_taper_*`), the level 1 flexibility,
-level 1 c4 share and leaf flutter amplitude, which the shader does not read
-yet (`doc/plans/foliage_wind.md`; "Wind vertex stream"). A change of the response takes the route of a
+table 4.1, constants `c_wind_c4_share_taper_*`), the level 1 flexibility
+and c4 share ("Branch level"), the length of the longest branch (which only
+the bounds read) and the leaf flutter amplitude, which the shader does not
+read yet (`doc/plans/foliage_wind.md`). A change of the response takes the route of a
 primitive change (`Scene_host::on_mesh_primitives_changed()`), so the draw
 lists register the mesh again: its shader keys, cached records and bounds
 follow the new response.
@@ -422,8 +423,11 @@ follow the new response.
   `Vertex_space::node`, and `get_vertex_space(mesh)` gives `node` for a mesh
   with a response that is not skinned, also when every node to it has the
   identity transform (`Item_flags::world_space`; the node path is exact for
-  an identity `world_from_node`). A skinned mesh keeps its rest pose. The draw-list shadow keys and the depth-only, ID and tint keys keep
-  the axis next to `USE_SKINNING`, so the casters and the ID image sway with
+  an identity `world_from_node`). A skinned mesh keeps its rest pose.
+  `derive()` also sets `USE_WIND_VERTEX_STREAM` when `USE_WIND` is set and
+  the vertex format has the three wind attributes ("Wind vertex stream").
+  The draw-list shadow keys and the depth-only, ID and tint keys keep both
+  axes next to `USE_SKINNING`, so the casters and the ID image sway with
   the lit surface.
 - Primitive record: `wind_response` (`vec4`, after the texcoord affine;
   `get_wind_record(mesh, world_from_node)`): x the level 0 length, y the
@@ -437,7 +441,8 @@ follow the new response.
   fh.
 - Shader: `res/shaders/erhe_wind.glsl`, included by `standard.vert`, under
   `ERHE_USE_WIND` adds `erhe_wind_node_displacement()` to the decoded
-  node-space position; every output derived from the position (clip
+  node-space position, after the level 1 displacement under
+  `ERHE_USE_WIND_VERTEX_STREAM` ("Branch level"); every output derived from the position (clip
   position, `v_position`, the shadow distance and cube varyings, the PVS
   depth, the point size distance) takes the moved position, while the node
   position and tangent texgen varyings keep the rest position, so textures
@@ -454,7 +459,10 @@ follow the new response.
   offset `q` from the axis turns with the axis tangent: its component along
   `a` tilts by the tangent angle, the rest is unchanged. The displacement is
   a sum of terms that each carry a factor of `a`, so a zero amplitude gives
-  the rest position bit for bit.
+  the rest position bit for bit. Both levels use one beam function,
+  `erhe_wind_beam_displacement()`, in the frame (deflection axis 1, beam
+  axis, deflection axis 2); it also turns an offset component along the
+  beam axis, which level 0 does not have.
 - The editor clamps the wind to the speed and turbulence the bounds assume
   (`c_wind_bound_speed`, `c_wind_bound_turbulence`; `Scene_root::update_wind()`),
   the `hard_max` of the two `Wind_config` fields.
@@ -471,7 +479,8 @@ follow the new response.
   the xz plane (sway gain 0.015, lean gain 0.01), saturated smoothly after
   the sum at the tip share `c_wind_max_tip_share` (`a / sqrt(1 + (|a| /
   0.6)^2)`). The constants reach the shader as the defines
-  `ERHE_WIND_SWAY_GAIN`, `ERHE_WIND_LEAN_GAIN` and `ERHE_WIND_MAX_TIP_SHARE`
+  `ERHE_WIND_SWAY_GAIN`, `ERHE_WIND_LEAN_GAIN`, `ERHE_WIND_MAX_TIP_SHARE`,
+  `ERHE_WIND_LEVEL1_MAX_TIP_SHARE` and `ERHE_WIND_MAX_BRANCH_RESONANCE`
   (`Program_interface::add_program_defines()`).
 - Bounds: `Mesh::get_aabb_world()` stays the rest bounds (level tools,
   picking, ray tracing and the lightmap baker use them);
@@ -487,7 +496,15 @@ follow the new response.
   the box top over the length and `r` the box's largest horizontal distance
   from the axis, it is `A (2 length U(x_m) + r U'(x_m))` - the axis point
   moves at most `A U` along and across the axis, and an offset turns by at
-  most the tangent angle `A U'`.
+  most the tangent angle `A U'`. A response with a longest branch `L1 > 0`
+  adds the level 1 bound first: with `A1` the saturated level 1 tip share
+  (`get_max_level1_tip_share()`: the level 1 flexibility, no lean, below
+  0.4) and `D` the box diagonal, `P1 = A1 (2 L1 U1(1) + D U1'(1))` - a
+  branch's root and tip lie inside the box, so an offset from its axis is
+  at most `D`. The level 0 term is then taken over the box grown by `P1`,
+  and the padding is their sum. `Level_kits` sets `L1` when it builds the
+  piece's response: the longest `vertex_wind_branch_axis` of the piece's
+  geometry, or the box diagonal where the geometry is not published.
 - Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
   an input of the passes that hold a swaying caster.
 - PVS and lightmaps: a mesh with a response is dynamic content
@@ -501,8 +518,8 @@ follow the new response.
 The per-vertex wind data of `doc/plans/foliage_wind.md` D5 (the level 1
 branch and the leaf) travels in a vertex stream of its own, which only meshes
 built with `Mesh_memory::make_wind_primitive_buffer_info()` have
-(`doc/erhe/mesh_memory.md` "Wind vertex format"). The shader does not move
-vertices by it yet.
+(`doc/erhe/mesh_memory.md` "Wind vertex format"). The shader moves vertices
+by the branch values ("Branch level"); the leaf x and side are not read yet.
 
 - Stream: three `format_8_vec4_unorm` attributes, 12 bytes per vertex:
   `custom_attribute_wind_branch_origin` (`a_custom_5`: the level 1 root in
@@ -510,17 +527,25 @@ vertices by it yet.
   (`a_custom_6`: the octahedral axis direction, the square root of the axis
   length over the extent, the phase in turns) and
   `custom_attribute_wind_leaf` (`a_custom_7`: leaf x, leaf side, the level 1
-  flexibility factor, a reserved zero). The encoding is
+  flexibility factor, the level 1 resonance over 4 Hz). The encoding is
   `erhe_primitive/wind_vertex_encoding.hpp` (`doc/erhe/primitive.md` "Wind
   vertex stream").
-- Shader inputs: `standard.vert` defines `ERHE_WIND_VERTEX_STREAM` and the
-  names `a_wind_branch_origin`, `a_wind_branch_axis` and `a_wind_leaf` when
-  the vertex format has all three attributes. `erhe_wind.glsl` holds the
-  decode under `ERHE_USE_WIND`, a mirror of the C++ decode:
-  `erhe_wind_branch_root()`, `erhe_wind_branch_w1()`,
-  `erhe_wind_branch_direction()`, `erhe_wind_branch_length()` (0 for a
-  vertex of level 0 only), `erhe_wind_branch_phase()`, `erhe_wind_leaf_x()`,
-  `erhe_wind_leaf_side()` and `erhe_wind_leaf_flexibility()`.
+- Shader key: the `USE_WIND_VERTEX_STREAM` axis (`doc/erhe/shader_variants.md`)
+  says whether the shader reads the stream. The attributes alone cannot:
+  `Shader_variant_cache::get()` looks a variant up by key and compiles it
+  against the first vertex format it sees, so a `USE_WIND` variant compiled
+  for the unskinned format would serve a wind-format mesh without the
+  stream. The forward and shadow prewarm lists warm the wind formats.
+- Shader inputs: under `ERHE_USE_WIND_VERTEX_STREAM` `standard.vert` names
+  the attributes `a_wind_branch_origin`, `a_wind_branch_axis` and
+  `a_wind_leaf` (an `#error` when `ERHE_USE_WIND` or an attribute is
+  missing). `erhe_wind.glsl` holds the decode under `ERHE_USE_WIND`, a
+  mirror of the C++ decode: `erhe_wind_branch_root()`,
+  `erhe_wind_branch_w1()`, `erhe_wind_branch_direction()`,
+  `erhe_wind_branch_length()` (0 for a vertex of level 0 only),
+  `erhe_wind_branch_phase()`, `erhe_wind_leaf_x()`, `erhe_wind_leaf_side()`,
+  `erhe_wind_leaf_flexibility()` and `erhe_wind_leaf_resonance()` (`4 Hz *
+  v`).
 - Primitive record: `wind_branch` (`vec4`, the last field of `Primitive`;
   `get_wind_branch_record(mesh, wind_extent)`): x the drawn variant's
   `Buffer_mesh::wind_extent` (0 without stream data), y the level 1
@@ -528,6 +553,45 @@ vertices by it yet.
   `Wind_response`; zero for a mesh without a response. The record writers
   write it with the position quantization fields, from the same
   `Buffer_mesh`.
+
+### Branch level
+
+`erhe_wind_branch_displacement()` bends a vertex with its branch (thesis
+4.6 - 4.11, `doc/plans/foliage_wind.md` W1, W2) for a vertex whose decoded
+branch length is above zero. `standard.vert` applies it first and level 0 to
+the result, `level0(level1(p))`: the limb bends in its rest frame and the
+trunk then carries it, which equals deforming level 0 first and carrying the
+branch frame along, and keeps a limb's root on the trunk exactly.
+
+- Frame: root `o`, unit axis `t`, length `L` from the stream; two
+  deflection axes perpendicular to `t`, `e1 = normalize(cross(r, t))` and
+  `e2 = cross(t, e1)` with `r` the +Y axis, or +X where `|t.y| >= 0.99`, so
+  a horizontal limb bends up and down along `e2` and sideways along `e1`.
+- Coordinate: `x = w1` from the stream (the arc length share). The axis
+  point is `o + t L x`; the vertex's offset from it, on `e1`, `t` and `e2`,
+  turns with the axis tangent at `x`, so a clump or a fork attached to a
+  limb at one w1 follows the limb rigidly. The beam is level 0's, with the
+  level 1 c4 share (`wind_branch.z`) and `L`.
+- Amplitude per deflection axis: the level 1 flexibility (`wind_branch.y`)
+  times the vertex's flexibility factor times turbulence times
+  `c_wind_sway_gain * speed` times the level 1 spectral sum: the level 1
+  ratio / amplitude pairs of the camera block at the branch's resonance
+  from the stream, frequencies rounded to whole cycles per period as level
+  0 does, with the stream's per-branch phase plus the node's spatial phase
+  and level 0's fixed phase per axis and per k. It is saturated after the
+  sum at the tip share `c_wind_level1_max_tip_share` (0.4 of `L`). Level 1
+  has no lean.
+- Resonance: the encoder stores `min(2.55 L^-0.59, 4) / 4` (thesis 4.20,
+  `get_wind_branch_resonance()`, `c_wind_max_branch_resonance`, the same
+  4 Hz ceiling as level 0's `c_wind_level0_max_resonance_hz`) from the
+  node-space branch length, so a scaled piece keeps the resonance of its
+  unscaled branches and the shader takes no power per vertex.
+- `w1 = 0` gives exactly zero level 1 displacement (`U = U' = 0`), so a
+  limb's root ring stays where level 0 puts it; a zero amplitude gives the
+  level 0 result exactly.
+- Mirrors: `src/erhe/scene/test/test_wind_response.cpp` mirrors the beam,
+  the level 0 and the branch displacement and checks the bounds padding
+  against both levels.
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

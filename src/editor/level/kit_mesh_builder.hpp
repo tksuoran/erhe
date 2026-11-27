@@ -72,6 +72,8 @@ class Kit_mesh_builder
 public:
     // The per-vertex values of an added branch vertex, for the vertices a solid adds (the stations of a ring solid).
     void set_vertex_wind  (uint32_t vertex, float w1, float leaf_x, float leaf_side);
+    // Puts an added vertex on a branch of its own, outside any scope (the radial branches of one ring solid).
+    void set_vertex_wind_branch(uint32_t vertex, const Kit_wind_branch& branch, float w1);
 
     // The material slot of the facets added after this call; 0 until set.
     void set_slot    (uint32_t slot);
@@ -85,8 +87,9 @@ public:
     // Regular prism around the Y axis; the first corner sits at phase_radians from +X toward -Z.
     void add_prism   (int segments, float radius, float y0, float y1, float phase_radians);
     // A solid of rings bottom to top, each of the segment count, its points counter-clockwise seen from above, closed by
-    // fans to the cap points (a flat cap's point lies in its ring's plane); two triangles per quad.
-    void add_ring_solid(std::span<const glm::vec3> ring_points, int segments, const glm::vec3& bottom_point, const glm::vec3& top_point);
+    // fans to the cap points (a flat cap's point lies in its ring's plane); two triangles per quad. Inside a branch
+    // scope station_w1, when given, is the w1 of each ring, the cap points taking their end ring's.
+    void add_ring_solid(std::span<const glm::vec3> ring_points, int segments, const glm::vec3& bottom_point, const glm::vec3& top_point, std::span<const float> station_w1 = {});
     // As add_ring_solid(), the caps strips of quads pairing point i with point (segments - 1 - i) across the first and
     // the last ring (an even count, each ring symmetric about x = 0 in z): a long narrow solid, where fans make slivers.
     void add_ring_solid_paired_caps(std::span<const glm::vec3> ring_points, int segments);

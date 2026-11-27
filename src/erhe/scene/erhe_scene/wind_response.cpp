@@ -7,28 +7,27 @@
 
 namespace erhe::scene {
 
-auto Wind_response::get_max_tip_share() const -> float
+namespace {
+
+// The bound of the turbulent sway sum over both axes at the bound wind, per unit flexibility.
+[[nodiscard]] auto get_sway_bound() -> float
 {
     // K amplitudes with sum a_k^2 = 2 peak at sum a_k <= sqrt(2 K) per axis (Cauchy-Schwarz); two axes.
     const float axis_peak = std::sqrt(2.0f * static_cast<float>(c_wind_spectrum_sample_count));
-    const float sway      = c_wind_sway_gain * c_wind_bound_speed * c_wind_bound_turbulence * axis_peak * std::sqrt(2.0f);
-    const float lean = c_wind_lean_gain * c_wind_bound_speed * c_wind_bound_speed;
-    const float raw  = std::max(level0_flexibility, 0.0f) * (sway + lean);
-    // The shader's saturation, raw / sqrt(1 + (raw / max)^2), is increasing in raw.
-    const float ratio = raw / c_wind_max_tip_share;
+    return c_wind_sway_gain * c_wind_bound_speed * c_wind_bound_turbulence * axis_peak * std::sqrt(2.0f);
+}
+
+// The shader's saturation, raw / sqrt(1 + (raw / max)^2), is increasing in raw.
+[[nodiscard]] auto saturate(const float raw, const float max_share) -> float
+{
+    const float ratio = raw / max_share;
     return raw / std::sqrt(1.0f + (ratio * ratio));
 }
 
-auto Wind_response::get_node_padding(const erhe::math::Aabb& node_aabb) const -> float
+// u and u' of the unit beam at x (beyond the tip the straight extension).
+void beam(const float x, const float c4, float& u, float& u_slope)
 {
-    if (!node_aabb.is_valid_3d() || (level0_length <= 0.0f)) {
-        return 0.0f;
-    }
-    const float c4 = level0_c4_share;
     const float c2 = 1.0f - c4;
-    const float x  = std::max(node_aabb.max.y, 0.0f) / level0_length;
-    float u       = 0.0f;
-    float u_slope = 0.0f;
     if (x <= 1.0f) {
         u       = (c2 * x * x) + (c4 * x * x * x * x);
         u_slope = (2.0f * c2 * x) + (4.0f * c4 * x * x * x);
@@ -36,11 +35,48 @@ auto Wind_response::get_node_padding(const erhe::math::Aabb& node_aabb) const ->
         u_slope = (2.0f * c2) + (4.0f * c4);
         u       = 1.0f + (u_slope * (x - 1.0f));
     }
-    const glm::vec3 extent   = glm::max(glm::abs(node_aabb.min), glm::abs(node_aabb.max));
+}
+
+} // anonymous namespace
+
+auto Wind_response::get_max_tip_share() const -> float
+{
+    const float lean = c_wind_lean_gain * c_wind_bound_speed * c_wind_bound_speed;
+    return saturate(std::max(level0_flexibility, 0.0f) * (get_sway_bound() + lean), c_wind_max_tip_share);
+}
+
+auto Wind_response::get_max_level1_tip_share() const -> float
+{
+    // The vertex flexibility factor is at most 1; level 1 has no lean.
+    return saturate(std::max(level1_flexibility, 0.0f) * get_sway_bound(), c_wind_level1_max_tip_share);
+}
+
+auto Wind_response::get_node_padding(const erhe::math::Aabb& node_aabb) const -> float
+{
+    if (!node_aabb.is_valid_3d() || (level0_length <= 0.0f)) {
+        return 0.0f;
+    }
+    // Level 1 first (W1): the axis point of a branch moves at most 2 L u, an offset from it (at most the box
+    // diagonal, the root and tip lie inside the box) turns by at most the tangent angle; u <= 1 for w1 <= 1.
+    float level1_padding = 0.0f;
+    if (level1_length > 0.0f) {
+        float u1       = 0.0f;
+        float u1_slope = 0.0f;
+        beam(1.0f, level1_c4_share, u1, u1_slope);
+        const float diagonal = glm::length(node_aabb.max - node_aabb.min);
+        level1_padding = get_max_level1_tip_share() * ((2.0f * level1_length * u1) + (diagonal * u1_slope));
+    }
+    // Level 0 then moves every point of the box grown by the level 1 padding.
+    const glm::vec3 grown_min = node_aabb.min - glm::vec3{level1_padding};
+    const glm::vec3 grown_max = node_aabb.max + glm::vec3{level1_padding};
+    float u       = 0.0f;
+    float u_slope = 0.0f;
+    beam(std::max(grown_max.y, 0.0f) / level0_length, level0_c4_share, u, u_slope);
+    const glm::vec3 extent   = glm::max(glm::abs(grown_min), glm::abs(grown_max));
     const float     radius   = std::sqrt((extent.x * extent.x) + (extent.z * extent.z));
     const float     tip      = get_max_tip_share();
     // The axis point moves at most u along and u across the axis; an offset turns by at most the tangent angle.
-    return tip * ((2.0f * level0_length * u) + (radius * u_slope));
+    return level1_padding + (tip * ((2.0f * level0_length * u) + (radius * u_slope)));
 }
 
 } // namespace erhe::scene

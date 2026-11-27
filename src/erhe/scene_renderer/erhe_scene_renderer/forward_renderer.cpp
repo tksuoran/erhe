@@ -641,14 +641,25 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                             ERHE_PROFILE_SCOPE("Shader_key::derive");
                             derived = environment_key.derive(material.get(), vertex_format, vertex_space, Vertex_motion::rest);
                         }
-                        derived.bool_mask |=  parameters.shader_key_force_enable_mask;
-                        derived.bool_mask &= ~parameters.shader_key_force_disable_mask;
+                        apply_shader_bool_force_masks(derived, parameters.shader_key_force_enable_mask, parameters.shader_key_force_disable_mask);
                         // After the force masks, as the draw path applies it.
                         set_specular_anti_aliasing_axis(derived, get_specular_anti_aliasing(environment_key));
                         set_fp16_paths_axis(derived, get_fp16_paths(environment_key));
 
                         static_cast<void>(m_shader_variant_cache.get(derived, vertex_format));
                     }
+                }
+                // Swaying meshes of the wind vertex format (USE_WIND_VERTEX_STREAM).
+                const erhe::dataformat::Vertex_format* const wind_formats[] = {
+                    &parameters.mesh_memory.vertex_format_wind,
+                    &parameters.mesh_memory.vertex_format_wind_optimized
+                };
+                for (const erhe::dataformat::Vertex_format* const vertex_format : wind_formats) {
+                    Shader_key derived = environment_key.derive(material.get(), vertex_format, Vertex_space::node, Vertex_motion::wind);
+                    apply_shader_bool_force_masks(derived, parameters.shader_key_force_enable_mask, parameters.shader_key_force_disable_mask);
+                    set_specular_anti_aliasing_axis(derived, get_specular_anti_aliasing(environment_key));
+                    set_fp16_paths_axis(derived, get_fp16_paths(environment_key));
+                    static_cast<void>(m_shader_variant_cache.get(derived, vertex_format));
                 }
             }
         }

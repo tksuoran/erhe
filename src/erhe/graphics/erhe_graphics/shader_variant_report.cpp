@@ -694,7 +694,7 @@ for (const r of rows) r.push(r[4] > 0 ? (100 * r[5] / r[4]) : 0);
 // the value (B2; B1 when the axis also takes 2), a string-valued one its
 // code, '=' and the value with a leading "s_" dropped.
 const compactCodes = {{
-  ERHE_USE_SKINNING: 'Sk', ERHE_USE_WIND: 'Wi',
+  ERHE_USE_SKINNING: 'Sk', ERHE_USE_WIND: 'Wi', ERHE_USE_WIND_VERTEX_STREAM: 'Wv',
   ERHE_USE_VERTEX_VARYING_NORMAL: 'vN', ERHE_USE_VERTEX_VARYING_COLOR: 'vC', ERHE_USE_VERTEX_VARYING_TANGENT: 'vT',
   ERHE_USE_VERTEX_VARYING_BITANGENT: 'vB', ERHE_USE_VERTEX_VARYING_TEXCOORD0: 'vU0', ERHE_USE_VERTEX_VARYING_TEXCOORD1: 'vU1',
   ERHE_USE_VERTEX_VARYING_TEXCOORD2: 'vU2', ERHE_USE_VERTEX_VARYING_ANISO_CONTROL: 'vA', ERHE_USE_VERTEX_VARYING_NODE_POSITION: 'vP',
