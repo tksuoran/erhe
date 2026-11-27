@@ -20,6 +20,8 @@ void App_message_bus::update()
     release_tools.update();
     skin_registered.update();
     bone_changed.update();
+    foliage_animation_changed.update();
+    lightmap_partition_released.update();
     mesh_component_selection_changed.update();
     scene_lighting_changed.update();
     kit_layout_changed.update();

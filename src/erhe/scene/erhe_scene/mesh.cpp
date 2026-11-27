@@ -787,6 +787,11 @@ auto operator<(const Mesh& lhs, const Mesh& rhs) -> bool
     return lhs.get_id() < rhs.get_id();
 }
 
+auto is_static_shape(const Mesh& mesh) -> bool
+{
+    return !mesh.skin && !mesh.get_wind_response().has_value();
+}
+
 auto is_double_sided(const Mesh& mesh, const Mesh_primitive& mesh_primitive) -> bool
 {
     if (mesh.get_double_sided()) {

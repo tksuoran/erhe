@@ -47,9 +47,15 @@ public:
     static const erhe::property::Property<std::string> surface_attachment_property;
     // The foliage item's radius in meters (doc/editor/level_tools.md "Foliage paint"); outside the mesh key.
     static const erhe::property::Property<float>       foliage_radius_property;
+    // The record version (doc/editor/level_tools.md "Foliage animation"); a record saved before it has no local value.
+    static const erhe::property::Property<int>         version_property;
 
     [[nodiscard]] static auto all_properties() -> const std::vector<const erhe::property::Dependency_property*>&;
 };
+
+// Kit_piece.version of a record write_kit_piece() writes. Version 1: a piece of a wind shape carries
+// Editor_item_flags::foliage_animation unless the user cleared it.
+inline constexpr int c_kit_piece_version = 1;
 
 // The largest Kit_piece.foliage_radius the property's validation takes, in meters.
 inline constexpr float c_foliage_radius_max = 100.0f;

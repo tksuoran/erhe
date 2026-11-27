@@ -490,9 +490,11 @@ follow the new response.
   most the tangent angle `A U'`.
 - Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
   an input of the passes that hold a swaying caster.
-- PVS: a mesh with a response is dynamic content
-  (`erhe::scene::is_pvs_static_shape()`, `doc/editor/pvs.md` D3): the bake
-  gives it no column and `Draw_list_scene` registers its entries untracked.
+- PVS and lightmaps: a mesh with a response is dynamic content
+  (`erhe::scene::is_static_shape()`, `doc/editor/pvs.md` D3,
+  `doc/editor/lightmap_baking.md`): the PVS bake gives it no column,
+  `Draw_list_scene` registers its entries untracked and the lightmap baker
+  leaves it out.
 
 ### Wind vertex stream
 

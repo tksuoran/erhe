@@ -455,10 +455,12 @@ the PVS item) and already links this library.
   `make_pvs_world_bounds()` and `compute_pvs_transform_hash(world_from_node,
   world_aabb)` are the one extraction the bake and the draw lists'
   staleness rule both use.
-- `is_pvs_static_shape(mesh)` is false for a mesh whose vertices move
-  relative to its node (skinned, or with a wind response): the bake gives
-  it no column and the draw lists register it untracked
-  (`doc/editor/pvs.md` D3).
+- Static content: `is_static_shape(mesh)` (`mesh.hpp`) is false for a mesh
+  whose vertices move relative to its node (skinned, or with a wind
+  response). It is the one predicate of the bakes: the PVS bake gives such
+  a mesh no column and the draw lists register it untracked
+  (`doc/editor/pvs.md` D3), and the lightmap baker leaves it out
+  (`doc/editor/lightmap_baking.md`).
 - Cell index `x + dims.x * (y + dims.y * z)`; `find_cell(position)` gives
   the cell of a world position or nullopt outside the grid.
 - Pages: cells are grouped into pages of `page_size`^3 cells, the storage

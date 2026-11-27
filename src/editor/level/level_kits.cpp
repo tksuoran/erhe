@@ -30,6 +30,7 @@
 #include "operations/operation_stack.hpp"
 #include "operations/property_set_operation.hpp"
 #include "prefabs/instance_structure.hpp"
+#include "renderers/lightmap_partitioner.hpp"
 #include "scene/collision_shape_from_mesh.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
@@ -458,6 +459,40 @@ Level_kits::Level_kits(App_context& context, App_message_bus& app_message_bus, e
             m_connector_indicators.forget_node(message.node_id);
         }
     );
+    // The flag's edit, by any writer (Properties, MCP, undo), is the change site of the piece's wind response.
+    m_foliage_animation_changed_subscription = app_message_bus.foliage_animation_changed.subscribe(
+        [this](Foliage_animation_changed_message& message) {
+            on_foliage_animation_changed(message);
+        }
+    );
+}
+
+void Level_kits::on_foliage_animation_changed(Foliage_animation_changed_message& message)
+{
+    const std::shared_ptr<erhe::Item_base> item = message.mesh.lock();
+    erhe::scene::Mesh* const mesh = dynamic_cast<erhe::scene::Mesh*>(item.get());
+    if (mesh == nullptr) {
+        return;
+    }
+    erhe::Item_host* const item_host = mesh->get_item_host();
+    if (item_host == nullptr) {
+        update_piece_wind(*mesh); // a removed piece an undo entry still holds
+        return;
+    }
+    {
+        std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
+        update_piece_wind(*mesh);
+    }
+    if (erhe::scene::is_static_shape(*mesh)) {
+        return;
+    }
+    // A swaying mesh samples no lightmap and leaves a live partition (doc/editor/lightmap_baking.md).
+    for (std::size_t i = 0, end = mesh->get_primitives().size(); i < end; ++i) {
+        mesh->set_primitive_lightmap_uv_scale_offset(i, glm::vec4{0.0f});
+    }
+    if (m_context.lightmap_partitioner != nullptr) {
+        m_context.lightmap_partitioner->release_dynamic_source(*mesh);
+    }
 }
 
 auto Level_kits::get_connector_indicators() -> Kit_connector_indicators&
@@ -543,7 +578,7 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
 {
     const std::optional<Kit_piece_data> record = read_kit_piece(mesh);
     const Kit_shape_definition* const   shape  = record.has_value() ? m_library.find(record.value().shape) : nullptr;
-    if ((shape == nullptr) || !shape->wind.has_value()) {
+    if ((shape == nullptr) || !shape->wind.has_value() || ((mesh.get_flag_bits() & Editor_item_flags::foliage_animation) == 0)) {
         mesh.set_wind_response(std::nullopt);
         return;
     }
@@ -1524,6 +1559,17 @@ void Level_kits::refresh_scene(const std::shared_ptr<Scene_root>& scene_root, st
             ++switch_problem_count;
             switch_problems += fmt::format("{}'{}' (id {}) {}: {}", switch_problems.empty() ? "" : "; ", mesh->get_name(), mesh->get_id(), property->get_name(), problem);
         }
+        // A record without a version predates the foliage animation flag: a piece of a wind shape gets it once, here; a
+        // piece of an unknown shape keeps its version until a load knows the shape.
+        const Kit_shape_definition* const shape = m_library.find(record.shape);
+        if ((shape != nullptr) && !mesh->read_local_value(Kit_piece::version_property).has_value()) {
+            std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root->item_host_mutex};
+            if (shape->wind.has_value()) {
+                mesh->enable_flag_bits(Editor_item_flags::foliage_animation);
+                ++refresh.report.migrated_count;
+            }
+            mesh->set_value(Kit_piece::version_property, c_kit_piece_version);
+        }
         refresh.pieces.push_back(mesh);
     }
     if (switch_problem_count > 0) {
@@ -1593,8 +1639,10 @@ void Level_kits::finish_scene_refresh(Scene_refresh& refresh)
     const Kit_refresh_report& report = refresh.report;
     if (report.piece_count > 0) {
         log_scene->info(
-            "Scene '{}': {} kit pieces, {} follow the kit, {} keep their loaded mesh, {} light nodes put on their frames",
-            refresh.scene_root->get_name(), report.piece_count, report.follow_count, report.problem_count, report.light_change_count
+            "Scene '{}': {} kit pieces, {} follow the kit, {} keep their loaded mesh, {} light nodes put on their frames, "
+            "{} older pieces given the foliage animation flag",
+            refresh.scene_root->get_name(), report.piece_count, report.follow_count, report.problem_count, report.light_change_count,
+            report.migrated_count
         );
     }
     if (refresh.on_done) {
@@ -2121,6 +2169,9 @@ auto Level_kits::prepare_placements(
             insert.node->enable_flag_bits(Editor_item_flags::pass_through);
         }
         write_kit_piece(*insert.node.get(), Kit_piece_data{.shape = shape.id, .parameters = values[i].to_canonical_text()});
+        if (shape.wind.has_value()) {
+            insert.node->enable_flag_bits(Editor_item_flags::foliage_animation);
+        }
         erhe::scene::Mesh* const piece_mesh = dynamic_cast<erhe::scene::Mesh*>(insert.node.get());
         if (piece_mesh != nullptr) {
             update_piece_wind(*piece_mesh);
@@ -3237,7 +3288,8 @@ auto Level_kits::preview_parameters(const std::shared_ptr<erhe::scene::Node>& no
                 .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
                 .parameters      = record.parameters,
                 .motion_mode     = get_piece_motion_mode(*mesh),
-                .ground          = get_piece_ground(*mesh)
+                .ground          = get_piece_ground(*mesh),
+            .animation       = get_piece_animation(*mesh)
             },
             .brush  = {}
         };
@@ -3308,7 +3360,8 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
             .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
             .parameters      = record.parameters,
             .motion_mode     = get_piece_motion_mode(*mesh),
-            .ground          = get_piece_ground(*mesh)
+            .ground          = get_piece_ground(*mesh),
+            .animation       = get_piece_animation(*mesh)
         };
     }
     const std::string parameters = values.to_canonical_text();
@@ -3326,7 +3379,8 @@ auto Level_kits::set_parameters(const std::shared_ptr<erhe::scene::Node>& node, 
         .brush           = result.brush,
         .parameters      = parameters,
         .motion_mode     = before.motion_mode,
-        .ground          = before.ground
+        .ground          = before.ground,
+        .animation       = before.animation
     };
     std::vector<std::shared_ptr<Operation>> operations;
     const std::vector<erhe::scene::Mesh_primitive> before_primitives = before.primitives;
@@ -3640,7 +3694,8 @@ auto Level_kits::replace_shape(
             .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
             .parameters      = read_kit_piece(*mesh).value().parameters,
             .motion_mode     = get_piece_motion_mode(*mesh),
-            .ground          = get_piece_ground(*mesh)
+            .ground          = get_piece_ground(*mesh),
+            .animation       = get_piece_animation(*mesh)
         };
         const std::vector<Kit_slot_material>& given = replacements[piece_replacement[i]].materials;
         std::vector<erhe::scene::Mesh_primitive> primitives;
@@ -3675,6 +3730,11 @@ auto Level_kits::replace_shape(
         const bool fresh        = was_bodiless || is_bodiless;
         const erhe::physics::Motion_mode motion_mode = fresh ? get_placed_motion_mode(scaled) : before.motion_mode;
         const Kit_piece_ground navigation = fresh ? get_placed_ground(shape) : before.ground;
+        // Across a change of whether the shape states wind the piece animates as a fresh placement; else it keeps its flag.
+        const bool was_wind = (old_shape != nullptr) && old_shape->wind.has_value();
+        const Kit_piece_animation animation = (was_wind == shape.wind.has_value())
+            ? before.animation
+            : (shape.wind.has_value() ? Kit_piece_animation::foliage : Kit_piece_animation::still);
         Kit_piece_mesh_state after{
             .shape           = shape.id,
             .primitives      = std::move(primitives),
@@ -3684,7 +3744,8 @@ auto Level_kits::replace_shape(
             .brush           = brushes[i],
             .parameters      = piece.values.to_canonical_text(),
             .motion_mode     = motion_mode,
-            .ground          = navigation
+            .ground          = navigation,
+            .animation       = animation
         };
         piece_operations.push_back(std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after)));
         append_connector_switch_carry(mesh, piece.values, piece_operations);
@@ -3813,7 +3874,8 @@ auto Level_kits::make_parameters_operation(const std::shared_ptr<erhe::scene::No
         .brush           = placement.has_value() ? placement.value().brush : std::shared_ptr<Brush>{},
         .parameters      = record.parameters,
         .motion_mode     = get_piece_motion_mode(*mesh),
-        .ground          = get_piece_ground(*mesh)
+        .ground          = get_piece_ground(*mesh),
+        .animation       = get_piece_animation(*mesh)
     };
     const std::string parameters = values.to_canonical_text();
     if (parameters == before.parameters) {
@@ -3826,7 +3888,8 @@ auto Level_kits::make_parameters_operation(const std::shared_ptr<erhe::scene::No
         .brush           = brush,
         .parameters      = parameters,
         .motion_mode     = before.motion_mode,
-        .ground          = before.ground
+        .ground          = before.ground,
+        .animation       = before.animation
     };
     return std::make_shared<Kit_piece_parameters_operation>(mesh, std::move(before), std::move(after));
 }

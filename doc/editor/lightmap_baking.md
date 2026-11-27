@@ -89,8 +89,29 @@ repacking stays out of scope until the lightmap has mips at all.
   cell size gives a tile's nominal texels per meter. Everything else is a fixed
   default (padding 4 texels, the sample and bounce targets).
 - **Static classification**: `Item_flags::lightmapped` (bit 30) serializes by
-  name and round-trips through glTF. Skinned meshes are excluded (they have no
-  BLAS).
+  name and round-trips through glTF. Only static content is baked: a mesh for
+  which `erhe::scene::is_static_shape()` is false (skinned, or with a wind
+  response - a kit piece carrying the foliage animation flag,
+  `doc/editor/level_tools.md` "Foliage animation") is no partition source,
+  gets no atlas space and is no occluder of the bake, and samples no
+  lightmap (`publish_regions()` and the streamer write a zero mapping for
+  it). A partition source that stops being static leaves the partition at
+  the change (`Lightmap_partitioner::release_dynamic_source()`, called when
+  its foliage animation flag is set): its pieces go and it shows again; the
+  first release queues a `Lightmap_partition_released_message`, whose
+  handler packs the remaining pieces once for all sources released in that
+  message bus pump; the last source reverts the partition. A prepare's
+  commit leaves out a source that stopped being static while the prepare
+  ran (none left: the commit aborts and keeps the old partition). A static
+  lightmapped mesh with geometry that the partition holds no pieces of (its
+  flag cleared again, or flagged lightmapped since the prepare) is a stale
+  source (`count_stale_sources()`, `get_async_status`
+  `lightmap_prepare.stale_sources`): it draws without a lightmap until the
+  Lightmap window's auto re-prepare, which runs while a partition exists,
+  partitions it.
+  A static mesh is baked whatever its vertex format: the partitioner builds
+  every piece from the source geometry in the plain unskinned format, and
+  the occluder BLAS reads each buffer mesh's own format.
 
 ## 3. Architecture
 
@@ -646,8 +667,8 @@ change.
   is idempotent for unchanged lighting.
 - **Accepted limitations.** Cross-tile cut boundaries are genuine lightmap seams
   (the positions are crack-free; only the shading is discontinuous). Exactness
-  holds within one mesh; pre-existing inter-mesh cracks are unchanged. Skinned
-  meshes stay excluded. The clipper fan-triangulates every facet, including
+  holds within one mesh; pre-existing inter-mesh cracks are unchanged. Dynamic
+  content (skinned and swaying meshes) stays excluded. The clipper fan-triangulates every facet, including
   unclipped ones. Reordering a tile leaves it stale until the next bake.
 
 ## Future work

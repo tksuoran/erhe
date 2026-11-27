@@ -36,6 +36,11 @@ auto get_piece_ground(const erhe::scene::Mesh& mesh) -> Kit_piece_ground
     return ((mesh.get_flag_bits() & Editor_item_flags::pass_through) != 0) ? Kit_piece_ground::pass_through : Kit_piece_ground::ground;
 }
 
+auto get_piece_animation(const erhe::scene::Mesh& mesh) -> Kit_piece_animation
+{
+    return ((mesh.get_flag_bits() & Editor_item_flags::foliage_animation) != 0) ? Kit_piece_animation::foliage : Kit_piece_animation::still;
+}
+
 Kit_piece_parameters_operation::Kit_piece_parameters_operation(
     const std::shared_ptr<erhe::scene::Mesh>& mesh,
     Kit_piece_mesh_state&&                    before,
@@ -78,6 +83,11 @@ void Kit_piece_parameters_operation::apply(App_context& context, const Kit_piece
         m_mesh->enable_flag_bits(Editor_item_flags::pass_through);
     } else {
         m_mesh->disable_flag_bits(Editor_item_flags::pass_through);
+    }
+    if (state.animation == Kit_piece_animation::foliage) {
+        m_mesh->enable_flag_bits(Editor_item_flags::foliage_animation);
+    } else {
+        m_mesh->disable_flag_bits(Editor_item_flags::foliage_animation);
     }
     set_brush_placement(*m_mesh, state.brush, GEO::NO_INDEX, GEO::NO_INDEX);
     m_mesh->set_value(Kit_piece::shape_property,      state.shape);

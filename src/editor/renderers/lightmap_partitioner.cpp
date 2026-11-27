@@ -2,6 +2,7 @@
 #include "editor_item_bits.hpp"
 
 #include "app_context.hpp"
+#include "app_message_bus.hpp"
 #include "editor_log.hpp"
 #include "renderers/lightmap_baker.hpp"
 #include "renderers/lightmap_report.hpp"
@@ -39,14 +40,14 @@ namespace editor {
 
 namespace {
 
-// Non-skinned lightmapped content meshes with a node - the set the split
+// Static (is_static_shape) lightmapped content meshes with a node - the set the split
 // estimate partitions. Counted at launch and at commit so meshes added
 // mid-flight can be warned about.
 [[nodiscard]] auto count_lightmapped_meshes(Scene_root& scene_root) -> std::size_t
 {
     std::size_t count = 0;
     for (const std::shared_ptr<erhe::scene::Mesh>& mesh : scene_root.layers().content()->meshes) {
-        if (!mesh || mesh->skin) {
+        if (!mesh || !erhe::scene::is_static_shape(*mesh)) {
             continue;
         }
         if ((mesh->get_flag_bits() & erhe::Item_flags::lightmapped) == 0u) {
@@ -322,9 +323,14 @@ public:
     tf::Future<void>                                        future;
 };
 
-Lightmap_partitioner::Lightmap_partitioner(App_context& context)
+Lightmap_partitioner::Lightmap_partitioner(App_context& context, App_message_bus& app_message_bus)
     : m_context{context}
 {
+    m_partition_released_subscription = app_message_bus.lightmap_partition_released.subscribe(
+        [this](Lightmap_partition_released_message&) {
+            on_partition_released();
+        }
+    );
 }
 
 Lightmap_partitioner::~Lightmap_partitioner()
@@ -759,7 +765,8 @@ void Lightmap_partitioner::commit_prepare()
             );
         }
     }
-    std::size_t total_pieces = 0;
+    std::size_t total_pieces  = 0;
+    std::size_t dynamic_count = 0;
     {
         std::vector<Original_entry> kept;
         kept.reserve(entries.size());
@@ -767,6 +774,11 @@ void Lightmap_partitioner::commit_prepare()
             Original_entry& entry = entries[entry_index];
             std::vector<erhe::scene::Mesh_primitive>& piece_primitives = piece_primitives_per_entry[entry_index];
             if (piece_primitives.empty()) {
+                continue;
+            }
+            // A source that turned dynamic while the prepare ran (a foliage animation flag set) is no source.
+            if (!erhe::scene::is_static_shape(*entry.original_mesh)) {
+                ++dynamic_count;
                 continue;
             }
             total_pieces += piece_primitives.size();
@@ -802,10 +814,12 @@ void Lightmap_partitioner::commit_prepare()
     }
 
     if (entries.empty()) {
+        // Every source turned dynamic during the prepare; an older partition released its dynamic sources at their change.
+        const char* const reason = (dynamic_count > 0) ? "no static sources left at the commit" : "no pieces produced";
         if (report != nullptr) {
-            report->add_error(Lightmap_report::Stage::partition, "prepare", "no pieces produced");
+            report->add_error(Lightmap_report::Stage::partition, "prepare", reason);
         }
-        m_last_prepare_result = Prepare_result{.committed = false, .mesh_count = 0, .piece_count = 0, .tile_count = 0, .abort_reason = "no pieces produced"};
+        m_last_prepare_result = Prepare_result{.committed = false, .mesh_count = 0, .piece_count = 0, .tile_count = 0, .abort_reason = reason};
         --m_context.pending_async_ops;
         return; // old partition kept
     }
@@ -841,6 +855,7 @@ void Lightmap_partitioner::commit_prepare()
         for (Original_entry& entry : entries) {
             entry.piece_node->set_parent(m_group_node);
             m_piece_meshes.insert(entry.piece_mesh.get());
+            m_source_meshes.insert(entry.original_mesh.get());
         }
     }
     m_entries     = std::move(entries);
@@ -949,6 +964,8 @@ void Lightmap_partitioner::clear_store()
     // m_last_params is kept - revert()'s trailing relayout uses it.
     m_entries.clear();
     m_piece_meshes.clear();
+    m_source_meshes.clear();
+    m_relayout_pending = false;
     m_group_node.reset();
     m_tile_tree.clear();
     m_tile_count = 0;
@@ -976,6 +993,61 @@ void Lightmap_partitioner::revert()
         m_context.lightmap_streamer->invalidate();
     }
     log_render->info("Lightmap_partitioner: partition reverted");
+}
+
+auto Lightmap_partitioner::is_source(const erhe::scene::Mesh& mesh) const -> bool
+{
+    return m_source_meshes.contains(&mesh);
+}
+
+void Lightmap_partitioner::release_dynamic_source(const erhe::scene::Mesh& mesh)
+{
+    if (!is_prepared() || (m_scene_root == nullptr) || erhe::scene::is_static_shape(mesh) || !m_source_meshes.contains(&mesh)) {
+        return;
+    }
+    const std::vector<Original_entry>::iterator i = std::find_if(
+        m_entries.begin(), m_entries.end(), [&mesh](const Original_entry& entry) { return entry.original_mesh.get() == &mesh; }
+    );
+    if (m_entries.size() == 1) {
+        revert();
+        return;
+    }
+    {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{m_scene_root->item_host_mutex};
+        i->original_mesh->disable_flag_bits(erhe::Item_flags::proxy_hidden);
+        if (i->piece_node) {
+            i->piece_node->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+        }
+    }
+    m_piece_meshes.erase(i->piece_mesh.get());
+    m_source_meshes.erase(&mesh);
+    m_entries.erase(i);
+    log_render->info("Lightmap_partitioner: '{}' is no longer static content and left the partition", mesh.get_name());
+    if (!m_relayout_pending && (m_context.app_message_bus != nullptr)) {
+        m_relayout_pending = true;
+        m_context.app_message_bus->lightmap_partition_released.queue_message(Lightmap_partition_released_message{});
+    }
+}
+
+void Lightmap_partitioner::on_partition_released()
+{
+    if (!m_relayout_pending) {
+        return; // a revert or a commit since the release did the relayout
+    }
+    m_relayout_pending = false;
+    if (!is_prepared() || (m_scene_root == nullptr)) {
+        return;
+    }
+    // The remaining pieces are packed again, as a re-prepare's commit does.
+    if (m_context.lightmap_baker != nullptr) {
+        if (m_context.lightmap_baker->update_layout(*m_scene_root, m_last_params.min_face_texels)) {
+            m_context.lightmap_baker->publish_regions();
+        }
+    }
+    if (m_context.lightmap_streamer != nullptr) {
+        m_context.lightmap_streamer->invalidate();
+    }
+    log_render->info("Lightmap_partitioner: relayout after released sources, {} sources left", m_entries.size());
 }
 
 void Lightmap_partitioner::set_render_with_lightmaps(const bool enabled)
@@ -1038,17 +1110,46 @@ namespace {
     return false;
 }
 
+// A static lightmapped content mesh with geometry the split estimate takes, which the partition holds no pieces of:
+// one that turned static again (its foliage animation flag cleared) or that was flagged lightmapped since the prepare.
+[[nodiscard]] auto is_unpartitioned_static_source(
+    const erhe::scene::Mesh&                            mesh,
+    const std::unordered_set<const erhe::scene::Mesh*>& source_meshes,
+    const std::unordered_set<const erhe::scene::Mesh*>& piece_meshes
+) -> bool
+{
+    if (((mesh.get_flag_bits() & erhe::Item_flags::lightmapped) == 0u) || !erhe::scene::is_static_shape(mesh) ||
+        source_meshes.contains(&mesh) || piece_meshes.contains(&mesh)) {
+        return false;
+    }
+    for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
+        const erhe::primitive::Primitive* const primitive = mesh_primitive.primitive.get();
+        if ((primitive != nullptr) && primitive->render_shape && primitive->render_shape->get_geometry()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // anonymous namespace
 
 auto Lightmap_partitioner::count_stale_sources() const -> std::size_t
 {
     std::size_t stale = 0;
+    if (m_scene_root != nullptr) {
+        for (const std::shared_ptr<erhe::scene::Mesh>& mesh : m_scene_root->layers().content()->meshes) {
+            if (mesh && is_unpartitioned_static_source(*mesh, m_source_meshes, m_piece_meshes)) {
+                ++stale;
+            }
+        }
+    }
     for (const Original_entry& entry : m_entries) {
         const erhe::scene::Node* const node = entry.original_mesh ? entry.original_mesh.get() : nullptr;
         if (node == nullptr) {
             continue;
         }
-        if ((node->world_from_node() != entry.world_from_node_at_clip) || entry_geometry_stale(entry)) {
+        // A source that became dynamic (a foliage animation flag set since the prepare) leaves the partition.
+        if ((node->world_from_node() != entry.world_from_node_at_clip) || entry_geometry_stale(entry) || !erhe::scene::is_static_shape(*entry.original_mesh)) {
             ++stale;
         }
     }
@@ -1064,6 +1165,14 @@ auto Lightmap_partitioner::get_source_state_hash() const -> uint64_t
             hash = (hash ^ bytes[i]) * 0x100000001b3ull;
         }
     };
+    if (m_scene_root != nullptr) {
+        for (const std::shared_ptr<erhe::scene::Mesh>& mesh : m_scene_root->layers().content()->meshes) {
+            if (mesh && is_unpartitioned_static_source(*mesh, m_source_meshes, m_piece_meshes)) {
+                const erhe::scene::Mesh* const mesh_ptr = mesh.get();
+                mix(&mesh_ptr, sizeof(mesh_ptr));
+            }
+        }
+    }
     for (const Original_entry& entry : m_entries) {
         const erhe::scene::Node* const node = entry.original_mesh ? entry.original_mesh.get() : nullptr;
         if (node == nullptr) {
@@ -1071,6 +1180,8 @@ auto Lightmap_partitioner::get_source_state_hash() const -> uint64_t
         }
         const glm::mat4 world_from_node = node->world_from_node();
         mix(&world_from_node, sizeof(world_from_node));
+        const bool is_static = erhe::scene::is_static_shape(*entry.original_mesh);
+        mix(&is_static, sizeof(is_static));
         const std::vector<erhe::scene::Mesh_primitive>& primitives = entry.original_mesh->get_primitives();
         for (const erhe::scene::Mesh_primitive& mesh_primitive : primitives) {
             const erhe::primitive::Primitive* const primitive = mesh_primitive.primitive.get();
@@ -1136,6 +1247,8 @@ void Lightmap_partitioner::on_scene_closed(const Scene_root* scene_root)
     // The scene is going away - drop every reference without mutating it.
     m_entries.clear();
     m_piece_meshes.clear();
+    m_source_meshes.clear();
+    m_relayout_pending = false;
     m_group_node.reset();
     m_tile_tree.clear();
     m_tile_count = 0;

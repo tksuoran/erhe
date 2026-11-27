@@ -1,4 +1,6 @@
 #include "erhe_math/aabb.hpp"
+#include "erhe_scene/mesh.hpp"
+#include "erhe_scene/skin.hpp"
 #include "erhe_scene/wind_response.hpp"
 
 #include <glm/glm.hpp>
@@ -7,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace {
 
@@ -97,3 +100,18 @@ TEST(Wind_response, node_padding_bounds_the_level_0_motion)
 }
 
 } // anonymous namespace
+
+// Static content for the PVS and lightmap bakes: neither a skin nor a wind response.
+TEST(Static_shape, excludes_skinned_and_wind_meshes)
+{
+    const std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("mesh");
+    EXPECT_TRUE(erhe::scene::is_static_shape(*mesh));
+    mesh->set_wind_response(erhe::scene::Wind_response{.level0_length = 2.0f, .level0_flexibility = 0.5f});
+    EXPECT_FALSE(erhe::scene::is_static_shape(*mesh));
+    mesh->set_wind_response(std::nullopt);
+    EXPECT_TRUE(erhe::scene::is_static_shape(*mesh));
+    mesh->skin = std::make_shared<erhe::scene::Skin>();
+    EXPECT_FALSE(erhe::scene::is_static_shape(*mesh));
+    mesh->set_wind_response(erhe::scene::Wind_response{.level0_length = 2.0f, .level0_flexibility = 0.5f});
+    EXPECT_FALSE(erhe::scene::is_static_shape(*mesh));
+}

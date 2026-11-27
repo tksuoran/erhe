@@ -2429,6 +2429,9 @@ void Scene_root::on_mesh_flags_changed(const std::shared_ptr<erhe::scene::Mesh>&
     if (mesh && m_foliage_system && (((old_flag_bits ^ new_flag_bits) & Editor_item_flags::foliage) != 0)) {
         m_foliage_system->on_flags_changed(*mesh);
     }
+    if (mesh && (m_app_message_bus != nullptr) && (((old_flag_bits ^ new_flag_bits) & Editor_item_flags::foliage_animation) != 0)) {
+        m_app_message_bus->foliage_animation_changed.queue_message(Foliage_animation_changed_message{.mesh = mesh->weak_from_this()});
+    }
     // Only visibility and activity decide what is traced (selection, hover
     // and the other flags do not).
     constexpr uint64_t traced_flags = erhe::Item_flags::visible | erhe::Item_flags::active;

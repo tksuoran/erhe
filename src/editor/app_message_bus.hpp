@@ -42,6 +42,8 @@ public:
     erhe::message_bus::Message_bus<Tool_select_message,           sync>  tool_select;
     erhe::message_bus::Message_bus<Skin_registered_message,       queue> skin_registered;
     erhe::message_bus::Message_bus<Bone_changed_message,          queue> bone_changed;
+    erhe::message_bus::Message_bus<Foliage_animation_changed_message, queue> foliage_animation_changed;
+    erhe::message_bus::Message_bus<Lightmap_partition_released_message, queue> lightmap_partition_released;
     erhe::message_bus::Message_bus<Mesh_component_mode_changed_message, sync> mesh_component_mode_changed;
     erhe::message_bus::Message_bus<Mesh_component_selection_changed_message, queue> mesh_component_selection_changed;
     erhe::message_bus::Message_bus<Render_scene_view_message,     sync>  render_scene_view;

@@ -900,7 +900,7 @@ auto Draw_list_scene::find_pvs_column(const Draw_list_object& object, const uint
         return erhe::scene::Pvs_database::untracked_column;
     }
     // Dynamic content (a skinned or swaying mesh) is never culled by the PVS, whatever the bake held.
-    if (!erhe::scene::is_pvs_static_shape(*object.info.mesh)) {
+    if (!erhe::scene::is_static_shape(*object.info.mesh)) {
         return erhe::scene::Pvs_database::untracked_column;
     }
     const std::string_view uid = m_pvs_identity_function

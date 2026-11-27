@@ -3306,10 +3306,13 @@ ratio:
 `Level_kits::update_piece_wind()` gives a piece's mesh its
 `erhe::scene::Wind_response` from its record's shape, with the level 0
 length the top of the mesh's primitive bounds over the piece's origin (at
-least 1 cm), and clears it for a shape without wind values. It runs where
+least 1 cm), while the mesh carries the foliage animation flag ("Foliage
+animation"); it clears the response for a shape without wind values and
+for a mesh without the flag. It runs where
 a piece's mesh gets its primitives: the placement, the refresh of a loaded
 scene (also for a piece that keeps its loaded mesh), the parameter edit and
-replace operation with its undo and redo, and the parameter preview. Pieces
+replace operation with its undo and redo, and the parameter preview; and
+where the flag changes. Pieces
 that share one mesh sway out of step: the phase comes from each node's
 world position. The Level Kit thumbnails show the rest pose: they render
 through a preview scene, whose wind is zero.
@@ -3342,11 +3345,61 @@ vertices (`doc/erhe/primitive.md` "Wind vertex stream"), so scaled brushes
 and slot parts encode correctly. `update_piece_wind()` also sets the level 1
 c4 share from `Kit_wind`. No shape sets `branches` yet.
 
+#### Foliage animation
+
+The foliage animation flag (`Editor_item_flags::foliage_animation`, label
+"Foliage Animation", saved by name as `foliage_animation`) is an authored
+flag on a mesh node that says whether the mesh sways. The Properties window
+shows it as the "Foliage Animation" row of the Foliage group of every mesh
+(`Editor_item_properties::foliage_animation_property`, a bridged boolean
+recorded with undo); MCP `set_item_property` writes that property with an
+undo entry and `set_item_flags` sets the flag without one; it is copied
+with the mesh as every authored flag is.
+
+- `place()` and the foliage paint stroke give every piece of a shape that
+  states wind values the flag; duplicate and paste keep the source's flag.
+  A replace that changes whether the shape states wind does what a fresh
+  placement does (a non-wind shape replaced by a wind shape gets the flag,
+  the other way it loses it); between two wind shapes the piece keeps its
+  flag. The replace's undo restores the earlier flag
+  (`Kit_piece_mesh_state::animation`).
+- Set, the piece has its wind response and is dynamic content: the PVS
+  bake and the lightmap baker leave it out (`erhe::scene::is_static_shape()`,
+  `doc/editor/pvs.md`, `doc/editor/lightmap_baking.md`). Setting it on a
+  baked piece takes the lightmap away at the change: its primitives sample
+  no lightmap and a live partition releases it
+  (`Lightmap_partitioner::release_dynamic_source()`).
+- Cleared, the piece has no wind response: it draws at its rest pose with
+  the shader it would have without wind, and both bakes include it as
+  static content, whatever vertex format its shape is built with.
+- The change site is the flag itself: `Scene_root::on_mesh_flags_changed()`
+  queues a `Foliage_animation_changed_message` for every change of the bit,
+  by any writer (the Properties row, either MCP tool, an undo or redo), and
+  `Level_kits` calls `update_piece_wind()` for the mesh on delivery, at the
+  next message bus pump.
+- A scene saved before the flag existed: `Kit_piece.version`
+  (`c_kit_piece_version`, 1) is written with every piece record, and the
+  load's refresh (`Level_kits::refresh_scene()`) gives a piece whose record
+  has no saved version the flag when its shape states wind values,
+  then writes the version; a piece whose shape the library does not know
+  keeps its record as it is until a load knows the shape. A piece whose
+  flag the user cleared is saved with version 1 and stays cleared after a
+  reload. The version has no Properties row and takes no value but the
+  current one. The refresh's log line counts these pieces.
+- The flag on a mesh that is no kit piece (an imported plant) changes
+  nothing: only `Level_kits` gives a mesh a wind response, from its shape
+  (`doc/plans/foliage_wind.md` "Later").
+
 `scripts/foliage_wind_verify.py --only-sway` places one piece of each
 foliage shape and compares renders of wind on, wind off and frozen time;
 `--only-spectrum` renders two trees and two grass tufts at 8 times and
 checks that the motion does not repeat and that pieces 5 m apart sway out
-of phase.
+of phase; `--only-flag` clears the flag on one of two trees and checks
+that only the other moves, that the cleared one draws its rest pose, the
+undo and redo of the edit, the flag set again, the save and reload of
+a current and of an older file, the lightmap partition (a flagged tree is
+no source, a cleared one is, and setting the flag on a source releases it
+and makes it sway), and the replace of a rock by a tree with its undo.
 
 ## Parameter rows
 
@@ -3684,8 +3737,10 @@ the `find_surface_placement()` overload that takes a committed
 `erhe::raytrace::IScene`.
 
 The foliage flag (label "Foliage", saved by name as `foliage`) is an authored
-flag on a mesh node, independent of `pass_through`, editable in the
-Properties window like every authored flag. A foliage mesh is no surface for
+flag on a mesh node, independent of `pass_through` and of the foliage
+animation flag ("Foliage animation"). The Properties window has no row for
+it: it shows in the developer-mode flag word as read-only text, and MCP
+`set_item_flags` sets and clears it. A foliage mesh is no surface for
 placement rays, and every other ray sees it: viewport hover and selection,
 the Transform tool and material paint hit it (`raytrace_node_mask()` keeps
 it in the content slot). The flag changes no physics body. The scene's

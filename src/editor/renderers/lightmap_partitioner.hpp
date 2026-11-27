@@ -1,9 +1,11 @@
 #pragma once
 
+#include "app_message.hpp"
 #include "renderers/lightmap_baker.hpp"
 
 #include "erhe_geometry/operation/clip_tile_tree.hpp"
 #include "erhe_geometry/operation/make_atlas.hpp"
+#include "erhe_message_bus/message_bus.hpp"
 
 #include <glm/glm.hpp>
 
@@ -22,6 +24,7 @@ namespace erhe::scene {
 namespace editor {
 
 class App_context;
+class App_message_bus;
 class Scene_root;
 
 // World-space lightmap mesh partitioner (doc/editor/lightmap_baking.md).
@@ -46,7 +49,7 @@ class Scene_root;
 class Lightmap_partitioner
 {
 public:
-    explicit Lightmap_partitioner(App_context& context);
+    Lightmap_partitioner(App_context& context, App_message_bus& app_message_bus);
     ~Lightmap_partitioner(); // cancels + waits an in-flight prepare job
 
     class Params
@@ -152,6 +155,11 @@ public:
     // Destroys the piece nodes, restores original mesh visibility and
     // clears the store.
     void revert();
+    // A source that is no longer static content (erhe::scene::is_static_shape()) leaves the partition at once: its pieces
+    // go and it shows again; the last source reverts the partition. The remaining pieces are packed once per message bus
+    // pump, however many sources left (doc/editor/lightmap_baking.md).
+    void release_dynamic_source(const erhe::scene::Mesh& mesh);
+    [[nodiscard]] auto is_source(const erhe::scene::Mesh& mesh) const -> bool;
 
     // ON: piece meshes render (all of them - non-resident tiles fall back
     // to white), originals hidden. OFF: originals render, pieces hidden.
@@ -216,6 +224,8 @@ private:
     // -> one relayout + publish + streamer invalidate. Keeps the old
     // partition on abort. Pre: m_prepare_job set, its future ready.
     void commit_prepare();
+    // The one relayout after the releases of a message bus pump.
+    void on_partition_released();
     // Cancel / scene-close path: report, record the result, release the
     // pending counter and drop the job.
     void finish_prepare_discard(const char* reason);
@@ -224,6 +234,9 @@ private:
     Scene_root*                                             m_scene_root{nullptr};
     std::vector<Original_entry>                             m_entries;
     std::unordered_set<const erhe::scene::Mesh*>            m_piece_meshes;
+    std::unordered_set<const erhe::scene::Mesh*>            m_source_meshes;
+    bool                                                    m_relayout_pending{false};
+    erhe::message_bus::Subscription<Lightmap_partition_released_message> m_partition_released_subscription;
     std::shared_ptr<erhe::scene::Node>                      m_group_node;
     std::vector<erhe::geometry::operation::Clip_tree_node>  m_tile_tree;
     int                                                     m_tile_count{0};

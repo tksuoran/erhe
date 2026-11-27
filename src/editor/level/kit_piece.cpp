@@ -154,6 +154,27 @@ const Property<float> Kit_piece::foliage_radius_property = Property<float>::regi
     }
 );
 
+const Property<int> Kit_piece::version_property = Property<int>::register_attached(
+    "version", Kit_piece::property_owner_type(), erhe::scene::Node::property_owner_type(),
+    Property_metadata{
+        .default_value = c_kit_piece_version,
+        .inherits      = false,
+        .ui            = Property_ui{
+            .group          = c_group,
+            .tooltip        = "The version of the piece's record; a load brings an older record up to date",
+            .developer_only = true,
+            .label          = "Record Version",
+            // No row: an edit could re-run the load's migration over a cleared flag.
+            .visible_when   = [](const erhe::property::Dependency_object&) -> bool { return false; }
+        }
+    },
+    // Only the current version is taken, so no write can make a record older again.
+    [](const erhe::property::Property_value& value) -> bool {
+        const int* const version = std::get_if<int>(&value);
+        return (version != nullptr) && (*version == c_kit_piece_version);
+    }
+);
+
 auto Kit_piece::all_properties() -> const std::vector<const Dependency_property*>&
 {
     static const std::vector<const Dependency_property*> s_properties{
@@ -163,7 +184,8 @@ auto Kit_piece::all_properties() -> const std::vector<const Dependency_property*
         disabled_connectors_property.get_ptr(),
         attachment_property         .get_ptr(),
         surface_attachment_property .get_ptr(),
-        foliage_radius_property     .get_ptr()
+        foliage_radius_property     .get_ptr(),
+        version_property            .get_ptr()
     };
     return s_properties;
 }
@@ -193,6 +215,7 @@ void write_kit_piece(erhe::scene::Node& node, const Kit_piece_data& data)
 {
     node.set_value(Kit_piece::shape_property,      data.shape);
     node.set_value(Kit_piece::parameters_property, data.parameters);
+    node.set_value(Kit_piece::version_property,    c_kit_piece_version);
 }
 
 auto read_piece_connector_switches(const erhe::scene::Node& node) -> Kit_connector_switches

@@ -39,6 +39,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "transform/transform_tool.hpp"
+#include "renderers/lightmap_partitioner.hpp"
 #include "windows/inventory_window.hpp"
 #include "windows/viewport_window.hpp"
 #include "tools/curve_tool.hpp"
@@ -2093,6 +2094,20 @@ auto Mcp_server::query_level_pieces(const json& args) -> std::string
         };
         piece["pass_through"] = (node->get_flag_bits() & Editor_item_flags::pass_through) != 0;
         piece["foliage"]      = (node->get_flag_bits() & Editor_item_flags::foliage) != 0;
+        piece["foliage_animation"] = (node->get_flag_bits() & Editor_item_flags::foliage_animation) != 0;
+        const erhe::scene::Mesh* const piece_mesh = dynamic_cast<const erhe::scene::Mesh*>(node.get());
+        piece["wind"] = (piece_mesh != nullptr) && piece_mesh->get_wind_response().has_value();
+        bool has_lightmap = false;
+        if (piece_mesh != nullptr) {
+            for (const erhe::scene::Mesh_primitive& mesh_primitive : piece_mesh->get_primitives()) {
+                has_lightmap = has_lightmap || (mesh_primitive.lightmap_uv_scale_offset != glm::vec4{0.0f});
+            }
+        }
+        piece["has_lightmap"]     = has_lightmap;
+        piece["lightmap_source"]  = (piece_mesh != nullptr) && (m_context.lightmap_partitioner != nullptr) &&
+                                    (m_context.lightmap_partitioner->get_scene_root() == scene_root) &&
+                                    m_context.lightmap_partitioner->is_source(*piece_mesh);
+        piece["proxy_hidden"]     = (node->get_flag_bits() & erhe::Item_flags::proxy_hidden) != 0;
         piece["foliage_radius"] = node->get_value(Kit_piece::foliage_radius_property);
         pieces.push_back(std::move(piece));
     }

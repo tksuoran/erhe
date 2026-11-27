@@ -285,6 +285,7 @@ public:
     std::size_t follow_count {0};
     std::size_t problem_count{0};
     std::size_t light_change_count{0}; // light nodes moved to, added at or removed from their frames (D3.15)
+    std::size_t migrated_count{0};     // pieces of wind shapes a record older than version 1 gave the foliage animation flag
 };
 
 // S5.2: an attached piece of a removed layout child, parked until the child's successor (element `element`) is inserted.
@@ -773,8 +774,9 @@ public:
     void on_level_lengths_changed();
     // A Kit_piece record value or connector switch of the node was written (App_context::on_item_property_changed()).
     void on_kit_piece_record_changed(const erhe::scene::Node& node);
-    // The piece's wind response from its shape's Kit_wind and its mesh's height, none for a shape without one
-    // (doc/editor/level_tools.md "Wind"); called where a piece's mesh is made or its primitives are set.
+    // The piece's wind response from its shape's Kit_wind and its mesh's height while the mesh carries
+    // Editor_item_flags::foliage_animation, none otherwise (doc/editor/level_tools.md "Wind"); called where a piece's
+    // mesh is made, its primitives are set or the flag changes.
     void update_piece_wind(erhe::scene::Mesh& mesh) const;
 
     // D3.12: the connectors of the piece's record values in its local space, all or the enabled ones (U33) in the
@@ -1408,6 +1410,7 @@ private:
     void on_selection    ();
     void on_items_removed(const Removed_items& removed);
     void on_close_scene  (const erhe::Item_host* closing_host);
+    void on_foliage_animation_changed(Foliage_animation_changed_message& message);
 
     // Step 41: an attached piece of a scene with its connectors resolved for following.
     class Attached_piece
@@ -1628,6 +1631,7 @@ private:
     erhe::message_bus::Subscription<Curve_changed_message> m_curve_changed_subscription;
     erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
     erhe::message_bus::Subscription<Kit_layout_changed_message>    m_kit_layout_changed_subscription;
+    erhe::message_bus::Subscription<Foliage_animation_changed_message> m_foliage_animation_changed_subscription;
     Kit_connector_indicators                                m_connector_indicators;
     Kit_piece_light_sync                                    m_light_sync; // D3.15, scratch kept across calls
     Kit_layout_indicators                                   m_layout_indicators;

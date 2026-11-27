@@ -68,10 +68,11 @@ viewpoints is not conservative; it stays the verification oracle (the
 - Column: the database's index of one baked entry, assigned at bake time.
   At runtime every entry maps to its column or to "untracked" (never
   culled by the PVS). The dynamic entries - skinned meshes and meshes with
-  a wind response (`is_pvs_static_shape()`) - are untracked whatever the
+  a wind response (`erhe::scene::is_static_shape()` false) - are untracked whatever the
   database holds (`Draw_list_scene::find_pvs_column()`); a mesh that gains a
-  wind response after the bake re-registers untracked, which drops its
-  column and marks the database stale (D4).
+  wind response after the bake (its foliage animation flag set,
+  `doc/editor/level_tools.md` "Foliage animation") re-registers untracked,
+  which drops its column and marks the database stale (D4).
 - Identity of a baked entry: the mesh node's glTF uid
   (`Item::get_gltf_uid()`, which every item has from its creation,
   `doc/editor/scene_serialization.md` "Unique IDs") and the mesh primitive
@@ -115,7 +116,8 @@ viewpoints is not conservative; it stays the verification oracle (the
 - D3 Static set. The bake gives a column to the entries that are content,
   visible at bake time, not skinned and without a wind response (the
   vertices of either move relative to the node;
-  `erhe::scene::is_pvs_static_shape()`), with valid bounds, opaque or alpha
+  `erhe::scene::is_static_shape()`, the predicate the lightmap baker asks
+  too), with valid bounds, opaque or alpha
   tested, on a node whose ancestors and itself carry no rigid body of a
   motion mode other than static and are the target of no animation
   (`Pvs_baker` in `doc/editor/renderers.md` names the checks). Translucent

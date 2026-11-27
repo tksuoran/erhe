@@ -29,8 +29,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   constants; `camera_buffer.hpp` - `c_wind_level_count`, `Wind_parameters::wind_frequency_ratios`,
   `wind_amplitudes`, `operator==`, `Camera_struct::wind_frequency_ratios`, `wind_amplitudes` (camera block
   fields of the same names).
-- `erhe::scene`: `pvs_database.hpp` - `is_pvs_static_shape()`; `wind_response.hpp` -
-  `c_wind_spectrum_sample_count`.
+- `erhe::scene`: `mesh.hpp` - `is_static_shape()`, the static content predicate of the PVS and lightmap
+  bakes; `wind_response.hpp` - `c_wind_spectrum_sample_count`.
 - `erhe::scene`: wind response of a swaying mesh (`doc/erhe/scene_renderer.md` "Wind response").
   `wind_response.hpp` - `Wind_response`, `c_wind_*` constants; `mesh.hpp` - `Mesh::set_wind_response()`,
   `get_wind_response()`, `get_wind_node_padding()`, `get_primitive_node_aabb()`, `get_render_aabb_world()`.

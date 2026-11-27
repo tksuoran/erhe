@@ -3577,6 +3577,7 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
             {"regions_done",     progress.regions_done},
             {"regions_total",    progress.regions_total},
             {"cancel_requested", progress.cancel_requested},
+            {"stale_sources",    m_context.lightmap_partitioner->count_stale_sources()},
             {"last_result", {
                 {"committed",    last_result.committed},
                 {"mesh_count",   last_result.mesh_count},

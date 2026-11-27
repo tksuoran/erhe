@@ -74,11 +74,6 @@ auto make_pvs_world_bounds(const erhe::math::Aabb& world_aabb) -> std::array<flo
     };
 }
 
-auto is_pvs_static_shape(const Mesh& mesh) -> bool
-{
-    return !mesh.skin && !mesh.get_wind_response().has_value();
-}
-
 auto compute_pvs_transform_hash(const glm::mat4& world_from_node, const erhe::math::Aabb& world_aabb) -> uint64_t
 {
     return compute_pvs_transform_hash(make_pvs_world_transform(world_from_node), make_pvs_world_bounds(world_aabb));

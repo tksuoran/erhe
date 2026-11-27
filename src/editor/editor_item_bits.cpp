@@ -1,6 +1,7 @@
 #include "editor_item_bits.hpp"
 
 #include "erhe_item/item.hpp"
+#include "erhe_scene/mesh.hpp"
 
 namespace editor {
 
@@ -40,7 +41,8 @@ constexpr erhe::Item_flag_info c_editor_item_flags[] = {
     { Editor_item_flags::navigation_mesh,                "Navigation Mesh",                nullptr                     },
     { Editor_item_flags::navigation_reachable,           "Navigation Reachable",           nullptr                     },
     { Editor_item_flags::pass_through,                   "Pass Through",                   "pass_through"              },
-    { Editor_item_flags::foliage,                        "Foliage",                        "foliage"                   }
+    { Editor_item_flags::foliage,                        "Foliage",                        "foliage"                   },
+    { Editor_item_flags::foliage_animation,              "Foliage Animation",              "foliage_animation"         }
 };
 
 // The C++ class names (the item trees name their drag and drop payloads by them).
@@ -98,6 +100,14 @@ const erhe::property::Property<bool> Editor_item_properties::show_debug_visualiz
 );
 const erhe::property::Property<bool> Editor_item_properties::show_in_developer_ui_property = register_flag_property(
     "show_in_developer_ui", Editor_item_flags::show_in_developer_ui, "Show In Developer UI", "", "", true
+);
+const erhe::property::Property<bool> Editor_item_properties::foliage_animation_property = erhe::Item_base::register_flag_bit_property(
+    "foliage_animation", erhe::scene::Mesh::property_owner_type(), Editor_item_flags::foliage_animation,
+    erhe::property::Property_ui{
+        .group   = "Foliage",
+        .tooltip = "The mesh sways in the wind and the PVS and lightmap bakes leave it out; off, it stands at rest and both bakes include it",
+        .label   = "Foliage Animation"
+    }
 );
 
 void register_editor_item_bits()

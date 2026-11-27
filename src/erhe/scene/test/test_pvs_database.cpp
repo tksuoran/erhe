@@ -2,10 +2,7 @@
 // cell and page indexing, the identity-to-column lookup, the transform hash,
 // validation, the stale transition, and page and cell reads of the bits.
 
-#include "erhe_scene/mesh.hpp"
 #include "erhe_scene/pvs_database.hpp"
-#include "erhe_scene/skin.hpp"
-#include "erhe_scene/wind_response.hpp"
 
 #include <gtest/gtest.h>
 
@@ -267,17 +264,4 @@ TEST(Pvs_database, reads_pages_and_cells_from_its_bits)
             EXPECT_EQ(visible, database->has_cell_pvs(cell) ? is_expected_visible(cell, column) : true) << "cell " << cell << " column " << column;
         }
     }
-}
-
-// A mesh whose vertices move relative to its node is dynamic content for the PVS bake.
-TEST(Pvs_static_shape, excludes_skinned_and_wind_meshes)
-{
-    const std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("mesh");
-    EXPECT_TRUE(erhe::scene::is_pvs_static_shape(*mesh));
-    mesh->set_wind_response(erhe::scene::Wind_response{.level0_length = 2.0f, .level0_flexibility = 0.5f});
-    EXPECT_FALSE(erhe::scene::is_pvs_static_shape(*mesh));
-    mesh->set_wind_response(std::nullopt);
-    EXPECT_TRUE(erhe::scene::is_pvs_static_shape(*mesh));
-    mesh->skin = std::make_shared<erhe::scene::Skin>();
-    EXPECT_FALSE(erhe::scene::is_pvs_static_shape(*mesh));
 }

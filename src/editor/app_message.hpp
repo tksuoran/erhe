@@ -299,6 +299,20 @@ public:
     std::weak_ptr<erhe::Item_base> parent{};
 };
 
+// Queued by Scene_root::on_mesh_flags_changed() when a mesh's foliage animation flag changed, by any writer;
+// Level_kits gives the piece its wind response or takes it away (doc/editor/level_tools.md "Foliage animation").
+class Foliage_animation_changed_message
+{
+public:
+    std::weak_ptr<erhe::Item_base> mesh{};
+};
+
+// Queued by Lightmap_partitioner::release_dynamic_source() at the first release since the last relayout; its handler
+// packs the remaining pieces once for every source released in the same pump (doc/editor/lightmap_baking.md).
+class Lightmap_partition_released_message
+{
+};
+
 // Published by Mesh_component_selection::set_mode() when the mode actually
 // changes. Carries no payload (the enum lives in mesh_component_selection.hpp,
 // which includes this header); the mode is already updated when this fires, so

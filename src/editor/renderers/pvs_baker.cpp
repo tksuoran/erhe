@@ -414,7 +414,7 @@ auto Pvs_baker::begin(const std::shared_ptr<Scene_root>& scene_root, const Pvs_b
             if ((mesh->get_flag_bits() & erhe::Item_flags::visible) == 0) {
                 continue;
             }
-            if (!erhe::scene::is_pvs_static_shape(*mesh)) {
+            if (!erhe::scene::is_static_shape(*mesh)) {
                 continue; // dynamic: posed by its joints or swaying in the wind
             }
             const erhe::math::Aabb world_aabb = mesh->get_aabb_world();

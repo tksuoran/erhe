@@ -2733,7 +2733,7 @@ auto Lightmap_baker::compute_tile_split_estimate(Scene_root& scene_root) -> Esti
 
     std::vector<Instance_region> regions;
     for (const std::shared_ptr<erhe::scene::Mesh>& mesh : scene_root.layers().content()->meshes) {
-        if (!mesh || mesh->skin) {
+        if (!mesh || !erhe::scene::is_static_shape(*mesh)) {
             continue;
         }
         ++seen_meshes;
@@ -3444,9 +3444,9 @@ auto Lightmap_baker::bake_gbuffer(const int tile) -> bool
                 continue;
             }
             if (buffer_mesh->vertex_input_key != not_skinned_key) {
-                // Pipeline vertex input is the non-skinned content format;
-                // anything else (should not happen after the skin filter)
-                // is skipped rather than mis-bound.
+                // Pipeline vertex input is the non-skinned content format, the
+                // one the partitioner builds every piece in; anything else is
+                // skipped rather than mis-bound.
                 continue;
             }
             for (std::size_t stream = 0; stream < buffer_mesh->vertex_buffer_ranges.size(); ++stream) {
@@ -4069,8 +4069,9 @@ void Lightmap_baker::publish_regions()
         if (!region.mesh) {
             continue;
         }
-        // Through the Mesh setter so the draw list primitive records follow.
-        region.mesh->set_primitive_lightmap_uv_scale_offset(region.primitive_index, m_layout.display_uv_scale_offset(region));
+        // Through the Mesh setter so the draw list primitive records follow; dynamic content samples no lightmap.
+        const glm::vec4 uv_scale_offset = erhe::scene::is_static_shape(*region.mesh) ? m_layout.display_uv_scale_offset(region) : glm::vec4{0.0f};
+        region.mesh->set_primitive_lightmap_uv_scale_offset(region.primitive_index, uv_scale_offset);
     }
     m_regions_published = true;
 }
@@ -4162,14 +4163,14 @@ void Lightmap_baker::collect_instances(
     out_instances.clear();
     out_records.clear();
 
-    // Shadow world: every visible, non-skinned content mesh occludes,
+    // Shadow world: every visible, static (is_static_shape) content mesh occludes,
     // whether or not it is lightmapped. Lightmapped primitives additionally
     // carry their atlas region so bounce rays can look up published
     // radiance + albedo at the hit point. proxy_hidden sources are skipped:
     // their render proxies (the piece meshes) are the occluders - both at
     // once would put coplanar duplicates in every shadow ray.
     for (const std::shared_ptr<erhe::scene::Mesh>& mesh : scene_root.layers().content()->meshes) {
-        if (!mesh || !mesh->is_visible() || !mesh->is_active() || mesh->skin) {
+        if (!mesh || !mesh->is_visible() || !mesh->is_active() || !erhe::scene::is_static_shape(*mesh)) {
             continue;
         }
         if ((mesh->get_flag_bits() & erhe::Item_flags::proxy_hidden) != 0u) {
@@ -5279,7 +5280,7 @@ auto Lightmap_baker::compute_scene_hashes(Scene_root& scene_root) const -> Scene
         const Scene_root* const scene_ptr = &scene_root;
         hash_layout = fnv1a64(&scene_ptr, sizeof(scene_ptr), hash_layout);
         for (const std::shared_ptr<erhe::scene::Mesh>& mesh : scene_root.layers().content()->meshes) {
-            if (!mesh || mesh->skin) {
+            if (!mesh || !erhe::scene::is_static_shape(*mesh)) {
                 continue;
             }
             if ((mesh->get_flag_bits() & erhe::Item_flags::lightmapped) == 0u) {
@@ -5350,7 +5351,7 @@ auto Lightmap_baker::compute_scene_hashes(Scene_root& scene_root) const -> Scene
         // are skipped to mirror collect_instances (their render proxies
         // occlude); their motion still invalidates - through the stale-
         // source auto-re-prepare, whose commit swaps the piece meshes.
-        if (!mesh || !mesh->is_visible() || !mesh->is_active() || mesh->skin) {
+        if (!mesh || !mesh->is_visible() || !mesh->is_active() || !erhe::scene::is_static_shape(*mesh)) {
             continue;
         }
         if ((mesh->get_flag_bits() & erhe::Item_flags::proxy_hidden) != 0u) {

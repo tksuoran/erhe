@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Foliage wind: headless checks of doc/erhe/scene_renderer.md "Wind response".
 
-    python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum]
+    python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -29,12 +29,33 @@ the pieces of one shape 5 m apart. Renders at 8 times 0.25 s apart:
     8 times for the two pieces.
 
 PNG renders of the first two times go to logs/foliage_wind/.
+
+Group flag (step 4b): a third scene with two trees 9 m apart, placed with the
+foliage animation flag (level_get_pieces foliage_animation and wind). With the
+flag cleared on one tree (set_item_property foliage_animation false):
+
+  - between two times only the other tree's pixels change;
+  - the cleared tree's pixels equal its wind-off render (the rest pose);
+  - undo of the edit makes it move again and redo stops it again;
+  - set_item_flags setting the flag again makes it move again;
+  - lightmap partition (lightmap_prepare_tiles, no full bake): the flagged
+    tree is no source and the cleared one is; a tree cleared outside the
+    partition is a stale source; flagging two sources in one call releases
+    both (no lightmap, shown again, sway) with one relayout (log lines);
+    the last source's flag reverts the partition;
+  - replacing a rock by a tree gives the flag and wind; undo restores it;
+  - a save and reload keeps a cleared flag cleared, and a file whose records
+    are older than Kit_piece.version 1 (the flag and the version stripped)
+    loads with the flag set on both trees.
+
+PNG renders of the cleared state go to logs/foliage_wind/.
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
 line per check, exit code 1 when any check fails.
 """
 
 import argparse
+import json
 import math
 import os
 import struct
@@ -77,6 +98,9 @@ SPECTRUM_STEP   = 0.25
 SPECTRUM_TIMES  = 8
 # The two pieces of a shape are out of phase when their sway paths differ by this share of the larger path.
 PHASE_DIFFERENCE = 0.25
+
+# Group flag: two trees 9 m apart, through the spectrum camera.
+FLAG_PIECES = [("nature.tree", -4.0), ("nature.tree", 5.0)]
 
 
 def camera(center=ROW_CENTER):
@@ -325,13 +349,257 @@ def run_spectrum(s, pieces):
     print(f"  spectrum t1: {pngs[1]}")
 
 
+def piece_states(s):
+    by_name = {piece["name"]: piece for piece in s.e.call("level_get_pieces", {"scene_name": s.scene})["pieces"]}
+    return [(by_name[f"wind {shape} {x}"]["foliage_animation"], by_name[f"wind {shape} {x}"]["wind"]) for shape, x in FLAG_PIECES]
+
+
+def pieces_by_name(s):
+    return {piece["name"]: piece for piece in s.e.call("level_get_pieces", {"scene_name": s.scene})["pieces"]}
+
+
+def wait_until(s, condition, what, timeout=60.0):
+    """Polls the editor's reported state one frame at a time until condition() holds; False on a timeout (the check
+    that follows reports it)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        s.e.wait_frames(1)
+    print(f"  timed out waiting for {what}")
+    return False
+
+
+def wait_states(s, expected):
+    """level_get_pieces reports wind one message bus pump after a flag edit."""
+    return wait_until(s, lambda: piece_states(s) == expected, f"piece states {expected}")
+
+
+def wait_follow(s):
+    """A reload refreshes the pieces over frames; each reports follows_kit once its refresh ran."""
+    return wait_until(s, lambda: all(piece["follows_kit"] for piece in pieces_by_name(s).values()), "every piece follows its kit", 600.0)
+
+
+def set_flag(s, node_id, enabled):
+    s.e.call("set_item_flags", {"scene_name": s.scene, "ids": [node_id], "flags": ["foliage_animation"], "enabled": enabled})
+    s.e.wait_idle()
+
+
+def prepare_lightmap(s):
+    # The pieces draw in place of their sources (proxy_hidden).
+    s.e.call("lightmap_set_render", {"enabled": True})
+    s.e.call("lightmap_prepare_tiles", {"scene_name": s.scene})
+    def done():
+        status = s.e.call("get_async_status").get("lightmap_prepare", {})
+        return not status.get("in_flight", True)
+    wait_until(s, done, "the lightmap prepare", 600.0)
+    s.e.wait_idle()
+    return s.e.call("get_async_status")["lightmap_prepare"]["last_result"]
+
+
+def lightmap_state(s, name):
+    piece = pieces_by_name(s)[name]
+    return {key: piece[key] for key in ("lightmap_source", "proxy_hidden", "has_lightmap", "wind")}
+
+
+def log_count(text):
+    with open(os.path.join(REPO_ROOT, "logs", "log.txt"), "r", encoding="utf-8", errors="replace") as handle:
+        return handle.read().count(text)
+
+
+def run_lightmap(s, pieces, columns):
+    """A flagged tree is no partition source and a cleared one is; setting the flag on a source releases it."""
+    names = [f"wind {shape} {x}" for shape, x in FLAG_PIECES]
+    ids = [piece["id"] for piece in pieces]
+    ground = [n["id"] for n in s.e.call("get_scene_nodes", {"scene_name": s.scene})["nodes"] if n.get("name") == "Ground"]
+    set_flag(s, ids[0], False)
+    wait_states(s, [(False, False), (True, True)])
+    for node_id in ground + ids:
+        s.e.call("set_item_property", {"scene_name": s.scene, "item_id": node_id, "property": "lightmapped", "value": "true"})
+    s.e.wait_idle()
+    result = prepare_lightmap(s)
+    states = [lightmap_state(s, name) for name in names]
+    check("lightmap prepare: the ground and the cleared tree are its sources, the flagged tree is not",
+          result.get("committed") and (result.get("mesh_count") == 2) and states[0]["lightmap_source"] and states[0]["proxy_hidden"] and
+          not states[1]["lightmap_source"] and not states[1]["proxy_hidden"], f"{json.dumps(result)} {json.dumps(states)}")
+
+    # A tree cleared outside the partition is a stale source the auto re-prepare picks up.
+    set_flag(s, ids[1], False)
+    wait_states(s, [(False, False), (False, False)])
+    stale = s.e.call("get_async_status")["lightmap_prepare"]["stale_sources"]
+    check("a cleared lightmapped tree outside the partition counts as a stale source", stale == 1, f"stale_sources {stale}")
+    result = prepare_lightmap(s)
+    check("lightmap prepare: the ground and both cleared trees are its sources", result.get("committed") and (result.get("mesh_count") == 3),
+          json.dumps(result))
+
+    # Both trees flagged in one call leave the partition with one relayout.
+    left_before     = log_count("is no longer static content and left the partition")
+    relayout_before = log_count("relayout after released sources")
+    s.e.call("set_item_flags", {"scene_name": s.scene, "ids": ids, "flags": ["foliage_animation"], "enabled": True})
+    s.e.wait_idle()
+    wait_states(s, [(True, True), (True, True)])
+    wait_until(s, lambda: log_count("relayout after released sources") > relayout_before, "the relayout after the releases")
+    s.e.wait_idle()
+    left     = log_count("is no longer static content and left the partition") - left_before
+    relayout = log_count("relayout after released sources") - relayout_before
+    check("flagging two sources in one call releases both with one relayout", (left == 2) and (relayout == 1),
+          f"{left} released, {relayout} relayouts")
+    states = [lightmap_state(s, name) for name in names]
+    check("flag set on partition sources: they leave the partition and show again, with no lightmap",
+          all((not state["lightmap_source"]) and (not state["proxy_hidden"]) and (not state["has_lightmap"]) for state in states), json.dumps(states))
+    moved, _ = moved_counts(s, "flag_released", columns)
+    check("the released trees sway at the next frames", min(moved) >= MIN_CHANGED_PIXELS, f"changed pixels {moved}")
+
+    # The last source: with the ground not lightmapped the cleared tree is the only source; its flag reverts the partition.
+    s.e.call("lightmap_revert_tiles", {})
+    s.e.wait_idle()
+    for node_id in ground:
+        s.e.call("set_item_property", {"scene_name": s.scene, "item_id": node_id, "property": "lightmapped", "value": "false"})
+    set_flag(s, pieces[0]["id"], False)
+    wait_states(s, [(False, False), (True, True)])
+    result = prepare_lightmap(s)
+    check("lightmap prepare with the cleared tree its only source", result.get("committed") and (result.get("mesh_count") == 1), json.dumps(result))
+    set_flag(s, pieces[0]["id"], True)
+    wait_states(s, [(True, True), (True, True)])
+    state = lightmap_state(s, names[0])
+    moved, _ = moved_counts(s, "flag_released_last", columns)
+    check("flag set on the last partition source: the partition reverts, the tree shows again and sways",
+          not state["lightmap_source"] and not state["proxy_hidden"] and (moved[0] >= MIN_CHANGED_PIXELS), f"{json.dumps(state)}, changed pixels {moved}")
+    s.e.call("lightmap_revert_tiles", {})
+    s.e.wait_idle()
+
+
+def run_replace(s):
+    """A replace across wind follows placement and its undo restores the flag."""
+    reply = s.e.call("level_place_pieces", {"scene_name": s.scene, "pieces": [{"shape": "nature.rock", "position": [0.5, 0.0, 4.0], "name": "replace rock"}]})
+    s.e.wait_idle()
+    rock = reply["pieces"][0]["id"]
+    def state():
+        piece = pieces_by_name(s)["replace rock"]
+        return (piece["shape"], piece["foliage_animation"], piece["wind"])
+    before = state()
+    s.e.call("level_replace_pieces", {"scene_name": s.scene, "node_ids": [rock], "shape": "nature.tree"})
+    s.e.wait_idle()
+    wait_until(s, lambda: state()[2], "the replaced tree's wind response")
+    after = state()
+    s.e.call("undo")
+    s.e.wait_idle()
+    wait_until(s, lambda: not state()[2], "the undone rock's wind response")
+    check("replace of a rock by a tree gives the flag and wind; undo restores the rock's state",
+          (before == ("nature.rock", False, False)) and (after == ("nature.tree", True, True)) and (state() == before),
+          f"before {before}, after {after}, undone {state()}")
+
+
+def moved_counts(s, label, columns):
+    """The changed pixels of each piece between renders at t and t + TIME_STEP, and the render at t + TIME_STEP."""
+    before = s.pixels(f"{label}_t0")
+    s.advance(TIME_STEP)
+    after = s.pixels(f"{label}_t1")
+    return [changed_count(before, after, p) for p in columns], after
+
+
+def set_flag_property(s, node_id, value):
+    s.e.call("set_item_property", {"scene_name": s.scene, "item_id": node_id, "property": "foliage_animation", "value": value})
+    s.e.wait_idle()
+
+
+def strip_flag_records(source, target):
+    """A copy of a saved .gltf whose nodes carry neither the foliage animation flag nor Kit_piece.version."""
+    with open(source, "r", encoding="utf-8") as handle:
+        document = json.load(handle)
+    stripped = 0
+    for node in document.get("nodes", []):
+        extension = node.get("extensions", {}).get("ERHE_node", {})
+        for flags_key, properties_key in (("flags", "properties"), ("mesh_flags", "mesh_properties")):
+            flags = extension.get(flags_key)
+            if isinstance(flags, list) and ("foliage_animation" in flags):
+                flags.remove("foliage_animation")
+                stripped += 1
+            properties = extension.get(properties_key, {})
+            if "Kit_piece.version" in properties:
+                del properties["Kit_piece.version"]
+    with open(target, "w", encoding="utf-8") as handle:
+        json.dump(document, handle)
+    return stripped
+
+
+def run_flag(s, pieces):
+    ids = [piece["id"] for piece in pieces]
+    check("placed trees carry the foliage animation flag and a wind response", piece_states(s) == [(True, True), (True, True)],
+          json.dumps(piece_states(s)))
+    s.set_wind(False)
+    columns = piece_pixels_of(s.pixels("flag_world_rest", shader_debug=36), pieces)
+    rest = s.pixels("flag_rest")
+    for (shape, x), p in zip(FLAG_PIECES, columns):
+        print(f"  {shape} at x {x}: {len(p)} pixels")
+    s.set_wind(True)
+    moved, _ = moved_counts(s, "flag_both", columns)
+    check("flag set on both: both trees move", min(moved) >= MIN_CHANGED_PIXELS, f"changed pixels {moved}")
+
+    depth = len(s.e.call("get_undo_redo_stack").get("undo", []))
+    set_flag_property(s, ids[0], "false")
+    wait_states(s, [(False, False), (True, True)])
+    check("set_item_property foliage_animation false clears the flag and the wind response of that tree only",
+          piece_states(s) == [(False, False), (True, True)], json.dumps(piece_states(s)))
+    check("the flag edit is one undo entry", len(s.e.call("get_undo_redo_stack").get("undo", [])) == depth + 1)
+    moved, cleared = moved_counts(s, "flag_cleared", columns)
+    check("flag cleared on one: only the other tree moves", (moved[0] == 0) and (moved[1] >= MIN_CHANGED_PIXELS), f"changed pixels {moved}")
+    at_rest = changed_count(rest, cleared, columns[0])
+    check("flag cleared: the tree draws its rest pose (equal to its wind-off render)", (len(columns[0]) > 0) and (at_rest == 0),
+          f"{at_rest} of {len(columns[0])} pixels differ")
+    png = s.render("flag_cleared", output="png")
+
+    s.e.call("undo")
+    s.e.wait_idle()
+    wait_states(s, [(True, True), (True, True)])
+    moved, _ = moved_counts(s, "flag_undone", columns)
+    check("undo of the flag edit: the tree moves again", (piece_states(s)[0] == (True, True)) and (min(moved) >= MIN_CHANGED_PIXELS),
+          f"changed pixels {moved}, states {piece_states(s)}")
+    s.e.call("redo")
+    s.e.wait_idle()
+    wait_states(s, [(False, False), (True, True)])
+    moved, _ = moved_counts(s, "flag_redone", columns)
+    check("redo of the flag edit: the tree stops again", (piece_states(s)[0] == (False, False)) and (moved[0] == 0) and (moved[1] >= MIN_CHANGED_PIXELS),
+          f"changed pixels {moved}, states {piece_states(s)}")
+
+    set_flag(s, ids[0], True)
+    wait_states(s, [(True, True), (True, True)])
+    moved, _ = moved_counts(s, "flag_set_again", columns)
+    check("set_item_flags foliage_animation true: the tree moves again", (piece_states(s)[0] == (True, True)) and (min(moved) >= MIN_CHANGED_PIXELS),
+          f"changed pixels {moved}, states {piece_states(s)}")
+
+    run_lightmap(s, pieces, columns)
+    run_replace(s)
+
+    # A cleared flag stays cleared through a save and a reload; an older file gets it once at the load.
+    set_flag(s, ids[0], False)
+    wait_states(s, [(False, False), (True, True)])
+    path = os.path.join(OUTPUT_DIR, "flag_scene.gltf")
+    s.e.save(s.scene, path)
+    s.e.close(s.scene)
+    s.scene = s.e.load(path)
+    wait_follow(s)
+    check("save and reload: the cleared flag stays cleared, the other stays set", piece_states(s) == [(False, False), (True, True)],
+          json.dumps(piece_states(s)))
+    s.e.close(s.scene)
+    old_path = os.path.join(OUTPUT_DIR, "flag_scene_v0.gltf")
+    stripped = strip_flag_records(path, old_path)
+    s.scene = s.e.load(old_path)
+    wait_follow(s)
+    check("a file of records before Kit_piece.version 1 loads with the flag set on both trees",
+          (stripped > 0) and (piece_states(s) == [(True, True), (True, True)]), f"stripped {stripped}, states {json.dumps(piece_states(s))}")
+    s.set_wind(False)
+    print(f"  flag cleared: {png}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     parser.add_argument("--only-sway", action="store_true", help="run only the sway group")
     parser.add_argument("--only-spectrum", action="store_true", help="run only the spectrum group")
+    parser.add_argument("--only-flag", action="store_true", help="run only the foliage animation flag group")
     args = parser.parse_args()
-    run_all = not (args.only_sway or args.only_spectrum)
+    run_all = not (args.only_sway or args.only_spectrum or args.only_flag)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -347,6 +615,10 @@ def main():
         if run_all or args.only_spectrum:
             scene, pieces = build_scene(editor, SPECTRUM_PIECES, SPECTRUM_CENTER)
             run_spectrum(Session(editor, scene, SPECTRUM_CENTER, "spectrum_"), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_flag:
+            scene, pieces = build_scene(editor, FLAG_PIECES, SPECTRUM_CENTER)
+            run_flag(Session(editor, scene, SPECTRUM_CENTER, "flag_"), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

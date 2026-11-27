@@ -646,6 +646,7 @@ auto Lightmap_window::launch_prepare(std::shared_ptr<const Lightmap_partitioner:
         return false;
     }
     const Lightmap_config& config = m_context.editor_settings->lightmap;
+    const uint64_t source_hash = m_context.lightmap_partitioner->get_source_state_hash();
     const bool launched = m_context.lightmap_partitioner->request_prepare(
         *scene_root.get(),
         Lightmap_partitioner::Params{
@@ -661,6 +662,7 @@ auto Lightmap_window::launch_prepare(std::shared_ptr<const Lightmap_partitioner:
         config.resident_tile_budget
     );
     if (launched) {
+        m_launched_source_state_hash = source_hash;
         m_context.lightmap_partitioner->set_render_with_lightmaps(config.render_with_lightmaps);
     }
     return launched;
@@ -756,14 +758,14 @@ void Lightmap_window::update()
         if (m_context.lightmap_partitioner->count_stale_sources() > 0) {
             const uint64_t source_hash = m_context.lightmap_partitioner->get_source_state_hash();
             if (source_hash == m_source_state_hash) {
-                ++m_source_stable_frames;
+                m_source_stable_frames = std::min(m_source_stable_frames + 1, c_stable_frames_to_reprepare);
             } else {
                 m_source_state_hash     = source_hash;
                 m_source_stable_frames  = 0;
             }
             const std::size_t async_ops =
                 m_context.get_async_in_flight_count();
-            if ((m_source_stable_frames >= c_stable_frames_to_reprepare) && (async_ops == 0)) {
+            if ((m_source_stable_frames >= c_stable_frames_to_reprepare) && (async_ops == 0) && (source_hash != m_launched_source_state_hash)) {
                 m_source_stable_frames = 0;
                 save_all_tiles();
                 if (launch_prepare()) {

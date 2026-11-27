@@ -285,8 +285,10 @@ void Lightmap_streamer::apply_tile_regions(Scene_root& scene_root, const int til
             // Evicted: pieces fall back to flat white (scale.x < 0 sentinel,
             // standard.frag); ordinary regions gate the lightmap off.
             : (is_piece ? glm::vec4{-1.0f, 0.0f, 0.0f, 0.0f} : glm::vec4{0.0f});
-        // Through the Mesh setter so the draw list primitive records follow.
-        mesh->set_primitive_lightmap_uv_scale_offset(primitive_index, lightmap_uv_scale_offset);
+        // Through the Mesh setter so the draw list primitive records follow; dynamic content samples no lightmap.
+        mesh->set_primitive_lightmap_uv_scale_offset(
+            primitive_index, erhe::scene::is_static_shape(*mesh) ? lightmap_uv_scale_offset : glm::vec4{0.0f}
+        );
     }
     if ((unresolved_pieces > 0) && !m_piece_hint_logged) {
         m_piece_hint_logged = true;

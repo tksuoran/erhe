@@ -28,7 +28,9 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   (or the whole plant where there is no trunk), level 1 a branch (limb,
   frond, spray, blade), and the leaf level. The shader deforms level 0
   first, then level 1, then the leaf, each on the result of the one before
-  (4.6). A level deforms everything attached to it as one continuum around
+  (4.6); the shader computes this as level 0 applied to the level 1
+  result, which is the same motion and keeps a limb's root on the trunk
+  exactly. A level deforms everything attached to it as one continuum around
   its axis: a vertex at coordinate x along the axis and at offset q from it
   moves with the deflected axis point and turns with the axis tangent there,
   so limbs and clumps tilt with the trunk that carries them. The level 0
@@ -120,7 +122,7 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   |---|---|---|
   | `wind_branch_origin` | level 1 root x, y, z; w1 | root = `wind_extent * (v.x - 0.5, v.y, v.z - 0.5)` (node space); w1 as stored, 0 at the root and 1 at the tip, by arc length |
   | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_extent * v^2`; phase = v turns |
-  | `wind_leaf` | leaf x; leaf side; level 1 flexibility; reserved | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility |
+  | `wind_leaf` | leaf x; leaf side; level 1 flexibility; level 1 resonance | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility; resonance = `8 Hz * v`, stored from the branch's node-space length so the shader takes no power per vertex |
 
   `wind_extent` is one length per primitive: the edge of the smallest cube
   that stands on the node's xz plane, is centred on its +Y axis and holds
@@ -164,15 +166,10 @@ content, is built (`doc/erhe/scene_renderer.md` "Wind spectrum",
 `doc/editor/pvs.md`, `--only-spectrum`). Step 4a, the wind vertex
 stream from the kit mesh builder to the shader's decode functions, is built
 (`doc/erhe/scene_renderer.md`, `doc/erhe/mesh_memory.md`,
-`doc/erhe/primitive.md`); no generator emits the data yet.
+`doc/erhe/primitive.md`); no generator emits the data yet. Step 4b, the foliage
+animation flag and static content, is built (`doc/editor/level_tools.md`,
+`doc/editor/lightmap_baking.md`, `doc/editor/pvs.md`, `--only-flag`).
 
-4b. Foliage animation flag (visual: clearing the flag stops the sway). D4
-   and D4.1: the flag, its Properties and MCP edit, `Level_kits` setting and
-   clearing the wind response at the edit, the lightmap baker and the PVS
-   bake asking the one predicate. A piece with the flag cleared is baked by
-   the lightmap baker whatever vertex format its shape uses. Check: a
-   verify group clears the flag on one of two pieces and shows that only
-   the other one moves, and the unit tests of the predicate.
 4c. Branch level, trees (visual). W1, W2 at level 1 in the shader, a
    `Shader_key` axis for the wind vertex stream (in the depth, shadow and ID
    keys and the prewarm lists), a per-station w1 for ring solids.

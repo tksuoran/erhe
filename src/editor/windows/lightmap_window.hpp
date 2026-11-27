@@ -137,6 +137,7 @@ private:
     // after the commit) and launches an async re-prepare. The old pieces +
     // old lightmap keep rendering until the commit swaps them.
     uint64_t     m_source_state_hash{0};
+    uint64_t     m_launched_source_state_hash{0}; // a prepare already ran for this state; it cannot clear what stays stale
     int          m_source_stable_frames{0};
 };
 

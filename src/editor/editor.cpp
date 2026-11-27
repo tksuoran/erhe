@@ -3565,7 +3565,7 @@ public:
                 m_lightmap_report = std::make_unique<Lightmap_report>();
                 m_lightmap_baker->set_report(m_lightmap_report.get());
                 m_lightmap_streamer    = std::make_unique<Lightmap_streamer>(*m_graphics_device.get(), m_app_context);
-                m_lightmap_partitioner = std::make_unique<Lightmap_partitioner>(m_app_context);
+                m_lightmap_partitioner = std::make_unique<Lightmap_partitioner>(m_app_context, *m_app_message_bus.get());
                 m_lightmap_baker->set_partitioner(m_lightmap_partitioner.get());
                 // Interactive bake results must never be lost to a residency
                 // swap: evicting tiles park in a pending-save queue that

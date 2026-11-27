@@ -100,6 +100,9 @@ public:
     // Authored: the mesh is foliage - no surface for placement rays (doc/editor/level_tools.md "Surface placement");
     // hover, selection and every other ray still see it.
     static constexpr uint64_t foliage                   = erhe::Item_flags::application_bit(30);
+    // Authored: the mesh sways in the wind and is dynamic content for the PVS and lightmap bakes
+    // (doc/editor/level_tools.md "Foliage animation"); cleared, it draws at rest and both bakes include it.
+    static constexpr uint64_t foliage_animation         = erhe::Item_flags::application_bit(31);
 
     // The bits register_editor_item_bits() reports as transient
     // (erhe::Item_flags::get_transient_bits()) and as purpose inputs
@@ -186,6 +189,8 @@ public:
     static const erhe::property::Property<bool> lock_viewport_selection_property;
     static const erhe::property::Property<bool> show_debug_visualizations_property;
     static const erhe::property::Property<bool> show_in_developer_ui_property;
+    // A property of meshes, in the Foliage group.
+    static const erhe::property::Property<bool> foliage_animation_property;
 };
 
 // Whether the item carries any Editor_item_flags::hovered bit (the viewport
