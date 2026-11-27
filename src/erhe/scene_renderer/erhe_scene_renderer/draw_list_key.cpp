@@ -50,6 +50,7 @@ auto Draw_list_key::operator==(const Draw_list_key& other) const -> bool
         (blending             == other.blending            ) &&
         (negative_determinant == other.negative_determinant) &&
         (double_sided         == other.double_sided        ) &&
+        (caster_class         == other.caster_class        ) &&
         (primitive_mode       == other.primitive_mode      ) &&
         (layer_id             == other.layer_id            ) &&
         (primitive_key_hash   == other.primitive_key_hash  ) &&
@@ -64,6 +65,7 @@ auto Draw_list_key::get_hash() const -> uint64_t
     hash = erhe::hash::hash(static_cast<uint8_t >(blending            ), hash);
     hash = erhe::hash::hash(static_cast<uint8_t >(negative_determinant), hash);
     hash = erhe::hash::hash(static_cast<uint8_t >(double_sided        ), hash);
+    hash = erhe::hash::hash(static_cast<uint8_t >(caster_class        ), hash);
     hash = erhe::hash::hash(static_cast<uint8_t >(primitive_mode      ), hash);
     hash = erhe::hash::hash(static_cast<uint64_t>(layer_id            ), hash);
     hash = erhe::hash::hash(static_cast<uint64_t>(buffer_set.vertex_input_key    ), hash);
@@ -80,10 +82,11 @@ auto Draw_list_key::get_hash() const -> uint64_t
 auto Draw_list_key::describe() const -> std::string
 {
     return fmt::format(
-        "{} {} {} layer={} neg_det={} two_sided={} mode={} vik={} ib={}:{} vbs={} key={}",
+        "{} {} {} caster={} layer={} neg_det={} two_sided={} mode={} vik={} ib={}:{} vbs={} key={}",
         c_str(purpose),
         c_str(mobility),
         c_str(blending),
+        c_str(caster_class),
         layer_id,
         negative_determinant,
         double_sided,

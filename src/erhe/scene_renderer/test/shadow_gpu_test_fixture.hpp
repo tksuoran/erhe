@@ -121,6 +121,9 @@ public:
     Shadow_cull_mode         cull_mode          {Shadow_cull_mode::cull_back};
     float                    depth_bias_constant{0.0f};
     float                    depth_bias_slope   {0.0f};
+    // The pass also draws the shadow tint maps (doc/erhe/shadows.md
+    // "Transparent shadows"), and the receiver passes read them.
+    bool                     tint               {false};
 };
 
 // Per-k failure counts of one Shadow_tie render.
@@ -142,11 +145,15 @@ public:
 class Visibility_image
 {
 public:
-    std::vector<float> visibility;
-    int                size  {0};
+    std::vector<float>     visibility;
+    // The whole value: with the shadow tint maps the visibility times the
+    // transmittance of the tint casters, else visibility in every channel.
+    std::vector<glm::vec3> color;
+    int                    size  {0};
     float              extent{1.0f}; // the view covers station x, z in [-extent, extent]
 
     [[nodiscard]] auto at       (int x, int y) const -> float;
+    [[nodiscard]] auto color_at (int x, int y) const -> glm::vec3;
     [[nodiscard]] auto station_x(int x) const -> float;
     [[nodiscard]] auto station_z(int y) const -> float;
 };
@@ -176,6 +183,9 @@ protected:
     // (station-local corners). set_light() places the station at the pose's
     // frame and creates the light.
     void add_box   (const glm::vec3& min_corner, const glm::vec3& max_corner);
+    // A caster box with its own material (make_material()).
+    void add_box   (const glm::vec3& min_corner, const glm::vec3& max_corner, const std::shared_ptr<erhe::primitive::Material>& material);
+    [[nodiscard]] auto make_material(const erhe::primitive::Material_create_info& create_info) -> std::shared_ptr<erhe::primitive::Material>;
     void set_light (Shadow_light_kind light_kind, const Shadow_pose& pose);
 
     // Renders the shadow map of the current light and scene (and, for the
@@ -192,7 +202,7 @@ protected:
     [[nodiscard]] auto render_tie(const Shadow_filter_case& filter_case) -> Shadow_tie_result;
 
 private:
-    [[nodiscard]] auto make_box_mesh(const char* name, const glm::vec3& min_corner, const glm::vec3& max_corner) -> std::shared_ptr<erhe::scene::Mesh>;
+    [[nodiscard]] auto make_box_mesh(const char* name, const glm::vec3& min_corner, const glm::vec3& max_corner, const std::shared_ptr<erhe::primitive::Material>& material) -> std::shared_ptr<erhe::scene::Mesh>;
     [[nodiscard]] auto get_tie_stages(const Shadow_filter_case& filter_case) -> erhe::graphics::Shader_stages*;
     void flush_meshes();
 
@@ -212,6 +222,8 @@ private:
     std::map<std::string, std::unique_ptr<erhe::graphics::Shader_stages>> m_tie_stages;
 
     std::shared_ptr<erhe::primitive::Material>                 m_material;
+    // Every material of the scene, m_material first (Material_set::sync_library).
+    std::vector<std::shared_ptr<erhe::primitive::Material>>    m_materials;
     std::vector<std::shared_ptr<erhe::scene::Mesh>>            m_meshes;
     std::shared_ptr<erhe::scene::Light>                        m_light;
     std::shared_ptr<erhe::scene::Camera>                       m_camera;
@@ -221,6 +233,8 @@ private:
 
     std::shared_ptr<erhe::graphics::Texture>                   m_shadow_map;
     std::shared_ptr<erhe::graphics::Texture>                   m_distance_map;
+    std::shared_ptr<erhe::graphics::Texture>                   m_tint_map;
+    std::shared_ptr<erhe::graphics::Texture>                   m_tint_depth_map;
     Shadow_technique_case                                      m_shadow_technique{Shadow_technique_case::depth};
     std::vector<std::unique_ptr<erhe::graphics::Render_pass>>  m_shadow_render_passes;
     erhe::dataformat::Format                                   m_shadow_map_format{erhe::dataformat::Format::format_undefined};

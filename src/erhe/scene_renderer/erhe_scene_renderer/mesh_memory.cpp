@@ -1,3 +1,4 @@
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/buffer_pool.hpp"
 #include "erhe_scene_renderer/generated/mesh_memory_config.hpp"
@@ -1370,6 +1371,18 @@ void bucket_primitives(
                 }
                 case Blending_mode_policy::translucent_primitives_only: {
                     if (shader_key.get_blending_class() != erhe::primitive::Blending_class::translucent) {
+                        continue;
+                    }
+                    break;
+                }
+                case Blending_mode_policy::shadow_occluder_primitives_only: {
+                    if (get_shadow_caster_class(material, Shadow_tint::enabled) != Shadow_caster_class::occluder) {
+                        continue;
+                    }
+                    break;
+                }
+                case Blending_mode_policy::shadow_tint_primitives_only: {
+                    if (get_shadow_caster_class(material, Shadow_tint::enabled) != Shadow_caster_class::tint) {
                         continue;
                     }
                     break;

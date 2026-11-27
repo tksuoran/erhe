@@ -417,6 +417,13 @@ void Settings_window::imgui()
                 ImGui::EndCombo();
             }
         });
+        // Transparent shadows (doc/erhe/shadows.md "Transparent shadows").
+        add_entry(Property_row_id::settings_shadow_tint, "Transparent Shadows", [this]() {
+            Graphics_preset_entry& graphics_preset = get_graphics_preset();
+            if (ImGui::Checkbox("##", &graphics_preset.shadow_tint)) {
+                on_graphics_preset_edited();
+            }
+        });
         add_entry(Property_row_id::settings_shadow_depth_bias_constant, "Shadow Depth Bias (constant)", [this]() {
             Graphics_preset_entry& graphics_preset = get_graphics_preset();
             if (ImGui::DragFloat("##", &graphics_preset.shadow_depth_bias_constant, 0.05f, -16.0f, 16.0f, "%.2f")) {

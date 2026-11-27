@@ -3,6 +3,7 @@
 #include "grid/grid_frame.hpp"
 
 #include "app_context.hpp"
+#include "app_scenes.hpp"
 #include "renderers/render_settings.hpp"
 #include "config/generated/debug_visualizations_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
@@ -948,6 +949,7 @@ void App_rendering::handle_graphics_settings_changed(Graphics_preset_entry* grap
     const int light_count       = static_cast<int>(limits.shadow_map_2d_layer_count());
     const int point_resolution  = (graphics_preset != nullptr) && graphics_preset->shadow_enable ? graphics_preset->point_shadow_resolution  : 1;
     const int point_light_count = static_cast<int>(limits.point_shadow_cube_count());
+    const bool tint             = (graphics_preset != nullptr) && get_shadow_tint(*graphics_preset, *m_context.graphics_device);
 
     if (graphics_preset != nullptr) {
         log_startup->info(
@@ -969,11 +971,16 @@ void App_rendering::handle_graphics_settings_changed(Graphics_preset_entry* grap
         .light_count        = light_count,
         .depth_bits         = graphics_preset->shadow_depth_bits,
         .distance_technique = (graphics_preset != nullptr) && (graphics_preset->shadow_technique == Shadow_technique_mode::distance),
+        .tint               = tint,
         .point_resolution   = point_resolution,
         .point_light_count  = point_light_count
     };
     for (const auto& node : m_all_shadow_render_nodes) {
         node->request_configuration(configuration);
+    }
+    // The draw lists classify their shadow casters for the same maps.
+    if (m_context.app_scenes != nullptr) {
+        m_context.app_scenes->set_shadow_tint(tint);
     }
 }
 

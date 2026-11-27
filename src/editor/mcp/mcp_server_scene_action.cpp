@@ -286,6 +286,12 @@ auto Mcp_server::action_set_graphics_preset(const json& args) -> std::string
         }
         preset.shadow_enable = args["shadow_enable"].get<bool>();
     }
+    if (args.contains("shadow_tint")) {
+        if (!args["shadow_tint"].is_boolean()) {
+            return make_error_content("shadow_tint must be a boolean");
+        }
+        preset.shadow_tint = args["shadow_tint"].get<bool>();
+    }
     if (args.contains("flat_draw_color")) {
         if (!args["flat_draw_color"].is_boolean()) {
             return make_error_content("flat_draw_color must be a boolean");
@@ -361,6 +367,7 @@ auto Mcp_server::action_set_graphics_preset(const json& args) -> std::string
         {"light_shading",              std::string{to_string(in_effect.light_shading)}},
         {"specular_anti_aliasing",     std::string{to_string(in_effect.specular_anti_aliasing)}},
         {"flat_draw_color",            in_effect.flat_draw_color},
+        {"shadow_tint",                in_effect.shadow_tint},
         {"shader_fp16_paths",          in_effect.shader_fp16_paths},
         {"lod_enabled",                in_effect.lod_enabled},
         {"lod_threshold_pixels",       in_effect.lod_threshold_pixels},

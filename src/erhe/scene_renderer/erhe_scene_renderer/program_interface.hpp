@@ -65,6 +65,11 @@ public:
 
     erhe::graphics::Device&                            graphics_device;
     erhe::graphics::Fragment_outputs                   fragment_outputs;
+    // VARIANT_SHADOW_TINT casters (doc/erhe/shadows.md "Transparent shadows"):
+    // tint color and tint depth, after the technique's own color map when
+    // the pass has one (VARIANT_SHADOW_DISTANCE, VARIANT_SHADOW_CUBE).
+    erhe::graphics::Fragment_outputs                   shadow_tint_fragment_outputs;
+    erhe::graphics::Fragment_outputs                   shadow_tint_after_map_fragment_outputs;
     Mesh_memory&                                       mesh_memory;
     Program_interface_config                           config;
     Camera_interface                                   camera_interface;

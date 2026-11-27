@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_graphics/fragment_outputs.hpp"
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/sampler.hpp"
@@ -159,6 +160,12 @@ private:
         const erhe::graphics::Texture*      texture             {nullptr};
         const erhe::graphics::Texture*      distance_texture    {nullptr};
         const erhe::graphics::Texture*      point_cube_texture  {nullptr};
+        const erhe::graphics::Texture*      tint_texture        {nullptr};
+        const erhe::graphics::Texture*      tint_depth_texture  {nullptr};
+        const erhe::graphics::Texture*      point_cube_tint_texture      {nullptr};
+        const erhe::graphics::Texture*      point_cube_tint_depth_texture{nullptr};
+        // Render_parameters::tint_material_serial (0 without tint maps).
+        uint64_t                            tint_material_serial{0};
         float                               depth_bias_constant {0.0f};
         float                               depth_bias_slope    {0.0f};
         Shadow_cull_mode                    cull_mode           {Shadow_cull_mode::cull_back};
@@ -364,6 +371,16 @@ public:
         std::shared_ptr<erhe::graphics::Texture>                           distance_texture{};
         bool                                                               use_distance{false};
 
+        // Transparent shadows (doc/erhe/shadows.md "Transparent shadows").
+        // Non-null: the tint color and tint depth maps beside texture, the
+        // color attachments of render_passes after distance_texture. The
+        // passes then draw the Shadow_caster_class::tint casters into them.
+        std::shared_ptr<erhe::graphics::Texture>                           tint_texture{};
+        std::shared_ptr<erhe::graphics::Texture>                           tint_depth_texture{};
+        // Moves when a material the tint casters read changes (the caller:
+        // Material_set::get_write_count()); a moved value redraws every pass.
+        uint64_t                                                           tint_material_serial{0};
+
         // Omnidirectional point-light shadows. point_cube_texture is the R32F
         // texture_cube_map_array (one cube / 6 faces per shadow-casting point
         // light); point_cube_render_passes holds 6 * point_shadow_light_count
@@ -373,6 +390,10 @@ public:
         std::shared_ptr<erhe::graphics::Texture>                           point_cube_texture{};
         const std::vector<std::unique_ptr<erhe::graphics::Render_pass>>*   point_cube_render_passes{nullptr};
         erhe::math::Viewport                                               point_shadow_viewport{};
+        // The tint maps of the cubes (as tint_texture): color attachments 1
+        // and 2 of point_cube_render_passes.
+        std::shared_ptr<erhe::graphics::Texture>                           point_cube_tint_texture{};
+        std::shared_ptr<erhe::graphics::Texture>                           point_cube_tint_depth_texture{};
 
         // Draw-list path (doc/erhe/draw_list_renderer.md R4/R4a):
         // when non-null, casters are drawn from the scene's persistent shadow
@@ -446,6 +467,9 @@ public:
         bool                                                               exclude_unlit_casters{false};
         // See Render_parameters::caster_filter.
         erhe::Item_filter                                                  caster_filter{shadow_caster_filter};
+        // enabled: the passes draw tint maps (Render_parameters::tint_texture
+        // or point_cube_tint_texture is set).
+        Shadow_tint                                                        shadow_tint{Shadow_tint::disabled};
     };
 
     // Prepare phase (main thread): buckets the casters of mesh_spans
@@ -536,8 +560,11 @@ private:
         erhe::graphics::Base_render_pipeline&    base_pipeline,
         const erhe::graphics::Render_pass&       render_pass,
         const erhe::graphics::Color_blend_state* color_blend,
+        const erhe::graphics::Color_blend_attachments* color_blend_attachments,
         const Render_bucket_snapshot&            casters,
-        Shader_bool_mask                         boolean_mask_force_enable
+        Shadow_caster_class                      caster_class,
+        Shader_bool_mask                         boolean_mask_force_enable,
+        Shadow_pass_winding                      winding = Shadow_pass_winding::as_pipeline
     );
 
     erhe::graphics::Device&                       m_graphics_device;
@@ -554,6 +581,10 @@ private:
     // only the pipeline for the active cull mode ever builds GPU pipelines.
     std::array<erhe::graphics::Base_render_pipeline, shadow_cull_mode_count> m_pipelines;
     std::array<erhe::graphics::Base_render_pipeline, shadow_cull_mode_count> m_pipelines_depth_clamp;
+    // The tint casters' siblings of the two sets above: depth test, no
+    // depth write.
+    std::array<erhe::graphics::Base_render_pipeline, shadow_cull_mode_count> m_tint_pipelines;
+    std::array<erhe::graphics::Base_render_pipeline, shadow_cull_mode_count> m_tint_pipelines_depth_clamp;
 
 
     erhe::graphics::Vertex_input_state            m_vertex_input;

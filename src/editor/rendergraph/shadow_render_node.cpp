@@ -45,6 +45,23 @@ namespace editor {
 using erhe::graphics::Render_pass;
 using erhe::graphics::Texture;
 
+auto is_shadow_tint_supported(erhe::graphics::Device& graphics_device) -> bool
+{
+    if (!graphics_device.get_info().independent_blend) {
+        return false;
+    }
+    const erhe::graphics::Format_properties color = graphics_device.get_format_properties(shadow_tint_color_format);
+    const erhe::graphics::Format_properties depth = graphics_device.get_format_properties(shadow_tint_depth_format);
+    return
+        color.supported && color.color_renderable && color.framebuffer_blend && color.filter &&
+        depth.supported && depth.color_renderable && depth.framebuffer_blend;
+}
+
+auto get_shadow_tint(const Graphics_preset_entry& graphics_preset, erhe::graphics::Device& graphics_device) -> bool
+{
+    return graphics_preset.shadow_enable && graphics_preset.shadow_tint && is_shadow_tint_supported(graphics_device);
+}
+
 auto choose_shadow_depth_format(erhe::graphics::Device& graphics_device, const int requested_depth_bits) -> erhe::dataformat::Format
 {
     std::vector<erhe::dataformat::Format> formats = graphics_device.get_supported_depth_stencil_formats();
@@ -141,6 +158,7 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
     const int  light_count          = configuration.light_count;
     const int  requested_depth_bits = configuration.depth_bits;
     const bool distance_technique   = configuration.distance_technique;
+    const bool tint                 = configuration.tint;
     const int  point_resolution     = configuration.point_resolution;
     const int  point_light_count    = configuration.point_light_count;
     // The configuration is applied (or failed, below) once: a request is not
@@ -171,6 +189,7 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
         (previous.light_count               == light_count) &&
         (m_texture->get_pixelformat()       == depth_format) &&
         (previous.distance_technique        == distance_technique) &&
+        (previous.tint                      == tint) &&
         (previous.point_resolution          == point_resolution) &&
         (previous.point_light_count         == point_light_count)
     ) {
@@ -247,6 +266,71 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
         command_buffer.transition_texture_layout(*m_distance_texture.get(), erhe::graphics::Image_layout::shader_read_only_optimal);
     }
 
+    // Transparent shadows (doc/erhe/shadows.md "Transparent shadows"): the
+    // tint color and tint depth maps beside the 2D shadow map, allocated
+    // only while the preset asks for them.
+    const auto make_tint_map = [&](
+        const erhe::graphics::Texture_type type,
+        const erhe::dataformat::Format     format,
+        const int                          size,
+        const int                          layer_count,
+        const char*                        label
+    ) -> std::shared_ptr<Texture> {
+        std::shared_ptr<Texture> texture = std::make_shared<Texture>(
+            graphics_device,
+            erhe::graphics::Texture_create_info {
+                .device            = graphics_device,
+                .usage_mask        =
+                    erhe::graphics::Image_usage_flag_bit_mask::color_attachment |
+                    erhe::graphics::Image_usage_flag_bit_mask::sampled |
+                    erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
+                .type              = type,
+                .pixelformat       = format,
+                .width             = std::max(1, size),
+                .height            = std::max(1, size),
+                .depth             = 1,
+                .array_layer_count = std::max(1, layer_count),
+                .debug_label       = label
+            }
+        );
+        command_buffer.transition_texture_layout(*texture.get(), erhe::graphics::Image_layout::shader_read_only_optimal);
+        return texture;
+    };
+    // The attachments of one pass: tint color cleared to white (no tint
+    // caster), tint depth to the pass's far value.
+    const auto set_tint_attachments = [](
+        erhe::graphics::Render_pass_descriptor& descriptor,
+        const std::size_t                       first_attachment,
+        Texture&                                tint_texture,
+        Texture&                                tint_depth_texture,
+        const unsigned int                      layer,
+        const double                            far_value
+    ) {
+        Texture* const textures[2] = { &tint_texture, &tint_depth_texture };
+        for (std::size_t i = 0; i < 2; ++i) {
+            erhe::graphics::Render_pass_attachment_descriptor& attachment = descriptor.color_attachments[first_attachment + i];
+            attachment.texture       = textures[i];
+            attachment.texture_level = 0;
+            attachment.texture_layer = layer;
+            attachment.load_action   = erhe::graphics::Load_action::Clear;
+            attachment.store_action  = erhe::graphics::Store_action::Store;
+            attachment.usage_before  = c_shadow_map_fragment_sampled;
+            attachment.layout_before = erhe::graphics::Image_layout::shader_read_only_optimal;
+            attachment.usage_after   = c_shadow_map_fragment_sampled;
+            attachment.layout_after  = erhe::graphics::Image_layout::shader_read_only_optimal;
+            attachment.clear_value   = (i == 0)
+                ? std::array<double, 4>{1.0, 1.0, 1.0, 1.0}
+                : std::array<double, 4>{far_value, far_value, far_value, far_value};
+        }
+    };
+    m_tint_texture.reset();
+    m_tint_depth_texture.reset();
+    if (tint) {
+        ERHE_PROFILE_SCOPE("allocating shadow tint map array textures");
+        m_tint_texture       = make_tint_map(erhe::graphics::Texture_type::texture_2d_array, shadow_tint_color_format, resolution, light_count, "Shadow tint map");
+        m_tint_depth_texture = make_tint_map(erhe::graphics::Texture_type::texture_2d_array, shadow_tint_depth_format, resolution, light_count, "Shadow tint depth map");
+    }
+
     // The shader stages that sample the shadow maps, as the usage_before /
     // usage_after of every shadow pass attachment (doc/erhe/shadows.md
     // "Shadow pass mechanics"): the receivers (erhe_light.glsl in
@@ -297,6 +381,17 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
             render_pass_descriptor.color_attachments[0].layout_after  = erhe::graphics::Image_layout::shader_read_only_optimal;
             render_pass_descriptor.color_attachments[0].clear_value[0] = 1.0e30;
         }
+        if (m_tint_texture) {
+            const bool has_distance = distance_technique && m_distance_texture;
+            set_tint_attachments(
+                render_pass_descriptor,
+                has_distance ? 1 : 0,
+                *m_tint_texture.get(),
+                *m_tint_depth_texture.get(),
+                static_cast<unsigned int>(i),
+                has_distance ? 1.0e30 : (reverse_depth ? 0.0 : 1.0)
+            );
+        }
         render_pass_descriptor.render_target_width             = resolution;
         render_pass_descriptor.render_target_height            = resolution;
         render_pass_descriptor.debug_label                     = erhe::utility::Debug_label{fmt::format("Shadow {}", i)};
@@ -322,6 +417,8 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
     // no point-cube render passes are issued.
     m_point_cube_texture.reset();
     m_point_cube_depth.reset();
+    m_point_cube_tint_texture.reset();
+    m_point_cube_tint_depth_texture.reset();
     m_point_render_passes.clear();
     m_point_viewport = {0, 0, 0, 0};
     if ((point_light_count > 0) && (point_resolution > 0)) {
@@ -368,6 +465,11 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
             );
             command_buffer.transition_texture_layout(*m_point_cube_depth.get(), erhe::graphics::Image_layout::depth_stencil_attachment_optimal);
         }
+        if (tint) {
+            ERHE_PROFILE_SCOPE("allocating point shadow cube tint array textures");
+            m_point_cube_tint_texture       = make_tint_map(erhe::graphics::Texture_type::texture_cube_map_array, shadow_tint_color_format, point_res, 6 * point_light_count, "Point shadow cube tint array");
+            m_point_cube_tint_depth_texture = make_tint_map(erhe::graphics::Texture_type::texture_cube_map_array, shadow_tint_depth_format, point_res, 6 * point_light_count, "Point shadow cube tint depth array");
+        }
         m_point_render_passes.reserve(static_cast<std::size_t>(6 * point_light_count));
         for (int cube = 0; cube < point_light_count; ++cube) {
             for (int face = 0; face < 6; ++face) {
@@ -384,6 +486,16 @@ void Shadow_render_node::reconfigure(erhe::graphics::Device& graphics_device, er
                 rp.color_attachments[0].usage_after    = distance_map_sampled;
                 rp.color_attachments[0].layout_after   = erhe::graphics::Image_layout::shader_read_only_optimal;
                 rp.color_attachments[0].clear_value[0] = 1.0e30;
+                if (m_point_cube_tint_texture) {
+                    set_tint_attachments(
+                        rp,
+                        1,
+                        *m_point_cube_tint_texture.get(),
+                        *m_point_cube_tint_depth_texture.get(),
+                        static_cast<unsigned int>((6 * cube) + face),
+                        1.0e30
+                    );
+                }
                 // Depth: shared scratch, cleared each face, never sampled.
                 rp.depth_attachment.texture            = m_point_cube_depth.get();
                 rp.depth_attachment.texture_level      = 0;
@@ -466,6 +578,9 @@ void Shadow_render_node::prepare()
     // attachment.
     m_requested_configuration.distance_technique =
         (m_context.render_settings->graphics_preset.shadow_technique == Shadow_technique_mode::distance);
+    // Likewise the tint maps; the scenes' draw lists take the same value at
+    // the preset's change site (App_rendering::handle_graphics_settings_changed()).
+    m_requested_configuration.tint = get_shadow_tint(m_context.render_settings->graphics_preset, *m_context.graphics_device);
     const uint64_t      frame_index = m_context.graphics_device->get_frame_index();
     Configuration_slot& slot        = m_configuration_slots[frame_index % m_configuration_slots.size()];
     slot.frame_index   = frame_index;
@@ -527,7 +642,10 @@ void Shadow_render_node::prepare_casters(const uint64_t frame_index, const std::
             .material_source       = &scene_root->get_material_set(),
             .exclude_unlit_casters = render_settings.exclude_unlit_primitives,
             // The casters of the form the view draws (doc/editor/world_space_bake.md "Two forms").
-            .caster_filter         = get_view_filter(erhe::scene_renderer::shadow_caster_filter, m_scene_view.get_drawn_mesh_form())
+            .caster_filter         = get_view_filter(erhe::scene_renderer::shadow_caster_filter, m_scene_view.get_drawn_mesh_form()),
+            // The classification the render phase draws with (the request
+            // this frame's slot holds, prepare()).
+            .shadow_tint           = m_requested_configuration.tint ? erhe::scene_renderer::Shadow_tint::enabled : erhe::scene_renderer::Shadow_tint::disabled
         },
         slot.casters
     );
@@ -671,6 +789,10 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
         );
         result.light_projections.shadow_distance_texture = {};
         result.light_projections.shadow_cube_texture     = {};
+        result.light_projections.shadow_tint_texture            = {};
+        result.light_projections.shadow_tint_depth_texture      = {};
+        result.light_projections.shadow_cube_tint_texture       = {};
+        result.light_projections.shadow_cube_tint_depth_texture = {};
         publish_light_copies(result, light_set, *camera);
         write_light_view(result, command_buffer);
         return;
@@ -817,6 +939,12 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
     const erhe::Item_filter caster_filter = get_view_filter(erhe::scene_renderer::shadow_caster_filter, m_scene_view.get_render_mesh_form());
     m_frame_passes.scene_root       = scene_root;
     m_frame_passes.draw_list_layers = { scene_root->layers().content()->id }; // content layer only, as the bucket path
+    // The tint casters read their materials: a record write of the set the
+    // passes bind redraws every pass (doc/erhe/shadows.md "Shadow map cache").
+    const erhe::scene_renderer::Material_set& caster_material_set = (draw_list_scene != nullptr)
+        ? draw_list_scene->get_material_set()
+        : scene_root->get_material_set();
+    const uint64_t tint_material_serial = static_cast<uint64_t>(caster_material_set.get_write_count());
     m_frame_passes.parameters.emplace(
         erhe::scene_renderer::Shadow_renderer::Render_parameters{
             .command_buffer        = command_buffer,
@@ -850,9 +978,14 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
             .cull_mode             = cull_mode,
             .distance_texture      = use_distance ? m_distance_texture : std::shared_ptr<erhe::graphics::Texture>{},
             .use_distance          = use_distance,
+            .tint_texture          = m_tint_texture,
+            .tint_depth_texture    = m_tint_depth_texture,
+            .tint_material_serial  = tint_material_serial,
             .point_cube_texture       = m_point_cube_texture,
             .point_cube_render_passes = &m_point_render_passes,
             .point_shadow_viewport    = m_point_viewport,
+            .point_cube_tint_texture       = m_point_cube_tint_texture,
+            .point_cube_tint_depth_texture = m_point_cube_tint_depth_texture,
             .draw_list_scene          = draw_list_scene,
             .draw_list_layers         = m_frame_passes.draw_list_layers,
             .caster_filter            = caster_filter,

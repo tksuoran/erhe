@@ -99,6 +99,12 @@ auto Shader_variant_cache::get(
         .vertex_format    = vertex_format,
         .view_count       = shader_key.get(Shader_int::SHADER_MULTIVIEW_COUNT)
     };
+    if (shader_key.get(Shader_bool::VARIANT_SHADOW_TINT)) {
+        const bool after_map = shader_key.get(Shader_bool::VARIANT_SHADOW_DISTANCE) || shader_key.get(Shader_bool::VARIANT_SHADOW_CUBE);
+        create_info.fragment_outputs = after_map
+            ? &m_program_interface.shadow_tint_after_map_fragment_outputs
+            : &m_program_interface.shadow_tint_fragment_outputs;
+    }
 
     erhe::graphics::Shader_stages_prototype prototype = m_program_interface.make_prototype(std::move(create_info));
     {

@@ -18,7 +18,10 @@ the form of the level kit's leaves.
   - the Blocker, whose front face points away from the light, casts a shadow
     that removes the transmitted light;
   - the closed Slab transmits light through its thickness, and does not with
-    thickness 0 (its own far face shadows it).
+    thickness 0 (its own far face shadows it);
+  - transparent shadows: with the graphics preset's shadow_tint the Leaf
+    tints the light on the Plain quad behind it by its transmittance, and
+    every surface nearest the light is lit as without it.
 
     python3 scripts/leaf_material_verify.py [--editor <path>]
 
@@ -159,6 +162,48 @@ def fmt(color):
     return "(" + ", ".join(f"{c:.4f}" for c in color) + ")"
 
 
+def run_tint(s, front, back):
+    """Transparent shadows (doc/erhe/shadows.md "Transparent shadows"): the Leaf, moved between the light and
+    the Plain quad (behind the camera of the front view), is an occluder without the tint maps and tints the
+    light with them."""
+    transmittance = [TRANSMISSION * c for c in TRANSMISSION_COLOR]
+    s.move("Leaf", [PLAIN_X, 0.0, EYE_DISTANCE + 2.0])
+    occluded = s.render(EYE_DISTANCE)
+    check("without the tint maps a leaf is an occluder", occluded["plain"][1] < 0.2 * front["plain"][1],
+          f"under the leaf {fmt(occluded['plain'])}, open {fmt(front['plain'])}")
+
+    reply = s.e.call("set_graphics_preset", {"shadow_tint": True})
+    s.e.wait_idle()
+    check("set_graphics_preset turns the tint maps on", reply.get("shadow_tint") is True, str(reply.get("shadow_tint")))
+    tinted = s.render(EYE_DISTANCE)
+    print(f"  under the leaf: occluded {fmt(occluded['plain'])} tinted {fmt(tinted['plain'])}")
+    # The direct light under the leaf is the open value times the transmittance; the ambient light (the
+    # occluded value) is under both.
+    for channel, name in ((0, "red"), (1, "green"), (2, "blue")):
+        expected = occluded["plain"][channel] + transmittance[channel] * (front["plain"][channel] - occluded["plain"][channel])
+        check(f"the leaf's shadow carries its transmittance ({name})", abs(tinted["plain"][channel] - expected) < 0.03 * front["plain"][channel],
+              f"{tinted['plain'][channel]:.4f}, expected {expected:.4f}")
+
+    s.move("Leaf", [LEAF_X, 0.0, 0.0])
+    front_tint = s.render(EYE_DISTANCE)
+    back_tint  = s.render(-EYE_DISTANCE)
+    close = lambda a, b: all(abs(x - y) < 0.02 * max(1.0, max(b)) for x, y in zip(a, b))
+    check("the lit face of the leaf nearest the light keeps its light", close(front_tint["leaf"], front["leaf"]),
+          f"{fmt(front_tint['leaf'])} vs {fmt(front['leaf'])}")
+    check("the leaf's own transmitted light is unchanged", close(back_tint["leaf"], back["leaf"]),
+          f"{fmt(back_tint['leaf'])} vs {fmt(back['leaf'])}")
+    check("the closed leaf's own transmitted light is unchanged", close(back_tint["slab"], back["slab"]),
+          f"{fmt(back_tint['slab'])} vs {fmt(back['slab'])}")
+    check("an occluder's surface is unchanged", close(front_tint["plain"], front["plain"]),
+          f"{fmt(front_tint['plain'])} vs {fmt(front['plain'])}")
+
+    s.e.call("set_graphics_preset", {"shadow_tint": False})
+    s.e.wait_idle()
+    restored = s.render(EYE_DISTANCE)
+    check("the scene without the tint maps is as before", close(restored["plain"], front["plain"]) and close(restored["leaf"], front["leaf"]),
+          f"plain {fmt(restored['plain'])} leaf {fmt(restored['leaf'])}")
+
+
 def run(s):
     # Import (step 5).
     materials = {m["name"]: m for m in s.e.call("get_scene_materials", {"scene_name": s.scene}).get("materials", [])}
@@ -185,6 +230,8 @@ def run(s):
     check("leaf back face transmits the light (brighter than the plain back face)", back["leaf"][1] > 2.0 * back["plain"][1],
           f"leaf {fmt(back['leaf'])}, plain {fmt(back['plain'])}")
     check("leaf transmission takes the transmission color", back["leaf"][1] > 2.0 * back["leaf"][0], fmt(back["leaf"]))
+
+    run_tint(s, front, back)
 
     # Steps 2 and 4: the Blocker faces away from the light; its shadow removes the transmitted light.
     s.move("Blocker", [LEAF_X, 0.0, 1.5])

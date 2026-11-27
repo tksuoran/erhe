@@ -204,6 +204,14 @@ static constexpr uint32_t c_texture_heap_slot_ddgi_probe_data{7};
 // compare sampler above stays for the derived-bound lookups, whose texel
 // selection must be exact.
 static constexpr uint32_t c_texture_heap_slot_shadow_compare_linear{8};
+// Color-aspect bindings of the shadow tint maps (doc/erhe/shadows.md
+// "Transparent shadows"): the tint color and tint depth of the 2D shadow
+// maps (sampler2DArray) and of the point cubes (samplerCubeArray). Read
+// only by receivers compiled with ERHE_USE_SHADOW_TINT.
+static constexpr uint32_t c_texture_heap_slot_shadow_tint           { 9};
+static constexpr uint32_t c_texture_heap_slot_shadow_tint_depth     {10};
+static constexpr uint32_t c_texture_heap_slot_shadow_cube_tint      {11};
+static constexpr uint32_t c_texture_heap_slot_shadow_cube_tint_depth{12};
 
 class Light_interface
 {
@@ -249,6 +257,8 @@ public:
     // Bilinear clamp sampler for the baked lightmap atlas (immutable in the
     // descriptor set layout, like the shadow samplers).
     erhe::graphics::Sampler         lightmap_sampler;
+    // Linear, clamped: the tint color maps.
+    erhe::graphics::Sampler         shadow_sampler_tint;
     // Bilinear clamp sampler for the DDGI octahedral atlases. The probe data
     // texture shares it; the shader reads that one with texelFetch, which
     // ignores filtering.
@@ -502,6 +512,19 @@ public:
     // no point shadows are configured; the receiver then binds the fallback
     // cube and the point shadow-mapped light count is zero.
     std::shared_ptr<erhe::graphics::Texture>              shadow_cube_texture;
+    // Transparent shadows: the tint color and tint depth maps beside
+    // shadow_map_texture and beside shadow_cube_texture. Set by the producer
+    // only in a frame whose shadow lists hold a tint caster; a pass with
+    // either pair set compiles its receivers with USE_SHADOW_TINT.
+    std::shared_ptr<erhe::graphics::Texture>              shadow_tint_texture;
+    std::shared_ptr<erhe::graphics::Texture>              shadow_tint_depth_texture;
+    std::shared_ptr<erhe::graphics::Texture>              shadow_cube_tint_texture;
+    std::shared_ptr<erhe::graphics::Texture>              shadow_cube_tint_depth_texture;
+
+    [[nodiscard]] auto has_shadow_tint() const -> bool
+    {
+        return static_cast<bool>(shadow_tint_texture) || static_cast<bool>(shadow_cube_tint_texture);
+    }
 
     // Frame-lifetime backing storage for parameters.fit_debug_out; parallel
     // to light_projection_transforms, and resized (then filled by the fit)

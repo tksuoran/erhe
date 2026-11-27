@@ -151,7 +151,9 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(USE_LIGHTMAP)                     \
     X(VARIANT_PVS_DEPTH)                \
     X(VARIANT_PVS_ID)                   \
-    X(FLAT_DRAW_COLOR)
+    X(FLAT_DRAW_COLOR)                  \
+    X(VARIANT_SHADOW_TINT)              \
+    X(USE_SHADOW_TINT)
 
 #define ERHE_SHADER_INT(X) \
     X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)     \

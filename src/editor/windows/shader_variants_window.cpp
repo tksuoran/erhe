@@ -56,6 +56,7 @@ constexpr std::pair<std::string_view, std::string_view> c_compact_codes[] = {
     {"ERHE_SOLID_WIREFRAME", "Wf"}, {"ERHE_SHADER_DEBUG", "Dbg"}, {"ERHE_SHADER_MULTIVIEW_COUNT", "MV"}, {"ERHE_OVERDRAW", "OD"},
     {"ERHE_VARIANT_DEPTH_ONLY", "Dp"}, {"ERHE_VARIANT_POINTS", "Pt"}, {"ERHE_VARIANT_BRUSH_PREVIEW", "BP"},
     {"ERHE_VARIANT_SHADOW_DISTANCE", "SDi"}, {"ERHE_VARIANT_SHADOW_CUBE", "SCu"},
+    {"ERHE_VARIANT_SHADOW_TINT", "STi"}, {"ERHE_USE_SHADOW_TINT", "uST"},
     {"SOURCE", "src"}, {"FIRST_PASS", "FP"}, {"LAST_PASS", "LP"}
 };
 

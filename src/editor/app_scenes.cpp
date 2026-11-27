@@ -109,6 +109,9 @@ void App_scenes::register_scene_root(const std::shared_ptr<Scene_root>& scene_ro
         draw_list_scene->set_exclude_unlit_from_shadows(m_context.editor_settings->exclude_unlit_primitives);
         draw_list_scene->set_pvs_streaming_settings(get_pvs_streaming_settings());
     }
+    if (draw_list_scene != nullptr) {
+        draw_list_scene->set_shadow_tint(m_shadow_tint ? erhe::scene_renderer::Shadow_tint::enabled : erhe::scene_renderer::Shadow_tint::disabled);
+    }
 
     // R5.3: every registered scene gets an identity container record. The
     // manager pointer is null only outside a full editor run (App_scenes is
@@ -683,6 +686,21 @@ void App_scenes::set_exclude_unlit_from_shadows(const bool value)
         erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
         if (draw_list_scene != nullptr) {
             draw_list_scene->set_exclude_unlit_from_shadows(value);
+        }
+    }
+}
+
+void App_scenes::set_shadow_tint(const bool value)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_shadow_tint = value;
+    for (const std::shared_ptr<Scene_root>& scene_root : m_scene_roots) {
+        if (!scene_root) {
+            continue;
+        }
+        erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
+        if (draw_list_scene != nullptr) {
+            draw_list_scene->set_shadow_tint(value ? erhe::scene_renderer::Shadow_tint::enabled : erhe::scene_renderer::Shadow_tint::disabled);
         }
     }
 }

@@ -643,6 +643,7 @@ void set_fp16_paths_axis(Shader_key& key, const uint32_t mask)
         !key.get(Shader_bool::VARIANT_ID_RENDER) &&
         !key.get(Shader_bool::VARIANT_SHADOW_DISTANCE) &&
         !key.get(Shader_bool::VARIANT_SHADOW_CUBE) &&
+        !key.get(Shader_bool::VARIANT_SHADOW_TINT) &&
         !key.get(Shader_bool::VARIANT_POINTS);
     key.set(Shader_int::FP16_PATHS, lit_color_variant ? (mask & fp16_paths_all) : 0u);
 }

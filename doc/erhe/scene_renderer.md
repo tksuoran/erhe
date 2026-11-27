@@ -211,10 +211,13 @@ the shadow receiver plane, the specular anti-aliasing derivatives below),
 before the ambient term and the light loops: a discarded fragment is not
 lit, and every derivative stays in uniform control flow.
 
-Shadow casters are opaque only (both the draw lists and the bucket path):
-the position-only caster variants have no alpha test, so alpha-tested and
-translucent primitives cast no shadow, and the shadow lists hold no
-discarding draw.
+Shadow occluders are opaque only (both the draw lists and the bucket
+path): the position-only caster variants have no alpha test, and the
+occluder lists hold no discarding draw. With the shadow tint maps, leaf,
+alpha-tested and light-filtering translucent primitives are tint casters,
+drawn after the occluders of each pass (doc/erhe/shadows.md "Transparent
+shadows"); without them they cast as before (a leaf as an occluder, the
+others nothing).
 
 ### Light records
 

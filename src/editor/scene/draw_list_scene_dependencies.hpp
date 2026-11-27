@@ -47,6 +47,9 @@ public:
     // Editor setting exclude_unlit_primitives at creation; later edits are
     // pushed by App_scenes::set_exclude_unlit_from_shadows().
     bool                                        exclude_unlit_from_shadows{false};
+    // get_shadow_tint() of the active graphics preset at creation; later
+    // changes are pushed by App_scenes::set_shadow_tint().
+    bool                                        shadow_tint{false};
     // The device's GPU culling classifier (doc/plans/culling.md phase 5);
     // null: the scene's draw lists classify on the CPU only.
     erhe::scene_renderer::Gpu_cull_classifier*  gpu_cull_classifier{nullptr};

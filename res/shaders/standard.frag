@@ -13,6 +13,9 @@
 #include "erhe_shadow_distance.glsl"
 #include "erhe_light_record.glsl"
 #endif
+#if defined(ERHE_VARIANT_SHADOW_TINT)
+#include "erhe_shadow_tint.glsl"
+#endif
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 #include "erhe_bxdf.glsl"
 #include "erhe_camera_view.glsl"
@@ -323,7 +326,7 @@ layout(location = 16) flat in float v_wire_width;
 // OR when a debug visualization needs N / V / T / B / sampled
 // material properties. The debug overrides read those even in the
 // unlit case so they can still show normals, roughness, etc.
-#if (ERHE_BXDF_MODEL != ERHE_BXDF_MODEL_UNLIT) || (ERHE_SHADER_DEBUG != 0)
+#if ((ERHE_BXDF_MODEL != ERHE_BXDF_MODEL_UNLIT) || (ERHE_SHADER_DEBUG != 0)) && !defined(ERHE_VARIANT_SHADOW_TINT)
 #  define ERHE_USES_LIT_LOCALS 1
 #endif
 
@@ -377,6 +380,123 @@ vec3 sample_lightmap_bicubic(vec2 uv)
 }
 #endif
 
+#if defined(ERHE_VARIANT_SHADOW_DISTANCE)
+// Shadow_technique_mode::distance caster for directional and spot lights:
+// store the light distance, on this texel's centre ray, of the caster's
+// plane into the R32F distance map (doc/erhe/shadows.md "The distance
+// technique"). Positions are relative to this pass's view origin, the
+// light camera position (the light block's view_origin), and the ray
+// comes from the light's view-relative matrices, so every quantity here
+// has the magnitude of the caster's distance from the light camera. The
+// fragment runs at its pixel centre, the texel centre; the texel is found
+// from the interpolated position's texture coordinates, which lie within
+// a small fraction of a texel of that centre. The plane is the geometric
+// normal of the interpolated position's derivatives and the interpolated
+// point; any point of the plane gives the same distance, so neither the
+// rasterizer's placement of the interpolated point nor its depth (with
+// the rasterizer depth bias) reaches the stored value. A caster within
+// erhe_shadow_distance_plane_cos_min of edge-on to the ray, or with no
+// plane at this footprint, stores its interpolated point's distance.
+// Unrendered texels keep the large clear value, which the receiver reads
+// as "lit".
+float erhe_shadow_distance_caster_value()
+{
+    vec3  caster_position = v_view_relative_position;
+#   if __VERSION__ >= 450
+    vec3  caster_dp_dx = dFdxFine(caster_position);
+    vec3  caster_dp_dy = dFdyFine(caster_position);
+#   else
+    vec3  caster_dp_dx = dFdx(caster_position);
+    vec3  caster_dp_dy = dFdy(caster_position);
+#   endif
+    uint  light_index    = light_control_block.light_index;
+    Light_shadowed light = light_shadowed_array.lights[erhe_light_shadow_record(light_index)];
+    bool  is_directional = (light_index < light_block.directional_light_count);
+    float resolution     = light_control_block.shadow_map_resolution;
+    vec4  caster_in_texture_homogeneous = light.texture_from_view_relative * vec4(caster_position, 1.0);
+    vec2  caster_texel   = clamp(floor((caster_in_texture_homogeneous.xy / caster_in_texture_homogeneous.w) * resolution), vec2(0.0), vec2(resolution - 1.0));
+    vec3  ray_origin;
+    vec3  ray_direction;
+    get_shadow_distance_ray(
+        light.view_relative_from_texture,
+        light.direction_and_outer_spot_cos.xyz,
+        is_directional,
+        get_shadow_distance_texel_centre(caster_texel, resolution),
+        ray_origin,
+        ray_direction
+    );
+    vec3  caster_normal   = cross(caster_dp_dx, caster_dp_dy);
+    float normal_length   = length(caster_normal);
+    float stored_distance = get_shadow_distance_of_point(caster_position, ray_origin, ray_direction, is_directional);
+    if (normal_length > 0.0) {
+        vec3  plane_normal = caster_normal / normal_length;
+        float ray_cos      = dot(plane_normal, ray_direction);
+        if (abs(ray_cos) >= erhe_shadow_distance_plane_cos_min) {
+            // The farther of the plane's distance on the centre ray and
+            // the interpolated point's own distance. Coverage comes from
+            // the snapped vertices, so a primitive can cover a centre up
+            // to 1/256 pixel past its true edge; there its plane on the
+            // ray is an extension, which at a convex crease is nearer the
+            // light than the neighbour face by that step times the
+            // primitive's own slope. The interpolated point lies inside
+            // the primitive, on the far side of the neighbour's plane.
+            // The receiver compares its own plane on the ray, which the
+            // plane distance equals for its own surface, so taking the
+            // farther value never shadows a lit receiver.
+            stored_distance = max(dot(plane_normal, caster_position - ray_origin) / ray_cos, stored_distance);
+        }
+    }
+    return stored_distance;
+}
+#endif
+
+#if defined(ERHE_VARIANT_SHADOW_CUBE)
+// Omnidirectional point-light shadow caster: store the radial distance
+// from the light, on this texel's centre ray, of the caster's plane into
+// the R32F cube face (doc/erhe/point_light_shadows.md "Stored distance").
+// The plane is the geometric normal of the interpolated world position's
+// derivatives and the interpolated point; any point of the plane gives
+// the same distance, so the rasterizer's placement of the interpolated
+// point (vertex snap, barycentric precision on large near-clipped
+// triangles) does not reach the stored value. A caster within
+// erhe_point_shadow_plane_cos_min of edge-on, or with no plane at this
+// footprint, stores its interpolated point's distance. The cube face
+// passes' view origin is the light position, so the view-relative
+// position is the caster's offset from the light, of the magnitude of
+// its distance from the light. The face resolution comes per pass in the
+// light control block. Unrendered texels keep the large clear value,
+// which the receiver reads as "lit".
+float erhe_shadow_cube_caster_value()
+{
+    vec3  light_to_caster = v_view_relative_position;
+#   if __VERSION__ >= 450
+    vec3  caster_dp_dx = dFdxFine(light_to_caster);
+    vec3  caster_dp_dy = dFdyFine(light_to_caster);
+#   else
+    vec3  caster_dp_dx = dFdx(light_to_caster);
+    vec3  caster_dp_dy = dFdy(light_to_caster);
+#   endif
+    vec3  caster_normal    = cross(caster_dp_dx, caster_dp_dy);
+    float normal_length    = length(caster_normal);
+    vec3  centre           = get_point_shadow_texel_centre(light_to_caster, light_control_block.shadow_map_resolution);
+    vec3  centre_direction = normalize(centre);
+    float stored_distance  = length(light_to_caster);
+    if (normal_length > 0.0) {
+        vec3  plane_normal = caster_normal / normal_length;
+        float centre_cos   = abs(dot(plane_normal, centre_direction));
+        if (centre_cos >= erhe_point_shadow_plane_cos_min) {
+            // The farther of the plane's distance on the centre ray and
+            // the interpolated point's own distance, as for the 2D
+            // distance caster (VARIANT_SHADOW_DISTANCE above): a primitive
+            // whose snapped coverage reaches the centre past its true
+            // edge stores no extension nearer than its own points.
+            stored_distance = max(abs(dot(plane_normal, light_to_caster)) / centre_cos, stored_distance);
+        }
+    }
+    return stored_distance;
+}
+#endif
+
 void main()
 {
 #if ERHE_OVERDRAW == ERHE_OVERDRAW_RASTERIZED
@@ -419,121 +539,26 @@ void main()
     return;
 #endif
 
-#if defined(ERHE_VARIANT_SHADOW_DISTANCE)
-    // Shadow_technique_mode::distance caster for directional and spot lights:
-    // store the light distance, on this texel's centre ray, of the caster's
-    // plane into the R32F distance map (doc/erhe/shadows.md "The distance
-    // technique"). Positions are relative to this pass's view origin, the
-    // light camera position (the light block's view_origin), and the ray
-    // comes from the light's view-relative matrices, so every quantity here
-    // has the magnitude of the caster's distance from the light camera. The
-    // fragment runs at its pixel centre, the texel centre; the texel is found
-    // from the interpolated position's texture coordinates, which lie within
-    // a small fraction of a texel of that centre. The plane is the geometric
-    // normal of the interpolated position's derivatives and the interpolated
-    // point; any point of the plane gives the same distance, so neither the
-    // rasterizer's placement of the interpolated point nor its depth (with
-    // the rasterizer depth bias) reaches the stored value. A caster within
-    // erhe_shadow_distance_plane_cos_min of edge-on to the ray, or with no
-    // plane at this footprint, stores its interpolated point's distance.
-    // Unrendered texels keep the large clear value, which the receiver reads
-    // as "lit".
-    {
-        vec3  caster_position = v_view_relative_position;
-#   if __VERSION__ >= 450
-        vec3  caster_dp_dx = dFdxFine(caster_position);
-        vec3  caster_dp_dy = dFdyFine(caster_position);
-#   else
-        vec3  caster_dp_dx = dFdx(caster_position);
-        vec3  caster_dp_dy = dFdy(caster_position);
-#   endif
-        uint  light_index    = light_control_block.light_index;
-        Light_shadowed light = light_shadowed_array.lights[erhe_light_shadow_record(light_index)];
-        bool  is_directional = (light_index < light_block.directional_light_count);
-        float resolution     = light_control_block.shadow_map_resolution;
-        vec4  caster_in_texture_homogeneous = light.texture_from_view_relative * vec4(caster_position, 1.0);
-        vec2  caster_texel   = clamp(floor((caster_in_texture_homogeneous.xy / caster_in_texture_homogeneous.w) * resolution), vec2(0.0), vec2(resolution - 1.0));
-        vec3  ray_origin;
-        vec3  ray_direction;
-        get_shadow_distance_ray(
-            light.view_relative_from_texture,
-            light.direction_and_outer_spot_cos.xyz,
-            is_directional,
-            get_shadow_distance_texel_centre(caster_texel, resolution),
-            ray_origin,
-            ray_direction
-        );
-        vec3  caster_normal   = cross(caster_dp_dx, caster_dp_dy);
-        float normal_length   = length(caster_normal);
-        float stored_distance = get_shadow_distance_of_point(caster_position, ray_origin, ray_direction, is_directional);
-        if (normal_length > 0.0) {
-            vec3  plane_normal = caster_normal / normal_length;
-            float ray_cos      = dot(plane_normal, ray_direction);
-            if (abs(ray_cos) >= erhe_shadow_distance_plane_cos_min) {
-                // The farther of the plane's distance on the centre ray and
-                // the interpolated point's own distance. Coverage comes from
-                // the snapped vertices, so a primitive can cover a centre up
-                // to 1/256 pixel past its true edge; there its plane on the
-                // ray is an extension, which at a convex crease is nearer the
-                // light than the neighbour face by that step times the
-                // primitive's own slope. The interpolated point lies inside
-                // the primitive, on the far side of the neighbour's plane.
-                // The receiver compares its own plane on the ray, which the
-                // plane distance equals for its own surface, so taking the
-                // farther value never shadows a lit receiver.
-                stored_distance = max(dot(plane_normal, caster_position - ray_origin) / ray_cos, stored_distance);
-            }
-        }
-        out_color = vec4(stored_distance);
-        return;
-    }
+#if defined(ERHE_VARIANT_SHADOW_DISTANCE) && !defined(ERHE_VARIANT_SHADOW_TINT)
+    out_color = vec4(erhe_shadow_distance_caster_value());
+    return;
 #endif
 
-#if defined(ERHE_VARIANT_SHADOW_CUBE)
-    // Omnidirectional point-light shadow caster: store the radial distance
-    // from the light, on this texel's centre ray, of the caster's plane into
-    // the R32F cube face (doc/erhe/point_light_shadows.md "Stored distance").
-    // The plane is the geometric normal of the interpolated world position's
-    // derivatives and the interpolated point; any point of the plane gives
-    // the same distance, so the rasterizer's placement of the interpolated
-    // point (vertex snap, barycentric precision on large near-clipped
-    // triangles) does not reach the stored value. A caster within
-    // erhe_point_shadow_plane_cos_min of edge-on, or with no plane at this
-    // footprint, stores its interpolated point's distance. The cube face
-    // passes' view origin is the light position, so the view-relative
-    // position is the caster's offset from the light, of the magnitude of
-    // its distance from the light. The face resolution comes per pass in the
-    // light control block. Unrendered texels keep the large clear value,
-    // which the receiver reads as "lit".
-    {
-        vec3  light_to_caster = v_view_relative_position;
-#   if __VERSION__ >= 450
-        vec3  caster_dp_dx = dFdxFine(light_to_caster);
-        vec3  caster_dp_dy = dFdyFine(light_to_caster);
-#   else
-        vec3  caster_dp_dx = dFdx(light_to_caster);
-        vec3  caster_dp_dy = dFdy(light_to_caster);
-#   endif
-        vec3  caster_normal    = cross(caster_dp_dx, caster_dp_dy);
-        float normal_length    = length(caster_normal);
-        vec3  centre           = get_point_shadow_texel_centre(light_to_caster, light_control_block.shadow_map_resolution);
-        vec3  centre_direction = normalize(centre);
-        float stored_distance  = length(light_to_caster);
-        if (normal_length > 0.0) {
-            vec3  plane_normal = caster_normal / normal_length;
-            float centre_cos   = abs(dot(plane_normal, centre_direction));
-            if (centre_cos >= erhe_point_shadow_plane_cos_min) {
-                // The farther of the plane's distance on the centre ray and
-                // the interpolated point's own distance, as for the 2D
-                // distance caster (VARIANT_SHADOW_DISTANCE above): a primitive
-                // whose snapped coverage reaches the centre past its true
-                // edge stores no extension nearer than its own points.
-                stored_distance = max(abs(dot(plane_normal, light_to_caster)) / centre_cos, stored_distance);
-            }
-        }
-        out_color = vec4(stored_distance);
-        return;
-    }
+#if defined(ERHE_VARIANT_SHADOW_CUBE) && !defined(ERHE_VARIANT_SHADOW_TINT)
+    out_color = vec4(erhe_shadow_cube_caster_value());
+    return;
+#endif
+
+#if defined(ERHE_VARIANT_SHADOW_TINT)
+    // The value the tint depth map keeps: what the pass's own map holds for
+    // an occluder. Taken here, in uniform control flow (its derivatives).
+#  if defined(ERHE_VARIANT_SHADOW_DISTANCE)
+    float shadow_tint_depth = erhe_shadow_distance_caster_value();
+#  elif defined(ERHE_VARIANT_SHADOW_CUBE)
+    float shadow_tint_depth = erhe_shadow_cube_caster_value();
+#  else
+    float shadow_tint_depth = gl_FragCoord.z;
+#  endif
 #endif
 
 // The lit-path locals + light loops reference v_material_index,
@@ -665,24 +690,49 @@ void main()
 #    define ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) sample_point_light_visibility(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane)
 #  endif
 
+    // What the light loops multiply a shadow-mapped light by: its
+    // visibility, or with the shadow tint maps the visibility times the
+    // transmittance of the tint casters in front of the fragment, a color
+    // (doc/erhe/shadows.md "Transparent shadows").
+#  if defined(ERHE_USE_SHADOW_TINT)
+#    if defined(ERHE_SHADOW_NORMAL_OFFSET)
+#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD))
+#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD))
+#    else
+#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane)
+#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane)
+#    endif
+#    define ERHE_TRANSMISSION_TYPE vec3
+#    define ERHE_TRANSMISSION_TO_ACC(X) acc_vec3(X)
+#  else
+#    define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))
+#    define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)
+#    define ERHE_TRANSMISSION_TYPE vis_float
+#    define ERHE_TRANSMISSION_TO_ACC(X) acc_float(X)
+#  endif
+
     // Visibility phase (doc/plans/shader_fp16.md R1): the loop path looks up
     // every shadow-mapped light here, before the material and BRDF state is live.
 #  if !defined(ERHE_LIGHT_SHADING_CLUSTERED)
 #    define ERHE_SHADOW_RECORD_COUNT (ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)
 #    if ERHE_SHADOW_RECORD_COUNT > 0
+#      if defined(ERHE_USE_SHADOW_TINT)
+    vec3 shadow_visibility[ERHE_SHADOW_RECORD_COUNT];
+#      else
     float shadow_visibility[ERHE_SHADOW_RECORD_COUNT];
+#      endif
     for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED); ++i) {
-        shadow_visibility[i] = ERHE_SAMPLE_LIGHT_VISIBILITY(i, i);
+        shadow_visibility[i] = ERHE_SAMPLE_LIGHT_TRANSMISSION(i, i);
     }
     for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED); ++i) {
         uint light_index   = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED) + i;
         uint shadow_record = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED) + i;
-        shadow_visibility[shadow_record] = ERHE_SAMPLE_LIGHT_VISIBILITY(light_index, shadow_record);
+        shadow_visibility[shadow_record] = ERHE_SAMPLE_LIGHT_TRANSMISSION(light_index, shadow_record);
     }
     for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED); ++i) {
         uint           shadow_record = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED) + i;
         Light_shadowed light         = light_shadowed_array.lights[shadow_record];
-        shadow_visibility[shadow_record] = ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(shadow_record, light);
+        shadow_visibility[shadow_record] = ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(shadow_record, light);
     }
 #    endif
 #  endif
@@ -884,7 +934,7 @@ void main()
     if (sampled_alpha < float(material.alpha_cutoff)) {
         discard;
     }
-#elif ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR
+#elif (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT)
     {
         const float bayer4[16] = float[16](
              0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,
@@ -931,6 +981,24 @@ void main()
     // ERHE_VARIANT_DEPTH_ONLY_ALPHA_TEST: the fragment survived the color
     // pass's discard; depth and stencil are its only outputs (the pass's
     // pipeline writes no color), and the lit color below is not compiled.
+#elif defined(ERHE_VARIANT_SHADOW_TINT)
+    // Shadow tint caster (doc/erhe/shadows.md "Transparent shadows"): the
+    // pipeline multiplies the transmittance into the tint color map and
+    // keeps the value nearest the light in the tint depth map.
+    {
+#  if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
+        // A closed leaf (thickness above 0) is one layer: the faces turned
+        // away from the light write nothing.
+        if ((float(material.thickness) > 0.0) && !gl_FrontFacing) {
+            discard;
+        }
+        vec3 covered_transmittance = vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w);
+#  else
+        vec3 covered_transmittance = vec3(0.0);
+#  endif
+        out_tint_color = vec4(erhe_shadow_tint_transmittance(vec3(base_color), sampled_alpha, covered_transmittance), 1.0);
+        out_tint_depth = vec4(shadow_tint_depth);
+    }
 #else
 
     // Exposure is read here, before the light loops: the fp16 accumulation
@@ -1061,8 +1129,8 @@ void main()
         // The shadow-mapped light's visibility: the loop path's visibility
         // phase computed it (R1); the clustered path looks it up here.
 #  if defined(ERHE_LIGHT_SHADING_CLUSTERED)
-#    define ERHE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))
-#    define ERHE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)
+#    define ERHE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_TRANSMISSION((LIGHT_INDEX), (SHADOW_RECORD))
+#    define ERHE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION((SHADOW_RECORD), LIGHT)
 #  elif ERHE_SHADOW_RECORD_COUNT > 0
 #    define ERHE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) shadow_visibility[(SHADOW_RECORD)]
 #    define ERHE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) shadow_visibility[(SHADOW_RECORD)]
@@ -1085,8 +1153,8 @@ void main()
             vec3  L              = normalize(point_to_light); \
             float N_dot_L        = dot(N, L); \
             if (ERHE_LIGHT_REACHES(N_dot_L)) { \
-                vis_float light_visibility = vis_float(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
-                acc_vec3  intensity        = acc_vec3(ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * acc_float(light_visibility); \
+                ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
+                acc_vec3  intensity        = acc_vec3(ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
                 color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 0.0)); \
             } \
         }
@@ -1111,8 +1179,8 @@ void main()
             att_float range_attenuation = get_range_attenuation(light.radiance_and_range.w, length(point_to_light)); \
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
                 att_float spot_attenuation = get_spot_attenuation(-point_to_light, light.direction_and_outer_spot_cos.xyz, light.direction_and_outer_spot_cos.w, light.position_and_inner_spot_cos.w); \
-                vis_float light_visibility = vis_float(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
-                acc_vec3  intensity        = acc_vec3(float(range_attenuation * spot_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * acc_float(light_visibility); \
+                ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
+                acc_vec3  intensity        = acc_vec3(float(range_attenuation * spot_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
                 color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
@@ -1140,8 +1208,8 @@ void main()
             float N_dot_L        = dot(N, L); \
             att_float range_attenuation = get_range_attenuation(light.radiance_and_range.w, length(point_to_light)); \
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
-                vis_float light_visibility = vis_float(ERHE_POINT_LIGHT_VISIBILITY(shadow_record, light)); \
-                acc_vec3  intensity        = acc_vec3(float(range_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * acc_float(light_visibility); \
+                ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_POINT_LIGHT_VISIBILITY(shadow_record, light)); \
+                acc_vec3  intensity        = acc_vec3(float(range_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
                 color += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
@@ -1487,38 +1555,44 @@ void main()
             // shadow map is bound (sample_light_visibility() returns 1.0 then).
             // The receiver is sampled regardless of N.L, unlike the lit loops.
             uint  dbg_light_index = light_block.shadow_debug_light_index;
+            // With the shadow tint maps: times the transmittance of the tint
+            // casters in front of the receiver, a color.
+#    if defined(ERHE_USE_SHADOW_TINT)
+            vec3  dbg_visibility  = vec3(1.0);
+#    else
             float dbg_visibility  = 1.0;
+#    endif
 #    if defined(ERHE_LIGHT_SHADING_CLUSTERED)
             // The light block's runtime counts give the same category ranges.
             const uint dbg_spot_shadowed_begin  = light_block.directional_light_count;
             const uint dbg_point_shadowed_begin = dbg_spot_shadowed_begin + light_block.spot_light_count;
             if (dbg_light_index < light_block.directional_shadow_count) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_VISIBILITY(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
             }
             if ((dbg_light_index >= dbg_spot_shadowed_begin) && (dbg_light_index < (dbg_spot_shadowed_begin + light_block.spot_shadow_count))) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_VISIBILITY(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
             }
             if ((dbg_light_index >= dbg_point_shadowed_begin) && (dbg_light_index < (dbg_point_shadowed_begin + light_block.point_shadow_count))) {
                 Light_shadowed dbg_light = light_shadowed_array.lights[erhe_light_shadow_record(dbg_light_index)];
-                dbg_visibility = ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(erhe_light_shadow_record(dbg_light_index), dbg_light);
+                dbg_visibility = ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(erhe_light_shadow_record(dbg_light_index), dbg_light);
             }
 #    else
             const uint dbg_spot_shadowed_begin  = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED);
             const uint dbg_point_shadowed_begin = dbg_spot_shadowed_begin + uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED);
 #    if ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED > 0
             if (dbg_light_index < uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_VISIBILITY(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
             }
 #    endif
 #    if ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED > 0
             if ((dbg_light_index >= dbg_spot_shadowed_begin) && (dbg_light_index < (dbg_spot_shadowed_begin + uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED)))) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_VISIBILITY(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
             }
 #    endif
 #    if ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED > 0
             if ((dbg_light_index >= dbg_point_shadowed_begin) && (dbg_light_index < (dbg_point_shadowed_begin + uint(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)))) {
                 Light_shadowed dbg_light = light_shadowed_array.lights[erhe_light_shadow_record(dbg_light_index)];
-                dbg_visibility = ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(erhe_light_shadow_record(dbg_light_index), dbg_light);
+                dbg_visibility = ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(erhe_light_shadow_record(dbg_light_index), dbg_light);
             }
 #    endif
 #    endif

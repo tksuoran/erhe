@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_scene_renderer/draw_indirect_buffer.hpp"
 #include "erhe_scene_renderer/caster_extents_identity.hpp"
 #include "erhe_scene_renderer/cull_lanes.hpp"
@@ -85,6 +86,9 @@ public:
     // color picked by its primitive record index (standard.frag), no
     // texture, light or shadow map reads. A measurement mode.
     bool                  flat_draw_color  {false};
+    // The USE_SHADOW_TINT axis: the pass's Light_projections carry shadow
+    // tint maps (Light_projections::has_shadow_tint()).
+    bool                  shadow_tint_enabled{false};
 
     // Equal when make_environment_key() is (the cached resolutions depend on
     // the key only).
@@ -165,11 +169,15 @@ public:
     const erhe::graphics::Render_pass*      render_pass         {nullptr};
     erhe::graphics::Base_render_pipeline&   base_render_pipeline;
     const erhe::graphics::Color_blend_state* color_blend        {nullptr};
+    // Per color attachment overrides of color_blend, or null.
+    const erhe::graphics::Color_blend_attachments* color_blend_attachments{nullptr};
     Primitive_buffer&                       primitive_buffer;
     Draw_indirect_buffer&                   draw_indirect_buffer;
     erhe::Item_filter                       filter              {};
     std::span<const erhe::scene::Layer_id>  layers              {};
+    // Also selects the lists: those of get_shadow_caster_class(sub_variant).
     Shadow_sub_variant                      sub_variant         {Shadow_sub_variant::depth_only};
+    Shadow_pass_winding                     winding             {Shadow_pass_winding::as_pipeline};
     // The culling view of this pass: Draw_list_scene::add_cull_view() of
     // the planes of its light frustum (one cube face for a point light),
     // same convention and same per-entry test as
@@ -497,6 +505,8 @@ public:
     // Initial value of set_exclude_unlit_from_shadows(), so a new instance
     // classifies its first registrations with the caller's setting.
     bool                       exclude_unlit_from_shadows{false};
+    // Initial value of set_shadow_tint().
+    Shadow_tint                shadow_tint{Shadow_tint::disabled};
     // The device's GPU culling classifier (doc/plans/culling.md phase 5);
     // nullptr: the CPU path only, whatever publish() is asked for.
     Gpu_cull_classifier*       gpu_cull_classifier{nullptr};
@@ -777,6 +787,14 @@ public:
     // value: Draw_list_scene_create_info::exclude_unlit_from_shadows.
     void set_exclude_unlit_from_shadows(bool value);
     [[nodiscard]] auto get_exclude_unlit_from_shadows() const -> bool { return m_exclude_unlit_from_shadows; }
+    // Whether the shadow lists hold tint casters (get_shadow_caster_class(),
+    // doc/erhe/shadows.md "Transparent shadows"). Rebuilds every list at the
+    // next flush_pending(), as set_exclude_unlit_from_shadows().
+    void set_shadow_tint(Shadow_tint value);
+    [[nodiscard]] auto get_shadow_tint() const -> Shadow_tint { return m_shadow_tint; }
+    // Whether a published shadow list of the frame holds a tint caster
+    // (render phase).
+    [[nodiscard]] auto has_shadow_tint_casters(uint64_t frame_index) const -> bool;
 
     [[nodiscard]] auto find_object    (const erhe::scene::Mesh* mesh) const -> Draw_list_object_id;
     // The Lod record the mesh's entries were (or will be) registered with: the
@@ -1789,6 +1807,7 @@ private:
     std::vector<uint32_t>                                            m_multiview_view_counts;
     std::thread::id                                                  m_owner_thread_id;
     bool                                                             m_exclude_unlit_from_shadows{false};
+    Shadow_tint                                                      m_shadow_tint{Shadow_tint::disabled};
 
     // The working copy (main thread, prepare phase).
     std::vector<Draw_list>                                           m_draw_lists;

@@ -156,6 +156,7 @@ enum class Property_row_id : uint32_t
     settings_shadow_bias,
     settings_shadow_cull_mode,
     settings_shadow_technique,
+    settings_shadow_tint,
     settings_shadow_depth_bias_constant,
     settings_shadow_depth_bias_slope,
     settings_shadow_bias_texel_scale,

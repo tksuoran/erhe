@@ -120,6 +120,10 @@ public:
     // pushes the current setting to a (re-)registered root; a new root gets
     // it at creation (Draw_list_scene_dependencies).
     void set_exclude_unlit_from_shadows(bool value);
+    // Whether the scenes' shadow draw lists hold tint casters
+    // (get_shadow_tint() of the active graphics preset); called from the
+    // preset's change site.
+    void set_shadow_tint(bool value);
 
     // Main thread, from the change sites of the editor settings
     // pvs_resident_pages and pvs_stream_radius_pages (Settings window, MCP
@@ -203,6 +207,7 @@ private:
     App_context&                                m_context;
     ERHE_PROFILE_MUTEX(std::mutex,              m_mutex);
     std::vector<std::shared_ptr<Scene_root>>    m_scene_roots;
+    bool                                        m_shadow_tint{false}; // set_shadow_tint()
     // Scratch of rebuild_display_colors(); cleared after use, capacity kept.
     std::vector<std::shared_ptr<Scene_root>>          m_display_color_roots;
     std::vector<std::shared_ptr<erhe::scene::Mesh>>   m_display_color_meshes;

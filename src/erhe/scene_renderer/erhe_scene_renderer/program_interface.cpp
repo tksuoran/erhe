@@ -31,6 +31,15 @@ Program_interface::Program_interface(
             .location = 0
         }
     }
+    , shadow_tint_fragment_outputs{
+        erhe::graphics::Fragment_output{.name = "out_tint_color", .type = erhe::graphics::Glsl_type::float_vec4, .location = 0},
+        erhe::graphics::Fragment_output{.name = "out_tint_depth", .type = erhe::graphics::Glsl_type::float_vec4, .location = 1}
+    }
+    , shadow_tint_after_map_fragment_outputs{
+        erhe::graphics::Fragment_output{.name = "out_color",      .type = erhe::graphics::Glsl_type::float_vec4, .location = 0},
+        erhe::graphics::Fragment_output{.name = "out_tint_color", .type = erhe::graphics::Glsl_type::float_vec4, .location = 1},
+        erhe::graphics::Fragment_output{.name = "out_tint_depth", .type = erhe::graphics::Glsl_type::float_vec4, .location = 2}
+    }
     , mesh_memory        {mesh_memory}
     , config             {config}
     , camera_interface   {graphics_device, config.max_camera_count, config.view_count}
@@ -183,6 +192,50 @@ Program_interface::Program_interface(
                 .type              = erhe::graphics::Binding_type::combined_image_sampler,
                 .sampler_aspect    = erhe::graphics::Sampler_aspect::color,
                 .name              = "s_shadow_cube",
+                .glsl_type         = erhe::graphics::Glsl_type::sampler_cube_map_array,
+                .is_texture_heap   = false,
+                .immutable_sampler = &light_interface.shadow_sampler_no_compare,
+                .stage_flags       = erhe::graphics::Shader_stage_flags::fragment
+            },
+            {
+                // Shadow tint maps (doc/erhe/shadows.md "Transparent
+                // shadows"): the transmittance product in front of the
+                // nearest occluder, linearly filtered.
+                .binding_point     = c_texture_heap_slot_shadow_tint,
+                .type              = erhe::graphics::Binding_type::combined_image_sampler,
+                .sampler_aspect    = erhe::graphics::Sampler_aspect::color,
+                .name              = "s_shadow_tint",
+                .glsl_type         = erhe::graphics::Glsl_type::sampler_2d_array,
+                .is_texture_heap   = false,
+                .immutable_sampler = &light_interface.shadow_sampler_tint,
+                .stage_flags       = erhe::graphics::Shader_stage_flags::fragment
+            },
+            {
+                // The depth-like value of the tint caster nearest the light.
+                .binding_point     = c_texture_heap_slot_shadow_tint_depth,
+                .type              = erhe::graphics::Binding_type::combined_image_sampler,
+                .sampler_aspect    = erhe::graphics::Sampler_aspect::color,
+                .name              = "s_shadow_tint_depth",
+                .glsl_type         = erhe::graphics::Glsl_type::sampler_2d_array,
+                .is_texture_heap   = false,
+                .immutable_sampler = &light_interface.shadow_sampler_no_compare,
+                .stage_flags       = erhe::graphics::Shader_stage_flags::fragment
+            },
+            {
+                .binding_point     = c_texture_heap_slot_shadow_cube_tint,
+                .type              = erhe::graphics::Binding_type::combined_image_sampler,
+                .sampler_aspect    = erhe::graphics::Sampler_aspect::color,
+                .name              = "s_shadow_cube_tint",
+                .glsl_type         = erhe::graphics::Glsl_type::sampler_cube_map_array,
+                .is_texture_heap   = false,
+                .immutable_sampler = &light_interface.shadow_sampler_tint,
+                .stage_flags       = erhe::graphics::Shader_stage_flags::fragment
+            },
+            {
+                .binding_point     = c_texture_heap_slot_shadow_cube_tint_depth,
+                .type              = erhe::graphics::Binding_type::combined_image_sampler,
+                .sampler_aspect    = erhe::graphics::Sampler_aspect::color,
+                .name              = "s_shadow_cube_tint_depth",
                 .glsl_type         = erhe::graphics::Glsl_type::sampler_cube_map_array,
                 .is_texture_heap   = false,
                 .immutable_sampler = &light_interface.shadow_sampler_no_compare,

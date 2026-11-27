@@ -93,6 +93,13 @@
 #  define ERHE_VARIANT_DEPTH_ONLY_ALPHA_TEST 1
 #endif
 
+// ERHE_VARIANT_SHADOW_TINT is the caster of the shadow tint maps
+// (doc/erhe/shadows.md "Transparent shadows"): not a position pass, it runs
+// the material inputs up to the color pass's discard and writes the
+// fragment's transmittance and depth-like value. With
+// ERHE_VARIANT_SHADOW_DISTANCE / ERHE_VARIANT_SHADOW_CUBE it writes that
+// technique's distance as the depth-like value.
+
 // ERHE_VARIANT_FLAT_DRAW_COLOR is a derived gate: the FLAT_DRAW_COLOR
 // environment axis on a color variant (none of the pass variants below).
 // The fragment shader writes a palette color picked by the draw's record
@@ -112,7 +119,7 @@
 // shader either has no body (depth-only) or emits a packed ID color / flat
 // color directly. Use this gate at every "skip lit machinery" #if so the
 // variants stay in lock-step.
-#if (defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_DEPTH_ONLY_ALPHA_TEST)) || defined(ERHE_VARIANT_FLAT_DRAW_COLOR) || (defined(ERHE_VARIANT_ID_RENDER) && !defined(ERHE_VARIANT_ID_RENDER_ALPHA_TEST)) || (defined(ERHE_VARIANT_PVS) && !defined(ERHE_VARIANT_PVS_ALPHA_TEST)) || defined(ERHE_VARIANT_SHADOW_DISTANCE) || defined(ERHE_VARIANT_SHADOW_CUBE) || defined(ERHE_VARIANT_POINTS)
+#if (defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_DEPTH_ONLY_ALPHA_TEST)) || defined(ERHE_VARIANT_FLAT_DRAW_COLOR) || (defined(ERHE_VARIANT_ID_RENDER) && !defined(ERHE_VARIANT_ID_RENDER_ALPHA_TEST)) || (defined(ERHE_VARIANT_PVS) && !defined(ERHE_VARIANT_PVS_ALPHA_TEST)) || ((defined(ERHE_VARIANT_SHADOW_DISTANCE) || defined(ERHE_VARIANT_SHADOW_CUBE)) && !defined(ERHE_VARIANT_SHADOW_TINT)) || defined(ERHE_VARIANT_POINTS)
 #  define ERHE_VARIANT_POSITION_PASS 1
 #endif
 
@@ -259,7 +266,7 @@
 // (erhe_overdraw.glsl).
 #if !defined(ERHE_VARIANT_POSITION_PASS) && \
     ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
-     (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR))
+     ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT)))
 #  define ERHE_FRAGMENT_MAY_DISCARD 1
 #endif
 

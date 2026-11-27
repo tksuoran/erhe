@@ -13912,6 +13912,10 @@
           "description": "Shadow_technique_mode: depth, distance",
           "type": "string"
         },
+        "shadow_tint": {
+          "description": "true: transparent shadows (doc/erhe/shadows.md \"Transparent shadows\"): tint color and tint depth maps beside every shadow map; leaf materials, alpha-tested materials and alpha_blend / multiply materials color the light behind them. In effect only with shadow_enable on a device that supports the maps",
+          "type": "boolean"
+        },
         "light_shading": {
           "description": "Light_shading_mode: loops (per light type loops, the preset's light limits decide which lights are shaded), clustered (every active light shaded from per-fragment light cluster lists, doc/plans/clustered_lights.md) or automatic (the default: clustered while the scene has more than 16 active lights, else loops)",
           "type": "string"

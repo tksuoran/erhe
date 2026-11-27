@@ -3,6 +3,7 @@
 #include "erhe_hash/hash.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_scene/mesh.hpp"
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 
@@ -57,12 +58,16 @@ public:
     // the Material double_sided property (glTF material.doubleSided): selects a
     // face-culling-disabled pipeline variant, so it has to partition lists.
     bool                            double_sided        {false};
+    // Shadow lists: which draw of a shadow pass takes the list (occluder:
+    // the depth / distance map; tint: the tint maps). Color lists: occluder.
+    Shadow_caster_class             caster_class        {Shadow_caster_class::occluder};
     erhe::primitive::Primitive_mode primitive_mode      {erhe::primitive::Primitive_mode::polygon_fill};
     erhe::scene::Layer_id           layer_id            {0};
     Buffer_set                      buffer_set          {};
     // Primitive-derived shader key components only (no environment):
     //  - color : Shader_key{}.derive(material, vertex_format, vertex_space)
-    //  - shadow: USE_SKINNING, WORLD_SPACE_VERTICES and VERTEX_POSITION_ENCODING only (R4)
+    //  - shadow: USE_SKINNING, WORLD_SPACE_VERTICES and VERTEX_POSITION_ENCODING only (R4);
+    //    a tint caster list: as color (the caster reads the material)
     Shader_key                      primitive_key       {};
     uint64_t                        primitive_key_hash  {0};
 

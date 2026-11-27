@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Graphics_preset_entry",
-    version=10,
+    version=11,
     short_desc="Graphics quality preset",
     long_desc="",
     developer=False,
@@ -31,6 +31,12 @@ struct("Graphics_preset_entry",
         field("shadow_constant_bias_texels", Float,                      added_in=10, default="1.0f", short_desc="Shadow Constant Bias (texels)"),
         field("shadow_cull_mode",           EnumRef("Shadow_cull_mode"), added_in=1, default="Shadow_cull_mode::cull_back",       short_desc="Shadow Cull Mode"),
         field("shadow_technique",           EnumRef("Shadow_technique_mode"), added_in=1, default="Shadow_technique_mode::depth", short_desc="Shadow Technique"),
+        # Transparent shadows (v11; doc/erhe/shadows.md "Transparent shadows"):
+        # tint color and tint depth maps beside every shadow map, through which
+        # leaf materials, cutouts and light-filtering translucent materials
+        # color the light behind them. Roughly doubles shadow map memory.
+        # Older presets read the default.
+        field("shadow_tint",                Bool,                        added_in=11, default="false", short_desc="Transparent Shadows"),
         # Point lights cast omnidirectional shadows into an R32F cube-map array
         # (one cube / 6 faces per shadow-casting point light). These bound that
         # array independently of the 2D directional/spot shadow map because R32F

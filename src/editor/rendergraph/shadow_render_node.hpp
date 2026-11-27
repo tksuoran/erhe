@@ -26,6 +26,8 @@ namespace erhe::graphics       { class Command_buffer; class Device; class Gpu_t
 namespace erhe::scene          { class Camera; class Light; }
 namespace erhe::scene_renderer { class Draw_list_scene; class Light_projections; class Render_bucket_snapshot; }
 
+struct Graphics_preset_entry;
+
 namespace editor {
 
 class App_context;
@@ -40,6 +42,19 @@ class Viewport_scene_view;
 // ERHE_SHADOW_DEPTH_BITS variant before any shadow node exists.
 [[nodiscard]] auto choose_shadow_depth_format(erhe::graphics::Device& graphics_device, int requested_depth_bits) -> erhe::dataformat::Format;
 
+// The shadow tint maps' formats (doc/erhe/shadows.md "Transparent shadows").
+inline constexpr erhe::dataformat::Format shadow_tint_color_format = erhe::dataformat::Format::format_packed111110_vec3_unorm; // R11G11B10 float
+inline constexpr erhe::dataformat::Format shadow_tint_depth_format = erhe::dataformat::Format::format_32_scalar_float;
+
+// Whether the device can draw the shadow tint maps: a blend state per color
+// attachment, and both formats renderable with blending.
+[[nodiscard]] auto is_shadow_tint_supported(erhe::graphics::Device& graphics_device) -> bool;
+
+// Whether the preset draws the shadow tint maps on this device: the value of
+// Shadow_node_configuration::tint and of the scenes' draw lists
+// (App_scenes::set_shadow_tint()).
+[[nodiscard]] auto get_shadow_tint(const Graphics_preset_entry& graphics_preset, erhe::graphics::Device& graphics_device) -> bool;
+
 // What Shadow_render_node::reconfigure() allocates the shadow maps and their
 // render passes for. depth_bits is the requested depth bit count, the input
 // to choose_shadow_depth_format().
@@ -52,6 +67,7 @@ public:
     int  light_count       {0};
     int  depth_bits        {0};
     bool distance_technique{false};
+    bool tint              {false}; // get_shadow_tint()
     int  point_resolution  {0};
     int  point_light_count {0};
 };
@@ -243,6 +259,10 @@ private:
     // shader variant follows the format of m_texture
     // (erhe::scene_renderer::get_shadow_depth_bits_axis()).
     std::shared_ptr<erhe::graphics::Texture>                  m_distance_texture;
+    // The tint color and tint depth maps beside m_texture (configuration
+    // tint), color attachments of m_render_passes after the distance map.
+    std::shared_ptr<erhe::graphics::Texture>                  m_tint_texture;
+    std::shared_ptr<erhe::graphics::Texture>                  m_tint_depth_texture;
     // The configuration last applied by reconfigure() (render phase owned
     // after construction).
     Shadow_node_configuration                                 m_configuration;
@@ -274,6 +294,9 @@ private:
     // point_shadow_resolution / point_shadow_light_count.
     std::shared_ptr<erhe::graphics::Texture>                  m_point_cube_texture;
     std::shared_ptr<erhe::graphics::Texture>                  m_point_cube_depth;
+    // The cubes' tint maps: color attachments 1 and 2 of m_point_render_passes.
+    std::shared_ptr<erhe::graphics::Texture>                  m_point_cube_tint_texture;
+    std::shared_ptr<erhe::graphics::Texture>                  m_point_cube_tint_depth_texture;
     std::vector<std::unique_ptr<erhe::graphics::Render_pass>> m_point_render_passes;
     erhe::math::Viewport                                      m_point_viewport{0, 0, 0, 0};
     std::vector<std::string>                                  m_gpu_timer_labels;

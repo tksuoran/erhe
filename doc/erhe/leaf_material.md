@@ -75,6 +75,13 @@ reflectance.
   receiver-plane lookups do not depend on the plane normal's sign; the
   normal-offset lookups offset along the geometric normal turned toward the
   light (`erhe_light.glsl`).
+- Transparent shadows: with the graphics preset's `shadow_tint` a leaf is
+  a tint caster, not an occluder: the surfaces behind it receive the
+  light times `diffuse_transmission * diffuse_transmission_color`, and a
+  leaf with `thickness` above 0 counts as one layer
+  (`doc/erhe/shadows.md` "Transparent shadows"). The lookup position
+  above then also places the far face of a closed leaf at its lit face,
+  so a leaf is not shaded by its own tint.
 
 The ray query shader (`erhe_ray_hit.glsl`) shades a leaf material with the
 isotropic BRDF.
@@ -139,4 +146,4 @@ leaf cases of `Shader_key_*` (`erhe_scene_renderer` tests),
 
 - [../plans/leaf_material.md](../plans/leaf_material.md): textures, the baked
   translucency of Habel's thesis, the ray query path, USD.
-- [../plans/transparent_shadows.md](../plans/transparent_shadows.md): the light a leaf transmits tinting the receivers behind it.
+- [../plans/transparent_shadows.md](../plans/transparent_shadows.md): transparent shadows, the open verification and the shading of leaves inside a stack.

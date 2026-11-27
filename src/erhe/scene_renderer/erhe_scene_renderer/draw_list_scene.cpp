@@ -60,6 +60,7 @@ public:
     const erhe::primitive::Buffer_mesh* buffer_mesh {nullptr};
     erhe::primitive::Mesh_variant       variant     {erhe::primitive::Mesh_variant::original};
     erhe::primitive::Blending_class     blending   {erhe::primitive::Blending_class::opaque};
+    Shadow_caster_class                 caster_class{Shadow_caster_class::occluder};
     Buffer_set                          buffer_set {};
     Shader_key                          key        {};
     erhe::primitive::Index_range        index_range{};
@@ -72,6 +73,7 @@ public:
     const erhe::primitive::Primitive_mode primitive_mode,
     const Draw_purpose                    purpose,
     const bool                            exclude_unlit_from_shadows,
+    const Shadow_tint                     shadow_tint,
     const Vertex_space                    vertex_space
 ) -> Primitive_classification
 {
@@ -110,11 +112,14 @@ public:
     // one helper both the draw lists and the render buckets ask.
     result.double_sided = erhe::scene::is_double_sided(mesh, mesh_primitive);
 
-    // Shadow lists take opaque casters only (Shadow_renderer uses
-    // opaque_primitives_only): the position-only caster variants have no
-    // alpha test, so alpha-tested and translucent primitives cast nothing.
-    if ((purpose == Draw_purpose::shadow) && (result.blending != erhe::primitive::Blending_class::opaque)) {
-        return result;
+    // Shadow lists take the occluders (opaque: the position-only caster
+    // variants have no alpha test) and, with tint maps, the tint casters
+    // (doc/erhe/shadows.md "Transparent shadows").
+    if (purpose == Draw_purpose::shadow) {
+        result.caster_class = get_shadow_caster_class(material, shadow_tint);
+        if (result.caster_class == Shadow_caster_class::none) {
+            return result;
+        }
     }
 
     // Unlit (KHR_materials_unlit) primitives are backdrop geometry, not
@@ -148,6 +153,12 @@ public:
             // skinning, and how a_position is encoded - without the latter a
             // quantized mesh would rasterize its caster from raw [-1,1]
             // positions while the lit pass decodes correctly.
+            if (result.caster_class == Shadow_caster_class::tint) {
+                // The tint caster evaluates the material up to the color
+                // pass's discard: the key is the color key.
+                result.key = Shader_key{}.derive(material, &vertex_input_entry.vertex_format, vertex_space);
+                break;
+            }
             const Shader_key full = Shader_key{}.derive(nullptr, &vertex_input_entry.vertex_format, vertex_space);
             result.key = Shader_key{};
             result.key.set(Shader_bool::USE_SKINNING,         full.get(Shader_bool::USE_SKINNING));
@@ -295,7 +306,24 @@ auto c_str(const Shadow_sub_variant sub_variant) -> const char*
         case Shadow_sub_variant::depth_only:          return "depth_only";
         case Shadow_sub_variant::depth_only_distance: return "depth_only_distance";
         case Shadow_sub_variant::cube:                return "cube";
+        case Shadow_sub_variant::tint_depth:          return "tint_depth";
+        case Shadow_sub_variant::tint_distance:       return "tint_distance";
+        case Shadow_sub_variant::tint_cube:           return "tint_cube";
         default:                                      return "?";
+    }
+}
+
+auto get_shadow_caster_class(const Shadow_sub_variant sub_variant) -> Shadow_caster_class
+{
+    switch (sub_variant) {
+        case Shadow_sub_variant::tint_depth:
+        case Shadow_sub_variant::tint_distance:
+        case Shadow_sub_variant::tint_cube: {
+            return Shadow_caster_class::tint;
+        }
+        default: {
+            return Shadow_caster_class::occluder;
+        }
     }
 }
 
@@ -343,6 +371,7 @@ auto Color_environment::make_environment_key() const -> Shader_key
     key.set(Shader_bool::USE_DDGI,                                ddgi_enabled);
     key.set(Shader_bool::USE_LIGHTMAP,                            lightmap_enabled);
     key.set(Shader_bool::FLAT_DRAW_COLOR,                         flat_draw_color);
+    key.set(Shader_bool::USE_SHADOW_TINT,                         shadow_tint_enabled);
     return key;
 }
 
@@ -355,6 +384,7 @@ Draw_list_scene::Draw_list_scene(const Draw_list_scene_create_info& create_info)
     , m_multiview_view_counts  {create_info.multiview_view_counts.begin(), create_info.multiview_view_counts.end()}
     , m_owner_thread_id        {std::this_thread::get_id()}
     , m_exclude_unlit_from_shadows{create_info.exclude_unlit_from_shadows}
+    , m_shadow_tint            {create_info.shadow_tint}
     , m_gpu_cull_classifier    {create_info.gpu_cull_classifier}
     , m_cull_frame_registry    {*create_info.cull_frame_registry}
     , m_pvs_read_executor      {create_info.pvs_read_executor}
@@ -495,7 +525,7 @@ void Draw_list_scene::add_entries(const uint32_t object_index)
     for (std::size_t i = 0, count = primitives.size(); i < count; ++i) {
         for (const Draw_purpose purpose : purposes) {
             const Primitive_classification classification = classify_primitive(
-                m_mesh_memory, *mesh, primitives[i], primitive_mode, purpose, m_exclude_unlit_from_shadows, get_vertex_space(object.mobility)
+                m_mesh_memory, *mesh, primitives[i], primitive_mode, purpose, m_exclude_unlit_from_shadows, m_shadow_tint, get_vertex_space(object.mobility)
             );
             if (!classification.accepted) {
                 continue;
@@ -506,6 +536,7 @@ void Draw_list_scene::add_entries(const uint32_t object_index)
             key.blending             = classification.blending;
             key.negative_determinant = object.negative_determinant;
             key.double_sided         = classification.double_sided;
+            key.caster_class         = classification.caster_class;
             key.primitive_mode       = primitive_mode;
             key.layer_id             = object.layer_id;
             key.buffer_set           = classification.buffer_set;
@@ -1404,7 +1435,7 @@ auto Draw_list_scene::try_material_slot_update(const uint32_t object_index) -> b
     for (std::size_t i = 0, count = primitives.size(); i < count; ++i) {
         for (const Draw_purpose purpose : purposes) {
             const Primitive_classification classification = classify_primitive(
-                m_mesh_memory, *mesh, primitives[i], primitive_mode, purpose, m_exclude_unlit_from_shadows, get_vertex_space(object.mobility)
+                m_mesh_memory, *mesh, primitives[i], primitive_mode, purpose, m_exclude_unlit_from_shadows, m_shadow_tint, get_vertex_space(object.mobility)
             );
             if (!classification.accepted) {
                 continue;
@@ -1422,6 +1453,7 @@ auto Draw_list_scene::try_material_slot_update(const uint32_t object_index) -> b
             key.blending             = classification.blending;
             key.negative_determinant = object.negative_determinant;
             key.double_sided         = classification.double_sided;
+            key.caster_class         = classification.caster_class;
             key.primitive_mode       = primitive_mode;
             key.layer_id             = object.layer_id;
             key.buffer_set           = classification.buffer_set;
@@ -1499,6 +1531,34 @@ void Draw_list_scene::set_exclude_unlit_from_shadows(const bool value)
     // slot of the frame comes from one classification.
     log_draw_list->info("Draw_list_scene: exclude unlit from shadows = {}; queueing draw list rebuild", value);
     enqueue_rebuild_all();
+}
+
+void Draw_list_scene::set_shadow_tint(const Shadow_tint value)
+{
+    assert_main_thread();
+
+    if (m_shadow_tint == value) {
+        return;
+    }
+    m_shadow_tint = value;
+    // Enqueued, as set_exclude_unlit_from_shadows().
+    log_draw_list->info("Draw_list_scene: shadow tint = {}; queueing draw list rebuild", value == Shadow_tint::enabled);
+    enqueue_rebuild_all();
+}
+
+auto Draw_list_scene::has_shadow_tint_casters(const uint64_t frame_index) const -> bool
+{
+    assert_render_phase();
+    for (const Draw_list& draw_list : get_published_draw_lists(frame_index)) {
+        if (
+            (draw_list.key.purpose == Draw_purpose::shadow) &&
+            (draw_list.key.caster_class == Shadow_caster_class::tint) &&
+            !draw_list.entries.empty()
+        ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Draw_list_scene::rebuild_all()
@@ -2525,6 +2585,7 @@ auto Draw_list_scene::resolve_shadow_stages(
     }
     // Shadow key: USE_SKINNING (from registration) plus the sub-variant's forced
     // bits, empty environment - as Shadow_renderer::draw_shadow_casters builds it.
+    ERHE_VERIFY(draw_list.key.caster_class == get_shadow_caster_class(sub_variant));
     Shader_key key = draw_list.key.primitive_key;
     switch (sub_variant) {
         case Shadow_sub_variant::depth_only: {
@@ -2537,6 +2598,20 @@ auto Draw_list_scene::resolve_shadow_stages(
             break;
         }
         case Shadow_sub_variant::cube: {
+            key.set(Shader_bool::VARIANT_SHADOW_CUBE, true);
+            break;
+        }
+        case Shadow_sub_variant::tint_depth: {
+            key.set(Shader_bool::VARIANT_SHADOW_TINT, true);
+            break;
+        }
+        case Shadow_sub_variant::tint_distance: {
+            key.set(Shader_bool::VARIANT_SHADOW_TINT,     true);
+            key.set(Shader_bool::VARIANT_SHADOW_DISTANCE, true);
+            break;
+        }
+        case Shadow_sub_variant::tint_cube: {
+            key.set(Shader_bool::VARIANT_SHADOW_TINT, true);
             key.set(Shader_bool::VARIANT_SHADOW_CUBE, true);
             break;
         }
@@ -4407,11 +4482,15 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
         ERHE_VERIFY(&parameters.primitive_buffer == m_shadow_selection_primitive_buffer);
     }
     const Draw_command_source command_source = gpu_commands ? Draw_command_source::gpu_generated : Draw_command_source::cpu_written;
+    const Shadow_caster_class caster_class   = get_shadow_caster_class(parameters.sub_variant);
 
     for (std::size_t list_index = 0, list_end = draw_lists.size(); list_index < list_end; ++list_index) {
         const Draw_list&     draw_list = draw_lists[list_index];
         const Draw_list_key& key       = draw_list.key;
         if ((key.purpose != Draw_purpose::shadow) || draw_list.entries.empty()) {
+            continue;
+        }
+        if (key.caster_class != caster_class) {
             continue;
         }
         if (!is_layer_selected(parameters.layers, key.layer_id)) {
@@ -4429,8 +4508,10 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
             &stages->shader_stages,
             vertex_input.vertex_input.get(),
             &vertex_input.vertex_format,
-            key.negative_determinant,
-            key.double_sided
+            key.negative_determinant != (parameters.winding == Shadow_pass_winding::reversed),
+            key.double_sided,
+            erhe::graphics::Indirect_count_draw_support::disabled,
+            parameters.color_blend_attachments
         );
         if (render_pipeline == nullptr) {
             log_draw_list->warn("No shadow render pipeline for draw list {}: {}", list_index, key.describe());

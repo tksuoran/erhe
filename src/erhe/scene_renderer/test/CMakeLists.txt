@@ -26,6 +26,7 @@ add_executable(${_target}
     test_pvs_streaming.cpp
     test_shader_define_constants.cpp
     test_shader_key.cpp
+    test_shadow_caster_class.cpp
 )
 
 target_link_libraries(${_target}
@@ -67,6 +68,7 @@ if (TARGET erhe::gpu_test_support)
         test_pvs_disocclusion_cases.hpp
         test_pvs_disocclusion_gpu.cpp
         test_shadow_gpu.cpp
+        test_shadow_tint_gpu.cpp
     )
 
     target_link_libraries(${_gpu_target}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 #include "erhe_scene_renderer/draw_list_entry.hpp"
 #include "erhe_scene_renderer/draw_list_key.hpp"
 
@@ -38,7 +39,24 @@ enum class Shadow_sub_variant : uint8_t
     depth_only          = 0, // directional / spot, depth technique
     depth_only_distance = 1, // directional / spot, distance technique (VARIANT_SHADOW_DISTANCE)
     cube                = 2, // point light cube faces (VARIANT_SHADOW_CUBE)
-    count               = 3
+    // The tint casters of the three passes above (VARIANT_SHADOW_TINT,
+    // doc/erhe/shadows.md "Transparent shadows"): these draw the lists of
+    // Shadow_caster_class::tint, the three above the occluder lists.
+    tint_depth          = 3,
+    tint_distance       = 4,
+    tint_cube           = 5,
+    count               = 6
+};
+
+[[nodiscard]] auto get_shadow_caster_class(Shadow_sub_variant sub_variant) -> Shadow_caster_class;
+
+// Whether a shadow draw's projection reverses the winding its pipeline was
+// built for (a cube face pass's clip-space y flip): the draw then takes the
+// winding-flipped pipeline variants.
+enum class Shadow_pass_winding : uint8_t
+{
+    as_pipeline = 0,
+    reversed    = 1
 };
 
 [[nodiscard]] auto c_str(Shadow_sub_variant sub_variant) -> const char*;
@@ -342,7 +360,7 @@ public:
     std::array<
         const erhe::graphics::Reloadable_shader_stages*,
         static_cast<std::size_t>(Shadow_sub_variant::count)
-    >                                                 shadow{nullptr, nullptr, nullptr};
+    >                                                 shadow{};
     std::array<
         const erhe::graphics::Reloadable_shader_stages*,
         static_cast<std::size_t>(Pvs_sub_variant::count)

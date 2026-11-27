@@ -259,6 +259,48 @@ vec3 get_shadow_distance_tap(
 }
 #endif
 
+#if defined(ERHE_SHADOW_MAPS)
+// The stored values a lookup compares against: the shadow map's, or with
+// tint_map (ERHE_USE_SHADOW_TINT) the tint depth map's, which holds the same
+// quantity for the tint caster nearest the light.
+vec4 erhe_gather_shadow_depth(bool tint_map, vec3 uv_layer)
+{
+#   if defined(ERHE_USE_SHADOW_TINT)
+    if (tint_map) {
+        return textureGather(s_shadow_tint_depth, uv_layer, 0);
+    }
+#   endif
+    return textureGather(s_shadow_no_compare, uv_layer);
+}
+vec4 erhe_gather_shadow_distance(bool tint_map, vec3 uv_layer)
+{
+#   if defined(ERHE_USE_SHADOW_TINT)
+    if (tint_map) {
+        return textureGather(s_shadow_tint_depth, uv_layer, 0);
+    }
+#   endif
+    return textureGather(s_shadow_distance, uv_layer, 0);
+}
+float erhe_fetch_shadow_distance(bool tint_map, vec3 uv_layer)
+{
+#   if defined(ERHE_USE_SHADOW_TINT)
+    if (tint_map) {
+        return textureLod(s_shadow_tint_depth, uv_layer, 0.0).r;
+    }
+#   endif
+    return textureLod(s_shadow_distance, uv_layer, 0.0).r;
+}
+float erhe_fetch_shadow_cube(bool tint_map, vec4 direction_cube)
+{
+#   if defined(ERHE_USE_SHADOW_TINT)
+    if (tint_map) {
+        return textureLod(s_shadow_cube_tint_depth, direction_cube, 0.0).r;
+    }
+#   endif
+    return textureLod(s_shadow_cube, direction_cube, 0.0).r;
+}
+#endif
+
 // view_relative_position: the receiver position relative to this pass's view
 // origin (standard.vert v_view_relative_position). receiver_plane: xyz = unit
 // geometric normal of the receiver plane, either orientation, or 0 when
@@ -272,7 +314,11 @@ vec3 get_shadow_distance_tap(
 // view-relative position and its vertex rounding bound (standard.vert:
 // v_view_relative_position, v_position_rounding); receiver_plane is
 // get_receiver_geometric_normal() of them.
-float sample_light_visibility(vec3 view_relative_position, float vertex_rounding, uint light_index, uint shadow_record, vec4 receiver_plane) {
+// tint_map false: the light's visibility at the receiver (1.0 = lit), against
+// the shadow map. tint_map true (ERHE_USE_SHADOW_TINT): the same comparison
+// against the tint depth map, 1.0 where the receiver is not behind the tint
+// caster nearest the light (doc/erhe/shadows.md "Transparent shadows").
+float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint light_index, uint shadow_record, vec4 receiver_plane, bool tint_map) {
 #if defined(ERHE_SHADOW_MAPS)
     if (light_block.shadow_texture_compare.x == max_u32) {
         return 1.0;
@@ -452,13 +498,13 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
         // centre whose plane point is farther from the light than the
         // receiver point compares the receiver point's own distance.
         vec3  tap    = get_shadow_distance_tap(nearest_texel, resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
-        float stored = textureLod(s_shadow_distance, vec3(get_shadow_distance_texel_centre(nearest_texel, resolution), array_layer), 0.0).r;
+        float stored = erhe_fetch_shadow_distance(tint_map, vec3(get_shadow_distance_texel_centre(nearest_texel, resolution), array_layer));
         return ((min(tap.x, tap.y) - tap.z) > stored) ? 0.0 : 1.0;
 #   elif ERHE_SHADOW_FILTER == 2
         // One textureGather() at the corner the gather_base set shares,
         // one-sided per tap, bilinearly weighted by gather_fraction.
         const vec2 corners[4] = vec2[4](vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0), vec2(0.0, 0.0));
-        vec4 stored4      = textureGather(s_shadow_distance, vec3((gather_base + 1.0) / resolution, array_layer), 0);
+        vec4 stored4      = erhe_gather_shadow_distance(tint_map, vec3((gather_base + 1.0) / resolution, array_layer));
         vec4 attenuation4 = vec4(0.0);
         for (int t = 0; t < 4; ++t) {
             vec3 tap = get_shadow_distance_tap(gather_base + corners[t], resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
@@ -482,7 +528,7 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
         for (int gj = 0; gj < gathers; ++gj) {
             for (int gi = 0; gi < gathers; ++gi) {
                 vec2 gather_texel = (vec2(float(gi), float(gj)) - float(gathers - 1) * 0.5) * 2.0;
-                vec4 stored4      = textureGather(s_shadow_distance, vec3((gather_base + gather_texel + 1.0) / resolution, array_layer), 0);
+                vec4 stored4      = erhe_gather_shadow_distance(tint_map, vec3((gather_base + gather_texel + 1.0) / resolution, array_layer));
                 for (int t = 0; t < 4; ++t) {
                     vec3 tap = get_shadow_distance_tap(gather_base + gather_texel + corners[t], resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
 #       if ERHE_SHADOW_BIAS == ERHE_SHADOW_BIAS_RECEIVER_PLANE
@@ -496,6 +542,11 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
         }
         return visibility / float(K * K);
 #   endif
+    }
+    // A light sampled with the depth technique below has distances in its
+    // tint depth layer: every receiver takes the tint.
+    if (tint_map) {
+        return 0.0;
     }
 #endif // ERHE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE
 
@@ -611,7 +662,9 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
     float format_error = (2.0 * u) * abs_z;
 #   endif
     vec2  bias_scales  = light_block.shadow_bias_scales;
-    float minimum_bias = (bias_scales.x * gradient_error) + (bias_scales.y * (projection_error + position_error + raster_error)) + format_error;
+    // The tint depth map is R32F: a float ulp, whatever the shadow map's format.
+    float map_format_error = tint_map ? ((2.0 * u) * abs_z) : format_error;
+    float minimum_bias = (bias_scales.x * gradient_error) + (bias_scales.y * (projection_error + position_error + raster_error)) + map_format_error;
     // Added to every tap reference, like snap_bias.
     float tap_bias     = snap_bias + ((-cdd) * minimum_bias);
 
@@ -651,6 +704,14 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
         // (per light, after the alpha-test discard). GLSL has no core
         // textureLod for sampler2DArrayShadow.
         vec4  uv_ref_layer = vec4((nearest_texel + 0.5) / shadowmap_resolution, array_layer, D_ref);
+#       if defined(ERHE_USE_SHADOW_TINT)
+        if (tint_map) {
+            // The float map has no grid to snap the reference to.
+            float tint_reference = clamp(D_ref_, 0.0, 1.0);
+            float tint_stored    = textureLod(s_shadow_tint_depth, uv_ref_layer.xyz, 0.0).r;
+            return ((-cdd) * tint_reference >= (-cdd) * tint_stored) ? 1.0 : 0.0;
+        }
+#       endif
         return textureGrad(s_shadow_compare, uv_ref_layer, vec2(0.0), vec2(0.0));
     }
 #   elif ERHE_SHADOW_FILTER == 2
@@ -659,7 +720,7 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
         // four comparison results, for a smooth sub-texel-accurate edge.
         // Gathered at the corner the four texels of the gather_base set share,
         // so the hardware selects exactly that set.
-        vec4 shadowDepths = textureGather(s_shadow_no_compare, vec3((gather_base + 1.0) / shadowmap_resolution, array_layer));
+        vec4 shadowDepths = erhe_gather_shadow_depth(tint_map, vec3((gather_base + 1.0) / shadowmap_resolution, array_layer));
 
         // textureGather() returns the four texels in counter-clockwise order
         // starting from the upper-left: (0, 1), (1, 1), (1, 0), (0, 0) relative
@@ -718,7 +779,7 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
                 // is measured from the sample point with gather_fraction.
                 vec2 gather_texel = (vec2(float(gi), float(gj)) - float(gathers - 1) * 0.5) * 2.0;
                 vec2 guv          = (gather_base + gather_texel + 1.0) / shadowmap_resolution;
-                vec4 depths       = textureGather(s_shadow_no_compare, vec3(guv, array_layer));
+                vec4 depths       = erhe_gather_shadow_depth(tint_map, vec3(guv, array_layer));
                 for (int t = 0; t < 4; ++t) {
                     // Sample point -> centre of this tap's texel.
                     vec2 texel_uv_offset = (gather_texel + corners[t] - gather_fraction) / shadowmap_resolution;
@@ -751,6 +812,32 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
     return 1.0;
 #endif
 }
+
+float sample_light_visibility(vec3 view_relative_position, float vertex_rounding, uint light_index, uint shadow_record, vec4 receiver_plane) {
+    return sample_light_map(view_relative_position, vertex_rounding, light_index, shadow_record, receiver_plane, false);
+}
+
+#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+// The light's visibility times the transmittance of the tint casters between
+// the light and the receiver (doc/erhe/shadows.md "Transparent shadows"): the
+// tint map's product, taken where the receiver is behind the tint caster
+// nearest the light. Arguments as sample_light_visibility().
+vec3 sample_light_transmission(vec3 view_relative_position, float vertex_rounding, uint light_index, uint shadow_record, vec4 receiver_plane) {
+    float visibility = sample_light_map(view_relative_position, vertex_rounding, light_index, shadow_record, receiver_plane, false);
+    if (!(visibility > 0.0)) {
+        return vec3(0.0);
+    }
+    float in_front = sample_light_map(view_relative_position, vertex_rounding, light_index, shadow_record, receiver_plane, true);
+    if (in_front >= 1.0) {
+        return vec3(visibility);
+    }
+    Light_shadowed light          = light_shadowed_array.lights[shadow_record];
+    vec3           receiver_point = get_light_relative_position(view_relative_position, light.view_origin.xyz);
+    vec4           h              = light.texture_from_view_relative * vec4(receiver_point, 1.0);
+    vec3           tint           = textureLod(s_shadow_tint, vec3(h.xy / h.w, light.shadow_params.y), 0.0).rgb;
+    return visibility * mix(tint, vec3(1.0), in_front);
+}
+#endif
 
 // Omnidirectional point-light shadow lookup (derivation in
 // doc/erhe/point_light_shadows.md "Receiver bias"). The caster rasterizes
@@ -819,7 +906,8 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
 // sample_light_visibility(); light_view_origin, cube_index and
 // caster_vertex_rounding are the light's hot record view_origin.xyz,
 // shadow_params.z and shadow_params.x.
-float sample_point_light_visibility(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane)
+// tint_map: as sample_light_map().
+float sample_point_light_map(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane, bool tint_map)
 {
 #if defined(ERHE_SHADOW_MAPS)
     const float u            = erhe_fp32_unit_roundoff;
@@ -833,7 +921,7 @@ float sample_point_light_visibility(vec3 view_relative_position, float vertex_ro
     vec3  centre           = get_point_shadow_texel_centre(light_to_receiver, resolution);
     float centre_length    = length(centre);
     vec3  centre_direction = centre / centre_length;
-    float stored           = textureLod(s_shadow_cube, vec4(centre, cube_index), 0.0).r;
+    float stored           = erhe_fetch_shadow_cube(tint_map, vec4(centre, cube_index));
 
     // Receiver plane, determined and clamped as in sample_light_visibility().
     vec3  receiver_normal  = receiver_plane.xyz;
@@ -903,6 +991,29 @@ float sample_point_light_visibility(vec3 view_relative_position, float vertex_ro
 #endif
 }
 
+float sample_point_light_visibility(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane)
+{
+    return sample_point_light_map(view_relative_position, vertex_rounding, light_view_origin, cube_index, caster_vertex_rounding, receiver_plane, false);
+}
+
+#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+// As sample_light_transmission(), for a point light's cube.
+vec3 sample_point_light_transmission(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane)
+{
+    float visibility = sample_point_light_map(view_relative_position, vertex_rounding, light_view_origin, cube_index, caster_vertex_rounding, receiver_plane, false);
+    if (!(visibility > 0.0)) {
+        return vec3(0.0);
+    }
+    float in_front = sample_point_light_map(view_relative_position, vertex_rounding, light_view_origin, cube_index, caster_vertex_rounding, receiver_plane, true);
+    if (in_front >= 1.0) {
+        return vec3(visibility);
+    }
+    vec3 light_to_receiver = get_light_relative_position(view_relative_position, light_view_origin);
+    vec3 tint              = textureLod(s_shadow_cube_tint, vec4(light_to_receiver, cube_index), 0.0).rgb;
+    return visibility * mix(tint, vec3(1.0), in_front);
+}
+#endif
+
 // Normal-offset lookups (ERHE_SHADOW_BIAS_NORMAL_OFFSET; doc/erhe/shadows.md
 // "Normal offset bias"). The receiver point moves along its geometric normal
 // by normal_texels * texel * sin(theta) and toward the light by
@@ -961,5 +1072,58 @@ float sample_point_light_visibility_normal_offset(vec3 view_relative_position, v
     return 1.0;
 #endif
 }
+
+#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+// The normal-offset lookups with the tint maps: one nearest fetch of the
+// tint depth at the offset receiver decides whether it is behind the tint
+// caster nearest the light.
+vec3 sample_light_transmission_normal_offset(vec3 view_relative_position, vec3 geometric_normal, uint shadow_record) {
+    float visibility = sample_light_visibility_normal_offset(view_relative_position, geometric_normal, shadow_record);
+    if (!(visibility > 0.0)) {
+        return vec3(0.0);
+    }
+    Light_shadowed light = light_shadowed_array.lights[shadow_record];
+    vec3  receiver_point = get_light_relative_position(view_relative_position, light.view_origin.xyz);
+    bool  perspective    = light.mobile_bias.y != 0.0;
+    float light_distance = perspective ? length(receiver_point) : 1.0;
+    vec3  to_light       = perspective ? (-receiver_point / light_distance) : light.direction_and_outer_spot_cos.xyz;
+    float texel          = light.mobile_bias.x * light_distance;
+    vec2  texels         = light_block.shadow_normal_offset;
+    vec3  lit_normal     = (dot(geometric_normal, to_light) < 0.0) ? -geometric_normal : geometric_normal;
+    float n_dot_l        = clamp(dot(lit_normal, to_light), 0.0, 1.0);
+    float sin_theta      = sqrt(1.0 - (n_dot_l * n_dot_l));
+    receiver_point      += (lit_normal * (texels.x * texel * sin_theta)) + (to_light * (texels.y * texel));
+    vec4  h              = light.texture_from_view_relative * vec4(receiver_point, 1.0);
+    vec3  p              = h.xyz / h.w;
+    vec3  uv_layer       = vec3(p.xy, light.shadow_params.y);
+#   if ERHE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE
+    bool  in_front       = false; // the tint depth holds distances: every receiver takes the tint
+#   else
+    float cdd            = camera.cameras[c_view_index].clip_depth_direction;
+    bool  in_front       = ((-cdd) * clamp(p.z, 0.0, 1.0)) >= ((-cdd) * textureLod(s_shadow_tint_depth, uv_layer, 0.0).r);
+#   endif
+    return in_front ? vec3(visibility) : (visibility * textureLod(s_shadow_tint, uv_layer, 0.0).rgb);
+}
+
+vec3 sample_point_light_transmission_normal_offset(vec3 view_relative_position, vec3 geometric_normal, uint shadow_record) {
+    float visibility = sample_point_light_visibility_normal_offset(view_relative_position, geometric_normal, shadow_record);
+    if (!(visibility > 0.0)) {
+        return vec3(0.0);
+    }
+    Light_shadowed light    = light_shadowed_array.lights[shadow_record];
+    vec3  light_to_receiver = get_light_relative_position(view_relative_position, light.view_origin.xyz);
+    float light_distance    = length(light_to_receiver);
+    vec3  to_light          = -light_to_receiver / light_distance;
+    float texel             = light.mobile_bias.x * light_distance;
+    vec2  texels            = light_block.shadow_normal_offset;
+    vec3  lit_normal        = (dot(geometric_normal, to_light) < 0.0) ? -geometric_normal : geometric_normal;
+    float n_dot_l           = clamp(dot(lit_normal, to_light), 0.0, 1.0);
+    float sin_theta         = sqrt(1.0 - (n_dot_l * n_dot_l));
+    light_to_receiver      += (lit_normal * (texels.x * texel * sin_theta)) + (to_light * (texels.y * texel));
+    vec4  direction_cube    = vec4(light_to_receiver, light.shadow_params.z);
+    bool  in_front          = length(light_to_receiver) <= textureLod(s_shadow_cube_tint_depth, direction_cube, 0.0).r;
+    return in_front ? vec3(visibility) : (visibility * textureLod(s_shadow_cube_tint, direction_cube, 0.0).rgb);
+}
+#endif
 
 #endif // ERHE_LIGHT_GLSL

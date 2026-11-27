@@ -137,6 +137,11 @@ auto Visibility_image::at(const int x, const int y) const -> float
     return visibility[(static_cast<std::size_t>(y) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(x)];
 }
 
+auto Visibility_image::color_at(const int x, const int y) const -> glm::vec3
+{
+    return color[(static_cast<std::size_t>(y) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(x)];
+}
+
 // The view is symmetric about the origin in both image axes, so which image
 // axis shows station x and which station z (and in which direction) does not
 // matter to the region tests built on these.
@@ -217,8 +222,8 @@ void Shadow_gpu_test::SetUp()
     material_create_info.name              = "shadow test white";
     material_create_info.values.base_color = glm::vec3{1.0f, 1.0f, 1.0f};
     m_material = std::make_shared<erhe::primitive::Material>(material_create_info);
-    const std::shared_ptr<erhe::primitive::Material> materials[] = { m_material };
-    m_material_set->sync_library(std::span<const std::shared_ptr<erhe::primitive::Material>>{materials});
+    m_materials.push_back(m_material);
+    m_material_set->sync_library(std::span<const std::shared_ptr<erhe::primitive::Material>>{m_materials});
     submit_and_wait(
         [&](erhe::graphics::Command_buffer& command_buffer) {
             m_material_set->update(command_buffer);
@@ -230,7 +235,8 @@ void Shadow_gpu_test::SetUp()
         make_box_mesh(
             "floor",
             glm::vec3{-c_floor_extent, -c_floor_thickness, -c_floor_extent},
-            glm::vec3{ c_floor_extent,  0.0f,               c_floor_extent}
+            glm::vec3{ c_floor_extent,  0.0f,               c_floor_extent},
+            m_material
         )
     );
     flush_meshes();
@@ -260,10 +266,15 @@ void Shadow_gpu_test::TearDown()
     m_shadow_render_passes.clear();
     m_shadow_map.reset();
     m_distance_map.reset();
+    m_tint_map.reset();
+    m_tint_depth_map.reset();
+    m_light_projections.shadow_tint_texture.reset();
+    m_light_projections.shadow_tint_depth_texture.reset();
     m_light.reset();
     m_camera.reset();
     m_meshes.clear();
     m_material.reset();
+    m_materials.clear();
     m_tie_stages.clear();
     m_tie_pipeline.reset();
     m_forward_pipeline.reset();
@@ -301,7 +312,7 @@ auto Shadow_gpu_test::get_shadow_depth_formats() -> std::vector<erhe::dataformat
     return result;
 }
 
-auto Shadow_gpu_test::make_box_mesh(const char* name, const glm::vec3& min_corner, const glm::vec3& max_corner) -> std::shared_ptr<erhe::scene::Mesh>
+auto Shadow_gpu_test::make_box_mesh(const char* name, const glm::vec3& min_corner, const glm::vec3& max_corner, const std::shared_ptr<erhe::primitive::Material>& material) -> std::shared_ptr<erhe::scene::Mesh>
 {
     const glm::vec3 a = min_corner;
     const glm::vec3 b = max_corner;
@@ -320,14 +331,16 @@ auto Shadow_gpu_test::make_box_mesh(const char* name, const glm::vec3& min_corne
             0,
             {
                 {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::position, 0},
-                {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::normal,   0}
+                {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::normal,   0},
+                // White: the tint casters multiply the base color by it.
+                {erhe::dataformat::Format::format_32_vec4_float, erhe::dataformat::Vertex_attribute_usage::color,    0}
             }
         }
     };
     for (const Box_face& face : faces) {
-        const uint32_t base = static_cast<uint32_t>(soup.vertex_data.size() / (6 * sizeof(float)));
+        const uint32_t base = static_cast<uint32_t>(soup.vertex_data.size() / (10 * sizeof(float)));
         for (const glm::vec3& corner : face.corners) {
-            const float vertex[6] = { corner.x, corner.y, corner.z, face.normal.x, face.normal.y, face.normal.z };
+            const float vertex[10] = { corner.x, corner.y, corner.z, face.normal.x, face.normal.y, face.normal.z, 1.0f, 1.0f, 1.0f, 1.0f };
             const std::size_t offset = soup.vertex_data.size();
             soup.vertex_data.resize(offset + sizeof(vertex));
             std::memcpy(soup.vertex_data.data() + offset, vertex, sizeof(vertex));
@@ -347,7 +360,7 @@ auto Shadow_gpu_test::make_box_mesh(const char* name, const glm::vec3& min_corne
     }
 
     std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>(name);
-    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh.value())), m_material);
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh.value())), material);
     mesh->set_value(erhe::scene::Mesh::shadow_cast_property, true);
     return mesh;
 }
@@ -363,9 +376,22 @@ void Shadow_gpu_test::flush_meshes()
 
 void Shadow_gpu_test::add_box(const glm::vec3& min_corner, const glm::vec3& max_corner)
 {
-    m_meshes.push_back(make_box_mesh("caster box", min_corner, max_corner));
+    add_box(min_corner, max_corner, m_material);
+}
+
+void Shadow_gpu_test::add_box(const glm::vec3& min_corner, const glm::vec3& max_corner, const std::shared_ptr<erhe::primitive::Material>& material)
+{
+    m_meshes.push_back(make_box_mesh("caster box", min_corner, max_corner, material));
     m_meshes.back()->set_world_from_node(m_world_from_station);
     flush_meshes();
+}
+
+auto Shadow_gpu_test::make_material(const erhe::primitive::Material_create_info& create_info) -> std::shared_ptr<erhe::primitive::Material>
+{
+    std::shared_ptr<erhe::primitive::Material> material = std::make_shared<erhe::primitive::Material>(create_info);
+    m_materials.push_back(material);
+    m_material_set->sync_library(std::span<const std::shared_ptr<erhe::primitive::Material>>{m_materials});
+    return material;
 }
 
 void Shadow_gpu_test::set_light(const Shadow_light_kind light_kind, const Shadow_pose& pose)
@@ -413,6 +439,8 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
     m_shadow_render_passes.clear();
     m_shadow_map.reset();
     m_distance_map.reset();
+    m_tint_map.reset();
+    m_tint_depth_map.reset();
     m_shadow_map_format = settings.depth_format;
     m_shadow_technique  = settings.technique;
     const bool use_distance = (settings.technique == Shadow_technique_case::distance);
@@ -454,11 +482,39 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
             }
         );
     }
+    if (settings.tint) {
+        // The tint maps, as the editor's Shadow_render_node allocates them.
+        const auto make_tint_map = [&](const erhe::dataformat::Format format, const char* label) {
+            return std::make_shared<erhe::graphics::Texture>(
+                graphics_device,
+                erhe::graphics::Texture_create_info{
+                    .device            = graphics_device,
+                    .usage_mask        =
+                        erhe::graphics::Image_usage_flag_bit_mask::color_attachment |
+                        erhe::graphics::Image_usage_flag_bit_mask::sampled |
+                        erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
+                    .type              = erhe::graphics::Texture_type::texture_2d_array,
+                    .pixelformat       = format,
+                    .width             = settings.resolution,
+                    .height            = settings.resolution,
+                    .depth             = 1,
+                    .array_layer_count = 1,
+                    .debug_label       = erhe::utility::Debug_label{label}
+                }
+            );
+        };
+        m_tint_map       = make_tint_map(erhe::dataformat::Format::format_packed111110_vec3_unorm, "shadow test tint map");
+        m_tint_depth_map = make_tint_map(erhe::dataformat::Format::format_32_scalar_float,         "shadow test tint depth map");
+    }
     submit_and_wait(
         [&](erhe::graphics::Command_buffer& command_buffer) {
             command_buffer.transition_texture_layout(*m_shadow_map, erhe::graphics::Image_layout::depth_stencil_read_only_optimal);
             if (m_distance_map) {
                 command_buffer.transition_texture_layout(*m_distance_map, erhe::graphics::Image_layout::shader_read_only_optimal);
+            }
+            if (m_tint_map) {
+                command_buffer.transition_texture_layout(*m_tint_map,       erhe::graphics::Image_layout::shader_read_only_optimal);
+                command_buffer.transition_texture_layout(*m_tint_depth_map, erhe::graphics::Image_layout::shader_read_only_optimal);
             }
         }
     );
@@ -491,6 +547,28 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
         descriptor.color_attachments[0].usage_after    = shadow_map_sampled;
         descriptor.color_attachments[0].layout_after   = erhe::graphics::Image_layout::shader_read_only_optimal;
         descriptor.color_attachments[0].clear_value[0] = 1.0e30;
+    }
+    if (m_tint_map) {
+        // After the distance map: tint color cleared to white (no tint
+        // caster), tint depth to the pass's far value.
+        const std::size_t tint_index = m_distance_map ? 1 : 0;
+        const double      far_value  = use_distance ? 1.0e30 : (reverse_depth ? 0.0 : 1.0);
+        erhe::graphics::Texture* const textures[2] = { m_tint_map.get(), m_tint_depth_map.get() };
+        for (std::size_t i = 0; i < 2; ++i) {
+            erhe::graphics::Render_pass_attachment_descriptor& attachment = descriptor.color_attachments[tint_index + i];
+            attachment.texture       = textures[i];
+            attachment.texture_level = 0;
+            attachment.texture_layer = 0;
+            attachment.load_action   = erhe::graphics::Load_action::Clear;
+            attachment.store_action  = erhe::graphics::Store_action::Store;
+            attachment.usage_before  = shadow_map_sampled;
+            attachment.layout_before = erhe::graphics::Image_layout::shader_read_only_optimal;
+            attachment.usage_after   = shadow_map_sampled;
+            attachment.layout_after  = erhe::graphics::Image_layout::shader_read_only_optimal;
+            attachment.clear_value   = (i == 0)
+                ? std::array<double, 4>{1.0, 1.0, 1.0, 1.0}
+                : std::array<double, 4>{far_value, far_value, far_value, far_value};
+        }
     }
     descriptor.render_target_width             = settings.resolution;
     descriptor.render_target_height            = settings.resolution;
@@ -530,7 +608,9 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
                     .depth_bias_slope      = settings.depth_bias_slope,
                     .cull_mode             = settings.cull_mode,
                     .distance_texture      = m_distance_map,
-                    .use_distance          = use_distance
+                    .use_distance          = use_distance,
+                    .tint_texture          = m_tint_map,
+                    .tint_depth_texture    = m_tint_depth_map
                 }
             );
             static_cast<void>(rendered);
@@ -636,8 +716,10 @@ auto Shadow_gpu_test::render_visibility(const Shadow_filter_case& filter_case) -
     image.size   = c_view_size;
     image.extent = c_view_extent;
     image.visibility.resize(static_cast<std::size_t>(c_view_size) * static_cast<std::size_t>(c_view_size));
+    image.color.resize(image.visibility.size());
     for (std::size_t i = 0, end = image.visibility.size(); i < end; ++i) {
         image.visibility[i] = rgba[i * 4];
+        image.color[i]      = glm::vec3{rgba[i * 4], rgba[(i * 4) + 1], rgba[(i * 4) + 2]};
     }
     return image;
 }

@@ -1,6 +1,8 @@
 #include "scene/draw_list_scene_dependencies.hpp"
 
 #include "app_context.hpp"
+#include "app_settings.hpp"
+#include "rendergraph/shadow_render_node.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "renderers/material_set_factory.hpp"
 
@@ -27,6 +29,9 @@ auto make_draw_list_scene_dependencies(App_context& context) -> Draw_list_scene_
     dependencies.pvs_read_executor    = [&context]() { return context.get_streaming_executor(); };
     dependencies.exclude_unlit_from_shadows =
         (context.editor_settings != nullptr) && context.editor_settings->exclude_unlit_primitives;
+    dependencies.shadow_tint =
+        (context.app_settings != nullptr) && (context.graphics_device != nullptr) &&
+        get_shadow_tint(context.app_settings->graphics.current_graphics_preset, *context.graphics_device);
     // The draw-list set holds the materials of a root that renders content,
     // so it gets the full texture heap limit.
     if (context.material_set_factory != nullptr) {

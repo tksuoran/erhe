@@ -4,7 +4,9 @@ Stability: stable
 
 All three light types cast shadows. Directional and spot lights use 2D depth
 shadow maps (a depth `texture_2d_array`); point lights use an omnidirectional
-cube-map shadow on a separate path. This document covers the directional light
+cube-map shadow on a separate path. Light-transmitting casters (leaves,
+cutouts, glass) color the light behind them through tint maps beside each
+shadow map ("Transparent shadows"). This document covers the directional light
 shadow frustum fitting (the stable baseline fit and the modular tight fit), the
 shadow pass mechanics that support it, the shadow sampling shader, the
 point-light cube-map path, and the editor integration (settings, debug
@@ -347,7 +349,8 @@ again: `Shadow_renderer::Render_parameters::map_cache` names the
 layer or a cube face, the pass's clear included - when
 
 - the frame's configuration equals the one the pass was drawn under: the
-  shadow, distance and cube textures, the rasterizer depth bias, the cull
+  shadow, distance, cube and tint textures, the tint casters' material
+  serial ("Transparent shadows"), the rasterizer depth bias, the cull
   mode, the technique, depth clamp, the depth convention, the empty border,
   both viewports, the draw-list layer selection and the draw-list scene
   (`Draw_list_content_changes::scene_instance`, unique per process: content
@@ -399,9 +402,10 @@ functions, for objects with an entry in a shadow list:
 `rebuild_all` (every list recreated), or more than 1024 boxes between two
 publishes, set `unbounded` instead. An entry without bounds (a mesh
 without a valid AABB) is the no-bounds sentinel, which every view keeps.
-Joint and material slot rewrites change nothing a shadow pass draws (the
-shadow shaders read no material; the joint slot only names where the
-frame's poses are).
+Joint and material slot rewrites change nothing an occluder draw reads (its
+shaders read no material; the joint slot only names where the frame's poses
+are); the tint casters read their materials, which the configuration's
+material serial covers.
 
 **Skinned casters.** A skinned object's entries carry no bounds and are
 never culled: a pass draws whatever of them its clip volume holds, posed by
@@ -476,7 +480,9 @@ only) - in practice a camera move redraws them anyway.
 
 The bucket path (no draw-list scene) draws every pass.
 `Shadow_render_node::reconfigure()` clears the cache with the textures. The
-shadow map shaders read no material, so a material edit keeps the maps.
+occluders' shaders read no material, so without tint maps a material edit
+keeps the maps; with them a material record write redraws every pass
+("Transparent shadows").
 
 `Shadow_draw_statistics` reports the kept passes (`shadow_map_2d_cached`,
 `point_cube_cached_faces`, `cached_pass_count`) and the cumulative draws of
@@ -1473,6 +1479,153 @@ the per-face coordinate flip, is in
   `point_shadow_light_count` are dropped from the cube (same implicit cap as the
   2D `shadow_light_count`).
 
+## Transparent shadows
+
+A caster that lets light through colors the light behind it. Beside each
+shadow map (the 2D array and the point cube array) there are two tint maps
+of the same size and layers, after the Wicked Engine article "Easy
+Transparent Shadow Maps" (2018) in its variant with a secondary depth:
+
+- **Tint color** (R11G11B10 float, cleared to white): the product of the
+  transmittances of the tint casters in front of the nearest occluder.
+- **Tint depth** (R32F, cleared to the pass's far value): the tint caster
+  nearest the light, as the quantity the pass's own map holds for an
+  occluder (the rasterized depth for the `depth` technique, the plane
+  distance on the texel centre ray for the `distance` technique and the
+  cubes).
+
+The graphics preset field `shadow_tint` (Settings window "Transparent
+Shadows", MCP `set_graphics_preset`; off in every committed preset) turns
+them on. `get_shadow_tint()` (`shadow_render_node.hpp`) is the value in
+effect: the preset's field with `shadow_enable`, on a device with
+`Device_info::independent_blend` whose two formats are renderable with
+blending. Memory at the default sizes: 32 MB for 4 layers of 1024 x 1024,
+25 MB for 2 cubes of 512.
+
+**Caster classes.** `get_shadow_caster_class()`
+(`shadow_caster_class.hpp`) is the one classification of the draw lists
+and the render buckets:
+
+| Material | Without tint maps | With tint maps |
+| :--- | :--- | :--- |
+| opaque, not a leaf | occluder | occluder |
+| leaf (`Bxdf_model::leaf`), opaque | occluder | tint |
+| `alpha_test`, `screen_door` (leaf or not) | none | tint |
+| `alpha_blend`, `multiply` | none | tint |
+| `add`, `subtract` | none | none |
+
+The class follows the blending mode and the BxDF model only, which are
+draw list partition properties: a leaf is a tint caster whatever its
+`diffuse_transmission` (at 0 it writes a black tint, a full shadow). An
+occluder writes the depth / distance map as before; a tint caster writes
+the tint maps only.
+
+**Transmittance.** The tint caster is `standard.frag` under
+`VARIANT_SHADOW_TINT`: it evaluates base color `c`, coverage `a` and the
+alpha test as the color pass does, and writes
+`erhe_shadow_tint_transmittance()` (`erhe_shadow_tint.glsl`), with `Tc` the
+transmittance of the covered surface, `diffuse_transmission *
+diffuse_transmission_color` for a leaf material and 0 otherwise:
+
+| Blending mode | Transmittance |
+| :--- | :--- |
+| `opaque`, `alpha_test` (fragment kept) | `Tc` |
+| `screen_door` | `mix(1, Tc, a)` (the dither's mean; no discard) |
+| `alpha_blend` | `(1 - a) * mix(1, c, a) + a * Tc` |
+| `multiply` | `c` |
+
+A leaf material with `thickness` above 0 is a closed thin solid: its faces
+turned away from the light write nothing, so one leaf is one layer. With
+thickness 0 every face of the material writes (a single-layer surface has
+one). The leaf's value is the fraction of the incident light its BSDF
+transmits (`doc/erhe/leaf_material.md` "Shading"); the map carries it on
+along the light direction, where a real leaf scatters it diffusely, so the
+shadow of a leaf keeps its outline at any distance.
+
+**Pass.** A shadow pass with tint maps clears them, draws the occluders
+as before, then draws the tint casters with the tint pipelines
+(`Shadow_renderer::m_tint_pipelines`: depth test against the occluders'
+depth, no depth write, the preset's `Shadow_cull_mode` with double-sided
+casters unculled, so a closed pane counts once). The cube faces' occluders
+draw both faces; their tint casters keep the cull mode, with the
+winding-flipped pipeline variants where the face pass's clip-space y flip
+reverses the winding (`Shadow_pass_winding`). The
+attachments are the technique's own color map when the pass has one (the
+distance map, a cube face), then tint color, then tint depth, each with
+its own blend state (`get_tint_pass_blend()`, `doc/erhe/graphics.md`
+`color_blend_attachments`): tint color `dst * src`, tint depth `min` or
+`max`, whichever keeps the value nearest the light, the technique's map
+written by the occluders only. Both operations commute, so the tint
+casters are drawn unsorted. The draw-list scene keeps the tint casters in
+shadow lists of `Draw_list_key::caster_class` `tint`, drawn by the
+`Shadow_sub_variant::tint_*` sub-variants with the views, LOD columns and
+GPU-generated commands of the occluder lists; the bucket path marks its
+prepared buckets (`Prepared_bucket::shadow_caster_class`).
+
+**Receiver.** With tint maps in the pass's `Light_projections`
+(`has_shadow_tint()`: the producer sets them in a frame whose shadow lists
+hold a tint caster, `Draw_list_scene::has_shadow_tint_casters()`) the
+receivers compile with `USE_SHADOW_TINT`, and a shadow-mapped light's
+factor is a color (`sample_light_transmission()`,
+`sample_point_light_transmission()` in `erhe_light.glsl`):
+
+```
+v        = visibility against the shadow map (as without tint maps)
+in_front = the same comparison against the tint depth map
+factor   = v * mix(tint, 1, in_front)
+```
+
+The second comparison is `sample_light_map()` / `sample_point_light_map()`
+with `tint_map` set: the reference, the bias terms and the texel selection
+of the visibility lookup, against a stored value of the same kind, so the
+surface of the tint caster nearest the light ties with its own stored
+value and resolves in front, exactly as a lit occluder resolves lit
+against its own depth. The tint color is one bilinear fetch. A receiver
+that is the nearest tint caster keeps its full light (a leaf's own
+transmission is its BSDF's transmissive lobe); every receiver behind it
+takes the product. `Shader_debug::shadow_visibility` shows the factor.
+The normal-offset lookups decide `in_front` with one nearest fetch at the
+offset receiver.
+
+Limits:
+
+- The tint is the product over every tint caster in front of the nearest
+  occluder, so a tint caster under another one is shaded by the casters
+  behind it and by itself as well as by those in front; the caster
+  nearest the light and every occluder are exact.
+- A receiver in front of a tint caster that is not itself in the maps (a
+  mesh without `shadow_cast`) can take the tint when another tint caster
+  is nearer the light than it.
+- Under the `distance` technique a spot light sampled with the depth
+  technique (`Light_shadow_limits::distance_rays_valid` false) has
+  distances in its tint depth layer: every receiver of that light takes
+  the tint, the nearest tint caster included.
+
+**Shadow map cache.** The tint maps and
+`Render_parameters::tint_material_serial` are part of the cache
+configuration. The serial is `Material_set::get_write_count()` of the set
+the passes bind: the tint casters read their materials, so a material
+record write (an edit of any material of the scene) forgets every pass.
+A change of blending mode or BxDF model rebuilds the draw lists, which
+forgets every pass as well.
+
+**Verification.** `Shadow_tint_gpu_test` (`test_shadow_tint_gpu.cpp`, the
+station of the shadow sampling tests, spot and directional lights, both
+techniques, every depth format and filter case): a closed leaf slab casts
+its transmittance once; a single-layer leaf material on the same slab
+twice; two leaves multiply in either draw order; the leaf nearest the
+light is fully lit; a leaf under a leaf is shaded; a tint caster behind
+an occluder is not in the map; `alpha_blend`, `multiply` and `add` panes
+give their table values; a scene of occluders reads the same with and
+without the maps. `Shadow_caster_class.*` (`test_shadow_caster_class.cpp`)
+covers the classification. Two headless scripts check the editor's
+draw-list path: `scripts/leaf_material_verify.py` (the tinted light behind
+a leaf, the surfaces nearest the light lit as without the maps) and
+`scripts/shadow_tint_verify.py` (a directional, a spot and a point light
+in turn: a leaf, an `alpha_blend` pane and both over a floor, a
+transmission color edit reaching the cached passes). Verified on Vulkan
+(RADV); see "Future work" for the open backends.
+
 ## Shadow verification
 
 The directional, spot and point paths are held to measured requirements on
@@ -1736,6 +1889,9 @@ minimum).
 | `src/erhe/scene_renderer/erhe_scene_renderer/camera_buffer.cpp` | `get_view_origin()`, `get_clip_from_view_relative()`; camera block `view_origin`, `clip_from_view_relative` |
 | `src/erhe/scene_renderer/erhe_scene_renderer/program_interface.cpp` | Bind group layout: `s_shadow_compare` / `s_shadow_no_compare` (depth) + `s_shadow_distance` (color) + `s_shadow_cube` (R32F cube array) sampler bindings |
 | `res/shaders/erhe_light.glsl` | Shadow sampling: RPDB depth path + distance path (`get_shadow_distance_tap`), reference depth clamp; `sample_point_light_visibility` (texel-centre fetch, receiver-plane reference, derived radial bias) |
+| `res/shaders/erhe_shadow_tint.glsl` | Transmittance of a tint caster fragment per blending mode |
+| `src/erhe/scene_renderer/erhe_scene_renderer/shadow_caster_class.cpp` | `get_shadow_caster_class()`: occluder / tint / none per material |
+| `src/erhe/scene_renderer/test/test_shadow_tint_gpu.cpp` | Shadow tint GPU test cases |
 | `res/shaders/erhe_point_shadow.glsl` | Point cube texel-centre selection shared by the cube caster and the receiver |
 | `res/shaders/erhe_shadow_distance.glsl` | Distance technique texel centre and ray (`precise`) shared by the distance caster and the receiver |
 | `res/shaders/erhe_position_rounding.glsl` | fp32 unit roundoff; `get_vertex_position_rounding()` (per-vertex bound from the node transform and node-space position, shared by `standard.vert` and the receivers) and `get_position_rounding()` (interpolated point) |
@@ -1755,5 +1911,5 @@ minimum).
 
 - [plans/shadow_robustness.md](../plans/shadow_robustness.md) - Metal verification of the shadow path; profiling and optimizing the forward pass cost of the hardened path.
 - [plans/shadows.md](../plans/shadows.md) - remaining fit and point-shadow performance candidates.
-- [plans/transparent_shadows.md](../plans/transparent_shadows.md) - light transmitted through leaves and translucent casters onto the receivers behind them (tint maps beside each shadow map).
+- [plans/transparent_shadows.md](../plans/transparent_shadows.md) - transparent shadows: the open verification (OpenGL, Metal, point cubes), prewarm, debug views and the stack limit.
 - [plans/quest_fragment_shader.md](../plans/quest_fragment_shader.md) - the mobile shadow lookup (normal offset bias, one compare fetch) for the headset.

@@ -524,7 +524,10 @@ enum class Blending_mode_policy : uint32_t
     translucent_primitives_only        = 2, // Keep Blending_class::translucent primitives only
     allow_all                          = 3, // unique buckets for each blending mode, drawn in Blending_class order
     override_with_base_render_pipeline = 4, // override primitive blending mode from base render pipeline
-    alpha_tested_primitives_only       = 5  // Keep Blending_class::alpha_tested primitives only
+    alpha_tested_primitives_only       = 5, // Keep Blending_class::alpha_tested primitives only
+    // The shadow passes with Shadow_tint::enabled (get_shadow_caster_class()):
+    shadow_occluder_primitives_only    = 6, // Keep Shadow_caster_class::occluder primitives only
+    shadow_tint_primitives_only        = 7  // Keep Shadow_caster_class::tint primitives only
 };
 
 void bucket_primitives(

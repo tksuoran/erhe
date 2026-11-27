@@ -212,6 +212,20 @@ Light_interface::Light_interface(erhe::graphics::Device& graphics_device, const 
             .debug_label    = "Light_interface::lightmap_sampler"
         }
     }
+    , shadow_sampler_tint{
+        graphics_device,
+        erhe::graphics::Sampler_create_info{
+            .min_filter     = erhe::graphics::Filter::linear,
+            .mag_filter     = erhe::graphics::Filter::linear,
+            .mipmap_mode    = erhe::graphics::Sampler_mipmap_mode::not_mipmapped,
+            .address_mode   = { erhe::graphics::Sampler_address_mode::clamp_to_edge, erhe::graphics::Sampler_address_mode::clamp_to_edge, erhe::graphics::Sampler_address_mode::clamp_to_edge },
+            .compare_enable = false,
+            .lod_bias       = 0.0f,
+            .max_lod        = 0.0f,
+            .min_lod        = 0.0f,
+            .debug_label    = "Light_interface::shadow_sampler_tint"
+        }
+    }
     , ddgi_sampler{
         graphics_device,
         erhe::graphics::Sampler_create_info{
@@ -625,6 +639,10 @@ void Light_projections::clear()
     shadow_map_texture      = {};
     shadow_distance_texture = {};
     shadow_cube_texture     = {};
+    shadow_tint_texture            = {};
+    shadow_tint_depth_texture      = {};
+    shadow_cube_tint_texture       = {};
+    shadow_cube_tint_depth_texture = {};
     fit_debug_data.clear();
 }
 
@@ -1349,6 +1367,18 @@ void Light_buffer::bind_shadow_samplers(
         shadow_cube_texture = m_fallback_point_cube_texture.get();
     }
     encoder.set_sampled_image(c_texture_heap_slot_shadow_cube, *shadow_cube_texture, *no_compare_sampler);
+
+    // Shadow tint maps (doc/erhe/shadows.md "Transparent shadows"). A pass
+    // without them compiles no read of these bindings (USE_SHADOW_TINT off);
+    // the distance and cube fallbacks keep them valid.
+    const auto pick = [light_projections](const std::shared_ptr<erhe::graphics::Texture> Light_projections::* member, erhe::graphics::Texture* fallback) -> erhe::graphics::Texture* {
+        erhe::graphics::Texture* texture = (light_projections != nullptr) ? (light_projections->*member).get() : nullptr;
+        return (texture != nullptr) ? texture : fallback;
+    };
+    encoder.set_sampled_image(c_texture_heap_slot_shadow_tint,            *pick(&Light_projections::shadow_tint_texture,            m_fallback_distance_texture.get()),   m_light_interface.shadow_sampler_tint);
+    encoder.set_sampled_image(c_texture_heap_slot_shadow_tint_depth,      *pick(&Light_projections::shadow_tint_depth_texture,      m_fallback_distance_texture.get()),   *no_compare_sampler);
+    encoder.set_sampled_image(c_texture_heap_slot_shadow_cube_tint,       *pick(&Light_projections::shadow_cube_tint_texture,       m_fallback_point_cube_texture.get()), m_light_interface.shadow_sampler_tint);
+    encoder.set_sampled_image(c_texture_heap_slot_shadow_cube_tint_depth, *pick(&Light_projections::shadow_cube_tint_depth_texture, m_fallback_point_cube_texture.get()), *no_compare_sampler);
 }
 
 void Light_buffer::bind_lightmap(

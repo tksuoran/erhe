@@ -2,6 +2,7 @@
 
 #include "erhe_graphics/draw_indirect.hpp"
 #include "erhe_primitive/enums.hpp"
+#include "erhe_scene_renderer/shadow_caster_class.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 
@@ -28,6 +29,8 @@ public:
     bool                            negative_determinant{false};
     bool                            double_sided        {false};
     erhe::primitive::Primitive_mode primitive_mode      {erhe::primitive::Primitive_mode::polygon_fill};
+    // Shadow passes: which of the pass's two draws takes the bucket.
+    Shadow_caster_class             shadow_caster_class {Shadow_caster_class::occluder};
     // Range in Render_bucket_snapshot::draw_commands; the primitive records
     // of the bucket are the same range in units of the record size.
     std::size_t                     first_entry         {0};

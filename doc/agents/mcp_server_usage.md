@@ -1082,7 +1082,8 @@ Returns: `{dynamic_physics_enabled: true/false}`
 Set shadow fields of the graphics preset in effect, and the draw-list gate,
 for the rest of the editor run: `shadow_filter`, `shadow_bias`,
 `shadow_technique`, `shadow_cull_mode` (enum value names, e.g. `hard`,
-`receiver_plane`, `distance`, `cull_back`), `shadow_depth_bits` (a requested
+`receiver_plane`, `distance`, `cull_back`), `shadow_tint` (boolean: the
+transparent shadow tint maps), `shadow_depth_bits` (a requested
 bit count, as in `graphics_presets.json`: any positive value, resolved by
 `choose_shadow_depth_format()` to the nearest supported depth format,
 preferring more bits), `shadow_resolution`, `point_shadow_resolution`,
