@@ -42,6 +42,7 @@ public:
     float level0_flexibility{0.0f}; // factor on the tip deflection share
     float level0_c4_share   {c_wind_c4_share_taper_0_1};
     float level1_flexibility{0.0f};
+    float level1_c4_share   {c_wind_c4_share_taper_0_1};
     float leaf_amplitude    {0.0f};
 };
 

@@ -93,6 +93,7 @@ Buffer_mesh& Buffer_mesh::operator=(Buffer_mesh&& other)
         texcoord_ranges                = other.texcoord_ranges;
         position_quantization          = other.position_quantization;
         texcoord_quantization          = other.texcoord_quantization;
+        wind_extent                    = other.wind_extent;
         has_vertex_colors              = other.has_vertex_colors;
         joint_bounding_boxes           = std::move(other.joint_bounding_boxes);
         triangle_fill_indices          = other.triangle_fill_indices;

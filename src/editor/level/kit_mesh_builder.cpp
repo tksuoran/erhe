@@ -54,7 +54,66 @@ auto Kit_random::next_range(const float min_value, const float max_value) -> flo
 auto Kit_mesh_builder::add_vertex(const glm::vec3& position) -> uint32_t
 {
     m_positions.push_back(position);
+    if (!m_wind_vertices.empty() || m_wind_branch.has_value()) {
+        m_wind_vertices.push_back(make_wind_vertex(position));
+    }
     return static_cast<uint32_t>(m_positions.size() - 1);
+}
+
+auto Kit_mesh_builder::make_wind_vertex(const glm::vec3& position) const -> Wind_vertex
+{
+    if (!m_wind_branch.has_value()) {
+        return Wind_vertex{};
+    }
+    const Kit_wind_branch& branch = m_wind_branch.value();
+    const glm::vec3        axis   = branch.tip - branch.root;
+    const float            axis2  = glm::dot(axis, axis);
+    const float            w1     = m_wind_w1.has_value()
+        ? m_wind_w1.value()
+        : ((axis2 > 0.0f) ? std::clamp(glm::dot(position - branch.root, axis) / axis2, 0.0f, 1.0f) : 0.0f);
+    return Wind_vertex{
+        .branch_origin = glm::vec4{branch.root, w1},
+        .branch_axis   = glm::vec4{axis, branch.phase},
+        .leaf          = glm::vec4{m_wind_leaf_x, m_wind_leaf_side, branch.flexibility, 0.0f}
+    };
+}
+
+Kit_wind_branch_scope::Kit_wind_branch_scope(Kit_mesh_builder& builder, const Kit_wind_branch& branch)
+    : m_builder{builder}
+{
+    ERHE_VERIFY(!m_builder.m_wind_branch.has_value());
+    m_builder.m_wind_branch = branch;
+    if (m_builder.m_wind_vertices.size() < m_builder.m_positions.size()) {
+        m_builder.m_wind_vertices.resize(m_builder.m_positions.size()); // the level 0 vertices added before
+    }
+}
+
+Kit_wind_branch_scope::~Kit_wind_branch_scope() noexcept
+{
+    m_builder.m_wind_branch.reset();
+    m_builder.m_wind_w1.reset();
+    m_builder.m_wind_leaf_x    = 0.0f;
+    m_builder.m_wind_leaf_side = 0.0f;
+}
+
+void Kit_wind_branch_scope::set_w1(const float w1)
+{
+    m_builder.m_wind_w1 = w1;
+}
+
+void Kit_wind_branch_scope::set_leaf(const float leaf_x, const float leaf_side)
+{
+    m_builder.m_wind_leaf_x    = leaf_x;
+    m_builder.m_wind_leaf_side = leaf_side;
+}
+
+void Kit_mesh_builder::set_vertex_wind(const uint32_t vertex, const float w1, const float leaf_x, const float leaf_side)
+{
+    ERHE_VERIFY(vertex < m_wind_vertices.size());
+    Wind_vertex& wind_vertex = m_wind_vertices[vertex];
+    wind_vertex.branch_origin.w = w1;
+    wind_vertex.leaf.x          = leaf_x;
+    wind_vertex.leaf.y          = leaf_side;
 }
 
 void Kit_mesh_builder::set_slot(const uint32_t slot)
@@ -336,6 +395,22 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
         const glm::vec3& p = m_positions[i];
         erhe::geometry::set_pointf(mesh.vertices, first_vertex + static_cast<GEO::index_t>(i), GEO::vec3f{p.x, p.y, p.z});
     }
+    if (!m_wind_vertices.empty()) {
+        GEO::AttributesManager& vertex_attributes = mesh.vertices.attributes();
+        erhe::geometry::Attribute_present<GEO::vec4f> branch_origin{vertex_attributes, erhe::geometry::Attribute_descriptors::s_wind_branch_origin};
+        erhe::geometry::Attribute_present<GEO::vec4f> branch_axis  {vertex_attributes, erhe::geometry::Attribute_descriptors::s_wind_branch_axis};
+        erhe::geometry::Attribute_present<GEO::vec4f> leaf         {vertex_attributes, erhe::geometry::Attribute_descriptors::s_wind_leaf};
+        for (std::size_t i = 0, end = m_positions.size(); i < end; ++i) {
+            const Wind_vertex       wind_vertex = (i < m_wind_vertices.size()) ? m_wind_vertices[i] : Wind_vertex{};
+            const GEO::index_t      vertex      = first_vertex + static_cast<GEO::index_t>(i);
+            const glm::vec4&        o           = wind_vertex.branch_origin;
+            const glm::vec4&        a           = wind_vertex.branch_axis;
+            const glm::vec4&        l           = wind_vertex.leaf;
+            branch_origin.set(vertex, GEO::vec4f{o.x, o.y, o.z, o.w});
+            branch_axis  .set(vertex, GEO::vec4f{a.x, a.y, a.z, a.w});
+            leaf         .set(vertex, GEO::vec4f{l.x, l.y, l.z, l.w});
+        }
+    }
     GEO::Attribute<GEO::index_t> slots{mesh.facets.attributes(), c_kit_slot_attribute};
     // Facets are made in runs of equal corner count: one resize of the mesh's attribute stores per run, not per facet.
     std::size_t i = 0;
@@ -481,6 +556,28 @@ void extract_kit_slot_mesh(const GEO::Mesh& source, const std::span<const uint32
         source_normal.emplace(source_corner_attributes, erhe::geometry::Attribute_descriptors::s_normal);
         out_normal.emplace(out_mesh.facet_corners.attributes(), erhe::geometry::Attribute_descriptors::s_normal);
     }
+    // The wind attributes write() set go along per vertex.
+    GEO::AttributesManager& source_vertex_attributes = const_cast<GEO::Mesh&>(source).vertices.attributes();
+    const bool has_wind = source_vertex_attributes.is_defined(erhe::geometry::Attribute_descriptors::s_wind_branch_origin.present_name);
+    class Wind_attributes
+    {
+    public:
+        explicit Wind_attributes(GEO::AttributesManager& attributes)
+            : branch_origin{attributes, erhe::geometry::Attribute_descriptors::s_wind_branch_origin}
+            , branch_axis  {attributes, erhe::geometry::Attribute_descriptors::s_wind_branch_axis}
+            , leaf         {attributes, erhe::geometry::Attribute_descriptors::s_wind_leaf}
+        {
+        }
+        erhe::geometry::Attribute_present<GEO::vec4f> branch_origin;
+        erhe::geometry::Attribute_present<GEO::vec4f> branch_axis;
+        erhe::geometry::Attribute_present<GEO::vec4f> leaf;
+    };
+    std::optional<Wind_attributes> source_wind;
+    std::optional<Wind_attributes> out_wind;
+    if (has_wind) {
+        source_wind.emplace(source_vertex_attributes);
+        out_wind.emplace(out_mesh.vertices.attributes());
+    }
     for (GEO::index_t f = 0, end = source.facets.nb(); f < end; ++f) {
         if (facet_slots[f] != slot) {
             continue;
@@ -492,6 +589,11 @@ void extract_kit_slot_mesh(const GEO::Mesh& source, const std::span<const uint32
             if (vertex_map[v] == GEO::NO_INDEX) {
                 vertex_map[v] = out_mesh.vertices.create_vertex();
                 erhe::geometry::set_pointf(out_mesh.vertices, vertex_map[v], erhe::geometry::get_pointf(source.vertices, v));
+                if (has_wind && source_wind->branch_origin.has(v)) {
+                    out_wind->branch_origin.set(vertex_map[v], source_wind->branch_origin.get(v));
+                    out_wind->branch_axis  .set(vertex_map[v], source_wind->branch_axis  .get(v));
+                    out_wind->leaf         .set(vertex_map[v], source_wind->leaf         .get(v));
+                }
             }
             out_mesh.facets.set_vertex(new_facet, c, vertex_map[v]);
             if (has_corner_normals && source_normal->has(source.facets.corner(f, c))) {

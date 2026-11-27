@@ -410,9 +410,9 @@ A mesh sways in the wind when it carries an `erhe::scene::Wind_response`
 (`Mesh::set_wind_response()`, none by default; `erhe_scene/wind_response.hpp`):
 the level 0 length (the plant height in node space), the level 0
 flexibility, the level 0 taper as the c4 share of the beam deflection (thesis
-table 4.1, constants `c_wind_c4_share_taper_*`), and the level 1 flexibility
-and leaf flutter amplitude, which the shader does not read yet
-(`doc/plans/foliage_wind.md`). A change of the response takes the route of a
+table 4.1, constants `c_wind_c4_share_taper_*`), the level 1 flexibility,
+level 1 c4 share and leaf flutter amplitude, which the shader does not read
+yet (`doc/plans/foliage_wind.md`; "Wind vertex stream"). A change of the response takes the route of a
 primitive change (`Scene_host::on_mesh_primitives_changed()`), so the draw
 lists register the mesh again: its shader keys, cached records and bounds
 follow the new response.
@@ -425,7 +425,7 @@ follow the new response.
   an identity `world_from_node`). A skinned mesh keeps its rest pose. The draw-list shadow keys and the depth-only, ID and tint keys keep
   the axis next to `USE_SKINNING`, so the casters and the ID image sway with
   the lit surface.
-- Primitive record: `wind_response` (`vec4`, the last field of `Primitive`;
+- Primitive record: `wind_response` (`vec4`, after the texcoord affine;
   `get_wind_record(mesh, world_from_node)`): x the level 0 length, y the
   level 0 flexibility, z the c4 share, w the level 0 resonance fh in Hz of
   the plant's world height (the level 0 length times the length of the
@@ -493,6 +493,39 @@ follow the new response.
 - PVS: a mesh with a response is dynamic content
   (`erhe::scene::is_pvs_static_shape()`, `doc/editor/pvs.md` D3): the bake
   gives it no column and `Draw_list_scene` registers its entries untracked.
+
+### Wind vertex stream
+
+The per-vertex wind data of `doc/plans/foliage_wind.md` D5 (the level 1
+branch and the leaf) travels in a vertex stream of its own, which only meshes
+built with `Mesh_memory::make_wind_primitive_buffer_info()` have
+(`doc/erhe/mesh_memory.md` "Wind vertex format"). The shader does not move
+vertices by it yet.
+
+- Stream: three `format_8_vec4_unorm` attributes, 12 bytes per vertex:
+  `custom_attribute_wind_branch_origin` (`a_custom_5`: the level 1 root in
+  the wind extent box and w1), `custom_attribute_wind_branch_axis`
+  (`a_custom_6`: the octahedral axis direction, the square root of the axis
+  length over the extent, the phase in turns) and
+  `custom_attribute_wind_leaf` (`a_custom_7`: leaf x, leaf side, the level 1
+  flexibility factor, a reserved zero). The encoding is
+  `erhe_primitive/wind_vertex_encoding.hpp` (`doc/erhe/primitive.md` "Wind
+  vertex stream").
+- Shader inputs: `standard.vert` defines `ERHE_WIND_VERTEX_STREAM` and the
+  names `a_wind_branch_origin`, `a_wind_branch_axis` and `a_wind_leaf` when
+  the vertex format has all three attributes. `erhe_wind.glsl` holds the
+  decode under `ERHE_USE_WIND`, a mirror of the C++ decode:
+  `erhe_wind_branch_root()`, `erhe_wind_branch_w1()`,
+  `erhe_wind_branch_direction()`, `erhe_wind_branch_length()` (0 for a
+  vertex of level 0 only), `erhe_wind_branch_phase()`, `erhe_wind_leaf_x()`,
+  `erhe_wind_leaf_side()` and `erhe_wind_leaf_flexibility()`.
+- Primitive record: `wind_branch` (`vec4`, the last field of `Primitive`;
+  `get_wind_branch_record(mesh, wind_extent)`): x the drawn variant's
+  `Buffer_mesh::wind_extent` (0 without stream data), y the level 1
+  flexibility, z the level 1 c4 share, w the leaf amplitude from the mesh's
+  `Wind_response`; zero for a mesh without a response. The record writers
+  write it with the position quantization fields, from the same
+  `Buffer_mesh`.
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

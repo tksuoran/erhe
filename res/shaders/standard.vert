@@ -10,6 +10,14 @@
 
 #define a_valency_edge_count a_custom_2
 
+// The wind vertex stream (erhe::dataformat::custom_attribute_wind_*), decoded by erhe_wind.glsl.
+#if defined(ERHE_ATTRIBUTE_a_custom_5) && defined(ERHE_ATTRIBUTE_a_custom_6) && defined(ERHE_ATTRIBUTE_a_custom_7)
+#   define ERHE_WIND_VERTEX_STREAM
+#   define a_wind_branch_origin a_custom_5
+#   define a_wind_branch_axis   a_custom_6
+#   define a_wind_leaf          a_custom_7
+#endif
+
 #if defined(ERHE_VARIANT_ID_RENDER)
 // The two flat outputs the fragment packs into an RGB id. Locations 19 and
 // 20 are used by no lit varying: the alpha-tested ID-render variant

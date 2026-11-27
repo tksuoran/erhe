@@ -734,6 +734,7 @@ auto make_optimized_render_shape_from_staged_build(
     buffer_mesh.texcoord_ranges       = source_buffer_mesh.texcoord_ranges;
     buffer_mesh.position_quantization = source_buffer_mesh.position_quantization;
     buffer_mesh.texcoord_quantization = source_buffer_mesh.texcoord_quantization;
+    buffer_mesh.wind_extent           = source_buffer_mesh.wind_extent;
     buffer_mesh.has_vertex_colors   = source_buffer_mesh.has_vertex_colors;
 
     return std::make_shared<Primitive_render_shape>(std::move(buffer_mesh), std::move(composed));

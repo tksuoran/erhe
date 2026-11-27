@@ -476,6 +476,26 @@ raytraces nothing:
   with no exportable primitive is written as a node without a mesh
   (`doc/erhe/gltf.md`).
 
+## Wind vertex stream
+
+`wind_vertex_encoding.hpp` encodes the unencoded wind attributes of
+`erhe::geometry` (`doc/erhe/geometry.md` "Notes") into the 12 byte stream of
+`doc/plans/foliage_wind.md` D5 (`Wind_vertex_bytes`, `encode_wind_vertex()`)
+and decodes it as the shader does (`decode_wind_branch_origin()`,
+`decode_wind_branch_axis()`, `decode_wind_leaf()`).
+`compute_wind_extent()` gives the edge of the encoding box from spans of
+origins and axes or from the vertices of a mesh, and
+`has_wind_attributes()` tells whether any vertex of a mesh has them. The
+primitive builder writes the stream when the vertex format has the three
+custom attributes (`custom_attribute_wind_*`): it encodes each corner's
+vertex values against `compute_wind_extent()` of the mesh being built,
+when the mesh has the wind attributes, a vertex without values as level 0
+(zero axis), and stores the extent in `Buffer_mesh::wind_extent` (0
+without the stream); the optimized variant copies it. The extent belongs to
+the primitive, so a scaled or split mesh encodes against its own and the
+primitive record decodes with the same value. Tests:
+`src/erhe/primitive/test/test_wind_vertex_encoding.cpp`.
+
 ## Dependencies
 - `erhe::geometry` -- source `Geometry` type
 - `erhe::dataformat` -- `Vertex_format`, `Format` enums

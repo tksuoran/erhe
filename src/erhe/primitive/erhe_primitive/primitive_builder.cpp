@@ -9,6 +9,7 @@
 #include "erhe_primitive/mesh_optimizer.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_primitive/primitive_log.hpp"
+#include "erhe_primitive/wind_vertex_encoding.hpp"
 #include "erhe_log/log.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_math/math_util.hpp"
@@ -175,6 +176,9 @@ void Build_context_root::get_vertex_attributes()
     vertex_attributes.id_vec4               = Vertex_attribute_info{vertex_format, Vertex_attribute_usage::custom,        custom_attribute_id};
     vertex_attributes.aniso_control         = Vertex_attribute_info{vertex_format, Vertex_attribute_usage::custom,        custom_attribute_aniso_control};
     vertex_attributes.valency_edge_count    = Vertex_attribute_info{vertex_format, Vertex_attribute_usage::custom,        custom_attribute_valency_edge_count};
+    vertex_attributes.wind_branch_origin    = Vertex_attribute_info{vertex_format, Vertex_attribute_usage::custom,        custom_attribute_wind_branch_origin};
+    vertex_attributes.wind_branch_axis      = Vertex_attribute_info{vertex_format, Vertex_attribute_usage::custom,        custom_attribute_wind_branch_axis};
+    vertex_attributes.wind_leaf             = Vertex_attribute_info{vertex_format, Vertex_attribute_usage::custom,        custom_attribute_wind_leaf};
     vertex_attributes.color        .push_back(Vertex_attribute_info{vertex_format, Vertex_attribute_usage::color,         0});
     vertex_attributes.color        .push_back(Vertex_attribute_info{vertex_format, Vertex_attribute_usage::color,         1});
     vertex_attributes.texcoord     .push_back(Vertex_attribute_info{vertex_format, Vertex_attribute_usage::tex_coord,     0});
@@ -421,6 +425,16 @@ void Build_context_root::calculate_bounding_volume()
     erhe::math::calculate_bounding_volume(point_source, buffer_mesh.bounding_box, buffer_mesh.bounding_sphere);
     // The affine a quantized position of this build is encoded with.
     buffer_mesh.position_quantization = get_position_quantization(buffer_mesh.bounding_box);
+}
+
+void Build_context_root::calculate_wind_extent()
+{
+    // The extent the wind stream encodes against; the primitive record decodes with the stored value.
+    const bool format_has_wind =
+        vertex_attributes.wind_branch_origin.is_valid() &&
+        vertex_attributes.wind_branch_axis  .is_valid() &&
+        vertex_attributes.wind_leaf         .is_valid();
+    buffer_mesh.wind_extent = (format_has_wind && has_wind_attributes(mesh)) ? compute_wind_extent(mesh) : 0.0f;
 }
 
 void Build_context_root::calculate_joint_bounding_volumes(erhe::geometry::Mesh_attributes& mesh_attributes)
@@ -753,6 +767,9 @@ Build_context::Build_context(
     attribute_writers.id                 = get_attribute_writer(Vertex_attribute_usage::custom, custom_attribute_id);
     attribute_writers.aniso_control      = get_attribute_writer(Vertex_attribute_usage::custom, custom_attribute_aniso_control);
     attribute_writers.valency_edge_count = get_attribute_writer(Vertex_attribute_usage::custom, custom_attribute_valency_edge_count);
+    attribute_writers.wind_branch_origin = get_attribute_writer(Vertex_attribute_usage::custom, custom_attribute_wind_branch_origin);
+    attribute_writers.wind_branch_axis   = get_attribute_writer(Vertex_attribute_usage::custom, custom_attribute_wind_branch_axis);
+    attribute_writers.wind_leaf          = get_attribute_writer(Vertex_attribute_usage::custom, custom_attribute_wind_leaf);
 
     // Expanded solid-wireframe writers are created here, not in
     // build_expanded_polygon_fill(), because a writer flushes in its destructor
@@ -776,6 +793,7 @@ Build_context::Build_context(
 
     root.calculate_bounding_volume();
     root.calculate_joint_bounding_volumes(mesh_attributes);
+    root.calculate_wind_extent();
 
     // The AABB is known now, and every position write happens after this point
     // (build_polygon_fill / build_expanded_polygon_fill / build_edge_lines /
@@ -1101,6 +1119,41 @@ auto Build_context::get_aniso_control() const -> GEO::vec2f
 void Build_context::build_vertex_aniso_control()
 {
     attribute_writers.aniso_control->write(root.vertex_attributes.aniso_control, get_aniso_control());
+}
+
+namespace {
+
+// The vertex writer converts back to the same bytes (round to nearest).
+[[nodiscard]] auto unorm8_bytes_to_vec4f(const std::array<uint8_t, 4>& bytes) -> GEO::vec4f
+{
+    return GEO::vec4f{
+        static_cast<float>(bytes[0]) / 255.0f,
+        static_cast<float>(bytes[1]) / 255.0f,
+        static_cast<float>(bytes[2]) / 255.0f,
+        static_cast<float>(bytes[3]) / 255.0f
+    };
+}
+
+} // anonymous namespace
+
+void Build_context::build_vertex_wind()
+{
+    // A vertex without wind data is level 0 only: zero axis, so length 0.
+    const std::optional<GEO::vec4f> origin = mesh_attributes.vertex_wind_branch_origin.try_get(mesh_vertex);
+    const std::optional<GEO::vec4f> axis   = mesh_attributes.vertex_wind_branch_axis  .try_get(mesh_vertex);
+    const std::optional<GEO::vec4f> leaf   = mesh_attributes.vertex_wind_leaf         .try_get(mesh_vertex);
+    const GEO::vec4f origin_value = origin.has_value() ? origin.value() : GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f};
+    const GEO::vec4f axis_value   = axis  .has_value() ? axis  .value() : GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f};
+    const GEO::vec4f leaf_value   = leaf  .has_value() ? leaf  .value() : GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f};
+    const Wind_vertex_bytes bytes = encode_wind_vertex(
+        glm::vec4{origin_value.x, origin_value.y, origin_value.z, origin_value.w},
+        glm::vec4{axis_value.x,   axis_value.y,   axis_value.z,   axis_value.w},
+        glm::vec4{leaf_value.x,   leaf_value.y,   leaf_value.z,   leaf_value.w},
+        root.buffer_mesh.wind_extent
+    );
+    attribute_writers.wind_branch_origin->write(root.vertex_attributes.wind_branch_origin, unorm8_bytes_to_vec4f(bytes.branch_origin));
+    attribute_writers.wind_branch_axis  ->write(root.vertex_attributes.wind_branch_axis,   unorm8_bytes_to_vec4f(bytes.branch_axis));
+    attribute_writers.wind_leaf         ->write(root.vertex_attributes.wind_leaf,          unorm8_bytes_to_vec4f(bytes.leaf));
 }
 
 void Build_context::build_centroid_position()
@@ -1630,6 +1683,7 @@ void Build_context::build_polygon_fill()
     const bool do_joint_weights_0      = root.vertex_attributes.joint_weights[0]  .is_valid();
     const bool do_joint_weights_1      = root.vertex_attributes.joint_weights[1]  .is_valid();
     const bool do_vertex_valency       = root.vertex_attributes.valency_edge_count.is_valid();
+    const bool do_wind                 = root.vertex_attributes.wind_branch_origin.is_valid() && root.vertex_attributes.wind_branch_axis.is_valid() && root.vertex_attributes.wind_leaf.is_valid();
     const bool do_corner_points        = root.build_info.primitive_types.corner_points;
     const bool do_tangent_frame = do_vertex_normal_either || do_vertex_tangent || do_vertex_bitangent;
 
@@ -1667,6 +1721,7 @@ void Build_context::build_polygon_fill()
             if (do_joint_weights_0     ) build_vertex_joint_weights(0);
             if (do_joint_weights_1     ) build_vertex_joint_weights(1);
             if (do_vertex_valency      ) build_valency_edge_count  ();
+            if (do_wind                ) build_vertex_wind         ();
 
             // Indices
             if (do_corner_points) build_corner_point_index();
@@ -1747,6 +1802,9 @@ void Build_context::build_expanded_polygon_fill()
     attribute_writers.id                 = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_id);
     attribute_writers.aniso_control      = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_aniso_control);
     attribute_writers.valency_edge_count = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_valency_edge_count);
+    attribute_writers.wind_branch_origin = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_wind_branch_origin);
+    attribute_writers.wind_branch_axis   = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_wind_branch_axis);
+    attribute_writers.wind_leaf          = expanded_writer_for(Vertex_attribute_usage::custom,        custom_attribute_wind_leaf);
 
     const bool do_polygon_id           = (attribute_writers.id              != nullptr) && root.vertex_attributes.id_vec4.is_valid();
     const bool do_vertex_position      = (attribute_writers.position        != nullptr);
@@ -1763,6 +1821,8 @@ void Build_context::build_expanded_polygon_fill()
     const bool do_aniso_control        = (attribute_writers.aniso_control   != nullptr) && root.vertex_attributes.aniso_control.is_valid();
     const bool do_joint_indices_0      = (attribute_writers.joint_indices_0 != nullptr) && root.vertex_attributes.joint_indices[0].is_valid();
     const bool do_joint_weights_0      = (attribute_writers.joint_weights_0 != nullptr) && root.vertex_attributes.joint_weights[0].is_valid();
+    const bool do_wind                 = (attribute_writers.wind_branch_origin != nullptr) && (attribute_writers.wind_branch_axis != nullptr) && (attribute_writers.wind_leaf != nullptr) &&
+                                         root.vertex_attributes.wind_branch_origin.is_valid();
     const bool do_tangent_frame        = do_vertex_normal_either || do_vertex_tangent || do_vertex_bitangent;
 
     // Per-facet boundary-edge set: an expanded-triangle edge is a real polygon
@@ -1836,6 +1896,7 @@ void Build_context::build_expanded_polygon_fill()
                 if (do_aniso_control)        build_vertex_aniso_control();
                 if (do_joint_indices_0)      build_vertex_joint_indices(0);
                 if (do_joint_weights_0)      build_vertex_joint_weights(0);
+                if (do_wind)                 build_vertex_wind         ();
 
                 if (wireframe_writer != nullptr) {
                     const uint32_t packed = j | (edge_mask << 2);

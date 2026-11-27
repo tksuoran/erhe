@@ -139,6 +139,8 @@ public:
     // them.
     Position_quantization     position_quantization{};
     Texcoord_quantization     texcoord_quantization{};
+    // The wind extent the build encoded the wind vertex stream against (compute_wind_extent()); 0 without the stream.
+    float                     wind_extent{0.0f};
 
     // Per-joint rest-pose bounds, indexed by joint index (the same index space
     // as the JOINTS_n vertex attribute and erhe::scene::Skin_data::joints).

@@ -159,6 +159,8 @@ public:
     // the GPU vertex buffer. Required for the standard.vert skinning path
     // (Shader_key::derive checks the vertex_format for joint attributes).
     [[nodiscard]] auto make_skinned_primitive_buffer_info(Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
+    // Same as make_primitive_buffer_info but uses vertex_format_wind, the unskinned streams plus the wind stream.
+    [[nodiscard]] auto make_wind_primitive_buffer_info   (Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
 
     // Main thread, once per frame, after the frame's last mesh build and before
     // its draws are prepared (doc/erhe/mesh_memory.md "Upload order"):
@@ -284,6 +286,12 @@ public:
     erhe::dataformat::Vertex_format vertex_format_not_skinned_optimized;
     erhe::dataformat::Vertex_format vertex_format_skinned_optimized;
 
+    // vertex_format_not_skinned plus the 12 byte wind stream (binding 3), and
+    // its expanded (wireframe stream at binding 4) and optimized variants.
+    erhe::dataformat::Vertex_format vertex_format_wind;
+    erhe::dataformat::Vertex_format vertex_format_wind_wireframe;
+    erhe::dataformat::Vertex_format vertex_format_wind_optimized;
+
     // A retired-range batch whose frame has completed but which may still be
     // the target of a queued LOADER write: freeing it would let the range be
     // re-allocated and re-enqueued while the older write is still pending, so
@@ -360,8 +368,8 @@ private:
     //
     // Capacities: a vertex pool exists per Vertex_stream INSTANCE, and every
     // stream handed to a pool is a member of one of the Vertex_formats this
-    // Mesh_memory owns (get_all_vertex_formats(): 9 formats of at most 4
-    // streams each, 22 streams today), so 64 is comfortably above the hard
+    // Mesh_memory owns (get_all_vertex_formats(): 12 formats of at most 5
+    // streams each, 35 streams today), so 64 is comfortably above the hard
     // bound. Index pools exist per index Format in use; 8 covers every
     // integer index format. Exceeding a capacity is a loud ERHE_VERIFY.
     static constexpr std::size_t          max_vertex_pool_count{64};

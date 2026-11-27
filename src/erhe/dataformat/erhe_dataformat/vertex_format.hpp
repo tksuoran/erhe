@@ -56,6 +56,9 @@ static constexpr std::size_t custom_attribute_aniso_control      = 1; // anisotr
 static constexpr std::size_t custom_attribute_valency_edge_count = 2; // uvec2 vertex valency and polygon edge count
 static constexpr std::size_t custom_attribute_metallic_roughness = 3; // TODO metallic roughess_x roughness_y
 static constexpr std::size_t custom_attribute_wireframe          = 4; // uint: corner index (bits 0..1) + real-edge mask (bits 2..4), expanded solid-wireframe fill
+static constexpr std::size_t custom_attribute_wind_branch_origin = 5; // unorm8 vec4: level 1 root, w1 (doc/erhe/scene_renderer.md "Wind vertex stream")
+static constexpr std::size_t custom_attribute_wind_branch_axis   = 6; // unorm8 vec4: octahedral axis direction, sqrt length, phase
+static constexpr std::size_t custom_attribute_wind_leaf          = 7; // unorm8 vec4: leaf x, leaf side, level 1 flexibility factor, reserved
 
 enum class Vertex_step : unsigned int
 {

@@ -51,7 +51,8 @@ Primitive_interface::Primitive_interface(erhe::graphics::Device& graphics_device
         .position_offset  = primitive_struct.add_vec4 ("position_offset"       )->get_offset_in_parent(),
         .texcoord_scale   = primitive_struct.add_vec4 ("texcoord_scale"        )->get_offset_in_parent(),
         .texcoord_offset  = primitive_struct.add_vec4 ("texcoord_offset"       )->get_offset_in_parent(),
-        .wind_response    = primitive_struct.add_vec4 ("wind_response"         )->get_offset_in_parent()
+        .wind_response    = primitive_struct.add_vec4 ("wind_response"         )->get_offset_in_parent(),
+        .wind_branch      = primitive_struct.add_vec4 ("wind_branch"           )->get_offset_in_parent()
     }
     , max_primitive_count{static_cast<std::size_t>(max_primitive_count)}
     , record_indexing    {graphics_device.get_info().record_indexing}
@@ -72,6 +73,16 @@ auto get_wind_record(const erhe::scene::Mesh& mesh, const glm::mat4& world_from_
         ? std::min(get_branch_resonance_hz(world_length), c_wind_level0_max_resonance_hz)
         : c_wind_level0_max_resonance_hz;
     return glm::vec4{wind.level0_length, wind.level0_flexibility, wind.level0_c4_share, resonance};
+}
+
+auto get_wind_branch_record(const erhe::scene::Mesh& mesh, const float wind_extent) -> glm::vec4
+{
+    const std::optional<erhe::scene::Wind_response>& response = mesh.get_wind_response();
+    if (!response.has_value()) {
+        return glm::vec4{0.0f};
+    }
+    const erhe::scene::Wind_response& wind = response.value();
+    return glm::vec4{wind_extent, wind.level1_flexibility, wind.level1_c4_share, wind.leaf_amplitude};
 }
 
 namespace {
@@ -225,6 +236,8 @@ void Primitive_buffer::write_primitive(
     write(primitive_gpu_data, write_offset + offsets.position_offset,       as_span(quantization.offset));
     write(primitive_gpu_data, write_offset + offsets.texcoord_scale,        as_span(texcoord_quantization.scale ));
     write(primitive_gpu_data, write_offset + offsets.texcoord_offset,       as_span(texcoord_quantization.offset));
+    const glm::vec4 wind_branch_record = get_wind_branch_record(*mesh, buffer_mesh->wind_extent);
+    write(primitive_gpu_data, write_offset + offsets.wind_branch,           as_span(wind_branch_record));
     const glm::vec4 wind_record = get_wind_record(*mesh, world_from_node);
     write(primitive_gpu_data, write_offset + offsets.wind_response,         as_span(wind_record));
     write_offset += entry_size;
@@ -479,6 +492,7 @@ auto Primitive_buffer::update(
         write(primitive_gpu_data, write_offset + offsets.texcoord_offset,  as_span(texcoord_quantization.offset));
         const glm::vec4 no_wind{0.0f};
         write(primitive_gpu_data, write_offset + offsets.wind_response,    as_span(no_wind));
+        write(primitive_gpu_data, write_offset + offsets.wind_branch,      as_span(no_wind));
         write_offset += entry_size;
     }
     buffer_range.bytes_written(write_offset);

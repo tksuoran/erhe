@@ -62,10 +62,15 @@ public:
                                     // affine-encoded and does not appear here.
     std::size_t wind_response;      // vec4  4 * 4 bytes - get_wind_record(): x = level 0 length, y = level 0 flexibility,
                                     // z = level 0 c4 share, w = level 0 resonance (Hz); read under ERHE_USE_WIND only
+    std::size_t wind_branch;        // vec4  4 * 4 bytes - get_wind_branch_record(): x = Buffer_mesh::wind_extent, y = level 1 flexibility,
+                                    // z = level 1 c4 share, w = leaf amplitude; read under ERHE_USE_WIND only
 };
 
 // The primitive record's wind_response of a mesh (doc/erhe/scene_renderer.md "Wind response"); zero without one.
 [[nodiscard]] auto get_wind_record(const erhe::scene::Mesh& mesh, const glm::mat4& world_from_node) -> glm::vec4;
+// The primitive record's wind_branch of a mesh's primitive (doc/erhe/scene_renderer.md "Wind vertex stream"), x the
+// primitive's Buffer_mesh::wind_extent; zero without a wind response.
+[[nodiscard]] auto get_wind_branch_record(const erhe::scene::Mesh& mesh, float wind_extent) -> glm::vec4;
 
 // The position dequantization affine (erhe::primitive::Position_quantization;
 // each Buffer_mesh stores the one its build encoded with).

@@ -31,4 +31,4 @@ provides vertex format descriptions for building vertex attribute layouts.
 ## Notes
 - This library is purely data-description; it has no GPU dependencies.
 - Used by both `erhe::gl` and `erhe::graphics` to bridge format descriptions.
-- Custom attribute indices are defined as constants (e.g. `custom_attribute_id`).
+- Custom attribute indices are defined as constants: `custom_attribute_id` (0), `custom_attribute_aniso_control` (1), `custom_attribute_valency_edge_count` (2), `custom_attribute_metallic_roughness` (3), `custom_attribute_wireframe` (4), and the wind vertex stream's `custom_attribute_wind_branch_origin` (5), `custom_attribute_wind_branch_axis` (6) and `custom_attribute_wind_leaf` (7) (`doc/erhe/scene_renderer.md` "Wind vertex stream").

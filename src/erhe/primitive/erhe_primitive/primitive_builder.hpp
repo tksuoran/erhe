@@ -31,6 +31,9 @@ public:
     Vertex_attribute_info              aniso_control     ;
     Vertex_attribute_info              id_vec4           ;
     Vertex_attribute_info              valency_edge_count;
+    Vertex_attribute_info              wind_branch_origin;
+    Vertex_attribute_info              wind_branch_axis  ;
+    Vertex_attribute_info              wind_leaf         ;
     std::vector<Vertex_attribute_info> color             ;
     std::vector<Vertex_attribute_info> texcoord          ;
     std::vector<Vertex_attribute_info> joint_indices     ;
@@ -52,6 +55,7 @@ public:
     void get_mesh_info                  ();
     void get_vertex_attributes          ();
     void calculate_bounding_volume      ();
+    void calculate_wind_extent          ();
     void calculate_joint_bounding_volumes(erhe::geometry::Mesh_attributes& mesh_attributes);
     // One atomic multi-pool allocation transaction for the whole mesh, run
     // AFTER the build so the meshopt passes (phase 5b) can change the vertex
@@ -160,6 +164,7 @@ private:
     void build_vertex_color        (size_t usage_index);
     void build_vertex_aniso_control();
     [[nodiscard]] auto get_aniso_control() const -> GEO::vec2f;
+    void build_vertex_wind         ();
     void build_vertex_joint_indices(size_t usage_index);
     void build_vertex_joint_weights(size_t usage_index);
 
@@ -227,6 +232,9 @@ public:
         Vertex_buffer_writer* id;
         Vertex_buffer_writer* aniso_control;
         Vertex_buffer_writer* valency_edge_count;
+        Vertex_buffer_writer* wind_branch_origin;
+        Vertex_buffer_writer* wind_branch_axis;
+        Vertex_buffer_writer* wind_leaf;
 
     };
     Vertex_writers attribute_writers;

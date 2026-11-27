@@ -566,6 +566,7 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
             .level0_flexibility = wind.flexibility,
             .level0_c4_share    = wind.c4_share,
             .level1_flexibility = wind.level1_flexibility,
+            .level1_c4_share    = wind.level1_c4_share,
             .leaf_amplitude     = wind.leaf_amplitude
         }
     );
@@ -1236,6 +1237,8 @@ auto Level_kits::snap_to_module(const glm::vec3& position, const float module) -
 auto Level_kits::make_brush(const Kit_parameter_values& values) -> std::shared_ptr<Brush>
 {
     const Kit_shape_definition& shape = *values.get_shape();
+    // A shape whose generator states wind branches builds with the wind vertex stream.
+    const bool wind_stream = shape.wind.has_value() && (shape.wind.value().data == Kit_wind_data::branches);
     Brush_data brush_data{
         .context      = m_context,
         .app_settings = *m_context.app_settings,
@@ -1248,7 +1251,9 @@ auto Level_kits::make_brush(const Kit_parameter_values& values) -> std::shared_p
                 .corner_points           = true,
                 .centroid_points         = true
             },
-            .buffer_info     = m_context.mesh_memory->make_primitive_buffer_info()
+            .buffer_info     = wind_stream
+                ? m_context.mesh_memory->make_wind_primitive_buffer_info()
+                : m_context.mesh_memory->make_primitive_buffer_info()
         },
         .normal_style       = get_kit_normal_style(values),
         .geometry_generator = [values]() -> std::shared_ptr<erhe::geometry::Geometry> {

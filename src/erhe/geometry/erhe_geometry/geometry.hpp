@@ -70,7 +70,9 @@ enum class Transform_mode : unsigned int {
     normalize_mat_mul_vec3_zero,           // transform using vec4(v, 0.0), normalize
     normalize_mat_mul_vec3_zero_and_float, // tangent and bitangent with extra float that is not to be transformed
     normal_mat_mul_vec3_zero,              // normal - transform using normal matrix
-    normalize_normal_mat_mul_vec3_zero     // normal - transform using normal matrix, then normalize
+    normalize_normal_mat_mul_vec3_zero,    // normal - transform using normal matrix, then normalize
+    mat_mul_vec3_one_keep_float,           // point in xyz with extra float that is not to be transformed
+    mat_mul_vec3_zero_keep_float           // vector in xyz with extra float that is not to be transformed
 };
 
 enum class Interpolation_mode : unsigned int {
@@ -155,6 +157,9 @@ static constexpr const char* c_id                 = "id"                ; // uni
 static constexpr const char* c_normal_smooth      = "normal_smooth"     ; // vertex normal always averaged from facets
 static constexpr const char* c_centroid           = "centroid"          ; // centroid position for facet
 static constexpr const char* c_aniso_control      = "aniso_control"     ; // controls anisotropy amount
+static constexpr const char* c_wind_branch_origin = "wind_branch_origin"; // level 1 root (xyz, node space), w1 (w); doc/erhe/geometry.md "Wind attributes"
+static constexpr const char* c_wind_branch_axis   = "wind_branch_axis"  ; // level 1 tip minus root (xyz), phase in turns (w)
+static constexpr const char* c_wind_leaf          = "wind_leaf"         ; // leaf x, leaf side, level 1 flexibility factor, reserved
 static constexpr const char* c_edge_sharpness     = "edge_sharpness"    ; // semi-sharp crease sharpness (per edge); absent or 0 = smooth, +inf = infinitely sharp
 
 // Anisotropy control:
@@ -187,6 +192,9 @@ public:
     static inline const Attribute_descriptor s_centroid          { 0, c_centroid          , Transform_mode::mat_mul_vec3_one,                   Interpolation_mode::linear };
     static inline const Attribute_descriptor s_aniso_control     { 0, c_aniso_control     , Transform_mode::none,                               Interpolation_mode::linear };
     static inline const Attribute_descriptor s_edge_sharpness    { 0, c_edge_sharpness    , Transform_mode::none,                               Interpolation_mode::none };
+    static inline const Attribute_descriptor s_wind_branch_origin{ 0, c_wind_branch_origin, Transform_mode::mat_mul_vec3_one_keep_float,        Interpolation_mode::linear };
+    static inline const Attribute_descriptor s_wind_branch_axis  { 0, c_wind_branch_axis  , Transform_mode::mat_mul_vec3_zero_keep_float,       Interpolation_mode::linear };
+    static inline const Attribute_descriptor s_wind_leaf         { 0, c_wind_leaf         , Transform_mode::none,                               Interpolation_mode::linear };
 
     static void init  ();
     static void insert(const Attribute_descriptor& descriptor);
@@ -306,6 +314,9 @@ public:
     Attribute_present<GEO::vec4f> vertex_joint_weights_1   ;
     Attribute_present<GEO::vec2f> vertex_aniso_control     ;
     Attribute_present<GEO::vec2i> vertex_valency_edge_count;
+    Attribute_present<GEO::vec4f> vertex_wind_branch_origin;
+    Attribute_present<GEO::vec4f> vertex_wind_branch_axis  ;
+    Attribute_present<GEO::vec4f> vertex_wind_leaf         ;
     Attribute_present<GEO::vec3f> corner_normal            ;
     Attribute_present<GEO::vec2f> corner_texcoord_0        ;
     Attribute_present<GEO::vec2f> corner_texcoord_1        ;
@@ -368,6 +379,9 @@ private:
         f("vertex_joint_weights_1",    self.vertex_joint_weights_1);
         f("vertex_aniso_control",      self.vertex_aniso_control);
         f("vertex_valency_edge_count", self.vertex_valency_edge_count);
+        f("vertex_wind_branch_origin", self.vertex_wind_branch_origin);
+        f("vertex_wind_branch_axis",   self.vertex_wind_branch_axis);
+        f("vertex_wind_leaf",          self.vertex_wind_leaf);
     }
 
     template <typename Self, typename F>
@@ -812,6 +826,24 @@ inline void transform_attribute(
                         const GEO::vec3f transformed = apply_transform(transform, source_value3, 0.0f);
                         const GEO::vec3f normalized  = GEO::normalize(transformed);
                         destination[key] = GEO::vec4f{normalized.x, normalized.y, normalized.z, source_value4.w};
+                    }
+                }
+            } else {
+                geo_assert(false);
+            }
+            break;
+        }
+
+        case Transform_mode::mat_mul_vec3_one_keep_float:
+        case Transform_mode::mat_mul_vec3_zero_keep_float: {
+            if constexpr (std::is_same_v<T, GEO::vec4f>) {
+                const float w = (source_descriptor.transform_mode == Transform_mode::mat_mul_vec3_one_keep_float) ? 1.0f : 0.0f;
+                for (GEO::index_t key = 0, end = source.size(); key < end; ++key) {
+                    destination_present[key] = source_present[key];
+                    if (source_present[key]) {
+                        const GEO::vec4f source_value4 = source[key];
+                        const GEO::vec3f transformed   = apply_transform(transform, GEO::vec3f{source_value4.x, source_value4.y, source_value4.z}, w);
+                        destination[key] = GEO::vec4f{transformed.x, transformed.y, transformed.z, source_value4.w};
                     }
                 }
             } else {

@@ -769,7 +769,12 @@ void write_slot_fields(
 // been mutated since. Fall back to the identity affine rather than aborting -
 // the same shape as the queued-op-vs-mutated-scene abort that
 // write_entry_record() has produced before.
-void write_position_quantization_fields(std::byte* record, const Primitive_struct& offsets, const erhe::primitive::Buffer_mesh* buffer_mesh)
+void write_position_quantization_fields(
+    std::byte*                          record,
+    const Primitive_struct&             offsets,
+    const erhe::scene::Mesh&            mesh,
+    const erhe::primitive::Buffer_mesh* buffer_mesh
+)
 {
     const Position_quantization quantization = (buffer_mesh != nullptr)
         ? buffer_mesh->position_quantization
@@ -783,6 +788,10 @@ void write_position_quantization_fields(std::byte* record, const Primitive_struc
         : erhe::primitive::Texcoord_quantization{};
     std::memcpy(record + offsets.texcoord_scale,  &texcoord_quantization.scale,  sizeof(glm::vec4));
     std::memcpy(record + offsets.texcoord_offset, &texcoord_quantization.offset, sizeof(glm::vec4));
+
+    // The wind extent the variant's wind stream was encoded against.
+    const glm::vec4 wind_branch_record = get_wind_branch_record(mesh, (buffer_mesh != nullptr) ? buffer_mesh->wind_extent : 0.0f);
+    std::memcpy(record + offsets.wind_branch, &wind_branch_record, sizeof(glm::vec4));
 }
 
 } // anonymous namespace
@@ -807,7 +816,7 @@ void Draw_list_scene::write_entry_record(const Draw_list_object& object, const D
     const erhe::primitive::Buffer_mesh* buffer_mesh = (primitive != nullptr) ? primitive->get_renderable_mesh(entry.variant) : nullptr;
     write_slot_fields(record, offsets, object, m_material_set, *mesh, mesh_primitive, buffer_mesh);
     std::memcpy(record + offsets.base_vertex, &entry.base_vertex, sizeof(uint32_t));
-    write_position_quantization_fields(record, offsets, buffer_mesh);
+    write_position_quantization_fields(record, offsets, *mesh, buffer_mesh);
 }
 
 // The culling box of one entry: its piece's box under the node's transform

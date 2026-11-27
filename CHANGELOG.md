@@ -9,6 +9,20 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: wind vertex stream encoding (`doc/erhe/primitive.md` "Wind vertex stream"). `wind_vertex_encoding.hpp` -
+  `Wind_vertex_bytes`, `compute_wind_extent()` (spans and mesh), `has_wind_attributes()`, `encode_wind_vertex()`,
+  `decode_wind_branch_origin()`, `decode_wind_branch_axis()`, `decode_wind_leaf()`; `Buffer_mesh::wind_extent`;
+  the primitive builder writes the `custom_attribute_wind_*` attributes, encoded against the mesh's own extent.
+- `erhe::geometry`: wind vertex attributes `Mesh_attributes::vertex_wind_branch_origin`, `vertex_wind_branch_axis`,
+  `vertex_wind_leaf` (`c_wind_*`, `Attribute_descriptors::s_wind_*`) and the transform modes
+  `Transform_mode::mat_mul_vec3_one_keep_float`, `mat_mul_vec3_zero_keep_float`.
+- `erhe::dataformat`: `custom_attribute_wind_branch_origin`, `custom_attribute_wind_branch_axis`,
+  `custom_attribute_wind_leaf`.
+- `erhe::scene`: `Wind_response::level1_c4_share`.
+- `erhe::scene_renderer`: the wind vertex format (`doc/erhe/mesh_memory.md` "Wind vertex format") -
+  `Mesh_memory::vertex_format_wind`, `vertex_format_wind_wireframe`, `vertex_format_wind_optimized`,
+  `make_wind_primitive_buffer_info()`; the primitive record's `wind_branch` (`Primitive_struct::wind_branch`,
+  `get_wind_branch_record(mesh, wind_extent)`).
 - `erhe::scene_renderer`: spectral wind motion (`doc/erhe/scene_renderer.md` "Wind spectrum").
   `wind_spectrum.hpp` - `Wind_spectrum_samples`, `sample_branch_spectrum()`, `sample_leaf_spectrum()`,
   `get_branch_resonance_hz()`, `get_wind_power()`, `set_wind_spectra()`, `make_wind_time()`, `c_wind_*`

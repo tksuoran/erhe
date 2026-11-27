@@ -304,13 +304,21 @@ enum class Kit_detail_response : unsigned int {
 
 // How the pieces of a vegetation shape sway in the wind (doc/editor/level_tools.md "Wind"): the values of the
 // pieces' erhe::scene::Wind_response but the length, which Level_kits takes from the piece's mesh.
+// Whether the shape's generator states wind branch data (Kit_mesh_builder::Kit_wind_branch_scope).
+enum class Kit_wind_data : unsigned int {
+    level0_only = 0, // the mesh builds with the plain vertex format
+    branches         // the mesh builds with the wind vertex format
+};
+
 class Kit_wind
 {
 public:
-    float flexibility       {0.0f}; // level 0: the factor on the tip deflection
-    float c4_share          {erhe::scene::c_wind_c4_share_taper_0_1}; // level 0 taper (erhe::scene::c_wind_c4_share_taper_*)
-    float level1_flexibility{0.0f};
-    float leaf_amplitude    {0.0f};
+    float         flexibility       {0.0f}; // level 0: the factor on the tip deflection
+    float         c4_share          {erhe::scene::c_wind_c4_share_taper_0_1}; // level 0 taper (erhe::scene::c_wind_c4_share_taper_*)
+    float         level1_flexibility{0.0f};
+    float         level1_c4_share   {erhe::scene::c_wind_c4_share_taper_0_1}; // level 1 taper
+    float         leaf_amplitude    {0.0f};
+    Kit_wind_data data              {Kit_wind_data::level0_only};
 };
 
 class Kit_shape_definition

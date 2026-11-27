@@ -77,6 +77,58 @@ vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_respons
     return vec3(a.x * lateral, vertical, a.y * lateral);
 }
 
+// Wind vertex stream decode (doc/erhe/scene_renderer.md "Wind vertex stream"); mirrors erhe_primitive/wind_vertex_encoding.cpp.
+// extent is the primitive record's wind_branch.x.
+vec3 erhe_wind_branch_root(vec4 branch_origin, float extent)
+{
+    return extent * vec3(branch_origin.x - 0.5, branch_origin.y, branch_origin.z - 0.5);
+}
+
+float erhe_wind_branch_w1(vec4 branch_origin)
+{
+    return branch_origin.w;
+}
+
+// The unit branch axis from its octahedral pair (y is the octahedron's pole).
+vec3 erhe_wind_branch_direction(vec4 branch_axis)
+{
+    vec2  p = (2.0 * branch_axis.xy) - vec2(1.0);
+    vec3  n = vec3(p.x, 1.0 - abs(p.x) - abs(p.y), p.y);
+    float t = max(-n.y, 0.0);
+    n.x += (n.x >= 0.0) ? -t : t;
+    n.z += (n.z >= 0.0) ? -t : t;
+    return normalize(n);
+}
+
+// 0 for a vertex of level 0 only.
+float erhe_wind_branch_length(vec4 branch_axis, float extent)
+{
+    return extent * branch_axis.z * branch_axis.z;
+}
+
+// Turns in [0, 1]; 1 (a phase just below a whole turn, rounded up) is the same phase as 0.
+float erhe_wind_branch_phase(vec4 branch_axis)
+{
+    return branch_axis.w;
+}
+
+float erhe_wind_leaf_x(vec4 leaf)
+{
+    return leaf.x;
+}
+
+// In [-1, 1], 0 on the midrib.
+float erhe_wind_leaf_side(vec4 leaf)
+{
+    return ((leaf.y * 255.0) - 127.0) / 127.0;
+}
+
+// The factor on the mesh's level 1 flexibility (wind_branch.y).
+float erhe_wind_leaf_flexibility(vec4 leaf)
+{
+    return leaf.z;
+}
+
 #endif // ERHE_USE_WIND
 
 #endif // ERHE_WIND_GLSL

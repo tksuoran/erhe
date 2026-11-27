@@ -36,7 +36,7 @@ allocations come in; nothing is reserved up front.
   (facet-id drop plus per-attribute substitutions, see
   doc/erhe/meshoptimizer_attribute_encodings.md); `get_all_vertex_formats()` is the
   single list that repack, lockstep block sizing and vertex-input registration
-  read.
+  read. The wind formats are in "Wind vertex format" below.
 - `std::vector<Vertex_input_entry> m_vertex_input_entries` -- a cache of
   `(key, unique_ptr<Vertex_input_state>, Vertex_format)`. The constructor
   pre-warms it with one entry per built-in format; further entries are added
@@ -69,6 +69,20 @@ selector defaulting to `interactive`; passing `loader` swaps in
 `m_loader_sink` instead (a `Buffer_info` holds a sink *reference* and
 `Mesh_memory` itself IS the interactive sink, so the selector is a choice of
 sink object, not a parameter on the queue).
+
+### Wind vertex format
+
+`vertex_format_wind` is `vertex_format_not_skinned` plus a fourth stream
+(binding 3) of the three wind attributes, 12 bytes per vertex
+(`doc/erhe/scene_renderer.md` "Wind vertex stream"); the constructor derives
+it, its expanded solid-wireframe form `vertex_format_wind_wireframe` (the
+wireframe attribute at binding 4) and its optimized form
+`vertex_format_wind_optimized` (the same derivation as the other optimized
+formats). Kit pieces reach both variants: their brushes request the
+expanded fill and the optimized build follows `optimize_meshes`.
+`make_wind_primitive_buffer_info()` returns a `Buffer_info` for the three.
+Meshes built with the other formats are unchanged. There are 12 formats of
+at most 5 streams, 35 streams in all.
 
 ### Two transfer queues
 

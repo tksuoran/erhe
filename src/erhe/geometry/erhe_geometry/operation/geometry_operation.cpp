@@ -521,6 +521,9 @@ void Geometry_operation::interpolate_mesh_attributes(const uint64_t regeneration
     interpolate_attribute<GEO::vec4u>(s.vertex_joint_indices_0, d.vertex_joint_indices_0, m_dst_vertex_sources.data(), &m_dst_vertex_sum_weights);
     interpolate_attribute<GEO::vec4u>(s.vertex_joint_indices_1, d.vertex_joint_indices_1, m_dst_vertex_sources.data(), &m_dst_vertex_sum_weights);
     interpolate_attribute<GEO::vec2f>(s.vertex_aniso_control,   d.vertex_aniso_control,   m_dst_vertex_sources.data(), &m_dst_vertex_sum_weights);
+    interpolate_attribute<GEO::vec4f>(s.vertex_wind_branch_origin, d.vertex_wind_branch_origin, m_dst_vertex_sources.data(), &m_dst_vertex_sum_weights);
+    interpolate_attribute<GEO::vec4f>(s.vertex_wind_branch_axis,   d.vertex_wind_branch_axis,   m_dst_vertex_sources.data(), &m_dst_vertex_sum_weights);
+    interpolate_attribute<GEO::vec4f>(s.vertex_wind_leaf,          d.vertex_wind_leaf,          m_dst_vertex_sources.data(), &m_dst_vertex_sum_weights);
     interpolate_attribute<GEO::vec3f>(s.corner_normal,          d.corner_normal,          m_dst_corner_sources.data(), &m_dst_corner_sum_weights);
     interpolate_attribute<GEO::vec2f>(s.corner_texcoord_0,      d.corner_texcoord_0,      m_dst_corner_sources.data(), &m_dst_corner_sum_weights);
     if (!skip_facet_texture_coordinates) {
@@ -562,6 +565,9 @@ void Geometry_operation::copy_mesh_attributes()
     copy_attribute<GEO::vec4u>(s.vertex_joint_indices_0, d.vertex_joint_indices_0 );
     copy_attribute<GEO::vec4u>(s.vertex_joint_indices_1, d.vertex_joint_indices_1 );
     copy_attribute<GEO::vec2f>(s.vertex_aniso_control,   d.vertex_aniso_control   );
+    copy_attribute<GEO::vec4f>(s.vertex_wind_branch_origin, d.vertex_wind_branch_origin);
+    copy_attribute<GEO::vec4f>(s.vertex_wind_branch_axis,   d.vertex_wind_branch_axis  );
+    copy_attribute<GEO::vec4f>(s.vertex_wind_leaf,          d.vertex_wind_leaf         );
     copy_attribute<GEO::vec3f>(s.corner_normal,          d.corner_normal          );
     copy_attribute<GEO::vec2f>(s.corner_texcoord_0,      d.corner_texcoord_0      );
     copy_attribute<GEO::vec2f>(s.corner_texcoord_1,      d.corner_texcoord_1      );

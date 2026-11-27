@@ -267,7 +267,7 @@ void Render_command_encoder_impl::set_render_pipeline_state(
 
         // Vertex input: use stack arrays with reasonable upper bounds
         static constexpr std::size_t max_vertex_attributes = 16;
-        static constexpr std::size_t max_vertex_bindings   = 4;
+        static constexpr std::size_t max_vertex_bindings   = 8;
         VkVertexInputAttributeDescription vertex_attributes[max_vertex_attributes];
         VkVertexInputBindingDescription   vertex_bindings[max_vertex_bindings];
         uint32_t vertex_attribute_count = 0;
@@ -275,23 +275,21 @@ void Render_command_encoder_impl::set_render_pipeline_state(
         if (data.vertex_input != nullptr) {
             const Vertex_input_state_data& vis_data = data.vertex_input->get_data();
             for (const Vertex_input_attribute& attr : vis_data.attributes) {
-                if (vertex_attribute_count < max_vertex_attributes) {
-                    vertex_attributes[vertex_attribute_count++] = VkVertexInputAttributeDescription{
-                        .location = attr.layout_location,
-                        .binding  = static_cast<uint32_t>(attr.binding),
-                        .format   = to_vk_vertex_format(attr.format),
-                        .offset   = static_cast<uint32_t>(attr.offset)
-                    };
-                }
+                ERHE_VERIFY(vertex_attribute_count < max_vertex_attributes);
+                vertex_attributes[vertex_attribute_count++] = VkVertexInputAttributeDescription{
+                    .location = attr.layout_location,
+                    .binding  = static_cast<uint32_t>(attr.binding),
+                    .format   = to_vk_vertex_format(attr.format),
+                    .offset   = static_cast<uint32_t>(attr.offset)
+                };
             }
             for (const Vertex_input_binding& binding : vis_data.bindings) {
-                if (vertex_binding_count < max_vertex_bindings) {
-                    vertex_bindings[vertex_binding_count++] = VkVertexInputBindingDescription{
-                        .binding   = static_cast<uint32_t>(binding.binding),
-                        .stride    = static_cast<uint32_t>(binding.stride),
-                        .inputRate = (binding.divisor == 0) ? VK_VERTEX_INPUT_RATE_VERTEX : VK_VERTEX_INPUT_RATE_INSTANCE
-                    };
-                }
+                ERHE_VERIFY(vertex_binding_count < max_vertex_bindings);
+                vertex_bindings[vertex_binding_count++] = VkVertexInputBindingDescription{
+                    .binding   = static_cast<uint32_t>(binding.binding),
+                    .stride    = static_cast<uint32_t>(binding.stride),
+                    .inputRate = (binding.divisor == 0) ? VK_VERTEX_INPUT_RATE_VERTEX : VK_VERTEX_INPUT_RATE_INSTANCE
+                };
             }
         }
 

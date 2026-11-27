@@ -94,14 +94,24 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   continuous across the wrap and a long session keeps full precision. The
   spectrum sampling is a function of `Wind_config` alone and runs when the
   config changes.
-- D4 Which meshes sway. `erhe::scene::Mesh` carries a wind response (off by
-  default): the level 0 length, flexibility and taper coefficients, the
-  level 1 flexibility and the leaf flutter amplitude. `Level_kits` sets it
-  on the pieces of a shape whose `Kit_shape_definition` states wind values.
-  `Shader_key` has a `USE_WIND` axis that follows the wind response, copied
-  into the depth, shadow and ID keys beside `USE_SKINNING`; the response
-  values go into the primitive record. A mesh without a wind response draws
-  with the shader it has today.
+- D4 Which meshes sway. An authored item flag, foliage animation, says
+  whether an item is animated (user, 2026-11-27). It is saved, loaded,
+  copied, shown in the Properties window and set over MCP as the `foliage`
+  flag is, and a piece of a shape whose `Kit_shape_definition` states wind
+  values is placed with it set (user, 2026-11-27). `Level_kits` gives the piece's
+  `erhe::scene::Mesh` a wind response (the level 0 length, flexibility and
+  taper coefficients, the level 1 flexibility and the leaf flutter
+  amplitude) while the flag is set and the shape states wind values, and
+  takes it away when the flag is cleared; the flag's edit is the change
+  site. `Shader_key` has a `USE_WIND` axis that follows the wind response,
+  copied into the depth, shadow and ID keys beside `USE_SKINNING`; the
+  response values go into the primitive record. A mesh without a wind
+  response draws with the shader it has today, at its rest pose.
+- D4.1 Static and dynamic content. An item with the flag set is dynamic
+  content: the PVS bake and the lightmap baker leave it out, and at run
+  time the PVS draws it as it draws other dynamic entries. An item with the
+  flag cleared is static content: both bakes include it. One predicate over
+  the mesh (no skin, no wind response) is what both bakes ask.
 - D5 Wind vertex data. A wind vertex format (a variant of the unskinned
   format, as the skinned format is) adds one stream of 12 bytes per vertex,
   three attributes of four 8-bit unorm components each:
@@ -112,10 +122,13 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_extent * v^2`; phase = v turns |
   | `wind_leaf` | leaf x; leaf side; level 1 flexibility; reserved | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility |
 
-  `wind_extent` is one length per mesh: the edge of the smallest cube that
-  stands on the node's xz plane, is centred on its +Y axis and holds every
-  branch root and the longest branch. It travels in the primitive record
-  with the D4 values, which take two vec4 of the record in all. A vertex of level 0
+  `wind_extent` is one length per primitive: the edge of the smallest cube
+  that stands on the node's xz plane, is centred on its +Y axis and holds
+  every branch root and the longest branch. The primitive builder computes
+  it from the mesh it encodes and it travels in the primitive record beside
+  the D4 values, which take two vec4 of the record in all. A kit shape
+  states whether its generator emits branch data; only such a shape is
+  built with the wind vertex format. A vertex of level 0
   (trunk) has length 0, which skips level 1. Why 8 bits are enough: every
   vertex of a branch stores the same root, axis, length and phase, so the
   quantization moves the whole branch's pivot or bend plane a little
@@ -132,10 +145,8 @@ frame (thesis 4.3, "hierarchical vertex displacement").
 - D6 Bounds. `Mesh::get_render_aabb_world()` is the world bounding box
   padded by the largest displacement the wind response allows at the upper
   limits of `Wind_config`; culling, shadow fitting and the draw lists use
-  it. `Mesh::get_aabb_world()`, ray tracing, CPU picking, the level tools
-  and the lightmap baker keep the rest pose. For the PVS a mesh with a wind
-  response is dynamic content: the bake leaves it out and at run time it
-  takes the path of dynamic entries (user, 2026-11-27).
+  it. `Mesh::get_aabb_world()`, ray tracing, CPU picking and the level
+  tools keep the rest pose.
 - D7 Phase per piece. The level 0 phase and the gust sample are smooth
   functions of the node's world position (`world_from_node[3]`), so pieces
   that share one mesh move differently and a piece that is dragged keeps a
@@ -150,15 +161,26 @@ whole-plant sway, is built (`doc/erhe/scene_renderer.md` "Wind response",
 `doc/erhe/shadows.md` "Shadow map cache", `scripts/foliage_wind_verify.py
 --only-sway`). Step 3, the spectral motion and wind meshes as dynamic PVS
 content, is built (`doc/erhe/scene_renderer.md` "Wind spectrum",
-`doc/editor/pvs.md`, `--only-spectrum`).
+`doc/editor/pvs.md`, `--only-spectrum`). Step 4a, the wind vertex
+stream from the kit mesh builder to the shader's decode functions, is built
+(`doc/erhe/scene_renderer.md`, `doc/erhe/mesh_memory.md`,
+`doc/erhe/primitive.md`); no generator emits the data yet.
 
-4. Branch level, trees (visual). D5 through the whole path (Geogram
-   attributes, `Kit_mesh_builder`, `extract_kit_slot_mesh`, the primitive
-   builder, the wind vertex format, shader inputs) and W1, W2 at level 1.
+4b. Foliage animation flag (visual: clearing the flag stops the sway). D4
+   and D4.1: the flag, its Properties and MCP edit, `Level_kits` setting and
+   clearing the wind response at the edit, the lightmap baker and the PVS
+   bake asking the one predicate. A piece with the flag cleared is baked by
+   the lightmap baker whatever vertex format its shape uses. Check: a
+   verify group clears the flag on one of two pieces and shows that only
+   the other one moves, and the unit tests of the predicate.
+4c. Branch level, trees (visual). W1, W2 at level 1 in the shader, a
+   `Shader_key` axis for the wind vertex stream (in the depth, shadow and ID
+   keys and the prewarm lists), a per-station w1 for ring solids.
    `nature.tree` and `nature.bush` emit the data: limbs swing on the trunk,
    clumps follow their limb. Unit tests: every vertex of a limb has that
-   limb's root and axis, w1 runs 0 - 1 along it, and the encode / decode
-   pair of each attribute stays inside its stated error.
+   limb's root and axis, w1 runs 0 - 1 along it with the whole root ring at
+   0, roots have y >= 0, and the kit geometry keeps the attributes on every
+   vertex through the slot split.
 5. Branch level, the other shapes (visual). Palm fronds, palm clump stems,
    palm shrub fronds, leaf plant stems and blades, bamboo culms and sprays,
    grass blades and succulent leaves emit the D5 data.

@@ -922,6 +922,90 @@ TEST(Kit_mesh_builder, smooth_vertices_ignore_the_angle)
     EXPECT_LT(glm::length(glm::vec3{a.x, a.y, a.z} - expected), 1.0e-5f);
 }
 
+// Wind data: vertices outside a branch scope are level 0, branch vertices carry its root, axis, phase and flexibility,
+// w1 follows the projection unless stated, and extract_kit_slot_mesh() keeps the values per slot.
+TEST(Kit_mesh_builder, wind_attributes_are_written_and_kept_per_slot)
+{
+    editor::Kit_mesh_builder builder;
+    builder.set_slot(0);
+    const uint32_t t0 = builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t t1 = builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t t2 = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    builder.add_triangle(t0, t1, t2);
+    builder.set_slot(1);
+    uint32_t b0 = 0;
+    uint32_t b1 = 0;
+    uint32_t b2 = 0;
+    {
+        editor::Kit_wind_branch_scope branch{
+            builder,
+            editor::Kit_wind_branch{.root = {0.0f, 1.0f, 0.0f}, .tip = {2.0f, 1.0f, 0.0f}, .phase = 0.25f, .flexibility = 0.5f}
+        };
+        b0 = builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+        b1 = builder.add_vertex(glm::vec3{1.0f, 1.0f, 0.0f});
+        branch.set_w1(0.8f);
+        branch.set_leaf(0.5f, -1.0f);
+        b2 = builder.add_vertex(glm::vec3{1.0f, 1.0f, 1.0f});
+        builder.add_triangle(b0, b1, b2);
+        builder.set_vertex_wind(b1, 0.6f, 0.0f, 0.0f);
+    }
+    builder.set_slot(0);
+    const uint32_t z0 = builder.add_vertex(glm::vec3{0.0f, 2.0f, 0.0f});
+    builder.add_triangle(t2, b0, z0);
+
+    GEO::Mesh mesh{3, true};
+    builder.write(mesh);
+    {
+        const erhe::geometry::Mesh_attributes attributes{mesh};
+        for (const uint32_t level0 : {t0, t1, t2, z0}) {
+            ASSERT_TRUE(attributes.vertex_wind_branch_axis.has(level0)) << level0;
+            const GEO::vec4f axis = attributes.vertex_wind_branch_axis.get(level0);
+            EXPECT_EQ(GEO::length(GEO::vec3f{axis.x, axis.y, axis.z}), 0.0f) << level0;
+        }
+        const GEO::vec4f origin0 = attributes.vertex_wind_branch_origin.get(b0);
+        const GEO::vec4f axis0   = attributes.vertex_wind_branch_axis.get(b0);
+        const GEO::vec4f leaf0   = attributes.vertex_wind_leaf.get(b0);
+        EXPECT_EQ(origin0.y, 1.0f);
+        EXPECT_EQ(origin0.w, 0.0f); // at the root
+        EXPECT_EQ(axis0.x, 2.0f);
+        EXPECT_EQ(axis0.w, 0.25f);
+        EXPECT_EQ(leaf0.z, 0.5f);
+        EXPECT_EQ(attributes.vertex_wind_branch_origin.get(b1).w, 0.6f); // set_vertex_wind()
+        EXPECT_EQ(attributes.vertex_wind_branch_origin.get(b2).w, 0.8f); // set_w1()
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(z0).x, 0.0f);          // the scope ended
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(b2).x, 0.5f);
+        EXPECT_EQ(attributes.vertex_wind_leaf.get(b2).y, -1.0f);
+    }
+
+    std::vector<uint32_t> facet_slots;
+    editor::read_kit_facet_slots(mesh, facet_slots);
+    GEO::Mesh branch_part{3, true};
+    editor::extract_kit_slot_mesh(mesh, facet_slots, 1, branch_part);
+    ASSERT_EQ(branch_part.vertices.nb(), 3u);
+    const erhe::geometry::Mesh_attributes part_attributes{branch_part};
+    for (GEO::index_t v = 0; v < branch_part.vertices.nb(); ++v) {
+        ASSERT_TRUE(part_attributes.vertex_wind_branch_axis.has(v)) << v;
+        EXPECT_EQ(part_attributes.vertex_wind_branch_axis.get(v).x, 2.0f) << v;
+        EXPECT_EQ(part_attributes.vertex_wind_branch_origin.get(v).y, 1.0f) << v;
+        EXPECT_EQ(part_attributes.vertex_wind_leaf.get(v).z, 0.5f) << v;
+    }
+    GEO::Mesh plain_part{3, true};
+    editor::extract_kit_slot_mesh(mesh, facet_slots, 0, plain_part);
+    ASSERT_EQ(plain_part.vertices.nb(), 5u);
+    const erhe::geometry::Mesh_attributes plain_attributes{plain_part};
+    EXPECT_EQ(plain_attributes.vertex_wind_branch_axis.get(0).x, 0.0f);
+
+    // A builder that never sets a branch writes no wind attribute.
+    editor::Kit_mesh_builder plain_builder;
+    const uint32_t p0 = plain_builder.add_vertex(glm::vec3{0.0f, 0.0f, 0.0f});
+    const uint32_t p1 = plain_builder.add_vertex(glm::vec3{1.0f, 0.0f, 0.0f});
+    const uint32_t p2 = plain_builder.add_vertex(glm::vec3{0.0f, 1.0f, 0.0f});
+    plain_builder.add_triangle(p0, p1, p2);
+    GEO::Mesh plain_mesh{3, true};
+    plain_builder.write(plain_mesh);
+    EXPECT_FALSE(plain_mesh.vertices.attributes().is_defined(erhe::geometry::Attribute_descriptors::s_wind_branch_origin.present_name));
+}
+
 // The shading parameter: every shape takes it, left out of the text at its default, a text without it (a piece saved
 // before it) reads as the default, and its value picks faceted or the shape's smooth style.
 TEST(Kit_shading, shapes_pick_faceted_or_smooth)

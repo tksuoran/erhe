@@ -3283,8 +3283,10 @@ scene's foliage index; a foliage shape gives its items their default radius.
 The pieces of the foliage shapes sway in the scene's wind
 (`doc/erhe/scene_renderer.md` "Wind response"). A shape states how in
 `Kit_shape_definition::wind` (`Kit_wind`: level 0 flexibility, level 0
-taper as the c4 share of the beam deflection, level 1 flexibility, leaf
-flutter amplitude); every foliage shape states one and no other shape does
+taper as the c4 share of the beam deflection, level 1 flexibility, level 1
+taper (c4 share, default taper ratio 0.1), leaf flutter amplitude, and
+`Kit_wind_data` saying whether the generator states branch data, "Wind
+data"); every foliage shape states one and no other shape does
 (the `_old` comparison builds neither). The values, flexibility and taper
 ratio:
 
@@ -3311,6 +3313,34 @@ replace operation with its undo and redo, and the parameter preview. Pieces
 that share one mesh sway out of step: the phase comes from each node's
 world position. The Level Kit thumbnails show the rest pose: they render
 through a preview scene, whose wind is zero.
+
+#### Wind data
+
+A generator states the wind data of the vertices it adds through
+`Kit_mesh_builder` (`doc/plans/foliage_wind.md` D5); a vertex added with no
+branch stated is level 0 only. A `Kit_wind_branch_scope{builder,
+Kit_wind_branch{root, tip, phase, flexibility}}` makes the vertices added
+while it lives belong to that level 1 branch (node-space root and tip,
+phase in turns, the factor on the shape's level 1 flexibility); its
+destructor ends the branch, so later vertices are level 0 again, and scopes
+do not nest. Their w1 is the projection on root to tip, clamped to [0, 1],
+which fits a straight branch only: ring solids and curved blades state it,
+with the scope's `set_w1()` for the vertices added after it in a station
+loop or `Kit_mesh_builder::set_vertex_wind(vertex, w1, leaf_x, leaf_side)`
+on an added vertex, for the vertices a solid such as `add_ring_solid()`
+adds. The scope's `set_leaf(leaf_x, leaf_side)` gives the leaf values of
+the vertices added after it. When a branch scope added vertices, `write()` stores the erhe::geometry vertex attributes
+`wind_branch_origin`, `wind_branch_axis` and `wind_leaf`
+(`doc/erhe/geometry.md`) on every vertex, and `extract_kit_slot_mesh()`
+copies them with the vertices of a slot.
+
+`Level_kits::make_brush()` builds the parts of a shape whose `Kit_wind`
+has `data = Kit_wind_data::branches` with
+`Mesh_memory::make_wind_primitive_buffer_info()`, the others with the plain
+format; the primitive builder computes each part's wind extent from its own
+vertices (`doc/erhe/primitive.md` "Wind vertex stream"), so scaled brushes
+and slot parts encode correctly. `update_piece_wind()` also sets the level 1
+c4 share from `Kit_wind`. No shape sets `branches` yet.
 
 `scripts/foliage_wind_verify.py --only-sway` places one piece of each
 foliage shape and compares renders of wind on, wind off and frozen time;

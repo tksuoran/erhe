@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -33,10 +34,45 @@ private:
 // Kit_shape_definition::material_slots (D1.11).
 constexpr const char* c_kit_slot_attribute = "kit_slot";
 
+// A level 1 wind branch (doc/plans/foliage_wind.md D5): node-space root and tip, phase in turns, flexibility factor.
+class Kit_wind_branch
+{
+public:
+    glm::vec3 root       {0.0f};
+    glm::vec3 tip        {0.0f};
+    float     phase      {0.0f}; // turns, [0, 1)
+    float     flexibility{1.0f}; // factor on the shape's level 1 flexibility, [0, 1]
+};
+
+class Kit_mesh_builder;
+
+// The vertices a builder adds while this scope lives belong to the branch (doc/editor/level_tools.md "Wind data");
+// before and after it they are level 0 only. Scopes do not nest.
+class Kit_wind_branch_scope
+{
+public:
+    Kit_wind_branch_scope(Kit_mesh_builder& builder, const Kit_wind_branch& branch);
+    ~Kit_wind_branch_scope() noexcept;
+    Kit_wind_branch_scope(const Kit_wind_branch_scope&)            = delete;
+    Kit_wind_branch_scope& operator=(const Kit_wind_branch_scope&) = delete;
+
+    // w1 of the vertices added after this call. Without it w1 is the projection on root - tip clamped to [0, 1],
+    // which is right for a straight branch only: ring solids and curved blades state w1.
+    void set_w1  (float w1);
+    // Leaf x (0 at the leaf base) and leaf side ([-1, 1], 0 on the midrib) of the vertices added after this call; 0, 0 at first.
+    void set_leaf(float leaf_x, float leaf_side);
+
+private:
+    Kit_mesh_builder& m_builder;
+};
+
 // Collects positions and convex counter-clockwise facets, then writes them into a GEO::Mesh.
 class Kit_mesh_builder
 {
 public:
+    // The per-vertex values of an added branch vertex, for the vertices a solid adds (the stations of a ring solid).
+    void set_vertex_wind  (uint32_t vertex, float w1, float leaf_x, float leaf_side);
+
     // The material slot of the facets added after this call; 0 until set.
     void set_slot    (uint32_t slot);
 
@@ -73,8 +109,9 @@ public:
     // their corners normals as at a hard edge's vertex, split by the hard edges alone (a lumpy foliage clump).
     void set_smooth_from(uint32_t first);
 
-    // Writes the facets and their slots (c_kit_slot_attribute), and the corner normals of every corner at a vertex of a
-    // hard edge or a smooth vertex (doc/editor/level_kit_shapes.md "Hard edges").
+    // Writes the facets and their slots (c_kit_slot_attribute), the corner normals of every corner at a vertex of a
+    // hard edge or a smooth vertex (doc/editor/level_kit_shapes.md "Hard edges"), and when any vertex has a wind
+    // branch the erhe::geometry vertex_wind_* attributes of every vertex.
     void write       (GEO::Mesh& mesh) const;
 
     [[nodiscard]] auto get_positions() const -> const std::vector<glm::vec3>&;
@@ -86,6 +123,22 @@ private:
     std::vector<uint64_t>              m_hard_edges; // (min vertex << 32) | max vertex
     std::vector<std::array<uint32_t, 2>> m_smooth_ranges; // [first, end) vertex ranges of set_smooth_from()
     uint32_t                           m_slot{0};
+
+    class Wind_vertex
+    {
+    public:
+        glm::vec4 branch_origin{0.0f}; // xyz root, w w1
+        glm::vec4 branch_axis  {0.0f}; // xyz tip - root, w phase
+        glm::vec4 leaf         {0.0f}; // leaf x, leaf side, flexibility factor, 0
+    };
+    [[nodiscard]] auto make_wind_vertex(const glm::vec3& position) const -> Wind_vertex;
+    friend class Kit_wind_branch_scope;
+
+    std::vector<Wind_vertex>           m_wind_vertices; // parallel to m_positions once a branch was set
+    std::optional<Kit_wind_branch>     m_wind_branch;
+    std::optional<float>               m_wind_w1;
+    float                              m_wind_leaf_x   {0.0f};
+    float                              m_wind_leaf_side{0.0f};
 };
 
 // The angle of a polygon at its corner, radians; 0 for a corner with a zero-length side.

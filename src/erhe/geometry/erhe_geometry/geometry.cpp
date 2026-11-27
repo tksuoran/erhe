@@ -193,6 +193,9 @@ void Attribute_descriptors::init()
     insert(s_centroid          );
     insert(s_aniso_control     );
     insert(s_edge_sharpness    );
+    insert(s_wind_branch_origin);
+    insert(s_wind_branch_axis  );
+    insert(s_wind_leaf         );
 }
 
 auto Attribute_descriptors::get(int usage_index, const char* name) -> const Attribute_descriptor*
@@ -230,6 +233,9 @@ Mesh_attributes::Mesh_attributes(const GEO::Mesh& mesh)
     , vertex_joint_weights_1   {mesh.vertices     .attributes(), Attribute_descriptors::s_joint_weights_1   }
     , vertex_aniso_control     {mesh.vertices     .attributes(), Attribute_descriptors::s_aniso_control     }
     , vertex_valency_edge_count{mesh.vertices     .attributes(), Attribute_descriptors::s_valency_edge_count}
+    , vertex_wind_branch_origin{mesh.vertices     .attributes(), Attribute_descriptors::s_wind_branch_origin}
+    , vertex_wind_branch_axis  {mesh.vertices     .attributes(), Attribute_descriptors::s_wind_branch_axis  }
+    , vertex_wind_leaf         {mesh.vertices     .attributes(), Attribute_descriptors::s_wind_leaf         }
     , corner_normal            {mesh.facet_corners.attributes(), Attribute_descriptors::s_normal            }
     , corner_texcoord_0        {mesh.facet_corners.attributes(), Attribute_descriptors::s_texcoord_0        }
     , corner_texcoord_1        {mesh.facet_corners.attributes(), Attribute_descriptors::s_texcoord_1        }
@@ -268,6 +274,9 @@ void Mesh_attributes::unbind()
     vertex_joint_weights_1   .unbind();
     vertex_aniso_control     .unbind();
     vertex_valency_edge_count.unbind();
+    vertex_wind_branch_origin.unbind();
+    vertex_wind_branch_axis  .unbind();
+    vertex_wind_leaf         .unbind();
     corner_normal            .unbind();
     corner_texcoord_0        .unbind();
     corner_texcoord_1        .unbind();
@@ -305,6 +314,9 @@ void Mesh_attributes::bind()
     vertex_joint_weights_1   .bind(m_mesh.vertices     .attributes());
     vertex_aniso_control     .bind(m_mesh.vertices     .attributes());
     vertex_valency_edge_count.bind(m_mesh.vertices     .attributes());
+    vertex_wind_branch_origin.bind(m_mesh.vertices     .attributes());
+    vertex_wind_branch_axis  .bind(m_mesh.vertices     .attributes());
+    vertex_wind_leaf         .bind(m_mesh.vertices     .attributes());
     corner_normal            .bind(m_mesh.facet_corners.attributes());
     corner_texcoord_0        .bind(m_mesh.facet_corners.attributes());
     corner_texcoord_1        .bind(m_mesh.facet_corners.attributes());
@@ -1008,6 +1020,9 @@ void copy_attributes(const Mesh_attributes& s, Mesh_attributes& d)
     copy_attribute<GEO::vec4u>(s.vertex_joint_indices_0, d.vertex_joint_indices_0);
     copy_attribute<GEO::vec4u>(s.vertex_joint_indices_1, d.vertex_joint_indices_1);
     copy_attribute<GEO::vec2f>(s.vertex_aniso_control,   d.vertex_aniso_control  );
+    copy_attribute<GEO::vec4f>(s.vertex_wind_branch_origin, d.vertex_wind_branch_origin);
+    copy_attribute<GEO::vec4f>(s.vertex_wind_branch_axis,   d.vertex_wind_branch_axis  );
+    copy_attribute<GEO::vec4f>(s.vertex_wind_leaf,          d.vertex_wind_leaf         );
     copy_attribute<GEO::vec3f>(s.corner_normal,          d.corner_normal         );
     copy_attribute<GEO::vec2f>(s.corner_texcoord_0,      d.corner_texcoord_0     );
     copy_attribute<GEO::vec2f>(s.corner_texcoord_1,      d.corner_texcoord_1     );
@@ -1108,6 +1123,9 @@ void transform_mesh(
         transform_attribute<GEO::vec4u>(s.vertex_joint_indices_0, d.vertex_joint_indices_0, transform);
         transform_attribute<GEO::vec4u>(s.vertex_joint_indices_1, d.vertex_joint_indices_1, transform);
         transform_attribute<GEO::vec2f>(s.vertex_aniso_control,   d.vertex_aniso_control  , transform);
+        transform_attribute<GEO::vec4f>(s.vertex_wind_branch_origin, d.vertex_wind_branch_origin, transform);
+        transform_attribute<GEO::vec4f>(s.vertex_wind_branch_axis,   d.vertex_wind_branch_axis  , transform);
+        transform_attribute<GEO::vec4f>(s.vertex_wind_leaf,          d.vertex_wind_leaf         , transform);
         transform_attribute<GEO::vec3f>(s.corner_normal,          d.corner_normal         , transform);
         transform_attribute<GEO::vec2f>(s.corner_texcoord_0,      d.corner_texcoord_0     , transform);
         transform_attribute<GEO::vec2f>(s.corner_texcoord_1,      d.corner_texcoord_1     , transform);
