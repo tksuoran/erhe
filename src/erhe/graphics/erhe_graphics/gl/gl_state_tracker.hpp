@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/state/color_blend_state.hpp"
 #include "erhe_graphics/state/depth_stencil_state.hpp"
 #include "erhe_graphics/state/input_assembly_state.hpp"
@@ -30,10 +31,13 @@ class Color_blend_state_tracker
 public:
     void reset  ();
     void execute(const Color_blend_state& state) noexcept;
+    // state for every draw buffer, then the non-null attachments per buffer.
+    void execute(const Color_blend_state& state, const Color_blend_attachments& attachments) noexcept;
     [[nodiscard]] auto get_cache() const -> const Color_blend_state& { return m_cache; }
 
 private:
     Color_blend_state m_cache;
+    bool              m_per_buffer{false}; // GL holds per-buffer state m_cache does not describe
 };
 
 class Depth_stencil_state_tracker

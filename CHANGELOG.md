@@ -9,6 +9,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `render_pipeline.hpp` - `Color_blend_attachments`,
+  `Base_render_pipeline_create_info::color_blend_attachments` (a blend state per color attachment),
+  `get_color_blend()`, `has_color_blend_attachments()` and the `color_blend_attachments` argument of
+  `Base_render_pipeline::get_pipeline_for()`; `device.hpp` - `Device_info::independent_blend`
+  (`doc/erhe/graphics.md`).
 - `erhe::primitive`: `enums.hpp` - `Bxdf_model::leaf`; `material.hpp` - the leaf BxDF values of
   `Material` and `Material_values` (`back_base_color`, `back_roughness`, `back_reflectance`,
   `diffuse_transmission`, `diffuse_transmission_color`, `thickness`, each with its `*_property`, getter and

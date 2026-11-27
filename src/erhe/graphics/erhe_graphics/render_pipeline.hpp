@@ -27,6 +27,11 @@ class Render_pass_descriptor;
 class Shader_stages;
 class Vertex_input_state;
 
+inline constexpr std::size_t max_color_blend_attachment_count = 4;
+
+// One blend state per color attachment; nullptr: the pipeline's color_blend.
+using Color_blend_attachments = std::array<const Color_blend_state*, max_color_blend_attachment_count>;
+
 class Base_render_pipeline_create_info
 {
 public:
@@ -39,7 +44,14 @@ public:
     Depth_stencil_state         depth_stencil       {};
     const Bind_group_layout*    bind_group_layout   {nullptr};
     const Color_blend_state*    color_blend         {nullptr};
+    // Per color attachment: a non-null entry replaces color_blend for that
+    // attachment (needs Device_info::independent_blend). The blend constant
+    // is color_blend's for every attachment.
+    Color_blend_attachments     color_blend_attachments{};
     Indirect_count_draw_support indirect_count_draws{Indirect_count_draw_support::disabled};
+
+    [[nodiscard]] auto get_color_blend(std::size_t color_attachment) const -> const Color_blend_state&;
+    [[nodiscard]] auto has_color_blend_attachments() const -> bool;
 };
 
 class Render_pipeline_create_info
@@ -139,7 +151,9 @@ public:
         // enabled: this variant can draw prepared indirect count draws
         // (Base_render_pipeline_create_info::indirect_count_draws), whatever
         // the base pipeline declares; disabled keeps the base's choice.
-        Indirect_count_draw_support            indirect_count_draws = Indirect_count_draw_support::disabled
+        Indirect_count_draw_support            indirect_count_draws = Indirect_count_draw_support::disabled,
+        // Replaces the base pipeline's color_blend_attachments when given.
+        const Color_blend_attachments*         color_blend_attachments = nullptr
     ) -> Render_pipeline*;
 
     [[nodiscard]] auto get_create_info() const -> const Base_render_pipeline_create_info&;

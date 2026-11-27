@@ -1446,6 +1446,7 @@ Device_impl::Device_impl(
     log_startup->info("  multiDrawIndirect              = {}", qf.multiDrawIndirect  == VK_TRUE);
     log_startup->info("  drawIndirectFirstInstance      = {}", qf.drawIndirectFirstInstance == VK_TRUE);
     log_startup->info("  samplerAnisotropy              = {}", qf.samplerAnisotropy  == VK_TRUE);
+    log_startup->info("  independentBlend               = {}", qf.independentBlend   == VK_TRUE);
     log_startup->info("  shaderClipDistance             = {}", qf.shaderClipDistance == VK_TRUE);
     log_startup->info("  shaderCullDistance             = {}", qf.shaderCullDistance == VK_TRUE);
     log_startup->info("  shaderInt64                    = {}", qf.shaderInt64        == VK_TRUE);
@@ -1463,7 +1464,7 @@ Device_impl::Device_impl(
             // VUID-VkShaderModuleCreateInfo-pCode-08740. Desktop drivers do not
             // enforce it; KosmicKrisp / the validation layer do.
             .imageCubeArray                          = qf.imageCubeArray,
-            .independentBlend                        = VK_FALSE,
+            .independentBlend                        = qf.independentBlend,
             .geometryShader                          = qf.geometryShader,
             .tessellationShader                      = VK_FALSE,
             .sampleRateShading                       = qf.sampleRateShading,
@@ -2178,6 +2179,7 @@ Device_impl::Device_impl(
     m_info.texture_heap_path       = Texture_heap_path::vulkan_descriptor_indexing;
     m_info.use_sparse_texture      = false;
     m_info.use_base_instance = (query_device_features.features.drawIndirectFirstInstance == VK_TRUE);
+    m_info.independent_blend = (query_device_features.features.independentBlend == VK_TRUE);
     m_info.fragment_stores_and_atomics = (query_device_features.features.fragmentStoresAndAtomics == VK_TRUE);
     log_startup->info("Fragment stores and atomics: {}", m_info.fragment_stores_and_atomics);
     m_info.pipeline_statistics_query = (query_device_features.features.pipelineStatisticsQuery == VK_TRUE) && m_host_query_reset;

@@ -187,6 +187,123 @@ TEST_F(Gpu_test, multiple_render_targets)
     EXPECT_EQ(all_match(pixels1, 0, 255, 0, 255), 0) << "attachment 1 should be green";
 }
 
+// A blend state per color attachment (Base_render_pipeline_create_info::
+// color_blend_attachments): one draw multiplies into attachment 0, takes the
+// minimum into attachment 1 and leaves the write-masked attachment 2 at its
+// clear value.
+TEST_F(Gpu_test, multiple_render_targets_independent_blend)
+{
+    if (!device().get_info().independent_blend) {
+        GTEST_SKIP() << "Device_info::independent_blend not available on this device";
+    }
+
+    constexpr int width  = 16;
+    constexpr int height = 16;
+
+    const std::array<std::shared_ptr<erhe::graphics::Texture>, 3> targets{
+        make_color_target(width, height),
+        make_color_target(width, height),
+        make_color_target(width, height)
+    };
+
+    const erhe::graphics::Bind_group_layout empty_layout{
+        device(),
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings          = {},
+            .debug_label       = erhe::utility::Debug_label{"MRT blend empty layout"},
+            .uses_texture_heap = false
+        }
+    };
+
+    const erhe::graphics::Fragment_outputs fragment_outputs{
+        { erhe::graphics::Fragment_output{ .name = "out_color0", .type = erhe::graphics::Glsl_type::float_vec4, .location = 0 },
+          erhe::graphics::Fragment_output{ .name = "out_color1", .type = erhe::graphics::Glsl_type::float_vec4, .location = 1 },
+          erhe::graphics::Fragment_output{ .name = "out_color2", .type = erhe::graphics::Glsl_type::float_vec4, .location = 2 } }
+    };
+
+    constexpr const char* c_blend_fragment_source = R"glsl(
+void main()
+{
+    out_color0 = vec4(128.0, 64.0, 255.0, 255.0) / 255.0;
+    out_color1 = vec4( 64.0, 192.0, 64.0, 255.0) / 255.0;
+    out_color2 = vec4(1.0);
+}
+)glsl";
+
+    erhe::graphics::Shader_stages_create_info shader_create_info{
+        .name             = "mrt_independent_blend",
+        .fragment_outputs = &fragment_outputs,
+        .no_vertex_input  = true,
+        .shaders = {
+            { erhe::graphics::Shader_type::vertex_shader,   std::string_view{c_vertex_source}         },
+            { erhe::graphics::Shader_type::fragment_shader, std::string_view{c_blend_fragment_source} }
+        },
+        .bind_group_layout = &empty_layout
+    };
+    erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(device(), shader_create_info);
+    ASSERT_TRUE(prototype.is_valid()) << "MRT blend shader failed to compile/link";
+    erhe::graphics::Shader_stages shader_stages{device(), std::move(prototype)};
+
+    erhe::graphics::Render_pass_descriptor descriptor{};
+    for (std::size_t index = 0; index < targets.size(); ++index) {
+        descriptor.color_attachments[index].texture       = targets[index].get();
+        descriptor.color_attachments[index].clear_value   = std::array<double, 4>{ 128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0, 1.0 };
+        descriptor.color_attachments[index].load_action   = erhe::graphics::Load_action::Clear;
+        descriptor.color_attachments[index].store_action  = erhe::graphics::Store_action::Store;
+        descriptor.color_attachments[index].usage_before  = erhe::graphics::Image_usage_flag_bit_mask::transfer_src;
+        descriptor.color_attachments[index].layout_before = erhe::graphics::Image_layout::transfer_src_optimal;
+        descriptor.color_attachments[index].usage_after   = erhe::graphics::Image_usage_flag_bit_mask::transfer_src;
+        descriptor.color_attachments[index].layout_after  = erhe::graphics::Image_layout::transfer_src_optimal;
+    }
+    descriptor.render_target_width  = width;
+    descriptor.render_target_height = height;
+    descriptor.debug_label = erhe::utility::Debug_label{"MRT independent blend"};
+
+    const erhe::graphics::Color_blend_state multiply{
+        .enabled = true,
+        .rgb     = { .equation_mode = erhe::graphics::Blend_equation_mode::func_add, .source_factor = erhe::graphics::Blending_factor::zero, .destination_factor = erhe::graphics::Blending_factor::src_color },
+        .alpha   = { .equation_mode = erhe::graphics::Blend_equation_mode::func_add, .source_factor = erhe::graphics::Blending_factor::zero, .destination_factor = erhe::graphics::Blending_factor::one }
+    };
+    const erhe::graphics::Color_blend_state minimum{
+        .enabled = true,
+        .rgb     = { .equation_mode = erhe::graphics::Blend_equation_mode::min_, .source_factor = erhe::graphics::Blending_factor::one, .destination_factor = erhe::graphics::Blending_factor::one },
+        .alpha   = { .equation_mode = erhe::graphics::Blend_equation_mode::min_, .source_factor = erhe::graphics::Blending_factor::one, .destination_factor = erhe::graphics::Blending_factor::one }
+    };
+
+    erhe::graphics::Render_pipeline_create_info pipeline_create_info;
+    pipeline_create_info.base.input_assembly                    = erhe::graphics::Input_assembly_state::triangle;
+    pipeline_create_info.base.rasterization                     = erhe::graphics::Rasterization_state::cull_mode_none;
+    pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
+    pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
+    pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
+    pipeline_create_info.base.bind_group_layout                 = &empty_layout;
+    pipeline_create_info.base.color_blend                       = &erhe::graphics::Color_blend_state::color_writes_disabled;
+    pipeline_create_info.base.color_blend_attachments[0]        = &multiply;
+    pipeline_create_info.base.color_blend_attachments[1]        = &minimum;
+    pipeline_create_info.shader_stages                          = &shader_stages;
+    pipeline_create_info.vertex_input                           = nullptr;
+    pipeline_create_info.set_format_from_render_pass(descriptor);
+    const erhe::graphics::Render_pipeline pipeline{device(), pipeline_create_info};
+    ASSERT_TRUE(pipeline.is_valid()) << "MRT blend pipeline is not valid";
+
+    submit_and_wait(
+        [&](erhe::graphics::Command_buffer& command_buffer) {
+            erhe::graphics::Render_pass            render_pass{device(), descriptor};
+            erhe::graphics::Render_command_encoder encoder = device().make_render_command_encoder(command_buffer);
+            const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
+            encoder.set_viewport_rect(0, 0, width, height);
+            encoder.set_scissor_rect (0, 0, width, height);
+            encoder.set_bind_group_layout(&empty_layout);
+            encoder.set_render_pipeline(pipeline);
+            encoder.draw_primitives(erhe::graphics::Primitive_type::triangle, 0, 3);
+        }
+    );
+
+    EXPECT_EQ(all_match(read_texture_rgba8(*targets[0]),  64,  32, 128, 255), 0) << "attachment 0 should be clear * source";
+    EXPECT_EQ(all_match(read_texture_rgba8(*targets[1]),  64, 128,  64, 255), 0) << "attachment 1 should be min(clear, source)";
+    EXPECT_EQ(all_match(read_texture_rgba8(*targets[2]), 128, 128, 128, 255), 0) << "attachment 2 should keep its clear value";
+}
+
 // agfx MRT: two color attachments written with different ramps in one pass;
 // a compute pass then samples both (combined image samplers in the compute
 // layout, texelFetch, attachments transitioned to shader_read_only_optimal)

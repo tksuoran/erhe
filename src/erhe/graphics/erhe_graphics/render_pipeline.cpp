@@ -151,6 +151,24 @@ auto Render_pipeline::get_create_info() const -> const Render_pipeline_create_in
     return m_create_info;
 }
 
+auto Base_render_pipeline_create_info::get_color_blend(const std::size_t color_attachment) const -> const Color_blend_state&
+{
+    if ((color_attachment < color_blend_attachments.size()) && (color_blend_attachments[color_attachment] != nullptr)) {
+        return *color_blend_attachments[color_attachment];
+    }
+    return (color_blend != nullptr) ? *color_blend : Color_blend_state::color_blend_disabled;
+}
+
+auto Base_render_pipeline_create_info::has_color_blend_attachments() const -> bool
+{
+    for (const Color_blend_state* state : color_blend_attachments) {
+        if (state != nullptr) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // --- Base_render_pipeline ---
 
 Base_render_pipeline::Base_render_pipeline() = default;
@@ -195,6 +213,12 @@ auto Base_render_pipeline::operator=(Base_render_pipeline&& other) noexcept -> B
     if (base.color_blend != nullptr) {
         v = erhe::hash::hash(base.color_blend, sizeof(Color_blend_state), v);
     }
+    for (std::size_t i = 0; i < base.color_blend_attachments.size(); ++i) {
+        if (base.color_blend_attachments[i] != nullptr) {
+            v = erhe::hash::hash(static_cast<uint8_t>(i + 1), v);
+            v = erhe::hash::hash(base.color_blend_attachments[i], sizeof(Color_blend_state), v);
+        }
+    }
     if (shader_stages != nullptr) {
         // Pointer
         v = erhe::hash::hash(&shader_stages, sizeof(Shader_stages*), v);
@@ -230,7 +254,8 @@ auto Base_render_pipeline::get_pipeline_for(
     const erhe::dataformat::Vertex_format* vertex_format,
     const bool                             front_face_flip,
     const bool                             disable_face_culling,
-    const Indirect_count_draw_support      indirect_count_draws
+    const Indirect_count_draw_support      indirect_count_draws,
+    const Color_blend_attachments* const   color_blend_attachments
 ) -> Render_pipeline*
 {
     if (m_device == nullptr) {
@@ -247,6 +272,9 @@ auto Base_render_pipeline::get_pipeline_for(
 
     if (data.color_blend == nullptr) {
         ci.base.color_blend = color_blend;
+    }
+    if (color_blend_attachments != nullptr) {
+        ci.base.color_blend_attachments = *color_blend_attachments;
     }
 
     if (front_face_flip) {

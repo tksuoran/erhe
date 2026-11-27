@@ -41,6 +41,7 @@ limitation, not a coverage gap to fill).
 - [x] Blend factors zero, one, src_color, one_minus_src_color, dst_color, one_minus_dst_color, src_alpha, one_minus_src_alpha, dst_alpha, one_minus_dst_alpha, constant_color, constant_alpha (source factor, dst factor one, add) and the canonical src_alpha / one_minus_src_alpha blend, over three destination columns of distinct color and alpha plus the cleared background (`test_blend_factors.cpp`, `Blend_factor_test`)
 - [x] Blend equations add, subtract, reverse_subtract, min, max with factors one / one over the same destinations (`test_blend_ops.cpp`, `Blend_op_test`)
 - [x] Multiple render targets / MRT (`test_mrt.cpp`)
+- [x] A blend state per color attachment: one draw multiplies into attachment 0, takes the minimum into attachment 1 and leaves the write-masked attachment 2 at its clear value (`test_mrt.cpp`, `Gpu_test.multiple_render_targets_independent_blend`; skipped without `Device_info::independent_blend`)
 - [x] MRT read back by compute: two attachments written with different ramps, then sampled in a compute pass (combined image samplers in the compute layout, `texelFetch`, attachments transitioned to shader_read_only_optimal) that writes the per-texel sum into an SSBO, checked against the analytic sum (`test_mrt.cpp`, `Gpu_test.multiple_render_targets_compute_sum`)
 - [x] Indexed vertex-buffer draw (`test_vertex_index.cpp`)
 - [x] Instanced draw, triangle_strip topology (`test_instanced.cpp`)

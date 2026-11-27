@@ -262,6 +262,9 @@ public:
     // device whose constantAlphaColorBlendFactors feature is false (MoltenVK);
     // OpenGL and Metal always support them.
     bool use_constant_alpha_color_blend_factors{true};
+    // Base_render_pipeline_create_info::color_blend_attachments is honoured.
+    // Vulkan: the independentBlend device feature; OpenGL and Metal always.
+    bool independent_blend           {true};
     erhe::math::Coordinate_conventions coordinate_conventions;
     bool use_direct_state_access     {false};
     bool use_binary_shaders          {false};

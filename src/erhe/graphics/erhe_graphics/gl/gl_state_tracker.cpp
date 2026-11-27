@@ -34,10 +34,48 @@ void Color_blend_state_tracker::reset()
     gl::disable(gl::Enable_cap::blend);
     gl::color_mask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     m_cache = Color_blend_state{};
+    m_per_buffer = false;
+}
+
+void Color_blend_state_tracker::execute(const Color_blend_state& state, const Color_blend_attachments& attachments) noexcept
+{
+    execute(state);
+    for (std::size_t i = 0; i < attachments.size(); ++i) {
+        const Color_blend_state* attachment = attachments[i];
+        if (attachment == nullptr) {
+            continue;
+        }
+        const GLuint buffer = static_cast<GLuint>(i);
+        if (attachment->enabled) {
+            gl::enable_i(gl::Enable_cap::blend, buffer);
+            gl::blend_equation_separate_i(buffer, to_gl(attachment->rgb.equation_mode), to_gl(attachment->alpha.equation_mode));
+            gl::blend_func_separate_i(
+                buffer,
+                to_gl(attachment->rgb.source_factor),
+                to_gl(attachment->rgb.destination_factor),
+                to_gl(attachment->alpha.source_factor),
+                to_gl(attachment->alpha.destination_factor)
+            );
+        } else {
+            gl::disable_i(gl::Enable_cap::blend, buffer);
+        }
+        gl::color_mask_i(
+            buffer,
+            attachment->write_mask.red   ? GL_TRUE : GL_FALSE,
+            attachment->write_mask.green ? GL_TRUE : GL_FALSE,
+            attachment->write_mask.blue  ? GL_TRUE : GL_FALSE,
+            attachment->write_mask.alpha ? GL_TRUE : GL_FALSE
+        );
+        m_per_buffer = true;
+    }
 }
 
 void Color_blend_state_tracker::execute(const Color_blend_state& state) noexcept
 {
+    // The cache describes every buffer only while no per-buffer state is set.
+    if (m_per_buffer) {
+        reset();
+    }
 #if DISABLE_CACHE
     if (state.enabled) {
         gl::enable(gl::Enable_cap::blend);

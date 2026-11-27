@@ -62,7 +62,7 @@ void Render_command_encoder_impl::set_render_pipeline(const Render_pipeline& pip
     m_tracker.viewport_depth_range.execute(base.viewport_depth_range);
     m_tracker.depth_stencil       .execute(base.depth_stencil);
     const Color_blend_state& color_blend = (base.color_blend != nullptr) ? *base.color_blend : Color_blend_state::color_blend_disabled;
-    m_tracker.color_blend         .execute(color_blend);
+    m_tracker.color_blend         .execute(color_blend, base.color_blend_attachments);
 }
 
 void Render_command_encoder_impl::set_render_pipeline_state(const Render_pipeline_state& pipeline)

@@ -186,31 +186,31 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
         .maxDepthBounds        = 1.0f
     };
 
-    VkColorComponentFlags color_write_mask = 0;
+    // One state per color attachment: Base_render_pipeline_create_info::
+    // color_blend_attachments overrides color_blend (independentBlend).
     const Color_blend_state& color_blend = (base.color_blend != nullptr) ? *base.color_blend : erhe::graphics::Color_blend_state::color_blend_disabled;
-    if (color_blend.write_mask.red)   color_write_mask |= VK_COLOR_COMPONENT_R_BIT;
-    if (color_blend.write_mask.green) color_write_mask |= VK_COLOR_COMPONENT_G_BIT;
-    if (color_blend.write_mask.blue)  color_write_mask |= VK_COLOR_COMPONENT_B_BIT;
-    if (color_blend.write_mask.alpha) color_write_mask |= VK_COLOR_COMPONENT_A_BIT;
-
-    const VkPipelineColorBlendAttachmentState color_blend_attachment{
-        .blendEnable         = color_blend.enabled ? VK_TRUE : VK_FALSE,
-        .srcColorBlendFactor = to_vk_blend_factor(color_blend.rgb.source_factor),
-        .dstColorBlendFactor = to_vk_blend_factor(color_blend.rgb.destination_factor),
-        .colorBlendOp        = to_vk_blend_op    (color_blend.rgb.equation_mode),
-        .srcAlphaBlendFactor = to_vk_blend_factor(color_blend.alpha.source_factor),
-        .dstAlphaBlendFactor = to_vk_blend_factor(color_blend.alpha.destination_factor),
-        .alphaBlendOp        = to_vk_blend_op    (color_blend.alpha.equation_mode),
-        .colorWriteMask      = color_write_mask
-    };
-    // erhe exposes a single Color_blend_state; replicate it to every color
-    // attachment. Pointing pAttachments at one struct while attachmentCount is
-    // greater than 1 reads past the struct and, when independentBlend is off,
-    // trips VUID-VkPipelineColorBlendStateCreateInfo-pAttachments-00605.
+    ERHE_VERIFY(!base.has_color_blend_attachments() || device.get_info().independent_blend);
     const uint32_t color_blend_attachment_count =
         (create_info.color_attachment_count <= 4u) ? create_info.color_attachment_count : 4u;
     std::array<VkPipelineColorBlendAttachmentState, 4> color_blend_attachments;
-    color_blend_attachments.fill(color_blend_attachment);
+    for (std::size_t i = 0; i < color_blend_attachments.size(); ++i) {
+        const Color_blend_state& attachment_blend = base.get_color_blend(i);
+        VkColorComponentFlags color_write_mask = 0;
+        if (attachment_blend.write_mask.red)   color_write_mask |= VK_COLOR_COMPONENT_R_BIT;
+        if (attachment_blend.write_mask.green) color_write_mask |= VK_COLOR_COMPONENT_G_BIT;
+        if (attachment_blend.write_mask.blue)  color_write_mask |= VK_COLOR_COMPONENT_B_BIT;
+        if (attachment_blend.write_mask.alpha) color_write_mask |= VK_COLOR_COMPONENT_A_BIT;
+        color_blend_attachments[i] = VkPipelineColorBlendAttachmentState{
+            .blendEnable         = attachment_blend.enabled ? VK_TRUE : VK_FALSE,
+            .srcColorBlendFactor = to_vk_blend_factor(attachment_blend.rgb.source_factor),
+            .dstColorBlendFactor = to_vk_blend_factor(attachment_blend.rgb.destination_factor),
+            .colorBlendOp        = to_vk_blend_op    (attachment_blend.rgb.equation_mode),
+            .srcAlphaBlendFactor = to_vk_blend_factor(attachment_blend.alpha.source_factor),
+            .dstAlphaBlendFactor = to_vk_blend_factor(attachment_blend.alpha.destination_factor),
+            .alphaBlendOp        = to_vk_blend_op    (attachment_blend.alpha.equation_mode),
+            .colorWriteMask      = color_write_mask
+        };
+    }
     const VkPipelineColorBlendStateCreateInfo color_blend_state{
         .sType           = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .pNext           = nullptr,
