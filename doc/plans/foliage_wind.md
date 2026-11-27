@@ -26,11 +26,16 @@ frame (thesis 4.3, "hierarchical vertex displacement").
 
 - W1 Hierarchy. A vegetation shape has three levels: level 0 is the trunk
   (or the whole plant where there is no trunk), level 1 a branch (limb,
-  frond, spray, blade), and the leaf level. A vertex carries its normalized
-  coordinate along each level it belongs to, the thesis's vector w (figure
-  4.6): for a level above the vertex's own, the coordinate where its branch
-  is attached. The shader deforms level 0 first, then level 1, then the
-  leaf, each on the result of the one before (4.6).
+  frond, spray, blade), and the leaf level. The shader deforms level 0
+  first, then level 1, then the leaf, each on the result of the one before
+  (4.6). A level deforms everything attached to it as one continuum around
+  its axis: a vertex at coordinate x along the axis and at offset q from it
+  moves with the deflected axis point and turns with the axis tangent there,
+  so limbs and clumps tilt with the trunk that carries them. The level 0
+  axis is the node's +Y axis through the node origin, so the level 0
+  coordinate is the vertex's node-space height over the plant height and
+  needs no vertex data; the thesis's vector w (figure 4.6) reduces to the
+  level 1 coordinate w1.
 - W2 Beam. A branch bends as a tapered Euler-Bernoulli beam fixed at its
   root. The deflection of the unit beam is `u(x) = c2 x^2 + c4 x^4` (4.8),
   with c2 and c4 from the taper ratio (table 4.1), normalized so `u(1) = 1`.
@@ -89,17 +94,31 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   values go into the primitive record. A mesh without a wind response draws
   with the shader it has today.
 - D5 Wind vertex data. A wind vertex format (a variant of the unskinned
-  format, as the skinned format is) adds one stream of three vec4
-  attributes:
-  `wind_hierarchy` = (w0, w1, leaf x, leaf side), `wind_branch_origin` =
-  (level 1 root in node space, branch phase), `wind_branch_axis` = (level 1
-  tip minus root in node space, level 1 taper). The thesis reads the
-  per-branch values from a branch data texture by branch index (table 4.2);
-  erhe stores them per vertex of the wind stream, which only vegetation
-  meshes have. `Kit_mesh_builder` takes the values from the generators and
-  writes them as Geogram vertex attributes; `extract_kit_slot_mesh` copies
-  them. A wind mesh whose format lacks the stream uses w0 = node-space
-  height over the level 0 length and has no level 1 or leaf motion.
+  format, as the skinned format is) adds one stream of 12 bytes per vertex,
+  three attributes of four 8-bit unorm components each:
+
+  | Attribute | Components | Decoded as |
+  |---|---|---|
+  | `wind_branch_origin` | level 1 root x, y, z; w1 | root = `wind_origin_offset + v.xyz * wind_origin_scale` (node space); w1 as stored, 0 at the root and 1 at the tip, by arc length |
+  | `wind_branch_axis` | axis direction, octahedral (2); length; phase | direction from the octahedral pair; length = `wind_length_scale * v^2`; phase = v turns |
+  | `wind_leaf` | leaf x; leaf side; level 1 flexibility; reserved | leaf x as stored (0 at the leaf's base); side = `(v * 255 - 127) / 127`, 0 on the midrib; flexibility as a factor on the shape's level 1 flexibility |
+
+  `wind_origin_offset`, `wind_origin_scale` (the box of the mesh's branch
+  roots) and `wind_length_scale` (its longest branch) are per mesh and
+  travel in the primitive record with the D4 values. A vertex of level 0
+  (trunk) has length 0, which skips level 1. Why 8 bits are enough: every
+  vertex of a branch stores the same root, axis, length and phase, so the
+  quantization moves the whole branch's pivot or bend plane a little
+  (at most half a step: 2 mm per metre of the box, 1 - 2 degrees) and
+  opens no cracks; the squared length keeps short twigs within 5 %; a
+  vertex at w1 = 0 has zero deflection and zero tangent change, so a limb
+  stays joined to its trunk whatever the root's rounding. The thesis reads
+  the per-branch values from a branch data texture by branch index (table
+  4.2); erhe stores them per vertex of the wind stream, which only
+  vegetation meshes have. `Kit_mesh_builder` takes the values from the
+  generators and writes them as Geogram vertex attributes;
+  `extract_kit_slot_mesh` copies them. A wind mesh whose format lacks the
+  stream has level 0 motion only.
 - D6 Bounds. The world bounding box of a mesh with a wind response is
   padded by the largest displacement its response and the wind config give,
   where `Mesh::get_aabb_world()` builds it. Ray tracing, CPU picking, the
@@ -116,9 +135,8 @@ frame (thesis 4.3, "hierarchical vertex displacement").
    `Wind_parameters` in the camera block for the forward, depth, shadow and
    ID passes. Check: `set_scene_settings` / `get_scene_settings` round trip
    of the wind fields over MCP.
-2. Whole-plant sway (visual). D4, D6, D7 and W2 at level 0 with the D5
-   fallback coordinate; the motion is a placeholder sum of sines. Every
-   vegetation shape states wind values. Check: a verify script group places
+2. Whole-plant sway (visual). D4, D6, D7 and W1, W2 at level 0; the motion
+   is a placeholder sum of sines. Every vegetation shape states wind values. Check: a verify script group places
    one piece of each vegetation shape, steps time with `advance_time` and
    shows that two renders differ with wind on and are equal with wind off,
    in the color image and in the shadow on the ground.
@@ -131,7 +149,8 @@ frame (thesis 4.3, "hierarchical vertex displacement").
    builder, the wind vertex format, shader inputs) and W1, W2 at level 1.
    `nature.tree` and `nature.bush` emit the data: limbs swing on the trunk,
    clumps follow their limb. Unit tests: every vertex of a limb has that
-   limb's origin and axis, w1 runs 0 - 1 along it and w0 is its attachment.
+   limb's root and axis, w1 runs 0 - 1 along it, and the encode / decode
+   pair of each attribute stays inside its stated error.
 5. Branch level, the other shapes (visual). Palm fronds, palm clump stems,
    palm shrub fronds, leaf plant stems and blades, bamboo culms and sprays,
    grass blades and succulent leaves emit the D5 data.
@@ -156,12 +175,13 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   where the clump solids hide the flutter (the user allows shape changes,
   2026-11-27).
 - A wind response on meshes that are no kit piece (imported vegetation the
-  user flags as foliage), with the D5 fallback coordinate.
+  user flags as foliage), with level 0 motion.
 - The physical damping and mass of 4.5.1 per shape, in place of one damping
   value per level.
 
 ## For the user to review
 
 - The sinusoid sum in place of motion textures (W3).
-- Per-branch data in a vertex stream in place of a branch data texture (D5).
+- Per-branch data in a 12 byte vertex stream in place of a branch data
+  texture, and its encoding (D5).
 - Wind is on by default at a low speed (D1).
