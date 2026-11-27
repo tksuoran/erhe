@@ -3,6 +3,7 @@
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
                                            [--only-direction] [--only-gusts] [--only-flutter] [--only-bounds]
+                                           [--only-normals]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -99,6 +100,16 @@ A tree just left of the view (beyond its rest extent): not drawn at rest, drawn 
 the view, not drawn again at the default wind; render_scene_image draws unculled, so the refresh is checked on the
 draw list entries' culling bounds (get_draw_lists), which equal render_aabb and grow and shrink at each change. PNG renders of the shadow scene and of
 the view edge at both winds go to logs/foliage_wind/.
+
+Group normals (step 8): a broadleaf tree and a banana leaf plant seen from +Z in a strong steady wind (15 m/s,
+turbulence 0, gust strength 0: the lean alone, a static pose), rendered with the vertex normal debug view (shader_debug
+1). For each plant the normal image of its pixels differs between wind off and wind on (the normals follow the lean).
+On the tree's lower trunk (wood by a base color render, below half the height of the lowest foliage pixel), the frame
+turns as the axis does: for a lean toward +X the normals of the trunk's +X side tilt down and of its -X side up, so
+the mean of n.y * sign(n.x) is negative (positive for a lean toward -X), and its size is between 0.3 and 3 times
+-sin(lean) * mean |n.x|, with the lean angle from a fit of the trunk pixels' world x over y (world-position renders).
+With the foliage animation flag cleared on both plants the normal image in the wind equals the wind-off one. PNG
+renders of the lit tree and of the normal view in the wind go to logs/foliage_wind/.
 
 Every group but gusts and bounds sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
@@ -233,6 +244,16 @@ EDGE_CAMERA   = {"eye": [0.0, 3.0, 12.0], "target": [0.0, 2.0, 0.0], "fov_y_degr
 EDGE_SIZE     = (800, 600)
 EDGE_TREE_X   = -7.8
 EDGE_WIND     = {"direction_deg": 0.0, "speed": 15.0, "turbulence": 1.0, "gust_strength": 0.0}
+
+# Group normals: a tree and a banana plant seen from +Z, so a lean along X turns the trunk's frame in the image plane.
+NORMAL_PIECES = [("nature.tree", -3.0, {"species": "broadleaf", "derive": []}), ("nature.leaf_plant", 3.5, {"form": "banana", "height": 2.5, "derive": []})]
+NORMAL_CAMERA = {"eye": [0.25, 2.6, 8.5], "target": [0.25, 2.0, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 200.0,
+                 "shadow_range": 40.0}
+NORMAL_SIZE   = (1200, 800)
+NORMAL_WIND   = {"speed": 15.0, "turbulence": 0.0, "gust_strength": 0.0}
+VERTEX_NORMAL = 1  # shader_debug "vertex normal": srgb_to_linear(0.5 + 0.5 n)
+# The measured trunk tilt over the one the lean predicts.
+NORMAL_TILT_RATIO = (0.3, 3.0)
 
 
 def camera(center=ROW_CENTER):
@@ -940,6 +961,94 @@ def run_flutter(s, pieces):
         print(f"  flutter: {png}")
 
 
+def linear_to_srgb(c):
+    c = min(max(c, 0.0), 1.0)
+    return (12.92 * c) if (c <= 0.0031308) else ((1.055 * (c ** (1.0 / 2.4))) - 0.055)
+
+
+def decode_normals(image):
+    """The world normals of a vertex normal debug render; None where the pixel shows no surface."""
+    normals = []
+    for pixel in image:
+        n = [(2.0 * linear_to_srgb(c)) - 1.0 for c in pixel]
+        length = math.sqrt(sum(v * v for v in n))
+        normals.append([v / length for v in n] if length > 0.5 else None)
+    return normals
+
+
+def lower_trunk(world, base, piece, lowest):
+    """The wood pixels (red over green base color) of a plant below half its lowest foliage pixel, within 1.5 m."""
+    lo, hi = piece["world_aabb"]["min"], piece["world_aabb"]["max"]
+    return [i for i, (x, y, z) in enumerate(world)
+            if (0.05 < y < (0.5 * lowest)) and (lo[0] - 1.5 <= x <= hi[0] + 1.5) and (lo[2] - 1.5 <= z <= hi[2] + 1.5)
+            and (base[i][0] > 1.15 * base[i][1])]
+
+
+def trunk_tilt(normals, world, indices):
+    """The mean of n.y * sign(n.x), the mean |n.x| and the lean angle (radians, toward +X) of a straight-line fit of
+    world x over y."""
+    used = [i for i in indices if normals[i] is not None]
+    if len(used) < 2:
+        return 0.0, 0.0, 0.0, len(used)
+    tilt = sum(normals[i][1] * (1.0 if normals[i][0] >= 0.0 else -1.0) for i in used) / len(used)
+    side = sum(abs(normals[i][0]) for i in used) / len(used)
+    ys = [world[i][1] for i in used]
+    xs = [world[i][0] for i in used]
+    my, mx = sum(ys) / len(ys), sum(xs) / len(xs)
+    syy = sum((y - my) * (y - my) for y in ys)
+    sxy = sum((y - my) * (x - mx) for x, y in zip(xs, ys))
+    slope = (sxy / syy) if syy > 0.0 else 0.0
+    return tilt, side, math.atan(slope), len(used)
+
+
+def run_normals(s, pieces):
+    labels = [shape for shape, _, _ in NORMAL_PIECES]
+    s.set_wind(False)
+    rest_world  = s.pixels("normals_world_rest", shader_debug=36)
+    rest_base   = s.pixels("normals_base_rest", shader_debug=BASE_COLOR)
+    rest_normal = s.pixels("normals_normal_rest", shader_debug=VERTEX_NORMAL)
+    columns     = piece_pixels_of(rest_world, pieces)
+    tree_foliage, _ = color_classes(rest_base, columns[0])
+    lowest      = min((rest_world[i][1] for i in tree_foliage), default=0.0)
+    rest_trunk  = lower_trunk(rest_world, rest_base, pieces[0], lowest)
+    rest_tilt, _, rest_lean, rest_count = trunk_tilt(decode_normals(rest_normal), rest_world, rest_trunk)
+    print(f"  normals: rest trunk {rest_count} pixels, tilt {rest_tilt:.4f}, lean {math.degrees(rest_lean):.2f} degrees")
+    pngs = []
+    for direction, sign in ((0.0, 1.0), (180.0, -1.0)):
+        s.set_wind(True, dict(NORMAL_WIND, direction_deg=direction))
+        normal = s.pixels(f"normals_normal_{int(direction)}", shader_debug=VERTEX_NORMAL)
+        world  = s.pixels(f"normals_world_{int(direction)}", shader_debug=36)
+        base   = s.pixels(f"normals_base_{int(direction)}", shader_debug=BASE_COLOR)
+        if direction == 0.0:
+            pngs.append(s.render("normals_lit_0", output="png"))
+            pngs.append(s.render("normals_normal_0", output="png", shader_debug=VERTEX_NORMAL))
+            for label, column in zip(labels, columns):
+                changed = changed_count(rest_normal, normal, column)
+                check(f"normals: the {label}'s normal image follows the lean", changed >= MIN_CHANGED_PIXELS,
+                      f"{changed} of {len(column)} pixels differ")
+        trunk = lower_trunk(world, base, pieces[0], lowest)
+        tilt, side, lean, count = trunk_tilt(decode_normals(normal), world, trunk)
+        predicted = -math.sin(lean - rest_lean) * side
+        ratio = ((tilt - rest_tilt) / predicted) if predicted != 0.0 else 0.0
+        check(f"normals: the tree's trunk frame turns with a lean toward {'+X' if sign > 0.0 else '-X'}",
+              (sign * lean > sign * rest_lean) and (sign * (tilt - rest_tilt) < 0.0) and (NORMAL_TILT_RATIO[0] <= ratio <= NORMAL_TILT_RATIO[1]),
+              f"{count} pixels, lean {math.degrees(lean):.2f} degrees, tilt {tilt:.4f} (rest {rest_tilt:.4f}), predicted {predicted:.4f}, ratio {ratio:.2f}")
+    s.set_wind(True, dict(NORMAL_WIND, direction_deg=0.0))
+    ids = [piece["id"] for piece in pieces]
+    s.e.call("set_item_flags", {"scene_name": s.scene, "ids": ids, "flags": ["foliage_animation"], "enabled": False})
+    s.e.wait_idle()
+    wait_until(s, lambda: not any(piece["wind"] for piece in pieces_by_name(s).values()), "no piece has a wind response")
+    cleared = s.pixels("normals_normal_cleared", shader_debug=VERTEX_NORMAL)
+    differ = sum(changed_count(rest_normal, cleared, column) for column in columns)
+    check("normals: with foliage animation cleared the normal image in the wind equals the wind-off one", differ == 0,
+          f"{differ} of {sum(len(column) for column in columns)} pixels differ")
+    s.e.call("set_item_flags", {"scene_name": s.scene, "ids": ids, "flags": ["foliage_animation"], "enabled": True})
+    s.e.wait_idle()
+    s.set_wind(False)
+    for png in pngs:
+        print(f"  normals: {png}")
+
+
 def padding_of(piece):
     """The largest side of the render bounds' padding over the rest bounds (m), None without either."""
     world, render = piece.get("world_aabb"), piece.get("render_aabb")
@@ -1061,9 +1170,10 @@ def main():
     parser.add_argument("--only-gusts", action="store_true", help="run only the gust field group")
     parser.add_argument("--only-flutter", action="store_true", help="run only the leaf flutter group")
     parser.add_argument("--only-bounds", action="store_true", help="run only the render bounds group")
+    parser.add_argument("--only-normals", action="store_true", help="run only the normals group")
     args = parser.parse_args()
     run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
-                   or args.only_flutter or args.only_bounds)
+                   or args.only_flutter or args.only_bounds or args.only_normals)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -1102,6 +1212,10 @@ def main():
             editor.call("advance_time", {"mode": "manual"})
         if run_all or args.only_bounds:
             run_bounds(editor)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_normals:
+            scene, pieces = build_scene(editor, NORMAL_PIECES, 0.0)
+            run_normals(Session(editor, scene, 0.0, "normals_", NORMAL_CAMERA, NORMAL_SIZE), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

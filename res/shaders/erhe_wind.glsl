@@ -87,36 +87,53 @@ vec3 erhe_wind_node_velocity(mat4 world_from_node, vec4 wind)
     );
 }
 
-// The tapered beam (Habel 2009, 4.8 - 4.11) in its frame (deflection axis 1, beam axis, deflection axis 2): the
-// displacement of a point at coordinate x whose offset from its axis point is q, for the tip amplitude a (a share
-// of length on the two deflection axes). The axis point bends and is length corrected; q turns with the tangent.
-vec3 erhe_wind_beam_displacement(float beam_length, float x, vec3 q, vec2 a, float c4)
+// A turn r of a frame vector v: v + (r.xyz x v) + r.w (r.xyz x (r.xyz x v)), r.xyz = sin(angle) * unit axis,
+// r.w = 1 / (1 + cos(angle)) (doc/erhe/scene_renderer.md "Normals"); returns the change, exactly zero for r.xyz = 0.
+vec3 erhe_wind_turn_change(vec4 r, vec3 v)
 {
-    float c2 = 1.0 - c4;
-    float u;       // unit-amplitude deflection
-    float u_slope; // its derivative
-    if (x <= 1.0) {
-        float x2 = x * x;
-        u        = (c2 * x2) + (c4 * x2 * x2);
-        u_slope  = (2.0 * c2 * x) + (4.0 * c4 * x2 * x);
-    } else {
-        // Above the tip the axis continues straight along the tip tangent.
-        u_slope  = (2.0 * c2) + (4.0 * c4);
-        u        = 1.0 + (u_slope * (x - 1.0));
-    }
-    float a2 = dot(a, a);
-    float s  = sqrt(1.0 + (a2 * u_slope * u_slope));
-    // (s - 1) = u'^2 / (s + 1): the length correction without dividing by u'.
-    float s_s1  = s * (s + 1.0);
-    float qa    = dot(q.xz, a);
-    float slope2 = u_slope * u_slope;
-    float lateral = ((beam_length * u) / s) - ((qa * slope2) / s_s1) + ((q.y * u_slope) / s);
-    float axial   = -(((beam_length * a2 * u * u_slope) / s_s1) + ((qa * u_slope) / s) + ((q.y * a2 * slope2) / s_s1));
-    return vec3(a.x * lateral, axial, a.y * lateral);
+    vec3 c = cross(r.xyz, v);
+    return c + (r.w * cross(r.xyz, c));
 }
 
-// The node-space displacement of rest position p by the level 0 bend; exactly zero for a zero amplitude.
-vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_response, vec4 wind, float gust, vec4 wind_time, vec4 ratios, vec4 amplitudes)
+vec3 erhe_wind_turn(vec4 r, vec3 v)
+{
+    return v + erhe_wind_turn_change(r, v);
+}
+
+// The tapered beam (Habel 2009, 4.8 - 4.11) in its frame (deflection axis 1, beam axis, deflection axis 2) at
+// coordinate x for the tip amplitude a (a share of length on the two deflection axes): the length corrected
+// displacement of the axis point, and in turn_factors (sin over |a|, 1 / (1 + cos)) of the angle of the corrected
+// axis curve's tangent (doc/erhe/scene_renderer.md "Normals"). An offset from the axis point turns with it.
+vec3 erhe_wind_beam_axis_displacement(float beam_length, float x, vec2 a, float c4, out vec2 turn_factors)
+{
+    // Above the tip the axis continues straight along the tip's corrected tangent.
+    float xt      = min(x, 1.0);
+    float c2      = 1.0 - c4;
+    float x2      = xt * xt;
+    float u       = (c2 * x2) + (c4 * x2 * x2);           // unit-amplitude deflection
+    float u_slope = (2.0 * c2 * xt) + (4.0 * c4 * x2 * xt); // u'
+    float u_curve = (2.0 * c2) + (12.0 * c4 * x2);          // u''
+    float a2      = dot(a, a);
+    float s       = sqrt(1.0 + (a2 * u_slope * u_slope));
+    // (s - 1) = u'^2 / (s + 1): the length correction without dividing by u'.
+    float s_s1    = s * (s + 1.0);
+    float lateral = u / s;
+    float axial   = -((a2 * u * u_slope) / s_s1);
+    // The derivatives of lateral and of x + axial; the axial one stays above 0.5 for |a| <= 3 and any c4 share in [0, 1], so n > 0.
+    float s_slope         = (a2 * u_slope * u_curve) / s;
+    float lateral_slope   = (u_slope * (1.0 + (a2 * ((u_slope * u_slope) - (u * u_curve))))) / (s * s * s);
+    float axial_slope     = 1.0 - ((a2 * ((((u_slope * u_slope) + (u * u_curve)) * s_s1) - (u * u_slope * s_slope * ((2.0 * s) + 1.0)))) / (s_s1 * s_s1));
+    float n               = sqrt((a2 * lateral_slope * lateral_slope) + (axial_slope * axial_slope));
+    float extension       = max(x - 1.0, 0.0);
+    lateral += extension * (lateral_slope / n);
+    axial   += extension * ((axial_slope / n) - 1.0);
+    turn_factors = vec2(lateral_slope / n, n / (n + axial_slope));
+    return beam_length * vec3(a.x * lateral, axial, a.y * lateral);
+}
+
+// The node-space displacement of rest position p by the level 0 bend and in turn its node-space turn; exactly
+// zero for a zero amplitude.
+vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_response, vec4 wind, float gust, vec4 wind_time, vec4 ratios, vec4 amplitudes, out vec4 turn)
 {
     vec2 world_amplitude = erhe_wind_world_amplitude(world_from_node[3].xyz, wind_response.y, wind_response.w, wind, gust, wind_time, ratios, amplitudes);
     vec3 node_x = world_from_node[0].xyz;
@@ -129,7 +146,11 @@ vec3 erhe_wind_node_displacement(vec3 p, mat4 world_from_node, vec4 wind_respons
     );
     float length_0 = wind_response.x;
     float x        = max(p.y, 0.0) / length_0;
-    return erhe_wind_beam_displacement(length_0, x, vec3(p.x, 0.0, p.z), a, wind_response.z);
+    vec2  turn_factors;
+    vec3  axis_displacement = erhe_wind_beam_axis_displacement(length_0, x, a, wind_response.z, turn_factors);
+    // +Y x (a.x, 0, a.y): the turn takes +Y toward the amplitude.
+    turn = vec4(turn_factors.x * vec3(a.y, 0.0, -a.x), turn_factors.y);
+    return axis_displacement + erhe_wind_turn_change(turn, vec3(p.x, 0.0, p.z));
 }
 
 // Wind vertex stream decode (doc/erhe/scene_renderer.md "Wind vertex stream"); mirrors erhe_primitive/wind_vertex_encoding.cpp.
@@ -194,7 +215,8 @@ void erhe_wind_branch_basis(vec3 t, out vec3 e1, out vec3 e2)
 }
 
 // The node-space displacement of rest position p by its branch's level 1 bend (doc/erhe/scene_renderer.md "Branch
-// level"); zero at w1 = 0, for a zero amplitude and for a vertex of level 0 only. wind_branch is the primitive record's.
+// level") and in turn its node-space turn; zero at w1 = 0, for a zero amplitude and for a vertex of level 0 only.
+// wind_branch is the primitive record's.
 vec3 erhe_wind_branch_displacement(
     vec3 p,
     vec3 node_origin,
@@ -207,12 +229,14 @@ vec3 erhe_wind_branch_displacement(
     float gust,
     vec4 wind_time,
     vec4 ratios,
-    vec4 amplitudes
+    vec4 amplitudes,
+    out vec4 turn
 )
 {
     float extent   = wind_branch.x;
     float length_1 = erhe_wind_branch_length(branch_axis, extent);
     if (!(length_1 > 0.0)) {
+        turn = vec4(0.0);
         return vec3(0.0);
     }
     vec3  t = erhe_wind_branch_direction(branch_axis);
@@ -230,10 +254,12 @@ vec3 erhe_wind_branch_displacement(
         flexibility * (sway * (wind.w * ERHE_WIND_SWAY_GAIN * speed * gust)),
         ERHE_WIND_LEVEL1_MAX_TIP_SHARE
     );
+    vec2 turn_factors;
+    vec3 d      = erhe_wind_beam_axis_displacement(length_1, x, a, wind_branch.z, turn_factors);
+    // t x (a.x e1 + a.y e2): the turn takes t toward the amplitude.
+    turn        = vec4(turn_factors.x * ((a.x * e2) - (a.y * e1)), turn_factors.y);
     vec3 offset = p - (o + (t * (length_1 * x)));
-    vec3 q      = vec3(dot(offset, e1), dot(offset, t), dot(offset, e2));
-    vec3 d      = erhe_wind_beam_displacement(length_1, x, q, a, wind_branch.z);
-    return (e1 * d.x) + (t * d.y) + (e2 * d.z);
+    return (e1 * d.x) + (t * d.y) + (e2 * d.z) + erhe_wind_turn_change(turn, offset);
 }
 
 const vec4 erhe_wind_leaf_phase_0 = ERHE_WIND_LEAF_PHASE_0;
@@ -256,8 +282,8 @@ vec3 erhe_wind_leaf_signals(vec3 world_position, vec4 wind_time, vec4 waves[ERHE
     return signals;
 }
 
-// The node-space leaf flutter of rest position p (doc/erhe/scene_renderer.md "Leaf flutter"); exactly zero at
-// leaf x = 0 and for a zero amplitude or strength. world_rest is p in world space.
+// The node-space leaf flutter of rest position p (doc/erhe/scene_renderer.md "Leaf flutter") and in turn its
+// torsion; exactly zero at leaf x = 0 and for a zero amplitude or strength. world_rest is p in world space.
 vec3 erhe_wind_leaf_displacement(
     vec3  p,
     vec3  world_rest,
@@ -269,9 +295,11 @@ vec3 erhe_wind_leaf_displacement(
     float gust,
     vec4  wind_time,
     vec4  waves[ERHE_WIND_LEAF_WAVE_COUNT],
-    vec4  amplitudes
+    vec4  amplitudes,
+    out vec4 turn
 )
 {
+    turn = vec4(0.0);
     float x         = erhe_wind_leaf_x(leaf);
     float amplitude = wind_branch.w;
     if (!(x > 0.0) || !(amplitude > 0.0)) {
@@ -291,11 +319,9 @@ vec3 erhe_wind_leaf_displacement(
     float raw_angle = x * amplitude * ERHE_WIND_LEAF_TORSION_GAIN * strength * s.z;
     float angle     = raw_angle * inversesqrt(1.0 + ((raw_angle * raw_angle) / (ERHE_WIND_LEAF_MAX_ANGLE * ERHE_WIND_LEAF_MAX_ANGLE)));
     vec3  axis_point = erhe_wind_branch_root(branch_origin, wind_branch.x) + (t * (length_1 * erhe_wind_branch_w1(branch_origin)));
-    vec3  q          = p - axis_point;
-    float c          = cos(angle);
-    // Rodrigues' rotation of q about t, minus q.
-    vec3  turned     = ((c - 1.0) * q) + (sin(angle) * cross(t, q)) + ((1.0 - c) * dot(t, q) * t);
-    return (e1 * deflection.x) + (e2 * deflection.y) + turned;
+    // The torsion about t.
+    turn = vec4(sin(angle) * t, 1.0 / (1.0 + cos(angle)));
+    return (e1 * deflection.x) + (e2 * deflection.y) + erhe_wind_turn_change(turn, p - axis_point);
 }
 
 #endif // ERHE_USE_WIND

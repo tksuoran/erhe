@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -22,48 +23,88 @@ auto limit() -> erhe::scene::Wind_bound
     return erhe::scene::get_wind_bound_limit();
 }
 
-// Mirror of erhe_wind_beam_displacement() in res/shaders/erhe_wind.glsl: (deflection 1, axis, deflection 2).
-auto beam_displacement(const float beam_length, const float x, const glm::vec3 q, const glm::vec2 a, const float c4) -> glm::vec3
+// Mirror of erhe_wind_turn_change() in res/shaders/erhe_wind.glsl.
+auto turn_change(const glm::vec4 r, const glm::vec3 v) -> glm::vec3
 {
-    const float c2 = 1.0f - c4;
-    float u       = 0.0f;
-    float u_slope = 0.0f;
-    if (x <= 1.0f) {
-        const float x2 = x * x;
-        u       = (c2 * x2) + (c4 * x2 * x2);
-        u_slope = (2.0f * c2 * x) + (4.0f * c4 * x2 * x);
-    } else {
-        u_slope = (2.0f * c2) + (4.0f * c4);
-        u       = 1.0f + (u_slope * (x - 1.0f));
-    }
+    const glm::vec3 axis{r};
+    const glm::vec3 c = glm::cross(axis, v);
+    return c + (r.w * glm::cross(axis, c));
+}
+
+// Mirror of erhe_wind_turn().
+auto turn(const glm::vec4 r, const glm::vec3 v) -> glm::vec3
+{
+    return v + turn_change(r, v);
+}
+
+// Mirror of erhe_wind_beam_axis_displacement(): (deflection 1, axis, deflection 2).
+auto beam_axis_displacement(const float beam_length, const float x, const glm::vec2 a, const float c4, glm::vec2& turn_factors) -> glm::vec3
+{
+    const float xt      = std::min(x, 1.0f);
+    const float c2      = 1.0f - c4;
+    const float x2      = xt * xt;
+    const float u       = (c2 * x2) + (c4 * x2 * x2);
+    const float u_slope = (2.0f * c2 * xt) + (4.0f * c4 * x2 * xt);
+    const float u_curve = (2.0f * c2) + (12.0f * c4 * x2);
     const float a2      = glm::dot(a, a);
     const float s       = std::sqrt(1.0f + (a2 * u_slope * u_slope));
     const float s_s1    = s * (s + 1.0f);
-    const float qa      = glm::dot(glm::vec2{q.x, q.z}, a);
-    const float slope2  = u_slope * u_slope;
-    const float lateral = ((beam_length * u) / s) - ((qa * slope2) / s_s1) + ((q.y * u_slope) / s);
-    const float axial   = -(((beam_length * a2 * u * u_slope) / s_s1) + ((qa * u_slope) / s) + ((q.y * a2 * slope2) / s_s1));
-    return glm::vec3{a.x * lateral, axial, a.y * lateral};
+    float lateral = u / s;
+    float axial   = -((a2 * u * u_slope) / s_s1);
+    const float s_slope       = (a2 * u_slope * u_curve) / s;
+    const float lateral_slope = (u_slope * (1.0f + (a2 * ((u_slope * u_slope) - (u * u_curve))))) / (s * s * s);
+    const float axial_slope   = 1.0f - ((a2 * ((((u_slope * u_slope) + (u * u_curve)) * s_s1) - (u * u_slope * s_slope * ((2.0f * s) + 1.0f)))) / (s_s1 * s_s1));
+    const float n             = std::sqrt((a2 * lateral_slope * lateral_slope) + (axial_slope * axial_slope));
+    const float extension     = std::max(x - 1.0f, 0.0f);
+    lateral += extension * (lateral_slope / n);
+    axial   += extension * ((axial_slope / n) - 1.0f);
+    turn_factors = glm::vec2{lateral_slope / n, n / (n + axial_slope)};
+    return beam_length * glm::vec3{a.x * lateral, axial, a.y * lateral};
 }
 
-// Mirror of erhe_wind_node_displacement(), for a node-space amplitude a.
-auto node_displacement(const glm::vec3 p, const glm::vec2 a, const erhe::scene::Wind_response& response) -> glm::vec3
+// Mirror of erhe_wind_node_displacement(), for a node-space amplitude a, with its turn.
+auto node_displacement(const glm::vec3 p, const glm::vec2 a, const erhe::scene::Wind_response& response, glm::vec4& turn_out) -> glm::vec3
 {
     const float x = std::max(p.y, 0.0f) / response.level0_length;
-    return beam_displacement(response.level0_length, x, glm::vec3{p.x, 0.0f, p.z}, a, response.level0_c4_share);
+    glm::vec2 turn_factors{0.0f};
+    const glm::vec3 axis_displacement = beam_axis_displacement(response.level0_length, x, a, response.level0_c4_share, turn_factors);
+    turn_out = glm::vec4{turn_factors.x * glm::vec3{a.y, 0.0f, -a.x}, turn_factors.y};
+    return axis_displacement + turn_change(turn_out, glm::vec3{p.x, 0.0f, p.z});
 }
 
-// Mirror of erhe_wind_branch_displacement() past the spectrum, for a branch amplitude a.
-auto branch_displacement(const glm::vec3 p, const glm::vec3 root, const glm::vec3 tip, const float w1, const glm::vec2 a, const float c4) -> glm::vec3
+auto node_displacement(const glm::vec3 p, const glm::vec2 a, const erhe::scene::Wind_response& response) -> glm::vec3
+{
+    glm::vec4 unused{0.0f};
+    return node_displacement(p, a, response, unused);
+}
+
+// Mirror of erhe_wind_branch_basis().
+void branch_basis(const glm::vec3 t, glm::vec3& e1, glm::vec3& e2)
+{
+    const glm::vec3 reference = (std::abs(t.y) < 0.99f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
+    e1 = glm::normalize(glm::cross(reference, t));
+    e2 = glm::cross(t, e1);
+}
+
+// Mirror of erhe_wind_branch_displacement() past the spectrum, for a branch amplitude a, with its turn.
+auto branch_displacement(const glm::vec3 p, const glm::vec3 root, const glm::vec3 tip, const float w1, const glm::vec2 a, const float c4, glm::vec4& turn_out) -> glm::vec3
 {
     const float     beam_length = glm::length(tip - root);
     const glm::vec3 t           = (tip - root) / beam_length;
-    const glm::vec3 reference   = (std::abs(t.y) < 0.99f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
-    const glm::vec3 e1          = glm::normalize(glm::cross(reference, t));
-    const glm::vec3 e2          = glm::cross(t, e1);
-    const glm::vec3 offset      = p - (root + (t * (beam_length * w1)));
-    const glm::vec3 d           = beam_displacement(beam_length, w1, glm::vec3{glm::dot(offset, e1), glm::dot(offset, t), glm::dot(offset, e2)}, a, c4);
-    return (e1 * d.x) + (t * d.y) + (e2 * d.z);
+    glm::vec3 e1{0.0f};
+    glm::vec3 e2{0.0f};
+    branch_basis(t, e1, e2);
+    glm::vec2 turn_factors{0.0f};
+    const glm::vec3 d      = beam_axis_displacement(beam_length, w1, a, c4, turn_factors);
+    turn_out               = glm::vec4{turn_factors.x * ((a.x * e2) - (a.y * e1)), turn_factors.y};
+    const glm::vec3 offset = p - (root + (t * (beam_length * w1)));
+    return (e1 * d.x) + (t * d.y) + (e2 * d.z) + turn_change(turn_out, offset);
+}
+
+auto branch_displacement(const glm::vec3 p, const glm::vec3 root, const glm::vec3 tip, const float w1, const glm::vec2 a, const float c4) -> glm::vec3
+{
+    glm::vec4 unused{0.0f};
+    return branch_displacement(p, root, tip, w1, a, c4, unused);
 }
 
 // Mirror of erhe_wind_saturate().
@@ -110,8 +151,40 @@ auto saturate_angle(const float raw, const float max_angle) -> float
     return raw / std::sqrt(1.0f + ((raw * raw) / (max_angle * max_angle)));
 }
 
-// Mirror of erhe_wind_leaf_displacement() past the leaf signals: a vertex at leaf coordinate x on the branch from root
-// to tip at w1 (no branch when root == tip), leaf amplitude, strength and the three signals.
+// Mirror of erhe_wind_leaf_displacement() past the leaf signals, with its turn: a vertex at leaf coordinate x on the
+// branch from root to tip at w1 (no branch when root == tip), leaf amplitude, strength and the three signals.
+auto leaf_displacement(
+    const glm::vec3 p,
+    const glm::vec3 root,
+    const glm::vec3 tip,
+    const float     w1,
+    const float     x,
+    const float     amplitude,
+    const float     strength,
+    const glm::vec3 signals,
+    glm::vec4&      turn_out
+) -> glm::vec3
+{
+    turn_out = glm::vec4{0.0f};
+    if (!(x > 0.0f) || !(amplitude > 0.0f)) {
+        return glm::vec3{0.0f};
+    }
+    const glm::vec2 deflection = (amplitude * x) * saturate(strength * glm::vec2{signals.x, signals.y}, erhe::scene::c_wind_leaf_max_deflection);
+    const float     length_1   = glm::length(tip - root);
+    if (!(length_1 > 0.0f)) {
+        return glm::vec3{deflection.x, 0.0f, deflection.y};
+    }
+    const glm::vec3 t = (tip - root) / length_1;
+    glm::vec3 e1{0.0f};
+    glm::vec3 e2{0.0f};
+    branch_basis(t, e1, e2);
+    const float     raw_angle = x * amplitude * erhe::scene::c_wind_leaf_torsion_gain * strength * signals.z;
+    const float     angle     = saturate_angle(raw_angle, erhe::scene::c_wind_leaf_max_angle);
+    const glm::vec3 q         = p - (root + (t * (length_1 * w1)));
+    turn_out = glm::vec4{std::sin(angle) * t, 1.0f / (1.0f + std::cos(angle))};
+    return (e1 * deflection.x) + (e2 * deflection.y) + turn_change(turn_out, q);
+}
+
 auto leaf_displacement(
     const glm::vec3 p,
     const glm::vec3 root,
@@ -123,24 +196,8 @@ auto leaf_displacement(
     const glm::vec3 signals
 ) -> glm::vec3
 {
-    if (!(x > 0.0f) || !(amplitude > 0.0f)) {
-        return glm::vec3{0.0f};
-    }
-    const glm::vec2 deflection = (amplitude * x) * saturate(strength * glm::vec2{signals.x, signals.y}, erhe::scene::c_wind_leaf_max_deflection);
-    const float     length_1   = glm::length(tip - root);
-    if (!(length_1 > 0.0f)) {
-        return glm::vec3{deflection.x, 0.0f, deflection.y};
-    }
-    const glm::vec3 t          = (tip - root) / length_1;
-    const glm::vec3 reference  = (std::abs(t.y) < 0.99f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
-    const glm::vec3 e1         = glm::normalize(glm::cross(reference, t));
-    const glm::vec3 e2         = glm::cross(t, e1);
-    const float     raw_angle  = x * amplitude * erhe::scene::c_wind_leaf_torsion_gain * strength * signals.z;
-    const float     angle      = saturate_angle(raw_angle, erhe::scene::c_wind_leaf_max_angle);
-    const glm::vec3 q          = p - (root + (t * (length_1 * w1)));
-    const float     c          = std::cos(angle);
-    const glm::vec3 turned     = ((c - 1.0f) * q) + (std::sin(angle) * glm::cross(t, q)) + ((1.0f - c) * glm::dot(t, q) * t);
-    return (e1 * deflection.x) + (e2 * deflection.y) + turned;
+    glm::vec4 unused{0.0f};
+    return leaf_displacement(p, root, tip, w1, x, amplitude, strength, signals, unused);
 }
 
 // Every corner of box, displaced by amplitudes up to the tip share in 16 directions, stays inside the padded box.
@@ -552,10 +609,10 @@ auto make_wind_bound(const float speed, const float turbulence, const float gust
 
 // The padding holds the mirrored shader displacement, level0(level1(leaf(p))), of every vertex of the plant over
 // wind headings, gust factors and spectral sums (per axis up to the peak) at a breeze, a strong wind and the limits,
-// and is within c_tightness of the largest displacement found (1.6, 2.6 and 2.9 times it), so a loosening fails here.
+// and is within c_tightness of the largest displacement found (1.7, 2.9 and 3.2 times it), so a loosening fails here.
 TEST(Wind_response, node_padding_bounds_the_mirrored_displacement)
 {
-    constexpr float c_tightness = 3.0f;
+    constexpr float c_tightness = 3.5f;
     const std::vector<Plant_vertex> vertices = make_plant();
     erhe::math::Aabb box{};
     for (const Plant_vertex& vertex : vertices) {
@@ -656,6 +713,45 @@ TEST(Wind_response, node_padding_bounds_the_mirrored_displacement)
     EXPECT_EQ(response.get_node_padding(box, make_wind_bound(0.0f, erhe::scene::c_wind_bound_turbulence, 1.0f), 1.0f), 0.0f);
 }
 
+// A thin plant (xz extent 0.08 of the level 0 length, level 0 only): the displacement of points over its box at the
+// bound amplitude, in 16 directions, stays within the padding; the across chord's lean toward the axis motion matters
+// most here, where the axis term dominates.
+TEST(Wind_response, node_padding_bounds_a_thin_plant)
+{
+    for (const float top : {1.0f, 1.3f}) {
+        const erhe::scene::Wind_response response{
+            .level0_length      = 2.0f,
+            .level0_flexibility = 0.3f,
+            .level0_c4_share    = erhe::scene::c_wind_c4_share_taper_0_05
+        };
+        const float      half = 0.04f * response.level0_length;
+        erhe::math::Aabb box{};
+        box.include(glm::vec3{-half, 0.0f, -half});
+        box.include(glm::vec3{half, top * response.level0_length, half});
+        for (const erhe::scene::Wind_bound& wind : {make_wind_bound(15.0f, 1.0f, 0.5f), limit()}) {
+            const float padding = response.get_node_padding(box, wind, 1.0f);
+            const float tip     = response.get_max_tip_share(wind);
+            ASSERT_GT(tip, 0.0f);
+            float largest = 0.0f;
+            for (int i = 0; i < 16; ++i) {
+                const float     angle = (6.2831853f * static_cast<float>(i)) / 16.0f;
+                const glm::vec2 a     = tip * glm::vec2{std::cos(angle), std::sin(angle)};
+                for (int j = 0; j <= 40; ++j) {
+                    const float y = (static_cast<float>(j) / 40.0f) * box.max.y;
+                    for (int k = 0; k < 16; ++k) {
+                        const float     phi = (6.2831853f * static_cast<float>(k)) / 16.0f;
+                        const glm::vec3 p{half * std::cos(phi), y, half * std::sin(phi)};
+                        largest = std::max(largest, glm::length(node_displacement(p, a, response)));
+                    }
+                }
+            }
+            EXPECT_LE(largest, padding * (1.0f + 1.0e-5f)) << "top " << top << ": largest " << largest << " padding " << padding;
+            // Measured 0.91 of the padding at the level 0 length and 0.70 with the straight extension above it.
+            EXPECT_GT(largest, 0.65f * padding) << "top " << top << ": largest " << largest << " padding " << padding;
+        }
+    }
+}
+
 // The node axis factor: 1 for a rotated, scaled node, above 1 for sheared axes, and the node-space coordinates of
 // a world vector on the normalized sheared axes stay within it times the vector's length.
 TEST(Wind_response, axis_factor_bounds_sheared_node_axes)
@@ -692,4 +788,296 @@ TEST(Static_shape, excludes_skinned_and_wind_meshes)
     EXPECT_FALSE(erhe::scene::is_static_shape(*mesh));
     mesh->set_wind_response(erhe::scene::Wind_response{.level0_length = 2.0f, .level0_flexibility = 0.5f});
     EXPECT_FALSE(erhe::scene::is_static_shape(*mesh));
+}
+
+// Where a surface point's w1 comes from: its position along the branch axis, or one value for a carried part.
+enum class Surface_w1 : unsigned int
+{
+    along_axis,
+    fixed
+};
+
+// A rest surface point with its tangents (normal = tangent_1 x tangent_2) and its wind data as functions of the
+// position, so finite differences of the mapped surface see w1 and the leaf coordinate vary as the mesh's vertices do.
+class Surface_point
+{
+public:
+    glm::vec3  p;
+    glm::vec3  tangent_1;
+    glm::vec3  tangent_2;
+    glm::vec3  root;                 // root == tip: level 0 only
+    glm::vec3  tip;
+    Surface_w1 w1_source;
+    float      w1;
+    glm::vec3  leaf_origin{0.0f};
+    glm::vec3  leaf_gradient{0.0f};  // leaf x = dot(p - leaf_origin, leaf_gradient); 0 on wood
+};
+
+// The amplitudes and leaf inputs of one frame for one vertex.
+class Wind_sample
+{
+public:
+    glm::vec2 a0;
+    glm::vec2 a1;
+    float     strength;
+    glm::vec3 signals;
+};
+
+// The mirrored shader map level0(level1(leaf(p))) of the surface at p, and the three turns (leaf, level 1, level 0).
+auto map_surface(const Surface_point& s, const glm::vec3 p, const Wind_sample& w, const erhe::scene::Wind_response& r, std::array<glm::vec4, 3>& turns) -> glm::vec3
+{
+    const glm::vec3 axis        = s.tip - s.root;
+    const float     beam_length = glm::length(axis);
+    const float     w1          = (s.w1_source == Surface_w1::along_axis) ? std::clamp(glm::dot(p - s.root, axis) / (beam_length * beam_length), 0.0f, 1.0f) : s.w1;
+    const float     leaf_x      = std::clamp(glm::dot(p - s.leaf_origin, s.leaf_gradient), 0.0f, 1.0f);
+    const glm::vec3 p2 = p + leaf_displacement(p, s.root, s.tip, w1, leaf_x, r.leaf_amplitude, w.strength, w.signals, turns[0]);
+    glm::vec3 p1 = p2;
+    turns[1] = glm::vec4{0.0f};
+    if (beam_length > 0.0f) {
+        p1 = p2 + branch_displacement(p2, s.root, s.tip, w1, w.a1, r.level1_c4_share, turns[1]);
+    }
+    return p1 + node_displacement(p1, w.a0, r, turns[2]);
+}
+
+// The frame turn of standard.vert: level 0 of level 1 of the leaf torsion.
+auto turn_frame(const std::array<glm::vec4, 3>& turns, const glm::vec3 v) -> glm::vec3
+{
+    return turn(turns[2], turn(turns[1], turn(turns[0], v)));
+}
+
+// Two unit vectors perpendicular to unit n.
+void perpendicular_pair(const glm::vec3 n, glm::vec3& t1, glm::vec3& t2)
+{
+    const glm::vec3 reference = (std::abs(n.y) < 0.9f) ? glm::vec3{0.0f, 1.0f, 0.0f} : glm::vec3{1.0f, 0.0f, 0.0f};
+    t1 = glm::normalize(glm::cross(reference, n));
+    t2 = glm::cross(n, t1);
+}
+
+enum class Surface_kind : unsigned int
+{
+    trunk,
+    limb,
+    clump,
+    leaf
+};
+
+// Trunk and crown on level 0, limbs, clumps carried at the limb tips and leaf cards there, of the tree's sizes.
+void make_surface(std::array<std::vector<Surface_point>, 4>& surface)
+{
+    const glm::vec3 none{0.0f};
+    for (const float y : {0.5f, 1.5f, 3.0f, 3.8f}) {
+        for (int i = 0; i < 4; ++i) {
+            const float     phi    = (6.2831853f * (static_cast<float>(i) + 0.3f)) / 4.0f;
+            const glm::vec3 radial{std::cos(phi), 0.0f, std::sin(phi)};
+            surface[static_cast<std::size_t>(Surface_kind::trunk)].push_back(Surface_point{
+                .p = glm::vec3{0.0f, y, 0.0f} + (0.15f * radial), .tangent_1 = glm::vec3{0.0f, 1.0f, 0.0f}, .tangent_2 = glm::cross(radial, glm::vec3{0.0f, 1.0f, 0.0f}),
+                .root = none, .tip = none, .w1_source = Surface_w1::fixed, .w1 = 0.0f
+            });
+        }
+    }
+    const std::array<glm::vec3, 3> roots{glm::vec3{0.0f, 1.5f, 0.0f}, glm::vec3{0.0f, 2.2f, 0.0f}, glm::vec3{0.0f, 2.6f, 0.0f}};
+    const std::array<glm::vec3, 3> tips {glm::vec3{1.4f, 2.3f, 0.3f}, glm::vec3{-1.0f, 3.0f, -0.8f}, glm::vec3{0.05f, 3.6f, 0.0f}};
+    const std::array<glm::vec3, 6> directions{
+        glm::vec3{1.0f, 0.0f, 0.0f}, glm::vec3{-1.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 1.0f, 0.0f},
+        glm::normalize(glm::vec3{0.3f, -1.0f, 0.2f}), glm::normalize(glm::vec3{0.2f, 0.4f, 1.0f}), glm::normalize(glm::vec3{-0.5f, 0.3f, -1.0f})
+    };
+    for (std::size_t branch = 0; branch < roots.size(); ++branch) {
+        const glm::vec3 t = glm::normalize(tips[branch] - roots[branch]);
+        glm::vec3 e1{0.0f};
+        glm::vec3 e2{0.0f};
+        branch_basis(t, e1, e2);
+        for (const float w1 : {0.3f, 0.6f, 0.9f}) {
+            for (int i = 0; i < 4; ++i) {
+                const float     phi    = (6.2831853f * (static_cast<float>(i) + 0.3f)) / 4.0f;
+                const glm::vec3 radial = (std::cos(phi) * e1) + (std::sin(phi) * e2);
+                surface[static_cast<std::size_t>(Surface_kind::limb)].push_back(Surface_point{
+                    .p = roots[branch] + (w1 * (tips[branch] - roots[branch])) + (0.06f * radial), .tangent_1 = t, .tangent_2 = glm::cross(radial, t),
+                    .root = roots[branch], .tip = tips[branch], .w1_source = Surface_w1::along_axis, .w1 = 0.0f
+                });
+            }
+        }
+        const glm::vec3 clump_centre = tips[branch] + (0.2f * t);
+        for (const glm::vec3 direction : directions) {
+            glm::vec3 t1{0.0f};
+            glm::vec3 t2{0.0f};
+            perpendicular_pair(direction, t1, t2);
+            surface[static_cast<std::size_t>(Surface_kind::clump)].push_back(Surface_point{
+                .p = clump_centre + (0.3f * direction), .tangent_1 = t1, .tangent_2 = t2,
+                .root = roots[branch], .tip = tips[branch], .w1_source = Surface_w1::fixed, .w1 = 1.0f
+            });
+        }
+        // A leaf card 0.3 m long from the tip, leaf x 0 at the tip and 1 at the card's far end.
+        for (const glm::vec3 direction : {glm::normalize(e1 + t), glm::normalize(e2 - (0.5f * t)), glm::normalize((-1.0f * e1) + (0.3f * t))}) {
+            const glm::vec3 side = glm::normalize(glm::cross(direction, (std::abs(glm::dot(direction, e2)) < 0.9f) ? e2 : e1));
+            for (const float leaf_x : {0.3f, 0.6f, 0.9f}) {
+                surface[static_cast<std::size_t>(Surface_kind::leaf)].push_back(Surface_point{
+                    .p = tips[branch] + ((0.3f * leaf_x) * direction), .tangent_1 = direction, .tangent_2 = side,
+                    .root = roots[branch], .tip = tips[branch], .w1_source = Surface_w1::fixed, .w1 = 1.0f,
+                    .leaf_origin = tips[branch], .leaf_gradient = direction / 0.3f
+                });
+            }
+        }
+    }
+    // The crown clump on level 0 only, above the level 0 length in the shorter-length run.
+    for (const glm::vec3 direction : directions) {
+        glm::vec3 t1{0.0f};
+        glm::vec3 t2{0.0f};
+        perpendicular_pair(direction, t1, t2);
+        surface[static_cast<std::size_t>(Surface_kind::clump)].push_back(Surface_point{
+            .p = glm::vec3{0.0f, 3.7f, 0.0f} + (0.6f * direction), .tangent_1 = t1, .tangent_2 = t2,
+            .root = none, .tip = none, .w1_source = Surface_w1::fixed, .w1 = 0.0f
+        });
+    }
+}
+
+// The angle (degrees) between the turned rest normal and the true normal of the mapped surface (the cross product of
+// two central differences), largest per surface kind over wind headings, gusts, spectral sums and leaf signals at a
+// breeze, a strong wind and the limits, for the plant height and a shorter level 0 length; what remains on wood is the
+// level 0 bend's curvature over offsets far from the trunk axis.
+TEST(Wind_normals, turned_normal_follows_the_mapped_surface)
+{
+    // Measured largest angles with some room, per wind case: trunk, limb, clump, leaf (torsion alone).
+    constexpr std::array<std::array<float, 4>, 3> c_bound_degrees{{
+        {0.05f,  1.6f,  1.7f,  2.8f},  // breeze: 0.034, 1.33, 1.47, 2.43
+        {0.05f, 13.0f, 20.5f, 15.5f},  // strong: 0.034, 11.4, 17.8, 13.2
+        {0.05f, 14.5f, 24.0f, 19.5f}   // limits: 0.034, 12.7, 20.8, 16.9
+    }};
+    const std::array<const char*, 4> kind_names{"trunk", "limb", "clump", "leaf_torsion"};
+    std::array<std::vector<Surface_point>, 4> surface;
+    make_surface(surface);
+    erhe::scene::Wind_response response{
+        .level0_length      = 4.4f,
+        .level0_flexibility = 0.15f,
+        .level0_c4_share    = erhe::scene::c_wind_c4_share_taper_0_2,
+        .level1_flexibility = 0.4f,
+        .level1_c4_share    = erhe::scene::c_wind_c4_share_taper_0_1,
+        .leaf_amplitude     = 0.4f
+    };
+    const float peak = limit().level0_peak;
+    std::vector<glm::vec2> sums{glm::vec2{0.0f}};
+    for (int i = 0; i < 4; ++i) {
+        const float angle = (6.2831853f * (static_cast<float>(i) + 0.5f)) / 4.0f;
+        sums.push_back(peak * glm::vec2{std::cos(angle), std::sin(angle)});
+    }
+    // Torsion alone: the turn leaves the deflection's gradient out, so with it the leaf normal has no bound.
+    const std::array<glm::vec3, 3> leaf_signals{glm::vec3{0.0f}, glm::vec3{0.0f, 0.0f, peak}, glm::vec3{0.0f, 0.0f, -peak}};
+    class Wind_case
+    {
+    public:
+        const char* name;
+        float       speed;
+        float       turbulence;
+        float       gust_strength;
+    };
+    const std::array<Wind_case, 3> winds{
+        Wind_case{"breeze",  2.0f,  1.0f, 0.5f},
+        Wind_case{"strong", 15.0f,  1.0f, 0.5f},
+        Wind_case{"limits", erhe::scene::c_wind_bound_speed, erhe::scene::c_wind_bound_turbulence, erhe::scene::c_wind_bound_gust_strength}
+    };
+    constexpr float h = 1.0e-3f;
+    for (std::size_t wind_index = 0; wind_index < winds.size(); ++wind_index) {
+        const Wind_case& wind_case = winds[wind_index];
+        std::array<float, 4> largest{0.0f, 0.0f, 0.0f, 0.0f};
+        std::array<float, 4> largest_rest{0.0f, 0.0f, 0.0f, 0.0f};
+        for (const float level0_length : {4.4f, 3.3f}) {
+            response.level0_length = level0_length;
+            for (int heading_index = 0; heading_index < 8; ++heading_index) {
+                const float     heading       = (6.2831853f * static_cast<float>(heading_index)) / 8.0f;
+                const glm::vec3 wind_velocity = wind_case.speed * glm::vec3{std::cos(heading), 0.0f, std::sin(heading)};
+                for (const float gust : {1.0f, 1.0f + wind_case.gust_strength}) {
+                    const float strength = wind_case.turbulence * erhe::scene::c_wind_sway_gain * wind_case.speed * gust;
+                    for (const glm::vec2 sum0 : sums) {
+                        for (const glm::vec2 sum1 : sums) {
+                            for (const glm::vec3 signals : leaf_signals) {
+                                for (std::size_t kind = 0; kind < surface.size(); ++kind) {
+                                    for (const Surface_point& s : surface[kind]) {
+                                        const glm::vec2 a1 = (glm::length(s.tip - s.root) > 0.0f)
+                                            ? branch_amplitude(response.level1_flexibility, s.root, s.tip, wind_velocity, wind_case.turbulence, gust, sum1)
+                                            : glm::vec2{0.0f};
+                                        const Wind_sample sample{
+                                            .a0       = world_amplitude(response.level0_flexibility, wind_velocity, wind_case.turbulence, gust, sum0),
+                                            .a1       = a1,
+                                            .strength = strength,
+                                            .signals  = signals
+                                        };
+                                        std::array<glm::vec4, 3> turns{};
+                                        std::array<glm::vec4, 3> unused{};
+                                        map_surface(s, s.p, sample, response, turns);
+                                        const glm::vec3 d1 = map_surface(s, s.p + (h * s.tangent_1), sample, response, unused) - map_surface(s, s.p - (h * s.tangent_1), sample, response, unused);
+                                        const glm::vec3 d2 = map_surface(s, s.p + (h * s.tangent_2), sample, response, unused) - map_surface(s, s.p - (h * s.tangent_2), sample, response, unused);
+                                        const glm::vec3 true_normal   = glm::normalize(glm::cross(d1, d2));
+                                        const glm::vec3 rest_normal   = glm::normalize(glm::cross(s.tangent_1, s.tangent_2));
+                                        const glm::vec3 turned_normal = turn_frame(turns, rest_normal);
+                                        const float     angle         = glm::degrees(std::acos(std::clamp(glm::dot(true_normal, turned_normal), -1.0f, 1.0f)));
+                                        const float     rest_angle    = glm::degrees(std::acos(std::clamp(glm::dot(true_normal, rest_normal), -1.0f, 1.0f)));
+                                        largest[kind]      = std::max(largest[kind], angle);
+                                        largest_rest[kind] = std::max(largest_rest[kind], rest_angle);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (std::size_t kind = 0; kind < largest.size(); ++kind) {
+            RecordProperty(std::string{wind_case.name} + "_" + kind_names[kind] + "_degrees", std::to_string(largest[kind]));
+            RecordProperty(std::string{wind_case.name} + "_" + kind_names[kind] + "_rest_degrees", std::to_string(largest_rest[kind]));
+            EXPECT_LT(largest[kind], largest_rest[kind]) << wind_case.name << " " << kind_names[kind] << ": turned " << largest[kind] << ", rest " << largest_rest[kind];
+            EXPECT_LE(largest[kind], c_bound_degrees[wind_index][kind]) << wind_case.name << " " << kind_names[kind] << ": " << largest[kind] << " degrees";
+        }
+    }
+}
+
+// The turned frame stays orthonormal and right-handed, and a zero wind returns it exactly.
+TEST(Wind_normals, turned_frame_stays_orthonormal_and_zero_wind_keeps_it)
+{
+    std::array<std::vector<Surface_point>, 4> surface;
+    make_surface(surface);
+    const erhe::scene::Wind_response response{
+        .level0_length      = 3.3f,
+        .level0_flexibility = 0.15f,
+        .level0_c4_share    = erhe::scene::c_wind_c4_share_taper_0_2,
+        .level1_flexibility = 0.4f,
+        .level1_c4_share    = erhe::scene::c_wind_c4_share_taper_0_1,
+        .leaf_amplitude     = 0.4f
+    };
+    const float     peak  = limit().level0_peak;
+    const glm::vec3 wind  = erhe::scene::c_wind_bound_speed * glm::normalize(glm::vec3{0.6f, 0.0f, -0.8f});
+    const float     gust  = 1.0f + erhe::scene::c_wind_bound_gust_strength;
+    const float     strength = erhe::scene::c_wind_bound_turbulence * erhe::scene::c_wind_sway_gain * erhe::scene::c_wind_bound_speed * gust;
+    for (const std::vector<Surface_point>& points : surface) {
+        for (const Surface_point& s : points) {
+            const glm::vec3 n = glm::normalize(glm::cross(s.tangent_1, s.tangent_2));
+            const glm::vec3 t = s.tangent_1;
+            const glm::vec3 b = glm::cross(n, t);
+            const bool has_branch = glm::length(s.tip - s.root) > 0.0f;
+            const Wind_sample strong{
+                .a0       = world_amplitude(response.level0_flexibility, wind, erhe::scene::c_wind_bound_turbulence, gust, glm::vec2{peak, -peak}),
+                .a1       = has_branch ? branch_amplitude(response.level1_flexibility, s.root, s.tip, wind, erhe::scene::c_wind_bound_turbulence, gust, glm::vec2{-peak, peak}) : glm::vec2{0.0f},
+                .strength = strength,
+                .signals  = glm::vec3{peak, peak, peak}
+            };
+            std::array<glm::vec4, 3> turns{};
+            map_surface(s, s.p, strong, response, turns);
+            const glm::vec3 tn = turn_frame(turns, n);
+            const glm::vec3 tt = turn_frame(turns, t);
+            const glm::vec3 tb = turn_frame(turns, b);
+            EXPECT_NEAR(glm::length(tn), 1.0f, 1.0e-5f);
+            EXPECT_NEAR(glm::length(tt), 1.0f, 1.0e-5f);
+            EXPECT_NEAR(glm::length(tb), 1.0f, 1.0e-5f);
+            EXPECT_NEAR(glm::dot(tn, tt), 0.0f, 1.0e-5f);
+            EXPECT_NEAR(glm::dot(tn, tb), 0.0f, 1.0e-5f);
+            EXPECT_NEAR(glm::dot(tt, tb), 0.0f, 1.0e-5f);
+            // The handedness the vertex shader's bitangent cross product assumes.
+            EXPECT_NEAR(glm::dot(glm::cross(tn, tt), tb), 1.0f, 1.0e-5f);
+            EXPECT_GT(glm::length(tn - n), 1.0e-3f);
+
+            const Wind_sample still{.a0 = glm::vec2{0.0f}, .a1 = glm::vec2{0.0f}, .strength = 0.0f, .signals = glm::vec3{peak, peak, peak}};
+            map_surface(s, s.p, still, response, turns);
+            EXPECT_EQ(turn_frame(turns, n), n);
+            EXPECT_EQ(turn_frame(turns, t), t);
+            EXPECT_EQ(turn_frame(turns, b), b);
+        }
+    }
 }

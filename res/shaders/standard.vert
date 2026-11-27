@@ -303,6 +303,8 @@ void main()
     float wind_gust = erhe_wind_gust_factor(world_from_node[3].xyz, camera.cameras[c_view_index].wind_time, camera.cameras[c_view_index].wind_gust_waves);
 #   if defined(ERHE_USE_WIND_VERTEX_STREAM)
     // level0(level1(leaf(p))): the leaf flutters in its rest frame, sampling the field at its rest world position.
+    vec4 wind_leaf_turn;
+    vec4 wind_branch_turn;
     vec3 leaf_position = node_position + erhe_wind_leaf_displacement(
         node_position,
         (world_from_node * vec4(node_position, 1.0)).xyz,
@@ -314,7 +316,8 @@ void main()
         wind_gust,
         camera.cameras[c_view_index].wind_time,
         camera.cameras[c_view_index].wind_leaf_waves,
-        camera.cameras[c_view_index].wind_leaf_amplitudes
+        camera.cameras[c_view_index].wind_leaf_amplitudes,
+        wind_leaf_turn
     );
     vec3 branch_position = leaf_position + erhe_wind_branch_displacement(
         leaf_position,
@@ -328,11 +331,13 @@ void main()
         wind_gust,
         camera.cameras[c_view_index].wind_time,
         camera.cameras[c_view_index].wind_frequency_ratios[1],
-        camera.cameras[c_view_index].wind_amplitudes[1]
+        camera.cameras[c_view_index].wind_amplitudes[1],
+        wind_branch_turn
     );
 #   else
     vec3 branch_position = node_position;
 #   endif
+    vec4 wind_node_turn;
     vec3 moved_position = branch_position + erhe_wind_node_displacement(
         branch_position,
         world_from_node,
@@ -341,7 +346,8 @@ void main()
         wind_gust,
         camera.cameras[c_view_index].wind_time,
         camera.cameras[c_view_index].wind_frequency_ratios[0],
-        camera.cameras[c_view_index].wind_amplitudes[0]
+        camera.cameras[c_view_index].wind_amplitudes[0],
+        wind_node_turn
     );
 #else
     vec3 moved_position = node_position;
@@ -365,6 +371,26 @@ void main()
     vec3  node_tangent;
     float node_handedness;
     erhe_decode_vertex_tbn(node_normal, node_tangent, node_handedness);
+
+    // The lit frame turns with the wind as the position's offsets do, level0(level1(leaf(.))); texgen keeps the rest frame.
+#if !defined(ERHE_VARIANT_POSITION_PASS) && defined(ERHE_USE_VERTEX_VARYING_NORMAL)
+    vec3 lit_node_normal = node_normal;
+#   if defined(ERHE_USE_WIND_VERTEX_STREAM)
+    lit_node_normal = erhe_wind_turn(wind_branch_turn, erhe_wind_turn(wind_leaf_turn, lit_node_normal));
+#   endif
+#   if defined(ERHE_USE_WIND)
+    lit_node_normal = erhe_wind_turn(wind_node_turn, lit_node_normal);
+#   endif
+#endif
+#if !defined(ERHE_VARIANT_POSITION_PASS) && defined(ERHE_USE_VERTEX_VARYING_TANGENT)
+    vec3 lit_node_tangent = node_tangent;
+#   if defined(ERHE_USE_WIND_VERTEX_STREAM)
+    lit_node_tangent = erhe_wind_turn(wind_branch_turn, erhe_wind_turn(wind_leaf_turn, lit_node_tangent));
+#   endif
+#   if defined(ERHE_USE_WIND)
+    lit_node_tangent = erhe_wind_turn(wind_node_turn, lit_node_tangent);
+#   endif
+#endif
 
 #if defined(ERHE_VARIANT_SHADOW_CUBE) || defined(ERHE_VARIANT_SHADOW_DISTANCE)
     // Point-light shadow cube caster and distance-technique caster: the
@@ -454,11 +480,11 @@ void main()
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 
 #   if defined(ERHE_USE_VERTEX_VARYING_NORMAL)
-    vec3 normal          = normalize(ERHE_WORLD_FROM_NODE_NORMAL(node_normal));
+    vec3 normal          = normalize(ERHE_WORLD_FROM_NODE_NORMAL(lit_node_normal));
 #   endif
 
 #   if defined(ERHE_USE_VERTEX_VARYING_TANGENT)
-    vec3 tangent         = ERHE_WORLD_FROM_NODE_VECTOR(node_tangent);
+    vec3 tangent         = ERHE_WORLD_FROM_NODE_VECTOR(lit_node_tangent);
 #   endif
 
 #   if defined(ERHE_USE_VERTEX_VARYING_BITANGENT) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_NORMAL)

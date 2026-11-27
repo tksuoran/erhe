@@ -476,23 +476,28 @@ follow the new response.
   position, `v_position`, the shadow distance and cube varyings, the PVS
   depth, the point size distance) takes the moved position, while the node
   position and tangent texgen varyings keep the rest position, so textures
-  stay on the surface. Normals keep their rest direction.
+  stay on the surface. Normals and tangents turn with the offsets
+  ("Normals").
 - Level 0 bend (thesis 4.8 - 4.11): the axis is the node +Y axis through the
   node origin and `x = max(y, 0) / length`. The unit deflection is
-  `U(x) = c2 x^2 + c4 x^4` with `c2 = 1 - c4`, continued straight along the
-  tip tangent above `x = 1`. The tip amplitude `a` is a 2D vector in the
+  `U(x) = c2 x^2 + c4 x^4` with `c2 = 1 - c4`; above `x = 1` the axis
+  continues straight along the tip's corrected tangent ("Normals"). The
+  tip amplitude `a` is a 2D vector in the
   node's xz plane: the world-space amplitude projected on the node's
   normalized x and z axes, so a yawed, tilted or uniformly scaled node bends
   toward the wind. With `s = sqrt(1 + |a|^2 U'^2)` the axis point moves
   to `(x - d / s, |a| U / s)` (`d = |a|^2 U U' / (s + 1)`, the length
   correction written without a division by `U'`), and a vertex's horizontal
-  offset `q` from the axis turns with the axis tangent: its component along
-  `a` tilts by the tangent angle, the rest is unchanged. The displacement is
+  offset `q` from the axis turns with the tangent of the curve the axis
+  points follow ("Normals"): its component along `a` tilts by the tangent
+  angle, the rest is unchanged. The displacement is
   a sum of terms that each carry a factor of `a`, so a zero amplitude gives
   the rest position bit for bit. Both levels use one beam function,
-  `erhe_wind_beam_displacement()`, in the frame (deflection axis 1, beam
-  axis, deflection axis 2); it also turns an offset component along the
-  beam axis, which level 0 does not have.
+  `erhe_wind_beam_axis_displacement()`, in the frame (deflection axis 1,
+  beam axis, deflection axis 2): it gives the axis point's displacement and
+  the corrected tangent angle's turn, which the level applies to the offset
+  (`erhe_wind_turn_change()`, "Normals"), an offset component along the
+  beam axis included (level 0 has none).
 - The editor clamps the wind to the top of the `Wind_config` ranges
   (`c_wind_bound_speed`, `c_wind_bound_turbulence`,
   `c_wind_bound_gust_strength`; `Scene_root::update_wind()`), the `hard_max`
@@ -560,15 +565,21 @@ follow the new response.
   for orthogonal axes. `Mesh::get_wind_node_padding()` takes it from the
   node's world transform.
 - One level's bend: for a point at beam coordinate `x` the length corrected
-  axis point moves `L U(x) a sqrt(2 / (s (s + 1)))`, `s = sqrt(1 + (a
-  U'(x))^2)`, which grows with `a`; the offset `q` from it turns with the
-  tangent by `atan(a U'(x))` and sweeps the chord `c |q|`, `c = 2 sin(angle
-  / 2)`. That chord is parallel to the axis point's motion for the part of
-  `q` along the axis and perpendicular to it for the part across, so a
-  bound `qa` along and `qc` across gives `sqrt((d + c qa)^2 + (c qc)^2)` with
-  `d` the axis term, both at `a = A`. Above the tip (`x > 1`) the axis
-  continues straight from the tip, so such a point is the tip's axis point
-  with an offset longer along the axis by `L (x - 1)`.
+  axis point moves by `d = L U(x) a sqrt(2 / (s (s + 1)))`,
+  `s = sqrt(1 + (a U'(x))^2)`, which grows with `a`, in a direction that
+  drops below the deflection axis by half the uncorrected tangent angle
+  `atan(a U'(x))`. The offset `q` from it turns with the corrected tangent,
+  by an angle at most that one, and sweeps a chord of at most `c |q|`,
+  `c = 2 sin(atan(a U'(x)) / 2)`. The chords of the parts of `q` along and
+  across the axis are orthogonal; the across chord leans toward the axis
+  motion by half the difference of the two angles, at most half the
+  uncorrected angle. So a bound `qa` along and `qc` across gives
+  `sqrt((d + c qa)^2 + (c qc)^2 + 2 d c qc sin(atan(a U') / 2))`, all at
+  `a = A`. Above the tip (`x > 1`) the axis continues straight from the tip
+  along its corrected tangent, so such a point is the tip's axis point with
+  an offset longer along the axis by `L (x - 1)`.
+  `Wind_response.node_padding_bounds_a_thin_plant` checks the bound where
+  the axis term dominates (a box 0.08 of the level 0 length wide).
 - The levels add: the leaf padding `PL` ("Leaf flutter" bounds), then
   level 1 at `x = 1` with an offset of any direction of at most
   `Wind_response::level1_offset + PL` (`level1_offset` the largest distance
@@ -756,6 +767,66 @@ tip) is above zero and whose primitive record's leaf amplitude A
   `Wind_response.node_padding_bounds_the_leaf_flutter`
   (`test_wind_response.cpp`: zero at x = 0, the bounds, the vertex without
   a branch, leaves moving with zero branch and plant flexibility).
+
+### Normals
+
+The normal and the tangent of a wind vertex turn with the deformation
+(`doc/plans/foliage_wind.md` W6): each level computes one turn and applies it
+to the vertex's offset and to the frame vectors, composed in the position's
+order, `level0(level1(leaf(.)))`.
+
+- Turn: a vec4 `r`, `r.xyz` the sine of the angle times the unit axis and
+  `r.w = 1 / (1 + cos)`; `erhe_wind_turn(r, v)` is
+  `v + c + r.w (r.xyz x c)` with `c = r.xyz x v` (Rodrigues without the
+  angle), and `erhe_wind_turn_change()` the part after `v`. A zero
+  `r.xyz` returns `v` exactly, so a still plant keeps its rest normal bit
+  for bit. A turn is a rotation, so the frame stays orthonormal and keeps
+  its handedness.
+- Level 0 and level 1: the turn in the bend plane by the angle of the
+  tangent of the length corrected axis curve, the curve the axis points
+  follow, so what a branch carries stays perpendicular to the bent axis.
+  In units of the beam length the axis point is at lateral `l = U / s`
+  (times `a`) and axial `x + h`, `h = -|a|^2 U U' / (s (s + 1))`. With
+  `s' = |a|^2 U' U'' / s` their derivatives are
+  `l' = U' (1 + |a|^2 (U'^2 - U U'')) / s^3` and
+  `1 + h' = 1 - |a|^2 ((U'^2 + U U'') s (s + 1) - U U' s' (2 s + 1))
+  / (s (s + 1))^2`;
+  with `n = sqrt(|a|^2 l'^2 + (1 + h')^2)` the turn has `sin = |a| l' / n`
+  and `cos = (1 + h') / n`. `1 + h'` stays above 0.5 for `|a|` up to 3
+  and any c4 share, so `n` needs no guard, and `|a| = 0` gives `l' = U'`,
+  `1 + h' = 1` without a division by `|a|`. The corrected angle is at most
+  the uncorrected `atan(|a| U')`. Above the tip the turn is the tip's and
+  the axis point moves on along the tip's unit corrected tangent, so the
+  part above the level 0 length moves rigidly. Level 0 takes the vertex's
+  level 0 coordinate, level 1 its w1.
+- Leaf: the torsion's turn about the branch axis. A fluttering leaf's
+  shading normal follows its torsion only: the deflection's gradient over
+  the leaf is left out, since the shader does not know the direction in
+  which the leaf coordinate grows.
+- `standard.vert` decodes the rest frame, then turns the normal under
+  `ERHE_USE_VERTEX_VARYING_NORMAL` and the tangent under
+  `ERHE_USE_VERTEX_VARYING_TANGENT`, both outside
+  `ERHE_VARIANT_POSITION_PASS`; the bitangent is the cross product of the
+  turned world normal and tangent, as for a still mesh. Depth-only, shadow,
+  ID, PVS and point variants compute no frame turn; the point variant's
+  depth bias keeps the rest normal. The tangent texgen frame keeps the rest
+  normal, as its position keeps the rest position.
+- Error: `Wind_normals.turned_normal_follows_the_mapped_surface`
+  (`test_wind_response.cpp`) measures the angle between the turned rest
+  normal and the normal of the mirrored deformed surface (the cross product
+  of two central differences, with w1 varying over the surface as the
+  vertex data does) on a trunk, limbs, carried clumps and leaf cards with
+  torsion alone, and asserts it below the unturned rest normal's angle. On
+  the trunk it is below the measurement's resolution at every wind (the
+  rest normal is off by 4.4 degrees at a breeze, 35 at the limits); on
+  limbs, clumps and leaves it is 1.3, 1.5 and 2.4 degrees at a breeze
+  (2 m/s), 11, 18 and 13 at 15 m/s and 13, 21 and 17 at the limits. What remains
+  on wood is the level 0 bend's curvature over offsets far from the trunk
+  axis, which turns the offset of a limb or a crown clump with its height.
+  `Wind_normals.turned_frame_stays_orthonormal_and_zero_wind_keeps_it`
+  checks the frame to 1e-5 and the exact zero-wind frame;
+  `scripts/foliage_wind_verify.py --only-normals` checks the rendered
+  normals.
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

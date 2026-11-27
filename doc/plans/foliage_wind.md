@@ -74,8 +74,12 @@ frame (thesis 4.3, "hierarchical vertex displacement").
   the deflection is along the branch's two deflection axes, and the
   torsion turns the vertex about the branch's axis by an angle that grows
   with x. A leaf on the trunk uses the node's axes.
-- W6 Normals. Normal and tangent follow the deflection through the Jacobian
-  of the uncorrected deflection (4.14, 4.25, 4.26).
+- W6 Normals. Normal and tangent turn with the geometry: each level turns
+  them by the rotation it gives a carried offset, the tangent of the length
+  corrected axis curve at the vertex's coordinate, and the leaf by its
+  torsion. The thesis uses the Jacobian of the uncorrected deflection
+  (4.14, 4.25, 4.26); the rotation keeps the frame orthonormal and follows
+  the corrected curve.
 
 ## Design
 
@@ -187,9 +191,13 @@ direction lean and the gusts, is built (`doc/erhe/scene_renderer.md`
 "Gusts", `--only-direction`, `--only-gusts`). Step 7, the leaf flutter, is
 built (`doc/erhe/scene_renderer.md` "Leaf flutter", `--only-flutter`). Step 7b,
 the render bounds following the configured wind, is built
-(`doc/erhe/scene_renderer.md` "Wind response", `--only-bounds`).
+(`doc/erhe/scene_renderer.md` "Wind response", `--only-bounds`). Step 8,
+the normals following the deformation, is built
+(`doc/erhe/scene_renderer.md` "Normals", `--only-normals`).
 
-8. Normals (visual in specular and transmitted light). W6.
+The user tests steps 1 - 8 in a windowed build before step 9 starts (user,
+2026-11-27); "For the user to review" lists the planner's choices.
+
 9. Final pass. The world-space bake of prepared assets leaves out an item
    with the foliage animation flag set, by the D4.1 predicate, so it stays
    a node-space mesh with its wind response; shadow pass flags per pass
@@ -217,6 +225,11 @@ the render bounds following the configured wind, is built
   sprays. They ride rigidly on their branch today.
 - A branch that bends along its own curve: a strongly curved blade or
   crozier bends about the straight line from its root to its tip.
+- Normals of parts far from the trunk axis: the level 0 turn changes with
+  height across a wide limb or clump, which one rotation per vertex does
+  not carry; they are 11 - 21 degrees off the deformed surface in strong
+  wind. The refinement is the term of the turn's change along the axis
+  times the offset.
 - Leaf flutter follow-ups: a frond's base ring has a leaf coordinate above
   zero at the crown where its base taper is above zero; crown clumps
   outside a branch flutter along the node axes without torsion, unlike
@@ -236,4 +249,10 @@ the render bounds following the configured wind, is built
   texture, and its encoding (D5).
 - Leaf flutter in the frame of the carrying branch in place of the leaf's
   own tangent frame (W5).
+- The values that set the look: the 4 Hz resonance ceiling (W3), the lean
+  and sway shares of 0.6 and 0.4 (W4), the gust defaults (strength 0.5,
+  size 20 m), each shape's flexibility and leaf amplitude
+  (`doc/editor/level_tools.md`).
+- A flagged plant casts no shadow into the lightmap bake, as a skinned mesh
+  does not (D4.1).
 - Wind is on by default at a low speed (D1).

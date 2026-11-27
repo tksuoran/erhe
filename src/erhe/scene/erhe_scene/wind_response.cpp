@@ -74,7 +74,11 @@ void beam(const float x, const float c4, float& u, float& u_slope)
     const float s = std::sqrt(1.0f + (m * m));
     const float d = beam_length * u * tip * std::sqrt(2.0f / (s * (s + 1.0f)));
     const float c = turn_chord(1.0f, std::atan(m));
-    return glm::length(glm::vec2{d + (c * along_tip), c * across});
+    // The along and across chords are orthogonal; the across chord leans toward the axis motion by at most half of
+    // atan(m) (the corrected turn is below it), so it adds that cross term.
+    const float along_part = d + (c * along_tip);
+    const float across_c   = c * across;
+    return std::sqrt((along_part * along_part) + (across_c * across_c) + (2.0f * d * across_c * std::sin(0.5f * std::atan(m))));
 }
 
 } // anonymous namespace
