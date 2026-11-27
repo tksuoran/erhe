@@ -306,6 +306,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::graphics` (Vulkan): `Command_buffer::clear_texture()` leaves a colour texture whose image has neither sampled nor
+  input attachment usage (a storage-only image) in `GENERAL` instead of `SHADER_READ_ONLY_OPTIMAL`, which such an image
+  cannot take; `Texture_impl::get_vk_image_usage()` (`doc/erhe/vulkan_backend.md`).
 - `erhe::scene_renderer`: `get_wind_record()` takes the node's `world_from_node`; the record's w is the
   level 0 resonance in Hz in place of the level 1 flexibility. `Wind_parameters::wind_time` holds the time
   wrapped to `c_wind_time_period` in x and the period in y.

@@ -82,6 +82,7 @@ public:
 
     [[nodiscard]] auto get_vma_allocation        () const -> VmaAllocation;
     [[nodiscard]] auto get_vk_image              () const -> VkImage;
+    [[nodiscard]] auto get_vk_image_usage        () const -> VkImageUsageFlags; // of the image; a view reports its image's
     [[nodiscard]] auto get_view_base_array_layer () const -> int;
     [[nodiscard]] auto get_view_base_level       () const -> int;
     [[nodiscard]] auto get_vk_image_view         (VkImageAspectFlags aspect_mask, uint32_t base_layer, uint32_t layer_count) -> VkImageView;
@@ -142,6 +143,7 @@ private:
     VmaAllocation                  m_vma_allocation{VK_NULL_HANDLE};
     bool                           m_dedicated_allocation{false}; // holds a Device_impl dedicated image grant
     VkImage                        m_vk_image      {VK_NULL_HANDLE};
+    VkImageUsageFlags              m_vk_image_usage{0};
     VkSampler                      m_vk_sampler    {VK_NULL_HANDLE};
     std::vector<Cached_image_view> m_cached_image_views;
 

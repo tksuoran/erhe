@@ -603,9 +603,11 @@ void Command_buffer_impl::clear_texture(const Texture& texture, std::array<doubl
     const bool is_depth   = erhe::dataformat::get_depth_size_bits(pixelformat) > 0;
     const bool is_stencil = erhe::dataformat::get_stencil_size_bits(pixelformat) > 0;
 
-    const VkImageLayout final_layout = (is_depth || is_stencil)
+    // SHADER_READ_ONLY needs sampled or input attachment usage; another colour image (storage) ends in GENERAL.
+    const bool          is_read_only_capable = (tex_impl.get_vk_image_usage() & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)) != 0;
+    const VkImageLayout final_layout         = (is_depth || is_stencil)
         ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-        : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        : (is_read_only_capable ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL);
 
     // The subresources this texture covers: all of the image for a texture,
     // the view's own levels and layers for a view. transition_layout() moves

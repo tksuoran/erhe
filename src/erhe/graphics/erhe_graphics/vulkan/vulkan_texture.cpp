@@ -55,6 +55,7 @@ Texture_impl::Texture_impl(Texture_impl&& other) noexcept
     , m_vma_allocation        {other.m_vma_allocation}
     , m_dedicated_allocation  {other.m_dedicated_allocation}
     , m_vk_image              {other.m_vk_image}
+    , m_vk_image_usage        {other.m_vk_image_usage}
     , m_cached_image_views    {std::move(other.m_cached_image_views)}
     , m_is_view               {other.m_is_view}
     , m_view_base_array_layer {other.m_view_base_array_layer}
@@ -142,6 +143,7 @@ Texture_impl::Texture_impl(Device& device, const Texture_create_info& create_inf
     , m_buffer                {create_info.buffer}
     , m_debug_label           {create_info.debug_label}
 {
+    m_vk_image_usage = get_vulkan_image_usage_flags(create_info.usage_mask);
     ERHE_VERIFY(m_width > 0);
     ERHE_VERIFY(m_height > 0);
     // Texture view: share the source texture's VkImage. We do not create any
@@ -150,6 +152,7 @@ Texture_impl::Texture_impl(Device& device, const Texture_create_info& create_inf
     if (create_info.view_source) {
         Texture_impl& source_impl = create_info.view_source->get_impl();
         m_vk_image       = source_impl.get_vk_image();
+        m_vk_image_usage = source_impl.get_vk_image_usage();
         m_vma_allocation = VK_NULL_HANDLE; // no separate allocation for views
         m_is_view        = true;
         m_layout_state   = source_impl.m_layout_state;
@@ -354,6 +357,11 @@ auto Texture_impl::get_vma_allocation() const -> VmaAllocation
 auto Texture_impl::get_vk_image() const -> VkImage
 {
     return m_vk_image;
+}
+
+auto Texture_impl::get_vk_image_usage() const -> VkImageUsageFlags
+{
+    return m_vk_image_usage;
 }
 
 auto Texture_impl::get_view_base_array_layer() const -> int

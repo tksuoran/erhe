@@ -520,7 +520,11 @@ chain of `generate_mipmaps` on a view is sized from them):
   a copy source returns to its tracked layout afterwards.
   `Command_buffer::clear_texture` clears and transitions the texture's own
   subresources (`get_all_subresources()`), so clearing a view leaves the
-  rest of the image, and its tracked layouts, alone.
+  rest of the image, and its tracked layouts, alone. A depth or stencil
+  texture ends in `DEPTH_STENCIL_READ_ONLY_OPTIMAL`; a colour texture ends in
+  `SHADER_READ_ONLY_OPTIMAL` when its image has sampled or input attachment
+  usage (`Texture_impl::get_vk_image_usage()`, a view reporting its image's)
+  and in `GENERAL` otherwise (a storage-only image).
 
 A render pass decides each attachment's `initialLayout` when it is built
 (UNDEFINED when the attachment's subresources are all still UNDEFINED and the
