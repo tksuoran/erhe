@@ -15,6 +15,11 @@ graphics preset field `shadow_tint`, off in every committed preset.
   macOS. Run `Gpu_test.multiple_render_targets_independent_blend`,
   `Shadow_tint_gpu_test.*`, `scripts/leaf_material_verify.py` and
   `scripts/shadow_tint_verify.py` on the Metal and the MoltenVK builds.
+- **The two numpy scripts.** `scripts/shadow_verify.py` and
+  `scripts/shadow_map_cache_check.py` (the gates of the shadow path with
+  the tint maps off, and of the cache) need numpy; run both on a machine
+  that has it, and add a tint group to `shadow_map_cache_check.py` (a
+  moved leaf, an edited transmission, the preset switch).
 - **OpenGL editor.** On OpenGL (Mesa radeonsi)
   `Gpu_test.multiple_render_targets_independent_blend` and
   `Shadow_tint_gpu_test.*` pass. The two editor scripts are not run there:
