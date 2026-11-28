@@ -105,6 +105,7 @@ void Build_context_root::allocate_buffers()
     allocate_vertex_buffers        ();
     allocate_edge_line_vertex_buffer();
     allocate_edge_line_joint_buffer ();
+    allocate_edge_line_wind_buffer  ();
     allocate_expanded_fill_buffers  ();
     allocate_index_buffer          ();
 
@@ -317,6 +318,28 @@ void Build_context_root::allocate_edge_line_joint_buffer()
     buffer_mesh.edge_line_joint_allocation   = std::move(sink_allocation.allocation);
 }
 
+void Build_context_root::allocate_edge_line_wind_buffer()
+{
+    // The per-endpoint wind data of the wind variant of content_line_ribbon.vert; the conditions of build_edge_lines().
+    if (build_failed || !build_info.primitive_types.edge_lines || (mesh_info.edge_count == 0) || !has_wind_data) {
+        return;
+    }
+    if (build_info.buffer_info.edge_line_wind_stream == nullptr) {
+        return;
+    }
+    const std::size_t edge_line_vertex_count = mesh_info.edge_count * 2;
+    Buffer_sink_allocation sink_allocation = build_info.buffer_info.vertex_buffer_sink.allocate_vertex_buffer_range(
+        *build_info.buffer_info.edge_line_wind_stream,
+        edge_line_vertex_count
+    );
+    if (sink_allocation.range.count == 0) {
+        build_failed = true;
+        return;
+    }
+    buffer_mesh.edge_line_wind_buffer_range = sink_allocation.range;
+    buffer_mesh.edge_line_wind_allocation   = std::move(sink_allocation.allocation);
+}
+
 void Build_context_root::allocate_expanded_fill_buffers()
 {
     // Allocate the dedicated expanded solid-wireframe fill vertex stream(s).
@@ -434,7 +457,8 @@ void Build_context_root::calculate_wind_extent()
         vertex_attributes.wind_branch_origin.is_valid() &&
         vertex_attributes.wind_branch_axis  .is_valid() &&
         vertex_attributes.wind_leaf         .is_valid();
-    buffer_mesh.wind_extent = (format_has_wind && has_wind_attributes(mesh)) ? compute_wind_extent(mesh) : 0.0f;
+    has_wind_data           = format_has_wind && has_wind_attributes(mesh);
+    buffer_mesh.wind_extent = has_wind_data ? compute_wind_extent(mesh) : 0.0f;
 }
 
 void Build_context_root::calculate_joint_bounding_volumes(erhe::geometry::Mesh_attributes& mesh_attributes)
@@ -1136,21 +1160,31 @@ namespace {
 
 } // anonymous namespace
 
-void Build_context::build_vertex_wind()
+namespace {
+
+// The wind vertex stream bytes of a mesh vertex, for its fill vertices and its edge-line endpoints alike.
+[[nodiscard]] auto get_vertex_wind_bytes(const erhe::geometry::Mesh_attributes& mesh_attributes, const GEO::index_t vertex, const float wind_extent) -> Wind_vertex_bytes
 {
     // A vertex without wind data is level 0 only: zero axis, so length 0.
-    const std::optional<GEO::vec4f> origin = mesh_attributes.vertex_wind_branch_origin.try_get(mesh_vertex);
-    const std::optional<GEO::vec4f> axis   = mesh_attributes.vertex_wind_branch_axis  .try_get(mesh_vertex);
-    const std::optional<GEO::vec4f> leaf   = mesh_attributes.vertex_wind_leaf         .try_get(mesh_vertex);
+    const std::optional<GEO::vec4f> origin = mesh_attributes.vertex_wind_branch_origin.try_get(vertex);
+    const std::optional<GEO::vec4f> axis   = mesh_attributes.vertex_wind_branch_axis  .try_get(vertex);
+    const std::optional<GEO::vec4f> leaf   = mesh_attributes.vertex_wind_leaf         .try_get(vertex);
     const GEO::vec4f origin_value = origin.has_value() ? origin.value() : GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f};
     const GEO::vec4f axis_value   = axis  .has_value() ? axis  .value() : GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f};
     const GEO::vec4f leaf_value   = leaf  .has_value() ? leaf  .value() : GEO::vec4f{0.0f, 0.0f, 0.0f, 0.0f};
-    const Wind_vertex_bytes bytes = encode_wind_vertex(
+    return encode_wind_vertex(
         glm::vec4{origin_value.x, origin_value.y, origin_value.z, origin_value.w},
         glm::vec4{axis_value.x,   axis_value.y,   axis_value.z,   axis_value.w},
         glm::vec4{leaf_value.x,   leaf_value.y,   leaf_value.z,   leaf_value.w},
-        root.buffer_mesh.wind_extent
+        wind_extent
     );
+}
+
+} // anonymous namespace
+
+void Build_context::build_vertex_wind()
+{
+    const Wind_vertex_bytes bytes = get_vertex_wind_bytes(mesh_attributes, mesh_vertex, root.buffer_mesh.wind_extent);
     attribute_writers.wind_branch_origin->write(root.vertex_attributes.wind_branch_origin, unorm8_bytes_to_vec4f(bytes.branch_origin));
     attribute_writers.wind_branch_axis  ->write(root.vertex_attributes.wind_branch_axis,   unorm8_bytes_to_vec4f(bytes.branch_axis));
     attribute_writers.wind_leaf         ->write(root.vertex_attributes.wind_leaf,          unorm8_bytes_to_vec4f(bytes.leaf));
@@ -1619,6 +1653,12 @@ auto Build_context::allocate_and_bind_writers() -> bool
             std::move(m_edge_line_joint_data)
         );
     }
+    if ((m_edge_line_wind_bytes_written > 0) && (root.buffer_mesh.edge_line_wind_buffer_range.count > 0)) {
+        root.build_info.buffer_info.vertex_buffer_sink.enqueue_vertex_data(
+            root.buffer_mesh.edge_line_wind_buffer_range,
+            std::move(m_edge_line_wind_data)
+        );
+    }
     return true;
 }
 
@@ -1966,6 +2006,20 @@ void Build_context::build_edge_lines()
     }
     std::size_t edge_joint_write_offset = 0;
 
+    // Wind side buffer: each endpoint's wind vertex bytes; mirrors allocate_edge_line_wind_buffer()'s conditions.
+    const bool has_edge_line_wind_buffer =
+        (root.mesh_info.edge_count > 0) &&
+        (root.build_info.buffer_info.edge_line_wind_stream != nullptr) &&
+        root.has_wind_data;
+    std::vector<uint8_t>& edge_line_wind_data = m_edge_line_wind_data;
+    // The sink's stride may pad the 12 bytes of an endpoint.
+    const std::size_t     wind_element_size   = has_edge_line_wind_buffer ? root.build_info.buffer_info.edge_line_wind_stream->stride : 0;
+    if (has_edge_line_wind_buffer) {
+        ERHE_VERIFY(wind_element_size >= erhe::primitive::edge_line_wind_byte_size);
+        edge_line_wind_data.resize(root.mesh_info.edge_count * 2 * wind_element_size, 0);
+    }
+    std::size_t edge_wind_write_offset = 0;
+
     // Per-edge surface frame for the tent wide-line method: each edge needs the
     // (up to two) facets adjacent to it so the compute shader can make each half
     // of the wide-line ribbon coplanar with its own face. Build an edge -> facets
@@ -2111,12 +2165,24 @@ void Build_context::build_edge_lines()
             memcpy(edge_line_joint_data.data() + edge_joint_write_offset, wgt_b, sizeof(wgt_b));
             edge_joint_write_offset += sizeof(wgt_b);
         }
+
+        if (has_edge_line_wind_buffer) {
+            for (const GEO::index_t endpoint_vertex : { mesh_vertex_a, mesh_vertex_b }) {
+                const Wind_vertex_bytes bytes = get_vertex_wind_bytes(mesh_attributes, endpoint_vertex, root.buffer_mesh.wind_extent);
+                uint8_t* const out = edge_line_wind_data.data() + edge_wind_write_offset;
+                memcpy(out,     bytes.branch_origin.data(), 4);
+                memcpy(out + 4, bytes.branch_axis  .data(), 4);
+                memcpy(out + 8, bytes.leaf         .data(), 4);
+                edge_wind_write_offset += wind_element_size;
+            }
+        }
     }
 
     // Enqueued by allocate_and_bind_writers(), once the ranges exist. Anything
     // staged but not written is dropped there rather than here.
     m_edge_line_vertex_bytes_written = edge_vertex_write_offset;
     m_edge_line_joint_bytes_written  = edge_joint_write_offset;
+    m_edge_line_wind_bytes_written   = edge_wind_write_offset;
 }
 
 void Build_context::build_centroid_points()

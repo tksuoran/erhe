@@ -21,6 +21,11 @@ static constexpr std::size_t edge_line_vertex_byte_size   = edge_line_vertex_flo
 // joint weights.
 static constexpr std::size_t edge_line_joint_byte_size = 4 * sizeof(uint32_t) + 4 * sizeof(float);
 
+// One endpoint of edge-line wind side data: the three 8-bit unorm vec4 of the wind vertex stream
+// (Wind_vertex_bytes: branch origin, branch axis, leaf), the bytes the endpoint's fill vertex carries; the
+// stream's stride may pad it.
+static constexpr std::size_t edge_line_wind_byte_size = 3 * 4 * sizeof(uint8_t);
+
 // A face adjacent to an edge, as the endpoint packing needs it.
 class Edge_line_face
 {

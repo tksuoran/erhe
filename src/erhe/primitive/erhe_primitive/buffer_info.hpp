@@ -37,6 +37,11 @@ public:
     // disable skinned edge lines entirely.
     const erhe::dataformat::Vertex_stream* edge_line_joint_stream{nullptr};
 
+    // Optional stream for the edge-line wind side buffer (edge_line_wind_byte_size per endpoint). Primitive_builder
+    // allocates Buffer_mesh::edge_line_wind_buffer_range from it only for a build in a vertex format with the wind
+    // stream whose mesh carries wind attributes. LOD levels' edge lines carry no wind data.
+    const erhe::dataformat::Vertex_stream* edge_line_wind_stream{nullptr};
+
     // Optional vertex format for the expanded solid-wireframe fill mesh
     // (same attributes as vertex_format plus custom_attribute_wireframe).
     // Primitive_builder allocates Buffer_mesh::expanded_vertex_buffer_ranges

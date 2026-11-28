@@ -66,6 +66,7 @@ public:
     void allocate_vertex_buffers        ();
     void allocate_edge_line_vertex_buffer();
     void allocate_edge_line_joint_buffer ();
+    void allocate_edge_line_wind_buffer  ();
     void allocate_expanded_fill_buffers  ();
     void allocate_index_buffer          ();
     void allocate_index_range           (Primitive_type primitive_type, std::size_t index_count, Index_range& out_range);
@@ -86,6 +87,9 @@ public:
     erhe::dataformat::Vertex_position_encoding position_encoding{erhe::dataformat::Vertex_position_encoding::passthrough};
     GEO::vec3f                             position_encode_inv_scale{1.0f, 1.0f, 1.0f};
     GEO::vec3f                             position_encode_center   {0.0f, 0.0f, 0.0f};
+
+    // The format has the wind stream and the mesh carries wind attributes (calculate_wind_extent()).
+    bool                                   has_wind_data{false};
 
     std::size_t                            total_vertex_count{0};
     std::size_t                            total_index_count {0};
@@ -203,8 +207,10 @@ private:
     // enqueues them once their ranges exist.
     std::vector<uint8_t> m_edge_line_vertex_data;
     std::vector<uint8_t> m_edge_line_joint_data;
+    std::vector<uint8_t> m_edge_line_wind_data;
     std::size_t          m_edge_line_vertex_bytes_written{0};
     std::size_t          m_edge_line_joint_bytes_written {0};
+    std::size_t          m_edge_line_wind_bytes_written  {0};
 
 public:
     // Use root.element_mappings.corner_to_vertex_id

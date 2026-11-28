@@ -323,6 +323,64 @@ vec3 erhe_wind_leaf_displacement(
     return (e1 * deflection.x) + (e2 * deflection.y) + erhe_wind_turn_change(turn, p - axis_point);
 }
 
+// The turns erhe_wind_sway() gives a vertex's frame; a zero turn leaves a vector as it is.
+struct Erhe_wind_turns
+{
+    vec4 leaf;
+    vec4 branch;
+    vec4 node;
+};
+
+// The swayed node-space position of rest position p, level0(level1(leaf(p))) (W1), and in turns the turns of its
+// frame: the one sway of a vertex for the fill (standard.vert) and the edge lines (content_line_ribbon.vert). The
+// wind stream values branch_origin, branch_axis and leaf are read under ERHE_USE_WIND_VERTEX_STREAM only.
+vec3 erhe_wind_sway(
+    vec3  p,
+    mat4  world_from_node,
+    vec4  wind_response,
+    vec4  wind_branch,
+    vec4  branch_origin,
+    vec4  branch_axis,
+    vec4  leaf,
+    vec4  wind,
+    vec4  wind_time,
+    vec4  ratios_0,
+    vec4  amplitudes_0,
+    vec4  ratios_1,
+    vec4  amplitudes_1,
+    vec4  gust_waves[ERHE_WIND_GUST_WAVE_COUNT],
+    vec4  leaf_waves[ERHE_WIND_LEAF_WAVE_COUNT],
+    vec4  leaf_amplitudes,
+    out Erhe_wind_turns turns
+)
+{
+    float gust = erhe_wind_gust_factor(world_from_node[3].xyz, gust_waves);
+#if defined(ERHE_USE_WIND_VERTEX_STREAM)
+    // The leaf flutters in its rest frame, sampling the field at its rest world position.
+    vec3 leaf_position = p + erhe_wind_leaf_displacement(
+        p, (world_from_node * vec4(p, 1.0)).xyz, branch_origin, branch_axis, leaf, wind_branch, wind, gust, leaf_waves, leaf_amplitudes, turns.leaf
+    );
+    vec3 branch_position = leaf_position + erhe_wind_branch_displacement(
+        leaf_position, world_from_node[3].xyz, branch_origin, branch_axis, leaf, wind_branch, wind,
+        erhe_wind_node_velocity(world_from_node, wind), gust, wind_time, ratios_1, amplitudes_1, turns.branch
+    );
+#else
+    turns.leaf   = vec4(0.0);
+    turns.branch = vec4(0.0);
+    vec3 branch_position = p;
+#endif
+    // The limb bends in its rest frame, then the trunk carries the result (W1).
+    return branch_position + erhe_wind_node_displacement(
+        branch_position, world_from_node, wind_response, wind, gust, wind_time, ratios_0, amplitudes_0, turns.node
+    );
+}
+
+// A frame vector turned as erhe_wind_sway() turned the position's offsets, level0(level1(leaf(v))).
+vec3 erhe_wind_turn_frame(Erhe_wind_turns turns, vec3 v)
+{
+    return erhe_wind_turn(turns.node, erhe_wind_turn(turns.branch, erhe_wind_turn(turns.leaf, v)));
+}
+
 #endif // ERHE_USE_WIND
 
 #endif // ERHE_WIND_GLSL

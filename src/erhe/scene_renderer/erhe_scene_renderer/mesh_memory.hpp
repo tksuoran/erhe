@@ -265,6 +265,10 @@ public:
     // its own Buffer_pool keyed on this stream.
     erhe::dataformat::Vertex_format vertex_format_edge_line_joints;
 
+    // Single-stream format of the edge-line wind side buffer (three 8-bit unorm vec4 per endpoint, the wind vertex
+    // stream's encoding; content_line_ribbon.vert reads it as uint words). Wind builds only.
+    erhe::dataformat::Vertex_format vertex_format_edge_line_wind;
+
     // Content formats with the per-corner facet id attribute REMOVED, used for
     // the meshoptimizer variant of a mesh.
     //

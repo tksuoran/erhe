@@ -877,5 +877,45 @@ order, `level0(level1(leaf(.)))`.
   `scripts/foliage_wind_verify.py --only-normals` checks the rendered
   normals.
 
+### Wind edge lines
+
+The edge lines and the selection outline of a mesh with a wind response
+(and no skin) draw at the pose its fill draws at. `erhe_wind_sway()` in
+`erhe_wind.glsl` is the one sway of a vertex, `level0(level1(leaf(p)))` with
+the turns of its frame (`Erhe_wind_turns`, applied by
+`erhe_wind_turn_frame()`); `standard.vert` sways each fill vertex with it and
+`content_line_ribbon.vert` each edge endpoint, turning the endpoint's face
+normal with it (the depth bias and the ribbon plane follow the swayed
+surface).
+
+- Data: `Content_wide_line_renderer::prepare_mesh()` gives the record of a
+  swaying mesh `Vertex_motion::wind`, the primitive record's
+  `wind_response` and `wind_branch` (`get_wind_record()`,
+  `get_wind_branch_record()` of the original variant's extent) and the
+  primitive's edge-line wind side buffer (`Buffer_mesh::
+  edge_line_wind_buffer_range`, `doc/erhe/primitive.md` "Wind vertex
+  stream"); the view block carries them for every draw (zero for a still
+  mesh), with the side buffer's first word and word stride. The side buffer
+  binds from its pool buffer's start, so an endpoint's offset needs no
+  storage buffer offset alignment.
+- Frame wind: `set_wind_parameters()` takes the scene's `Wind_parameters`
+  (the forward pass's), which the first draw of a wind record writes to the
+  `line_wind` uniform block, once per frame; the editor calls it beside
+  `set_view_params()` in the viewport, the scene image capture and the
+  headset.
+- Variants: `Content_wide_line_shader_set::single_view_wind` /
+  `multiview_wind` (`ERHE_USE_WIND`: level 0, the wind block) and
+  `single_view_wind_stream` / `multiview_wind_stream`
+  (`ERHE_USE_WIND_VERTEX_STREAM` as well: the edge-line wind words, every
+  level), each with its bind group layout (`Content_wide_line_interface::
+  wind_bind_group_layout`, `wind_stream_bind_group_layout`). A swaying
+  record without wind words (a build without the wind stream, a LOD level
+  above 0) draws level 0; without the wind variants it draws at rest. A
+  still mesh keeps the plain variant.
+- The selection outline is an edge-line pass masked by the selection
+  stencil, which the swayed fill writes, so the ring follows the swayed
+  silhouette. `scripts/foliage_wind_verify.py --only-lines` checks both in
+  the viewport.
+
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

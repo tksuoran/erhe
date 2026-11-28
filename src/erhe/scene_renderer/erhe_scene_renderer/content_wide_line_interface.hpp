@@ -39,6 +39,26 @@ public:
     // block has no primitive block in scope, so the affine travels here.
     std::size_t position_scale        {0};
     std::size_t position_offset       {0};
+    // Read only by the wind variants: the first word and the word stride of the record's edge-line wind data in
+    // the bound pool buffer, and the primitive record's wind_response / wind_branch (primitive_buffer.hpp).
+    std::size_t wind_base_word        {0};
+    std::size_t wind_stride_words     {0};
+    std::size_t wind_response         {0};
+    std::size_t wind_branch           {0};
+};
+
+// Field offsets inside the wind UBO of the wind variants: the frame's Wind_parameters, the camera block's
+// wind fields (camera_buffer.hpp).
+class Content_wide_line_wind_offsets
+{
+public:
+    std::size_t wind                 {0};
+    std::size_t wind_time            {0};
+    std::size_t wind_frequency_ratios{0};
+    std::size_t wind_amplitudes      {0};
+    std::size_t wind_gust_waves      {0};
+    std::size_t wind_leaf_waves      {0};
+    std::size_t wind_leaf_amplitudes {0};
 };
 
 // Shader interface of the content wide-line renderer: the edge-line
@@ -63,15 +83,23 @@ public:
     std::unique_ptr<erhe::graphics::Shader_resource> edge_line_vertex_buffer_block;
     std::unique_ptr<erhe::graphics::Shader_resource> edge_line_joint_vertex_struct;
     std::unique_ptr<erhe::graphics::Shader_resource> edge_line_joint_vertex_buffer_block;
+    // The edge-line wind data as uint words (three 8-bit unorm vec4 per endpoint), bound from the pool buffer's start.
+    std::unique_ptr<erhe::graphics::Shader_resource> edge_line_wind_buffer_block;
     erhe::graphics::Shader_resource  view_camera_struct;
     erhe::graphics::Shader_resource  view_block;
+    // The frame's wind (`line_wind`), read by the wind variants (doc/erhe/scene_renderer.md "Wind edge lines").
+    erhe::graphics::Shader_resource  wind_block;
 
     // Edge-line vertex SSBO + view UBO.
     std::unique_ptr<erhe::graphics::Bind_group_layout> bind_group_layout;
     // Adds the edge-line joint SSBO and the `joint` block; null without joint_block.
     std::unique_ptr<erhe::graphics::Bind_group_layout> skinned_bind_group_layout;
+    // Adds the wind block (level 0 sway), and also the edge-line wind words (every wind level).
+    std::unique_ptr<erhe::graphics::Bind_group_layout> wind_bind_group_layout;
+    std::unique_ptr<erhe::graphics::Bind_group_layout> wind_stream_bind_group_layout;
 
     Content_wide_line_view_offsets   offsets;
+    Content_wide_line_wind_offsets   wind_offsets;
     int                              view_count{1};
     erhe::graphics::Shader_resource* joint_block{nullptr}; // owned by Joint_interface
 };

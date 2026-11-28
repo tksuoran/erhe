@@ -9,6 +9,15 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: edge lines and the selection outline of a swaying mesh draw swayed (`doc/erhe/scene_renderer.md`
+  "Wind edge lines") - `Content_wide_line_renderer::set_wind_parameters()`, `Content_wide_line_shader_set::single_view_wind`,
+  `single_view_wind_stream`, `multiview_wind`, `multiview_wind_stream`, `Content_wide_line_interface::wind_block`,
+  `edge_line_wind_buffer_block`, `wind_bind_group_layout`, `wind_stream_bind_group_layout`, `wind_offsets`
+  (`Content_wide_line_wind_offsets`), the view block's `wind_base_word`, `wind_stride_words`, `wind_response`,
+  `wind_branch`; `Content_wide_line_record` and `Content_wide_line_level_edges` wind fields; `Mesh_memory::
+  vertex_format_edge_line_wind`.
+- `erhe::primitive`: `Buffer_info::edge_line_wind_stream`, `Buffer_mesh::edge_line_wind_buffer_range` /
+  `edge_line_wind_allocation`, `edge_line_wind_byte_size`: the per-endpoint wind data of edge lines.
 - `erhe::scene_renderer`: the gust and leaf pattern advection (`doc/erhe/scene_renderer.md` "Advection") -
   `Wind_advection`, `advance_wind_advection()`, `set_wind_advection_phases()`, `get_leaf_wave_weight()`,
   `c_wind_leaf_wave_vectors`.

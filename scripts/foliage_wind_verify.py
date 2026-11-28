@@ -4,7 +4,7 @@
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
                                            [--only-direction] [--only-gusts] [--only-flutter] [--only-bounds]
                                            [--only-normals] [--only-continuity] [--only-picking] [--only-bake]
-                                           [--only-shadow-passes]
+                                           [--only-shadow-passes] [--only-lines]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -144,7 +144,16 @@ get_scene_lights shadow_draw_list_counts_frame_index; then cpu). While wind time
 render bounds reach are drawn again and every face they do not reach that holds the ground keeps its map
 (shadow_cube_face_draw_counts): one swaying plant redraws only the passes whose view its bounds reach, on both paths.
 
-Every group but gusts, bounds and continuity sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
+Group lines: the edge lines and the selection outline of a swaying mesh draw at the pose the fill draws at
+(doc/erhe/scene_renderer.md "Wind edge lines"). A broadleaf tree in the scene's viewport (capture_screenshot), the
+ground hidden. Per pose the fill pixels (fill on against fill off), the edge line pixels (edge lines on against off)
+and the selection outline pixels outside the fill (selected against not selected) are compared. Wind off: the pose
+does not move as time advances and the lines lie on the fill. In a strong turbulent, gusty wind (every wind level)
+after a time step: the fill leaves its rest pose, the rest pose lines and outline lie off it, the edge lines lie on it and the
+outline rings it, and after a further step the lines move with it. PNG screenshots of the lines and of the
+selected tree in the wind go to logs/foliage_wind/.
+
+Every group but gusts, bounds, continuity and lines sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
 clock, default layout) and stops it, by its pid, at the end. One PASS/FAIL
@@ -1310,6 +1319,144 @@ def run_picking(s, pieces):
     s.set_wind(False)
 
 
+# Group lines: a broadleaf tree seen from +Z in the scene's viewport, the ground hidden, in a strong turbulent and gusty
+# wind (every wind level moves), time frozen at a swayed pose.
+LINES_PIECES   = [("nature.tree", 0.0, {"species": "broadleaf", "derive": []})]
+LINES_WIND     = {"direction_deg": 0.0, "speed": 15.0, "turbulence": 1.0, "gust_strength": 0.5, "gust_size": 20.0}
+LINES_EYE_Z    = 11.0
+LINES_TIME     = 1.3
+# Edge line pixels lie within LINES_FILL_RADIUS pixels of the drawn fill, selection outline pixels (outside the fill)
+# within LINES_OUTLINE_RADIUS: at least LINES_MIN_SHARE of them, and of the rest pose lines at most LINES_REST_SHARE.
+LINES_FILL_RADIUS    = 2
+LINES_OUTLINE_RADIUS = 8
+LINES_MIN_SHARE      = 0.97
+LINES_REST_SHARE     = 0.9
+LINES_NOISE          = 8
+
+
+def viewport_pixels(path, viewport):
+    """The RGB pixels inside the viewport rectangle of a capture_screenshot PNG, row by row."""
+    width, height, data = pav.decode_png(path)
+    x0, y0 = int(round(viewport["x"])), int(round(viewport["y"]))
+    w, h = int(viewport["width"]), int(viewport["height"])
+    pixels = []
+    for y in range(max(0, y0), min(height, y0 + h)):
+        row = 4 * (y * width)
+        for x in range(max(0, x0), min(width, x0 + w)):
+            o = row + (4 * x)
+            pixels.append((data[o], data[o + 1], data[o + 2]))
+    return pixels, min(width, x0 + w) - max(0, x0)
+
+
+def differing(a, b):
+    """The pixel indices where two screenshots differ by more than LINES_NOISE in a channel (the background shading
+    moves by a few steps between frames)."""
+    return {i for i, (pa, pb) in enumerate(zip(a, b))
+            if (abs(pa[0] - pb[0]) > LINES_NOISE) or (abs(pa[1] - pb[1]) > LINES_NOISE) or (abs(pa[2] - pb[2]) > LINES_NOISE)}
+
+
+def share_near(points, mask, width, radius):
+    """The share of points with a mask pixel within radius pixels (a square neighbourhood)."""
+    if not points:
+        return 0.0
+    near = 0
+    for i in points:
+        x, y = i % width, i // width
+        if any(((yy * width) + xx) in mask for yy in range(y - radius, y + radius + 1) for xx in range(max(0, x - radius), min(width, x + radius + 1))):
+            near += 1
+    return near / len(points)
+
+
+def run_lines(s, pieces):
+    import curve_verify as cv  # noqa: E402 - the scene camera and viewport helpers
+    name, tree_id = pieces[0]["name"], pieces[0]["id"]
+    nodes = s.e.call("get_scene_nodes", {"scene_name": s.scene})
+    ground = next(n for n in (nodes.get("nodes") or nodes.get("items") or []) if n.get("name") == "Ground")
+    s.e.call("set_item_property", {"scene_name": s.scene, "item_id": ground["id"], "property": "visible", "value": False})
+    s.e.wait_idle()
+    # No gizmo beside the selection outline.
+    gizmo = s.e.call("set_gizmo_visibility", {})
+    s.e.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
+    height = 0.55 * pieces_by_name(s)[name]["world_aabb"]["max"][1]
+    cv.set_camera(s.e, s.scene, [0.0, height, LINES_EYE_Z], [0.0, height, 0.0])
+    viewport = cv.viewport_of(s.e, s.scene)
+    print(f"  lines: viewport {viewport['title']} {viewport['width']}x{viewport['height']}")
+    shots = [0]
+
+    def shot(label):
+        shots[0] += 1
+        path = os.path.join(OUTPUT_DIR, f"lines_{shots[0]:02d}_{label}.png")
+        s.e.call("capture_screenshot", {"path": path})
+        pixels, width = viewport_pixels(path, viewport)
+        return pixels, width, path
+
+    def style(fill, edges):
+        for which in ("not_selected", "selected"):
+            s.e.call("set_viewport_style", {"style": which, "polygon_fill": fill, "edge_lines": edges, "corner_points": False,
+                                            "polygon_centroids": False, "solid_wireframe": False})
+        s.e.wait_idle()
+
+    def pose(label):
+        """The fill pixels, the edge line pixels and the selection outline pixels outside the fill of the current pose."""
+        style(False, False)
+        empty, width, _ = shot(f"{label}_empty")
+        style(True, False)
+        fill, _, _ = shot(f"{label}_fill")
+        style(True, True)
+        lines, _, lines_png = shot(f"{label}_lines")
+        style(True, False)
+        s.e.call("select_items", {"scene_name": s.scene, "ids": [tree_id]})
+        s.e.wait_idle()
+        style(True, True)
+        selected, _, selected_png = shot(f"{label}_selected_lines")
+        style(True, False)
+        outlined, _, _ = shot(f"{label}_selected")
+        s.e.call("select_items", {"scene_name": s.scene, "ids": []})
+        s.e.wait_idle()
+        fill_mask = differing(empty, fill)
+        line_mask = differing(fill, lines)
+        outline   = differing(fill, outlined) - fill_mask
+        return fill_mask, line_mask, outline, width, (lines_png, selected_png)
+
+    s.set_wind(False)
+    rest_fill, rest_lines, rest_outline, width, _ = pose("rest")
+    s.advance(LINES_TIME)
+    off_fill, off_lines, _, _, _ = pose("rest_later")
+    check("lines: wind off, the fill and the edge lines stay at the rest pose while time advances",
+          (off_fill == rest_fill) and (off_lines == rest_lines), f"{len(off_fill ^ rest_fill)} fill, {len(off_lines ^ rest_lines)} line pixels differ")
+    check("lines: wind off, the edge lines lie on the fill", share_near(rest_lines, rest_fill, width, LINES_FILL_RADIUS) >= LINES_MIN_SHARE,
+          f"{share_near(rest_lines, rest_fill, width, LINES_FILL_RADIUS):.3f} of {len(rest_lines)} pixels")
+
+    s.set_wind(True, LINES_WIND)
+    s.advance(LINES_TIME)
+    wind_fill, wind_lines, wind_outline, _, pngs = pose("wind")
+    moved = len(wind_fill ^ rest_fill)
+    check("lines: in the wind the fill leaves its rest pose", moved >= 200, f"{moved} fill pixels differ")
+    rest_share = share_near(rest_lines, wind_fill, width, LINES_FILL_RADIUS)
+    check("lines: the rest pose edge lines lie off the swayed fill (the check sees a rest pose line)", rest_share <= LINES_REST_SHARE,
+          f"{rest_share:.3f} of {len(rest_lines)} pixels")
+    line_share = share_near(wind_lines, wind_fill, width, LINES_FILL_RADIUS)
+    check("lines: in the wind the edge lines lie on the swayed fill", line_share >= LINES_MIN_SHARE, f"{line_share:.3f} of {len(wind_lines)} pixels")
+    rest_outline_share = share_near(rest_outline, wind_fill, width, LINES_OUTLINE_RADIUS)
+    check("lines: the rest pose selection outline lies off the swayed fill (the check sees a rest pose outline)",
+          rest_outline_share <= LINES_REST_SHARE, f"{rest_outline_share:.3f} of {len(rest_outline)} pixels")
+    outline_share = share_near(wind_outline, wind_fill, width, LINES_OUTLINE_RADIUS)
+    check("lines: in the wind the selection outline rings the swayed fill", (len(wind_outline) > 0) and (outline_share >= LINES_MIN_SHARE),
+          f"{outline_share:.3f} of {len(wind_outline)} pixels (rest pose {len(rest_outline)})")
+    s.advance(0.25)
+    later_fill, later_lines, _, _, _ = pose("wind_later")
+    later_share = share_near(later_lines, later_fill, width, LINES_FILL_RADIUS)
+    check("lines: the edge lines follow the motion to a later time", (len(later_lines ^ wind_lines) > 0) and (later_share >= LINES_MIN_SHARE),
+          f"{len(later_lines ^ wind_lines)} line pixels changed, {later_share:.3f} of {len(later_lines)} on the fill")
+    s.set_wind(False)
+    style(True, False)
+    s.e.call("set_gizmo_visibility", {key: gizmo[key] for key in ("translate", "rotate", "scale") if key in gizmo})
+    s.e.call("set_item_property", {"scene_name": s.scene, "item_id": ground["id"], "property": "visible", "value": True})
+    s.e.wait_idle()
+    for png in pngs:
+        print(f"  lines: {png}")
+
+
 BAKE_DIR = os.path.join(OUTPUT_DIR, "bake")
 
 
@@ -1473,10 +1620,11 @@ def main():
     parser.add_argument("--only-picking", action="store_true", help="run only the pointer picking group")
     parser.add_argument("--only-bake", action="store_true", help="run only the world-space bake group")
     parser.add_argument("--only-shadow-passes", action="store_true", help="run only the shadow passes group")
+    parser.add_argument("--only-lines", action="store_true", help="run only the edge line and selection outline group")
     args = parser.parse_args()
     run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
                    or args.only_flutter or args.only_bounds or args.only_normals or args.only_continuity or args.only_picking
-                   or args.only_bake or args.only_shadow_passes)
+                   or args.only_bake or args.only_shadow_passes or args.only_lines)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -1533,6 +1681,10 @@ def main():
             editor.call("advance_time", {"mode": "manual"})
         if run_all or args.only_shadow_passes:
             run_shadow_passes(editor)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_lines:
+            scene, pieces = build_scene(editor, LINES_PIECES, 0.0)
+            run_lines(Session(editor, scene, 0.0, "lines_"), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

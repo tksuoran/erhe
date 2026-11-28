@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_scene_renderer/draw_list_object.hpp"
+#include "erhe_scene_renderer/shader_key.hpp"
 
 #include <glm/glm.hpp>
 
@@ -16,7 +17,8 @@ namespace erhe::scene_renderer {
 
 // The edge lines of one level of detail of a mesh primitive
 // (Content_wide_line_feed::level_edges): the edge-line vertex pairs and,
-// for a skinned mesh, their per-endpoint joint data.
+// for a skinned mesh, their per-endpoint joint data, for a swaying mesh their
+// per-endpoint wind data (level 0 only: a LOD level has none).
 class Content_wide_line_level_edges
 {
 public:
@@ -26,6 +28,9 @@ public:
     erhe::graphics::Buffer* joint_buffer            {nullptr};
     std::size_t             joint_buffer_byte_offset{0};
     std::size_t             joint_buffer_byte_size  {0};
+    erhe::graphics::Buffer* wind_buffer             {nullptr};
+    std::size_t             wind_buffer_byte_offset {0};
+    std::size_t             wind_element_size       {0};
 };
 
 // One mesh primitive's edge lines as Content_wide_line_renderer draws them:
@@ -57,6 +62,14 @@ public:
     std::size_t             joint_buffer_byte_offset{0};
     std::size_t             joint_buffer_byte_size  {0};
     uint32_t                base_joint_index        {0};
+    // Wind sway of the record (doc/erhe/scene_renderer.md "Wind edge lines");
+    // a null wind_buffer leaves level 0 motion alone.
+    Vertex_motion           vertex_motion           {Vertex_motion::rest};
+    glm::vec4               wind_response           {0.0f};
+    glm::vec4               wind_branch             {0.0f};
+    erhe::graphics::Buffer* wind_buffer             {nullptr};
+    std::size_t             wind_buffer_byte_offset {0};
+    std::size_t             wind_element_size       {0};
     // Level of detail (doc/editor/lod.md "Edge lines and the selection
     // outline"): the edge lines of every level of the drawn variant's chain,
     // level 0 first, at [first_level_edges, first_level_edges +

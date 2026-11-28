@@ -63,6 +63,17 @@ void Content_wide_line_renderer::begin_frame()
     ERHE_VERIFY(!m_view_params_set);
     ERHE_VERIFY(!m_joint_buffer_set);
     m_per_view_cameras.clear();
+    m_wind_parameters = Wind_parameters{};
+}
+
+void Content_wide_line_renderer::set_wind_parameters(const Wind_parameters& wind_parameters)
+{
+    m_wind_parameters = wind_parameters;
+}
+
+auto Content_wide_line_renderer::get_wind_parameters() const -> const Wind_parameters&
+{
+    return m_wind_parameters;
 }
 
 void Content_wide_line_renderer::set_view_params(
@@ -140,10 +151,17 @@ void Content_wide_line_renderer::prepare_mesh(
     const std::shared_ptr<erhe::scene::Skin>& skin             = mesh.skin;
     const bool                                mesh_is_skinned  = (skin != nullptr);
     const uint32_t                            base_joint_index = mesh_is_skinned ? skin->skin_data.joint_buffer_index : 0u;
+    // A skinned mesh keeps its rest pose, as in the fill's shader key.
+    const Vertex_motion                       vertex_motion    = (get_vertex_space(mesh) == Vertex_space::node) ? get_vertex_motion(mesh) : Vertex_motion::rest;
+    const bool                                mesh_sways       = (vertex_motion == Vertex_motion::wind);
 
-    // The edge lines of one edge / joint range pair; empty (count 0) when
-    // the range is empty or has no buffer.
-    const auto make_level_edges = [&](const erhe::primitive::Buffer_range& edge_range, const erhe::primitive::Buffer_range& joint_range) -> Content_wide_line_level_edges {
+    // The edge lines of one edge / joint / wind range set; empty (count 0)
+    // when the range is empty or has no buffer.
+    const auto make_level_edges = [&](
+        const erhe::primitive::Buffer_range& edge_range,
+        const erhe::primitive::Buffer_range& joint_range,
+        const erhe::primitive::Buffer_range& wind_range
+    ) -> Content_wide_line_level_edges {
         Content_wide_line_level_edges edges{};
         if (edge_range.count == 0) {
             return edges;
@@ -161,6 +179,14 @@ void Content_wide_line_renderer::prepare_mesh(
                 edges.joint_buffer             = joint_buffer;
                 edges.joint_buffer_byte_offset = joint_range.byte_offset;
                 edges.joint_buffer_byte_size   = joint_range.count * joint_range.element_size;
+            }
+        }
+        if (mesh_sways && (wind_range.count > 0)) {
+            erhe::graphics::Buffer* wind_buffer = mesh_memory.get_vertex_buffer(wind_range);
+            if (wind_buffer != nullptr) {
+                edges.wind_buffer             = wind_buffer;
+                edges.wind_buffer_byte_offset = wind_range.byte_offset;
+                edges.wind_element_size       = wind_range.element_size;
             }
         }
         return edges;
@@ -181,7 +207,7 @@ void Content_wide_line_renderer::prepare_mesh(
         const erhe::primitive::Buffer_mesh* original_mesh =
             mesh_primitive.primitive->get_renderable_mesh(erhe::primitive::Mesh_variant::original);
         const Content_wide_line_level_edges original_edges = (original_mesh != nullptr)
-            ? make_level_edges(original_mesh->edge_line_vertex_buffer_range, original_mesh->edge_line_joint_buffer_range)
+            ? make_level_edges(original_mesh->edge_line_vertex_buffer_range, original_mesh->edge_line_joint_buffer_range, original_mesh->edge_line_wind_buffer_range)
             : Content_wide_line_level_edges{};
 
         // The chain of the variant the draw lists draw.
@@ -204,7 +230,7 @@ void Content_wide_line_renderer::prepare_mesh(
                 Content_wide_line_level_edges edges = original_edges;
                 if (level > 0) {
                     const erhe::primitive::Lod_level& chain_level = chain->levels[level];
-                    const Content_wide_line_level_edges own_edges = make_level_edges(chain_level.edge_line_vertex_range, chain_level.edge_line_joint_range);
+                    const Content_wide_line_level_edges own_edges = make_level_edges(chain_level.edge_line_vertex_range, chain_level.edge_line_joint_range, erhe::primitive::Buffer_range{});
                     if (own_edges.edge_count > 0) {
                         edges = own_edges;
                     }
@@ -238,6 +264,12 @@ void Content_wide_line_renderer::prepare_mesh(
             .joint_buffer_byte_offset = default_edges.joint_buffer_byte_offset,
             .joint_buffer_byte_size   = default_edges.joint_buffer_byte_size,
             .base_joint_index         = base_joint_index,
+            .vertex_motion            = vertex_motion,
+            .wind_response            = mesh_sways ? get_wind_record(mesh, world_from_node) : glm::vec4{0.0f},
+            .wind_branch              = (mesh_sways && (original_mesh != nullptr)) ? get_wind_branch_record(mesh, original_mesh->wind_extent) : glm::vec4{0.0f},
+            .wind_buffer              = default_edges.wind_buffer,
+            .wind_buffer_byte_offset  = default_edges.wind_buffer_byte_offset,
+            .wind_element_size        = default_edges.wind_element_size,
             .first_level_edges        = first_level_edges,
             .level_edge_count         = level_edge_count
         };
@@ -283,6 +315,9 @@ void Content_wide_line_renderer::add_feed(const Content_wide_line_feed& feed, co
         level_record.joint_buffer             = edges.joint_buffer;
         level_record.joint_buffer_byte_offset = edges.joint_buffer_byte_offset;
         level_record.joint_buffer_byte_size   = edges.joint_buffer_byte_size;
+        level_record.wind_buffer              = edges.wind_buffer;
+        level_record.wind_buffer_byte_offset  = edges.wind_buffer_byte_offset;
+        level_record.wind_element_size        = edges.wind_element_size;
         add_record(level_record);
     }
 }

@@ -5,6 +5,7 @@
 #include "erhe_primitive/buffer_mesh.hpp"
 #include "erhe_primitive/buffer_sink.hpp"
 #include "erhe_primitive/build_info.hpp"
+#include "erhe_primitive/edge_line_vertex.hpp"
 #include "erhe_primitive/primitive.hpp"
 
 #include "erhe_buffer/ibuffer.hpp"
@@ -226,6 +227,99 @@ TEST(Wind_vertex_encoding, primitive_builder_writes_the_encoded_stream)
         EXPECT_EQ(bytes.leaf,          expected.leaf);
     }
     EXPECT_EQ(branch_vertex_count, 2);
+}
+
+TEST(Wind_vertex_encoding, primitive_builder_writes_the_edge_line_wind_data)
+{
+    using erhe::dataformat::Format;
+    using erhe::dataformat::Vertex_attribute_usage;
+    std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("wind triangle edges");
+    GEO::Mesh& mesh = geometry->get_mesh();
+    make_wind_triangle(mesh);
+    for (GEO::index_t corner = 0; corner < 3; ++corner) {
+        mesh.edges.create_edge(corner, (corner + 1) % 3);
+    }
+    const float extent = erhe::primitive::compute_wind_extent(mesh);
+
+    const erhe::dataformat::Vertex_format format{
+        erhe::dataformat::Vertex_stream{0, {
+            {Format::format_32_vec3_float, Vertex_attribute_usage::position, 0},
+            {Format::format_8_vec4_unorm,  Vertex_attribute_usage::custom,   erhe::dataformat::custom_attribute_wind_branch_origin},
+            {Format::format_8_vec4_unorm,  Vertex_attribute_usage::custom,   erhe::dataformat::custom_attribute_wind_branch_axis},
+            {Format::format_8_vec4_unorm,  Vertex_attribute_usage::custom,   erhe::dataformat::custom_attribute_wind_leaf}
+        }}
+    };
+    // The edge-line streams as Mesh_memory lays them out, all in the one CPU buffer of binding 0.
+    const erhe::dataformat::Vertex_format edge_format{
+        erhe::dataformat::Vertex_stream{0, {
+            {Format::format_32_vec4_float, Vertex_attribute_usage::position, 0},
+            {Format::format_32_vec4_float, Vertex_attribute_usage::normal,   0}
+        }}
+    };
+    const erhe::dataformat::Vertex_format edge_wind_format{
+        erhe::dataformat::Vertex_stream{0, {
+            {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_branch_origin},
+            {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_branch_axis},
+            {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_leaf}
+        }}
+    };
+    ASSERT_EQ(edge_wind_format.streams.front().stride, erhe::primitive::edge_line_wind_byte_size);
+    erhe::buffer::Cpu_buffer                vertex_buffer{"test_vertex", 64 * 1024};
+    erhe::buffer::Cpu_buffer                index_buffer {"test_index",  64 * 1024};
+    erhe::primitive::Cpu_vertex_buffer_sink vertex_buffer_sink{{&vertex_buffer}};
+    erhe::primitive::Cpu_index_buffer_sink  index_buffer_sink {index_buffer};
+    erhe::primitive::Primitive primitive{geometry};
+    erhe::primitive::Build_info build_info{
+        .primitive_types = {.fill_triangles = true, .edge_lines = true},
+        .buffer_info = {
+            .normal_style       = erhe::primitive::Normal_style::none,
+            .index_type         = Format::format_32_scalar_uint,
+            .vertex_format      = format,
+            .vertex_buffer_sink = vertex_buffer_sink,
+            .index_buffer_sink  = index_buffer_sink
+        },
+        .normal_style = erhe::primitive::Normal_style::none
+    };
+    build_info.buffer_info.edge_line_vertex_stream = &edge_format.streams.front();
+    build_info.buffer_info.edge_line_wind_stream   = &edge_wind_format.streams.front();
+    ASSERT_TRUE(primitive.make_renderable_mesh(build_info, erhe::primitive::Normal_style::none));
+    ASSERT_TRUE(primitive.render_shape);
+    const erhe::primitive::Buffer_mesh&  buffer_mesh = primitive.render_shape->get_renderable_mesh();
+    const erhe::primitive::Buffer_range& range       = buffer_mesh.edge_line_wind_buffer_range;
+    ASSERT_EQ(range.count, 2u * mesh.edges.nb());
+    ASSERT_EQ(range.element_size, erhe::primitive::edge_line_wind_byte_size);
+
+    // Each endpoint carries the bytes its fill vertex carries.
+    const erhe::geometry::Mesh_attributes attributes{mesh};
+    for (GEO::index_t edge = 0; edge < mesh.edges.nb(); ++edge) {
+        for (GEO::index_t end = 0; end < 2; ++end) {
+            const GEO::index_t mesh_vertex = mesh.edges.vertex(edge, end);
+            const std::byte* const base = vertex_buffer.get_span().data() + range.byte_offset + (((2 * edge) + end) * range.element_size);
+            Wind_vertex_bytes bytes{};
+            std::memcpy(bytes.branch_origin.data(), base + 0, 4);
+            std::memcpy(bytes.branch_axis  .data(), base + 4, 4);
+            std::memcpy(bytes.leaf         .data(), base + 8, 4);
+            const std::optional<GEO::vec4f> origin = attributes.vertex_wind_branch_origin.try_get(mesh_vertex);
+            const std::optional<GEO::vec4f> axis   = attributes.vertex_wind_branch_axis  .try_get(mesh_vertex);
+            const std::optional<GEO::vec4f> leaf   = attributes.vertex_wind_leaf         .try_get(mesh_vertex);
+            const GEO::vec4f zero{0.0f, 0.0f, 0.0f, 0.0f};
+            const GEO::vec4f o = origin.value_or(zero);
+            const GEO::vec4f a = axis  .value_or(zero);
+            const GEO::vec4f l = leaf  .value_or(zero);
+            const Wind_vertex_bytes expected = erhe::primitive::encode_wind_vertex(
+                glm::vec4{o.x, o.y, o.z, o.w}, glm::vec4{a.x, a.y, a.z, a.w}, glm::vec4{l.x, l.y, l.z, l.w}, extent
+            );
+            EXPECT_EQ(bytes.branch_origin, expected.branch_origin) << "edge " << edge << " end " << end;
+            EXPECT_EQ(bytes.branch_axis,   expected.branch_axis)   << "edge " << edge << " end " << end;
+            EXPECT_EQ(bytes.leaf,          expected.leaf)          << "edge " << edge << " end " << end;
+        }
+    }
+
+    // Without the stream the build writes no edge-line wind data.
+    erhe::primitive::Primitive plain_primitive{geometry};
+    build_info.buffer_info.edge_line_wind_stream = nullptr;
+    ASSERT_TRUE(plain_primitive.make_renderable_mesh(build_info, erhe::primitive::Normal_style::none));
+    EXPECT_EQ(plain_primitive.render_shape->get_renderable_mesh().edge_line_wind_buffer_range.count, 0u);
 }
 
 TEST(Wind_vertex_encoding, geometry_transform_keeps_the_wind_data_consistent)

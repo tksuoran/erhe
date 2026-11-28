@@ -1,5 +1,7 @@
 #include "erhe_scene_renderer/content_wide_line_interface.hpp"
 
+#include "erhe_scene_renderer/camera_buffer.hpp"
+
 #include "erhe_graphics/device.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -8,8 +10,10 @@ namespace erhe::scene_renderer {
 namespace {
 
 constexpr int c_edge_line_vertex_binding_point        = 0;
+constexpr int c_edge_line_wind_binding_point          = 1;
 constexpr int c_edge_line_joint_vertex_binding_point  = 2;
 constexpr int c_view_binding_point                    = 3;
+constexpr int c_wind_binding_point                    = 4;
 
 [[nodiscard]] auto make_block_binding(
     const erhe::graphics::Shader_resource& block,
@@ -44,6 +48,12 @@ Content_wide_line_interface::Content_wide_line_interface(
         graphics_device,
         "view",
         c_view_binding_point,
+        erhe::graphics::Shader_resource::Type::uniform_block
+    }
+    , wind_block{
+        graphics_device,
+        "line_wind",
+        c_wind_binding_point,
         erhe::graphics::Shader_resource::Type::uniform_block
     }
     , view_count{std::max(1, view_count_)}
@@ -91,6 +101,19 @@ Content_wide_line_interface::Content_wide_line_interface(
     // vec4s, so they carry 16-byte alignment and land after the scalars above.
     offsets.position_scale       = view_block.add_vec4 ("position_scale"      )->get_offset_in_parent();
     offsets.position_offset      = view_block.add_vec4 ("position_offset"     )->get_offset_in_parent();
+    // Read only by the wind variants; one view layout serves every variant.
+    offsets.wind_base_word       = view_block.add_uint ("wind_base_word"      )->get_offset_in_parent();
+    offsets.wind_stride_words    = view_block.add_uint ("wind_stride_words"   )->get_offset_in_parent();
+    offsets.wind_response        = view_block.add_vec4 ("wind_response"       )->get_offset_in_parent();
+    offsets.wind_branch          = view_block.add_vec4 ("wind_branch"         )->get_offset_in_parent();
+
+    wind_offsets.wind                  = wind_block.add_vec4("wind"                 )->get_offset_in_parent();
+    wind_offsets.wind_time             = wind_block.add_vec4("wind_time"            )->get_offset_in_parent();
+    wind_offsets.wind_frequency_ratios = wind_block.add_vec4("wind_frequency_ratios", c_wind_branch_level_count)->get_offset_in_parent();
+    wind_offsets.wind_amplitudes       = wind_block.add_vec4("wind_amplitudes",       c_wind_branch_level_count)->get_offset_in_parent();
+    wind_offsets.wind_gust_waves       = wind_block.add_vec4("wind_gust_waves",       c_wind_gust_wave_count)->get_offset_in_parent();
+    wind_offsets.wind_leaf_waves       = wind_block.add_vec4("wind_leaf_waves",       c_wind_leaf_wave_count)->get_offset_in_parent();
+    wind_offsets.wind_leaf_amplitudes  = wind_block.add_vec4("wind_leaf_amplitudes" )->get_offset_in_parent();
 
     edge_line_vertex_struct = std::make_unique<erhe::graphics::Shader_resource>(graphics_device, "edge_line_vertex");
     edge_line_vertex_buffer_block = std::make_unique<erhe::graphics::Shader_resource>(
@@ -120,6 +143,17 @@ Content_wide_line_interface::Content_wide_line_interface(
     edge_line_joint_vertex_struct->add_vec4 ("joint_weights");
     edge_line_joint_vertex_buffer_block->add_struct("vertices", edge_line_joint_vertex_struct.get(), erhe::graphics::Shader_resource::unsized_array);
 
+    edge_line_wind_buffer_block = std::make_unique<erhe::graphics::Shader_resource>(
+        graphics_device,
+        erhe::graphics::Shader_resource::Block_create_info{
+            .name          = "edge_line_wind_buffer",
+            .binding_point = c_edge_line_wind_binding_point,
+            .type          = erhe::graphics::Shader_resource::Type::shader_storage_block,
+            .readonly      = true
+        }
+    );
+    edge_line_wind_buffer_block->add_uint("words", erhe::graphics::Shader_resource::unsized_array);
+
     constexpr uint32_t vertex          = erhe::graphics::Shader_stage_flags::vertex;
     constexpr uint32_t vertex_fragment = erhe::graphics::Shader_stage_flags::vertex | erhe::graphics::Shader_stage_flags::fragment;
 
@@ -133,6 +167,32 @@ Content_wide_line_interface::Content_wide_line_interface(
                 make_block_binding(view_block, vertex_fragment)
             },
             .debug_label       = "Content wide line",
+            .uses_texture_heap = false
+        }
+    );
+
+    wind_bind_group_layout = std::make_unique<erhe::graphics::Bind_group_layout>(
+        graphics_device,
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings = {
+                make_block_binding(*edge_line_vertex_buffer_block, vertex),
+                make_block_binding(view_block, vertex_fragment),
+                make_block_binding(wind_block, vertex)
+            },
+            .debug_label       = "Content wide line wind",
+            .uses_texture_heap = false
+        }
+    );
+    wind_stream_bind_group_layout = std::make_unique<erhe::graphics::Bind_group_layout>(
+        graphics_device,
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings = {
+                make_block_binding(*edge_line_vertex_buffer_block, vertex),
+                make_block_binding(*edge_line_wind_buffer_block, vertex),
+                make_block_binding(view_block, vertex_fragment),
+                make_block_binding(wind_block, vertex)
+            },
+            .debug_label       = "Content wide line wind stream",
             .uses_texture_heap = false
         }
     );

@@ -505,7 +505,14 @@ when the mesh has the wind attributes, a vertex without values as level 0
 (zero axis), and stores the extent in `Buffer_mesh::wind_extent` (0
 without the stream); the optimized variant copies it. The extent belongs to
 the primitive, so a scaled or split mesh encodes against its own and the
-primitive record decodes with the same value. Tests:
+primitive record decodes with the same value. With
+`Buffer_info::edge_line_wind_stream` set and the mesh carrying wind
+attributes, the builder also writes `Buffer_mesh::edge_line_wind_buffer_range`
+beside the edge lines: per endpoint the endpoint's vertex bytes of the wind
+stream (`edge_line_wind_byte_size`, 12 bytes, padded to the stream's
+stride), so an edge line sways as the fill vertex at its endpoint
+(`doc/erhe/scene_renderer.md` "Wind edge lines"). LOD levels' edge lines
+carry no wind data. Tests:
 `src/erhe/primitive/test/test_wind_vertex_encoding.cpp`.
 
 ## Dependencies

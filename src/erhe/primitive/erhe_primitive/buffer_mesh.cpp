@@ -18,6 +18,7 @@ void release_allocations(Buffer_mesh& buffer_mesh)
     buffer_mesh.index_allocation            = erhe::buffer::Buffer_allocation{};
     buffer_mesh.edge_line_vertex_allocation = erhe::buffer::Buffer_allocation{};
     buffer_mesh.edge_line_joint_allocation  = erhe::buffer::Buffer_allocation{};
+    buffer_mesh.edge_line_wind_allocation   = erhe::buffer::Buffer_allocation{};
     buffer_mesh.expanded_vertex_allocations.clear();
 }
 
@@ -109,11 +110,13 @@ Buffer_mesh& Buffer_mesh::operator=(Buffer_mesh&& other)
         expanded_vertex_input_key      = other.expanded_vertex_input_key;
         edge_line_vertex_buffer_range  = other.edge_line_vertex_buffer_range;
         edge_line_joint_buffer_range   = other.edge_line_joint_buffer_range;
+        edge_line_wind_buffer_range    = other.edge_line_wind_buffer_range;
         vertex_input_key               = other.vertex_input_key;
         vertex_allocations             = std::move(other.vertex_allocations);
         index_allocation               = std::move(other.index_allocation);
         edge_line_vertex_allocation    = std::move(other.edge_line_vertex_allocation);
         edge_line_joint_allocation     = std::move(other.edge_line_joint_allocation);
+        edge_line_wind_allocation      = std::move(other.edge_line_wind_allocation);
         expanded_vertex_allocations    = std::move(other.expanded_vertex_allocations);
     }
     return *this;

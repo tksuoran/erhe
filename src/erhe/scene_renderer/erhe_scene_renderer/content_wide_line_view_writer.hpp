@@ -71,6 +71,16 @@ public:
     float                            clip_depth_direction;
 };
 
+// The wind fields of a view block (Content_wide_line_view_offsets); zero for a record that does not sway.
+class Content_wide_line_view_wind
+{
+public:
+    uint32_t  base_word    {0};
+    uint32_t  stride_words {0};
+    glm::vec4 wind_response{0.0f};
+    glm::vec4 wind_branch  {0.0f};
+};
+
 inline void write_view_block(
     std::span<std::byte>                  view_data,
     const Content_wide_line_view_offsets& offsets,
@@ -83,7 +93,8 @@ inline void write_view_block(
     // Vertex position dequantization affine for this dispatch. The compute
     // renderer reads the separate, never quantized edge-line stream and
     // passes the identity.
-    const Position_quantization&          position_quantization
+    const Position_quantization&          position_quantization,
+    const Content_wide_line_view_wind&    wind
 )
 {
     using erhe::graphics::as_span;
@@ -109,6 +120,10 @@ inline void write_view_block(
     write(view_data, offsets.base_joint_index,     as_span(base_joint_index               ));
     write(view_data, offsets.position_scale,       as_span(position_quantization.scale     ));
     write(view_data, offsets.position_offset,      as_span(position_quantization.offset    ));
+    write(view_data, offsets.wind_base_word,       as_span(wind.base_word                  ));
+    write(view_data, offsets.wind_stride_words,    as_span(wind.stride_words               ));
+    write(view_data, offsets.wind_response,        as_span(wind.wind_response              ));
+    write(view_data, offsets.wind_branch,          as_span(wind.wind_branch                ));
 }
 
 } // namespace erhe::scene_renderer

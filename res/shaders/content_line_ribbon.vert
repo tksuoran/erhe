@@ -2,6 +2,9 @@
 #ifdef ERHE_USE_SKINNING
 #include "erhe_skinning.glsl"
 #endif
+#ifdef ERHE_USE_WIND
+#include "erhe_wind.glsl"
+#endif
 
 layout(location = 0) out float v_line_width;
 layout(location = 1) out vec4  v_color;
@@ -75,6 +78,46 @@ float plane_z(vec2 xy, vec3 ref_ndc, vec3 plane_n)
     return ref_ndc.z - (plane_n.x * (xy.x - ref_ndc.x) + plane_n.y * (xy.y - ref_ndc.y)) / plane_n.z;
 }
 
+#if defined(ERHE_USE_WIND)
+// An edge endpoint swayed as standard.vert sways its fill vertex, and its face normal turned with it
+// (doc/erhe/scene_renderer.md "Wind edge lines").
+vec3 erhe_line_wind_sway(vec3 node_position, uint endpoint, mat4 world_from_node, inout vec3 node_normal)
+{
+#   if defined(ERHE_USE_WIND_VERTEX_STREAM)
+    uint word = view.wind_base_word + (endpoint * view.wind_stride_words);
+    vec4 branch_origin = unpackUnorm4x8(edge_line_wind_buffer.words[word]);
+    vec4 branch_axis   = unpackUnorm4x8(edge_line_wind_buffer.words[word + 1u]);
+    vec4 leaf          = unpackUnorm4x8(edge_line_wind_buffer.words[word + 2u]);
+#   else
+    vec4 branch_origin = vec4(0.0);
+    vec4 branch_axis   = vec4(0.0);
+    vec4 leaf          = vec4(0.0);
+#   endif
+    Erhe_wind_turns turns;
+    vec3 moved_position = erhe_wind_sway(
+        node_position,
+        world_from_node,
+        view.wind_response,
+        view.wind_branch,
+        branch_origin,
+        branch_axis,
+        leaf,
+        line_wind.wind,
+        line_wind.wind_time,
+        line_wind.wind_frequency_ratios[0],
+        line_wind.wind_amplitudes[0],
+        line_wind.wind_frequency_ratios[1],
+        line_wind.wind_amplitudes[1],
+        line_wind.wind_gust_waves,
+        line_wind.wind_leaf_waves,
+        line_wind.wind_leaf_amplitudes,
+        turns
+    );
+    node_normal = erhe_wind_turn_frame(turns, node_normal);
+    return moved_position;
+}
+#endif
+
 void main()
 {
     // Edge from the vertex index, quad corner from the remainder. Corner
@@ -119,6 +162,10 @@ void main()
 #else
     // Inverse-transpose keeps the face normals right under non-uniform scale.
     mat4 world_from_node = view.world_from_node;
+#   if defined(ERHE_USE_WIND)
+    local_position0 = erhe_line_wind_sway(local_position0, in_i0, world_from_node, local_normal_a);
+    local_position1 = erhe_line_wind_sway(local_position1, in_i1, world_from_node, local_normal_b);
+#   endif
     vec4 world_pos0      = world_from_node * vec4(local_position0, 1.0);
     vec4 world_pos1      = world_from_node * vec4(local_position1, 1.0);
     mat3 normal_matrix   = mat3(transpose(inverse(world_from_node)));

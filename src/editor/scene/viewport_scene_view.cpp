@@ -575,6 +575,10 @@ void Viewport_scene_view::execute_rendergraph_node(erhe::graphics::Command_buffe
                     get_depth_range(),
                     get_conventions()
                 );
+                // The wind the forward pass sways the fills with, so swaying edge lines follow them.
+                if (context.scene_root) {
+                    m_context.content_wide_line_renderer->set_wind_parameters(context.scene_root->get_render_settings(frame_index).wind_parameters);
+                }
 
                 // The joint range the skinned ribbon vertex shader reads at
                 // draw time, held until end_frame(); disjoint from the range

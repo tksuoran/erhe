@@ -80,9 +80,12 @@ wireframe attribute at binding 4) and its optimized form
 `vertex_format_wind_optimized` (the same derivation as the other optimized
 formats). Kit pieces reach both variants: their brushes request the
 expanded fill and the optimized build follows `optimize_meshes`.
-`make_wind_primitive_buffer_info()` returns a `Buffer_info` for the three.
-Meshes built with the other formats are unchanged. There are 12 formats of
-at most 5 streams, 35 streams in all.
+`make_wind_primitive_buffer_info()` returns a `Buffer_info` for the three,
+with `edge_line_wind_stream` pointing at `vertex_format_edge_line_wind`: one
+stream of the same three attributes, 12 bytes per edge-line endpoint, the
+side buffer of the edge lines' wind data (`doc/erhe/primitive.md` "Wind
+vertex stream"). Meshes built with the other formats are unchanged. There
+are 13 formats of at most 5 streams, 36 streams in all.
 
 ### Two transfer queues
 

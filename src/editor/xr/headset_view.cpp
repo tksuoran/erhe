@@ -1591,6 +1591,10 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                             get_depth_range(),
                             get_conventions()
                         );
+                        // The wind the forward pass sways the fills with, so swaying edge lines follow them.
+                        content_wide_line_renderer->set_wind_parameters(
+                            scene_root->get_render_settings(m_app_context.graphics_device->get_frame_index()).wind_parameters
+                        );
                         // The joint range the skinned ribbon vertex shader
                         // poses edge lines with (bind pose without it);
                         // disjoint from Forward_renderer's render() range.

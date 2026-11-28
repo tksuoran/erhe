@@ -207,7 +207,9 @@ work is built: the world-space bake of prepared assets asks the D4.1
 predicate (`doc/editor/world_space_bake.md`, `--only-bake`), and under
 GPU-generated commands a swaying plant flags only the shadow passes its
 render bounds reach (`doc/erhe/shadows.md` "Shadow map cache",
-`--only-shadow-passes`).
+`--only-shadow-passes`). The edge lines and the selection outline of a swaying
+plant draw at its swayed pose (`doc/erhe/scene_renderer.md` "Wind edge lines",
+`--only-lines`).
 
 ## User test
 
@@ -234,9 +236,6 @@ test of the whole feature in a windowed Vulkan build
 - CPU and GPU ray tracing of the swayed pose, so picking rays, the level
   tools and GPU ray traced shadows and lighting see the plant where it is
   drawn (user, 2026-11-28: deferred, too expensive for now).
-- Selection outline and edge lines of a swaying mesh
-  (`content_line_ribbon.vert`, `compute_before_line.comp`): they draw at
-  the rest pose (user, 2026-11-27: deferred).
 - The OpenGL tree: built and run with the wind animation (user,
   2026-11-27: skipped for now).
 - 2D motion textures (4.5.3): the spectra as inverse-FFT textures sampled

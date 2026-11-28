@@ -299,54 +299,34 @@ void main()
 
     // The swayed position; node_position stays the rest position the texgen varyings follow.
 #if defined(ERHE_USE_WIND)
-    // level0(level1(p)): the limb bends in its rest frame, then the trunk carries the result (W1).
-    float wind_gust = erhe_wind_gust_factor(world_from_node[3].xyz, camera.cameras[c_view_index].wind_gust_waves);
 #   if defined(ERHE_USE_WIND_VERTEX_STREAM)
-    // level0(level1(leaf(p))): the leaf flutters in its rest frame, sampling the field at its rest world position.
-    vec4 wind_leaf_turn;
-    vec4 wind_branch_turn;
-    vec3 leaf_position = node_position + erhe_wind_leaf_displacement(
-        node_position,
-        (world_from_node * vec4(node_position, 1.0)).xyz,
-        a_wind_branch_origin,
-        a_wind_branch_axis,
-        a_wind_leaf,
-        primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_branch,
-        camera.cameras[c_view_index].wind,
-        wind_gust,
-        camera.cameras[c_view_index].wind_leaf_waves,
-        camera.cameras[c_view_index].wind_leaf_amplitudes,
-        wind_leaf_turn
-    );
-    vec3 branch_position = leaf_position + erhe_wind_branch_displacement(
-        leaf_position,
-        world_from_node[3].xyz,
-        a_wind_branch_origin,
-        a_wind_branch_axis,
-        a_wind_leaf,
-        primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_branch,
-        camera.cameras[c_view_index].wind,
-        erhe_wind_node_velocity(world_from_node, camera.cameras[c_view_index].wind),
-        wind_gust,
-        camera.cameras[c_view_index].wind_time,
-        camera.cameras[c_view_index].wind_frequency_ratios[1],
-        camera.cameras[c_view_index].wind_amplitudes[1],
-        wind_branch_turn
-    );
+    vec4 wind_branch_origin = a_wind_branch_origin;
+    vec4 wind_branch_axis   = a_wind_branch_axis;
+    vec4 wind_leaf          = a_wind_leaf;
 #   else
-    vec3 branch_position = node_position;
+    vec4 wind_branch_origin = vec4(0.0);
+    vec4 wind_branch_axis   = vec4(0.0);
+    vec4 wind_leaf          = vec4(0.0);
 #   endif
-    vec4 wind_node_turn;
-    vec3 moved_position = branch_position + erhe_wind_node_displacement(
-        branch_position,
+    Erhe_wind_turns wind_turns;
+    vec3 moved_position = erhe_wind_sway(
+        node_position,
         world_from_node,
         primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_response,
+        primitive.primitives[ERHE_PRIMITIVE_INDEX].wind_branch,
+        wind_branch_origin,
+        wind_branch_axis,
+        wind_leaf,
         camera.cameras[c_view_index].wind,
-        wind_gust,
         camera.cameras[c_view_index].wind_time,
         camera.cameras[c_view_index].wind_frequency_ratios[0],
         camera.cameras[c_view_index].wind_amplitudes[0],
-        wind_node_turn
+        camera.cameras[c_view_index].wind_frequency_ratios[1],
+        camera.cameras[c_view_index].wind_amplitudes[1],
+        camera.cameras[c_view_index].wind_gust_waves,
+        camera.cameras[c_view_index].wind_leaf_waves,
+        camera.cameras[c_view_index].wind_leaf_amplitudes,
+        wind_turns
     );
 #else
     vec3 moved_position = node_position;
@@ -374,20 +354,14 @@ void main()
     // The lit frame turns with the wind as the position's offsets do, level0(level1(leaf(.))); texgen keeps the rest frame.
 #if !defined(ERHE_VARIANT_POSITION_PASS) && defined(ERHE_USE_VERTEX_VARYING_NORMAL)
     vec3 lit_node_normal = node_normal;
-#   if defined(ERHE_USE_WIND_VERTEX_STREAM)
-    lit_node_normal = erhe_wind_turn(wind_branch_turn, erhe_wind_turn(wind_leaf_turn, lit_node_normal));
-#   endif
 #   if defined(ERHE_USE_WIND)
-    lit_node_normal = erhe_wind_turn(wind_node_turn, lit_node_normal);
+    lit_node_normal = erhe_wind_turn_frame(wind_turns, lit_node_normal);
 #   endif
 #endif
 #if !defined(ERHE_VARIANT_POSITION_PASS) && defined(ERHE_USE_VERTEX_VARYING_TANGENT)
     vec3 lit_node_tangent = node_tangent;
-#   if defined(ERHE_USE_WIND_VERTEX_STREAM)
-    lit_node_tangent = erhe_wind_turn(wind_branch_turn, erhe_wind_turn(wind_leaf_turn, lit_node_tangent));
-#   endif
 #   if defined(ERHE_USE_WIND)
-    lit_node_tangent = erhe_wind_turn(wind_node_turn, lit_node_tangent);
+    lit_node_tangent = erhe_wind_turn_frame(wind_turns, lit_node_tangent);
 #   endif
 #endif
 

@@ -289,6 +289,18 @@ Mesh_memory::Mesh_memory(
             }
         }
     }
+    , vertex_format_edge_line_wind{
+        erhe::dataformat::Vertex_format{
+            {
+                0,
+                {
+                    { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_branch_origin},
+                    { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_branch_axis},
+                    { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wind_leaf}
+                }
+            }
+        }
+    }
     , m_mesh_memory_config   {mesh_memory_config}
     , m_graphics_device      {graphics_device}
     , m_buffer_transfer_queue{graphics_device}
@@ -530,7 +542,8 @@ auto Mesh_memory::get_all_vertex_formats() -> std::vector<erhe::dataformat::Vert
         &vertex_format_wind_wireframe,
         &vertex_format_wind_optimized,
         &vertex_format_edge_line,
-        &vertex_format_edge_line_joints
+        &vertex_format_edge_line_joints,
+        &vertex_format_edge_line_wind
     };
 }
 
@@ -974,6 +987,7 @@ auto Mesh_memory::make_wind_primitive_buffer_info(const Mesh_memory_queue queue)
         .vertex_input_key          = get_vertex_input_from_vertex_format(vertex_format_wind).key,
         .edge_line_vertex_stream   = &vertex_format_edge_line       .streams.front(),
         .edge_line_joint_stream    = &vertex_format_edge_line_joints.streams.front(),
+        .edge_line_wind_stream     = &vertex_format_edge_line_wind  .streams.front(),
         .expanded_vertex_format    = &vertex_format_wind_wireframe,
         .expanded_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_wind_wireframe).key,
         .optimize_meshes            = m_mesh_memory_config.optimize_meshes,

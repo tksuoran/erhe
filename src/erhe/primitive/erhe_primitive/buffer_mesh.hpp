@@ -200,6 +200,10 @@ public:
     // edge endpoints. Empty range = mesh has no skinning data.
     Buffer_range              edge_line_joint_buffer_range{};
 
+    // Optional side buffer of per-endpoint wind vertex data (edge_line_wind_byte_size per endpoint, the encoding of
+    // the wind vertex stream), populated only for a build in the wind vertex format whose mesh carries wind data.
+    Buffer_range              edge_line_wind_buffer_range{};
+
     size_t                    vertex_input_key{0};
 
     // Whether the source authored vertex colors (a Geometry with a
@@ -216,6 +220,7 @@ public:
     erhe::buffer::Buffer_allocation              index_allocation  {};
     erhe::buffer::Buffer_allocation              edge_line_vertex_allocation{};
     erhe::buffer::Buffer_allocation              edge_line_joint_allocation {};
+    erhe::buffer::Buffer_allocation              edge_line_wind_allocation  {};
     std::vector<erhe::buffer::Buffer_allocation> expanded_vertex_allocations{};
 };
 

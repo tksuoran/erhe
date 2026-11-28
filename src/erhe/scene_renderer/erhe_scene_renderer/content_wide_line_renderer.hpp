@@ -70,6 +70,7 @@ public:
 //   renderer.begin_frame();
 //   renderer.set_view_params(views, reverse_depth, depth_range, conventions);
 //   renderer.set_joint_buffer(client, std::move(range));    // optional
+//   renderer.set_wind_parameters(wind_parameters);         // optional, no wind without it
 //   renderer.add_feed(feed, lod_view); // prepared by prepare_mesh(), or add_mesh() per mesh
 //   renderer.render (render_encoder, pipeline_state, blend, group, multiview);
 //   renderer.end_frame();
@@ -107,6 +108,11 @@ public:
         erhe::graphics::Ring_buffer_client* joint_buffer_client,
         erhe::graphics::Ring_buffer_range&& joint_buffer_range
     );
+
+    // The frame's wind, which the wind variants sway the records of swaying
+    // meshes with (the Wind_parameters of the scene's forward pass). Between
+    // begin_frame() and the first render(); begin_frame() resets it to no wind.
+    void set_wind_parameters(const Wind_parameters& wind_parameters);
 
     // Prepare phase (main thread, or wherever the mesh is owned): appends
     // the records of this mesh's edge-line primitives to out - the edge-line
@@ -207,6 +213,7 @@ protected:
     [[nodiscard]] auto get_frame_params       () const -> const Dispatch_per_frame_params&;
     [[nodiscard]] auto get_joint_buffer_client()       -> erhe::graphics::Ring_buffer_client*;
     [[nodiscard]] auto get_joint_buffer_range ()       -> erhe::graphics::Ring_buffer_range&;
+    [[nodiscard]] auto get_wind_parameters    () const -> const Wind_parameters&;
 
     erhe::graphics::Device&            m_graphics_device;
     Content_wide_line_interface&       m_interface;
@@ -224,18 +231,25 @@ private:
     erhe::graphics::Ring_buffer_client* m_joint_buffer_client{nullptr};
     erhe::graphics::Ring_buffer_range   m_joint_buffer_range;
     bool                                m_joint_buffer_set{false};
+    Wind_parameters                     m_wind_parameters{};
 };
 
 // The compiled content_line_ribbon.vert + content_line_after_compute.frag
 // variants. single_view is required; a null skinned variant draws skinned
 // meshes in bind pose, a null multiview variant leaves multiview draws empty.
+// The wind variants (ERHE_USE_WIND, and with ERHE_USE_WIND_VERTEX_STREAM the
+// edge-line wind words) draw swaying meshes; a null one draws them at rest.
 class Content_wide_line_shader_set
 {
 public:
-    erhe::graphics::Shader_stages* single_view        {nullptr};
-    erhe::graphics::Shader_stages* single_view_skinned{nullptr};
-    erhe::graphics::Shader_stages* multiview          {nullptr};
-    erhe::graphics::Shader_stages* multiview_skinned  {nullptr};
+    erhe::graphics::Shader_stages* single_view            {nullptr};
+    erhe::graphics::Shader_stages* single_view_skinned    {nullptr};
+    erhe::graphics::Shader_stages* multiview              {nullptr};
+    erhe::graphics::Shader_stages* multiview_skinned      {nullptr};
+    erhe::graphics::Shader_stages* single_view_wind       {nullptr};
+    erhe::graphics::Shader_stages* single_view_wind_stream{nullptr};
+    erhe::graphics::Shader_stages* multiview_wind         {nullptr};
+    erhe::graphics::Shader_stages* multiview_wind_stream  {nullptr};
 };
 
 // Returns nullptr when shaders.single_view is null or not valid.
