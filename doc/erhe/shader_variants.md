@@ -74,8 +74,13 @@ light, shadow map, image based or ambient light, lightmap or probe: the
 color is a checkerboard of texcoord 0 shaded by `mix(0.3, 1, max(V.N, 0))`, tinted by
 the hue of the base color.
 
-- The pattern has 16 cells per texcoord unit along u and v; a cell is light
-  (0.75) when the sum of its u and v cell indices is even, else dark (0.35).
+- The pattern is drawn in texcoord 0 transformed by the material's base
+  color texture transform (rotation, scale, offset; read whether or not a
+  base color texture is bound), one cell per transformed unit along u and v:
+  a material with the identity transform draws one cell per texcoord unit,
+  and the scale sets the cells per texcoord unit (the editor's terrain sets
+  it to its checker cells per region side). A cell is light (0.75) when the
+  sum of its u and v cell indices is even, else dark (0.35).
   Its edges are a box filter of the square wave over the pixel's footprint
   (`fwidth()` of the cell coordinate), faded to the mean tone as the pixel
   footprint grows from half a cell to a whole one: crisp close up, no moire

@@ -1536,7 +1536,7 @@
     "name": "terrain_create"
   },
   {
-    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1694,6 +1694,38 @@
       "type": "object"
     },
     "name": "terrain_remove_region"
+  },
+  {
+    "description": "Set a terrain's surface look (doc/editor/terrain.md \"Properties\") as ONE undo entry, executed at once, as the Properties window's Snow Height and Checker Cells rows do: snow_height (metres, +-100000) rebuilds every chunk's colors; checker_cells (the checker cells along each region side, a power of two from 2 to the terrain's region size) changes the material only. An absent argument keeps its value; a call that changes nothing records nothing. An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. Undo restores both values. The reply is the terrain_get reply plus scene_name and recorded (whether an undo entry was made).",
+    "inputSchema": {
+      "properties": {
+        "checker_cells": {
+          "description": "Checker cells along each region side: 2, 4, 8, ... up to the region size (one cell per sample quad)",
+          "type": "integer"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "snow_height": {
+          "description": "Snow height in metres; snow is blended in over the 10 m below it",
+          "type": "number"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_set_surface"
   },
   {
     "description": "Sculpt a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the heights from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100; falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made) and rebuilt_chunks (the chunks the stroke rebuilt).",

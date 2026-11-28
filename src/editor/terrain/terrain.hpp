@@ -79,6 +79,12 @@ public:
     [[nodiscard]] auto get_snow_height() const -> float;
     // Rebuilds every chunk, since the snow height colors them; the height must pass snow_height_refusal().
     void set_snow_height(App_context& context, float snow_height);
+    [[nodiscard]] auto get_checker_cells() const -> int;
+    // Sets the material's base color UV scale, which the checker reads; rebuilds nothing. Must pass checker_cells_refusal().
+    void set_checker_cells(int checker_cells);
+    [[nodiscard]] auto get_surface() const -> Terrain_surface;
+    // Rebuilds the chunks only when the snow height changes.
+    void set_surface(App_context& context, const Terrain_surface& surface);
     // The lowest and highest height over the chunks, kept by update_chunks(); empty without chunks.
     [[nodiscard]] auto get_height_range() const -> std::optional<glm::vec2>;
 
@@ -128,6 +134,7 @@ private:
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
     float                                        m_snow_height{default_snow_height};
+    int                                          m_checker_cells{default_checker_cells};
     std::optional<glm::vec2>                     m_height_range;
     Terrain_region_layout                        m_region_layout;
     std::shared_ptr<erhe::primitive::Material>   m_material;

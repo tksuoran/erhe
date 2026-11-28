@@ -17,7 +17,9 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   far corner chunk at a higher level; hiding the terrain gives the empty scene's image; on a flat
   terrain seen straight down, adjacent cells have the two near-gray checker tones, each cell of a
   block around the corner of four regions has the tone of its region UV parity and the tone changes
-  across a region border as inside a region; the image is the same with the sun off and with a red
+  across a region border as inside a region; at 64 checker cells (terrain_set_surface) two points of one 16-cell
+  cell show the two tones as one undo entry, undo restores the 16-cell image, and the pattern stays continuous over
+  the borders at 256 and 2 cells; the image is the same with the sun off and with a red
   sun (V.N shading only); the steep side of a sculpted plateau is darker than its flat top; a far
   band of higher level chunks seen at a grazing angle has a small pixel deviation (no aliasing);
 - pick: raycast straight down at three positions hits a chunk of the terrain at the height
@@ -32,7 +34,8 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   the Create window's Terrain form makes a terrain of its defaults; the Properties window with the terrain selected
   shows the Terrain group (a capture_screenshot whose allocated region cells are drawn in their color), its grid
   submits a few dozen cells with a region 3000 regions away, a click on a + cell adds a region, two clicks on it
-  remove it, a selection change and an MCP add drop an armed removal, a drag of Snow Height records one undo entry;
+  remove it, a selection change and an MCP add drop an armed removal, a drag of Snow Height and a drag of Checker
+  Cells record one undo entry each;
   the group logs no warning or error;
 - sculpt: on a flat terrain one raise dab raises the centre sample by strength times the time step and leaves a
   sample outside the radius unchanged, a lower dab mirrors it; smooth lowers the peak of a raised bump; flatten brings
@@ -54,9 +57,11 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   the region it touched (the items' save serial); stroke, save, undo, save stores the content of before the stroke,
   redo and save the stroked one; removing a region or a terrain and saving removes their items, undo and a save write
   them back as they were; a save to a second path writes a complete container there; close and reopen give the
-  same hash and settings, and the reopened terrain is hit by a ray and takes a stroke; a scene without terrain makes
-  no container; col.glb and col.gltf keep apart; a read-only container fails the store in the save_scene reply; twelve
-  unreadable containers (not a container, no asset tables, a terrain item of another format version or sample spacing,
+  same hash and settings (non-default checker cells included), a container whose terrain meta lacks checker_cells
+  opens with 16, and the reopened terrain is hit by a ray and takes a stroke; a scene without terrain makes
+  no container; col.glb and col.gltf keep apart; a read-only container fails the store in the save_scene reply; thirteen
+  unreadable containers (not a container, no asset tables, a terrain item of another format version, sample spacing or
+  checker cell count,
   the terrain.items record deleted or short of a key, another scene's container, a region meta naming another storage
   id, region or format version, two region payloads swapped, a payload byte changed) are named at the open with their
   unread regions, and two saves refuse them in the reply (with a terrain made where none loads) and leave them byte for
@@ -475,9 +480,72 @@ def render_camera(editor, scene, name, camera, lod_nodes=None):
     return path, editor.call("render_scene_image", arguments)
 
 
-def light_cell(x, z):
+def light_cell(x, z, cell_size=CHECKER_CELL_SIZE):
     """True for a light checker cell: even parity of the cell's region UV index (u along x, v along z)."""
-    return ((math.floor(x / CHECKER_CELL_SIZE) + math.floor(z / CHECKER_CELL_SIZE)) % 2) == 0
+    return ((math.floor(x / cell_size) + math.floor(z / cell_size)) % 2) == 0
+
+
+def set_surface(editor, scene, **values):
+    reply = editor.call("terrain_set_surface", dict({"scene_name": scene, "terrain_name": CHECKER_NAME}, **values))
+    editor.wait_idle()
+    return reply
+
+
+def block_tones(image, eye, cell_size, kx_range, kz_range):
+    """The luminances at the cell centres of a block of cells around the world origin, split by parity."""
+    lights, darks = [], []
+    for kx in kx_range:
+        for kz in kz_range:
+            x, z = (kx + 0.5) * cell_size, (kz + 0.5) * cell_size
+            value = luminance(pixel_rgb(image, *project_down(eye, [x, 0.0, z])))
+            (lights if light_cell(x, z, cell_size) else darks).append(value)
+    return lights, darks
+
+
+def run_checker_cells(editor, scene, top, eye):
+    """The Checker Cells setting: a denser count splits a 16-cell cell, undo restores the image, borders stay continuous."""
+    state = editor.call("terrain_get", {"scene_name": scene, "terrain_name": CHECKER_NAME})
+    check("render checker: a new terrain has 16 checker cells per region side, cells of 16 m",
+          (state.get("checker_cells") == 16) and (state.get("checker_cell_size") == 16.0), f"{state.get('checker_cells')}, {state.get('checker_cell_size')}")
+    # Two points in one 16 m cell, in two cells of different parity at 64 cells per region (4 m).
+    dense = 256.0 / 64
+    a_point, b_point = [0.5 * dense, 0.0, 0.5 * dense], [1.5 * dense, 0.0, 0.5 * dense]
+    same_16 = abs(luminance(pixel_rgb(top, *project_down(eye, a_point))) - luminance(pixel_rgb(top, *project_down(eye, b_point)))) < 10.0
+    depth = undo_depth(editor)
+    reply = set_surface(editor, scene, checker_cells=64)
+    _, dense_image = render_down(editor, scene, "checker_64.png", eye)
+    a_rgb = pixel_rgb(dense_image, *project_down(eye, a_point))
+    b_rgb = pixel_rgb(dense_image, *project_down(eye, b_point))
+    light_rgb, dark_rgb = (a_rgb, b_rgb) if light_cell(a_point[0], a_point[2], dense) else (b_rgb, a_rgb)
+    check("render checker: at 64 cells two points of one 16-cell cell show the two tones, as one undo entry",
+          same_16 and reply.get("recorded") and (reply.get("checker_cells") == 64) and (undo_depth(editor) == depth + 1)
+          and (light_cell(a_point[0], a_point[2], dense) != light_cell(b_point[0], b_point[2], dense))
+          and (luminance(light_rgb) > 1.3 * luminance(dark_rgb)),
+          f"same at 16 {same_16}, light {light_rgb}, dark {dark_rgb}, depth {undo_depth(editor) - depth}")
+    editor.call("undo")
+    editor.wait_idle()
+    _, undone = render_down(editor, scene, "checker_undo_64.png", eye)
+    diffs = [abs(top[2][i] - undone[2][i]) for i in range(0, len(top[2])) if (i % 4) != 3]
+    check("render checker: undo of the checker cell change restores 16 cells and the 16-cell image",
+          (editor.call("terrain_get", {"scene_name": scene, "terrain_name": CHECKER_NAME}).get("checker_cells") == 16)
+          and ((sum(diffs) / max(len(diffs), 1)) < 1.0) and (max(diffs) <= 6), f"mean {sum(diffs) / max(len(diffs), 1):.2f}, max {max(diffs)}")
+
+    # Continuity over the four regions' borders at the largest count (one cell per sample quad) and at 2.
+    for cells, eye_height, kx_range, kz_range in ((256, 10.0, range(-3, 3), range(-2, 2)), (2, 500.0, range(-2, 2), range(-2, 2))):
+        set_surface(editor, scene, checker_cells=cells)
+        cell_size = 256.0 / cells
+        block_eye = [0.0, eye_height, 0.0]
+        _, image = render_down(editor, scene, f"checker_{cells}.png", block_eye)
+        lights, darks = block_tones(image, block_eye, cell_size, kx_range, kz_range)
+        count = len(kx_range) * len(kz_range) // 2
+        check(f"render checker: at {cells} cells per region the pattern is continuous over the four regions' borders",
+              (len(lights) == count) and (len(darks) == count) and (min(lights) > 1.3 * max(darks)),
+              f"light cells {min(lights):.0f} .. {max(lights):.0f}, dark cells {min(darks):.0f} .. {max(darks):.0f}")
+    refused = editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": CHECKER_NAME, "checker_cells": 512})
+    refused_odd = editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": CHECKER_NAME, "checker_cells": 48})
+    check("render checker: terrain_set_surface refuses checker cells above the region size and a count that is not a power of two",
+          (refused is not None) and (refused_odd is not None), f"{refused}; {refused_odd}")
+    set_surface(editor, scene, checker_cells=16)
 
 
 def run_render_checker(editor):
@@ -516,6 +584,8 @@ def run_render_checker(editor):
     check("render checker: on the region border the tone changes from one cell to the next as inside a region",
           (abs(luminance(left) - luminance(a_rgb)) < 0.25 * tone_gap) and (abs(luminance(right) - luminance(b_rgb)) < 0.25 * tone_gap),
           f"left {left} (cell {a_rgb}), right {right} (cell {b_rgb})")
+
+    run_checker_cells(editor, scene, top, eye)
 
     # V.N only: the image is the same without the sun and with a red sun four times as bright.
     def terrain_difference(other):
@@ -864,7 +934,7 @@ def run_regions_ui(editor, scene, hash0):
     editor.call("capture_screenshot", {"path": image_path})
     print(f"image: {image_path}", flush=True)
     # The read-only rows draw text, which the item recorder does not list; the screenshot shows them.
-    rows = [label for label in ("Snow Height", "New Region Fill") if item_by_label(editor, properties, label) is not None]
+    rows = [label for label in ("Snow Height", "Checker Cells", "New Region Fill") if item_by_label(editor, properties, label) is not None]
     cells = region_cells(editor, properties)
     colored = False
     if ((1, 1) in cells) and os.path.isfile(image_path):
@@ -875,7 +945,7 @@ def run_regions_ui(editor, scene, hash0):
         colored = (g > r + 20) and (g > b + 20) and (g > 60)
     ring = {(i, j) for i in range(-1, 3) for j in range(-1, 3)}
     check("regions: the Properties window shows the Terrain group's rows and the region grid (4 regions and their ring), the allocated cells in their color",
-          (len(rows) == 2) and (set(cells) == ring) and colored, f"rows {rows}, cells {sorted(cells)}, colored {colored}")
+          (len(rows) == 3) and (set(cells) == ring) and colored, f"rows {rows}, cells {sorted(cells)}, colored {colored}")
 
     # A far region: the grid draws the visible cells of its compressed layout only, and both groups stay reachable.
     region_call(editor, "terrain_add_region", scene, [3000, 300], fill={"kind": "flat", "height": 0.0})
@@ -931,6 +1001,24 @@ def run_regions_ui(editor, scene, hash0):
     editor.call("undo")
     editor.wait_idle()
     check("regions: undo of the snow height edit gives 120 m back", terrain_get(editor, scene).get("snow_height") == 120.0)
+
+    # The Checker Cells slider: a drag to the right records one entry with a denser power of two, the heights unchanged.
+    depth = undo_depth(editor)
+    cells_item = item_by_label(editor, properties, "Checker Cells")
+    if cells_item is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": cells_item["id"]})
+        rect = editor.call("get_imgui_item_rect", {"window": properties, "id": cells_item["id"]})
+        x, y = rect["center_x"], rect["center_y"]
+        editor.call("mouse_drag", {"from": [x, y], "to": [x + 60.0, y], "frames": 10})
+        editor.wait_idle()
+    after = terrain_get(editor, scene)
+    cells = after.get("checker_cells", 16)
+    check("regions: a drag of Checker Cells records one entry with a denser power of two, the snow height and the heights unchanged",
+          (cells_item is not None) and (cells > 16) and ((cells & (cells - 1)) == 0) and (after.get("snow_height") == 120.0)
+          and (after.get("hash") == hash0) and (undo_depth(editor) == depth + 1), f"cells {cells}, depth {undo_depth(editor) - depth}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("regions: undo of the checker cells edit gives 16 back", terrain_get(editor, scene).get("checker_cells") == 16)
 
 
 # --- sculpt -------------------------------------------------------------------------------------
@@ -1505,7 +1593,7 @@ def region_set(regions, storage_id, save=None):
 
 
 def terrain_settings(state):
-    return {field: state.get(field) for field in ("name", "storage_id", "position", "sample_spacing", "region_size", "snow_height", "visible", "regions", "hash")}
+    return {field: state.get(field) for field in ("name", "storage_id", "position", "sample_spacing", "region_size", "snow_height", "checker_cells", "visible", "regions", "hash")}
 
 
 def log_problems(log_start):
@@ -1614,6 +1702,8 @@ def run_save(editor):
           f"{len(regions_b)} regions there, {len(regions_a)} in the first")
 
     # Close and reopen: the same heights and settings; the reopened terrain is sculptable and pickable.
+    editor.call("terrain_set_surface", {"scene_name": scene, "terrain_name": TERRAIN_NAME, "checker_cells": 64})
+    editor.wait_idle()
     before = terrain_settings(terrain_get(editor, scene))
     second_before = terrain_settings(editor.call("terrain_get", {"scene_name": scene, "terrain_name": "Second Terrain"}))
     back = store_reply(save_scene(editor, scene, path_a))
@@ -1625,7 +1715,9 @@ def run_save(editor):
     reopened = editor.load(path_a)
     after = terrain_settings(terrain_get(editor, reopened))
     second_after = terrain_settings(editor.call("terrain_get", {"scene_name": reopened, "terrain_name": "Second Terrain"}))
-    check("save: close and reopen give the same hash and settings", (after == before) and (second_after == second_before),
+    check("save: the terrain item's meta stores the checker cells", read_container(container_a)[0][TERRAIN_NAME][1].get("checker_cells") == 64)
+    check("save: close and reopen give the same hash and settings, the non-default checker cells included",
+          (after == before) and (second_after == second_before) and (after.get("checker_cells") == 64),
           f"before {json.dumps(before)[:200]}, after {json.dumps(after)[:200]}")
     hit = ray_down(editor, reopened, TERRAIN_ORIGIN[0] + 200.0, TERRAIN_ORIGIN[2] + 60.0)
     expected = height_at(editor, reopened, TERRAIN_ORIGIN[0] + 200.0, TERRAIN_ORIGIN[2] + 60.0).get("height")
@@ -1636,6 +1728,21 @@ def run_save(editor):
     editor.call("undo")
     editor.wait_idle()
     check("save: the reopen logs no warning or error", log_problems(log_start) == [], "; ".join(log_problems(log_start)[:3])[:400])
+
+    # A container written before the checker cells field: its terrain opens with 16.
+    path_legacy = os.path.join(OUTPUT_DIR, "legacy_cells.glb")
+    shutil.copyfile(path_a, path_legacy)
+    edit_terrain_meta(container_a, container_of(path_legacy), TERRAIN_NAME, lambda meta: {k: v for k, v in meta.items() if k != "checker_cells"})
+    legacy_meta = read_container(container_of(path_legacy))[0][TERRAIN_NAME][1]
+    log_start = len(pav.read_log())
+    legacy = editor.load(path_legacy)
+    legacy_state = terrain_get_named(editor, legacy, TERRAIN_NAME)
+    # A third open scene exhausts the GPU timer slots, which warns outside the terrain.
+    terrain_problems = [line for line in log_problems(log_start) if "terrain" in line.lower()]
+    check("save: a container whose terrain meta lacks checker_cells opens with 16, no terrain warning or error",
+          ("checker_cells" not in legacy_meta) and (legacy_state.get("checker_cells") == 16) and (legacy_state.get("hash") == after["hash"])
+          and (terrain_problems == []), f"{legacy_state.get('checker_cells')}; {'; '.join(terrain_problems[:2])[:300]}")
+    editor.close(legacy)
 
     # A scene without terrain makes no container.
     empty = create_scene(editor)
@@ -1713,6 +1820,8 @@ def run_save(editor):
         ("a terrain item of another format version", lambda path: tweak_terrain_version(container_a, path), ["Second Terrain"], None),
         ("a terrain item whose sample spacing is not an allowed value",
          lambda path: edit_terrain_meta(container_a, path, TERRAIN_NAME, lambda meta: dict(meta, sample_spacing=1000.0)), ["Second Terrain"], None),
+        ("a terrain item whose checker cells are not a power of two",
+         lambda path: edit_terrain_meta(container_a, path, TERRAIN_NAME, lambda meta: dict(meta, checker_cells=48)), ["Second Terrain"], None),
         ("a container whose terrain.items record is deleted", lambda path: drop_record(path, None), [TERRAIN_NAME, "Second Terrain"], []),
         ("a container whose terrain.items record lost one key", lambda path: drop_record(path, 1), [TERRAIN_NAME, "Second Terrain"], []),
         ("the container of another scene copied beside the file", lambda path: shutil.copyfile(container_of(path_other), path), [], None),

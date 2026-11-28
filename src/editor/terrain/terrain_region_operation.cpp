@@ -103,29 +103,34 @@ void Terrain_region_operation::collect_item_references(std::unordered_set<const 
     out_items.insert(m_terrain.get());
 }
 
-Terrain_snow_height_operation::Terrain_snow_height_operation(const std::shared_ptr<Terrain>& terrain, const float before, const float after)
+Terrain_surface_operation::Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface& before, const Terrain_surface& after)
     : m_terrain{terrain}
     , m_before {before}
     , m_after  {after}
 {
-    set_description(fmt::format("[{}] Terrain snow height {} -> {} of {}", get_serial(), before, after, terrain->get_name()));
+    set_description(
+        fmt::format(
+            "[{}] Terrain surface (snow height {} -> {}, checker cells {} -> {}) of {}",
+            get_serial(), before.snow_height, after.snow_height, before.checker_cells, after.checker_cells, terrain->get_name()
+        )
+    );
 }
 
-void Terrain_snow_height_operation::execute(App_context& context)
+void Terrain_surface_operation::execute(App_context& context)
 {
     if (find_terrain_system(*m_terrain) == nullptr) {
         set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
         return;
     }
-    m_terrain->set_snow_height(context, m_after);
+    m_terrain->set_surface(context, m_after);
 }
 
-void Terrain_snow_height_operation::undo(App_context& context)
+void Terrain_surface_operation::undo(App_context& context)
 {
-    m_terrain->set_snow_height(context, m_before);
+    m_terrain->set_surface(context, m_before);
 }
 
-void Terrain_snow_height_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
+void Terrain_surface_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
 {
     out_items.insert(m_terrain.get());
 }

@@ -113,6 +113,7 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         {"sample_spacing", data.get_sample_spacing()},
         {"region_size",    data.get_region_size()},
         {"snow_height",    terrain.get_snow_height()},
+        {"checker_cells",  terrain.get_checker_cells()},
         {"regions",        regions}
     }.dump();
 }
@@ -161,6 +162,7 @@ public:
     float                   sample_spacing{0.0f};
     int                     region_size{0};
     float                   snow_height{default_snow_height};
+    int                     checker_cells{default_checker_cells};
     std::vector<glm::ivec2> regions;
 };
 
@@ -245,6 +247,16 @@ public:
     const nlohmann::json::const_iterator snow_height = meta.find("snow_height");
     if ((snow_height == meta.end()) || !read_finite(*snow_height, out.snow_height) || snow_height_refusal(out.snow_height).has_value()) {
         return "the snow height does not read or is outside its limits";
+    }
+    // Optional: a container written before the field reads as the default.
+    const nlohmann::json::const_iterator checker_cells = meta.find("checker_cells");
+    if (checker_cells != meta.end()) {
+        std::int64_t checker_cells_value = 0;
+        if (!read_integer(*checker_cells, 1, 1 << 16, checker_cells_value) ||
+            checker_cells_refusal(static_cast<int>(checker_cells_value), out.region_size).has_value()) {
+            return "the checker cells do not read or are outside their limits";
+        }
+        out.checker_cells = static_cast<int>(checker_cells_value);
     }
     const nlohmann::json::const_iterator regions = meta.find("regions");
     if ((regions == meta.end()) || !regions->is_array() || regions->empty()) {
@@ -797,6 +809,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             terrain->set_visible(loaded.visible);
             terrain->set_parent(root_node);
             const std::chrono::steady_clock::time_point build_start = std::chrono::steady_clock::now();
+            terrain->set_checker_cells(loaded.checker_cells);
             terrain->set_snow_height(context, loaded.snow_height); // builds every chunk
             build_ms += elapsed_ms(build_start);
             const Terrain_dirty_regions loaded_regions = terrain->get_dirty_regions();

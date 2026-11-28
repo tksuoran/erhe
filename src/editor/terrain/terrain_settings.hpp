@@ -25,6 +25,9 @@ static constexpr std::size_t max_terrain_sample_count = std::size_t{4096} * std:
 static constexpr int         max_region_coordinate    = 1 << 20;
 static constexpr float       max_terrain_height       = erhe::terrain::max_noise_amplitude;
 static constexpr float       default_snow_height      = 120.0f;
+// Checker cells per region side: a power of two from 2 to the region size (one cell per sample quad).
+static constexpr int         default_checker_cells    = 16;
+static constexpr int         min_checker_cells        = 2;
 
 // The brush limits of the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md "Terrain tool").
 static constexpr float       min_brush_radius         = 0.5f;
@@ -79,6 +82,15 @@ public:
 // The last region is not removed: a terrain without regions has nothing to select or sculpt.
 [[nodiscard]] auto terrain_region_remove_refusal(const Terrain& terrain, glm::ivec2 region) -> std::optional<std::string>;
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
+[[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
+
+// The surface look of a terrain, set together by Terrain_surface_operation.
+class Terrain_surface
+{
+public:
+    float snow_height  {default_snow_height};
+    int   checker_cells{default_checker_cells};
+};
 
 // A terrain item with the settings' regions filled and its world translation; the settings must be valid.
 [[nodiscard]] auto make_filled_terrain(const Terrain_create_settings& settings) -> std::shared_ptr<Terrain>;

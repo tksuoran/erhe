@@ -93,6 +93,35 @@ void Terrain::set_snow_height(App_context& context, const float snow_height)
     update_all_chunks(context);
 }
 
+auto Terrain::get_checker_cells() const -> int
+{
+    return m_checker_cells;
+}
+
+void Terrain::set_checker_cells(const int checker_cells)
+{
+    ERHE_VERIFY(!checker_cells_refusal(checker_cells, m_data->get_region_size()).has_value());
+    m_checker_cells = checker_cells;
+    // The terrain's own write to its sealed part; the checker draws one cell per transformed texcoord unit.
+    const float scale = static_cast<float>(checker_cells);
+    m_material->set_lock_edit(false);
+    m_material->set_slot_uv_transform(m_material->get_data().texture_samplers.base_color, 0.0f, glm::vec2{0.0f, 0.0f}, glm::vec2{scale, scale});
+    m_material->set_lock_edit(true);
+}
+
+auto Terrain::get_surface() const -> Terrain_surface
+{
+    return Terrain_surface{.snow_height = m_snow_height, .checker_cells = m_checker_cells};
+}
+
+void Terrain::set_surface(App_context& context, const Terrain_surface& surface)
+{
+    set_checker_cells(surface.checker_cells);
+    if (surface.snow_height != m_snow_height) {
+        set_snow_height(context, surface.snow_height);
+    }
+}
+
 auto Terrain::get_height_range() const -> std::optional<glm::vec2>
 {
     return m_height_range;
@@ -275,6 +304,7 @@ auto make_terrain(const std::string_view name, const float sample_spacing, const
     material->set_parent(terrain);
     seal_terrain_part(*material);
     terrain->m_material = material;
+    terrain->set_checker_cells(default_checker_cells);
     // Node to mesh resolution (erhe::scene::get_mesh()) looks at direct children: the terrain has no mesh child.
     std::shared_ptr<erhe::scene::Node> chunk_root = std::make_shared<erhe::scene::Xform>("chunks");
     chunk_root->enable_flag_bits(erhe::Item_flags::session_only);

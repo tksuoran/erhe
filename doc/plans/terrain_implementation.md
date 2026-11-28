@@ -47,7 +47,7 @@ The user tests the built steps windowed before the final pass. To look at:
 - The terrain item: select by a click on the terrain, move, hide, rename,
   delete and undo.
 - Properties, Terrain group: the region grid (add with a click, remove
-  with two), the snow height.
+  with two), the snow height, the checker cells.
 - The Terrain tool in the hotbar: a left drag applies the operation
   (raise, lower, smooth, flatten), a right drag the opposite of raise or
   lower while Alt + right drag still orbits the camera, Shift and the wheel
@@ -63,7 +63,8 @@ For the user to rule on after the test:
 
 - Q4 of the requirements (any number of terrains, translation only).
 - The surface look of D5 (`doc/erhe/shader_variants.md` "Terrain
-  checker": 16 cells per region side, the V.N ramp from 0.3, the 25 % tint)
+  checker": the Checker Cells setting, default 16 per region side, the
+  V.N ramp from 0.3, the 25 % tint)
   and the tool's feel of D8 (defaults: radius 20 m, strength 5 m/s, falloff
   0.5).
 - The largest brush radius: at 200 m a dab rebuilds up to 49 chunks at
@@ -82,6 +83,13 @@ Open notes of the reviews, for the final pass:
 - The journal warning of the terrain store names every `-journal` file as
   an unfinished save, also one that is not hot; the rollback at open
   applies to a foreign scene's container too.
+- A `Terrain_surface_operation` holds the whole surface (snow height and
+  checker cells) captured when it is queued: two Properties commits queued
+  before either runs (behind a save hold) make the second write the first
+  one's field back. Building the after side in `execute()` from the one
+  changed field closes it.
+- No check proves that a checker cells edit rebuilds no chunk; the reply
+  of `terrain_set_surface` needs a rebuilt chunk count for it.
 - The compressed region layout is rebuilt in quadratic time when every
   region is isolated.
 - A USD-backed scene refuses terrain creation; the refusal is not covered

@@ -245,6 +245,8 @@ private:
     std::string                m_terrain_message;
     std::size_t                m_terrain_snow_edit_id{0};
     float                      m_terrain_snow_edit{0.0f};
+    std::size_t                m_terrain_checker_edit_id{0};
+    int                        m_terrain_checker_exponent{0};
 
     // Reused scratch for the mesh-primitive material picker (cleared + refilled each use).
 };

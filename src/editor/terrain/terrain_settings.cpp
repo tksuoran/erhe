@@ -130,6 +130,15 @@ auto snow_height_refusal(const float snow_height) -> std::optional<std::string>
     return {};
 }
 
+auto checker_cells_refusal(const int checker_cells, const int region_size) -> std::optional<std::string>
+{
+    const bool power_of_two = (checker_cells > 0) && ((checker_cells & (checker_cells - 1)) == 0);
+    if (!power_of_two || (checker_cells < min_checker_cells) || (checker_cells > region_size)) {
+        return fmt::format("checker cells {} is not a power of two from {} to the region size {}", checker_cells, min_checker_cells, region_size);
+    }
+    return {};
+}
+
 auto c_str(const erhe::terrain::Brush_operation operation) -> const char*
 {
     switch (operation) {

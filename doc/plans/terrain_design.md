@@ -86,8 +86,8 @@ position, so regions filled with the same parameters join continuously.
 - Color is the fixed ramp of increment 1: a slope term (flat to steep:
   grass green to rock grey, between 25 and 45 degrees) and a height term
   (snow white above a height the terrain item holds, default 120 m,
-  blended over 10 m). The surface draws a gray checkerboard of 16 cells per
-  region side in region UV, shaded by V.N without scene lights, with the
+  blended over 10 m). The surface draws a gray checkerboard of a set number
+  of cells per region side (default 16) in region UV, shaded by V.N without scene lights, with the
   ramp as a slight tint (the terrain checker shading model,
   `doc/editor/terrain.md` "The terrain item").
 - Levels of detail: level k draws the chunk with a sample stride of 2^k,

@@ -18,7 +18,7 @@ opening the file loads them ("Storage").
   (`erhe::scene::Xformable`) with the type bit `Editor_item_types::terrain`,
   the label `Terrain` and the grid icon in an earth color. It owns its
   `erhe::terrain::Terrain_data`, the snow height of the color ramp (120 m),
-  its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
+  the checker cells per region side (16), its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
   the mesh and the lowest and highest height its surface draws), the height
   range and the region layout of the Properties grid.
 - The height range is kept, never recomputed from the samples: every
@@ -43,7 +43,7 @@ opening the file loads them ("Storage").
   shading model (`Bxdf_model::terrain_checker`, `doc/erhe/shader_variants.md`
   "Terrain checker"), white base color, roughness 0.9, non-metal,
   `session_only` and without `show_in_ui`, so the content library does not
-  list it. A chunk draws a sharp two-tone gray checkerboard of 16 x 16 cells
+  list it. A chunk draws a sharp two-tone gray checkerboard of n x n cells
   per region, in region UV (texcoord 0), shaded by V.N alone: no scene light,
   shadow, image based light or probe reaches it, so it looks the same
   whatever lights the scene has. The pattern is continuous over region
@@ -51,6 +51,17 @@ opening the file loads them ("Storage").
   The chunks' vertex colors (the height and slope ramp with the snow height)
   times the material's base color give a 25% tint, mixed toward a warm rock
   hue on steep slopes. The terrain still casts shadows on other content.
+- n is the checker cells per region side, a power of two from 2 to the
+  region size in samples (one cell per sample quad), default 16. Powers of
+  two keep n even, so the pattern is continuous over region borders, and
+  keep cell edges on sample lines and chunk borders. `set_checker_cells()`
+  writes n as the scale of the material's base color texture transform,
+  which the checker reads (one cell per transformed texcoord unit): an
+  edit changes the material record only and rebuilds no chunk. The
+  material is a sealed part, so the terrain unseals it for that write.
+  The optimized vertex format stores texcoord 0 as unorm16 over the
+  chunk's UV range, which puts a cell edge at most 1/131070 of a chunk
+  (under 0.001 of a quad) off its sample line at any n.
 - World positions reach the data through the item's transform:
   `get_local_position()` maps world (x, z) into the terrain's local (x, z),
   and `get_world_height()` / `get_world_normal()` answer the height and the
@@ -192,6 +203,8 @@ before the library sees a value (the library aborts on invalid input):
   regions has nothing to select or sculpt, so the last region goes with the
   terrain.
 - `snow_height_refusal()`: finite, within +-1e5 m.
+- `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
+  to the terrain's region size.
 - `make_filled_terrain()` makes the item from valid settings: the regions
   filled and the world translation set.
 
@@ -213,10 +226,12 @@ before the library sees a value (the library aborts on invalid input):
   quad leave the chunk root and the chunk map. The first execute checks
   the refusals again and refuses when the terrain left its scene, since an
   operation the Properties window queues runs on a later frame.
-- `Terrain_snow_height_operation` sets the snow height and rebuilds every
-  chunk, since the ramp's colors are vertex data; undo sets the earlier
-  height. The Properties window records one per committed edit, so a
-  snow height change rebuilds every chunk once.
+- `Terrain_surface_operation` sets the surface look (`Terrain_surface`:
+  snow height and checker cells) and undo sets the earlier one. A snow
+  height change rebuilds every chunk, since the ramp's colors are vertex
+  data; a checker cells change rebuilds none. The Properties window
+  records one per committed edit of either row, so a snow height change
+  rebuilds every chunk once.
 - `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
   one stroke's `Stroke_record`: execute writes its after side, undo its
   before side, each followed by `update_chunks()` with the record's tiles.
@@ -248,8 +263,11 @@ A single selected terrain shows the Terrain group in the Properties window
 - Sample Spacing, Region Size, Counts (regions, samples, chunks) and Height
   Range, read-only; the range is the item's kept height range.
 - Snow Height: the drag edits a copy, and its release queues one
-  `Terrain_snow_height_operation`, so the chunks are rebuilt once per
+  `Terrain_surface_operation`, so the chunks are rebuilt once per
   committed edit.
+- Checker Cells: a slider over the exponent of the allowed counts, showing
+  the count and the cell size in metres; it edits a copy, and its release
+  queues one `Terrain_surface_operation`.
 - New Region Fill: the fill widgets of the Create form, for the regions the
   grid adds (default flat at 0 m).
 - Regions: a grid of the region layout's columns (i, to the right) and rows
@@ -390,7 +408,11 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   - one `Item_kind::terrain` item per terrain; its `meta` is JSON with
     `format_version` (`terrain_store_format_version`, 1), `storage_id` (16
     hex digits), `name`, `translation`, `visible`, `sample_spacing`,
-    `region_size`, `snow_height` and `regions` (the coordinate list);
+    `region_size`, `snow_height`, `checker_cells` and `regions` (the
+    coordinate list). `checker_cells` is optional: a meta without it
+    reads as 16, so a container written before the field opens, and a
+    build that does not know it ignores it, which is why the format
+    version stays 1;
   - one `Item_kind::terrain_region` item per region, its payload the region
     byte form of `erhe::terrain` (`doc/erhe/terrain.md`), its `meta` the
     format version, the storage id, the coordinate and `payload_hash` (the
@@ -411,7 +433,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   heights changed with a change serial (`get_dirty_regions()`);
   `remove_region()` drops the region's mark. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
-  itself (name, translation, visibility, snow height, region list) is
+  itself (name, translation, visibility, snow height, checker cells,
+  region list) is
   rewritten at every save. The terrain also keeps the container it was last
   stored to or loaded from (`get_stored_container()`); leaving its scene
   (delete, and the undo of its create) clears it, since a save meanwhile
@@ -514,7 +537,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   terrain item's meta against the limits of "Settings and limits" (format
   version, storage id,
   a name `terrain_name_refusal()` accepts, a translation finite in float, an
-  allowed sample spacing and region size, the snow height rule, region
+  allowed sample spacing and region size, the snow height rule, the
+  checker cells rule when the field is present, region
   coordinates within the limit and listed once; integers are range-checked
   as 64-bit values before any narrowing), every region item's meta against
   its key and its terrain (format version, storage id, coordinate) and
@@ -554,7 +578,7 @@ addresses a terrain takes `terrain_id` (a non-negative integer) or
 `terrain_name`, or none when the scene has exactly one terrain. Every
 argument is checked for its type and range and refused with an MCP error.
 The editing tools (`terrain_create`, `terrain_add_region`,
-`terrain_remove_region`) run their operation through
+`terrain_remove_region`, `terrain_set_surface`) run their operation through
 `Operation_stack::execute_now()`: during a live edit (a drag held open) the
 operation is refused and the reply is the reason; behind a scene save hold
 it is queued and the reply is the scene name, the terrain's id and `queued:
@@ -575,7 +599,7 @@ not met in practice).
   last stored to, by file name, the reason the scene's container is not
   written, the dirty region count and the unread regions; "Storage"),
   `visible`, position, sample spacing, region size, snow
-  height, region count and coordinates, sample count, sample bounds, lowest
+  height, `checker_cells` and `checker_cell_size` (metres), region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
   item's kept range, which equals them), `hash`
   (`Terrain_data::hash_heights()` as 32 hex digits), chunk count and the
@@ -589,6 +613,10 @@ not met in practice).
 - `terrain_remove_region`: `region` [i, j]; refused by
   `terrain_region_remove_refusal()` (not allocated, or the last region).
   Executes at once and replies with the `terrain_get` fields.
+- `terrain_set_surface`: `snow_height` and `checker_cells`, each optional,
+  checked by `snow_height_refusal()` and `checker_cells_refusal()`;
+  executes one `Terrain_surface_operation` when a value changes and replies
+  with the `terrain_get` fields plus `recorded`.
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten), `radius`,
   `strength`, `falloff`, `points` (world [x, z], 1 .. 4096) and `time_step`
   (default 1/60 s), each type-checked and checked against the brush limits,
@@ -628,7 +656,10 @@ a higher level far away from `lod_nodes`, a hidden terrain leaves the image;
 on a flat terrain seen straight down, two adjacent cells across a region
 border have the two near-gray tones, every cell of a 6 x 4 block around the
 corner of four regions has the tone of its region UV parity, the tone changes
-across the region border as inside a region, the image is the same with the
+across the region border as inside a region; at 64 checker cells two points
+of one 16-cell cell show the two tones as one undo entry and undo gives the
+16-cell image back, the 6 x 4 and 4 x 4 blocks keep their parity tones at
+256 and at 2 cells, `terrain_set_surface` refuses 512 and 48; the image is the same with the
 sun off and with a bright red sun, the steep side of a sculpted plateau is
 darker than its flat top, and a far band of higher level chunks seen at a
 grazing angle has a small pixel deviation) and `--only-pick`
@@ -646,7 +677,7 @@ types included; the Create window's form; the Properties group in a
 `capture_screenshot` whose allocated cells are checked for their color, the
 grid's cell count with a region 3000 regions away, a region added and
 removed through the grid, the arm dropped by a selection change and by an
-MCP add, a Snow Height drag as one undo entry; no warning or error in the
+MCP add, a Snow Height drag and a Checker Cells drag as one undo entry each; no warning or error in the
 log), `--only-sculpt` (on a flat terrain one raise dab raises the centre by
 strength times the time step and leaves a sample outside the radius, lower
 mirrors it, smooth lowers the peak of a bump, flatten brings a noise area to
@@ -684,13 +715,15 @@ rewrites only its region by the items' save serial, stroke, save, undo,
 save stores the content from before the stroke, a removed region and a
 deleted terrain lose their items and get them back after undo and a save,
 a save to a second path writes a complete container, close and reopen give
-the same hash and settings with a ray hit and a stroke on the reopened
-terrain, a save back to the first path after a second writes every region,
+the same hash and settings (64 checker cells included, stored in the
+meta) with a ray hit and a stroke on the reopened
+terrain, a container whose terrain meta lacks `checker_cells` opens with
+16, a save back to the first path after a second writes every region,
 a scene without terrain makes no container, `col.glb` and `col.gltf` keep
 apart, a read-only container fails the store in the reply and the next save
-writes whole, twelve unreadable containers (not a container, an SQLite file
-without the asset tables, a terrain item of another format version or of a
-sample spacing out of the limits, the `terrain.items` record deleted or
+writes whole, thirteen unreadable containers (not a container, an SQLite
+file without the asset tables, a terrain item of another format version, of
+a sample spacing out of the limits or of 48 checker cells, the `terrain.items` record deleted or
 short of a key, another scene's container, a region item whose meta names
 another storage id, another region or format version 99, two region
 payloads of one size swapped, one byte of a region payload changed) are

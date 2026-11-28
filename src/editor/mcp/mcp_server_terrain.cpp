@@ -1,5 +1,5 @@
 // Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_add_region,
-// terrain_remove_region, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
+// terrain_remove_region, terrain_set_surface, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -294,6 +294,8 @@ namespace {
         {"sample_spacing", data.get_sample_spacing()},
         {"region_size",    data.get_region_size()},
         {"snow_height",    terrain.get_snow_height()},
+        {"checker_cells",  terrain.get_checker_cells()},
+        {"checker_cell_size", (static_cast<float>(data.get_region_size()) * data.get_sample_spacing()) / static_cast<float>(terrain.get_checker_cells())},
         {"region_count",   data.get_region_count()},
         {"regions",        regions},
         {"sample_count",   data.get_sample_count()},
@@ -525,6 +527,58 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
         return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
     }
     json reply = terrain_to_json(*terrain);
+    reply["scene_name"] = scene_name;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
+{
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_set_surface: " + error);
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content("terrain_set_surface: " + error);
+    }
+    const Terrain_surface before = terrain->get_surface();
+    Terrain_surface       after  = before;
+    if (
+        !read_float(args, "snow_height",   after.snow_height,   after.snow_height,   error) ||
+        !read_int  (args, "checker_cells", after.checker_cells, after.checker_cells, error)
+    ) {
+        return make_error_content("terrain_set_surface: " + error);
+    }
+    std::optional<std::string> refusal = snow_height_refusal(after.snow_height);
+    if (!refusal.has_value()) {
+        refusal = checker_cells_refusal(after.checker_cells, terrain->get_data().get_region_size());
+    }
+    if (refusal.has_value()) {
+        return make_error_content("terrain_set_surface: " + refusal.value());
+    }
+    const bool changed = (after.snow_height != before.snow_height) || (after.checker_cells != before.checker_cells);
+    if (changed) {
+        const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
+        const std::shared_ptr<Terrain_surface_operation> operation = std::make_shared<Terrain_surface_operation>(terrain_shared, before, after);
+        const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+        if (outcome == Operation_outcome::refused) {
+            return make_error_content("terrain_set_surface: " + operation->get_error());
+        }
+        if (outcome == Operation_outcome::deferred) {
+            return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
+        }
+    }
+    json reply = terrain_to_json(*terrain);
+    reply["recorded"] = changed;
     reply["scene_name"] = scene_name;
     return make_json_content(reply).dump();
 }

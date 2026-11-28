@@ -17,6 +17,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <bit>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -103,7 +104,10 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                 if (refusal.has_value()) {
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
-                    m_context.operation_stack->queue(std::make_shared<Terrain_snow_height_operation>(terrain, before, after));
+                    const Terrain_surface surface_before = terrain->get_surface();
+                    Terrain_surface       surface_after  = surface_before;
+                    surface_after.snow_height = after;
+                    m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, surface_before, surface_after));
                 }
             }
             if (ImGui::IsItemDeactivated()) {
@@ -111,6 +115,43 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
             }
         },
         "Snow covers the terrain above this height, blended over the 10 m below it"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_checker_cells, "Checker Cells",
+        [this, terrain]() {
+            // The slider edits the exponent of a copy; the release records one operation.
+            const erhe::terrain::Terrain_data& data = terrain->get_data();
+            const int region_size = data.get_region_size();
+            if (m_terrain_checker_edit_id != terrain->get_id()) {
+                m_terrain_checker_exponent = std::countr_zero(static_cast<unsigned int>(terrain->get_checker_cells()));
+            }
+            const int   min_exponent = std::countr_zero(static_cast<unsigned int>(min_checker_cells));
+            const int   max_exponent = std::countr_zero(static_cast<unsigned int>(region_size));
+            const int   cells        = 1 << std::clamp(m_terrain_checker_exponent, min_exponent, max_exponent);
+            const float cell_size    = (static_cast<float>(region_size) * data.get_sample_spacing()) / static_cast<float>(cells);
+            char text[64];
+            const fmt::format_to_n_result<char*> end = fmt::format_to_n(text, sizeof(text) - 1, "{} per region, {:.2f} m", cells, cell_size);
+            *end.out = '\0';
+            ImGui::SliderInt("##", &m_terrain_checker_exponent, min_exponent, max_exponent, text, ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemActivated()) {
+                m_terrain_checker_edit_id = terrain->get_id();
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                const Terrain_surface before = terrain->get_surface();
+                Terrain_surface       after  = before;
+                after.checker_cells = 1 << std::clamp(m_terrain_checker_exponent, min_exponent, max_exponent);
+                const std::optional<std::string> refusal = checker_cells_refusal(after.checker_cells, region_size);
+                if (refusal.has_value()) {
+                    log_terrain->info("Checker cells edit refused: {}", refusal.value());
+                } else if (after.checker_cells != before.checker_cells) {
+                    m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, before, after));
+                }
+            }
+            if (ImGui::IsItemDeactivated()) {
+                m_terrain_checker_edit_id = 0;
+            }
+        },
+        "Checker cells along each region side: a power of two up to one cell per sample quad"
     );
     add_entry(
         Property_row_id::properties_terrain_region_fill, "New Region Fill",

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "operations/operation.hpp"
+#include "terrain/terrain_settings.hpp"
 
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
@@ -52,11 +53,11 @@ private:
     bool                                    m_executed{false};
 };
 
-// Sets the snow height of a terrain, which rebuilds its chunks' colors.
-class Terrain_snow_height_operation : public Operation
+// Sets the surface look of a terrain (snow height, checker cells); a snow height change rebuilds its chunks' colors.
+class Terrain_surface_operation : public Operation
 {
 public:
-    Terrain_snow_height_operation(const std::shared_ptr<Terrain>& terrain, float before, float after);
+    Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface& before, const Terrain_surface& after);
 
     // Implements Operation
     void execute(App_context& context) override;
@@ -65,8 +66,8 @@ public:
 
 private:
     std::shared_ptr<Terrain> m_terrain;
-    float                    m_before;
-    float                    m_after;
+    Terrain_surface          m_before;
+    Terrain_surface          m_after;
 };
 
 } // namespace editor

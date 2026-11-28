@@ -348,7 +348,6 @@ vec3 erhe_leaf_shadow_record_to_light(uint shadow_record)
 
 #if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER) && !defined(ERHE_VARIANT_POSITION_PASS)
 // The terrain checker (doc/erhe/shader_variants.md "Terrain checker").
-const float c_terrain_checker_cells_per_uv = 16.0;
 const float c_terrain_checker_light        = 0.75;
 const float c_terrain_checker_dark         = 0.35;
 const float c_terrain_checker_v_dot_n_min  = 0.30;
@@ -365,10 +364,9 @@ float terrain_checker_wave(float x, float w)
     return ((hi - lo) / w) * (1.0 - smoothstep(0.5, 1.0, w));
 }
 
-// Taken in uniform control flow: it reads the texcoord's derivatives.
-vec3 terrain_checker_color(vec2 uv, vec3 N, vec3 V, vec3 base_color)
+// Taken in uniform control flow: it reads the texcoord's derivatives. One cell per unit of p.
+vec3 terrain_checker_color(vec2 p, vec3 N, vec3 V, vec3 base_color)
 {
-    vec2  p        = uv * c_terrain_checker_cells_per_uv;
     vec2  w        = max(fwidth(p), vec2(1.0e-4));
     float parity   = terrain_checker_wave(p.x, w.x) * terrain_checker_wave(p.y, w.y);
     float tone     = mix(c_terrain_checker_dark, c_terrain_checker_light, 0.5 + 0.5 * parity);
@@ -970,7 +968,9 @@ void main()
 #endif // ERHE_USES_LIT_LOCALS
 
 #if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER) && defined(ERHE_USES_LIT_LOCALS)
-    vec3 terrain_checker = terrain_checker_color(v_texcoord_0, N, V, vec3(base_color));
+    // Texcoord 0 in the base color texture transform (a terrain sets the scale to its cells per region side).
+    vec2 terrain_checker_p = mat2(vec4(material.base_color_rotation_scale).xy, vec4(material.base_color_rotation_scale).zw) * v_texcoord_0 + vec2(material.base_color_offset);
+    vec3 terrain_checker   = terrain_checker_color(terrain_checker_p, N, V, vec3(base_color));
 #endif
 
     // Alpha-test / screen-door discard, ahead of the ambient term and the

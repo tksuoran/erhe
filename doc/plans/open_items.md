@@ -211,6 +211,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   same `logs/log.txt` as a windowed editor the user runs there, and
   truncates it at its start; the scripts need a log path of their own.
 
+- "GPU timer slot pool exhausted" warnings are logged when a third scene
+  is open (seen in `scripts/terrain_verify.py --only-save`, whose
+  field-less meta check scans terrain log lines only because of them).
+
 - Foliage Paint tool: its stroke commands become the active mouse command
   at the first pointer motion, not at the press. A left press after a right
   press whose remove stroke was refused begins a paint stroke that the
