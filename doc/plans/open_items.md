@@ -308,6 +308,16 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   "Rendertarget Node" are still alive 60 frames after that scene closes
   (repro: place a piece, select it, `Hotbar.activate_slot_1`, close the
   scene; the scene-close watchdog logs them).
+- Scene geometry hides the desktop Hotbar: the quad sits 0.7 m in front of
+  the hovered view's camera at the bottom of the view, and with the camera
+  low and looking level that spot is below the floor. Seen 2026-11-28 in
+  the Default Scene (camera at height 0.30 m, quad at y -0.09 to -0.07,
+  floor top at y -0.001; a screenshot showed only the top sliver of the
+  icons; raising the camera brought the Hotbar back). Next: confirm the
+  depth state of the "Rendertarget view anchored" pass
+  (`app_rendering.cpp`), then draw the view-anchored Hotbar without the
+  depth test on desktop; under OpenXR the Hotbar is an object in the world
+  and keeps the depth test.
 - SPIRV-Tools `MergeReturnPass` aborts in a Debug editor (assertion in
   `Instruction::unique_id()` from `UserEntryLess` during a def-use update in
   `MergeReturnPass::BranchToBlock`), reached from the shader statistics job
