@@ -32,9 +32,8 @@ no divergent fields gets no extension at all. `unlit` rides the standard
 
 - `roughness_y`: anisotropic roughness (emitted when != roughness x).
 - `bxdf_model`: one of `unlit`, `isotropic_brdf`, `anisotropic_brdf`,
-  `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`, `terrain_checker`
-  (emitted for values not covered by `KHR_materials_unlit` / the default
-  `isotropic_brdf`).
+  `anisotropic_slope`, `anisotropic_engine_ready`, `leaf` (emitted for values
+  not covered by `KHR_materials_unlit` / the default `isotropic_brdf`).
 - `back_base_color` (`[r, g, b]`), `back_roughness`, `back_reflectance`: the
   back face of a `leaf` material (emitted for every `leaf` material). Its
   diffuse transmission rides the standard

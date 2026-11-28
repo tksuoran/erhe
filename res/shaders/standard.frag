@@ -346,10 +346,10 @@ vec3 erhe_leaf_shadow_record_to_light(uint shadow_record)
 #  define ERHE_USES_ANISOTROPIC_BRDF 1
 #endif
 
-#if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER) && !defined(ERHE_VARIANT_POSITION_PASS)
+#if (ERHE_SHADER_DEBUG == 39) && !defined(ERHE_VARIANT_POSITION_PASS)
 // The terrain checker (doc/erhe/shader_variants.md "Terrain checker").
 const float c_terrain_checker_light        = 0.75;
-const float c_terrain_checker_dark         = 0.35;
+const float c_terrain_checker_dark         = 0.65;
 const float c_terrain_checker_v_dot_n_min  = 0.30;
 const float c_terrain_checker_tint         = 0.25;
 const vec3  c_terrain_checker_slope_hue    = vec3(1.20, 0.98, 0.78);
@@ -757,7 +757,7 @@ void main()
     // Visibility phase (doc/plans/shader_fp16.md R1): the loop path looks up
     // every shadow-mapped light here, before the material and BRDF state is live.
     // The terrain checker reads no light.
-#  if !defined(ERHE_LIGHT_SHADING_CLUSTERED) && (ERHE_BXDF_MODEL != ERHE_BXDF_MODEL_TERRAIN_CHECKER)
+#  if !defined(ERHE_LIGHT_SHADING_CLUSTERED)
 #    define ERHE_SHADOW_RECORD_COUNT (ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)
 #    if ERHE_SHADOW_RECORD_COUNT > 0
 #      if defined(ERHE_USE_SHADOW_TINT)
@@ -967,12 +967,6 @@ void main()
 #  endif
 #endif // ERHE_USES_LIT_LOCALS
 
-#if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER) && defined(ERHE_USES_LIT_LOCALS)
-    // Texcoord 0 in the base color texture transform (a terrain sets the scale to its cells per region side).
-    vec2 terrain_checker_p = mat2(vec4(material.base_color_rotation_scale).xy, vec4(material.base_color_rotation_scale).zw) * v_texcoord_0 + vec2(material.base_color_offset);
-    vec3 terrain_checker   = terrain_checker_color(terrain_checker_p, N, V, vec3(base_color));
-#endif
-
     // Alpha-test / screen-door discard, ahead of the ambient term and the
     // light loops: a discarded fragment pays for the material inputs only.
     // Placed after every derivative the lit path takes (the implicit-LOD
@@ -1065,8 +1059,6 @@ void main()
     acc_vec3 color;
 #if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_UNLIT
     color = acc_vec3(ERHE_ACCUMULATE_TERM(vec3(base_color)));
-#elif ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER
-    color = acc_vec3(ERHE_ACCUMULATE_TERM(terrain_checker));
 #else
     {
         // Compile-time BxDF dispatch. The Anisotropic branches need T
@@ -1659,6 +1651,12 @@ void main()
         // surface's color (the solid bone style, where a bone's own display
         // color tints its shading).
         out_color.rgb = base_color * max(dot(V, N), 0.0);
+#  elif ERHE_SHADER_DEBUG == 39 // terrain_checker
+        {
+            // Texcoord 0 in the base color texture transform (a terrain sets the scale to its cells per region side).
+            vec2 checker_p = mat2(vec4(material.base_color_rotation_scale).xy, vec4(material.base_color_rotation_scale).zw) * v_texcoord_0 + vec2(material.base_color_offset);
+            out_color.rgb = terrain_checker_color(checker_p, N, V, vec3(base_color));
+        }
 #  elif ERHE_SHADER_DEBUG == 36 // world_position
         // Receiver world position, unscaled: this override comes after the
         // exposure / output-range clamp above, so a linear readback

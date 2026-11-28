@@ -157,6 +157,10 @@ def terrain_get(editor, scene):
     return editor.call("terrain_get", {"scene_name": scene, "terrain_name": TERRAIN_NAME})
 
 
+# Shader_debug::terrain_checker: the render checks look at the checker debug view (doc/erhe/shader_variants.md).
+SHADER_DEBUG_TERRAIN_CHECKER = 39
+
+
 def height_at(editor, scene, x, z):
     return editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": TERRAIN_NAME, "x": x, "z": z})
 
@@ -164,7 +168,8 @@ def height_at(editor, scene, x, z):
 def render(editor, scene, name, eye, target, lod_nodes=None):
     path = os.path.join(OUTPUT_DIR, name)
     camera = {"eye": eye, "target": target, "fov_y_degrees": 60.0, "near": 0.1, "far": 2000.0}
-    arguments = {"scene": scene, "camera": camera, "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1], "output": "png", "path": path}
+    arguments = {"scene": scene, "camera": camera, "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1], "output": "png", "path": path,
+                 "shader_debug": SHADER_DEBUG_TERRAIN_CHECKER}
     if lod_nodes is not None:
         arguments["lod_nodes"] = lod_nodes
     reply = editor.call("render_scene_image", arguments)
@@ -474,7 +479,8 @@ def render_down(editor, scene, name, eye):
 def render_camera(editor, scene, name, camera, lod_nodes=None):
     path = os.path.join(OUTPUT_DIR, name)
     full = dict({"fov_y_degrees": 60.0, "near": 0.1, "far": 2000.0}, **camera)
-    arguments = {"scene": scene, "camera": full, "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1], "output": "png", "path": path}
+    arguments = {"scene": scene, "camera": full, "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1], "output": "png", "path": path,
+                 "shader_debug": SHADER_DEBUG_TERRAIN_CHECKER}
     if lod_nodes is not None:
         arguments["lod_nodes"] = lod_nodes
     return path, editor.call("render_scene_image", arguments)

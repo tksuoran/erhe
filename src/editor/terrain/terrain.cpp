@@ -293,8 +293,7 @@ auto make_terrain(const std::string_view name, const float sample_spacing, const
             .values = {
                 .base_color = glm::vec3{1.0f, 1.0f, 1.0f},
                 .roughness  = glm::vec2{0.9f, 0.9f},
-                .metallic   = 0.0f,
-                .bxdf_model = erhe::primitive::Bxdf_model::terrain_checker
+                .metallic   = 0.0f
             }
         }
     );

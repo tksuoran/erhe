@@ -75,9 +75,7 @@ enum class Bxdf_model : uint16_t
     anisotropic_engine_ready = 4,
     // Thin double-sided surface (leaves): per-face reflection and diffuse
     // transmission (doc/plans/leaf_material.md).
-    leaf                     = 5,
-    // Checker of texcoord 0 shaded by V.N, no lights (doc/erhe/shader_variants.md "Terrain checker").
-    terrain_checker          = 6
+    leaf                     = 5
 };
 
 enum class Material_blending_mode : uint16_t
@@ -227,9 +225,7 @@ static const char* const c_bxdf_model_names[] = {
     "Isotropic BRDF",
     "Anisotropic BRDF",
     "Anisotropic Slope",
-    "Anisotropic Engine-Ready",
-    "Leaf",
-    "Terrain Checker"
+    "Anisotropic Engine-Ready"
 };
 
 static const char* const c_material_blending_mode_names[] = {

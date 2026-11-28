@@ -60,16 +60,17 @@ enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
 
 `ERHE_BXDF_MODEL` (integer axis) is the cast of
 `erhe::primitive::Bxdf_model` (`unlit`, `isotropic_brdf`,
-`anisotropic_brdf`, `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`,
-`terrain_checker`; the leaf model is described in
-[leaf_material.md](leaf_material.md), the terrain checker in "Terrain
-checker" below). The GLSL `BXDF_CALL` macro in `standard.frag` dispatches on
+`anisotropic_brdf`, `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`;
+the leaf model is described in [leaf_material.md](leaf_material.md)). The GLSL `BXDF_CALL` macro in `standard.frag` dispatches on
 this constant.
 
 ### Terrain checker
 
-`Bxdf_model::terrain_checker` (`ERHE_BXDF_MODEL_TERRAIN_CHECKER`) is the
-surface of the editor's terrain chunks (`doc/editor/terrain.md`). It reads no
+`Shader_debug::terrain_checker` (39, "Terrain Checker" in the viewport's
+Shader Debug combo, `ERHE_SHADER_DEBUG_TERRAIN_CHECKER`) is the debug view
+of the editor's terrain chunks (`doc/editor/terrain.md`); with Shader Debug
+None a terrain draws with its material's lit shading. Like every debug mode
+it replaces the lit color of every mesh in the view. It reads no
 light, shadow map, image based or ambient light, lightmap or probe: the
 color is a checkerboard of texcoord 0 shaded by `mix(0.3, 1, max(V.N, 0))`, tinted by
 the hue of the base color.
@@ -80,7 +81,7 @@ the hue of the base color.
   a material with the identity transform draws one cell per texcoord unit,
   and the scale sets the cells per texcoord unit (the editor's terrain sets
   it to its checker cells per region side). A cell is light (0.75) when the
-  sum of its u and v cell indices is even, else dark (0.35).
+  sum of its u and v cell indices is even, else dark (0.65).
   Its edges are a box filter of the square wave over the pixel's footprint
   (`fwidth()` of the cell coordinate), faded to the mean tone as the pixel
   footprint grows from half a cell to a whole one: crisp close up, no moire
@@ -91,12 +92,8 @@ the hue of the base color.
   material's times the vertex color, so a terrain's height and slope ramp
   tints the checker.
 - The key reads the normal and texcoord 0 where the format has them
-  (`ERHE_USE_VERTEX_VARYING_TEXCOORD0`); without texcoord 0 the varying is the
-  constant (0.5, 0.5) and the surface is a plain V.N shade. The model is opaque
-  for shadows like the lit models (it casts as an occluder), its depth, shadow
-  and ID variants are those of any material, and it is not a lit color variant
-  for `FP16_PATHS`.
-- The ray query path (`erhe_ray_hit.glsl`) shades it as `isotropic_brdf`.
+  (`apply_shader_debug_varyings()`); without texcoord 0 the varying is the
+  constant (0.5, 0.5) and the surface is a plain V.N shade.
 
 ### Mesh sub-key (boolean axes)
 
@@ -361,10 +358,10 @@ fp32 chain operation for operation as before the axis existed.
 The environment key carries the preset's mask (`Forward_renderer` and
 `Draw_list_renderer` parameters `fp16_paths`, `Color_environment`,
 `Prewarm_parameters`); `set_fp16_paths_axis()` keeps it only on lit color
-keys (`BXDF_MODEL` neither unlit nor terrain checker, `SHADER_DEBUG` 0, none
+keys (`BXDF_MODEL` not unlit, `SHADER_DEBUG` 0, none
 of the position-pass variant bits) and sets 0 on every other key, applied at
-the same sites as `set_specular_anti_aliasing_axis()`. The unlit, terrain
-checker, depth, shadow, ID, points and debug variants therefore never multiply; switching the mask compiles
+the same sites as `set_specular_anti_aliasing_axis()`. The unlit,
+depth, shadow, ID, points and debug variants therefore never multiply; switching the mask compiles
 the lit variants of the new mask once. The variant browser codes the axis
 `H`.
 

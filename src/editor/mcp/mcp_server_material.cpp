@@ -528,10 +528,8 @@ void apply_slot_edit(const Slot_edit& edit, erhe::primitive::Material_texture_sa
                 after_values.bxdf_model = erhe::primitive::Bxdf_model::anisotropic_engine_ready;
             } else if (s == "leaf") {
                 after_values.bxdf_model = erhe::primitive::Bxdf_model::leaf;
-            } else if (s == "terrain_checker") {
-                after_values.bxdf_model = erhe::primitive::Bxdf_model::terrain_checker;
             } else {
-                return "bxdf_model must be one of 'unlit', 'isotropic_brdf', 'anisotropic_brdf', 'anisotropic_slope', 'anisotropic_engine_ready', 'leaf', 'terrain_checker'";
+                return "bxdf_model must be one of 'unlit', 'isotropic_brdf', 'anisotropic_brdf', 'anisotropic_slope', 'anisotropic_engine_ready', 'leaf'";
             }
             applied["bxdf_model"] = s;
         }

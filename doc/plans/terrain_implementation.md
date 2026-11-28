@@ -62,8 +62,8 @@ The user tests the built steps windowed before the final pass. To look at:
 For the user to rule on after the test:
 
 - Q4 of the requirements (any number of terrains, translation only).
-- The surface look of D5 (`doc/erhe/shader_variants.md` "Terrain
-  checker": the Checker Cells setting, default 16 per region side, the
+- The Terrain Checker debug view of D5 (`doc/erhe/shader_variants.md`
+  "Terrain checker": the Checker Cells setting, default 16 per region side, the
   V.N ramp from 0.3, the 25 % tint)
   and the tool's feel of D8 (defaults: radius 20 m, strength 5 m/s, falloff
   0.5).
@@ -88,6 +88,10 @@ Open notes of the reviews, for the final pass:
   before either runs (behind a save hold) make the second write the first
   one's field back. Building the after side in `execute()` from the one
   changed field closes it.
+- `scripts/terrain_verify.py --only-render` renders with shader debug 39
+  since the checker became a debug mode; the group has not been run since
+  (its tone thresholds were set through the lit path's exposure) and it
+  has no check of the lit terrain (lights and shadows received).
 - No check proves that a checker cells edit rebuilds no chunk; the reply
   of `terrain_set_surface` needs a rebuilt chunk count for it.
 - The compressed region layout is rebuilt in quadratic time when every

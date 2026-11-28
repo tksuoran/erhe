@@ -39,18 +39,20 @@ opening the file loads them ("Storage").
   exporters off the item and everything below it; the item tree, the
   selection, rename, hide (the inherited `visible` hides the chunks with it),
   delete and undo treat it as any other node.
-- The shared material is a child prim of the item: the terrain checker
-  shading model (`Bxdf_model::terrain_checker`, `doc/erhe/shader_variants.md`
-  "Terrain checker"), white base color, roughness 0.9, non-metal,
-  `session_only` and without `show_in_ui`, so the content library does not
-  list it. A chunk draws a sharp two-tone gray checkerboard of n x n cells
-  per region, in region UV (texcoord 0), shaded by V.N alone: no scene light,
-  shadow, image based light or probe reaches it, so it looks the same
-  whatever lights the scene has. The pattern is continuous over region
+- The shared material is a child prim of the item: white base color,
+  roughness 0.9, non-metal, `session_only` and without `show_in_ui`, so the
+  content library does not list it. The chunks' vertex colors carry the
+  ramp and the material's base color multiplies them; the terrain is lit
+  and shadowed like any content mesh.
+- The viewport's Shader Debug mode Terrain Checker
+  (`Shader_debug::terrain_checker`, `doc/erhe/shader_variants.md` "Terrain
+  checker") is the terrain's debug view: a chunk draws a sharp two-tone gray
+  checkerboard of n x n cells per region, in region UV (texcoord 0), shaded
+  by V.N alone, the same whatever lights the scene has. The pattern is continuous over region
   borders, its edges are antialiased, and far away it fades to its mean tone.
   The chunks' vertex colors (the height and slope ramp with the snow height)
   times the material's base color give a 25% tint, mixed toward a warm rock
-  hue on steep slopes. The terrain still casts shadows on other content.
+  hue on steep slopes.
 - n is the checker cells per region side, a power of two from 2 to the
   region size in samples (one cell per sample quad), default 16. Powers of
   two keep n even, so the pattern is continuous over region borders, and

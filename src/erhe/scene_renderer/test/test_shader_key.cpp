@@ -110,7 +110,7 @@ TEST(Shader_key_specular_anti_aliasing, anisotropic_without_tangents_is_off)
 TEST(Shader_key_specular_anti_aliasing, other_bxdf_models_are_off)
 {
     const Vertex_format format = make_format(true);
-    for (const Bxdf_model bxdf_model : {Bxdf_model::unlit, Bxdf_model::isotropic_brdf, Bxdf_model::anisotropic_slope, Bxdf_model::leaf, Bxdf_model::terrain_checker}) {
+    for (const Bxdf_model bxdf_model : {Bxdf_model::unlit, Bxdf_model::isotropic_brdf, Bxdf_model::anisotropic_slope, Bxdf_model::leaf}) {
         const std::shared_ptr<Material> material = make_material(bxdf_model);
         for (const Specular_anti_aliasing mode : c_modes) {
             const Shader_key key = make_environment(mode).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
@@ -179,8 +179,8 @@ TEST(Shader_key_fp16_paths, lit_variants_keep_the_mask)
 TEST(Shader_key_fp16_paths, unlit_position_pass_and_debug_variants_are_zero)
 {
     const Vertex_format format = make_format(true);
-    for (const Bxdf_model bxdf_model : {Bxdf_model::unlit, Bxdf_model::terrain_checker}) {
-        const std::shared_ptr<Material> material = make_material(bxdf_model);
+    {
+        const std::shared_ptr<Material> material = make_material(Bxdf_model::unlit);
         const Shader_key key = make_fp16_environment(fp16_paths_all).derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
         EXPECT_EQ(get_fp16_paths(key), 0u);
     }
@@ -392,33 +392,4 @@ TEST(Shader_key_leaf, leaf_is_lit_and_reads_the_normal)
     const Shader_key                key      = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_EQ(key.get(Shader_int::BXDF_MODEL), static_cast<uint32_t>(Bxdf_model::leaf));
     EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
-}
-
-// The terrain checker (doc/erhe/shader_variants.md "Terrain checker") reads
-// the normal and texcoord 0, where the format has it, with no texture bound.
-TEST(Shader_key_terrain_checker, reads_the_normal_and_texcoord_0)
-{
-    const Vertex_format with_texcoord{
-        Vertex_stream{
-            0,
-            {
-                {Format::format_32_vec3_float, Vertex_attribute_usage::position,  0},
-                {Format::format_32_vec3_float, Vertex_attribute_usage::normal,    erhe::dataformat::normal_attribute},
-                {Format::format_32_vec2_float, Vertex_attribute_usage::tex_coord, 0}
-            }
-        }
-    };
-    const std::shared_ptr<Material> checker = make_material(Bxdf_model::terrain_checker);
-    const Shader_key key = Shader_key{}.derive(checker.get(), &with_texcoord, Vertex_space::node, Vertex_motion::rest);
-    EXPECT_EQ(key.get(Shader_int::BXDF_MODEL), static_cast<uint32_t>(Bxdf_model::terrain_checker));
-    EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
-    EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
-
-    const Vertex_format without_texcoord = make_format(false);
-    const Shader_key    plain_key        = Shader_key{}.derive(checker.get(), &without_texcoord, Vertex_space::node, Vertex_motion::rest);
-    EXPECT_FALSE(plain_key.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
-
-    const std::shared_ptr<Material> isotropic = make_material(Bxdf_model::isotropic_brdf);
-    const Shader_key isotropic_key = Shader_key{}.derive(isotropic.get(), &with_texcoord, Vertex_space::node, Vertex_motion::rest);
-    EXPECT_FALSE(isotropic_key.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
 }

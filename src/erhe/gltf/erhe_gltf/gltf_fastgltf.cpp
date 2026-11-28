@@ -118,7 +118,6 @@ public:
         case erhe::primitive::Bxdf_model::anisotropic_slope:        return "anisotropic_slope";
         case erhe::primitive::Bxdf_model::anisotropic_engine_ready: return "anisotropic_engine_ready";
         case erhe::primitive::Bxdf_model::leaf:                     return "leaf";
-        case erhe::primitive::Bxdf_model::terrain_checker:          return "terrain_checker";
     }
     return "isotropic_brdf";
 }
@@ -131,7 +130,6 @@ public:
     if (s == "anisotropic_slope")        return erhe::primitive::Bxdf_model::anisotropic_slope;
     if (s == "anisotropic_engine_ready") return erhe::primitive::Bxdf_model::anisotropic_engine_ready;
     if (s == "leaf")                     return erhe::primitive::Bxdf_model::leaf;
-    if (s == "terrain_checker")          return erhe::primitive::Bxdf_model::terrain_checker;
     return std::nullopt;
 }
 

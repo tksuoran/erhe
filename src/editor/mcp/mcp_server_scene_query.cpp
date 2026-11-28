@@ -3056,7 +3056,6 @@ auto Mcp_server::query_material_details(const json& args) -> std::string
                     (d.bxdf_model == erhe::primitive::Bxdf_model::anisotropic_slope)        ? "anisotropic_slope" :
                     (d.bxdf_model == erhe::primitive::Bxdf_model::anisotropic_engine_ready) ? "anisotropic_engine_ready" :
                     (d.bxdf_model == erhe::primitive::Bxdf_model::leaf)                     ? "leaf" :
-                    (d.bxdf_model == erhe::primitive::Bxdf_model::terrain_checker)          ? "terrain_checker" :
                                                                                               "isotropic_brdf"},
                 {"double_sided",               d.double_sided},
                 {"back_base_color",            {d.back_base_color.x, d.back_base_color.y, d.back_base_color.z}},

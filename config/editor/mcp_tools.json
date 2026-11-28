@@ -5129,8 +5129,7 @@
             "anisotropic_brdf",
             "anisotropic_slope",
             "anisotropic_engine_ready",
-            "leaf",
-            "terrain_checker"
+            "leaf"
           ],
           "type": "string"
         },
@@ -5657,8 +5656,7 @@
             "anisotropic_brdf",
             "anisotropic_slope",
             "anisotropic_engine_ready",
-            "leaf",
-            "terrain_checker"
+            "leaf"
           ],
           "type": "string"
         },
@@ -7271,7 +7269,7 @@
           "type": "number"
         },
         "shader_debug": {
-          "description": "Shader debug mode (erhe::scene_renderer::Shader_debug value, as push_shader_debug takes), default 0 = none. Debug modes replace the lit color after exposure, so output 'linear' returns their values unscaled (at the color_format precision). 30 shadow_visibility: visibility of shadow_debug_light (1 = lit, 0 = shadowed; directional / spot / point shadow maps; 1 for a light that is not shadow-mapped). 36 world_position: the fragment world position xyz, the per-pixel receiver position with output 'linear' (MSAA-resolved pixels on silhouettes average positions; pass msaa_samples 0 for exact per-pixel positions). 37 base_color: the resolved base color the BxDF receives (material input source, factor, vertex color and base color texture multiplied), unlit, in linear space. 38 detail_blend_weight: the detail weight of a detail blend material as grayscale (0 black, 1 white; black for a material with detail blend off).",
+          "description": "Shader debug mode (erhe::scene_renderer::Shader_debug value, as push_shader_debug takes), default 0 = none. Debug modes replace the lit color after exposure, so output 'linear' returns their values unscaled (at the color_format precision). 30 shadow_visibility: visibility of shadow_debug_light (1 = lit, 0 = shadowed; directional / spot / point shadow maps; 1 for a light that is not shadow-mapped). 36 world_position: the fragment world position xyz, the per-pixel receiver position with output 'linear' (MSAA-resolved pixels on silhouettes average positions; pass msaa_samples 0 for exact per-pixel positions). 37 base_color: the resolved base color the BxDF receives (material input source, factor, vertex color and base color texture multiplied), unlit, in linear space. 38 detail_blend_weight: the detail weight of a detail blend material as grayscale (0 black, 1 white; black for a material with detail blend off). 39 terrain_checker: a checker of texcoord 0 in the base color texture transform shaded by V.N (the terrain's region UV checker).",
           "type": "integer"
         },
         "shadow_debug_light": {
@@ -7311,7 +7309,7 @@
     "name": "request_renderdoc_capture"
   },
   {
-    "description": "Push a shader debug view onto the viewport scene views: saves each affected view's current Shader Debug mode on a LIFO stack and sets the given mode, so pop_shader_debug can restore the user's own setting afterwards. Typical use: push texcoord debug, capture_screenshot, pop. Values follow erhe::scene_renderer::Shader_debug / the viewport's Shader Debug combo: 0 none, 1 vertex normal, 2 fragment normal, 4 tangent, 7 texcoord_0 (authored/interpolated UVs), 8 texcoord_1 (generated facet UVs), 9 base color texture, 10 vertex color RGB, 14 V.N, 24 metallic, 25 roughness, 30 shadow visibility (light slot 0), 32 texcoord_2 (lightmap UVs), 36 world position, 37 base color (resolved), 38 detail blend weight.",
+    "description": "Push a shader debug view onto the viewport scene views: saves each affected view's current Shader Debug mode on a LIFO stack and sets the given mode, so pop_shader_debug can restore the user's own setting afterwards. Typical use: push texcoord debug, capture_screenshot, pop. Values follow erhe::scene_renderer::Shader_debug / the viewport's Shader Debug combo: 0 none, 1 vertex normal, 2 fragment normal, 4 tangent, 7 texcoord_0 (authored/interpolated UVs), 8 texcoord_1 (generated facet UVs), 9 base color texture, 10 vertex color RGB, 14 V.N, 24 metallic, 25 roughness, 30 shadow visibility (light slot 0), 32 texcoord_2 (lightmap UVs), 36 world position, 37 base color (resolved), 38 detail blend weight, 39 terrain checker.",
     "inputSchema": {
       "properties": {
         "shader_debug": {
