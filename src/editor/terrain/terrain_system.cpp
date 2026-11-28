@@ -187,7 +187,7 @@ void Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             if (existing == terrain.m_chunks.end()) {
                 continue;
             }
-            const std::shared_ptr<erhe::scene::Mesh> mesh = existing->second;
+            const std::shared_ptr<erhe::scene::Mesh> mesh = existing->second.mesh;
             terrain.m_chunks.erase(existing);
             {
                 const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_scene_root.item_host_mutex};
@@ -209,7 +209,8 @@ void Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             m_mesh_primitives.clear();
             m_mesh_primitives.emplace_back(primitive, terrain.get_material());
             const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_scene_root.item_host_mutex};
-            swap_mesh_primitives(existing->second, m_mesh_primitives);
+            swap_mesh_primitives(existing->second.mesh, m_mesh_primitives);
+            existing->second.height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height};
             m_mesh_primitives.clear();
             continue;
         }
@@ -229,7 +230,10 @@ void Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             mesh->set_parent_from_node(erhe::scene::Trs_transform{m_chunk_buffers.origin});
             seal_terrain_part(*mesh);
         }
-        terrain.m_chunks.emplace(chunk, std::move(mesh));
+        terrain.m_chunks.emplace(
+            chunk,
+            Terrain_chunk{.mesh = std::move(mesh), .height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height}}
+        );
     }
     log_terrain->debug("Terrain '{}': {} chunks built, {} removed", terrain.get_name(), built_count, removed_count);
 }

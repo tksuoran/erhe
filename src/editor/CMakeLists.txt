@@ -893,8 +893,14 @@ erhe_target_sources_grouped(
     terrain/terrain.hpp
     terrain/terrain_create_operation.cpp
     terrain/terrain_create_operation.hpp
+    terrain/terrain_region_operation.cpp
+    terrain/terrain_region_operation.hpp
+    terrain/terrain_settings.cpp
+    terrain/terrain_settings.hpp
     terrain/terrain_system.cpp
     terrain/terrain_system.hpp
+    terrain/terrain_ui.cpp
+    terrain/terrain_ui.hpp
     time.cpp
     time.hpp
     tools/bone_visualization.cpp
@@ -1030,6 +1036,7 @@ erhe_target_sources_grouped(
     windows/dependency_property_rows.cpp
     windows/dependency_property_rows.hpp
     windows/properties.cpp
+    windows/properties_terrain.cpp
     windows/properties.hpp
     windows/property_editor.cpp
     windows/property_editor.hpp

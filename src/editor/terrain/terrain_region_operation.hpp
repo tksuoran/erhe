@@ -1,0 +1,72 @@
+#pragma once
+
+#include "operations/operation.hpp"
+
+#include "erhe_terrain/terrain_data.hpp"
+#include "erhe_terrain/terrain_fill.hpp"
+
+#include <glm/glm.hpp>
+
+#include <memory>
+#include <unordered_set>
+
+namespace editor {
+
+class App_context;
+class Terrain;
+
+enum class Terrain_region_change : unsigned int
+{
+    add = 0,
+    remove
+};
+
+// Adds or removes one region of a terrain (doc/plans/terrain_design.md D8, doc/editor/terrain.md "Operations").
+class Terrain_region_operation : public Operation
+{
+public:
+    // The fill is used by an add; the caller checked terrain_region_add_refusal() / terrain_region_remove_refusal().
+    Terrain_region_operation(
+        const std::shared_ptr<Terrain>&   terrain,
+        glm::ivec2                        region,
+        Terrain_region_change             change,
+        const erhe::terrain::Region_fill& fill
+    );
+
+    // Implements Operation
+    void execute(App_context& context) override;
+    void undo   (App_context& context) override;
+    void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
+
+private:
+    void insert(App_context& context);
+    void remove(App_context& context);
+    void notify_regions_changed(App_context& context);
+
+    std::shared_ptr<Terrain>                m_terrain;
+    glm::ivec2                              m_region;
+    Terrain_region_change                   m_change;
+    erhe::terrain::Region_fill              m_fill;
+    // The region's heights while it is out of the terrain; empty before an add's first execute.
+    std::unique_ptr<erhe::terrain::Region>  m_heights;
+    bool                                    m_executed{false};
+};
+
+// Sets the snow height of a terrain, which rebuilds its chunks' colors.
+class Terrain_snow_height_operation : public Operation
+{
+public:
+    Terrain_snow_height_operation(const std::shared_ptr<Terrain>& terrain, float before, float after);
+
+    // Implements Operation
+    void execute(App_context& context) override;
+    void undo   (App_context& context) override;
+    void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
+
+private:
+    std::shared_ptr<Terrain> m_terrain;
+    float                    m_before;
+    float                    m_after;
+};
+
+} // namespace editor

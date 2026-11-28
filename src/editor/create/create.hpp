@@ -6,6 +6,7 @@
 #include "create/create_torus.hpp"
 #include "create/create_uv_sphere.hpp"
 #include "app_message.hpp"
+#include "terrain/terrain_settings.hpp"
 
 #include "erhe_message_bus/message_bus.hpp"
 #include "tools/tool.hpp"
@@ -22,6 +23,7 @@ namespace editor {
 
 class Brush;
 class Render_context;
+class Scene_root;
 
 class Create : public Tool
 {
@@ -45,6 +47,8 @@ private:
     void on_items_removed(const Removed_items& removed);
 
     void window_imgui();
+    // The settings form of a new terrain (doc/editor/terrain.md "Creating a terrain").
+    void terrain_form_imgui(Scene_root& scene_root);
 
     [[nodiscard]] auto get_button_size() -> ImVec2;
 
@@ -67,6 +71,9 @@ private:
     Create_shape*                 m_create_shape{nullptr};
     std::string                   m_brush_name;
     std::shared_ptr<Brush>        m_brush;
+    bool                          m_terrain_form_open{false};
+    Terrain_create_settings       m_terrain_settings{};
+    std::string                   m_terrain_message;
     erhe::message_bus::Subscription<Items_removed_message> m_items_removed_subscription;
 };
 

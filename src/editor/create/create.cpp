@@ -17,12 +17,16 @@
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_create_operation.hpp"
+#include "terrain/terrain_ui.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
 
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
+#include "editor_log.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/scene.hpp"
@@ -129,6 +133,41 @@ auto Create::find_parent() -> std::shared_ptr<erhe::scene::Node>
     return parent;
 }
 
+void Create::terrain_form_imgui(Scene_root& scene_root)
+{
+    ImGui::PushID("terrain");
+    terrain_create_settings_imgui(m_terrain_settings);
+    if (ImGui::Button("Create Terrain", get_button_size())) {
+        // A terrain is made under the scene root, beside MCP terrain_create.
+        const std::shared_ptr<erhe::scene::Node> root = scene_root.get_hosted_scene()->get_root_node();
+        std::optional<std::string> refusal = terrain_create_refusal(m_terrain_settings);
+        if (!refusal.has_value()) {
+            refusal = terrain_name_refusal(*root, m_terrain_settings.name);
+        }
+        if (refusal.has_value()) {
+            log_terrain->info("Create Terrain refused: {}", refusal.value());
+            m_terrain_message = refusal.value();
+        } else {
+            m_terrain_message.clear();
+            // Out of the ImGui iteration: the first execute builds and uploads the chunk meshes.
+            m_context.imgui_windows->queue(
+                [this, root, settings = m_terrain_settings]() {
+                    if ((root->get_item_host() == nullptr) || terrain_name_refusal(*root, settings.name).has_value()) {
+                        log_terrain->info("Create Terrain '{}' given up: the scene closed or has a child of that name", settings.name);
+                        return;
+                    }
+                    const std::shared_ptr<Terrain> terrain = make_filled_terrain(settings);
+                    static_cast<void>(m_context.operation_stack->execute_now(std::make_shared<Terrain_create_operation>(m_context, terrain, root)));
+                }
+            );
+        }
+    }
+    if (!m_terrain_message.empty()) {
+        ImGui::TextWrapped("%s", m_terrain_message.c_str());
+    }
+    ImGui::PopID();
+}
+
 void Create::window_imgui()
 {
     ERHE_PROFILE_FUNCTION();
@@ -165,6 +204,14 @@ void Create::window_imgui()
                 static_cast<void>(m_context.scene_commands->create_new_rendertarget(parent.get()));
             }
         );
+    }
+
+    if (ImGui::Button("Terrain", button_size)) {
+        m_terrain_form_open = !m_terrain_form_open;
+        m_terrain_message.clear();
+    }
+    if (m_terrain_form_open) {
+        terrain_form_imgui(*scene_root);
     }
 
     ImGui::Separator();

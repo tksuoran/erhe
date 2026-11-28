@@ -40,6 +40,7 @@
 #include "scene/scene_commands.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
+#include "terrain/terrain.hpp"
 #include "assets/prepared_status.hpp"
 #include "assets/prepared_keys.hpp"
 #include "erhe_asset_store/item_kind.hpp"
@@ -342,6 +343,20 @@ Properties::Properties(
             }
         }
     );
+    m_dependency_rows.add_group_rows(
+        Property_group_rows{
+            .group    = "Terrain",
+            .applies  = [single](const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
+                const Terrain* const terrain = dynamic_cast<const Terrain*>(single(items));
+                return (terrain != nullptr) && (terrain->get_item_host() != nullptr);
+            },
+            .add_rows = [this, single](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
+                if (single(items) != nullptr) {
+                    terrain_properties(std::dynamic_pointer_cast<Terrain>(items.front()));
+                }
+            }
+        }
+    );
 #if 0
     m_dependency_rows.add_group_rows(
         Property_group_rows{
@@ -411,6 +426,7 @@ Properties::Properties(
     // The kit piece rows read the piece's record again on these (Kit_piece_editor).
     m_selection_subscription = app_message_bus.selection.subscribe(
         [this](Selection_message&) {
+            reset_terrain_grid_state();
             m_kit_piece_editor.mark_dirty();
             m_kit_layout_editor.mark_dirty();
             m_floor_connection_rows.mark_dirty();
@@ -435,6 +451,14 @@ Properties::Properties(
         [this](Curve_changed_message& message) {
             if (message.curve && message.shape) {
                 m_kit_layout_editor.on_curve_changed(*message.curve);
+            }
+        }
+    );
+    // A region added or removed (an operation, its undo or redo, MCP): an armed removal no longer names what the user saw.
+    m_terrain_regions_changed_subscription = app_message_bus.terrain_regions_changed.subscribe(
+        [this](Terrain_regions_changed_message& message) {
+            if (message.terrain_id == m_terrain_armed_id) {
+                m_terrain_armed_id = 0;
             }
         }
     );
@@ -1969,6 +1993,7 @@ auto Properties::effective_items() -> const std::vector<std::shared_ptr<erhe::It
 void Properties::set_target(const std::shared_ptr<erhe::Item_base>& item)
 {
     m_target = item;
+    reset_terrain_grid_state();
 }
 
 void Properties::target_selector_imgui()

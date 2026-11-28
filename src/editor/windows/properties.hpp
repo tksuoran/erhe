@@ -10,6 +10,9 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_math/curve_path.hpp"
+#include "erhe_terrain/terrain_fill.hpp"
+
+#include <glm/glm.hpp>
 
 #include <memory>
 #include <string_view>
@@ -54,6 +57,7 @@ class App_message_bus;
 class Joint;
 class Rendertarget_mesh;
 class Scene_root;
+class Terrain;
 enum class Prepared_drop : unsigned int; // assets/prepared_status.hpp
 
 // The Detach row of the kit piece rows: with the connection rows, or also for a surface attachment alone (S7.1).
@@ -139,6 +143,9 @@ private:
     // One curve edit: a widget edit applies live; its end records one Curve_set_operation from the path at its start.
     void curve_edit(const std::shared_ptr<erhe::scene::Curve>& curve, const erhe::math::Curve_path& after, const char* what);
     void brush_placement_properties   (const erhe::scene::Node& node);
+    // A terrain's "Terrain" group (doc/editor/terrain.md "Properties"): settings, snow height and the region grid.
+    void terrain_properties           (const std::shared_ptr<Terrain>& terrain);
+    void terrain_region_grid          (const std::shared_ptr<Terrain>& terrain);
 
     void animation_properties         (const std::shared_ptr<erhe::scene::Animation>& animation);
     void light_properties             (erhe::scene::Light& light);
@@ -193,6 +200,7 @@ private:
     erhe::message_bus::Subscription<Kit_layout_changed_message>    m_kit_layout_changed_subscription;
     erhe::message_bus::Subscription<Kit_piece_connectors_changed_message> m_kit_piece_connectors_changed_subscription;
     erhe::message_bus::Subscription<Curve_changed_message>         m_curve_changed_subscription;
+    erhe::message_bus::Subscription<Terrain_regions_changed_message> m_terrain_regions_changed_subscription;
 
     // The "Kit Piece" group of a single selected kit piece (doc/editor/level_tools.md "Parameter rows").
     Kit_piece_editor m_kit_piece_editor;
@@ -226,6 +234,17 @@ private:
     std::vector<std::string> m_ngon_labels;
     std::vector<std::string> m_curve_point_labels;
     erhe::math::Curve_path   m_curve_edit_before;
+
+    // The terrain group: the fill of a region the grid adds, the region a first click armed for removal and the refusal
+    // shown under the grid (each by terrain id, 0 for none), and the snow height while its drag is active.
+    void reset_terrain_grid_state();
+    erhe::terrain::Region_fill m_terrain_region_fill{};
+    std::size_t                m_terrain_armed_id{0};
+    glm::ivec2                 m_terrain_armed_region{0, 0};
+    std::size_t                m_terrain_message_id{0};
+    std::string                m_terrain_message;
+    std::size_t                m_terrain_snow_edit_id{0};
+    float                      m_terrain_snow_edit{0.0f};
 
     // Reused scratch for the mesh-primitive material picker (cleared + refilled each use).
 };

@@ -16,24 +16,8 @@ Builds and runs use the Linux headless Vulkan tree
 ## Steps
 
 Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`), and
-step 2, the terrain item and its chunks (`doc/editor/terrain.md`).
-
-### 3 Regions and the terrain's UI
-
-`Terrain_region_operation`, the MCP tools `terrain_add_region` and
-`terrain_remove_region`, creation from the UI (the entry beside the other
-scene content creation, with a dialog or defaults for sample spacing,
-region size, region count and fill), and the terrain's section of the
-Properties window: the settings, the snow height, and a grid of the
-region coordinates around the allocated ones where a click adds or
-removes a region with the fill chosen there.
-
-- Gate: `scripts/terrain_verify.py --only-regions`: adding a region beside
-  a noise terrain raises the sample and chunk counts, the heights along
-  the shared border are continuous, removing it restores the earlier
-  hash, undo and redo of both restore the hashes; a
-  `capture_screenshot` of the Properties window with a terrain selected
-  shows the section.
+steps 2 and 3, the terrain item with its chunks, its regions and its UI
+(`doc/editor/terrain.md`).
 
 ### 4 The terrain tool
 

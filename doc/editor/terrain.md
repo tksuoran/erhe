@@ -3,7 +3,8 @@
 Stability: experimental
 
 The editor puts a height map terrain into a scene: the `Terrain` item, its
-chunk meshes and the MCP tools that create and read it. The terrain's data
+chunk meshes, its regions, its user interface and the MCP tools that create,
+read and edit it. The terrain's data
 and arithmetic (sample grid, regions, fills, queries, the chunk mesh
 builder) are `erhe::terrain` (`doc/erhe/terrain.md`); this document is layer
 two of `doc/plans/terrain_design.md` D1. The code lives in
@@ -17,7 +18,20 @@ a file has none.
   (`erhe::scene::Xformable`) with the type bit `Editor_item_types::terrain`,
   the label `Terrain` and the grid icon in an earth color. It owns its
   `erhe::terrain::Terrain_data`, the snow height of the color ramp (120 m),
-  its shared material and the map from chunk coordinate to chunk mesh.
+  its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
+  the mesh and the lowest and highest height its surface draws), the height
+  range and the region layout of the Properties grid.
+- The height range is kept, never recomputed from the samples: every
+  allocated sample lies on a drawn quad, so the terrain's extremes are the
+  extremes of its chunks' surfaces. A chunk build stores its
+  `surface_min_height` / `surface_max_height`, and `update_chunks()` reduces
+  over the chunk map after the rebuild; a call costs the dirty chunks plus
+  one pass over the chunks, never a pass over the samples.
+- Regions are added and removed through `Terrain::add_region()`,
+  `insert_region()` and `remove_region()`, which keep the region layout:
+  per axis the sorted allocated coordinates and their neighbours, a skipped
+  run of coordinates stored as one gap entry. The caller then calls
+  `update_chunks()`.
 - `make_terrain()` makes the item with the flags `content`, `show_in_ui` and
   `session_only` and the channel locks `lock_rotation_mask` and
   `lock_scale_mask`: a terrain keeps world axes and unit scale, and the
@@ -134,20 +148,109 @@ covers exactly these paths:
   deletes nothing and leaves the clipboard as it was, and the paste asserts
   that every clipboard item clones.
 
+## Settings and limits
+
+`terrain/terrain_settings.hpp` holds the one definition of what a terrain
+input may be, used by MCP, the Create window and the Properties window
+before the library sees a value (the library aborts on invalid input):
+
+- `Terrain_create_settings`: name (default `Terrain`), position, sample
+  spacing, region size, first region and region count, fill; the defaults
+  are those of `terrain_create`.
+- `terrain_create_refusal()`: a non-empty name, a finite position,
+  `is_valid_sample_spacing()`, `is_valid_region_size()`, 1 .. 64 regions,
+  region coordinates within +-2^20 and at most 4096 x 4096 samples, and the
+  fill. `terrain_name_refusal()`: the name is unique among the scene root's
+  children. `region_fill_refusal()`: a finite fill height within +-1e5 m
+  and, for noise, `is_valid_noise_parameters()`.
+- `terrain_region_add_refusal()`: the region is not allocated, its
+  coordinate is within +-2^20, the terrain stays within 4096 x 4096
+  samples, and the fill is valid. `terrain_region_remove_refusal()`: the
+  region is allocated and is not the terrain's last one; a terrain without
+  regions has nothing to select or sculpt, so the last region goes with the
+  terrain.
+- `snow_height_refusal()`: finite, within +-1e5 m.
+- `make_filled_terrain()` makes the item from valid settings: the regions
+  filled and the world translation set.
+
 ## Operations
 
-`Terrain_create_operation` (`terrain/terrain_create_operation.hpp`) inserts
-a terrain item under a parent through an `Item_insert_remove_operation`
-and removes it on undo. Its first execute builds every chunk once the item
-is in the scene; the chunks stay below the item, so undo and redo move them
-with it and rebuild nothing.
+- `Terrain_create_operation` (`terrain/terrain_create_operation.hpp`)
+  inserts a terrain item under a parent through an
+  `Item_insert_remove_operation` and removes it on undo. Its first execute
+  builds every chunk once the item is in the scene; the chunks stay below
+  the item, so undo and redo move them with it and rebuild nothing.
+- `Terrain_region_operation` (`terrain/terrain_region_operation.hpp`) adds
+  or removes one region. An add fills the region on its first execute; the
+  operation keeps the region's heights while the region is out of the
+  terrain (after a remove, or after the undo of an add) and inserts them
+  back bit for bit. Each side calls `update_chunks()` with the region's
+  sample rectangle, which dirties the region's chunks and the neighbour
+  chunks across its borders (their quads and normals change): chunks that
+  gain their first quad are made and sealed, chunks that lose their last
+  quad leave the chunk root and the chunk map. The first execute checks
+  the refusals again and refuses when the terrain left its scene, since an
+  operation the Properties window queues runs on a later frame.
+- `Terrain_snow_height_operation` sets the snow height and rebuilds every
+  chunk, since the ramp's colors are vertex data; undo sets the earlier
+  height. The Properties window records one per committed edit, so a
+  snow height change rebuilds every chunk once.
+- A `Terrain_region_operation` execute, undo or redo sends
+  `Terrain_regions_changed_message` (the terrain's id) on the
+  `App_message_bus`.
+
+## Creating a terrain
+
+The Create window's Nodes section has a Terrain button that opens the
+terrain form: Name, Sample Spacing, Region Size, Region Count (x and z),
+Fill (Flat or Noise) with Height and, for noise, Amplitude, Feature Size,
+Octaves and Seed; the widgets are bounded by the limits above. Create
+Terrain makes the terrain under the root of the window's target scene (the
+scene of the selection, else the last viewport's): a refused value is
+logged at info and shown under the button, and otherwise the make and the
+`Terrain_create_operation` run at the start of the next frame, outside the
+ImGui iteration (the chunk build uploads buffers).
+
+## Properties
+
+A single selected terrain shows the Terrain group in the Properties window
+(`windows/properties_terrain.cpp`):
+
+- Sample Spacing, Region Size, Counts (regions, samples, chunks) and Height
+  Range, read-only; the range is the item's kept height range.
+- Snow Height: the drag edits a copy, and its release queues one
+  `Terrain_snow_height_operation`, so the chunks are rebuilt once per
+  committed edit.
+- New Region Fill: the fill widgets of the Create form, for the regions the
+  grid adds (default flat at 0 m).
+- Regions: a grid of the region layout's columns (i, to the right) and rows
+  (j, downward) in a scrolling child region; a gap entry is a column or row
+  of `..`, so regions far apart sit a few cells from each other. Only the
+  cells inside the child's visible rectangle are submitted, so a frame
+  costs the same however far apart the regions lie. An allocated region is
+  a green cell, an unallocated region next to one (8-neighbourhood) a `+`
+  cell. A click on `+` queues a `Terrain_region_operation` add with the New
+  Region Fill; a click on a green cell arms it (drawn red with an `x`), and
+  a second click on the armed cell queues the remove. A selection change, a
+  new pinned target and a `Terrain_regions_changed_message` of that terrain
+  disarm it. A refusal (the last region, the sample limit) is logged at
+  info and shown under the grid of that terrain until the selection
+  changes. The cells are recorded for MCP as `region <i> <j>`.
 
 ## MCP
 
 Handlers in `src/editor/mcp/mcp_server_terrain.cpp`, schemas in
 `config/editor/mcp_tools.json`. Positions are world positions. A tool that
-addresses a terrain takes `terrain_id` or `terrain_name`, or none when the
-scene has exactly one terrain.
+addresses a terrain takes `terrain_id` (a non-negative integer) or
+`terrain_name`, or none when the scene has exactly one terrain. Every
+argument is checked for its type and range and refused with an MCP error.
+The editing tools (`terrain_create`, `terrain_add_region`,
+`terrain_remove_region`) run their operation through
+`Operation_stack::execute_now()`: during a live edit (a drag held open) the
+operation is refused and the reply is the reason; behind a scene save hold
+it is queued and the reply is the scene name, the terrain's id and `queued:
+true` (the MCP server refuses these tools while a save runs, so the hold is
+not met in practice).
 
 - `terrain_create`: scene, name (refused when the scene root has a child of
   that name), position, `sample_spacing` (0.25 .. 16 m), `region_size` (64,
@@ -158,16 +261,22 @@ scene has exactly one terrain.
   `is_valid_region_size()`, `is_valid_noise_parameters()`) and refused with
   an MCP error, since the library aborts on invalid input; the position
   must be finite in float. Executes a `Terrain_create_operation` at once and
-  replies with the `terrain_get` fields. Should the operation stack hold the
-  operation behind a scene save, the reply is the name, the id and
-  `queued: true` (the save gate of the MCP server refuses the tool while a
-  save runs, so the hold is not met in practice).
+  replies with the `terrain_get` fields.
 - `terrain_get`: name, id, position, sample spacing, region size, snow
   height, region count and coordinates, sample count, sample bounds, lowest
-  and highest height, `hash` (`Terrain_data::hash_heights()` as 32 hex
-  digits), chunk count and the chunks (coordinate, node id, name).
+  and highest height (a pass over the samples), `kept_height_range` (the
+  item's kept range, which equals them), `hash`
+  (`Terrain_data::hash_heights()` as 32 hex digits), chunk count and the
+  chunks (coordinate, node id, name).
 - `terrain_get_height`: the world height, position and normal at world
   (x, z), or `outside` where no quad exists.
+- `terrain_add_region`: `region` [i, j] and `fill` (that of
+  `terrain_create`); refused with an MCP error by
+  `terrain_region_add_refusal()`. Executes a `Terrain_region_operation` at
+  once and replies with the `terrain_get` fields.
+- `terrain_remove_region`: `region` [i, j]; refused by
+  `terrain_region_remove_refusal()` (not allocated, or the last region).
+  Executes at once and replies with the `terrain_get` fields.
 - `get_scene_nodes` reports `show_in_ui` per prim, which tells the listed
   terrain item from its unlisted chunks.
 
@@ -184,8 +293,21 @@ warning or error in the log), `--only-render`
 colors, level 0 under the camera and a higher level far away from
 `lod_nodes`, a hidden terrain leaves the image) and `--only-pick`
 (`raycast` straight down meets `terrain_get_height` within 1 mm, a viewport
-click on a chunk selects the terrain). `--keep` keeps the work directory
-with the images.
+click on a chunk selects the terrain) and `--only-regions` (a noise region
+added beside the terrain raises the counts and draws the quads across the
+border in `raycast` and `terrain_get_height`; its heights equal those of a
+reference terrain made at once over the same region set with the same fill,
+hash included; a flat region changes the hash and the kept height range,
+which equals a pass over the samples after every change; the corner quad
+of four regions appears and disappears with the diagonal region; its
+removal restores the hash and removes the border quads from the ray; undo
+and redo of both restore the hashes and the quads; the argument refusals,
+types included; the Create window's form; the Properties group in a
+`capture_screenshot` whose allocated cells are checked for their color, the
+grid's cell count with a region 3000 regions away, a region added and
+removed through the grid, the arm dropped by a selection change and by an
+MCP add, a Snow Height drag as one undo entry; no warning or error in the
+log). `--keep` keeps the work directory with the images.
 
 ## Future work
 

@@ -1,17 +1,51 @@
 #include "terrain/terrain.hpp"
+#include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_system.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/xform.hpp"
+#include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
 
 namespace editor {
+
+namespace {
+
+enum class Layout_axis : unsigned int
+{
+    columns = 0,
+    rows
+};
+
+// The allocated coordinates of one axis and their neighbours, sorted; a skipped run becomes one gap entry.
+void fill_layout_axis(const erhe::terrain::Region_map& regions, const Layout_axis layout_axis, std::vector<int>& axis)
+{
+    axis.clear();
+    for (const auto& [coordinate, region] : regions) {
+        const int value = (layout_axis == Layout_axis::columns) ? coordinate.x : coordinate.y;
+        axis.push_back(value - 1);
+        axis.push_back(value);
+        axis.push_back(value + 1);
+    }
+    std::sort(axis.begin(), axis.end());
+    axis.erase(std::unique(axis.begin(), axis.end()), axis.end());
+    for (std::size_t i = 1; i < axis.size(); ++i) {
+        if (axis[i] != (axis[i - 1] + 1)) {
+            axis.insert(axis.begin() + static_cast<std::ptrdiff_t>(i), Terrain_region_layout::gap_coordinate);
+            ++i;
+        }
+    }
+}
+
+} // anonymous namespace
 
 Terrain::Terrain(const std::string_view name, const float sample_spacing, const int region_size)
     : Item{name}
@@ -51,11 +85,63 @@ auto Terrain::get_chunk_root() const -> const std::shared_ptr<erhe::scene::Node>
     return m_chunk_root;
 }
 
+void Terrain::set_snow_height(App_context& context, const float snow_height)
+{
+    ERHE_VERIFY(!snow_height_refusal(snow_height).has_value());
+    m_snow_height = snow_height;
+    update_all_chunks(context);
+}
+
+auto Terrain::get_height_range() const -> std::optional<glm::vec2>
+{
+    return m_height_range;
+}
+
 void Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples)
 {
     Terrain_system* const system = find_terrain_system(*this);
     ERHE_VERIFY(system != nullptr);
     system->update_chunks(context, *this, changed_samples);
+    // Every allocated sample is on a drawn quad, so the chunks' surface extremes are the terrain's (one pass over the chunks).
+    m_height_range.reset();
+    for (const auto& [coordinate, chunk] : m_chunks) {
+        if (!m_height_range.has_value()) {
+            m_height_range = chunk.height_range;
+        } else {
+            m_height_range = glm::vec2{std::min(m_height_range->x, chunk.height_range.x), std::max(m_height_range->y, chunk.height_range.y)};
+        }
+    }
+}
+
+void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fill& fill)
+{
+    static_cast<void>(m_data->add_region(region));
+    erhe::terrain::fill_region(*m_data, region, fill);
+    update_region_layout();
+}
+
+void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terrain::Region> heights)
+{
+    static_cast<void>(m_data->insert_region(region, std::move(heights)));
+    update_region_layout();
+}
+
+auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::terrain::Region>
+{
+    std::unique_ptr<erhe::terrain::Region> heights = m_data->remove_region(region);
+    update_region_layout();
+    return heights;
+}
+
+auto Terrain::get_region_layout() const -> const Terrain_region_layout&
+{
+    return m_region_layout;
+}
+
+void Terrain::update_region_layout()
+{
+    fill_layout_axis(m_data->get_regions(), Layout_axis::columns, m_region_layout.columns);
+    fill_layout_axis(m_data->get_regions(), Layout_axis::rows,    m_region_layout.rows);
 }
 
 void Terrain::update_all_chunks(App_context& context)

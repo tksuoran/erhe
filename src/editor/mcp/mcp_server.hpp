@@ -73,6 +73,7 @@ enum class Prepared_drop : unsigned int; // assets/prepared_status.hpp
 enum class Scene_save_job : unsigned int; // scene/scene_save_service.hpp
 enum class Scene_save_source_binding : unsigned int; // scene/scene_save_service.hpp
 enum class Channel_fill_mode : unsigned int; // tools/channel_paint.hpp
+enum class Terrain_region_change : unsigned int; // terrain/terrain_region_operation.hpp
 
 class App_context;
 class Brush;
@@ -297,6 +298,9 @@ private:
     auto action_terrain_create                (const nlohmann::json& args) -> std::string;
     auto query_terrain_get                    (const nlohmann::json& args) -> std::string;
     auto query_terrain_get_height             (const nlohmann::json& args) -> std::string;
+    auto action_terrain_add_region            (const nlohmann::json& args) -> std::string;
+    auto action_terrain_remove_region         (const nlohmann::json& args) -> std::string;
+    auto change_terrain_region                (const nlohmann::json& args, Terrain_region_change change) -> std::string;
     // Level kit tools (mcp_server_level.cpp, doc/editor/level_tools.md "MCP").
     auto query_level_kits                     (const nlohmann::json& args) -> std::string;
     auto query_level_kit_thumbnails           (const nlohmann::json& args) -> std::string;

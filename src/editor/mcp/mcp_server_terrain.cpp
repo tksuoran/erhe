@@ -1,4 +1,5 @@
-// Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height.
+// Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_add_region,
+// terrain_remove_region.
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -8,6 +9,8 @@
 #include "scene/scene_root.hpp"
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_create_operation.hpp"
+#include "terrain/terrain_region_operation.hpp"
+#include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_system.hpp"
 
 #include "erhe_scene/mesh.hpp"
@@ -34,10 +37,6 @@ using namespace mcp_server_detail;
 
 namespace {
 
-// Region count and sample count limits of terrain_create.
-constexpr int         max_create_region_count = 64;
-constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{4096};
-
 [[nodiscard]] auto find_unknown_key(const json& object, std::initializer_list<std::string_view> known) -> std::optional<std::string>
 {
     for (const auto& [key, value] : object.items()) {
@@ -53,6 +52,21 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         }
     }
     return std::nullopt;
+}
+
+[[nodiscard]] auto read_string(const json& args, const char* key, const std::string_view fallback, std::string& out_value, std::string& out_error) -> bool
+{
+    if (!args.contains(key)) {
+        out_value = fallback;
+        return true;
+    }
+    const json& value = args.at(key);
+    if (!value.is_string()) {
+        out_error = fmt::format("'{}' must be a string", key);
+        return false;
+    }
+    out_value = value.get<std::string>();
+    return true;
 }
 
 [[nodiscard]] auto read_float(const json& args, const char* key, const float fallback, float& out_value, std::string& out_error) -> bool
@@ -121,7 +135,7 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         out_error = fmt::format("'{}' must be an array of 2 integers", key);
         return false;
     }
-    const int64_t limit = int64_t{1} << 20;
+    const int64_t limit = int64_t{max_region_coordinate};
     const int64_t x = value[0].get<int64_t>();
     const int64_t y = value[1].get<int64_t>();
     if ((x < -limit) || (x > limit) || (y < -limit) || (y > limit)) {
@@ -132,7 +146,7 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
     return true;
 }
 
-// The fill object of terrain_create: {kind: flat | noise, height, amplitude, feature_size, octave_count, seed}.
+// The fill object of terrain_create and terrain_add_region: {kind: flat | noise, height, amplitude, feature_size, octave_count, seed}.
 [[nodiscard]] auto read_fill(const json& args, erhe::terrain::Region_fill& out_fill, std::string& out_error) -> bool
 {
     out_fill = erhe::terrain::Region_fill{};
@@ -149,7 +163,10 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         out_error = fmt::format("unknown fill argument '{}'", unknown.value());
         return false;
     }
-    const std::string kind = fill.value("kind", std::string{"flat"});
+    std::string kind;
+    if (!read_string(fill, "kind", "flat", kind, out_error)) {
+        return false;
+    }
     if (kind == "flat") {
         out_fill.kind = erhe::terrain::Fill_kind::flat;
     } else if (kind == "noise") {
@@ -159,10 +176,6 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         return false;
     }
     if (!read_float(fill, "height", 0.0f, out_fill.height, out_error)) {
-        return false;
-    }
-    if (std::abs(out_fill.height) > erhe::terrain::max_noise_amplitude) {
-        out_error = fmt::format("fill height is out of range (+-{} m)", erhe::terrain::max_noise_amplitude);
         return false;
     }
     erhe::terrain::Noise_parameters& noise = out_fill.noise;
@@ -181,12 +194,9 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         }
         noise.seed = static_cast<std::uint32_t>(seed.get<int64_t>());
     }
-    if ((out_fill.kind == erhe::terrain::Fill_kind::noise) && !erhe::terrain::is_valid_noise_parameters(noise)) {
-        out_error = fmt::format(
-            "noise parameters out of range: octave_count {} .. {}, amplitude within +-{} m, feature_size {} .. {} m",
-            erhe::terrain::min_noise_octave_count, erhe::terrain::max_noise_octave_count, erhe::terrain::max_noise_amplitude,
-            erhe::terrain::min_noise_feature_size, erhe::terrain::max_noise_feature_size
-        );
+    const std::optional<std::string> refusal = region_fill_refusal(out_fill);
+    if (refusal.has_value()) {
+        out_error = refusal.value();
         return false;
     }
     return true;
@@ -197,8 +207,8 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
 {
     const std::span<Terrain* const> terrains = scene_root.get_terrain_system().get_terrains();
     if (args.contains("terrain_id")) {
-        if (!args.at("terrain_id").is_number_integer()) {
-            out_error = "'terrain_id' must be an integer";
+        if (!args.at("terrain_id").is_number_unsigned()) {
+            out_error = "'terrain_id' must be a non-negative integer";
             return nullptr;
         }
         const std::size_t id = args.at("terrain_id").get<std::size_t>();
@@ -211,7 +221,10 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         return nullptr;
     }
     if (args.contains("terrain_name")) {
-        const std::string name = args.value("terrain_name", std::string{});
+        std::string name;
+        if (!read_string(args, "terrain_name", "", name, out_error)) {
+            return nullptr;
+        }
         for (Terrain* const terrain : terrains) {
             if (terrain->get_name() == name) {
                 return terrain;
@@ -235,13 +248,14 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         regions.push_back(json::array({coordinate.x, coordinate.y}));
     }
     json chunks = json::array();
-    for (const auto& [chunk, mesh] : terrain.get_chunks()) {
+    for (const auto& [coordinate, chunk] : terrain.get_chunks()) {
         chunks.push_back({
-            {"chunk", json::array({chunk.x, chunk.y})},
-            {"id",    mesh->get_id()},
-            {"name",  mesh->get_name()}
+            {"chunk", json::array({coordinate.x, coordinate.y})},
+            {"id",    chunk.mesh->get_id()},
+            {"name",  chunk.mesh->get_name()}
         });
     }
+    const std::optional<glm::vec2> kept_range = terrain.get_height_range();
     const erhe::terrain::Sample_rectangle bounds = data.get_allocated_bounds();
     float      height_min = 0.0f;
     float      height_max = 0.0f;
@@ -260,6 +274,7 @@ constexpr std::size_t max_create_sample_count = std::size_t{4096} * std::size_t{
         {"sample_bounds",  {{"min", json::array({bounds.min.x, bounds.min.y})}, {"max", json::array({bounds.max.x, bounds.max.y})}}},
         {"height_min",     has_range ? json(height_min) : json()},
         {"height_max",     has_range ? json(height_max) : json()},
+        {"kept_height_range", kept_range.has_value() ? json::array({kept_range->x, kept_range->y}) : json()},
         {"hash",           data.hash_heights().to_hex()},
         {"chunk_count",    terrain.get_chunks().size()},
         {"chunks",         chunks}
@@ -276,75 +291,46 @@ auto Mcp_server::action_terrain_create(const json& args) -> std::string
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_create: unknown argument '{}'", unknown.value()));
     }
-    const std::string scene_name = args.value("scene_name", "");
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_create: " + error);
+    }
     Scene_root* const scene_root = find_scene(scene_name);
     if (scene_root == nullptr) {
         return make_error_content("Scene not found: " + scene_name);
     }
-    std::string error;
-    float       sample_spacing = 0.0f;
-    int         region_size    = 0;
-    glm::ivec2  region_min{0, 0};
-    glm::ivec2  region_count{1, 1};
+    Terrain_create_settings settings{};
     if (
-        !read_float   (args, "sample_spacing", erhe::terrain::default_sample_spacing, sample_spacing, error) ||
-        !read_int     (args, "region_size",    erhe::terrain::default_region_size,    region_size,    error) ||
-        !read_int_pair(args, "region_min",     glm::ivec2{0, 0},                      region_min,     error) ||
-        !read_int_pair(args, "region_count",   glm::ivec2{1, 1},                      region_count,   error)
+        !read_string  (args, "name",           settings.name,           settings.name,           error) ||
+        !read_float   (args, "sample_spacing", settings.sample_spacing, settings.sample_spacing, error) ||
+        !read_int     (args, "region_size",    settings.region_size,    settings.region_size,    error) ||
+        !read_int_pair(args, "region_min",     settings.region_min,     settings.region_min,     error) ||
+        !read_int_pair(args, "region_count",   settings.region_count,   settings.region_count,   error) ||
+        !read_fill    (args, settings.fill, error)
     ) {
         return make_error_content("terrain_create: " + error);
     }
-    if (!erhe::terrain::is_valid_sample_spacing(sample_spacing)) {
-        return make_error_content(fmt::format(
-            "terrain_create: sample_spacing {} is outside {} .. {} m", sample_spacing, erhe::terrain::min_sample_spacing, erhe::terrain::max_sample_spacing
-        ));
-    }
-    if (!erhe::terrain::is_valid_region_size(region_size)) {
-        return make_error_content(fmt::format("terrain_create: region_size {} is not 64, 128, 256, 512 or 1024", region_size));
-    }
-    if ((region_count.x < 1) || (region_count.y < 1) || ((region_count.x * region_count.y) > max_create_region_count)) {
-        return make_error_content(fmt::format("terrain_create: region_count must be at least 1 x 1 and at most {} regions", max_create_region_count));
-    }
-    const std::size_t sample_count =
-        static_cast<std::size_t>(region_count.x) * static_cast<std::size_t>(region_count.y) *
-        static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size);
-    if (sample_count > max_create_sample_count) {
-        return make_error_content(fmt::format("terrain_create: {} samples is more than the {} a terrain_create allocates", sample_count, max_create_sample_count));
-    }
-    erhe::terrain::Region_fill fill{};
-    if (!read_fill(args, fill, error)) {
+    if (args.contains("position") && !read_number_array(args, "position", &settings.position.x, 3, error)) {
         return make_error_content("terrain_create: " + error);
     }
-    glm::vec3 position{0.0f};
-    if (args.contains("position") && !read_number_array(args, "position", &position.x, 3, error)) {
-        return make_error_content("terrain_create: " + error);
+    const std::optional<std::string> refusal = terrain_create_refusal(settings);
+    if (refusal.has_value()) {
+        return make_error_content("terrain_create: " + refusal.value());
     }
-
     const std::shared_ptr<erhe::Hierarchy> parent = scene_root->get_hosted_scene()->get_root_node();
-    const std::string name = args.value("name", std::string{"Terrain"});
-    for (const std::shared_ptr<erhe::Hierarchy>& child : parent->get_children()) {
-        if (child->get_name() == name) {
-            return make_error_content(fmt::format("terrain_create: the scene root already has a child named '{}'", name));
-        }
+    const std::optional<std::string> name_refusal = terrain_name_refusal(*parent, settings.name);
+    if (name_refusal.has_value()) {
+        return make_error_content("terrain_create: " + name_refusal.value());
     }
 
-    const std::shared_ptr<Terrain> terrain = make_terrain(name, sample_spacing, region_size);
-    erhe::terrain::Terrain_data& data = terrain->get_data();
-    for (int j = 0; j < region_count.y; ++j) {
-        for (int i = 0; i < region_count.x; ++i) {
-            const glm::ivec2 region = region_min + glm::ivec2{i, j};
-            static_cast<void>(data.add_region(region));
-            erhe::terrain::fill_region(data, region, fill);
-        }
-    }
-    // World pose: the insert keeps the world transform the item has before it.
-    terrain->set_world_from_node(erhe::scene::Trs_transform{position});
+    const std::shared_ptr<Terrain> terrain = make_filled_terrain(settings);
+    const erhe::terrain::Terrain_data& data = terrain->get_data();
 
-    const Operation_outcome outcome = m_context.operation_stack->execute_now(
-        std::make_shared<Terrain_create_operation>(m_context, terrain, parent)
-    );
+    const std::shared_ptr<Terrain_create_operation> operation = std::make_shared<Terrain_create_operation>(m_context, terrain, parent);
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
     if (outcome == Operation_outcome::refused) {
-        return make_error_content("terrain_create: the operation was refused");
+        return make_error_content("terrain_create: " + operation->get_error());
     }
     if (outcome == Operation_outcome::deferred) {
         // Queued behind a save hold: the item is created when the hold ends.
@@ -362,12 +348,15 @@ auto Mcp_server::query_terrain_get(const json& args) -> std::string
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_get: unknown argument '{}'", unknown.value()));
     }
-    const std::string scene_name = args.value("scene_name", "");
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_get: " + error);
+    }
     Scene_root* const scene_root = find_scene(scene_name);
     if (scene_root == nullptr) {
         return make_error_content("Scene not found: " + scene_name);
     }
-    std::string error;
     const Terrain* const terrain = find_terrain(*scene_root, args, error);
     if (terrain == nullptr) {
         return make_error_content("terrain_get: " + error);
@@ -383,12 +372,15 @@ auto Mcp_server::query_terrain_get_height(const json& args) -> std::string
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_get_height: unknown argument '{}'", unknown.value()));
     }
-    const std::string scene_name = args.value("scene_name", "");
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_get_height: " + error);
+    }
     Scene_root* const scene_root = find_scene(scene_name);
     if (scene_root == nullptr) {
         return make_error_content("Scene not found: " + scene_name);
     }
-    std::string error;
     const Terrain* const terrain = find_terrain(*scene_root, args, error);
     if (terrain == nullptr) {
         return make_error_content("terrain_get_height: " + error);
@@ -415,6 +407,67 @@ auto Mcp_server::query_terrain_get_height(const json& args) -> std::string
         {"position",   json::array({x, height.value(), z})},
         {"normal",     json::array({n.x, n.y, n.z})}
     }).dump();
+}
+
+auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_change change) -> std::string
+{
+    const bool        is_add    = (change == Terrain_region_change::add);
+    const char* const tool_name = is_add ? "terrain_add_region" : "terrain_remove_region";
+    const std::optional<std::string> unknown = is_add
+        ? find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "region", "fill"})
+        : find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "region"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("{}: unknown argument '{}'", tool_name, unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content(std::string{tool_name} + ": " + error);
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content(fmt::format("{}: {}", tool_name, error));
+    }
+    if (!args.contains("region")) {
+        return make_error_content(fmt::format("{}: give the region coordinate as 'region' [i, j]", tool_name));
+    }
+    glm::ivec2                 region{0, 0};
+    erhe::terrain::Region_fill fill{};
+    if (!read_int_pair(args, "region", region, region, error) || (is_add && !read_fill(args, fill, error))) {
+        return make_error_content(fmt::format("{}: {}", tool_name, error));
+    }
+    const std::optional<std::string> refusal = is_add
+        ? terrain_region_add_refusal(*terrain, region, fill)
+        : terrain_region_remove_refusal(*terrain, region);
+    if (refusal.has_value()) {
+        return make_error_content(fmt::format("{}: {}", tool_name, refusal.value()));
+    }
+    const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
+    const std::shared_ptr<Terrain_region_operation> operation = std::make_shared<Terrain_region_operation>(terrain_shared, region, change, fill);
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content(fmt::format("{}: {}", tool_name, operation->get_error()));
+    }
+    if (outcome == Operation_outcome::deferred) {
+        return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
+    }
+    json reply = terrain_to_json(*terrain);
+    reply["scene_name"] = scene_name;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_terrain_add_region(const json& args) -> std::string
+{
+    return change_terrain_region(args, Terrain_region_change::add);
+}
+
+auto Mcp_server::action_terrain_remove_region(const json& args) -> std::string
+{
+    return change_terrain_region(args, Terrain_region_change::remove);
 }
 
 } // namespace editor

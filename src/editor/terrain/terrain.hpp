@@ -1,19 +1,23 @@
 #pragma once
 
 #include "editor_item_bits.hpp"
+#include "terrain/terrain_settings.hpp"
 
 #include "erhe_scene/node.hpp"
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_data.hpp"
+#include "erhe_terrain/terrain_fill.hpp"
 
 #include <glm/glm.hpp>
 
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace erhe::primitive { class Material; }
 namespace erhe::scene     { class Mesh; }
@@ -23,8 +27,27 @@ namespace editor {
 class App_context;
 class Terrain_system;
 
-// Chunk coordinate -> chunk mesh, ordered as erhe::terrain orders regions.
-using Terrain_chunk_map = std::map<glm::ivec2, std::shared_ptr<erhe::scene::Mesh>, erhe::terrain::Region_coordinate_less>;
+// One chunk: its mesh and the extremes of the heights its surface draws.
+class Terrain_chunk
+{
+public:
+    std::shared_ptr<erhe::scene::Mesh> mesh;
+    glm::vec2                          height_range{0.0f, 0.0f};
+};
+
+// Chunk coordinate -> chunk, ordered as erhe::terrain orders regions.
+using Terrain_chunk_map = std::map<glm::ivec2, Terrain_chunk, erhe::terrain::Region_coordinate_less>;
+
+// The rows and columns the region grid of the Properties window shows: the allocated region coordinates and their
+// neighbours, sorted; gap_coordinate marks a run of coordinates left out.
+class Terrain_region_layout
+{
+public:
+    static constexpr int gap_coordinate = std::numeric_limits<int>::min();
+
+    std::vector<int> columns; // i
+    std::vector<int> rows;    // j
+};
 
 // A height map terrain item (doc/plans/terrain_design.md D6, doc/editor/terrain.md).
 class Terrain
@@ -49,6 +72,16 @@ public:
     [[nodiscard]] auto get_data       () -> erhe::terrain::Terrain_data&;
     [[nodiscard]] auto get_data       () const -> const erhe::terrain::Terrain_data&;
     [[nodiscard]] auto get_snow_height() const -> float;
+    // Rebuilds every chunk, since the snow height colors them; the height must pass snow_height_refusal().
+    void set_snow_height(App_context& context, float snow_height);
+    // The lowest and highest height over the chunks, kept by update_chunks(); empty without chunks.
+    [[nodiscard]] auto get_height_range() const -> std::optional<glm::vec2>;
+
+    // Adds or removes a region of the data and updates the region layout; the caller then calls update_chunks().
+    void add_region   (glm::ivec2 region, const erhe::terrain::Region_fill& fill);
+    void insert_region(glm::ivec2 region, std::unique_ptr<erhe::terrain::Region> heights);
+    [[nodiscard]] auto remove_region(glm::ivec2 region) -> std::unique_ptr<erhe::terrain::Region>;
+    [[nodiscard]] auto get_region_layout() const -> const Terrain_region_layout&;
     [[nodiscard]] auto get_material   () const -> const std::shared_ptr<erhe::primitive::Material>&;
     [[nodiscard]] auto get_chunks     () const -> const Terrain_chunk_map&;
     // The child that holds the chunk meshes, so the terrain itself has no mesh child.
@@ -68,8 +101,12 @@ private:
     friend class Terrain_system;
     friend auto make_terrain(std::string_view name, float sample_spacing, int region_size) -> std::shared_ptr<Terrain>;
 
+    void update_region_layout();
+
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
-    float                                        m_snow_height{120.0f};
+    float                                        m_snow_height{default_snow_height};
+    std::optional<glm::vec2>                     m_height_range;
+    Terrain_region_layout                        m_region_layout;
     std::shared_ptr<erhe::primitive::Material>   m_material;
     std::shared_ptr<erhe::scene::Node>           m_chunk_root;
     Terrain_chunk_map                            m_chunks;

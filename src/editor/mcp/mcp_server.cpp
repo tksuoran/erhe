@@ -834,6 +834,8 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "terrain_create",                 &Mcp_server::action_terrain_create                },
         { "terrain_get",                    &Mcp_server::query_terrain_get                    },
         { "terrain_get_height",             &Mcp_server::query_terrain_get_height             },
+        { "terrain_add_region",             &Mcp_server::action_terrain_add_region            },
+        { "terrain_remove_region",          &Mcp_server::action_terrain_remove_region         },
         { "level_get_kits",                 &Mcp_server::query_level_kits                     },
         { "level_get_kit_thumbnails",       &Mcp_server::query_level_kit_thumbnails           },
         { "level_place_pieces",             &Mcp_server::action_level_place_pieces            },

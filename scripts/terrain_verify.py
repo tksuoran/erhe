@@ -18,9 +18,20 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 - pick: raycast straight down at three positions hits a chunk of the terrain at the height
   terrain_get_height reports, within 1 mm; outside the terrain terrain_get_height reports outside;
   a click on a chunk in the scene's viewport selects the terrain item;
+- regions: terrain_add_region beside the noise terrain raises the sample and chunk counts and draws the quads across
+  the border (raycast and terrain_get_height); its heights and hash equal those of a reference terrain made at once
+  over the same region set with the same fill; a flat region changes the hash and the kept height range, which equals
+  a pass over the samples after each change; the corner quad of four regions follows the diagonal region; removing
+  the region restores the hash and takes the border quads out of the ray; undo and redo of both restore the hashes
+  and the quads; the tools refuse invalid arguments (types included) with replies of their own and the last region;
+  the Create window's Terrain form makes a terrain of its defaults; the Properties window with the terrain selected
+  shows the Terrain group (a capture_screenshot whose allocated region cells are drawn in their color), its grid
+  submits a few dozen cells with a region 3000 regions away, a click on a + cell adds a region, two clicks on it
+  remove it, a selection change and an MCP add drop an armed removal, a drag of Snow Height records one undo entry;
+  the group logs no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
-Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--keep]
+Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -388,6 +399,303 @@ def run_pick(editor, scene, created):
     check("pick: a click on a chunk in the viewport selects the terrain item", selected_ids == [created["id"]], str(selection)[:300])
 
 
+# --- regions ------------------------------------------------------------------------------------
+
+def region_call(editor, tool, scene, region, **extra):
+    arguments = {"scene_name": scene, "terrain_name": TERRAIN_NAME, "region": region}
+    arguments.update(extra)
+    reply = editor.call(tool, arguments)
+    editor.wait_idle()
+    return reply
+
+
+def undo_depth(editor):
+    return len(editor.call("get_undo_redo_stack").get("undo", []))
+
+
+def ray_on_terrain(editor, scene, local_x, local_z):
+    """(True, height) when a ray straight down at the local position hits a chunk of a terrain, else (False, None)."""
+    x, z = TERRAIN_ORIGIN[0] + local_x, TERRAIN_ORIGIN[2] + local_z
+    hit = editor.call("raycast", {"scene_name": scene, "origin": [x, 1000.0, z], "direction": [0.0, -1.0, 0.0], "max_distance": 5000.0})
+    if hit.get("hit") and str(hit.get("mesh_name", "")).startswith("chunk "):
+        return True, hit["position"][1]
+    return False, None
+
+
+def check_quads(editor, scene, label, points, present):
+    """Each point's quad is drawn (present) or not: the ray and terrain_get_height agree with that."""
+    details = []
+    ok = True
+    for local_x, local_z in points:
+        on_chunk, ray_height = ray_on_terrain(editor, scene, local_x, local_z)
+        height = height_at(editor, scene, TERRAIN_ORIGIN[0] + local_x, TERRAIN_ORIGIN[2] + local_z)
+        if present:
+            good = on_chunk and (height.get("outside") is False) and (abs(ray_height - height["height"]) <= 1.0e-3)
+        else:
+            good = (not on_chunk) and (height.get("outside") is True)
+        ok = ok and good
+        details.append(f"({local_x}, {local_z}): ray {'hit ' + format(ray_height, '.3f') if on_chunk else 'miss'}, outside {height.get('outside')}")
+    check(f"regions: {label}", ok, "; ".join(details))
+
+
+def check_kept_range(editor, scene, label):
+    state = terrain_get(editor, scene)
+    kept = state.get("kept_height_range")
+    check(f"regions: {label}: the kept height range equals a full pass over the heights",
+          (kept is not None) and (kept == [state.get("height_min"), state.get("height_max")]), f"kept {kept}, full {state.get('height_min')} .. {state.get('height_max')}")
+
+
+# Local positions in the quad strip between region (1, 0) and region (2, 0), and of the corner quad of regions (1, 1) .. (2, 2).
+SEAM_POINTS   = ((511.5, 100.25), (511.25, 3.5), (511.75, 250.5))
+CORNER_POINTS = ((511.5, 511.5),)
+
+
+def run_regions(editor, scene):
+    noise_fill = TERRAIN_ARGS["fill"]
+    before = terrain_get(editor, scene)
+    hash0 = before.get("hash")
+    check("regions: the terrain starts with 4 regions, 512 x 512 samples and 64 chunks",
+          (before.get("region_count") == 4) and (before.get("sample_count") == 512 * 512) and (before.get("chunk_count") == 64), str(before.get("regions")))
+    check_kept_range(editor, scene, "at the start")
+    check_quads(editor, scene, "before the add the quads beyond the border are not drawn", SEAM_POINTS, False)
+
+    added = region_call(editor, "terrain_add_region", scene, [2, 0], fill=noise_fill)
+    hash1 = added.get("hash")
+    check("regions: terrain_add_region beside the terrain raises the sample and chunk counts",
+          (added.get("region_count") == 5) and (added.get("sample_count") == 512 * 512 + 256 * 256) and (added.get("chunk_count") == 80)
+          and ([2, 0] in added.get("regions", [])) and (hash1 not in (None, hash0)),
+          f"{added.get('region_count')} regions, {added.get('sample_count')} samples, {added.get('chunk_count')} chunks")
+    check_quads(editor, scene, "after the add the quads across the border are drawn (the neighbour chunk was rebuilt)", SEAM_POINTS, True)
+    check_kept_range(editor, scene, "after the add")
+
+    # The heights at and across the border, for the comparison with a reference terrain below.
+    probe_points = ((511.0, 0.0), (512.0, 17.0), (512.0, 255.0), (600.25, 100.75), (767.0, 255.0), (511.5, 128.5))
+    added_heights = [height_at(editor, scene, TERRAIN_ORIGIN[0] + x, TERRAIN_ORIGIN[2] + z).get("height") for x, z in probe_points]
+
+    # The control: a flat region far below the noise is a different surface, and the kept range follows it.
+    flat = region_call(editor, "terrain_add_region", scene, [0, 2], fill={"kind": "flat", "height": -100.0})
+    check("regions: a flat region at -100 m makes another hash and lowers the kept height range to -100",
+          (flat.get("hash") not in (hash0, hash1)) and ((flat.get("kept_height_range") or [0.0])[0] == -100.0), str(flat.get("kept_height_range")))
+    check_kept_range(editor, scene, "with the flat region")
+    editor.call("undo")
+    editor.wait_idle()
+    check("regions: undo of the flat region gives the hash after the first add", terrain_get(editor, scene).get("hash") == hash1)
+    check_kept_range(editor, scene, "after the undo of the flat region")
+
+    # The corner quad of regions (1, 1), (2, 1), (1, 2), (2, 2) exists only while all four do.
+    region_call(editor, "terrain_add_region", scene, [2, 1], fill=noise_fill)
+    region_call(editor, "terrain_add_region", scene, [1, 2], fill=noise_fill)
+    check_quads(editor, scene, "without the diagonal region the corner quad is not drawn", CORNER_POINTS, False)
+    region_call(editor, "terrain_add_region", scene, [2, 2], fill=noise_fill)
+    check_quads(editor, scene, "the diagonal region draws the corner quad", CORNER_POINTS, True)
+    region_call(editor, "terrain_remove_region", scene, [2, 2])
+    check_quads(editor, scene, "removing the diagonal region removes the corner quad", CORNER_POINTS, False)
+    for _ in range(4):
+        editor.call("undo")
+        editor.wait_idle()
+    check("regions: undo of the corner sequence gives the hash after the first add", terrain_get(editor, scene).get("hash") == hash1)
+
+    removed = region_call(editor, "terrain_remove_region", scene, [2, 0])
+    check("regions: terrain_remove_region restores the earlier hash and counts",
+          (removed.get("hash") == hash0) and (removed.get("sample_count") == 512 * 512) and (removed.get("chunk_count") == 64)
+          and ([c["chunk"] for c in removed.get("chunks", [])] == [c["chunk"] for c in before.get("chunks", [])]),
+          f"{removed.get('hash')}, {removed.get('chunk_count')} chunks")
+    check_quads(editor, scene, "after the remove the quads across the border are gone from the chunk meshes", SEAM_POINTS, False)
+    check_kept_range(editor, scene, "after the remove")
+    expected = (("undo of the remove", "undo", hash1, 80, True), ("undo of the add", "undo", hash0, 64, False),
+                ("redo of the add", "redo", hash1, 80, True), ("redo of the remove", "redo", hash0, 64, False))
+    for label, tool, expected_hash, expected_chunks, present in expected:
+        editor.call(tool)
+        editor.wait_idle()
+        state = terrain_get(editor, scene)
+        check(f"regions: {label} restores the hash and {expected_chunks} chunks",
+              (state.get("hash") == expected_hash) and (state.get("chunk_count") == expected_chunks), f"{state.get('hash')}, {state.get('chunk_count')} chunks")
+        check_quads(editor, scene, f"{label}: the border quads are {'drawn' if present else 'not drawn'}", SEAM_POINTS[:1], present)
+
+    # Continuity, sharply: a reference terrain made at once with the same fill over the same region set has the same heights.
+    reference_offset = 5000.0
+    reference = editor.call("terrain_create", {
+        "scene_name": scene, "name": "Reference Terrain", "position": [TERRAIN_ORIGIN[0] + reference_offset, 0.0, TERRAIN_ORIGIN[2]],
+        "region_size": 256, "region_min": [0, 0], "region_count": [3, 2], "fill": noise_fill})
+    editor.wait_idle()
+    reference = editor.call("terrain_remove_region", {"scene_name": scene, "terrain_name": "Reference Terrain", "region": [2, 1]})
+    editor.wait_idle()
+    mismatches = []
+    for (local_x, local_z), ours in zip(probe_points, added_heights):
+        theirs = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": "Reference Terrain",
+                                                    "x": TERRAIN_ORIGIN[0] + reference_offset + local_x, "z": TERRAIN_ORIGIN[2] + local_z}).get("height")
+        if (ours is None) or (ours != theirs):
+            mismatches.append(f"({local_x}, {local_z}): {ours} / {theirs}")
+    check("regions: the added region equals the same region of a terrain made at once with the same fill (hash and heights at and across the border)",
+          (reference.get("hash") == hash1) and (reference.get("regions") == added.get("regions")) and not mismatches,
+          f"hash {reference.get('hash')} / {hash1}; {'; '.join(mismatches)}")
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [reference["id"]]})
+    editor.wait_idle()
+
+    for label, tool, arguments in (
+        ("an allocated region",              "terrain_add_region",    {"region": [0, 0]}),
+        ("an out-of-range coordinate",       "terrain_add_region",    {"region": [1 << 21, 0]}),
+        ("an octave count of 0",             "terrain_add_region",    {"region": [3, 0], "fill": {"kind": "noise", "octave_count": 0}}),
+        ("a fill kind that is not a string", "terrain_add_region",    {"region": [3, 0], "fill": {"kind": 3}}),
+        ("an unknown argument",              "terrain_add_region",    {"region": [3, 0], "bogus": 1}),
+        ("a terrain_name that is not a string", "terrain_add_region", {"region": [3, 0], "terrain_name": 5}),
+        ("a negative terrain_id",            "terrain_remove_region", {"region": [0, 0], "terrain_id": -1, "terrain_name": None}),
+        ("a scene_name that is not a string", "terrain_remove_region", {"region": [0, 0], "scene_name": 7}),
+        ("an unallocated region",            "terrain_remove_region", {"region": [5, 5]})
+    ):
+        merged = dict({"scene_name": scene, "terrain_name": TERRAIN_NAME}, **arguments)
+        merged = {key: value for key, value in merged.items() if value is not None}
+        refusal = editor.refusal(tool, merged)
+        check(f"regions: {tool} refuses {label} with a reply of its own", (refusal is not None) and ("threw" not in refusal), str(refusal)[:200])
+    for label, arguments in (("a name that is not a string", {"name": 5}), ("a fill kind that is not a string", {"name": "bad", "fill": {"kind": []}})):
+        refusal = editor.refusal("terrain_create", dict({"scene_name": scene}, **arguments))
+        check(f"regions: terrain_create refuses {label} with a reply of its own", (refusal is not None) and ("threw" not in refusal), str(refusal)[:200])
+    single = editor.call("terrain_create", {"scene_name": scene, "name": "Single Region", "region_size": 64, "position": [0.0, -500.0, 0.0]})
+    editor.wait_idle()
+    last = editor.refusal("terrain_remove_region", {"scene_name": scene, "terrain_name": "Single Region", "region": [0, 0]})
+    check("regions: terrain_remove_region refuses the last region of a terrain", (last is not None) and ("last region" in last), str(last))
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [single["id"]]})
+    editor.wait_idle()
+    check("regions: the terrain is unchanged after the refusals", terrain_get(editor, scene).get("hash") == hash0)
+
+    run_regions_ui(editor, scene, hash0)
+
+
+def region_cells(editor, window):
+    """The region grid cells the window submitted in the recorded frame, by coordinate."""
+    items = editor.call("get_imgui_items", {"window": window, "limit": 5000, "visible_only": False, "label_contains": "region "}).get("items", [])
+    cells = {}
+    for item in items:
+        match = re.search(r"region (-?\d+) (-?\d+)$", item.get("display_label", ""))
+        if match:
+            cells[(int(match.group(1)), int(match.group(2)))] = item
+    return cells
+
+
+def click_cell(editor, window, region):
+    cell = region_cells(editor, window).get(region)
+    if cell is None:
+        return False
+    editor.call("imgui_click", {"window": window, "label": cell["display_label"]})
+    editor.wait_idle()
+    return True
+
+
+def item_by_label(editor, window, label):
+    items = editor.call("get_imgui_items", {"window": window, "limit": 3000, "visible_only": False, "label_contains": label}).get("items", [])
+    return next((item for item in items if (item.get("label") == label) or (item.get("display_label") == label) or item.get("display_label", "").startswith(label + ".")), None)
+
+
+def run_regions_ui(editor, scene, hash0):
+    terrain_id = terrain_get(editor, scene)["id"]
+    editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
+    editor.wait_idle()
+
+    # The Create window's Terrain entry: its form with the defaults makes a 1 x 1 region terrain under the scene root.
+    editor.call("set_window_visibility", {"title": "Create", "visible": True, "focus": True})
+    editor.wait_idle()
+    editor.call("imgui_click", {"window": "Create", "label": "Terrain"})
+    editor.wait_idle()
+    editor.call("imgui_click", {"window": "Create", "label": "Create Terrain"})
+    editor.wait_idle()
+    made = editor.call("terrain_get", {"scene_name": scene, "terrain_name": "Terrain"}) if editor.refusal(
+        "terrain_get", {"scene_name": scene, "terrain_name": "Terrain"}) is None else {}
+    check("regions: the Create window's Terrain form makes a terrain with the defaults (1 region of 256, 16 chunks, flat)",
+          (made.get("region_count") == 1) and (made.get("region_size") == 256) and (made.get("sample_spacing") == 1.0)
+          and (made.get("chunk_count") == 16) and (made.get("height_min") == 0.0) and (made.get("height_max") == 0.0), str(made)[:300])
+    if made:
+        editor.call("undo")
+        editor.wait_idle()
+    editor.call("set_window_visibility", {"title": "Create", "visible": False})
+    editor.wait_idle()
+
+    properties = "Properties"
+    editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
+    editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
+    editor.wait_idle()
+    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
+               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
+    if headers and not headers[-1].get("status", {}).get("opened"):
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
+        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
+        editor.wait_idle()
+    cells = region_cells(editor, properties)
+    if (0, 0) in cells:
+        editor.call("imgui_scroll_to_item", {"window": properties, "label": cells[(0, 0)]["display_label"], "align": "center"})
+        editor.wait_idle()
+    image_path = os.path.join(OUTPUT_DIR, "terrain_properties.png")
+    editor.call("capture_screenshot", {"path": image_path})
+    print(f"image: {image_path}", flush=True)
+    # The read-only rows draw text, which the item recorder does not list; the screenshot shows them.
+    rows = [label for label in ("Snow Height", "New Region Fill") if item_by_label(editor, properties, label) is not None]
+    cells = region_cells(editor, properties)
+    colored = False
+    if ((1, 1) in cells) and os.path.isfile(image_path):
+        width, _, pixels = pav.decode_png(image_path)
+        x, y = int(cells[(1, 1)]["center_x"]), int(cells[(1, 1)]["center_y"])
+        offset = (y * width + x) * 4
+        r, g, b = pixels[offset], pixels[offset + 1], pixels[offset + 2]
+        colored = (g > r + 20) and (g > b + 20) and (g > 60)
+    ring = {(i, j) for i in range(-1, 3) for j in range(-1, 3)}
+    check("regions: the Properties window shows the Terrain group's rows and the region grid (4 regions and their ring), the allocated cells in their color",
+          (len(rows) == 2) and (set(cells) == ring) and colored, f"rows {rows}, cells {sorted(cells)}, colored {colored}")
+
+    # A far region: the grid draws the visible cells of its compressed layout only, and both groups stay reachable.
+    region_call(editor, "terrain_add_region", scene, [3000, 300], fill={"kind": "flat", "height": 0.0})
+    editor.wait_frames(2)
+    far_cells = region_cells(editor, properties)
+    check("regions: with a region 3000 regions away the grid submits a few dozen cells, the far region and the near ones among them",
+          (len(far_cells) <= 64) and ((3000, 300) in far_cells) and ((1, 1) in far_cells), f"{len(far_cells)} cells")
+    editor.call("undo")
+    editor.wait_idle()
+
+    depth = undo_depth(editor)
+    click_cell(editor, properties, (2, 0))
+    state = terrain_get(editor, scene)
+    check("regions: a click on the + cell of region (2, 0) adds it with the section's fill (flat 0) as one undo entry",
+          ([2, 0] in state.get("regions", [])) and (state.get("chunk_count") == 80) and (undo_depth(editor) == depth + 1), str(state.get("regions")))
+    click_cell(editor, properties, (2, 0))
+    check("regions: one click on an allocated cell only arms its removal", [2, 0] in terrain_get(editor, scene).get("regions", []))
+    click_cell(editor, properties, (2, 0))
+    state = terrain_get(editor, scene)
+    check("regions: a second click on the cell removes the region and restores the hash",
+          ([2, 0] not in state.get("regions", [])) and (state.get("hash") == hash0) and (undo_depth(editor) == depth + 2), str(state.get("regions")))
+
+    # An armed removal is dropped by a selection change and by a change of the region set.
+    click_cell(editor, properties, (1, 1))
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+    editor.wait_idle()
+    editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
+    editor.wait_idle()
+    click_cell(editor, properties, (1, 1))
+    check("regions: a selection change disarms: after it one click on the armed cell removes nothing",
+          [1, 1] in terrain_get(editor, scene).get("regions", []))
+    region_call(editor, "terrain_add_region", scene, [3, 0], fill={"kind": "flat", "height": 0.0})
+    click_cell(editor, properties, (1, 1))
+    check("regions: a region set change disarms: after an MCP add one click on the armed cell removes nothing",
+          [1, 1] in terrain_get(editor, scene).get("regions", []))
+    editor.call("undo")
+    editor.wait_idle()
+    check("regions: undo of the MCP add restores the hash", terrain_get(editor, scene).get("hash") == hash0)
+    editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
+    editor.wait_idle()
+
+    depth = undo_depth(editor)
+    snow = item_by_label(editor, properties, "Snow Height")
+    if snow is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": snow["id"]})
+        rect = editor.call("get_imgui_item_rect", {"window": properties, "id": snow["id"]})
+        x, y = rect["center_x"], rect["center_y"]
+        editor.call("mouse_drag", {"from": [x, y], "to": [x - 40.0, y], "frames": 10})
+        editor.wait_idle()
+    after = terrain_get(editor, scene)
+    check("regions: a drag of Snow Height records one entry and lowers the snow height, the heights unchanged",
+          (after.get("snow_height", 120.0) < 120.0) and (after.get("hash") == hash0) and (undo_depth(editor) == depth + 1), f"snow {after.get('snow_height')}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("regions: undo of the snow height edit gives 120 m back", terrain_get(editor, scene).get("snow_height") == 120.0)
+
+
 def check_close_released(editor, scene):
     """Closing a terrain's scene releases every item of it, the terrain's parts and the undo history's included."""
     log_start = len(pav.read_log())
@@ -409,9 +717,10 @@ def main():
     parser.add_argument("--only-create", action="store_true", help="run only the create group")
     parser.add_argument("--only-render", action="store_true", help="run only the render group")
     parser.add_argument("--only-pick",   action="store_true", help="run only the pick group")
+    parser.add_argument("--only-regions", action="store_true", help="run only the regions group")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick)
+    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -442,6 +751,11 @@ def main():
             run_render(editor, scene, created, baseline_path)
         if run_all or args.only_pick:
             run_pick(editor, scene, created)
+        if run_all or args.only_regions:
+            log_start = len(pav.read_log())
+            run_regions(editor, scene)
+            warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
+            check("regions: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

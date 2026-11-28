@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -142,6 +143,13 @@ public:
 // the piece's enabled connectors again.
 class Kit_piece_connectors_changed_message
 {
+};
+
+// A terrain's region set changed: a Terrain_region_operation execute, undo or redo (doc/editor/terrain.md "Properties").
+class Terrain_regions_changed_message
+{
+public:
+    std::size_t terrain_id{0};
 };
 
 // A curve's path or world transform changed (doc/editor/curves.md "Change notification"): sent once per

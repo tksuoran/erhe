@@ -31,6 +31,7 @@ public:
     erhe::message_bus::Message_bus<Kit_layout_changed_message,    queue> kit_layout_changed;
     erhe::message_bus::Message_bus<Kit_piece_connectors_changed_message, queue> kit_piece_connectors_changed;
     erhe::message_bus::Message_bus<Curve_changed_message,         sync>  curve_changed;
+    erhe::message_bus::Message_bus<Terrain_regions_changed_message, sync> terrain_regions_changed;
     erhe::message_bus::Message_bus<Scene_created_message,         sync>  scene_created;
     erhe::message_bus::Message_bus<Load_scene_file_message,       queue> load_scene_file;
     erhe::message_bus::Message_bus<Scene_saved_message,           sync>  scene_saved;

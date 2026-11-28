@@ -8,7 +8,7 @@ Provides the Create tool and shape generator classes for interactively creating 
 
 ## Key Types
 
-- **`Create`** -- A `Tool` that shows a panel with buttons for creating new shapes. Each button triggers a shape generator. Manages preview display, normal style, and density settings.
+- **`Create`** -- A `Tool` that shows a panel with buttons for creating new shapes. Each button triggers a shape generator. Manages preview display, normal style, and density settings. Its Nodes section also holds the Terrain button and form (`doc/editor/terrain.md` "Creating a terrain").
 
 - **`Create_shape`** -- Abstract base for interactive shape creation. Subclasses provide ImGui controls for their parameters and generate a `Brush` when invoked.
 

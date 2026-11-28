@@ -1,0 +1,134 @@
+#include "terrain/terrain_settings.hpp"
+#include "terrain/terrain.hpp"
+
+#include "erhe_item/hierarchy.hpp"
+#include "erhe_scene/trs_transform.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
+
+#include <cmath>
+#include <cstdlib>
+
+namespace editor {
+
+namespace {
+
+[[nodiscard]] auto is_valid_region_coordinate(const glm::ivec2 region) -> bool
+{
+    return (std::abs(region.x) <= max_region_coordinate) && (std::abs(region.y) <= max_region_coordinate);
+}
+
+} // anonymous namespace
+
+auto region_fill_refusal(const erhe::terrain::Region_fill& fill) -> std::optional<std::string>
+{
+    if (!std::isfinite(fill.height) || (std::abs(fill.height) > max_terrain_height)) {
+        return fmt::format("fill height is out of range (+-{} m)", max_terrain_height);
+    }
+    if ((fill.kind == erhe::terrain::Fill_kind::noise) && !erhe::terrain::is_valid_noise_parameters(fill.noise)) {
+        return fmt::format(
+            "noise parameters out of range: octave_count {} .. {}, amplitude within +-{} m, feature_size {} .. {} m",
+            erhe::terrain::min_noise_octave_count, erhe::terrain::max_noise_octave_count, erhe::terrain::max_noise_amplitude,
+            erhe::terrain::min_noise_feature_size, erhe::terrain::max_noise_feature_size
+        );
+    }
+    return {};
+}
+
+auto terrain_create_refusal(const Terrain_create_settings& settings) -> std::optional<std::string>
+{
+    if (settings.name.empty()) {
+        return std::string{"the name is empty"};
+    }
+    if (!std::isfinite(settings.position.x) || !std::isfinite(settings.position.y) || !std::isfinite(settings.position.z)) {
+        return std::string{"the position is not finite"};
+    }
+    if (!erhe::terrain::is_valid_sample_spacing(settings.sample_spacing)) {
+        return fmt::format(
+            "sample_spacing {} is outside {} .. {} m", settings.sample_spacing, erhe::terrain::min_sample_spacing, erhe::terrain::max_sample_spacing
+        );
+    }
+    if (!erhe::terrain::is_valid_region_size(settings.region_size)) {
+        return fmt::format("region_size {} is not 64, 128, 256, 512 or 1024", settings.region_size);
+    }
+    const glm::ivec2 count = settings.region_count;
+    if ((count.x < 1) || (count.y < 1) || (count.x > max_create_region_count) || (count.y > max_create_region_count) || ((count.x * count.y) > max_create_region_count)) {
+        return fmt::format("region_count must be at least 1 x 1 and at most {} regions", max_create_region_count);
+    }
+    if (!is_valid_region_coordinate(settings.region_min) || !is_valid_region_coordinate(settings.region_min + count - glm::ivec2{1, 1})) {
+        return fmt::format("the region coordinates are out of range (+-{})", max_region_coordinate);
+    }
+    const std::size_t sample_count =
+        static_cast<std::size_t>(count.x) * static_cast<std::size_t>(count.y) *
+        static_cast<std::size_t>(settings.region_size) * static_cast<std::size_t>(settings.region_size);
+    if (sample_count > max_terrain_sample_count) {
+        return fmt::format("{} samples is more than the {} of a terrain", sample_count, max_terrain_sample_count);
+    }
+    return region_fill_refusal(settings.fill);
+}
+
+auto terrain_name_refusal(const erhe::Hierarchy& parent, const std::string_view name) -> std::optional<std::string>
+{
+    if (name.empty()) {
+        return std::string{"the name is empty"};
+    }
+    for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
+        if (child->get_name() == name) {
+            return fmt::format("the scene root already has a child named '{}'", name);
+        }
+    }
+    return {};
+}
+
+auto terrain_region_add_refusal(const Terrain& terrain, const glm::ivec2 region, const erhe::terrain::Region_fill& fill) -> std::optional<std::string>
+{
+    const erhe::terrain::Terrain_data& data = terrain.get_data();
+    if (!is_valid_region_coordinate(region)) {
+        return fmt::format("region ({}, {}) is out of range (+-{})", region.x, region.y, max_region_coordinate);
+    }
+    if (data.find_region(region) != nullptr) {
+        return fmt::format("region ({}, {}) of terrain '{}' is already allocated", region.x, region.y, terrain.get_name());
+    }
+    const std::size_t region_samples = static_cast<std::size_t>(data.get_region_size()) * static_cast<std::size_t>(data.get_region_size());
+    if ((data.get_sample_count() + region_samples) > max_terrain_sample_count) {
+        return fmt::format("terrain '{}' would have more than {} samples", terrain.get_name(), max_terrain_sample_count);
+    }
+    return region_fill_refusal(fill);
+}
+
+auto terrain_region_remove_refusal(const Terrain& terrain, const glm::ivec2 region) -> std::optional<std::string>
+{
+    const erhe::terrain::Terrain_data& data = terrain.get_data();
+    if (data.find_region(region) == nullptr) {
+        return fmt::format("region ({}, {}) of terrain '{}' is not allocated", region.x, region.y, terrain.get_name());
+    }
+    if (data.get_region_count() == 1) {
+        return fmt::format("region ({}, {}) is the last region of terrain '{}'; delete the terrain instead", region.x, region.y, terrain.get_name());
+    }
+    return {};
+}
+
+auto snow_height_refusal(const float snow_height) -> std::optional<std::string>
+{
+    if (!std::isfinite(snow_height) || (std::abs(snow_height) > max_terrain_height)) {
+        return fmt::format("snow height is out of range (+-{} m)", max_terrain_height);
+    }
+    return {};
+}
+
+auto make_filled_terrain(const Terrain_create_settings& settings) -> std::shared_ptr<Terrain>
+{
+    ERHE_VERIFY(!terrain_create_refusal(settings).has_value());
+    const std::shared_ptr<Terrain> terrain = make_terrain(settings.name, settings.sample_spacing, settings.region_size);
+    for (int j = 0; j < settings.region_count.y; ++j) {
+        for (int i = 0; i < settings.region_count.x; ++i) {
+            terrain->add_region(settings.region_min + glm::ivec2{i, j}, settings.fill);
+        }
+    }
+    // World pose: the insert keeps the world transform the item has before it.
+    terrain->set_world_from_node(erhe::scene::Trs_transform{settings.position});
+    return terrain;
+}
+
+} // namespace editor
