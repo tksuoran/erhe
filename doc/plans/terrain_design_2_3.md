@@ -1,0 +1,197 @@
+# Terrain: design and build order of increments 2 and 3
+
+Status: in progress
+
+The design of increments 2 (building on the terrain) and 3 (surface
+materials) of `doc/plans/terrain.md` (T-numbers, rulings G1 - G12), on top
+of the minimum viable product (`doc/plans/terrain_design.md`, D1 - D10;
+as built: `doc/erhe/terrain.md`, `doc/editor/terrain.md`). Where a
+requirement's open point is not ruled, the design follows the proposal
+stated there; the choices this design adds are listed in "For the user to
+rule on".
+
+E-labels are cited from the code and the briefs and keep their meaning.
+
+## Increment 2: building on the terrain
+
+### E1 Ray query (T7.2)
+
+- `erhe::terrain` gains a ray intersection over the heights: the ray is
+  walked through the quads it crosses in (x, z) and tested against the two
+  triangles each quad is drawn with, so a ray hit, a height query and the
+  level 0 chunk mesh agree. It returns the nearest front or back hit with
+  its distance, position and normal, and takes local positions.
+- `Terrain` wraps it for world rays; MCP `terrain_raycast` takes a world
+  origin and direction and replies with the hit or "no hit".
+
+### E2 Collision (T6.1, T6.2)
+
+- Every chunk is one static body of the scene's physics world: a triangle
+  mesh shape (`ICollision_shape::create_mesh_shape_shared`) built from the
+  chunk's vertices and the index list of the terrain's collision level,
+  without the skirt triangles, set on the chunk node through
+  `Node_physics_system`. Per chunk bodies keep a stroke's collision cost
+  to the chunks it changed; the shape API is the one both backends
+  implement (G6).
+- The collision level is a per terrain setting, 0 (the sample grid,
+  default) to 4, edited in Properties and with `terrain_set_surface`,
+  stored in the terrain's record.
+- The bodies follow the heights when a stroke ends, and on every other
+  height change (an operation's execute and undo, a region add and
+  remove): the chunks rebuilt since the last collision build get a new
+  shape. During a stroke the collision surface is the one of the stroke's
+  start.
+- Chunk nodes stay `session_only` parts: no physics attachment of a
+  terrain reaches the scene file, and the body tools keep refusing the
+  parts.
+- `terrain_get` reports the number of collision bodies; the time of the
+  collision build is logged, and measured at open and at a stroke's end.
+
+### E3 Content on the terrain (T8.1)
+
+- Kit pieces land on the terrain (built with the minimum viable product).
+- Shapes placed by the brush tool outside kit mode land on the terrain
+  surface under the pointer, oriented by the surface normal as on a mesh.
+- The foliage paint tool paints, erases and undoes on a terrain. What it
+  places is scene content of the scene's own file and never a child of a
+  terrain part: foliage painted on a terrain is hosted as foliage with no
+  support mesh is, in world space, and stays where it is when chunks are
+  rebuilt. Following a sculpted height is future work
+  (`doc/plans/terrain.md` "Later").
+
+### E4 Navigation input (T8.2)
+
+The navigation mesh build admits the chunk meshes of terrains as walkable
+input although they are `session_only`, reading the resident triangle soup
+of each chunk's level 0 without its skirts.
+
+## Increment 3: surface materials
+
+### E5 Palette (T5.1)
+
+- A terrain has a palette of up to 8 surface materials. A palette entry
+  is a material of the scene's material library. The texture scale of an
+  entry is the UV scale of the material's own base color texture
+  transform, applied to the terrain's world (x, z) in metres.
+- An empty palette draws the terrain as the minimum viable product does
+  (the vertex color ramp).
+- The palette is edited in Properties (one material reference row per
+  entry: drop, pick, clear) and with MCP `terrain_set_palette`; each edit
+  is one undoable operation. Removing an entry that samples use leaves
+  those samples drawn by the rule (E7).
+- The palette holds its materials as scene-hosted references
+  (`doc/editor/coding_rules.md`), and is stored in the terrain's record
+  the way the scene's other features persist a material reference; an
+  entry whose material is not found at open is reported and left empty.
+
+### E6 Surface map (T5.2)
+
+- `erhe::terrain` regions gain a surface map beside the height map: per
+  sample a base entry, an overlay entry, a blend of 0 .. 255 from base to
+  overlay, and a painted flag (the model of Terrain3D's control map, G5).
+  A sample that is not painted is covered by the rule (E7).
+- Brush operations on the surface map, with the dab of D4:
+  - `paint`: samples inside the brush whose weight passes one half get
+    the selected entry as base with blend 0, and become painted.
+  - `spray`: samples inside the brush get the selected entry as overlay
+    and their blend raised by strength, weight and time; a blend that
+    reaches full makes the overlay the base.
+  - `unpaint`: samples whose weight passes one half lose the painted flag.
+- A surface stroke is one undo step with the tile record of D4, holding
+  surface samples instead of heights.
+- The surface map is stored one item per region beside the region's
+  heights, written when the session changed it, in the save's transaction
+  (T9.3). A container without surface items opens as all samples
+  unpainted.
+
+### E7 Rule (T5.3)
+
+The rule is the ramp of the minimum viable product with palette entries
+in place of colors: three entries the terrain names (flat, steep, snow),
+mixed by slope between 25 and 45 degrees and by the snow height over
+10 m. A rule entry that is not set draws as palette entry 0.
+
+### E8 Drawing (T5.4)
+
+- With a palette, the chunk builder writes per vertex the weights of the
+  8 palette entries (two 4-channel unorm8 custom attributes): a painted
+  sample gives `1 - blend` to its base and `blend` to its overlay, a rule
+  sample the rule's mix. The triangle interpolates the weights, which is
+  the linear mix of T5.4; the vertex color is white.
+- `erhe::primitive::Material` gains a list of layer materials (generic:
+  up to 8 materials mixed by vertex weights). The terrain's own material
+  lists the palette's materials. The material record names the layer
+  materials' record indices, and the material set keeps a layer material
+  and its textures resident while the layered material is drawn.
+- `standard.frag`, under a new shader variant derived from "the material
+  has layers and the mesh has the weight attributes": the shading inputs
+  are the weighted sum over the layers of base color (factor times the
+  base color texture sampled at the world (x, z) UV of E5), roughness and
+  metallic; the lighting, shadows and the debug modes run once on the
+  mix. The other texture slots of a layer material (normal, occlusion,
+  emissive) are not read.
+- The Terrain Checker debug mode keeps reading the terrain material's
+  own record.
+
+### E9 Tool and MCP (T11.1)
+
+- The terrain tool's operation list gains paint, spray and unpaint, with
+  the selected palette entry in Tool Properties (a list of the hovered
+  or selected terrain's entries by material name). The brush, the radius
+  binding, the stroke as a live edit, Escape and the right drag rules are
+  those of the sculpt operations; a right drag strokes nothing for the
+  surface operations.
+- `terrain_stroke` takes the surface operations and a palette entry;
+  `terrain_get` reports the palette, the rule entries and a hash of the
+  surface maps; `terrain_get_height` adds the entry weights at the
+  position.
+
+## Build order
+
+One step is one commit and one coder brief
+(`doc/agents/orchestration_harness.md`); each diff is reviewed before the
+commit. A step is checked with its own test cases and verify group only;
+the whole suites, the validation run and the measurements at working size
+run once, after both increments are built and the user has tested them
+(`AGENTS.md` "When to run the slow test suites"). A done step is removed
+from this list and what it built is described in `doc/erhe/terrain.md`
+and `doc/editor/terrain.md`.
+
+1. E1: the ray query, `terrain_raycast`, verify group `--only-query`.
+2. E2: collision, verify group `--only-collision` (a body dropped on a
+   sculpted terrain rests on its surface, before and after a stroke and
+   an undo).
+3. E3 and E4: brush shapes and foliage on the terrain, navigation input;
+   verify groups `--only-place` (extended) and `--only-navigation`.
+4. E6 and E7 in `erhe::terrain`: the surface map, its brush operations
+   and stroke record, the rule's weights, the chunk builder's weight
+   attributes, the surface byte form; `erhe_terrain_tests`.
+5. E8 and E5: layer materials in `erhe::primitive` and the scene
+   renderer, the shader variant, the terrain's palette and rule entries
+   with their operation, Properties rows, MCP and storage; verify group
+   `--only-surface` (rule only: a palette changes the rendered colors by
+   slope and height).
+6. E6 and E9 in the editor: surface strokes with the tool and MCP, undo,
+   the surface map's storage; `--only-surface` extended (paint, spray,
+   unpaint, undo, save and open).
+7. Final pass, after the user's test: the whole suites, the validation
+   run, collision and surface measurements at the working size of T1.4,
+   the Box3D build.
+
+## User test
+
+Filled in as the steps are built.
+
+## For the user to rule on
+
+- The palette holds 8 entries (T5.1 proposes 32). More entries need the
+  surface map as a texture read in the fragment shader in place of vertex
+  weights.
+- The texture scale of a palette entry is the material's own base color
+  UV scale (T5.1 proposes a scale per entry).
+- A layer contributes base color, roughness and metallic; normal maps of
+  palette materials are not read.
+- Collision is one body per chunk, built at a stroke's end; during a
+  stroke bodies rest on the surface of the stroke's start.
+- Foliage painted on a terrain is not parented to it and does not move
+  with a terrain that is moved.

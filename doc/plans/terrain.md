@@ -14,7 +14,8 @@ statement that no ruling carries is the planner's proposal; "For the user
 to rule on" lists the open points, and the build follows their proposed
 choices until they are ruled. The design of increment 1 is
 `doc/plans/terrain_design.md` and its build order
-`doc/plans/terrain_implementation.md`; a later increment is designed when
+`doc/plans/terrain_implementation.md`; increments 2 and 3 are designed in
+`doc/plans/terrain_design_2_3.md`; a later increment is designed when
 the user starts it. The
 document extends `doc/editor/scene.md` (scene content),
 `doc/editor/tools.md` (viewport tools) and `doc/editor/level_tools.md`

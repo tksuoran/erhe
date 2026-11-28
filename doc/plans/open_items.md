@@ -111,10 +111,11 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: the minimum viable product (increment 1) is built; the user's
-    rulings are open (`doc/plans/terrain_implementation.md` "User test"),
-    and increments 2 - 5 of `doc/plans/terrain.md` need them before their
-    design. Working notes: `memory-bank/topics/terrain.md`.
+29. Terrain: increments 2 and 3 are being built by the steps of
+    `doc/plans/terrain_design_2_3.md` "Build order"; its final pass waits
+    for the user's test. The user's rulings on increment 1 are open
+    (`doc/plans/terrain_implementation.md` "User test"). Working
+    notes: `memory-bank/topics/terrain.md`.
 
 ## Quest session follow-ups
 
