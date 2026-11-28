@@ -33,6 +33,15 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   within 1 mm, those from above at the distance of raycast on the chunk meshes; a removed region takes its quads out
   of the ray and undo brings them back; a moved terrain is hit at its new place and not at the old one; the tool
   refuses invalid arguments; the group logs no warning or error;
+- collision: a new terrain has one static body per chunk, which the body tools refuse; a dynamic box dropped on the
+  flat terrain rests at the surface and sleeps, one beside it falls; a box on a raised plateau rests on it; a stroke
+  lowering the ground under the sleeping box wakes it onto the lowered surface at the stroke's end and the undo pushes
+  it back up; a 3 m rise lifts a resting box onto it; a long box over a neighbour chunk wakes; collision levels 1 and 4
+  rebuild every body and no chunk, the boxes keep resting, a small box under the higher level 4 surface is lifted,
+  undo restores the level; removing a region drops the box resting on it while the box beside keeps resting; a moved
+  terrain carries its collision, also moved down under a sleeping box; a box on a deleted static slab falls; deleting
+  the terrain drops its box and its undo restores the bodies; the terrain item refuses a rigid body; the glTF file holds no chunk and only the box's physics; the opened terrain has its level and bodies and
+  holds a dropped box; closing the scene releases its items; the group logs no warning or error;
 - regions: terrain_add_region beside the noise terrain raises the sample and chunk counts and draws the quads across
   the border (raycast and terrain_get_height); its heights and hash equal those of a reference terrain made at once
   over the same region set with the same fill; a flat region changes the hash and the kept height range, which equals
@@ -56,8 +65,9 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   the height while held and records one lower entry at the release with the camera unmoved, a right drag with smooth
   selected changes nothing, a left press while that right button is held begins nothing, Escape before the first
   motion of a left press cancels its stroke, Alt + right drag moves the camera, a right drag beside the terrain turns the camera and
-  begins no stroke, a capture_screenshot with the tool active shows the brush circle in the brush color; the group
-  logs no warning or error;
+  begins no stroke, a capture_screenshot with the tool active shows the brush circle in the brush color, after the
+  cancelled strokes no chunk is collision dirty and a dropped box stays on the surface; the group logs no warning or
+  error (besides the box generator's normal fallback);
 - undo: one undo after a stroke of many dabs restores the hash from before it, redo the hash after it, each stroke is
   one undo entry; the group logs no warning or error;
 - save: a never-saved scene's first Save Scene writes the terrain container `<file name>.erhe_terrain` with the terrain
@@ -88,7 +98,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -1044,6 +1054,328 @@ def run_query(editor):
     editor.close(scene)
 
 
+# --- collision ----------------------------------------------------------------------------------
+
+COLLISION_NAME   = "Collision Terrain"
+COLLISION_ORIGIN = [0.0, 1.0, 0.0]
+COLLISION_FILL   = 2.0  # the flat fill; the world surface is COLLISION_ORIGIN[1] above it
+COLLISION_ARGS   = {"name": COLLISION_NAME, "position": COLLISION_ORIGIN, "sample_spacing": 1.0, "region_size": 64,
+                    "region_min": [0, 0], "region_count": [2, 2], "fill": {"kind": "flat", "height": COLLISION_FILL}}
+BOX_HALF         = 0.5
+# Far from the plateau, so even the cells of collision level 4 around it are flat.
+FLAT_POINT       = (12.0, 100.0)
+RAISE_POINT      = (44.0, 100.0)
+# A gentle hill in chunk (1, 1), clear of the boxes of the region checks.
+SLOPE_POINT      = (88.0, 80.0)
+# In the level 4 cell (32 .. 48, 96 .. 112) whose corner (48, 96) the rise lifts by 3 m, outside the rise itself:
+# the level 4 surface there is 3 * (u - v) = 3 * (4 - 1) / 16 above the sample grid.
+LEVEL_POINT      = (36.0, 97.0)
+LEVEL_RISE       = 3.0 * 3.0 / 16.0
+LEVEL_BOX_HALF   = 0.2
+
+
+def settle(editor, seconds):
+    """Runs `seconds` of simulation on the manual clock, waiting on the reported pending time."""
+    editor.call("advance_time", {"seconds": seconds})
+    deadline = time.monotonic() + 120.0
+    while editor.call("advance_time", {}).get("pending_seconds", 0.0) > 0.0:
+        if time.monotonic() > deadline:
+            raise RuntimeError("advance_time did not run its seconds")
+    editor.wait_idle()
+
+
+def drop_box(editor, scene, name, x, y, z, half=BOX_HALF):
+    reply = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [2.0 * half] * 3, "position": [x, y, z],
+                                         "motion_mode": "dynamic", "name": name})
+    editor.wait_idle()
+    node_id = reply.get("node_id", reply.get("id"))
+    if node_id is None:
+        node_id = next(n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["name"] == name)
+    # A body made by a tool enters the world asleep.
+    editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [node_id]})
+    editor.wait_idle()
+    return node_id
+
+
+def body_state(editor, scene, node_id):
+    return editor.call("get_physics_state", {"scene_name": scene, "node_id": node_id})
+
+
+def body_y(editor, scene, node_id):
+    return body_state(editor, scene, node_id).get("position", [0.0, None, 0.0])[1]
+
+
+def collision_counts(editor, scene):
+    state = terrain_get_named(editor, scene, COLLISION_NAME)
+    return state.get("collision_body_count"), state.get("chunk_count"), state.get("collision_dirty_count"), state
+
+
+def check_rest(label, y, expected, tolerance=0.05):
+    check(f"collision: {label}", (y is not None) and (abs(y - expected) <= tolerance), f"y {y}, expected {expected} +- {tolerance}")
+
+
+def run_collision(editor):
+    """Chunk collision bodies (doc/editor/terrain.md "Collision"): dynamic boxes rest on the terrain surface and follow
+    strokes, undo, region removal, a moved terrain, the collision level and a save and open."""
+    scene = create_scene(editor)
+    editor.call("terrain_create", dict(COLLISION_ARGS, scene_name=scene))
+    editor.wait_idle()
+    surface = COLLISION_ORIGIN[1] + COLLISION_FILL
+    terrain_id = terrain_get_named(editor, scene, COLLISION_NAME).get("id")
+    for label, tool, arguments in (
+        ("create_physics_body", "create_physics_body", {"node_id": terrain_id, "motion_mode": "dynamic", "shape": "box", "half_extents": [1.0, 1.0, 1.0]}),
+        ("edit_physics_body", "edit_physics_body", {"node_id": terrain_id, "motion_mode": "dynamic"}),
+        ("set_item_property Node_physics.motion_mode", "set_item_property", {"item_id": terrain_id, "property": "Node_physics.motion_mode", "value": "Dynamic"})
+    ):
+        refusal = editor.refusal(tool, dict({"scene_name": scene}, **arguments))
+        check(f"collision: {label} on the terrain item is refused: a terrain carries no rigid body",
+              (refusal is not None) and ("carries no rigid body" in refusal), str(refusal)[:200])
+    check("collision: the refused calls left the terrain item without a body",
+          editor.refusal("get_physics_state", {"scene_name": scene, "node_id": terrain_id}) is not None)
+    bodies, chunks, dirty, state = collision_counts(editor, scene)
+    check("collision: a new terrain has one static body per chunk, collision level 0 and nothing dirty",
+          (bodies == chunks == 4) and (dirty == 0) and (state.get("collision_level") == 0), f"bodies {bodies}, chunks {chunks}, dirty {dirty}")
+    chunk_ids = [c["id"] for c in state.get("chunks", [])]
+    chunk_body = body_state(editor, scene, chunk_ids[0]) if chunk_ids else {}
+    refusal = editor.refusal("edit_physics_body", {"scene_name": scene, "node_id": chunk_ids[0], "gravity_factor": 0.5}) if chunk_ids else None
+    check("collision: a chunk's body is static and the body tools refuse the chunk",
+          (chunk_body.get("motion_mode") == "static") and (refusal is not None), f"body {chunk_body}, refusal {str(refusal)[:160]}")
+
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("advance_time", {"mode": "manual"})
+    try:
+        flat_box = drop_box(editor, scene, "flat box", FLAT_POINT[0], surface + 5.0, FLAT_POINT[1])
+        beside_box = drop_box(editor, scene, "beside box", -10.0, surface + 5.0, 20.0)
+        settle(editor, 3.0)
+        check_rest("a box dropped on the flat terrain rests at the surface plus its half size", body_y(editor, scene, flat_box), surface + BOX_HALF)
+        beside_y = body_y(editor, scene, beside_box)
+        check("collision: a box dropped beside the terrain falls past its surface", (beside_y is not None) and (beside_y < surface - 10.0), f"y {beside_y}")
+        flat_state = body_state(editor, scene, flat_box)
+        check("collision: the resting box has gone to sleep", flat_state.get("is_active") is False, str(flat_state))
+
+        # A raised plateau: its stroke builds the collision at its end.
+        rise = 4.0
+        stroke(editor, scene, COLLISION_NAME, "raise", [[40.0, 40.0]], radius=12.0, strength=rise, falloff=0.25, time_step=1.0)
+        bodies, chunks, dirty, _ = collision_counts(editor, scene)
+        check("collision: after a stroke every chunk has its body and none is dirty", (bodies == chunks) and (dirty == 0), f"{bodies}, {chunks}, {dirty}")
+        plateau_box = drop_box(editor, scene, "plateau box", 40.0, surface + rise + 5.0, 40.0)
+        settle(editor, 3.0)
+        check_rest("a box dropped on the raised plateau rests on the plateau", body_y(editor, scene, plateau_box), surface + rise + BOX_HALF)
+
+        # Bodies a stroke does not bury stay untouched: a box on a static slab under the terrain and a box on a gentle
+        # slope, each in a chunk that a stroke away from them rebuilds.
+        slab_under = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [4.0, 0.5, 4.0], "position": [20.0, surface - 12.0, 30.0],
+                                                  "motion_mode": "static", "name": "slab under"})
+        editor.wait_idle()
+        slab_under_id = slab_under.get("node_id", slab_under.get("id"))
+        under_box = drop_box(editor, scene, "under box", 20.0, surface - 10.0, 30.0)
+        platform = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [4.0, 0.5, 4.0], "position": [55.0, surface + 20.0, 55.0],
+                                                "motion_mode": "static", "name": "platform"})
+        editor.wait_idle()
+        platform_id = platform.get("node_id", platform.get("id"))
+        platform_box = drop_box(editor, scene, "platform box", 55.0, surface + 22.0, 55.0)
+        stroke(editor, scene, COLLISION_NAME, "raise", [list(SLOPE_POINT)], radius=15.0, strength=3.0, falloff=1.0, time_step=1.0)
+        slope_box = drop_box(editor, scene, "slope box", SLOPE_POINT[0] + 6.0, surface + 4.0, SLOPE_POINT[1])
+        settle(editor, 4.0)
+        under_before = body_state(editor, scene, under_box)
+        platform_before = body_state(editor, scene, platform_box)
+        slope_before = body_state(editor, scene, slope_box)
+        stroke(editor, scene, COLLISION_NAME, "raise", [[55.0, 55.0]], radius=3.0, strength=1.0, falloff=0.25, time_step=1.0)
+        stroke(editor, scene, COLLISION_NAME, "lower", [[115.0, 115.0]], radius=3.0, strength=0.2, falloff=0.25, time_step=1.0)
+        under_after = body_state(editor, scene, under_box)
+        slope_after = body_state(editor, scene, slope_box)
+        platform_after = body_state(editor, scene, platform_box)
+        check("collision: a sleeping box on a static platform 20 m above the terrain keeps its position through a raise right below it",
+              (platform_before.get("is_active") is False)
+              and (platform_after.get("position") == platform_before.get("position")) and (abs(platform_before["position"][1] - (surface + 20.0 + 0.25 + BOX_HALF)) <= 0.05),
+              f"before {platform_before.get('position')} {platform_before.get('is_active')}, after {platform_after.get('position')} {platform_after.get('is_active')}")
+        check("collision: a sleeping box on a static slab 12 m under the terrain keeps its position and sleeps through a raise 42 m away in its chunk",
+              (under_before.get("is_active") is False) and (under_after.get("is_active") is False)
+              and (under_after.get("position") == under_before.get("position")) and (abs(under_before["position"][1] - (surface - 12.0 + 0.25 + BOX_HALF)) <= 0.05),
+              f"before {under_before.get('position')} {under_before.get('is_active')}, after {under_after.get('position')} {under_after.get('is_active')}")
+        check("collision: a sleeping box on a slope keeps its exact position and sleeps through an unrelated stroke in its chunk",
+              (slope_before.get("is_active") is False) and (slope_after.get("is_active") is False) and (slope_after.get("position") == slope_before.get("position"))
+              and (slope_before["position"][1] > surface + BOX_HALF + 0.2),
+              f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('position')} {slope_after.get('is_active')}")
+        # A static body made next to a sleeping box removes no support: the box sleeps on.
+        flat_asleep = body_state(editor, scene, flat_box)
+        beside_static = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [1.0, 1.0, 1.0],
+                                                     "position": [FLAT_POINT[0] + 2.0 * BOX_HALF, surface + BOX_HALF, FLAT_POINT[1]],
+                                                     "motion_mode": "static", "name": "beside static"})
+        editor.wait_idle()
+        beside_static_id = beside_static.get("node_id", beside_static.get("id"))
+        flat_after_static = body_state(editor, scene, flat_box)
+        check("collision: a static box created touching a sleeping box leaves it asleep where it was",
+              (flat_asleep.get("is_active") is False) and (flat_after_static.get("is_active") is False)
+              and (flat_after_static.get("position") == flat_asleep.get("position")), f"{flat_asleep.get('is_active')} -> {flat_after_static.get('is_active')}")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [beside_static_id, slab_under_id, under_box, slope_box, platform_id, platform_box]})
+        editor.wait_idle()
+
+        # Lowering the ground under the sleeping flat box: the box wakes and comes to rest on the new surface.
+        sink = 0.4
+        lowered = stroke(editor, scene, COLLISION_NAME, "lower", [list(FLAT_POINT)], radius=10.0, strength=sink, falloff=0.25, time_step=1.0)
+        settle(editor, 3.0)
+        check_rest("after a stroke lowers the ground under the resting box, it rests on the lowered surface",
+                   body_y(editor, scene, flat_box), surface - sink + BOX_HALF)
+        # Undo raises the ground into the box again: the solver pushes it back up onto the old surface.
+        editor.call("undo")
+        editor.wait_idle()
+        settle(editor, 3.0)
+        check_rest("after the undo of that stroke the ground pushes the box back up onto the old surface", body_y(editor, scene, flat_box), surface + BOX_HALF)
+        check("collision: the lowering stroke was one recorded entry", lowered.get("recorded") is True, str(lowered.get("recorded")))
+
+        # A rise larger than the box under a resting box: the box is lifted onto the raised surface, not buried.
+        rise_box = drop_box(editor, scene, "rise box", RAISE_POINT[0], surface + 5.0, RAISE_POINT[1])
+        top_box = drop_box(editor, scene, "top box", RAISE_POINT[0], surface + 7.0, RAISE_POINT[1])
+        # Beside the rise, where collision level 4 lies 0.56 m above the sample grid (a cell corner is raised): more
+        # than this box's height, so the box would end below that surface.
+        level_box = drop_box(editor, scene, "level box", LEVEL_POINT[0], surface + 5.0, LEVEL_POINT[1], LEVEL_BOX_HALF)
+        # Centred over chunk (1, 0), reaching into chunk (0, 0).
+        long_box = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [14.0, 0.5, 1.0], "position": [66.0, surface + 2.0, 10.0],
+                                                "motion_mode": "dynamic", "name": "long box"})
+        editor.wait_idle()
+        long_id = long_box.get("node_id", long_box.get("id"))
+        editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [long_id]})
+        settle(editor, 3.0)
+        check_rest("a box dropped where the rise will be rests on the flat ground", body_y(editor, scene, rise_box), surface + BOX_HALF)
+        stroke(editor, scene, COLLISION_NAME, "raise", [list(RAISE_POINT)], radius=8.0, strength=3.0, falloff=0.25, time_step=1.0)
+        settle(editor, 3.0)
+        check_rest("after a 3 m rise under the resting box it rests on the raised surface", body_y(editor, scene, rise_box), surface + 3.0 + BOX_HALF)
+        check_rest("the box stacked on it stays stacked, one box higher", body_y(editor, scene, top_box), surface + 3.0 + 3.0 * BOX_HALF)
+        long_asleep = body_state(editor, scene, long_id).get("is_active")
+        stroke(editor, scene, COLLISION_NAME, "lower", [[56.0, 10.0]], radius=5.0, strength=0.2, falloff=0.25, time_step=1.0)
+        long_woken = body_state(editor, scene, long_id).get("is_active")
+        check("collision: a sleeping long box centred over chunk (1, 0) wakes when a stroke rebuilds only chunk (0, 0) under its end",
+              (long_asleep is False) and (long_woken is True), f"active before {long_asleep}, after {long_woken}")
+
+        # Collision level 1 on the plateau, level 4 on the flat ground, then back.
+        for level, tolerance in ((1, 0.1), (4, 0.05)):
+            reply = editor.call("terrain_set_surface", {"scene_name": scene, "terrain_name": COLLISION_NAME, "collision_level": level})
+            editor.wait_idle()
+            settle(editor, 2.0)
+            check(f"collision: collision level {level} rebuilds every body and no chunk mesh",
+                  (reply.get("rebuilt_bodies") == reply.get("chunk_count")) and (reply.get("rebuilt_chunks") == 0) and (reply.get("collision_level") == level),
+                  f"bodies {reply.get('rebuilt_bodies')}, chunks {reply.get('rebuilt_chunks')} / {reply.get('chunk_count')}, level {reply.get('collision_level')}")
+            check_rest(f"at collision level {level} the flat box still rests on the flat ground", body_y(editor, scene, flat_box), surface + BOX_HALF, 0.05)
+            if level == 4:
+                check_rest("at collision level 4, whose surface lies above the box, the box is lifted and rests on it",
+                           body_y(editor, scene, level_box), surface + LEVEL_RISE + LEVEL_BOX_HALF, 0.15)
+            if level == 1:
+                check_rest("at collision level 1 the plateau box rests on the plateau within the level's error",
+                           body_y(editor, scene, plateau_box), surface + rise + BOX_HALF, tolerance)
+        editor.call("undo")
+        editor.wait_idle()
+        check("collision: undo of the collision level gives level 1 back", terrain_get_named(editor, scene, COLLISION_NAME).get("collision_level") == 1)
+
+        # A removed region takes its bodies; a box resting there falls, a box on the region beside keeps resting.
+        removed_box = drop_box(editor, scene, "removed box", 100.0, surface + 5.0, 100.0)
+        kept_box = drop_box(editor, scene, "kept box", 100.0, surface + 5.0, 30.0)
+        settle(editor, 3.0)
+        check_rest("a box dropped on region (1, 1) rests on it", body_y(editor, scene, removed_box), surface + BOX_HALF)
+        region_call_named = editor.call("terrain_remove_region", {"scene_name": scene, "terrain_name": COLLISION_NAME, "region": [1, 1]})
+        editor.wait_idle()
+        settle(editor, 2.0)
+        removed_y = body_y(editor, scene, removed_box)
+        bodies, chunks, dirty, _ = collision_counts(editor, scene)
+        check("collision: after region (1, 1) is removed the box on it falls, the box on region (1, 0) rests, one body per chunk",
+              (removed_y is not None) and (removed_y < surface - 10.0) and (abs(body_y(editor, scene, kept_box) - (surface + BOX_HALF)) <= 0.05)
+              and (bodies == chunks == 3) and (region_call_named.get("chunk_count") == 3), f"fallen y {removed_y}, bodies {bodies}, chunks {chunks}")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [flat_box, beside_box, plateau_box, removed_box, kept_box, rise_box, top_box, level_box, long_id]})
+        editor.wait_idle()
+
+        # A moved terrain carries its collision.
+        lift = 10.0
+        editor.call("set_node_transform", {"scene_name": scene, "node_name": COLLISION_NAME, "translation": [0.0, COLLISION_ORIGIN[1] + lift, 0.0]})
+        editor.wait_idle()
+        moved_box = drop_box(editor, scene, "moved box", 20.0, surface + lift + 5.0, 50.0)
+        settle(editor, 3.0)
+        check_rest("after the terrain moved up by 10 m, a box dropped on it rests on the moved surface", body_y(editor, scene, moved_box), surface + lift + BOX_HALF)
+        lift = 5.0
+        editor.call("set_node_transform", {"scene_name": scene, "node_name": COLLISION_NAME, "translation": [0.0, COLLISION_ORIGIN[1] + lift, 0.0]})
+        editor.wait_idle()
+        settle(editor, 3.0)
+        check_rest("after the terrain moved down by 5 m, the sleeping box on it follows down onto it", body_y(editor, scene, moved_box), surface + lift + BOX_HALF)
+
+        # A static slab removed from under a resting box: the box falls.
+        slab = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [4.0, 0.5, 4.0], "position": [-200.0, 50.0, 0.0],
+                                            "motion_mode": "static", "name": "slab"})
+        editor.wait_idle()
+        slab_id = slab.get("node_id", slab.get("id"))
+        slab_box = drop_box(editor, scene, "slab box", -200.0, 52.0, 0.0)
+        settle(editor, 3.0)
+        check_rest("a box dropped on a static slab rests on it", body_y(editor, scene, slab_box), 50.25 + BOX_HALF)
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [slab_id]})
+        editor.wait_idle()
+        settle(editor, 2.0)
+        slab_y = body_y(editor, scene, slab_box)
+        check("collision: the sleeping box falls when the static slab under it is deleted", (slab_y is not None) and (slab_y < 40.0), f"y {slab_y}")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [slab_box]})
+        editor.wait_idle()
+
+        # Deleting the terrain takes its collision; undo brings it back.
+        terrain_id = terrain_get_named(editor, scene, COLLISION_NAME).get("id")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [terrain_id]})
+        editor.wait_idle()
+        settle(editor, 2.0)
+        fallen_y = body_y(editor, scene, moved_box)
+        check("collision: deleting the terrain drops the box resting on it", (fallen_y is not None) and (fallen_y < surface + lift - 5.0), f"y {fallen_y}")
+        editor.call("undo")
+        editor.wait_idle()
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [moved_box]})
+        editor.wait_idle()
+        saved_box = drop_box(editor, scene, "saved box", 20.0, surface + lift + 5.0, 50.0)
+        settle(editor, 3.0)
+        bodies, chunks, dirty, _ = collision_counts(editor, scene)
+        check_rest("after the undo of the delete a box dropped on the terrain rests on it", body_y(editor, scene, saved_box), surface + lift + BOX_HALF)
+        check("collision: after the undo of the delete every chunk has its body", (bodies == chunks == 3) and (dirty == 0), f"{bodies}, {chunks}, {dirty}")
+
+        # Save and open: the collision level is stored and the bodies are built at the open.
+        path = os.path.join(OUTPUT_DIR, "collision.gltf")
+        editor.call("toggle_physics", {"enabled": False})
+        editor.save(scene, path)
+        with open(path, "r", encoding="utf-8") as handle:
+            gltf = json.load(handle)
+        node_names = [node.get("name", "") for node in gltf.get("nodes", [])]
+        physics_nodes = [node.get("name", "") for node in gltf.get("nodes", [])
+                         if "Node_physics.motion_mode" in node.get("extensions", {}).get("ERHE_node", {}).get("properties", {})]
+        check("collision: the glTF file holds no chunk node and the saved box is its one physics node",
+              (not any(name.startswith("chunk ") for name in node_names)) and (physics_nodes == ["saved box"]), f"physics nodes {physics_nodes}")
+        editor.close(scene)
+        scene = editor.load(path)
+        bodies, chunks, dirty, state = collision_counts(editor, scene)
+        check("collision: the opened terrain has its collision level 1 and one body per chunk",
+              (state.get("collision_level") == 1) and (bodies == chunks == 3) and (dirty == 0), f"level {state.get('collision_level')}, {bodies}, {chunks}, {dirty}")
+        editor.call("toggle_physics", {"enabled": True})
+        reopened_box = drop_box(editor, scene, "reopened box", 20.0, surface + lift + 5.0, 20.0)
+        settle(editor, 3.0)
+        check_rest("on the opened terrain a dropped box rests on the surface", body_y(editor, scene, reopened_box), surface + lift + BOX_HALF)
+    finally:
+        editor.call("toggle_physics", {"enabled": False})
+        editor.call("advance_time", {"mode": "wall_clock"})
+        editor.wait_idle()
+    check_close_released_named(editor, scene, "collision")
+
+
+def group_warnings(log_start):
+    """The warning and error lines since log_start, less the box generator's own normal fallback (the dropped boxes)."""
+    return [line for line in pav.read_log()[log_start:].splitlines()
+            if (("] [W] [" in line) or ("] [E] [" in line)) and ("Used fallback smooth normal" not in line)]
+
+
+def check_close_released_named(editor, scene, group):
+    log_start = len(pav.read_log())
+    editor.close(scene)
+    pattern = re.compile(r"scene-close (check: all \d+ tracked items of closed scene '" + re.escape(scene) + r"' released.*|leak: .*)")
+    found = None
+    for _ in range(240):
+        match = pattern.search(pav.read_log()[log_start:])
+        if match:
+            found = match.group(0)
+            break
+        editor.wait_frames(5)
+    check(f"{group}: closing the scene releases all its items", (found is not None) and found.startswith("scene-close check: all"), str(found))
+
+
 # --- regions ------------------------------------------------------------------------------------
 
 def region_call(editor, tool, scene, region, **extra):
@@ -1674,7 +2006,6 @@ def run_tool(editor, scene):
         check("tool: Escape during a drag writes the heights from before the stroke back and records nothing",
               (changed != after) and (terrain_get(editor, scene).get("hash") == after) and (len(undo_entries(editor)) == depth + 1),
               f"changed while held {changed != after}")
-
         editor.call("undo")
         editor.wait_idle()
         check("tool: undo of the tool's stroke restores the hash from before it", terrain_get(editor, scene).get("hash") == hash0)
@@ -1843,6 +2174,30 @@ def run_tool(editor, scene):
         check("tool: on a terrain at 100 km with 0.25 m spacing every one of 98 interior pointer positions gives a brush (down and at 45 degrees)",
               (positions == 98) and not missing, f"{len(missing)} of {positions} without a brush: {', '.join(missing[:6])}")
         editor.call("delete_nodes", {"scene_name": scene, "ids": [far["id"]]})
+        editor.wait_idle()
+
+        # The strokes cancelled above left no chunk collision dirty, and the bodies hold a box on the surface.
+        cancel_dirty = terrain_get(editor, scene).get("collision_dirty_count")
+        editor.call("toggle_physics", {"enabled": True})
+        editor.call("advance_time", {"mode": "manual"})
+        try:
+            cancel_box = drop_box(editor, scene, "cancel box", x0, height_at(editor, scene, x0, z0)["height"] + 2.0, z0)
+            cancel_state = {}
+            for _ in range(40): # simulated seconds, until the box sleeps
+                settle(editor, 1.0)
+                cancel_state = body_state(editor, scene, cancel_box)
+                if cancel_state.get("is_active") is False:
+                    break
+            position = cancel_state.get("position")
+        finally:
+            editor.call("toggle_physics", {"enabled": False})
+            editor.call("advance_time", {"mode": "wall_clock"})
+            editor.wait_idle()
+        ground = height_at(editor, scene, position[0], position[2]) if position else {}
+        check("tool: after the cancelled strokes no chunk is collision dirty and a box dropped 2 m above the ground stays on the surface (asleep with its centre 0.4 m to 1.2 m above the ground under it)",
+              (cancel_dirty == 0) and (cancel_state.get("is_active") is False) and (ground.get("height") is not None) and (0.4 <= (position[1] - ground["height"]) <= 1.2),
+              f"dirty {cancel_dirty}, box {position}, ground {ground.get('height')}")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [cancel_box]})
         editor.wait_idle()
     finally:
         for button in editor.call("get_input_state").get("buttons", []):
@@ -2814,6 +3169,7 @@ def main():
     parser.add_argument("--only-render", action="store_true", help="run only the render group")
     parser.add_argument("--only-pick",   action="store_true", help="run only the pick group")
     parser.add_argument("--only-query",  action="store_true", help="run only the query group (terrain_raycast)")
+    parser.add_argument("--only-collision", action="store_true", help="run only the collision group (chunk bodies)")
     parser.add_argument("--only-regions", action="store_true", help="run only the regions group")
     parser.add_argument("--only-sculpt", action="store_true", help="run only the sculpt group (MCP strokes and the Terrain tool)")
     parser.add_argument("--only-undo",   action="store_true", help="run only the undo group")
@@ -2821,7 +3177,7 @@ def main():
     parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags onto a terrain)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
+    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
                    or args.only_place)
 
     start = time.monotonic()
@@ -2858,6 +3214,11 @@ def main():
             run_query(editor)
             warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
             check("query: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_collision:
+            log_start = len(pav.read_log())
+            run_collision(editor)
+            warnings = group_warnings(log_start)
+            check("collision: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_regions:
             log_start = len(pav.read_log())
             run_regions(editor, scene)
@@ -2868,7 +3229,7 @@ def main():
                 settle_viewport_hover(editor, scene)
                 log_start = len(pav.read_log())
                 run(editor, scene)
-                warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
+                warnings = group_warnings(log_start)
                 check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_place:
             run_place(editor)

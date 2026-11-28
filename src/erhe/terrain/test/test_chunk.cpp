@@ -568,4 +568,28 @@ TEST(Terrain_chunk, chunk_existence_follows_regions)
     EXPECT_EQ(erhe::terrain::get_chunk_of_quad(glm::ivec2{-1, 127}), glm::ivec2(-1, 1));
 }
 
+TEST(Terrain_chunk, surface_indices_end_where_the_skirt_begins)
+{
+    // The collision bodies take each level's first surface_index_count indices: no skirt triangle is among them.
+    Terrain_data terrain{1.0f, 64};
+    fill_noise(terrain, glm::ivec2{0, 0});
+    Chunk_mesh_buffers buffers;
+    ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{0, 0}, Chunk_build_settings{}, buffers));
+    for (std::size_t k = 0; k < chunk_level_count; ++k) {
+        const Chunk_level& level = buffers.levels[k];
+        EXPECT_EQ(level.surface_index_count % 3, 0u);
+        ASSERT_GT(level.skirt_index_count, 0u);
+        for (std::size_t i = 0; i < level.surface_index_count; ++i) {
+            EXPECT_LT(level.indices[i], chunk_grid_vertex_count);
+        }
+        for (std::size_t t = level.surface_index_count; t < level.indices.size(); t += 3) {
+            const bool uses_skirt_vertex =
+                (level.indices[t + 0] >= chunk_grid_vertex_count) ||
+                (level.indices[t + 1] >= chunk_grid_vertex_count) ||
+                (level.indices[t + 2] >= chunk_grid_vertex_count);
+            EXPECT_TRUE(uses_skirt_vertex) << "level " << k << " triangle " << (t / 3);
+        }
+    }
+}
+
 }

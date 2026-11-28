@@ -13,6 +13,9 @@ namespace erhe {
 namespace erhe::scene {
     class Xformable; using Node = Xformable;
 }
+namespace erhe::property {
+    class Dependency_property;
+}
 
 namespace editor {
 
@@ -51,6 +54,11 @@ namespace editor {
 // The reason a direct edit of the item - a value, a flag, a transform, its material or geometry - is refused:
 // it is a read-only part of a whole, a part of a terrain or an item below a locked kit layout node.
 [[nodiscard]] auto read_only_part_refusal(const erhe::Item_base& item) -> std::optional<std::string>;
+
+// read_only_part_refusal(), and a terrain item carries no rigid body: its chunks are its collision.
+[[nodiscard]] auto physics_body_refusal(const erhe::Item_base& item) -> std::optional<std::string>;
+// The reason the item does not take a value of the attached property (a Node_physics value on a terrain item).
+[[nodiscard]] auto attached_property_refusal(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::optional<std::string>;
 
 // The refusal of the first read-only part among the items; nothing when none is.
 template <typename T>

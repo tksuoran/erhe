@@ -1,4 +1,7 @@
 #include "windows/attached_property_listing.hpp"
+#include "prefabs/instance_structure.hpp"
+
+#include "erhe_item/item.hpp"
 
 #include "erhe_property/attached_group.hpp"
 #include "erhe_property/dependency_object.hpp"
@@ -32,6 +35,10 @@ void collect_addable_properties(
             return;
         }
         if (is_extra_property_listed(object, property)) {
+            return;
+        }
+        const erhe::Item_base* const item = dynamic_cast<const erhe::Item_base*>(&object);
+        if ((item != nullptr) && attached_property_refusal(*item, property).has_value()) {
             return;
         }
         out.push_back(&property);

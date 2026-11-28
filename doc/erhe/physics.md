@@ -133,6 +133,16 @@ a specific engine.
   new mass properties, a dynamic body is woken; Box3D: the shapes are destroyed and attached
   again, an inertia override is dropped). The editor swaps a node's scaled shape this way when
   the node's world scale changes (`doc/editor/physics.md`)
+- `IRigid_body::get_world_bounds()`: the world space bounds of the body's shape at its current
+  transform as an `erhe::math::Aabb` (Jolt: `Body::GetWorldSpaceBounds()`; Box3D: the union of
+  its shapes' bounds at the body transform; null and a body without a shape: an invalid box)
+- `IWorld::activate_bodies_in_box(world_box)`: wakes the sleeping dynamic bodies whose bounds
+  overlap the box, outside `update_fixed_step()`. A static body that moves, changes its shape
+  or leaves the world does not wake what rests on it on either backend, so a caller that changes
+  one calls this with the body's old and new bounds (Jolt: `BodyInterface::ActivateBodiesInAABox()`
+  over every layer; Box3D: `b3World_OverlapAABB()` collects the bodies, then each sleeping dynamic
+  one gets `b3Body_SetAwake()`; null: nothing). The Box3D implementation is built only in a Box3D
+  tree.
 - `ICollision_shape::is_valid_scale()` / `make_scale_valid()`: whether the backend represents
   the shape under a scale exactly, and the nearest scale it does. Jolt answers with
   `Shape::IsValidScale()` / `MakeScaleValid()` (a sphere or capsule takes only a uniform scale,
@@ -151,7 +161,7 @@ a specific engine.
 ## Dependencies
 - External: glm, Jolt Physics (when `ERHE_PHYSICS_LIBRARY=jolt`), Box3D (when
   `ERHE_PHYSICS_LIBRARY=box3d`)
-- erhe::geometry, erhe::item, erhe::log, erhe::primitive, erhe::profile; no rendering library (debug draw goes through `IDebug_draw`)
+- erhe::geometry, erhe::item, erhe::log, erhe::math (`Aabb`), erhe::primitive, erhe::profile; no rendering library (debug draw goes through `IDebug_draw`)
 
 ## Notes
 - Backend selected at CMake time: `jolt/` directory has Jolt implementations, `box3d/` has

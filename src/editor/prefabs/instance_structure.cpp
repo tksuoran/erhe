@@ -2,12 +2,14 @@
 
 #include "level/kit_layout.hpp"
 #include "parsers/usd.hpp"
+#include "scene/node_physics.hpp"
 #include "terrain/terrain.hpp"
 
 #include "erhe_file/file.hpp"
 #include "erhe_item/composition_arc.hpp"
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_item/typed.hpp"
+#include "erhe_property/dependency_property.hpp"
 #include "erhe_scene/node.hpp"
 
 #include <fmt/format.h>
@@ -95,6 +97,26 @@ auto read_only_part_refusal(const erhe::Item_base& item) -> std::optional<std::s
         return terrain_refusal;
     }
     return locked_layout_refusal(item);
+}
+
+auto physics_body_refusal(const erhe::Item_base& item) -> std::optional<std::string>
+{
+    std::optional<std::string> refusal = read_only_part_refusal(item);
+    if (refusal.has_value()) {
+        return refusal;
+    }
+    if (dynamic_cast<const Terrain*>(&item) != nullptr) {
+        return fmt::format("'{}' is a terrain: it carries no rigid body, its chunks are its collision", item.get_name());
+    }
+    return {};
+}
+
+auto attached_property_refusal(const erhe::Item_base& item, const erhe::property::Dependency_property& property) -> std::optional<std::string>
+{
+    if (property.get_owner_type() == Node_physics::property_owner_type()) {
+        return physics_body_refusal(item);
+    }
+    return {};
 }
 
 auto instance_child_refusal(const erhe::Hierarchy& parent) -> std::optional<std::string>

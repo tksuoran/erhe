@@ -5,9 +5,15 @@
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
 #include "operations/mesh_primitive_swap.hpp"
+#include "scene/node_physics.hpp"
+#include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
+#include "erhe_physics/icollision_shape.hpp"
+#include "erhe_physics/irigid_body.hpp"
+#include "erhe_physics/iworld.hpp"
+#include "erhe_physics/transform.hpp"
 #include "erhe_item/item_host.hpp"
 #include "erhe_primitive/buffer_info.hpp"
 #include "erhe_primitive/lod.hpp"
@@ -21,6 +27,9 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <optional>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
@@ -148,9 +157,14 @@ auto Terrain_system::get_terrains() const -> std::span<Terrain* const>
     return std::span<Terrain* const>{m_terrains};
 }
 
-auto Terrain_system::make_chunk_primitive(App_context& context, const Terrain& terrain) -> std::shared_ptr<erhe::primitive::Primitive>
+auto Terrain_system::make_chunk_primitive(
+    App_context&                                     context,
+    const Terrain&                                   terrain,
+    std::shared_ptr<erhe::primitive::Triangle_soup>& out_soup
+) -> std::shared_ptr<erhe::primitive::Primitive>
 {
     const std::shared_ptr<erhe::primitive::Triangle_soup> soup = make_chunk_soup(m_chunk_buffers);
+    out_soup = soup;
     erhe::primitive::Stored_lod_chain stored = make_chunk_lod_chain(m_chunk_buffers);
     // An empty std::string allocates nothing: the success path pays no allocation here.
     const std::string invalid = erhe::primitive::validate_stored_lod_chain(stored, soup->get_vertex_count());
@@ -196,7 +210,26 @@ auto Terrain_system::make_chunk_primitive(App_context& context, const Terrain& t
     return primitive;
 }
 
-auto Terrain_system::update_chunks(App_context& context, Terrain& terrain, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
+void Terrain_system::take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const
+{
+    const erhe::terrain::Chunk_level& level = m_chunk_buffers.levels[static_cast<std::size_t>(terrain.get_collision_level())];
+    chunk.surface.index_count = level.surface_index_count;
+    if (terrain.get_collision_level() == 0) {
+        chunk.surface.indices.reset(); // level 0 reads the soup's own index list
+        return;
+    }
+    // A new list each time: the body surface may still hold the previous one.
+    chunk.surface.indices = std::make_shared<const std::vector<std::uint32_t>>(
+        level.indices.begin(), level.indices.begin() + static_cast<std::ptrdiff_t>(level.surface_index_count)
+    );
+}
+
+auto Terrain_system::update_chunks(
+    App_context&                                           context,
+    Terrain&                                               terrain,
+    const std::span<const erhe::terrain::Sample_rectangle> changed_samples,
+    const Terrain_height_change                            height_change
+) -> std::size_t
 {
     ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
     ERHE_VERIFY(context.mesh_memory != nullptr);
@@ -230,6 +263,7 @@ auto Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             }
             const std::shared_ptr<erhe::scene::Mesh> mesh = existing->second.mesh;
             terrain.m_chunks.erase(existing);
+            // Its body leaves with the node, which wakes what rested on it.
             {
                 const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_scene_root.item_host_mutex};
                 if (context.asset_manager != nullptr) {
@@ -241,7 +275,8 @@ auto Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             continue;
         }
 
-        const std::shared_ptr<erhe::primitive::Primitive> primitive = make_chunk_primitive(context, terrain);
+        std::shared_ptr<erhe::primitive::Triangle_soup> soup;
+        const std::shared_ptr<erhe::primitive::Primitive> primitive = make_chunk_primitive(context, terrain, soup);
         if (!primitive) {
             continue;
         }
@@ -251,7 +286,18 @@ auto Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             m_mesh_primitives.emplace_back(primitive, terrain.get_material());
             const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_scene_root.item_host_mutex};
             swap_mesh_primitives(existing->second.mesh, m_mesh_primitives);
-            existing->second.height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height};
+            Terrain_chunk& kept = existing->second;
+            kept.height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height};
+            kept.surface.soup = std::move(soup);
+            take_collision_indices(terrain, kept);
+            if (height_change == Terrain_height_change::changed) {
+                kept.collision_dirty = true;
+                // A changed sample changes the triangles of the quads around it.
+                const erhe::terrain::Sample_rectangle chunk_samples = erhe::terrain::get_chunk_sample_rectangle(chunk);
+                for (const erhe::terrain::Sample_rectangle& changed : changed_samples) {
+                    kept.collision_changed.include(changed.expand(1).intersect(chunk_samples));
+                }
+            }
             m_mesh_primitives.clear();
             continue;
         }
@@ -271,13 +317,208 @@ auto Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
             mesh->set_parent_from_node(erhe::scene::Trs_transform{m_chunk_buffers.origin});
             seal_terrain_part(*mesh);
         }
-        terrain.m_chunks.emplace(
+        Terrain_chunk& made = terrain.m_chunks.emplace(
             chunk,
-            Terrain_chunk{.mesh = std::move(mesh), .height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height}}
-        );
+            Terrain_chunk{
+                .mesh            = std::move(mesh),
+                .height_range    = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height},
+                .surface         = Terrain_collision_surface{.soup = std::move(soup), .indices = {}, .index_count = 0},
+                .body_surface    = Terrain_collision_surface{},
+                .collision_dirty   = true,
+                .collision_changed = {}
+            }
+        ).first->second;
+        take_collision_indices(terrain, made);
     }
     log_terrain->debug("Terrain '{}': {} chunks built, {} removed", terrain.get_name(), built_count, removed_count);
     return built_count;
+}
+
+void Terrain_system::set_collision_indices(Terrain& terrain)
+{
+    const erhe::terrain::Chunk_build_settings settings{.snow_height = terrain.get_snow_height()};
+    for (auto& [coordinate, chunk] : terrain.m_chunks) {
+        const bool has_quads = erhe::terrain::build_chunk_mesh(terrain.get_data(), coordinate, settings, m_chunk_buffers);
+        ERHE_VERIFY(has_quads);
+        take_collision_indices(terrain, chunk);
+        chunk.collision_dirty   = true;
+        chunk.collision_changed = erhe::terrain::get_chunk_sample_rectangle(coordinate);
+    }
+}
+
+auto Terrain_system::update_collision(App_context& context, Terrain& terrain) -> std::size_t
+{
+    static_cast<void>(context);
+    ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
+    if (!m_scene_root.has_physics_world()) {
+        // A scene without a physics world has no bodies to build.
+        terrain.discard_collision_changes();
+        return 0;
+    }
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    Node_physics_system& node_physics = m_scene_root.get_node_physics_system();
+    m_collision_built.clear();
+    for (auto& [coordinate, chunk] : terrain.m_chunks) {
+        if (!chunk.collision_dirty) {
+            continue;
+        }
+        chunk.collision_dirty = false;
+        const Terrain_collision_surface& surface = chunk.surface;
+        const erhe::primitive::Triangle_soup& soup = *surface.soup;
+        // Positions are the first attribute of the soup's one stream.
+        const std::shared_ptr<erhe::physics::ICollision_shape> shape = erhe::physics::ICollision_shape::create_mesh_shape_shared(
+            reinterpret_cast<const float*>(soup.vertex_data.data()),
+            static_cast<int>(soup.get_vertex_count()),
+            static_cast<int>(soup.vertex_format.streams.front().stride),
+            surface.get_indices(),
+            static_cast<int>(surface.index_count / 3)
+        );
+        {
+            // Item host, then physics step, the order of Scene_root::apply_pending_shape_scales(). The node physics
+            // system wakes the bodies over the changed samples.
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> item_host_lock{m_scene_root.item_host_mutex};
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_scene_root.get_physics_step_mutex()};
+            if (carries_node_physics(*chunk.mesh)) {
+                node_physics.set_static_collision_shape(*chunk.mesh, shape, get_changed_bounds(terrain, chunk.collision_changed));
+            } else {
+                node_physics.set_collision_shape(*chunk.mesh, shape);
+                // The terrain's own write to its sealed part; the shape is set first, so the body is made from it.
+                chunk.mesh->set_lock_edit(false);
+                chunk.mesh->set_value(Node_physics::motion_mode_property, erhe::physics::Motion_mode::e_static);
+                chunk.mesh->set_lock_edit(true);
+            }
+        }
+        chunk.collision_changed = erhe::terrain::Sample_rectangle{};
+        m_collision_built.push_back(Built_chunk{.coordinate = coordinate, .previous_surface = std::move(chunk.body_surface)});
+        chunk.body_surface = chunk.surface;
+    }
+    const std::size_t lifted_count = lift_buried_bodies(terrain);
+    const std::size_t built_count  = m_collision_built.size();
+    m_collision_built.clear(); // releases the previous surfaces
+    if (built_count > 0) {
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        log_terrain->info(
+            "Terrain '{}': collision of {} chunks built in {:.2f} ms, {} bodies lifted", terrain.get_name(), built_count, elapsed_ms, lifted_count
+        );
+    }
+    return built_count;
+}
+
+auto Terrain_system::get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb
+{
+    if (changed.is_empty()) {
+        return erhe::math::Aabb{};
+    }
+    // Every height of the changed columns: a body anywhere above or below them may have lost or gained support.
+    // Grown by one cell of the collision level: a changed sample moves the triangles of its cell.
+    const float     spacing = terrain.get_data().get_sample_spacing();
+    const float     cell    = spacing * static_cast<float>(1 << terrain.get_collision_level());
+    const glm::vec3 low     = terrain.transform_point_from_local_to_world(glm::vec3{(changed.min.x * spacing) - cell, -max_terrain_height, (changed.min.y * spacing) - cell});
+    const glm::vec3 high    = terrain.transform_point_from_local_to_world(glm::vec3{((changed.max.x - 1) * spacing) + cell, max_terrain_height, ((changed.max.y - 1) * spacing) + cell});
+    return erhe::math::Aabb{.min = low, .max = high};
+}
+
+auto Terrain_system::lift_buried_bodies(const Terrain& terrain) -> std::size_t
+{
+    if (m_collision_built.empty()) {
+        return 0;
+    }
+    // A one-sided surface raised past a resting body lets it fall. A dynamic body whose bounds' centre was above the
+    // previous collision surface of a rebuilt chunk rises by as much as the surface rose under that centre.
+    constexpr float min_rise   = 1.0e-4f;
+    const float     chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * terrain.get_data().get_sample_spacing();
+    std::size_t     lifted_count = 0;
+    erhe::physics::IWorld& world = m_scene_root.get_physics_world();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_scene_root.get_physics_step_mutex()};
+    for (Node_physics_entry* const entry : m_scene_root.get_node_physics_system().get_bodies()) {
+        erhe::physics::IRigid_body* const body = entry->rigid_body.get();
+        if ((body == nullptr) || (body->get_motion_mode() != erhe::physics::Motion_mode::e_dynamic)) {
+            continue;
+        }
+        const erhe::math::Aabb bounds = body->get_world_bounds();
+        if (!bounds.is_valid_3d()) {
+            continue;
+        }
+        const glm::vec3  centre = bounds.center();
+        const glm::vec3  local  = terrain.transform_point_from_world_to_local(centre);
+        const glm::ivec2 chunk_coordinate{
+            static_cast<int>(std::floor(local.x / chunk_size)),
+            static_cast<int>(std::floor(local.z / chunk_size))
+        };
+        const std::vector<Built_chunk>::const_iterator built = std::find_if(
+            m_collision_built.begin(), m_collision_built.end(),
+            [chunk_coordinate](const Built_chunk& candidate) -> bool { return candidate.coordinate == chunk_coordinate; }
+        );
+        if ((built == m_collision_built.end()) || built->previous_surface.is_empty()) {
+            continue; // a first build buries nothing
+        }
+        const Terrain_chunk_map::const_iterator chunk = terrain.m_chunks.find(chunk_coordinate);
+        if (chunk == terrain.m_chunks.end()) {
+            continue;
+        }
+        const glm::vec2 chunk_position{local.x - (chunk_coordinate.x * chunk_size), local.z - (chunk_coordinate.y * chunk_size)};
+        const std::optional<float> previous = built->previous_surface.get_height(chunk_position);
+        const std::optional<float> current  = chunk->second.surface.get_height(chunk_position);
+        if (!previous.has_value() || !current.has_value() || (local.y <= previous.value())) {
+            continue;
+        }
+        const float rise = current.value() - previous.value();
+        if (rise <= min_rise) {
+            continue;
+        }
+        // A body whose underside is clear of the new surface stays; a buried one rises by the whole rise, so a stack stays a stack.
+        const float surface_world_y = current.value() + (centre.y - local.y);
+        if (bounds.min.y >= surface_world_y) {
+            continue;
+        }
+        glm::mat4 transform = body->get_world_transform();
+        transform[3].y += rise; // the terrain keeps world axes and unit scale
+        body->teleport(erhe::physics::Transform{transform});
+        body->set_linear_velocity (glm::vec3{0.0f});
+        body->set_angular_velocity(glm::vec3{0.0f});
+        world.activate_bodies_in_box(body->get_world_bounds());
+        ++lifted_count;
+    }
+    return lifted_count;
+}
+
+auto Terrain_collision_surface::is_empty() const -> bool
+{
+    return !soup;
+}
+
+auto Terrain_collision_surface::get_indices() const -> const std::uint32_t*
+{
+    return indices ? indices->data() : soup->index_data.data();
+}
+
+auto Terrain_collision_surface::get_height(const glm::vec2 chunk_position) const -> std::optional<float>
+{
+    const std::size_t          stride = soup->vertex_format.streams.front().stride;
+    const std::uint32_t* const list   = get_indices();
+    const auto position = [&](const std::uint32_t index) -> glm::vec3 {
+        glm::vec3 p{0.0f};
+        std::memcpy(&p, soup->vertex_data.data() + (static_cast<std::size_t>(index) * stride), sizeof(glm::vec3));
+        return p;
+    };
+    for (std::size_t t = 0; (t + 2) < index_count; t += 3) {
+        const glm::vec3 a = position(list[t + 0]);
+        const glm::vec3 b = position(list[t + 1]);
+        const glm::vec3 c = position(list[t + 2]);
+        // Barycentric weights in (x, z).
+        const float det = ((b.z - c.z) * (a.x - c.x)) + ((c.x - b.x) * (a.z - c.z));
+        if (det == 0.0f) {
+            continue;
+        }
+        const float wa = (((b.z - c.z) * (chunk_position.x - c.x)) + ((c.x - b.x) * (chunk_position.y - c.z))) / det;
+        const float wb = (((c.z - a.z) * (chunk_position.x - c.x)) + ((a.x - c.x) * (chunk_position.y - c.z))) / det;
+        const float wc = 1.0f - wa - wb;
+        constexpr float slack = -1.0e-5f;
+        if ((wa >= slack) && (wb >= slack) && (wc >= slack)) {
+            return (wa * a.y) + (wb * b.y) + (wc * c.y);
+        }
+    }
+    return {};
 }
 
 } // namespace editor

@@ -1,5 +1,8 @@
 #pragma once
 
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_settings.hpp"
+
 #include "erhe_scene/mesh.hpp"
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_chunk.hpp"
@@ -12,18 +15,20 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace erhe::primitive { class Primitive; }
+namespace erhe::primitive { class Primitive; class Triangle_soup; }
 
 namespace editor {
 
 class App_context;
 class Scene_root;
 class Terrain;
+class Terrain_chunk;
 
 // The per-scene list of terrains and the chunk build (doc/plans/terrain_design.md D6, D7).
 class Terrain_system
@@ -51,11 +56,31 @@ public:
     [[nodiscard]] auto get_terrains() const -> std::span<Terrain* const>;
 
     // Builds, rebuilds and removes the chunks the changed sample rectangles dirty, each dirty chunk once; main thread.
-    // Returns the number of chunks built.
-    auto update_chunks(App_context& context, Terrain& terrain, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
+    // A height change marks the rebuilt chunks' collision dirty. Returns the number of chunks built.
+    auto update_chunks(
+        App_context&                                 context,
+        Terrain&                                     terrain,
+        std::span<const erhe::terrain::Sample_rectangle> changed_samples,
+        Terrain_height_change                        height_change
+    ) -> std::size_t;
+
+    // Takes every chunk's surface indices of the terrain's collision level and marks its collision dirty.
+    void set_collision_indices(Terrain& terrain);
+    // The collision build of Terrain::update_collision(); main thread. Returns the number of bodies built.
+    auto update_collision(App_context& context, Terrain& terrain) -> std::size_t;
 
 private:
-    [[nodiscard]] auto make_chunk_primitive(App_context& context, const Terrain& terrain) -> std::shared_ptr<erhe::primitive::Primitive>;
+    [[nodiscard]] auto make_chunk_primitive(
+        App_context&                                     context,
+        const Terrain&                                   terrain,
+        std::shared_ptr<erhe::primitive::Triangle_soup>& out_soup
+    ) -> std::shared_ptr<erhe::primitive::Primitive>;
+    // The chunk's collision index list from the build buffers.
+    void take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const;
+    // The world box over changed chunk samples, at every height.
+    [[nodiscard]] auto get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb;
+    // Lifts the dynamic bodies a rebuilt surface rose under by its rise; returns how many.
+    auto lift_buried_bodies(const Terrain& terrain) -> std::size_t;
 
     Scene_root&                              m_scene_root;
     std::vector<Terrain*>                    m_terrains;
@@ -65,6 +90,14 @@ private:
     // Scratch of update_chunks(), cleared and reused.
     erhe::terrain::Chunk_mesh_buffers        m_chunk_buffers;
     std::vector<glm::ivec2>                  m_dirty_chunks;
+    // The chunks update_collision() builds, with the surface their previous body was built from.
+    class Built_chunk
+    {
+    public:
+        glm::ivec2                coordinate{0, 0};
+        Terrain_collision_surface previous_surface;
+    };
+    std::vector<Built_chunk>                 m_collision_built;
     std::vector<erhe::scene::Mesh_primitive> m_mesh_primitives;
 };
 

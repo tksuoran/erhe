@@ -139,6 +139,14 @@ auto checker_cells_refusal(const int checker_cells, const int region_size) -> st
     return {};
 }
 
+auto collision_level_refusal(const int collision_level) -> std::optional<std::string>
+{
+    if ((collision_level < 0) || (collision_level > max_collision_level)) {
+        return fmt::format("collision level {} is not 0 .. {}", collision_level, max_collision_level);
+    }
+    return {};
+}
+
 auto c_str(const erhe::terrain::Brush_operation operation) -> const char*
 {
     switch (operation) {

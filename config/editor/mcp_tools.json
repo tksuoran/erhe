@@ -1536,7 +1536,7 @@
     "name": "terrain_create"
   },
   {
-    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1744,11 +1744,15 @@
     "name": "terrain_remove_region"
   },
   {
-    "description": "Set a terrain's surface look (doc/editor/terrain.md \"Properties\") as ONE undo entry, executed at once, as the Properties window's Snow Height and Checker Cells rows do: snow_height (metres, +-100000) rebuilds every chunk's colors; checker_cells (the checker cells along each region side, a power of two from 2 to the terrain's region size) changes the material only. An absent argument keeps its value; a call that changes nothing records nothing. An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. Undo restores the values the call changed. The reply is the terrain_get reply plus scene_name, recorded (whether an undo entry was made) and rebuilt_chunks (the chunks the call rebuilt: every chunk for a snow height change, none for checker cells alone).",
+    "description": "Set a terrain's surface look (doc/editor/terrain.md \"Properties\") as ONE undo entry, executed at once, as the Properties window's Snow Height, Checker Cells and Collision Level rows do: snow_height (metres, +-100000) rebuilds every chunk's colors; checker_cells (the checker cells along each region side, a power of two from 2 to the terrain's region size) changes the material only; collision_level (0 .. 4) rebuilds every collision body and no chunk mesh. An absent argument keeps its value; a call that changes nothing records nothing. An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. Undo restores the values the call changed. The reply is the terrain_get reply plus scene_name, recorded (whether an undo entry was made) rebuilt_chunks (the chunks the call rebuilt: every chunk for a snow height change, none for checker cells or the collision level alone) and rebuilt_bodies (the collision bodies it rebuilt: every chunk's for a collision level change).",
     "inputSchema": {
       "properties": {
         "checker_cells": {
           "description": "Checker cells along each region side: 2, 4, 8, ... up to the region size (one cell per sample quad)",
+          "type": "integer"
+        },
+        "collision_level": {
+          "description": "The chunk level of detail the collision bodies are built from: 0 (the sample grid) .. 4",
           "type": "integer"
         },
         "scene_name": {

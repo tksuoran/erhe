@@ -54,8 +54,7 @@ private:
     bool                                    m_executed{false};
 };
 
-// Sets the changed fields of a terrain's surface look (snow height, checker cells); a snow height change rebuilds
-// its chunks' colors. The fields it does not change are read at execute, so queued edits do not overwrite each other.
+// Sets the changed fields of a terrain's surface look (doc/editor/terrain.md "Operations").
 class Terrain_surface_operation : public Operation
 {
 public:
@@ -67,15 +66,15 @@ public:
     void undo   (App_context& context) override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
-    // The chunks the last execute or undo rebuilt.
-    [[nodiscard]] auto get_rebuilt_chunks() const -> std::size_t;
+    // The chunks and bodies the last execute or undo rebuilt.
+    [[nodiscard]] auto get_rebuild() const -> const Terrain_surface_rebuild&;
 
 private:
     std::shared_ptr<Terrain> m_terrain;
     Terrain_surface_change   m_change;
     // The changed fields' values execute replaced.
     Terrain_surface_change   m_replaced;
-    std::size_t              m_rebuilt_chunks{0};
+    Terrain_surface_rebuild  m_rebuild{};
 };
 
 } // namespace editor

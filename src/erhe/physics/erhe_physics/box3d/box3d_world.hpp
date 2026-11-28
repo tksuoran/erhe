@@ -69,6 +69,10 @@ public:
     void set_on_body_activated  (std::function<void(IRigid_body*)> callback)            override;
     void set_on_body_deactivated(std::function<void(IRigid_body*)> callback)            override;
     void for_each_active_body   (std::function<void(IRigid_body*)> callback)            override;
+    void activate_bodies_in_box (const erhe::math::Aabb& world_box)                     override;
+
+    // The body's world bounds at its current transform (Box3d_rigid_body::get_world_bounds()).
+    [[nodiscard]] static auto get_world_aabb(const Box3d_rigid_body& body) -> b3AABB;
     void set_on_trigger_enter   (std::function<void(const Trigger_event&)> callback)    override;
     void set_on_trigger_exit    (std::function<void(const Trigger_event&)> callback)    override;
     void set_collision_enabled  (IRigid_body* rigid_body_a, IRigid_body* rigid_body_b, bool enabled) override;
@@ -139,6 +143,7 @@ private:
     ) -> bool;
 
     [[nodiscard]] static auto get_world_aabb_at(const Box3d_rigid_body& body, const b3Transform& transform) -> b3AABB;
+    [[nodiscard]] static auto wake_candidate_callback(b3ShapeId shape_id, void* context) -> bool;
 
     class Overlap_query_context
     {
@@ -187,6 +192,8 @@ private:
     // Persistent so the trial-placement loop does not allocate per call;
     // cleared at point of use, keeping its capacity.
     mutable std::vector<const Box3d_rigid_body*> m_overlap_candidates;
+    // Broad-phase hit list of activate_bodies_in_box(), cleared at point of use.
+    std::vector<Box3d_rigid_body*>               m_wake_candidates;
 
     std::function<void(IRigid_body*)>         m_on_body_activated_callback;
     std::function<void(IRigid_body*)>         m_on_body_deactivated_callback;

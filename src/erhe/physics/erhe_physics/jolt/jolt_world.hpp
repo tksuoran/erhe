@@ -142,6 +142,7 @@ public:
     void set_on_body_activated  (std::function<void(IRigid_body*)> callback) override;
     void set_on_body_deactivated(std::function<void(IRigid_body*)> callback) override;
     void for_each_active_body   (std::function<void(IRigid_body*)> callback) override;
+    void activate_bodies_in_box (const erhe::math::Aabb& world_box) override;
 
     void set_on_trigger_enter   (std::function<void(const Trigger_event&)> callback) override;
     void set_on_trigger_exit    (std::function<void(const Trigger_event&)> callback) override;

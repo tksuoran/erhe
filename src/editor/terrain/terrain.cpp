@@ -1,6 +1,7 @@
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_system.hpp"
+#include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_primitive/material.hpp"
@@ -122,16 +123,75 @@ void Terrain::set_checker_cells(const int checker_cells)
 
 auto Terrain::get_surface() const -> Terrain_surface
 {
-    return Terrain_surface{.snow_height = m_snow_height, .checker_cells = m_checker_cells};
+    return Terrain_surface{.snow_height = m_snow_height, .checker_cells = m_checker_cells, .collision_level = m_collision_level};
 }
 
-auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) -> std::size_t
+auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild
 {
+    Terrain_surface_rebuild rebuild{};
     set_checker_cells(surface.checker_cells);
-    if (surface.snow_height == m_snow_height) {
+    if (surface.collision_level != m_collision_level) {
+        rebuild.bodies = set_collision_level(context, surface.collision_level);
+    }
+    if (surface.snow_height != m_snow_height) {
+        rebuild.chunks = set_snow_height(context, surface.snow_height);
+    }
+    return rebuild;
+}
+
+auto Terrain::get_collision_level() const -> int
+{
+    return m_collision_level;
+}
+
+auto Terrain::set_collision_level(App_context& context, const int collision_level) -> std::size_t
+{
+    ERHE_VERIFY(!collision_level_refusal(collision_level).has_value());
+    m_collision_level = collision_level;
+    Terrain_system* const system = find_terrain_system(*this);
+    if (system == nullptr) {
         return 0;
     }
-    return set_snow_height(context, surface.snow_height);
+    system->set_collision_indices(*this);
+    return update_collision(context);
+}
+
+auto Terrain::update_collision(App_context& context) -> std::size_t
+{
+    Terrain_system* const system = find_terrain_system(*this);
+    ERHE_VERIFY(system != nullptr);
+    return system->update_collision(context, *this);
+}
+
+void Terrain::discard_collision_changes()
+{
+    for (auto& [coordinate, chunk] : m_chunks) {
+        chunk.collision_dirty = false;
+        chunk.body_surface    = chunk.surface; // the same heights, and the previous soup is released
+        chunk.collision_changed = erhe::terrain::Sample_rectangle{};
+    }
+}
+
+auto Terrain::get_collision_body_count() const -> std::size_t
+{
+    std::size_t count = 0;
+    for (const auto& [coordinate, chunk] : m_chunks) {
+        if (get_node_rigid_body(*chunk.mesh) != nullptr) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+auto Terrain::get_collision_dirty_count() const -> std::size_t
+{
+    std::size_t count = 0;
+    for (const auto& [coordinate, chunk] : m_chunks) {
+        if (chunk.collision_dirty) {
+            ++count;
+        }
+    }
+    return count;
 }
 
 auto Terrain::get_height_range() const -> std::optional<glm::vec2>
@@ -198,14 +258,18 @@ auto Terrain::update_chunks(App_context& context, const std::span<const erhe::te
             mark_region_dirty(region);
         }
     }
-    return rebuild_chunks(context, changed_samples);
+    return rebuild_chunks(context, changed_samples, Terrain_height_change::changed);
 }
 
-auto Terrain::rebuild_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
+auto Terrain::rebuild_chunks(
+    App_context&                                           context,
+    const std::span<const erhe::terrain::Sample_rectangle> changed_samples,
+    const Terrain_height_change                            height_change
+) -> std::size_t
 {
     Terrain_system* const system = find_terrain_system(*this);
     ERHE_VERIFY(system != nullptr);
-    const std::size_t built_count = system->update_chunks(context, *this, changed_samples);
+    const std::size_t built_count = system->update_chunks(context, *this, changed_samples, height_change);
     // Every allocated sample is on a drawn quad, so the chunks' surface extremes are the terrain's (one pass over the chunks).
     m_height_range.reset();
     for (const auto& [coordinate, chunk] : m_chunks) {
@@ -258,7 +322,8 @@ auto Terrain::update_all_chunks(App_context& context) -> std::size_t
     if (bounds.is_empty()) {
         return 0;
     }
-    return rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1});
+    // New chunks are collision dirty as made; the chunks a look change rebuilds keep their bodies.
+    return rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}, Terrain_height_change::unchanged);
 }
 
 auto Terrain::get_local_position(const glm::vec3 world_position) const -> glm::vec2

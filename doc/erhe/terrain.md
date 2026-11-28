@@ -185,8 +185,9 @@ into a scene. Every function runs on whichever thread owns the
     that exist, so all five levels exist and are non-empty while the chunk
     exists.
   - `Chunk_level::indices` holds `surface_index_count` surface indices
-    (the cut for edge lines and wireframes), then `skirt_index_count`
-    skirt indices.
+    (the cut for edge lines, wireframes and collision), then
+    `skirt_index_count` skirt indices; every skirt triangle uses a skirt
+    vertex and no surface triangle does.
   - Errors: level 0 has error 0. The error of level k > 0 is the largest
     vertical distance between its triangles and the level 0 surface. The
     difference of the two piecewise linear surfaces is linear between the
@@ -252,7 +253,8 @@ round trip, captures over unallocated tiles, the dab limits, height and
 normal on a plane, a pinned value of `hash_heights()`, the noise limits,
 the chunk build (counts per level, normals, region UV texcoords, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound
-the deviation, negative chunk coordinates, a known bump, skirts), the dirty
+the deviation, negative chunk coordinates, a known bump, skirts, the
+surface indices ending where the skirt begins), the dirty
 chunk rule, the region byte form, and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,

@@ -60,6 +60,7 @@ public:
     auto get_motion_mode             () const -> Motion_mode                       override;
     auto get_restitution             () const -> float                             override;
     auto get_world_transform         () const -> glm::mat4                         override;
+    auto get_world_bounds            () const -> erhe::math::Aabb                  override;
     auto is_active                   () const -> bool                              override;
     auto get_allow_sleeping          () const -> bool                              override;
     auto get_physics_material        () const -> std::shared_ptr<Physics_material> override;

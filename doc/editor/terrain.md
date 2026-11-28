@@ -18,7 +18,7 @@ opening the file loads them ("Storage").
   (`erhe::scene::Xformable`) with the type bit `Editor_item_types::terrain`,
   the label `Terrain` and the grid icon in an earth color. It owns its
   `erhe::terrain::Terrain_data`, the snow height of the color ramp (120 m),
-  the checker cells per region side (16), its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
+  the checker cells per region side (16), the collision level (0), its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
   the mesh and the lowest and highest height its surface draws), the height
   range and the region layout of the Properties grid.
 - The height range is kept, never recomputed from the samples: every
@@ -135,6 +135,95 @@ opening the file loads them ("Storage").
   snap and the surface options applied as on any mesh, whether the surface
   is sculpted or lies in the editor grid's plane.
 
+## Collision
+
+- Every chunk is one static body of the scene's physics world, through
+  the chunk node's `Node_physics_system` entry: a triangle mesh shape
+  (`ICollision_shape::create_mesh_shape_shared()`, the backend-neutral API
+  Jolt, Box3D and the null backend implement) over the chunk soup's
+  positions and the surface indices of the terrain's collision level
+  (`Chunk_level::indices` up to `surface_index_count`, so no skirt
+  triangle collides), and `Node_physics.motion_mode` static on the chunk
+  node, written by the terrain itself (the chunk is a sealed part, which
+  it unseals for that write). The shape is set before the motion mode, so
+  the body is made from it. The body is in node space and follows the
+  terrain's translation through the node's transform, like any static
+  body.
+- The collision level is a per terrain setting, 0 (the sample grid,
+  default) to 4. `Terrain_chunk` keeps the chunk's soup (positions, and at
+  level 0 the surface indices) and, above level 0, a copy of that level's
+  surface indices, taken at each chunk build; a level change runs the
+  chunk builder once per chunk for the indices, rebuilds every body and no
+  chunk mesh.
+- When the bodies follow the heights: `update_chunks()` marks a chunk
+  rebuilt for a height change collision dirty (a new chunk starts dirty;
+  a look change such as the snow height marks nothing), and
+  `Terrain::update_collision()` builds the shapes of the dirty chunks. The
+  change sites call it directly: a stroke's end (`Terrain_stroke::end()`,
+  the Terrain tool's release and MCP `terrain_stroke` alike), the execute
+  and undo of a stroke and of a region add or remove, the first execute of
+  a create, a collision level change and the open of a scene from its
+  container. During a stroke no body is rebuilt, so bodies rest on the
+  surface of the stroke's start; a cancel or an abandon writes the heights
+  of the start back and drops the dirty marks without a build
+  (`discard_collision_changes()`), and a stroke's begin asserts that no
+  chunk is dirty.
+- A chunk keeps the samples whose triangles changed since its body was
+  built (`collision_changed`: each changed sample rectangle grown by one
+  sample, within the chunk; a collision level change marks the whole
+  chunk). The build swaps the live body's shape in place with
+  `Node_physics_system::set_static_collision_shape()`, which wakes only
+  the bodies over those samples' columns, at every height; a removed chunk
+  wakes what rested on it as any static body leaving does
+  (`doc/editor/physics.md` "Static bodies wake what they leave").
+- The surface is one-sided and hollow: ground raised past a resting body
+  would leave it below the surface, where it falls. Each chunk keeps the
+  surface its body was built from (`body_surface`: the soup and the level's
+  surface indices) beside the current one (`surface`); they share their
+  data while the chunk is clean, so the cost is the previous soup (about
+  215 KB) and index list (up to 98 KB) of each chunk rebuilt since its last
+  collision build, held until that build. After the shapes are built, a
+  dynamic body whose bounds' centre lies over a rebuilt chunk, above the
+  chunk's previous collision surface at its (x, z), and whose bounds'
+  underside is below the new surface there, rises by as much as the
+  surface rose there (the collision level's triangles, so a coarser level
+  that lies higher counts too), with its velocities zeroed and woken. A
+  body below the previous surface, one where the surface did not rise, one
+  whose underside is clear of the new surface (on a platform above the
+  terrain) and any body over a chunk's first build stay as they are; a
+  body stacked on a lifted body rises with it while the surface rose past
+  its own underside. The bodies over the changed samples, grown by one
+  cell of the collision level, are woken at every height. Each
+  build logs at info the chunk count, its time and the lifted body count.
+- A terrain item carries no rigid body: `physics_body_refusal()`
+  (`prefabs/instance_structure.hpp`, `read_only_part_refusal()` plus the
+  terrain rule) refuses MCP `create_physics_body`, `edit_physics_body` and
+  `create_joint` on it, `attached_property_refusal()` refuses a
+  `Node_physics` value through `set_item_property`, and the Properties
+  window's Add Property does not offer the group for it.
+- Threads: the build runs on the main thread at those change sites. It
+  takes the scene's item host mutex and then the physics step mutex (the
+  order of `Scene_root::apply_pending_shape_scales()`) around the body
+  change, and the physics step mutex around the lift.
+- A scene without a physics world builds nothing and drops the dirty
+  marks: no body, no error. With the null backend the shapes and bodies
+  are the null backend's.
+- Removed chunks (a region removed) take their bodies with them, since a
+  body lives while its node is in the scene. Deleting the terrain or
+  undoing its create takes the chunk nodes out of the scene and their
+  bodies out of the world; undo or redo puts them back and the bodies are
+  made again from the shapes the entries keep. Hiding the terrain keeps
+  its bodies: hiding is not deactivation. Closing the scene destroys the
+  world with every body; no item is held past the close.
+- Chunk nodes stay `session_only` sealed parts: neither exporter writes
+  them or their `Node_physics` values, and the body tools refuse them
+  (`read_only_part_refusal()`).
+- Measured in the Release headless build (Jolt): a body takes about
+  1.8 ms per chunk at level 0 (the Jolt mesh shape build); a stroke's end
+  that rebuilt 4 chunks 7.6 ms; 256 chunks (1024 x 1024 samples) 0.46 s
+  at the create and at the open, whose whole open then takes 2.2 s (1.7 s
+  of it the chunk build).
+
 ## Structure
 
 A terrain is one unit with its parts: every descendant of the item (the
@@ -212,6 +301,7 @@ before the library sees a value (the library aborts on invalid input):
 - `snow_height_refusal()`: finite, within +-1e5 m.
 - `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
   to the terrain's region size.
+- `collision_level_refusal()`: 0 .. `max_collision_level` (4).
 - `make_filled_terrain()` makes the item from valid settings: the regions
   filled and the world translation set.
 
@@ -234,13 +324,15 @@ before the library sees a value (the library aborts on invalid input):
   the refusals again and refuses when the terrain left its scene, since an
   operation the Properties window queues runs on a later frame.
 - `Terrain_surface_operation` sets the fields of the surface look
-  (`Terrain_surface`: snow height and checker cells) that one edit changes
+  (`Terrain_surface`: snow height, checker cells and collision level) that
+  one edit changes
   (`Terrain_surface_change`). Execute reads the terrain's surface, keeps the
   changed fields' values it replaces and writes the change over the rest;
   undo writes those values back and leaves the other field as it is, so two
   edits queued before either runs keep both changes. A snow height change
   rebuilds every chunk, since the ramp's colors are vertex data; a checker
-  cells change rebuilds none; `get_rebuilt_chunks()` is the count of the last
+  cells change rebuilds none; a collision level change rebuilds every body
+  and no chunk; `get_rebuild()` holds the chunk and body counts of the last
   execute or undo. The Properties window records one per committed edit of
   either row, so a snow height change rebuilds every chunk once.
 - `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
@@ -279,6 +371,8 @@ A single selected terrain shows the Terrain group in the Properties window
 - Checker Cells: a slider over the exponent of the allowed counts, showing
   the count and the cell size in metres; it edits a copy, and its release
   queues one `Terrain_surface_operation`.
+- Collision Level: a slider 0 .. 4 that edits a copy; its release queues
+  one `Terrain_surface_operation`.
 - New Region Fill: the fill widgets of the Create form, for the regions the
   grid adds (default flat at 0 m).
 - Regions: a grid of the region layout's columns (i, to the right) and rows
@@ -427,11 +521,11 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   - one `Item_kind::terrain` item per terrain; its `meta` is JSON with
     `format_version` (`terrain_store_format_version`, 1), `storage_id` (16
     hex digits), `name`, `translation`, `visible`, `sample_spacing`,
-    `region_size`, `snow_height`, `checker_cells` and `regions` (the
-    coordinate list). `checker_cells` is optional: a meta without it
-    reads as 16, so a container written before the field opens, and a
-    build that does not know it ignores it, which is why the format
-    version stays 1;
+    `region_size`, `snow_height`, `checker_cells`, `collision_level` and
+    `regions` (the coordinate list). `checker_cells` and `collision_level`
+    are optional: a meta without them reads as 16 and 0, so a container
+    written before the fields opens, and a build that does not know them
+    ignores them, which is why the format version stays 1;
   - one `Item_kind::terrain_region` item per region, its payload the region
     byte form of `erhe::terrain` (`doc/erhe/terrain.md`), its `meta` the
     format version, the storage id, the coordinate and `payload_hash` (the
@@ -621,7 +715,9 @@ not met in practice).
   last stored to, by file name, the reason the scene's container is not
   written, the dirty region count and the unread regions; "Storage"),
   `visible`, position, sample spacing, region size, snow
-  height, `checker_cells` and `checker_cell_size` (metres), region count and coordinates, sample count, sample bounds, lowest
+  height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
+  `collision_body_count` (chunks with a body) and `collision_dirty_count`
+  (chunks whose heights changed since their body was built), region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
   item's kept range, which equals them), `hash`
   (`Terrain_data::hash_heights()` as 32 hex digits), chunk count and the
@@ -640,11 +736,13 @@ not met in practice).
 - `terrain_remove_region`: `region` [i, j]; refused by
   `terrain_region_remove_refusal()` (not allocated, or the last region).
   Executes at once and replies with the `terrain_get` fields.
-- `terrain_set_surface`: `snow_height` and `checker_cells`, each optional,
-  checked by `snow_height_refusal()` and `checker_cells_refusal()`;
-  executes one `Terrain_surface_operation` of the values that change and
-  replies with the `terrain_get` fields plus `recorded` and `rebuilt_chunks`
-  (every chunk for a snow height change, none for checker cells alone).
+- `terrain_set_surface`: `snow_height`, `checker_cells` and
+  `collision_level`, each optional, checked by `snow_height_refusal()`,
+  `checker_cells_refusal()` and `collision_level_refusal()`; executes one
+  `Terrain_surface_operation` of the values that change and replies with
+  the `terrain_get` fields plus `recorded`, `rebuilt_chunks` (every chunk
+  for a snow height change, none otherwise) and `rebuilt_bodies` (every
+  chunk's body for a collision level change).
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten), `radius`,
   `strength`, `falloff`, `points` (world [x, z], 1 .. 4096) and `time_step`
   (default 1/60 s), each type-checked and checked against the brush limits,
@@ -716,7 +814,32 @@ expected face, and those from above at the distance of `raycast` on the
 chunk meshes within 1 mm; a removed region takes its quads out of the ray
 and undo brings them back; a terrain moved by `set_node_transform` is hit
 at its new place and not at a point it left; the argument refusals; no
-warning or error in the log) and `--only-regions` (a noise region
+warning or error in the log) and `--only-collision` (a new terrain has one
+static body per chunk and the body tools refuse a chunk; `create_physics_body`,
+`edit_physics_body` and `set_item_property` of `Node_physics.motion_mode`
+on the terrain item are refused and it has no body; a dynamic box
+dropped on the flat terrain rests at the surface plus its half size and
+sleeps, one beside the terrain falls; a box on a raised plateau rests on
+it; a stroke lowering the ground under the sleeping box wakes it onto the
+lowered surface at the stroke's end, and the stroke's undo pushes it back
+up onto the old surface; a box asleep on a static slab 12 m under the
+terrain and a box asleep on a slope keep their exact positions and sleep
+through strokes elsewhere in their chunks; a static box created touching
+a sleeping box leaves it asleep; a 3 m rise under a resting box lifts it
+onto the raised surface with the box stacked on it; a sleeping long box centred over a neighbour chunk wakes
+when a stroke rebuilds only the chunk under its end; collision levels 1
+and 4 rebuild every body and no chunk while the boxes keep resting, a
+0.2 m box where level 4 lies 0.56 m above the sample grid is lifted onto
+it, and undo restores the level;
+removing a region drops the box resting on it while the box on the region
+beside keeps resting; a terrain moved up by 10 m holds a box at its new
+surface and its sleeping box follows it down 5 m; a box resting on a
+static slab falls when the slab is deleted; deleting the terrain drops its
+box and after the undo a dropped box rests on it with a body per chunk;
+the glTF file holds no chunk and the box is its only node with a body; the opened terrain has its collision level and a body per chunk and
+holds a dropped box; closing the scene releases its items; no warning or
+error in the log besides the box generator's normal fallback) and
+`--only-regions` (a noise region
 added beside the terrain raises the counts and draws the quads across the
 border in `raycast` and `terrain_get_height`; its heights equal those of a
 reference terrain made at once over the same region set with the same fill,
@@ -755,7 +878,8 @@ right drag moving the camera, a pointer beside the terrain giving no brush
 and no stroke and a right drag there turning the camera, a pointer on a
 skirt wall giving no brush or one on the edge and a stroke there changing allocated
 samples only, a brush at each of 98 interior pointer positions of a terrain
-at 100 km with 0.25 m spacing; turning edge lines on queues no full build of
+at 100 km with 0.25 m spacing; after the cancelled strokes no chunk is
+collision dirty and a box dropped at the pointer stays on the surface; turning edge lines on queues no full build of
 a chunk and a rebuilt chunk has no Geometry like its neighbours; no warning
 or error in the log) and `--only-undo` (a stroke of 40 dabs is one entry and
 rebuilds its two dirty chunks once, undo and redo restore the hashes before

@@ -319,6 +319,45 @@ void Box3d_world::set_on_body_deactivated(std::function<void(IRigid_body*)> call
     m_on_body_deactivated_callback = callback;
 }
 
+void Box3d_world::activate_bodies_in_box(const erhe::math::Aabb& world_box)
+{
+    if (!world_box.is_valid_3d()) {
+        return;
+    }
+    b3QueryFilter query_filter = b3DefaultQueryFilter();
+    query_filter.categoryBits = UINT64_MAX;
+    query_filter.maskBits     = UINT64_MAX;
+    // Collected first and woken after the query, so the query never sees a body change its solver set.
+    m_wake_candidates.clear();
+    b3World_OverlapAABB(
+        m_world,
+        b3AABB{to_box3d(world_box.min), to_box3d(world_box.max)},
+        query_filter,
+        &Box3d_world::wake_candidate_callback,
+        this
+    );
+    for (Box3d_rigid_body* const body : m_wake_candidates) {
+        if (body->is_valid() && (body->get_motion_mode() == Motion_mode::e_dynamic) && !b3Body_IsAwake(body->get_box3d_body())) {
+            b3Body_SetAwake(body->get_box3d_body(), true);
+        }
+    }
+}
+
+auto Box3d_world::wake_candidate_callback(const b3ShapeId shape_id, void* context) -> bool
+{
+    Box3d_world* const      world = static_cast<Box3d_world*>(context);
+    Box3d_rigid_body* const body  = resolve_body(shape_id);
+    if ((body != nullptr) && (std::find(world->m_wake_candidates.begin(), world->m_wake_candidates.end(), body) == world->m_wake_candidates.end())) {
+        world->m_wake_candidates.push_back(body);
+    }
+    return true; // keep querying
+}
+
+auto Box3d_world::get_world_aabb(const Box3d_rigid_body& body) -> b3AABB
+{
+    return get_world_aabb_at(body, b3Body_GetTransform(body.get_box3d_body()));
+}
+
 void Box3d_world::for_each_active_body(std::function<void(IRigid_body*)> callback)
 {
     if (!callback) {

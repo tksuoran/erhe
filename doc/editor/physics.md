@@ -95,6 +95,26 @@ The direction for static level geometry is collision baked in world space,
 after which node transforms no longer matter; until then the shapes follow
 the scale as above.
 
+## Static bodies wake what they leave
+
+A sleeping dynamic body does not wake when the static body it rests on
+changes under it, and would float in the air. `Node_physics_system` wakes
+the bodies around the old place of a static body at each change that can
+take support away: when the body is destroyed (a node leaving the scene, a
+recreate, a removed motion mode), moved by its node's transform (a pose
+write that leaves its bounds as they were wakes nothing) and given a new
+shape by the scale pass, with `IWorld::activate_bodies_in_box()` over the
+old bounds grown by `c_static_wake_margin` (0.05 m), since a resting body
+only touches them. A new static body removes no support and wakes
+nothing. `set_static_collision_shape(node, shape, changed_bounds)` swaps a
+live static body's shape in place (`IRigid_body::set_collision_shape()`)
+and wakes only over `changed_bounds`, for a caller that knows where the
+new shape differs (a terrain chunk changed in part).
+The wake reaches only bodies whose bounds overlap: a body resting on a
+static body overlaps its bounds. Activation events of the wake reach the
+system as the backend dispatches them (Jolt: at the next step or body
+removal), so the node flags follow on the frame's usual path.
+
 ## Public API / Integration Points
 
 - `Physics_tool::acquire_target()` / `release_target()` -- begin/end physics interaction

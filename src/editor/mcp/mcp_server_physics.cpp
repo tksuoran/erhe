@@ -244,7 +244,7 @@ auto Mcp_server::action_create_physics_body(const json& args) -> std::string
         return make_error_content("Scene not found: " + scene_name);
     }
     const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
-    if (const std::optional<std::string> layout_refusal = node ? read_only_part_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
+    if (const std::optional<std::string> layout_refusal = node ? physics_body_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
         return make_error_content("create_physics_body: " + layout_refusal.value() + "; nothing was changed");
     }
     if (!node) {
@@ -326,7 +326,7 @@ auto Mcp_server::action_edit_physics_body(const json& args) -> std::string
         return make_error_content("Scene not found: " + scene_name);
     }
     const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
-    if (const std::optional<std::string> layout_refusal = node ? read_only_part_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
+    if (const std::optional<std::string> layout_refusal = node ? physics_body_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
         return make_error_content("edit_physics_body: " + layout_refusal.value() + "; nothing was changed");
     }
     if (!node) {
@@ -444,7 +444,7 @@ auto Mcp_server::action_create_joint(const json& args) -> std::string
         return make_error_content("Scene not found: " + scene_name);
     }
     const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
-    if (const std::optional<std::string> layout_refusal = node ? read_only_part_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
+    if (const std::optional<std::string> layout_refusal = node ? physics_body_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
         return make_error_content("create_joint: " + layout_refusal.value() + "; nothing was changed");
     }
     if (!node) {

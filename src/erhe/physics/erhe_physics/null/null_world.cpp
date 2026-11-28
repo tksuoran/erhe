@@ -165,6 +165,10 @@ void Null_world::for_each_active_body(std::function<void(IRigid_body*)>)
 {
 }
 
+void Null_world::activate_bodies_in_box(const erhe::math::Aabb&)
+{
+}
+
 void Null_world::set_on_trigger_enter(std::function<void(const Trigger_event&)> callback)
 {
     m_on_trigger_enter_callback = callback;

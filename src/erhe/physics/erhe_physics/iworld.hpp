@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_math/aabb.hpp"
+
 #include <glm/glm.hpp>
 #include <glm/gtx/quaternion.hpp>
 
@@ -59,6 +61,9 @@ public:
     virtual void set_on_body_activated  (std::function<void(IRigid_body*)> callback)     = 0;
     virtual void set_on_body_deactivated(std::function<void(IRigid_body*)> callback)     = 0;
     virtual void for_each_active_body   (std::function<void(IRigid_body*)> callback)     = 0;
+    // Wakes the sleeping dynamic bodies whose bounds overlap the world box: a static body that moves, changes its
+    // shape or leaves does not wake what rests on it by itself. Must be called outside update_fixed_step().
+    virtual void activate_bodies_in_box (const erhe::math::Aabb& world_box)              = 0;
 
     // Trigger (sensor) overlap callbacks. Events are collected during
     // update_fixed_step() and dispatched on the calling thread at the end of

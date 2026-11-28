@@ -402,6 +402,15 @@ auto Box3d_rigid_body::get_restitution() const -> float
     return b3Shape_GetRestitution(m_shape_ids.front());
 }
 
+auto Box3d_rigid_body::get_world_bounds() const -> erhe::math::Aabb
+{
+    if (!m_is_valid || m_shape_ids.empty()) {
+        return erhe::math::Aabb{};
+    }
+    const b3AABB bounds = Box3d_world::get_world_aabb(*this);
+    return erhe::math::Aabb{.min = from_box3d(bounds.lowerBound), .max = from_box3d(bounds.upperBound)};
+}
+
 auto Box3d_rigid_body::get_world_transform() const -> glm::mat4
 {
     if (!m_is_valid) {

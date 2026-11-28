@@ -34,6 +34,7 @@ void Terrain_create_operation::execute(App_context& context)
     // The chunks are derived from the heights and stay children of the item across undo and redo.
     if (m_terrain->get_chunks().empty()) {
         m_terrain->update_all_chunks(context);
+        static_cast<void>(m_terrain->update_collision(context));
     }
     log_terrain->info("Terrain '{}' inserted with {} chunks", m_terrain->get_name(), m_terrain->get_chunks().size());
 }

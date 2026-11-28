@@ -105,7 +105,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}})
                     );
                 }
             }
@@ -142,7 +142,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Checker cells edit refused: {}", refusal.value());
                 } else if (after != terrain->get_checker_cells()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.checker_cells = after})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}})
                     );
                 }
             }
@@ -151,6 +151,34 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
             }
         },
         "Checker cells along each region side: a power of two up to one cell per sample quad"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_collision_level, "Collision Level",
+        [this, terrain]() {
+            // The slider edits a copy; the release records one operation, which rebuilds the bodies once.
+            if (m_terrain_collision_edit_id != terrain->get_id()) {
+                m_terrain_collision_level = terrain->get_collision_level();
+            }
+            ImGui::SliderInt("##", &m_terrain_collision_level, 0, max_collision_level, "level %d", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemActivated()) {
+                m_terrain_collision_edit_id = terrain->get_id();
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                const int after = m_terrain_collision_level;
+                const std::optional<std::string> refusal = collision_level_refusal(after);
+                if (refusal.has_value()) {
+                    log_terrain->info("Collision level edit refused: {}", refusal.value());
+                } else if (after != terrain->get_collision_level()) {
+                    m_context.operation_stack->queue(
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after})
+                    );
+                }
+            }
+            if (ImGui::IsItemDeactivated()) {
+                m_terrain_collision_edit_id = 0;
+            }
+        },
+        "The chunk level of detail the collision bodies are built from: 0 is the sample grid, 4 the coarsest"
     );
     add_entry(
         Property_row_id::properties_terrain_region_fill, "New Region Fill",

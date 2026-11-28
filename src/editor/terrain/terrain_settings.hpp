@@ -28,6 +28,9 @@ static constexpr float       default_snow_height      = 120.0f;
 // Checker cells per region side: a power of two from 2 to the region size (one cell per sample quad).
 static constexpr int         default_checker_cells    = 16;
 static constexpr int         min_checker_cells        = 2;
+// The chunk level of detail the collision bodies are built from: 0 (the sample grid) to 4.
+static constexpr int         default_collision_level  = 0;
+static constexpr int         max_collision_level      = 4;
 
 // The brush limits of the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md "Terrain tool").
 static constexpr float       min_brush_radius         = 0.5f;
@@ -83,13 +86,30 @@ public:
 [[nodiscard]] auto terrain_region_remove_refusal(const Terrain& terrain, glm::ivec2 region) -> std::optional<std::string>;
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
+[[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;
+
+// Whether a chunk rebuild follows a change of the heights (collision follows) or of the look only.
+enum class Terrain_height_change : unsigned int
+{
+    changed = 0,
+    unchanged
+};
 
 // The surface look of a terrain, set together by Terrain_surface_operation.
 class Terrain_surface
 {
 public:
-    float snow_height  {default_snow_height};
-    int   checker_cells{default_checker_cells};
+    float snow_height    {default_snow_height};
+    int   checker_cells  {default_checker_cells};
+    int   collision_level{default_collision_level};
+};
+
+// What one surface change rebuilt.
+class Terrain_surface_rebuild
+{
+public:
+    std::size_t chunks{0};
+    std::size_t bodies{0};
 };
 
 // The fields of a Terrain_surface one edit changes; an empty field keeps the terrain's value.
@@ -98,6 +118,7 @@ class Terrain_surface_change
 public:
     std::optional<float> snow_height;
     std::optional<int>   checker_cells;
+    std::optional<int>   collision_level;
 };
 
 // A terrain item with the settings' regions filled and its world translation; the settings must be valid.

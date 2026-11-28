@@ -757,6 +757,19 @@ void Jolt_world::set_on_body_deactivated(std::function<void(IRigid_body*)> callb
     m_on_body_deactivated_callback = callback;
 }
 
+void Jolt_world::activate_bodies_in_box(const erhe::math::Aabb& world_box)
+{
+    if (!world_box.is_valid_3d()) {
+        return;
+    }
+    // Every broad phase and object layer: only dynamic bodies sleep, and the call wakes nothing else.
+    m_physics_system.GetBodyInterface().ActivateBodiesInAABox(
+        JPH::AABox{to_jolt(world_box.min), to_jolt(world_box.max)},
+        JPH::BroadPhaseLayerFilter{},
+        JPH::ObjectLayerFilter{}
+    );
+}
+
 void Jolt_world::for_each_active_body(std::function<void(IRigid_body*)> callback)
 {
     const JPH::BodyID*  active_rigid_bodies     = m_physics_system.GetActiveBodiesUnsafe(JPH::EBodyType::RigidBody);

@@ -23,6 +23,9 @@ namespace editor {
 
 class Scene_root;
 
+// Metres around a static body's bounds whose dynamic bodies wake when it changes.
+static constexpr float c_static_wake_margin = 0.05f;
+
 // Whether a body created for a node starts simulating at once. Bodies enter
 // the world deactivated (quiet scene loading); a body the user just made is
 // woken right after it is added, so it needs no separate wake pass.
@@ -129,6 +132,15 @@ public:
         const glm::vec3&                                        source_scale = glm::vec3{1.0f}
     );
 
+    // Swaps the live static body's shape in place and wakes only the bodies around changed_bounds, the world box where
+    // the new shape differs from the old (a terrain chunk whose heights changed in part); without a static body it
+    // is set_collision_shape().
+    void set_static_collision_shape(
+        erhe::scene::Node&                                      node,
+        const std::shared_ptr<erhe::physics::ICollision_shape>& collision_shape,
+        const erhe::math::Aabb&                                 changed_bounds
+    );
+
     void set_wake_on_attach(erhe::scene::Node& node, Wake_on_attach wake_on_attach);
 
     // Temporarily overrides the body to kinematic for user interaction; the
@@ -200,6 +212,10 @@ private:
     void build_body_shape(const erhe::scene::Node& node, Node_physics_entry& entry);
     // The pose pass's half of the transform change: swaps the body's shape in place when the world scale changed.
     void follow_world_scale(Node_physics_entry& entry);
+
+    // Wakes the dynamic bodies around the old place of a static body that moved, was reshaped or removed (they do not
+    // wake by themselves, doc/editor/physics.md "Static bodies wake what they leave").
+    void wake_around_static_body(const erhe::math::Aabb& bounds);
 
     // Sets or clears the body's node flag for one activation change.
     void apply_body_activation(erhe::physics::IRigid_body& rigid_body, Body_activation activation);

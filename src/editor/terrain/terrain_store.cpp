@@ -116,6 +116,7 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         {"region_size",    data.get_region_size()},
         {"snow_height",    terrain.get_snow_height()},
         {"checker_cells",  terrain.get_checker_cells()},
+        {"collision_level", terrain.get_collision_level()},
         {"regions",        regions}
     }.dump();
 }
@@ -165,6 +166,7 @@ public:
     int                     region_size{0};
     float                   snow_height{default_snow_height};
     int                     checker_cells{default_checker_cells};
+    int                     collision_level{default_collision_level};
     std::vector<glm::ivec2> regions;
 };
 
@@ -259,6 +261,15 @@ public:
             return "the checker cells do not read or are outside their limits";
         }
         out.checker_cells = static_cast<int>(checker_cells_value);
+    }
+    const nlohmann::json::const_iterator collision_level = meta.find("collision_level");
+    if (collision_level != meta.end()) {
+        std::int64_t collision_level_value = 0;
+        if (!read_integer(*collision_level, 0, max_collision_level, collision_level_value) ||
+            collision_level_refusal(static_cast<int>(collision_level_value)).has_value()) {
+            return "the collision level does not read or is outside its limits";
+        }
+        out.collision_level = static_cast<int>(collision_level_value);
     }
     const nlohmann::json::const_iterator regions = meta.find("regions");
     if ((regions == meta.end()) || !regions->is_array() || regions->empty()) {
@@ -694,6 +705,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
     std::size_t terrain_count = 0;
     std::size_t region_count  = 0;
     double      build_ms      = 0.0;
+    double      collision_ms  = 0.0;
     {
         // Read-only: an open never writes the container (doc/erhe/asset_store.md "prepared_read_only").
         std::string error;
@@ -821,8 +833,12 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             terrain->set_parent(root_node);
             const std::chrono::steady_clock::time_point build_start = std::chrono::steady_clock::now();
             terrain->set_checker_cells(loaded.checker_cells);
+            terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
             terrain->set_snow_height(context, loaded.snow_height); // builds every chunk
             build_ms += elapsed_ms(build_start);
+            const std::chrono::steady_clock::time_point collision_start = std::chrono::steady_clock::now();
+            static_cast<void>(terrain->update_collision(context));
+            collision_ms += elapsed_ms(collision_start);
             const Terrain_dirty_regions loaded_regions = terrain->get_dirty_regions();
             terrain->set_stored(container, loaded_regions);
             system.add_known_storage_id(container, loaded.storage_id);
@@ -844,8 +860,8 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
         );
     }
     log_terrain->info(
-        "Terrain store of scene '{}': loaded {} terrains, {} regions from '{}' in {:.1f} ms ({:.1f} ms of it the chunk build)",
-        scene_root.get_name(), terrain_count, region_count, container_text, elapsed_ms(start), build_ms
+        "Terrain store of scene '{}': loaded {} terrains, {} regions from '{}' in {:.1f} ms ({:.1f} ms of it the chunk build, {:.1f} ms the collision build)",
+        scene_root.get_name(), terrain_count, region_count, container_text, elapsed_ms(start), build_ms, collision_ms
     );
 }
 

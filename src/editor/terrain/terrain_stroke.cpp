@@ -76,6 +76,8 @@ auto Terrain_stroke::begin(
     m_max_rebuild_chunks = 0;
     m_record.clear();
     m_pending.clear();
+    // Every height change site builds the collision, so the bodies are those of the stroke's start.
+    ERHE_VERIFY(terrain->get_collision_dirty_count() == 0);
     return {};
 }
 
@@ -130,6 +132,8 @@ auto Terrain_stroke::end() -> Terrain_stroke_end
 {
     ERHE_VERIFY(is_open());
     rebuild_pending();
+    // The bodies follow the heights once, at the stroke's end (doc/editor/terrain.md "Collision").
+    static_cast<void>(m_terrain->update_collision(m_context));
     m_record.finish(m_terrain->get_data());
     if (m_record.is_empty()) {
         static_cast<void>(m_context.operation_stack->cancel_live_edit(m_token));
@@ -163,11 +167,12 @@ void Terrain_stroke::restore_before()
 {
     m_pending.clear();
     m_record.finish(m_terrain->get_data());
-    if (m_record.is_empty()) {
-        return;
+    // The heights go back to those the bodies were built from at the stroke's start.
+    if (!m_record.is_empty()) {
+        m_record.apply_before(m_terrain->get_data(), m_rectangles);
+        m_terrain->update_chunks(m_context, std::span<const erhe::terrain::Sample_rectangle>{m_rectangles});
     }
-    m_record.apply_before(m_terrain->get_data(), m_rectangles);
-    m_terrain->update_chunks(m_context, std::span<const erhe::terrain::Sample_rectangle>{m_rectangles});
+    m_terrain->discard_collision_changes();
 }
 
 void Terrain_stroke::close()

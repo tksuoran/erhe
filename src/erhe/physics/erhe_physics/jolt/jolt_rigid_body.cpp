@@ -354,6 +354,15 @@ auto Jolt_rigid_body::get_center_of_mass_transform() const -> Transform
     };
 }
 
+auto Jolt_rigid_body::get_world_bounds() const -> erhe::math::Aabb
+{
+    if (m_body == nullptr) {
+        return erhe::math::Aabb{};
+    }
+    const JPH::AABox bounds = m_body->GetWorldSpaceBounds();
+    return erhe::math::Aabb{.min = from_jolt(bounds.mMin), .max = from_jolt(bounds.mMax)};
+}
+
 auto Jolt_rigid_body::get_world_transform() const -> glm::mat4
 {
     if (m_body == nullptr) {

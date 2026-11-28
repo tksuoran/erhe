@@ -23,7 +23,7 @@
 #include <string_view>
 #include <vector>
 
-namespace erhe::primitive { class Material; }
+namespace erhe::primitive { class Material; class Triangle_soup; }
 namespace erhe::scene     { class Mesh; }
 
 namespace editor {
@@ -31,13 +31,38 @@ namespace editor {
 class App_context;
 class Terrain_system;
 
-// One chunk: its mesh and the extremes of the heights its surface draws.
+// The triangles of a chunk's collision surface: a chunk mesh's soup and the surface indices of one level.
+class Terrain_collision_surface
+{
+public:
+    [[nodiscard]] auto is_empty   () const -> bool;
+    [[nodiscard]] auto get_indices() const -> const std::uint32_t*;
+    // The height at a position relative to the chunk's first sample; empty outside the triangles.
+    [[nodiscard]] auto get_height (glm::vec2 chunk_position) const -> std::optional<float>;
+
+    // The mesh's CPU vertices; without `indices` its first index_count indices are the surface (level 0).
+    std::shared_ptr<erhe::primitive::Triangle_soup>  soup;
+    // The surface indices of a level above 0, without the skirts.
+    std::shared_ptr<const std::vector<std::uint32_t>> indices;
+    std::size_t                                       index_count{0};
+};
+
+// One chunk: its mesh, the extremes of the heights its surface draws and its collision surfaces.
 class Terrain_chunk
 {
 public:
     std::shared_ptr<erhe::scene::Mesh> mesh;
     glm::vec2                          height_range{0.0f, 0.0f};
+    // The collision surface of the current heights and collision level.
+    Terrain_collision_surface          surface;
+    // The surface the body was built from; empty before the first build.
+    Terrain_collision_surface          body_surface;
+    // The heights changed since the body was built (or it has none).
+    bool                               collision_dirty{true};
+    // The samples whose triangles changed since the body was built, in grid coordinates; the build wakes over them.
+    erhe::terrain::Sample_rectangle    collision_changed{};
 };
+
 
 // Chunk coordinate -> chunk, ordered as erhe::terrain orders regions.
 using Terrain_chunk_map = std::map<glm::ivec2, Terrain_chunk, erhe::terrain::Region_coordinate_less>;
@@ -85,8 +110,20 @@ public:
     // Sets the material's base color UV scale, which the checker reads; rebuilds nothing. Must pass checker_cells_refusal().
     void set_checker_cells(int checker_cells);
     [[nodiscard]] auto get_surface() const -> Terrain_surface;
-    // Rebuilds the chunks only when the snow height changes; returns the number of chunks built.
-    auto set_surface(App_context& context, const Terrain_surface& surface) -> std::size_t;
+    [[nodiscard]] auto get_collision_level() const -> int;
+    // Rebuilds every collision body from the level's triangles, no chunk mesh, and returns how many; must pass
+    // collision_level_refusal().
+    auto set_collision_level(App_context& context, int collision_level) -> std::size_t;
+    // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
+    auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
+
+    // Builds the collision bodies of the chunks whose heights changed since their last build and lifts the bodies the
+    // new surface buried; called by each height change site, never per dab. Returns the number of bodies built.
+    auto update_collision(App_context& context) -> std::size_t;
+    // A cancelled stroke: the heights are those the bodies were built from, so nothing is rebuilt.
+    void discard_collision_changes();
+    [[nodiscard]] auto get_collision_body_count () const -> std::size_t;
+    [[nodiscard]] auto get_collision_dirty_count() const -> std::size_t;
     // The lowest and highest height over the chunks, kept by update_chunks(); empty without chunks.
     [[nodiscard]] auto get_height_range() const -> std::optional<glm::vec2>;
 
@@ -135,11 +172,12 @@ private:
 
     void update_region_layout();
     void mark_region_dirty(glm::ivec2 region);
-    auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
+    auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples, Terrain_height_change height_change) -> std::size_t;
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
     float                                        m_snow_height{default_snow_height};
     int                                          m_checker_cells{default_checker_cells};
+    int                                          m_collision_level{default_collision_level};
     std::optional<glm::vec2>                     m_height_range;
     Terrain_region_layout                        m_region_layout;
     std::shared_ptr<erhe::primitive::Material>   m_material;

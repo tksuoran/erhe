@@ -224,7 +224,12 @@ void Node_physics_system::destroy_body(Node_physics_entry& entry)
     // the world; the affected joints return to the pending state.
     m_scene_root.get_joint_system().handle_rigid_body_removed(entry.rigid_body.get());
     if (entry.in_world && m_scene_root.has_physics_world()) {
+        const bool             was_static = (entry.rigid_body->get_motion_mode() == Motion_mode::e_static);
+        const erhe::math::Aabb bounds     = entry.rigid_body->get_world_bounds();
         m_scene_root.get_physics_world().remove_rigid_body(entry.rigid_body.get());
+        if (was_static) {
+            wake_around_static_body(bounds);
+        }
     }
     entry.transform_observer.release();
     unqueue_node_pose(entry);
@@ -301,7 +306,12 @@ void Node_physics_system::follow_world_scale(Node_physics_entry& entry)
     }
     build_body_shape(*entry.node, entry);
     if (entry.collision_shape) {
+        const bool             is_static = (entry.rigid_body->get_motion_mode() == Motion_mode::e_static);
+        const erhe::math::Aabb before    = entry.rigid_body->get_world_bounds();
         entry.rigid_body->set_collision_shape(entry.collision_shape);
+        if (is_static) {
+            wake_around_static_body(before);
+        }
     }
 }
 
@@ -632,12 +642,53 @@ void Node_physics_system::write_body_from_node(Node_physics_entry& entry)
         return;
     }
     const erhe::scene::Trs_transform& world_from_node = entry.node->world_from_node_transform();
+    const bool             is_static = (entry.rigid_body->get_motion_mode() == Motion_mode::e_static);
+    const erhe::math::Aabb before    = is_static ? entry.rigid_body->get_world_bounds() : erhe::math::Aabb{};
     entry.rigid_body->set_world_transform(
         erhe::physics::Transform{
             glm::mat3_cast(world_from_node.get_rotation()),
             world_from_node.get_translation()
         }
     );
+    if (is_static) {
+        // A pose write that did not move the body removes no support.
+        const erhe::math::Aabb after = entry.rigid_body->get_world_bounds();
+        if ((after.min != before.min) || (after.max != before.max)) {
+            wake_around_static_body(before);
+        }
+    }
+}
+
+void Node_physics_system::set_static_collision_shape(
+    erhe::scene::Node&                       node,
+    const std::shared_ptr<ICollision_shape>& collision_shape,
+    const erhe::math::Aabb&                  changed_bounds
+)
+{
+    Node_physics_entry& entry = get_or_create(node);
+    if (!entry.rigid_body || (entry.rigid_body->get_motion_mode() != Motion_mode::e_static)) {
+        set_collision_shape(node, collision_shape);
+        return;
+    }
+    entry.source_shape  = collision_shape;
+    entry.source_scale  = glm::vec3{1.0f};
+    entry.inexact_scale = false;
+    build_body_shape(node, entry);
+    if (!entry.collision_shape) {
+        return;
+    }
+    entry.rigid_body->set_collision_shape(entry.collision_shape);
+    wake_around_static_body(changed_bounds);
+}
+
+void Node_physics_system::wake_around_static_body(const erhe::math::Aabb& bounds)
+{
+    if (!bounds.is_valid_3d() || !m_scene_root.has_physics_world()) {
+        return;
+    }
+    // A body resting on the static body touches its bounds; the margin takes it in.
+    const glm::vec3 margin{c_static_wake_margin};
+    m_scene_root.get_physics_world().activate_bodies_in_box(erhe::math::Aabb{.min = bounds.min - margin, .max = bounds.max + margin});
 }
 
 void Node_physics_system::apply_pending_node_poses()

@@ -38,12 +38,14 @@ void Terrain_stroke_operation::execute(App_context& context)
     }
     m_record.apply_after(m_terrain->get_data(), m_rectangles);
     static_cast<void>(m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{m_rectangles}));
+    static_cast<void>(m_terrain->update_collision(context));
 }
 
 void Terrain_stroke_operation::undo(App_context& context)
 {
     m_record.apply_before(m_terrain->get_data(), m_rectangles);
     static_cast<void>(m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{m_rectangles}));
+    static_cast<void>(m_terrain->update_collision(context));
 }
 
 void Terrain_stroke_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

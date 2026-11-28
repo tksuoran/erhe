@@ -157,9 +157,6 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-2. E2: collision, verify group `--only-collision` (a body dropped on a
-   sculpted terrain rests on its surface, before and after a stroke and
-   an undo).
 3. E3 and E4: brush shapes and foliage on the terrain, navigation input;
    verify groups `--only-place` (extended) and `--only-navigation`.
 4. E6 and E7 in `erhe::terrain`: the surface map, its brush operations
@@ -188,6 +185,14 @@ Filled in as the steps are built.
   ray beside the terrain, or over a region removed in the Properties grid,
   reports no hit; after the terrain is moved with the transform tool, the
   same world ray follows it.
+- E2, collision: with physics on (the Physics window), drop a dynamic box
+  (Create, a box with a dynamic body) on the terrain: it rests on the
+  surface; sculpt the ground under it lower and release: it falls onto the
+  new surface at the release, not during the stroke; undo pushes it back
+  up. Remove a region in the Properties grid under a resting box: it
+  falls. Move the terrain with the transform tool: dropped boxes land on
+  it where it is. Change Collision Level in Properties: bodies on the
+  terrain keep resting (within the coarser level's error on slopes).
 
 ## For the user to rule on
 

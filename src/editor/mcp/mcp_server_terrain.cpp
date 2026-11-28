@@ -298,6 +298,9 @@ namespace {
         {"snow_height",    terrain.get_snow_height()},
         {"checker_cells",  terrain.get_checker_cells()},
         {"checker_cell_size", (static_cast<float>(data.get_region_size()) * data.get_sample_spacing()) / static_cast<float>(terrain.get_checker_cells())},
+        {"collision_level",      terrain.get_collision_level()},
+        {"collision_body_count", terrain.get_collision_body_count()},
+        {"collision_dirty_count", terrain.get_collision_dirty_count()},
         {"region_count",   data.get_region_count()},
         {"regions",        regions},
         {"sample_count",   data.get_sample_count()},
@@ -592,7 +595,7 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
 
 auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
     }
@@ -613,13 +616,17 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     Terrain_surface       after  = before;
     if (
         !read_float(args, "snow_height",   after.snow_height,   after.snow_height,   error) ||
-        !read_int  (args, "checker_cells", after.checker_cells, after.checker_cells, error)
+        !read_int  (args, "checker_cells", after.checker_cells, after.checker_cells, error) ||
+        !read_int  (args, "collision_level", after.collision_level, after.collision_level, error)
     ) {
         return make_error_content("terrain_set_surface: " + error);
     }
     std::optional<std::string> refusal = snow_height_refusal(after.snow_height);
     if (!refusal.has_value()) {
         refusal = checker_cells_refusal(after.checker_cells, terrain->get_data().get_region_size());
+    }
+    if (!refusal.has_value()) {
+        refusal = collision_level_refusal(after.collision_level);
     }
     if (refusal.has_value()) {
         return make_error_content("terrain_set_surface: " + refusal.value());
@@ -631,8 +638,11 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (after.checker_cells != before.checker_cells) {
         change.checker_cells = after.checker_cells;
     }
-    const bool  changed        = change.snow_height.has_value() || change.checker_cells.has_value();
-    std::size_t rebuilt_chunks = 0;
+    if (after.collision_level != before.collision_level) {
+        change.collision_level = after.collision_level;
+    }
+    const bool changed = change.snow_height.has_value() || change.checker_cells.has_value() || change.collision_level.has_value();
+    Terrain_surface_rebuild rebuild{};
     if (changed) {
         const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
         const std::shared_ptr<Terrain_surface_operation> operation = std::make_shared<Terrain_surface_operation>(terrain_shared, change);
@@ -643,11 +653,12 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
         if (outcome == Operation_outcome::deferred) {
             return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
         }
-        rebuilt_chunks = operation->get_rebuilt_chunks();
+        rebuild = operation->get_rebuild();
     }
     json reply = terrain_to_json(*terrain);
     reply["recorded"]       = changed;
-    reply["rebuilt_chunks"] = rebuilt_chunks;
+    reply["rebuilt_chunks"] = rebuild.chunks;
+    reply["rebuilt_bodies"] = rebuild.bodies;
     reply["scene_name"]     = scene_name;
     return make_json_content(reply).dump();
 }

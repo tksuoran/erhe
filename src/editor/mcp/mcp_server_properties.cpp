@@ -361,6 +361,9 @@ auto Mcp_server::action_set_item_property(const json& args) -> std::string
     if (const std::optional<std::string> refusal = read_only_part_refusal(*item); refusal.has_value()) {
         return make_error_content(refusal.value() + "; nothing was changed");
     }
+    if (const std::optional<std::string> refusal = attached_property_refusal(*item, *property); refusal.has_value()) {
+        return make_error_content(refusal.value() + "; nothing was changed");
+    }
     if (target->is_write_sealed(*property)) { // D24; lock_edit itself stays writable
         return make_error_content("Item '" + item->get_name() + "' is sealed (lock_edit): set lock_edit false or unlock_items first, or edit the prefab's source scene");
     }

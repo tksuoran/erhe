@@ -3,6 +3,7 @@
 #include "erhe_property/enum_info.hpp"
 
 #include "erhe_physics/transform.hpp"
+#include "erhe_math/aabb.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtx/quaternion.hpp>
@@ -93,6 +94,8 @@ public:
     [[nodiscard]] virtual auto get_motion_mode             () const -> Motion_mode                       = 0;
     [[nodiscard]] virtual auto get_restitution             () const -> float                             = 0;
     [[nodiscard]] virtual auto get_world_transform         () const -> glm::mat4                         = 0;
+    // The world space bounds of the body's shape at its current transform; invalid for a body not in a world.
+    [[nodiscard]] virtual auto get_world_bounds            () const -> erhe::math::Aabb                  = 0;
     [[nodiscard]] virtual auto is_active                   () const -> bool                              = 0;
     [[nodiscard]] virtual auto get_allow_sleeping          () const -> bool                              = 0;
     [[nodiscard]] virtual auto get_physics_material        () const -> std::shared_ptr<Physics_material> = 0;
