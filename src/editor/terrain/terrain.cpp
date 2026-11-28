@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <random>
 #include <string>
 
 namespace editor {
@@ -97,7 +98,69 @@ auto Terrain::get_height_range() const -> std::optional<glm::vec2>
     return m_height_range;
 }
 
+auto Terrain::get_storage_id() const -> std::uint64_t
+{
+    return m_storage_id;
+}
+
+void Terrain::set_storage_id(const std::uint64_t storage_id)
+{
+    m_storage_id = storage_id;
+}
+
+auto Terrain::get_dirty_regions() const -> const Terrain_dirty_regions&
+{
+    return m_dirty_regions;
+}
+
+auto Terrain::get_stored_container() const -> const std::filesystem::path&
+{
+    return m_stored_container;
+}
+
+void Terrain::set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored)
+{
+    m_stored_container = container;
+    for (const auto& [region, serial] : stored) {
+        const Terrain_dirty_regions::iterator i = m_dirty_regions.find(region);
+        if ((i != m_dirty_regions.end()) && (i->second == serial)) {
+            m_dirty_regions.erase(i);
+        }
+    }
+}
+
+void Terrain::forget_stored()
+{
+    m_stored_container.clear();
+}
+
+auto Terrain::get_unread_regions() const -> const std::vector<glm::ivec2>&
+{
+    return m_unread_regions;
+}
+
+void Terrain::set_unread_regions(std::vector<glm::ivec2> unread_regions)
+{
+    m_unread_regions = std::move(unread_regions);
+}
+
+void Terrain::mark_region_dirty(const glm::ivec2 region)
+{
+    m_dirty_regions[region] = ++m_change_serial;
+}
+
 auto Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
+{
+    for (const erhe::terrain::Sample_rectangle& rectangle : changed_samples) {
+        m_data->get_overlapping_regions(rectangle, m_overlap_scratch);
+        for (const glm::ivec2 region : m_overlap_scratch) {
+            mark_region_dirty(region);
+        }
+    }
+    return rebuild_chunks(context, changed_samples);
+}
+
+auto Terrain::rebuild_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
 {
     Terrain_system* const system = find_terrain_system(*this);
     ERHE_VERIFY(system != nullptr);
@@ -118,18 +181,21 @@ void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fi
 {
     static_cast<void>(m_data->add_region(region));
     erhe::terrain::fill_region(*m_data, region, fill);
+    mark_region_dirty(region);
     update_region_layout();
 }
 
 void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terrain::Region> heights)
 {
     static_cast<void>(m_data->insert_region(region, std::move(heights)));
+    mark_region_dirty(region);
     update_region_layout();
 }
 
 auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::terrain::Region>
 {
     std::unique_ptr<erhe::terrain::Region> heights = m_data->remove_region(region);
+    m_dirty_regions.erase(region); // a save deletes the item of a region the terrain does not hold
     update_region_layout();
     return heights;
 }
@@ -151,7 +217,7 @@ void Terrain::update_all_chunks(App_context& context)
     if (bounds.is_empty()) {
         return;
     }
-    static_cast<void>(update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}));
+    static_cast<void>(rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}));
 }
 
 auto Terrain::get_local_position(const glm::vec3 world_position) const -> glm::vec2
@@ -182,6 +248,8 @@ auto Terrain::get_world_normal(const glm::vec3 world_position) const -> std::opt
 auto make_terrain(const std::string_view name, const float sample_spacing, const int region_size) -> std::shared_ptr<Terrain>
 {
     std::shared_ptr<Terrain> terrain = std::make_shared<Terrain>(name, sample_spacing, region_size);
+    thread_local std::mt19937_64 random_engine{std::random_device{}()};
+    terrain->m_storage_id = random_engine();
     // World axes and unit scale (D6, Q4): only the translation is edited.
     terrain->enable_flag_bits(
         erhe::Item_flags::content          |

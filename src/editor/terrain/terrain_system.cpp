@@ -101,6 +101,44 @@ void Terrain_system::register_terrain(Terrain& terrain)
 void Terrain_system::unregister_terrain(Terrain& terrain)
 {
     std::erase(m_terrains, &terrain);
+    terrain.forget_stored();
+}
+
+void Terrain_system::set_unreadable_container(const std::filesystem::path& container, const std::string_view reason)
+{
+    m_unreadable_containers[container] = std::string{reason};
+}
+
+auto Terrain_system::find_unreadable_reason(const std::filesystem::path& container) const -> const std::string*
+{
+    const std::map<std::filesystem::path, std::string>::const_iterator i = m_unreadable_containers.find(container);
+    return (i != m_unreadable_containers.end()) ? &i->second : nullptr;
+}
+
+void Terrain_system::add_known_storage_id(const std::filesystem::path& container, const std::uint64_t storage_id)
+{
+    m_known_storage_ids[container].insert(storage_id);
+}
+
+auto Terrain_system::get_known_storage_ids(const std::filesystem::path& container) const -> std::set<std::uint64_t>
+{
+    const std::map<std::filesystem::path, std::set<std::uint64_t>>::const_iterator i = m_known_storage_ids.find(container);
+    return (i != m_known_storage_ids.end()) ? i->second : std::set<std::uint64_t>{};
+}
+
+void Terrain_system::set_container_token(const std::filesystem::path& container, const std::string_view token)
+{
+    if (token.empty()) {
+        m_container_tokens.erase(container);
+    } else {
+        m_container_tokens[container] = std::string{token};
+    }
+}
+
+auto Terrain_system::get_container_token(const std::filesystem::path& container) const -> std::string
+{
+    const std::map<std::filesystem::path, std::string>::const_iterator i = m_container_tokens.find(container);
+    return (i != m_container_tokens.end()) ? i->second : std::string{};
 }
 
 auto Terrain_system::get_terrains() const -> std::span<Terrain* const>

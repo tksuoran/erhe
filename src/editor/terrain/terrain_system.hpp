@@ -6,9 +6,15 @@
 
 #include <glm/glm.hpp>
 
-#include <memory>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe::primitive { class Primitive; }
@@ -30,6 +36,17 @@ public:
     void register_terrain  (Terrain& terrain);
     void unregister_terrain(Terrain& terrain);
 
+    // A terrain container that did not read, or holds what this scene does not know, and why: no store writes to it.
+    void set_unreadable_container(const std::filesystem::path& container, std::string_view reason);
+    // The reason, or null when the container is not marked unreadable.
+    [[nodiscard]] auto find_unreadable_reason(const std::filesystem::path& container) const -> const std::string*;
+    // The storage ids of the terrains this scene loaded from or stored to the container: the items a save may remove.
+    void add_known_storage_id(const std::filesystem::path& container, std::uint64_t storage_id);
+    [[nodiscard]] auto get_known_storage_ids(const std::filesystem::path& container) const -> std::set<std::uint64_t>;
+    // The save token this scene last wrote to or loaded from the container; empty forgets it, so the next store writes whole.
+    void set_container_token(const std::filesystem::path& container, std::string_view token);
+    [[nodiscard]] auto get_container_token(const std::filesystem::path& container) const -> std::string;
+
     // Registration order; entries are valid while registered.
     [[nodiscard]] auto get_terrains() const -> std::span<Terrain* const>;
 
@@ -42,6 +59,9 @@ private:
 
     Scene_root&                              m_scene_root;
     std::vector<Terrain*>                    m_terrains;
+    std::map<std::filesystem::path, std::string>             m_unreadable_containers;
+    std::map<std::filesystem::path, std::set<std::uint64_t>> m_known_storage_ids;
+    std::map<std::filesystem::path, std::string>             m_container_tokens;
     // Scratch of update_chunks(), cleared and reused.
     erhe::terrain::Chunk_mesh_buffers        m_chunk_buffers;
     std::vector<glm::ivec2>                  m_dirty_chunks;

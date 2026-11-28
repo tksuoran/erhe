@@ -8,9 +8,9 @@ it and the MCP tools that create, read and edit it. The terrain's data
 and arithmetic (sample grid, regions, fills, queries, the chunk mesh
 builder) are `erhe::terrain` (`doc/erhe/terrain.md`); this document is layer
 two of `doc/plans/terrain_design.md` D1. The code lives in
-`src/editor/terrain/` and `src/editor/mcp/mcp_server_terrain.cpp`. A terrain
-lives in memory only: Save Scene does not write it, and a scene opened from
-a file has none.
+`src/editor/terrain/` and `src/editor/mcp/mcp_server_terrain.cpp`. Save
+Scene stores a scene's terrains in a container beside the scene file, and
+opening the file loads them ("Storage").
 
 ## The terrain item
 
@@ -340,6 +340,178 @@ smooth, flatten), radius (default 20 m), strength (default 5) and falloff
   last stroke did (dabs, the most chunks one dab rebuilt).
 - The press, the release, the cancel and an abandoned stroke log at info.
 
+## Storage
+
+A scene's terrains are stored in `<scene file name>.erhe_terrain` beside
+the scene file (`get_terrain_container_path()`: `level.glb` has
+`level.glb.erhe_terrain`, so two scene files never share one), an
+`erhe::asset_store` container (`doc/erhe/asset_store.md`). It is authoring
+data: it is not the editor asset `<stem>.erhe_editor`, which holds derived
+data only, and no editor action that drops or rebuilds derived data touches
+it. The code is `terrain/terrain_store.{hpp,cpp}`.
+
+- Items, keyed by the kind and the terrain's storage id (a 64-bit value
+  `make_terrain()` makes at random and the store keeps), a region's also by
+  its coordinate:
+  - one `Item_kind::terrain` item per terrain; its `meta` is JSON with
+    `format_version` (`terrain_store_format_version`, 1), `storage_id` (16
+    hex digits), `name`, `translation`, `visible`, `sample_spacing`,
+    `region_size`, `snow_height` and `regions` (the coordinate list);
+  - one `Item_kind::terrain_region` item per region, its payload the region
+    byte form of `erhe::terrain` (`doc/erhe/terrain.md`), its `meta` the
+    format version, the storage id, the coordinate and `payload_hash` (the
+    XXH3-128 of the payload, `erhe::hash::Xxh3_128_hasher`, 32 hex digits).
+  Each item's `info` is `{"save": n}`, n the container's save serial (the
+  record `terrain.save_serial`), so the items one save wrote are those of
+  its serial. The record `terrain.scene_id` is the scene id of the scene
+  whose terrains the container holds (`Scene_settings::scene_id`, which the
+  scene file's `ERHE_scene` carries; Save Scene of a scene with terrains
+  makes it with `Scene_root::get_scene_id()` before it writes the settings).
+  The record `terrain.items` lists the keys of the terrain items; the open
+  checks it against the items. The record `terrain.save_token` is 128
+  random bits (32 hex digits) that each store writes anew, so it tells
+  apart two states of the container that have the same save serial.
+- The dirty state is on the terrain item. `Terrain::update_chunks()` (the
+  height change site of strokes, their undo and redo, and region add and
+  remove), `add_region()` and `insert_region()` mark the regions whose
+  heights changed with a change serial (`get_dirty_regions()`);
+  `remove_region()` drops the region's mark. `update_all_chunks()` (a new
+  terrain, the snow height) rebuilds without marking. The terrain item
+  itself (name, translation, visibility, snow height, region list) is
+  rewritten at every save. The terrain also keeps the container it was last
+  stored to or loaded from (`get_stored_container()`); leaving its scene
+  (delete, and the undo of its create) clears it, since a save meanwhile
+  removes its items.
+- The scene's `Terrain_system` keeps, per container, the storage ids of the
+  terrains it loaded from or stored to it (`add_known_storage_id()`), the
+  save token it last wrote there or loaded from there
+  (`set_container_token()`), and the containers it does not write, with
+  the reason (`set_unreadable_container()`).
+- Save Scene runs the store in the three phases of the scene file's save
+  (`Gltf_scene_save`, `doc/editor/scene_serialization.md` "Saving in the
+  background"), for a scene file only (a Scene item of an Export has no
+  terrain):
+  - `begin_terrain_store()`, on the main thread where the save starts:
+    nothing to store when the scene has no terrain and knows no storage id
+    of the container (such a save neither creates nor changes it); refused
+    when the container is marked unreadable (one error line carrying the
+    reason). Otherwise it copies every terrain's item meta, its region list,
+    its dirty set and the heights of every region, since which regions the
+    write needs is known only inside its transaction. A background save
+    starts only when the scene is quiescent (no operation queued, no live
+    edit such as an open stroke), and the write reads only this copy, so a
+    stroke started while the save runs cannot reach what is written. The
+    copy holds 4 bytes per sample for the save's duration: 4 MiB for 1024 x
+    1024 samples (64 MiB at the 4096 x 4096 sample limit); it takes under
+    1 ms for 1024 x 1024 samples.
+  - `write_terrain_store()`, in the write phase after the scene file is
+    written (the save worker of `Scene_save_service`, or the main thread for
+    a synchronous save). A `-journal` beside the container is first rolled
+    back as at the open (below). An existing, non-empty container is checked
+    on a `prepared_read_only` open before it is opened for writing, so a
+    refused store leaves the file as it is (`Open_mode::authoring_read_write`
+    switches a WAL-mode file to the rollback journal at its open,
+    `doc/erhe/asset_store.md`): it is refused when its `terrain.scene_id` is
+    another scene's, when it holds terrain items and no scene id, or when it
+    holds an item whose storage id is neither a terrain of the scene nor a
+    known one; the container is then marked unreadable for the session. So
+    a Save Scene As onto a path whose container is an older one of the same
+    scene holding other terrains is refused. Otherwise it opens the
+    container with `authoring_read_write` and takes the writer turn
+    (`Write_transaction`); with the turn held no other writer changes the
+    file until the commit, and the checks run again. Inside the transaction
+    the container's `terrain.save_token` decides what is written: when it is
+    the token this scene last wrote or loaded, the container is unchanged
+    since, and a terrain last stored to it gets its dirty regions only; when
+    it differs (another scene or editor stored to the file, or the file was
+    replaced, a backup restored or a `git checkout`) or the container is
+    new, every region of every terrain is written. A terrain not last
+    stored to this container (a Save As went elsewhere meanwhile, or the
+    terrain left and re-entered the scene) is written whole too. The
+    transaction writes every terrain item, those regions, the removal of
+    the items of known storage ids the scene no longer holds (removed
+    terrains, removed regions) and the four records, and the container is
+    closed. A clean region the container lacks (the file was changed
+    outside the editor) fails the store. Measured in a Release build on a
+    1024 x 1024 sample terrain (16 regions of 256, 4 MB) on an NVMe ext4
+    file system: the write takes 4.9 ms with every region and 1.8 ms with
+    one region, on the worker; the whole Save Scene of that scene takes
+    51 ms and 34 ms.
+  - `finish_terrain_store()`, on the main thread as the save finishes:
+    after a stored write a terrain's regions whose change serial is still
+    the copied one are clean, the container is its stored container, its
+    storage id is known there and the written token is the scene's token of
+    the container; after a failed or refused write the scene forgets its
+    token of the container and every terrain of the copy is written whole
+    at the next save.
+  The outcome (`Terrain_store_result`: `nothing_to_store`, `stored`,
+  `refused`, `failed`, the reason, the counts of terrains and regions
+  written and items removed, and the terrains stored without regions that
+  did not read) is in `Gltf_scene_save_report::terrain_store` and the
+  `terrain_store` object of the `save_scene` job (`get_save_status`). A
+  refused or failed store leaves the scene file saved (`saved: true`) and
+  logs one error line, "Terrain store of scene '<scene>' <outcome>:
+  <reason>; the terrains are not stored", in `logs/log.txt` and the Log
+  window (an open the asset store refuses adds its own line). The editor
+  keeps no "unsaved changes" state for a scene (closing a scene discards
+  its edits without a prompt), so a terrain edit marks nothing beyond its
+  dirty set either.
+- Save Scene to another path (Save As) writes a complete container there
+  carrying the scene's id: a save does not change the scene id, so both
+  scene files and both containers carry the same one, and each container
+  is found by its own file's name.
+- Opening a scene file (`finish_open_scene_gltf()`, on the main thread with
+  the frame's command buffer, after the file's nodes are in the scene)
+  calls `load_terrain_store()`. A `-journal` file beside the container is
+  the hot journal of a save that died inside its transaction (the editor
+  or the machine stopped), which a read-only open cannot roll back: the open logs
+  a warning naming the container file, opens it once with
+  `authoring_read_write` (SQLite rolls it back to the last commit and
+  removes the journal) and closes it. An absent or 0-byte container means
+  no terrains, and so does a container with the asset tables and no scene
+  id and no terrain item (what a first save leaves when it dies before
+  its commit, since `authoring_read_write` makes the tables before the
+  first transaction). Otherwise it opens the container read-only
+  (`Open_mode::prepared_read_only`, which never creates or writes the file;
+  a WAL-mode file is read with its bytes unchanged), lists the `terrain`
+  and `terrain_region` items by kind, refuses the container when its
+  `terrain.scene_id` is missing or is not the scene's, takes its
+  `terrain.save_token` as the scene's token of the container, checks every
+  terrain item's meta against the limits of "Settings and limits" (format
+  version, storage id,
+  a name `terrain_name_refusal()` accepts, a translation finite in float, an
+  allowed sample spacing and region size, the snow height rule, region
+  coordinates within the limit and listed once; integers are range-checked
+  as 64-bit values before any narrowing), every region item's meta against
+  its key and its terrain (format version, storage id, coordinate) and
+  every region payload (`read_region_bytes()`: size, magic, version, finite
+  heights; then its XXH3-128 against the meta's `payload_hash`), makes the
+  terrain items under the scene root and builds their chunks, and closes
+  the container. All regions load (G1). An item that does not read is
+  logged as an error with its key and skipped; a region item no loaded
+  terrain claims and a `terrain.items` record that does not list exactly
+  the terrain items are errors too. A terrain keeps the regions that did
+  not read (`get_unread_regions()`): `terrain_get` lists them and the
+  Properties window's Terrain group shows an Unread Regions line; a terrain
+  left without a region is skipped. Opening the 1024 x 1024 terrain takes
+  1.6 s, all of it the chunk build (256 chunks).
+- A container that does not open, holds another scene's terrains, or has
+  any problem above is reported at the open, and the scene opens without
+  the terrains it could not read. The container is marked unreadable, and
+  every later Save Scene to it refuses the terrain store and leaves the
+  file byte for byte; a save to another path stores the terrains that
+  loaded there, and its result names the terrains stored without regions.
+- The container is open only inside a save's write phase and inside the
+  open: no scene holds it, so nothing keeps it locked after a save, an open
+  or a scene close, and the file can be copied whenever no save runs.
+- `terrain_scene_refusal()` refuses a terrain in a scene whose Save Scene
+  stores none: a USD-backed scene (its Save writes a USDA layer and no
+  terrain container, and its open loads none) and a prepared run (Save and
+  Export refuse it). `terrain_create` and the Create window's form apply
+  it.
+- An Export writes no terrain: the Scene item leaves `session_only` items
+  out, and a prepared run opens no terrain container.
+
 ## MCP
 
 Handlers in `src/editor/mcp/mcp_server_terrain.cpp`, schemas in
@@ -365,7 +537,10 @@ not met in practice).
   an MCP error, since the library aborts on invalid input; the position
   must be finite in float. Executes a `Terrain_create_operation` at once and
   replies with the `terrain_get` fields.
-- `terrain_get`: name, id, position, sample spacing, region size, snow
+- `terrain_get`: name, id, `storage_id` and `storage` (the container it was
+  last stored to, by file name, the reason the scene's container is not
+  written, the dirty region count and the unread regions; "Storage"),
+  `visible`, position, sample spacing, region size, snow
   height, region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
   item's kept range, which equals them), `hash`
@@ -452,8 +627,41 @@ a chunk and a rebuilt chunk has no Geometry like its neighbours; no warning
 or error in the log) and `--only-undo` (a stroke of 40 dabs is one entry and
 rebuilds its two dirty chunks once, undo and redo restore the hashes before
 and after it, a second stroke is a second entry, the kept height range equals a pass over
-the samples; no warning or error in the log). `--keep` keeps the work
-directory with the images.
+the samples; no warning or error in the log) and `--only-save` (the first
+save of a never-saved scene writes the terrain item and every region, the
+glTF file names no terrain and no chunk mesh, a save after one stroke
+rewrites only its region by the items' save serial, stroke, save, undo,
+save stores the content from before the stroke, a removed region and a
+deleted terrain lose their items and get them back after undo and a save,
+a save to a second path writes a complete container, close and reopen give
+the same hash and settings with a ray hit and a stroke on the reopened
+terrain, a save back to the first path after a second writes every region,
+a scene without terrain makes no container, `col.glb` and `col.gltf` keep
+apart, a read-only container fails the store in the reply and the next save
+writes whole, twelve unreadable containers (not a container, an SQLite file
+without the asset tables, a terrain item of another format version or of a
+sample spacing out of the limits, the `terrain.items` record deleted or
+short of a key, another scene's container, a region item whose meta names
+another storage id, another region or format version 99, two region
+payloads of one size swapped, one byte of a region payload changed) are
+named at the open, list their unread regions, and two saves refuse them
+(with a terrain made in the scene where none loads) and leave them byte for
+byte; a reopen after the container is fixed clears the unreadable mark; a
+0-byte container opens as none, a truncated region loads as an unread
+region that a save to another path reports; two open scenes of one file
+and a container restored from a backup under an open scene are written
+whole by the next save and reopen with that scene's hash; a hot journal
+is rolled back at the open with one warning and the terrain loads with its
+committed hash; a container of the asset tables alone opens as no terrains
+and stores a terrain made then; a first save onto another scene's
+container, also in WAL mode, is refused with one error line and leaves the
+file's bytes; a Save As onto an older container of the scene that holds a
+terrain the reopened scene does not know is refused; a save after every
+terrain is deleted leaves an empty `terrain.items` that reopens clean;
+`terrain_create` is refused in a prepared run; the save and open times of
+a 1024 x 1024 terrain; no warning or error in the log outside the cases
+that expect them). `--keep`
+keeps the work directory with the images.
 
 ## Future work
 

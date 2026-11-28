@@ -16,26 +16,10 @@ Builds and runs use the Linux headless Vulkan tree
 ## Steps
 
 Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`), and
-steps 2 to 4, the terrain item with its chunks, its regions, its UI and
-the terrain tool (`doc/editor/terrain.md`).
+steps 2 to 5, the terrain item with its chunks, its regions, its UI, the
+terrain tool and the storage (`doc/editor/terrain.md`).
 
-### 5 Storage
-
-D9: `Open_mode::authoring_read_write`, the item kinds, the terrain store
-in `src/editor/terrain/terrain_store.{hpp,cpp}`, the save and open hooks,
-the dirty region set.
-
-- Gate: `erhe_asset_store_tests` cases of the new mode (creates when
-  absent; a file of another format version or a non-container file fails
-  to open and keeps its bytes); `scripts/terrain_verify.py --only-save`:
-  save, close and reopen a scene with a sculpted terrain gives the same
-  hash and settings; the glTF file names no terrain and no chunk mesh; a
-  second save after one stroke rewrites only the regions the stroke
-  touched (read from the container's item list); removing a region and a
-  terrain and saving removes their items; save to a second path writes a
-  complete container there; a scene without terrain makes no container.
-- `CHANGELOG.md` and `doc/erhe/asset_store.md` carry the new mode and
-  kinds.
+Step 6 starts after the user's manual test of what is built ("User test").
 
 ### 6 Final pass
 
@@ -56,6 +40,44 @@ the dirty region set.
 
 ## User test
 
-Written at the final pass: the steps the user walks through windowed, and
-the points of the design the user rules on after seeing them (the ramp of D5, the tool's feel of D8, Q3 and Q4 of the
-requirements).
+The user tests the built steps windowed before the final pass. To look at:
+
+- Create window, Terrain form: a terrain of a few regions, flat and from
+  noise.
+- The terrain item: select by a click on the terrain, move, hide, rename,
+  delete and undo.
+- Properties, Terrain group: the region grid (add with a click, remove
+  with two), the snow height.
+- The Terrain tool in the hotbar: raise, lower, smooth and flatten, Shift
+  and the wheel for the radius, Escape during a stroke, undo and redo of
+  strokes.
+- Save Scene, close, open: the terrain comes back as sculpted;
+  `<scene file name>.erhe_terrain` is beside the scene file.
+- Kit pieces and foliage placed on the terrain (not verified by a script
+  yet; increment 2 owns it).
+
+For the user to rule on after the test:
+
+- Q4 of the requirements (any number of terrains, translation only).
+- The color ramp of D5 and the tool's feel of D8 (defaults: radius 20 m,
+  strength 5 m/s, falloff 0.5).
+- The largest brush radius: at 200 m a dab rebuilds up to 49 chunks at
+  about 7 ms each.
+- Opening a scene builds every chunk on the main thread: 1.6 s for 1024 x
+  1024 samples.
+- A refused or failed terrain store is shown as an error line in the log,
+  as a failed scene save is.
+- A scene file renamed without its container opens without terrains and
+  without a message; a marker in the scene file would report it, and G3
+  rules out an extension for terrain.
+- The default window size is 2304 x 1440 (`config/editor/window.json`).
+
+Open notes of the reviews, for the final pass:
+
+- The journal warning of the terrain store names every `-journal` file as
+  an unfinished save, also one that is not hot; the rollback at open
+  applies to a foreign scene's container too.
+- The compressed region layout is rebuilt in quadratic time when every
+  region is isolated.
+- A USD-backed scene refuses terrain creation; the refusal is not covered
+  by the verify script (the Linux headless tree has no USD library).

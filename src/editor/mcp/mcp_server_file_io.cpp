@@ -141,6 +141,15 @@ namespace {
             {"rebound_primitive_count",  report.rebound_primitive_count},
             {"detached_primitive_count", report.detached_primitive_count},
             {"rebound_image_count",      report.rebound_image_count}
+        }},
+        {"terrain_store", {
+            {"outcome",              c_str(report.terrain_store.outcome)},
+            {"reason",               report.terrain_store.reason},
+            {"container",            report.terrain_store.container_name},
+            {"terrain_count",        report.terrain_store.terrain_count},
+            {"written_region_count", report.terrain_store.written_region_count},
+            {"removed_item_count",   report.terrain_store.removed_item_count},
+            {"incomplete_terrains",  report.terrain_store.incomplete_terrains}
         }}
     };
     return result;

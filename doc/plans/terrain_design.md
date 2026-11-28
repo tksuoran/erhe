@@ -3,7 +3,7 @@
 Status: in progress
 
 The design of increment 1 of `doc/plans/terrain.md` (T-numbers, rulings
-G1 - G9, open points Q3, Q4). The build order is
+G1 - G12, open point Q4). The build order is
 `doc/plans/terrain_implementation.md`. Where a requirement's open point is
 not ruled, the design follows the proposal stated there.
 
@@ -188,35 +188,35 @@ position, so regions filled with the same parameters join continuously.
 
 ## D9 Storage
 
-- A scene's terrains are stored in the container `<stem>.erhe_terrain`
-  beside the scene file `<stem>.<ext>`, an `erhe::asset_store` container
-  opened with a new mode `Open_mode::authoring_read_write`: it creates the
-  file when absent, and a file whose container format the build does not
-  read, or that is not a container, fails to open with the reason and is
-  left as it is (T9.4, Q3).
-- Items, with the new kinds `Item_kind::terrain` and
-  `Item_kind::terrain_region`:
-  - one `terrain` item per terrain; its `meta` is JSON with the format
-    version, the terrain's id (a 64-bit value made at creation), name,
-    translation, visibility, sample spacing, region size, snow height and
-    the list of region coordinates;
-  - one `terrain_region` item per region; its payload is the region byte
-    form of `erhe::terrain` (a header with magic, version and size, then
-    the heights as little endian IEEE-754 `float`).
-  Keys are made from the kind, the terrain id and, for a region, its
-  coordinate, so a later save replaces the item. The record
-  `terrain.items` lists the keys of the terrain items.
-- Save Scene, after the scene file is written (`save_scene_gltf_now()`,
-  beside `store_navigation_item()`), writes in one transaction: every
-  terrain item, the regions in each terrain's dirty set, and the removal
-  of the items of removed regions and removed terrains. A save to a
-  different path than the one last stored to writes every region. A scene
-  without terrains and without a container creates none.
-- Opening a scene (`open_scene_gltf()`, in `load_editor_state` beside
-  `load_navigation_item()`) reads the container when it exists, makes the
-  terrain items and builds their chunks. All regions are loaded (G1). An
-  item that does not read is logged with its key and skipped.
-- A never-saved scene keeps its terrains in memory until its first save.
+`doc/editor/terrain.md` "Storage" states the storage as built: the items,
+the records, the save's three phases, the open, the refusals. The
+decisions behind it:
+
+- A scene's terrains are stored in a container of their own,
+  `<scene file name>.erhe_terrain` beside the scene file (G12): an
+  `erhe::asset_store` container opened for writing with
+  `Open_mode::authoring_read_write` (rollback journal, synchronous FULL,
+  one file at rest), which creates an absent file and refuses, untouched,
+  a file it does not read (T9.4). Naming it after the whole file name
+  keeps two scene files of one stem apart.
+- The container records the scene's id, and is loaded and written only by
+  the scene of that id.
+- The load is read-only and lists the terrain items the container holds.
+  A container that does not read in full is unreadable for the session:
+  what reads is loaded, what does not is reported per terrain, and every
+  save to that path is refused, so nothing unread is ever removed.
+- A save removes only the items of terrains and regions this scene loaded
+  or stored there and no longer holds.
+- A save writes the regions changed since the scene's last store when the
+  container still carries the token of that store, and every region
+  otherwise, so a container replaced or written by another scene in
+  between is never left a mix.
+- A journal left beside the container by a save that died is rolled back
+  at the next open or save.
+- The result of the terrain store is part of the scene save's result.
+- Terrains are created only in scenes whose save stores them.
+- All regions are loaded at open (G1), and a never-saved scene keeps its
+  terrains in memory until its first save.
 
 ## D10 MCP tools and the verify script
 

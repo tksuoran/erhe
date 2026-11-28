@@ -76,6 +76,15 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
             ImGui::TextUnformatted("-");
         }
     });
+    if (!terrain->get_unread_regions().empty()) {
+        add_entry(Property_row_id::properties_terrain_unread_regions, "Unread Regions", [terrain]() {
+            std::string text;
+            for (const glm::ivec2 region : terrain->get_unread_regions()) {
+                text += fmt::format("{}({}, {})", text.empty() ? "" : " ", region.x, region.y);
+            }
+            ImGui::TextWrapped("did not read from the terrain container: %s", text.c_str());
+        });
+    }
     add_entry(
         Property_row_id::properties_terrain_snow_height, "Snow Height",
         [this, terrain]() {

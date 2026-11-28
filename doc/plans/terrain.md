@@ -55,6 +55,12 @@ User, 2026-11-28, on the first rendered terrain:
   distance is acceptable in the minimum viable product; smoother level
   transitions are future work ("Later").
 
+User, 2026-11-28, on the storage:
+
+- G12 A scene's terrains are stored in a database of their own beside the
+  scene file, separate from the scene's editor asset, which holds derived
+  data only (T9.2).
+
 ## Terms
 
 - Terrain: one height map surface of a scene, a function from a horizontal
@@ -200,8 +206,9 @@ source file names (`src/`) to `<Terrain3D>`.
   terrain opens with the same heights bit for bit.
 - T9.2 Everything of a terrain (its item record, its settings, its
   palette, its maps) is stored in an `erhe::asset_store` container
-  (`doc/erhe/asset_store.md`) beside the scene's file; the glTF file states
-  nothing about terrain (G3). Which container: Q3.
+  (`doc/erhe/asset_store.md`) of its own beside the scene's file,
+  `<scene file name>.erhe_terrain`; the glTF file states nothing about
+  terrain (G3, G12).
 - T9.3 The maps are stored one item per region, and a save writes the
   regions the session changed, in one transaction.
 - T9.4 Terrain data is authoring data: no editor action that drops or
@@ -245,18 +252,6 @@ after the user's rulings on it.
 
 ## For the user to rule on
 
-- Q3 Which container (T9.2). The editor asset of a scene
-  (`<stem>.erhe_editor`, `doc/editor/prepared_assets.md` "Locations") is
-  the SQLite database the editor has, and by
-  `doc/plans/prepared_assets.md` R1.1 it holds derived data only: the
-  editor recreates it empty when its format version changes (R5.2), "Drop
-  All Items" empties it, an unwritable directory moves it to a fallback
-  under `cache/`, and `.gitignore` excludes it. Sculpted heights cannot be
-  made again. Proposed: a container of its own for authoring data,
-  `<stem>.erhe_terrain` beside the scene file, built on the same
-  `erhe::asset_store` library and found by the scene file's name, under
-  the rules of T9.4. The alternative is the editor asset itself with R1.1,
-  R5.2 and the drop actions amended to spare terrain items.
 - Q4 Transform and count. Proposed: a scene holds any number of terrains,
   and a terrain has a position but stays axis aligned with y up (no
   rotation, no scale; the sample spacing is its scale). Terrain3D has one

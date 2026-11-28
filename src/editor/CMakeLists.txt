@@ -901,6 +901,9 @@ erhe_target_sources_grouped(
     terrain/terrain_stroke.hpp
     terrain/terrain_stroke_operation.cpp
     terrain/terrain_stroke_operation.hpp
+    terrain/terrain_store.cpp
+    terrain/terrain_store.hpp
+    terrain/terrain_store_result.hpp
     terrain/terrain_system.cpp
     terrain/terrain_system.hpp
     terrain/terrain_tool.cpp

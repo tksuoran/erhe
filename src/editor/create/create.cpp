@@ -140,7 +140,10 @@ void Create::terrain_form_imgui(Scene_root& scene_root)
     if (ImGui::Button("Create Terrain", get_button_size())) {
         // A terrain is made under the scene root, beside MCP terrain_create.
         const std::shared_ptr<erhe::scene::Node> root = scene_root.get_hosted_scene()->get_root_node();
-        std::optional<std::string> refusal = terrain_create_refusal(m_terrain_settings);
+        std::optional<std::string> refusal = terrain_scene_refusal(scene_root);
+        if (!refusal.has_value()) {
+            refusal = terrain_create_refusal(m_terrain_settings);
+        }
         if (!refusal.has_value()) {
             refusal = terrain_name_refusal(*root, m_terrain_settings.name);
         }

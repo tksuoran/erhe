@@ -10,6 +10,8 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <map>
 #include <memory>
@@ -37,6 +39,9 @@ public:
 
 // Chunk coordinate -> chunk, ordered as erhe::terrain orders regions.
 using Terrain_chunk_map = std::map<glm::ivec2, Terrain_chunk, erhe::terrain::Region_coordinate_less>;
+
+// Region -> change serial of the last height change since the terrain's last store (doc/editor/terrain.md "Storage").
+using Terrain_dirty_regions = std::map<glm::ivec2, std::uint64_t, erhe::terrain::Region_coordinate_less>;
 
 // The rows and columns the region grid of the Properties window shows: the allocated region coordinates and their
 // neighbours, sorted; gap_coordinate marks a run of coordinates left out.
@@ -77,6 +82,20 @@ public:
     // The lowest and highest height over the chunks, kept by update_chunks(); empty without chunks.
     [[nodiscard]] auto get_height_range() const -> std::optional<glm::vec2>;
 
+    // The id the terrain store keys the terrain's items with; made at creation, kept across saves.
+    [[nodiscard]] auto get_storage_id() const -> std::uint64_t;
+    void set_storage_id(std::uint64_t storage_id);
+    [[nodiscard]] auto get_dirty_regions   () const -> const Terrain_dirty_regions&;
+    // The container the terrain was last stored to or loaded from; empty when it holds none of it.
+    [[nodiscard]] auto get_stored_container() const -> const std::filesystem::path&;
+    // After a store to (or a load from) `container`: the regions whose serial is still the stored one are clean.
+    void set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored);
+    // The terrain left its scene: a save deletes its items, so the next store writes it whole.
+    void forget_stored();
+    // The regions the terrain container listed that did not read when the scene opened; empty for a complete terrain.
+    [[nodiscard]] auto get_unread_regions() const -> const std::vector<glm::ivec2>&;
+    void set_unread_regions(std::vector<glm::ivec2> unread_regions);
+
     // Adds or removes a region of the data and updates the region layout; the caller then calls update_chunks().
     void add_region   (glm::ivec2 region, const erhe::terrain::Region_fill& fill);
     void insert_region(glm::ivec2 region, std::unique_ptr<erhe::terrain::Region> heights);
@@ -87,9 +106,10 @@ public:
     // The child that holds the chunk meshes, so the terrain itself has no mesh child.
     [[nodiscard]] auto get_chunk_root () const -> const std::shared_ptr<erhe::scene::Node>&;
 
-    // Rebuilds the chunks the changed sample rectangles dirty (D7), each once; called by the change site.
-    // Returns the number of chunks built.
+    // The heights of the changed sample rectangles changed: marks their regions dirty and rebuilds the chunks they
+    // dirty (D7), each once; called by the change site. Returns the number of chunks built.
     auto update_chunks    (App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
+    // Rebuilds every chunk with no height change (a new terrain, the snow height).
     void update_all_chunks(App_context& context);
 
     // World (x, z) to the terrain's local (x, z).
@@ -103,6 +123,8 @@ private:
     friend auto make_terrain(std::string_view name, float sample_spacing, int region_size) -> std::shared_ptr<Terrain>;
 
     void update_region_layout();
+    void mark_region_dirty(glm::ivec2 region);
+    auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
     float                                        m_snow_height{default_snow_height};
@@ -111,6 +133,12 @@ private:
     std::shared_ptr<erhe::primitive::Material>   m_material;
     std::shared_ptr<erhe::scene::Node>           m_chunk_root;
     Terrain_chunk_map                            m_chunks;
+    std::uint64_t                                m_storage_id{0};
+    Terrain_dirty_regions                        m_dirty_regions;
+    std::uint64_t                                m_change_serial{0};
+    std::filesystem::path                        m_stored_container;
+    std::vector<glm::ivec2>                      m_unread_regions;
+    std::vector<glm::ivec2>                      m_overlap_scratch;
 };
 
 // A new terrain item with its shared material as its child prim.

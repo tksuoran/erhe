@@ -40,10 +40,29 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   shows the brush circle in the brush color; the group logs no warning or error;
 - undo: one undo after a stroke of many dabs restores the hash from before it, redo the hash after it, each stroke is
   one undo entry; the group logs no warning or error;
+- save: a never-saved scene's first Save Scene writes the terrain container `<file name>.erhe_terrain` with the terrain
+  item and every region; the glTF file names no terrain and no chunk mesh; a save after one stroke rewrites only
+  the region it touched (the items' save serial); stroke, save, undo, save stores the content of before the stroke,
+  redo and save the stroked one; removing a region or a terrain and saving removes their items, undo and a save write
+  them back as they were; a save to a second path writes a complete container there; close and reopen give the
+  same hash and settings, and the reopened terrain is hit by a ray and takes a stroke; a scene without terrain makes
+  no container; col.glb and col.gltf keep apart; a read-only container fails the store in the save_scene reply; twelve
+  unreadable containers (not a container, no asset tables, a terrain item of another format version or sample spacing,
+  the terrain.items record deleted or short of a key, another scene's container, a region meta naming another storage
+  id, region or format version, two region payloads swapped, a payload byte changed) are named at the open with their
+  unread regions, and two saves refuse them in the reply (with a terrain made where none loads) and leave them byte for
+  byte; a reopen after the fix clears the mark; a 0-byte container opens as none; a truncated region loads as an
+  unread region that a save to another path reports; a save back to the first path writes whole; two open scenes of
+  one file and a container restored under an open scene are written whole and reopen with that scene's hash; a hot
+  journal is rolled back at the open; a schema-only container opens as none and stores; a first save onto another
+  scene's container (also in WAL mode) and a Save As onto an older container holding an unknown terrain are refused
+  with the bytes kept; deleting every terrain leaves an empty terrain.items that reopens clean; terrain_create is
+  refused in a prepared run; the save and open times of a 1024 x 1024 sample terrain are printed; the group logs no
+  warning or error outside the unreadable cases;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions]
-       [--only-sculpt] [--only-undo] [--keep]
+       [--only-sculpt] [--only-undo] [--only-save] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -53,6 +72,7 @@ import math
 import re
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import time
@@ -1136,6 +1156,673 @@ def run_edge_lines(editor, scene):
         editor.wait_idle()
 
 
+# --- save ---------------------------------------------------------------------------------------
+
+def container_of(scene_path):
+    return scene_path + ".erhe_terrain"
+
+
+def store_reply(job):
+    return job.get("terrain_store", {})
+
+
+def read_container(container):
+    """{name: (storage id, meta, save)} of the terrain items and {(storage id, (i, j)): (payload, save)} of the region
+    items, with the records."""
+    items, records = pav.read_store(container)
+    terrains = {}
+    regions = {}
+    for key, (kind, _target, _stamp, meta, payload, info) in items.items():
+        save = json.loads(info).get("save") if info else None
+        if kind == 10:
+            parsed = json.loads(meta)
+            terrains[parsed["name"]] = (parsed["storage_id"], parsed, save)
+        elif kind == 11:
+            parsed = json.loads(meta)
+            regions[(parsed["storage_id"], tuple(parsed["region"]))] = (bytes(payload), save)
+    return terrains, regions, records
+
+
+def save_scene(editor, scene, path):
+    job = editor.client.save("save_scene", {"scene_name": scene, "path": path})
+    if job.get("state") != "done":
+        raise RuntimeError(f"save_scene {path} failed: {json.dumps(job)[:400]}")
+    return job
+
+
+def region_set(regions, storage_id, save=None):
+    return sorted(region for (owner, region), (_payload, saved) in regions.items() if (owner == storage_id) and ((save is None) or (saved == save)))
+
+
+def terrain_settings(state):
+    return {field: state.get(field) for field in ("name", "storage_id", "position", "sample_spacing", "region_size", "snow_height", "visible", "regions", "hash")}
+
+
+def log_problems(log_start):
+    return [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
+
+
+def last_log_match(log_start, pattern):
+    matches = re.findall(pattern, pav.read_log()[log_start:])
+    return matches[-1] if matches else None
+
+
+def run_save(editor):
+    scene = create_scene(editor)
+    log_start = len(pav.read_log())
+    created = create_terrain(editor, scene)
+    storage_id = terrain_get(editor, scene).get("storage_id")
+    stroke(editor, scene, TERRAIN_NAME, "raise", [[TERRAIN_ORIGIN[0] + 300.0, TERRAIN_ORIGIN[2] + 300.0]], radius=30.0, strength=4.0, time_step=0.5)
+    path_a = os.path.join(OUTPUT_DIR, "save_a.glb")
+    container_a = container_of(path_a)
+
+    # A never-saved scene: the first save writes its terrain whole.
+    save_scene(editor, scene, path_a)
+    terrains, regions, records = read_container(container_a)
+    all_regions = [(0, 0), (0, 1), (1, 0), (1, 1)]
+    check("save: a never-saved scene's first save writes the terrain item and every region",
+          (list(terrains) == [TERRAIN_NAME]) and (terrains[TERRAIN_NAME][0] == storage_id) and (region_set(regions, storage_id, 1) == all_regions)
+          and (json.loads(records.get("terrain.items", "[]")) != []),
+          f"terrains {list(terrains)}, regions {region_set(regions, storage_id)}, records {sorted(records)}")
+    document = json.dumps(pav.glb_document(path_a))
+    check("save: the glTF file names no terrain and no chunk mesh",
+          (TERRAIN_NAME not in document) and ("chunk " not in document) and ("Terrain material" not in document) and ("erhe_terrain" not in document.lower()),
+          f"{len(document)} characters")
+
+    # One stroke inside region (0, 0): the next save rewrites that region alone.
+    stroke(editor, scene, TERRAIN_NAME, "raise", [[TERRAIN_ORIGIN[0] + 128.0, TERRAIN_ORIGIN[2] + 128.0]], radius=5.0, strength=2.0, time_step=0.5)
+    save_scene(editor, scene, path_a)
+    terrains, regions, _ = read_container(container_a)
+    check("save: a second save after one stroke rewrites only the region the stroke touched",
+          (region_set(regions, storage_id, 2) == [(0, 0)]) and (terrains[TERRAIN_NAME][2] == 2) and (region_set(regions, storage_id) == all_regions),
+          f"rewritten {region_set(regions, storage_id, 2)}, terrain item save {terrains[TERRAIN_NAME][2]}")
+    region_11_saved = regions[(storage_id, (1, 1))][0]
+
+    # Undo and redo across a save: stroke, save, undo, save gives the first content back.
+    stroke(editor, scene, TERRAIN_NAME, "lower", [[TERRAIN_ORIGIN[0] + 384.0, TERRAIN_ORIGIN[2] + 384.0]], radius=8.0, strength=3.0, time_step=0.5)
+    save_scene(editor, scene, path_a)
+    _, regions, _ = read_container(container_a)
+    stroked_11 = regions[(storage_id, (1, 1))][0]
+    editor.call("undo")
+    editor.wait_idle()
+    save_scene(editor, scene, path_a)
+    _, regions, _ = read_container(container_a)
+    check("save: stroke, save, undo, save stores the region's content of the save before the stroke",
+          (stroked_11 != region_11_saved) and (regions[(storage_id, (1, 1))][0] == region_11_saved) and (region_set(regions, storage_id, 4) == [(1, 1)]),
+          f"rewritten at the last save {region_set(regions, storage_id, 4)}")
+    editor.call("redo")
+    editor.wait_idle()
+    save_scene(editor, scene, path_a)
+    _, regions, _ = read_container(container_a)
+    check("save: redo and save stores the stroked content again", regions[(storage_id, (1, 1))][0] == stroked_11)
+
+    # Removing a region and saving removes its item; undo of the removal and a save write it back as it was.
+    region_10_saved = regions[(storage_id, (1, 0))][0]
+    region_call(editor, "terrain_remove_region", scene, [1, 0])
+    save_scene(editor, scene, path_a)
+    terrains, regions, _ = read_container(container_a)
+    check("save: removing a region and saving removes its item",
+          (region_set(regions, storage_id) == [(0, 0), (0, 1), (1, 1)]) and (terrains[TERRAIN_NAME][1]["regions"] == [[0, 0], [0, 1], [1, 1]]),
+          f"regions {region_set(regions, storage_id)}")
+    editor.call("undo")
+    editor.wait_idle()
+    save_scene(editor, scene, path_a)
+    _, regions, _ = read_container(container_a)
+    check("save: undo of the region removal and a save store the region with its heights",
+          ((storage_id, (1, 0)) in regions) and (regions[(storage_id, (1, 0))][0] == region_10_saved), f"regions {region_set(regions, storage_id)}")
+
+    # A second terrain; deleting it and saving removes its items; undo of the delete and a save write it whole.
+    second_args = dict(TERRAIN_ARGS, name="Second Terrain", position=[2000.0, 0.0, 2000.0], region_count=[1, 1], region_size=64)
+    second = create_terrain(editor, scene, second_args)
+    second_id = editor.call("terrain_get", {"scene_name": scene, "terrain_name": "Second Terrain"}).get("storage_id")
+    save_scene(editor, scene, path_a)
+    terrains, regions, _ = read_container(container_a)
+    second_region = regions.get((second_id, (0, 0)), (None, None))[0]
+    check("save: a second terrain is stored beside the first", (sorted(terrains) == sorted([TERRAIN_NAME, "Second Terrain"])) and (second_region is not None),
+          f"terrains {sorted(terrains)}")
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [second["id"]]})
+    editor.wait_idle()
+    save_scene(editor, scene, path_a)
+    terrains, regions, records = read_container(container_a)
+    check("save: deleting a terrain and saving removes its items",
+          (list(terrains) == [TERRAIN_NAME]) and (region_set(regions, second_id) == []) and (len(json.loads(records["terrain.items"])) == 1),
+          f"terrains {list(terrains)}, its regions {region_set(regions, second_id)}")
+    editor.call("undo")
+    editor.wait_idle()
+    save_scene(editor, scene, path_a)
+    terrains, regions, _ = read_container(container_a)
+    check("save: undo of the terrain delete and a save store the terrain whole again",
+          ("Second Terrain" in terrains) and (regions.get((second_id, (0, 0)), (None, None))[0] == second_region), f"terrains {sorted(terrains)}")
+
+    # A save to a second path writes a complete container there.
+    path_b = os.path.join(OUTPUT_DIR, "save_b.glb")
+    save_scene(editor, scene, path_b)
+    terrains_a, regions_a, _ = read_container(container_a)
+    terrains_b, regions_b, _ = read_container(container_of(path_b))
+    check("save: a save to a second path writes a complete container there",
+          (sorted(terrains_b) == sorted(terrains_a)) and ({key: value[0] for key, value in regions_b.items()} == {key: value[0] for key, value in regions_a.items()}),
+          f"{len(regions_b)} regions there, {len(regions_a)} in the first")
+
+    # Close and reopen: the same heights and settings; the reopened terrain is sculptable and pickable.
+    before = terrain_settings(terrain_get(editor, scene))
+    second_before = terrain_settings(editor.call("terrain_get", {"scene_name": scene, "terrain_name": "Second Terrain"}))
+    back = store_reply(save_scene(editor, scene, path_a))
+    check("save: a save back to the first path after the second writes every region there (the terrains were last stored to the second)",
+          (back.get("outcome") == "stored") and (back.get("written_region_count") == 5) and (back.get("terrain_count") == 2), json.dumps(back)[:300])
+    check("save: the group logs no warning or error before the reopen", log_problems(log_start) == [], "; ".join(log_problems(log_start)[:3])[:400])
+    editor.close(scene)
+    log_start = len(pav.read_log())
+    reopened = editor.load(path_a)
+    after = terrain_settings(terrain_get(editor, reopened))
+    second_after = terrain_settings(editor.call("terrain_get", {"scene_name": reopened, "terrain_name": "Second Terrain"}))
+    check("save: close and reopen give the same hash and settings", (after == before) and (second_after == second_before),
+          f"before {json.dumps(before)[:200]}, after {json.dumps(after)[:200]}")
+    hit = ray_down(editor, reopened, TERRAIN_ORIGIN[0] + 200.0, TERRAIN_ORIGIN[2] + 60.0)
+    expected = height_at(editor, reopened, TERRAIN_ORIGIN[0] + 200.0, TERRAIN_ORIGIN[2] + 60.0).get("height")
+    check("save: a ray on the reopened terrain hits a chunk at its height", (hit is not None) and (abs(hit["position"][1] - expected) < 0.001),
+          f"hit {hit and hit['position']}, height {expected}")
+    stroked = stroke(editor, reopened, TERRAIN_NAME, "raise", [[TERRAIN_ORIGIN[0] + 200.0, TERRAIN_ORIGIN[2] + 60.0]], radius=10.0, strength=2.0, time_step=0.5)
+    check("save: the reopened terrain takes a stroke", stroked.get("recorded") and (terrain_get(editor, reopened).get("hash") != after["hash"]), str(stroked)[:200])
+    editor.call("undo")
+    editor.wait_idle()
+    check("save: the reopen logs no warning or error", log_problems(log_start) == [], "; ".join(log_problems(log_start)[:3])[:400])
+
+    # A scene without terrain makes no container.
+    empty = create_scene(editor)
+    path_c = os.path.join(OUTPUT_DIR, "save_c.glb")
+    save_scene(editor, empty, path_c)
+    check("save: a scene without terrain makes no container", os.path.isfile(path_c) and not os.path.exists(container_of(path_c)))
+    editor.close(empty)
+
+    # Two scene files of one stem have two containers; a scene without terrains touches neither.
+    collide = create_scene(editor)
+    create_terrain(editor, collide, dict(TERRAIN_ARGS, name="Collide Terrain", region_count=[1, 1], region_size=64))
+    path_glb = os.path.join(OUTPUT_DIR, "col.glb")
+    save_scene(editor, collide, path_glb)
+    collide_before = read_container(container_of(path_glb))[1]
+    empty_y = create_scene(editor)
+    reply_y = store_reply(save_scene(editor, empty_y, os.path.join(OUTPUT_DIR, "col.gltf")))
+    check("save: col.glb and col.gltf have containers of their own, and the terrain-less one makes none and removes nothing",
+          (reply_y.get("outcome") == "nothing_to_store") and not os.path.exists(container_of(os.path.join(OUTPUT_DIR, "col.gltf")))
+          and (read_container(container_of(path_glb))[1] == collide_before) and (len(collide_before) == 1), json.dumps(reply_y)[:200])
+    editor.close(empty_y)
+
+    # A failed write is reported in the reply; the next save after it writes every region.
+    os.chmod(container_of(path_glb), 0o444)
+    try:
+        stroke(editor, collide, "Collide Terrain", "raise", [[TERRAIN_ORIGIN[0] + 30.0, TERRAIN_ORIGIN[2] + 30.0]], radius=5.0, strength=2.0, time_step=0.5)
+        log_start = len(pav.read_log())
+        failed = store_reply(save_scene(editor, collide, path_glb))
+        errors = [line for line in log_problems(log_start) if "[E]" in line and "Terrain store" in line]
+    finally:
+        os.chmod(container_of(path_glb), 0o644)
+    check("save: a read-only container fails the terrain store; the save_scene reply and an error line say so",
+          (failed.get("outcome") == "failed") and bool(failed.get("reason")) and (len(errors) >= 1), json.dumps(failed)[:300])
+    retried = store_reply(save_scene(editor, collide, path_glb))
+    check("save: the save after a failed store writes the terrain whole", (retried.get("outcome") == "stored") and (retried.get("written_region_count") == 1), json.dumps(retried)[:200])
+    editor.close(collide)
+
+    # Containers that are not this scene's, or do not read: the open names them and Save Scene leaves them as they are.
+    other_scene = create_scene(editor)
+    create_terrain(editor, other_scene, dict(TERRAIN_ARGS, name="Other Terrain", region_count=[1, 1], region_size=64))
+    path_other = os.path.join(OUTPUT_DIR, "other.glb")
+    save_scene(editor, other_scene, path_other)
+    editor.close(other_scene)
+
+    def write_bytes(data):
+        return lambda path: open(path, "wb").write(data)
+
+    def drop_record(path, keep):
+        shutil.copyfile(container_a, path)
+        connection = sqlite3.connect(path)
+        try:
+            listed = json.loads(connection.execute("SELECT value FROM asset WHERE name = 'terrain.items'").fetchone()[0])
+            if keep is None:
+                connection.execute("DELETE FROM asset WHERE name = 'terrain.items'")
+            else:
+                connection.execute("UPDATE asset SET value = ? WHERE name = 'terrain.items'", (json.dumps(listed[:keep]),))
+            connection.commit()
+        finally:
+            connection.close()
+
+    def foreign_tables(path):
+        connection = sqlite3.connect(path)
+        try:
+            connection.execute("CREATE TABLE other (a)")
+            connection.commit()
+        finally:
+            connection.close()
+
+    def region_meta(change, region):
+        return lambda path: edit_region_meta(container_a, path, storage_id, region, change)
+
+    cases = (
+        # label, make the container, the terrains the open loads, the unread regions of the first terrain
+        ("a non-container file", write_bytes(b"this is not an SQLite database, only some text long enough"), [], None),
+        ("an SQLite file without the asset tables", foreign_tables, [], None),
+        ("a terrain item of another format version", lambda path: tweak_terrain_version(container_a, path), ["Second Terrain"], None),
+        ("a terrain item whose sample spacing is not an allowed value",
+         lambda path: edit_terrain_meta(container_a, path, TERRAIN_NAME, lambda meta: dict(meta, sample_spacing=1000.0)), ["Second Terrain"], None),
+        ("a container whose terrain.items record is deleted", lambda path: drop_record(path, None), [TERRAIN_NAME, "Second Terrain"], []),
+        ("a container whose terrain.items record lost one key", lambda path: drop_record(path, 1), [TERRAIN_NAME, "Second Terrain"], []),
+        ("the container of another scene copied beside the file", lambda path: shutil.copyfile(container_of(path_other), path), [], None),
+        ("a region item whose meta names another storage id",
+         region_meta(lambda meta: dict(meta, storage_id="0123456789abcdef"), (0, 1)), [TERRAIN_NAME, "Second Terrain"], [[0, 1]]),
+        ("a region item whose meta names another region", region_meta(lambda meta: dict(meta, region=[5, 5]), (0, 1)), [TERRAIN_NAME, "Second Terrain"], [[0, 1]]),
+        ("a region item whose meta has format version 99", region_meta(lambda meta: dict(meta, format_version=99), (1, 0)), [TERRAIN_NAME, "Second Terrain"], [[1, 0]]),
+        ("two region payloads of one size swapped",
+         lambda path: swap_region_payloads(container_a, path, storage_id, (0, 0), (1, 1)), [TERRAIN_NAME, "Second Terrain"], [[0, 0], [1, 1]]),
+        ("a region payload with one byte changed", lambda path: flip_region_byte(container_a, path, storage_id, (1, 0)), [TERRAIN_NAME, "Second Terrain"], [[1, 0]]),
+    )
+    fix_path = None
+    for index, (label, make, loads, unread_expected) in enumerate(cases):
+        path_d = os.path.join(OUTPUT_DIR, f"unread_{index}.glb")
+        shutil.copyfile(path_a, path_d)
+        make(container_of(path_d))
+        with open(container_of(path_d), "rb") as handle:
+            original = handle.read()
+        log_start = len(pav.read_log())
+        unread = editor.load(path_d)
+        loaded = [name for name in (TERRAIN_NAME, "Second Terrain") if editor.refusal("terrain_get", {"scene_name": unread, "terrain_name": name}) is None]
+        errors = [line for line in log_problems(log_start) if "Terrain container" in line]
+        unreadable = None
+        unread_regions = None
+        if loaded:
+            loaded_storage = editor.call("terrain_get", {"scene_name": unread, "terrain_name": loaded[0]}).get("storage", {})
+            unreadable = loaded_storage.get("container_unreadable")
+            unread_regions = sorted(loaded_storage.get("unread_regions", []))
+        check(f"save: {label}: the open loads {loaded or 'no terrain'} and names the problem at error",
+              (loaded == loads) and (len(errors) >= 1) and ((not loaded) or bool(unreadable)) and ((unread_expected is None) or (unread_regions == unread_expected)),
+              f"errors {errors[:2]}, unread regions {unread_regions}")
+        if not loads:
+            # A terrain made in the scene: the store is refused, not skipped for having nothing to store.
+            create_terrain(editor, unread, dict(TERRAIN_ARGS, name="Fresh Terrain", region_count=[1, 1], region_size=64))
+        replies = [store_reply(save_scene(editor, unread, path_d)) for _ in range(2)]
+        with open(container_of(path_d), "rb") as handle:
+            kept = handle.read()
+        check(f"save: {label}: two Save Scenes refuse the terrain store in the reply and leave the container byte for byte",
+              (kept == original) and all(reply.get("outcome") == "refused" for reply in replies), json.dumps(replies)[:300])
+        editor.close(unread)
+        if unread_expected:
+            fix_path = path_d
+
+    # The unreadable mark belongs to the open scene: a reopen after the file is fixed reads it and stores to it.
+    shutil.copyfile(container_a, container_of(fix_path))
+    log_start = len(pav.read_log())
+    fixed = editor.load(fix_path)
+    fixed_storage = terrain_get(editor, fixed).get("storage", {})
+    fixed_reply = store_reply(save_scene(editor, fixed, fix_path))
+    check("save: a reopen after the container is fixed clears the unreadable mark and the save stores",
+          (fixed_storage.get("container_unreadable") is None) and (fixed_storage.get("unread_regions") == []) and (fixed_reply.get("outcome") == "stored")
+          and (log_problems(log_start) == []), f"{json.dumps(fixed_storage)[:200]}; {json.dumps(fixed_reply)[:200]}; {log_problems(log_start)[:2]}")
+    editor.close(fixed)
+
+    # A 0-byte container at the open means no terrains, and no error.
+    path_zero = os.path.join(OUTPUT_DIR, "zero.glb")
+    shutil.copyfile(path_c, path_zero)
+    open(container_of(path_zero), "wb").close()
+    log_start = len(pav.read_log())
+    zero = editor.load(path_zero)
+    zero_reply = store_reply(save_scene(editor, zero, path_zero))
+    check("save: a 0-byte container opens as no terrains without an error and a save without terrains leaves it",
+          (log_problems(log_start) == []) and (zero_reply.get("outcome") == "nothing_to_store") and (os.path.getsize(container_of(path_zero)) == 0),
+          "; ".join(log_problems(log_start)[:2])[:300])
+    editor.close(zero)
+
+    # A terrain that loaded without one region says so, and a save to another path reports it stored without it.
+    path_part = os.path.join(OUTPUT_DIR, "part.glb")
+    shutil.copyfile(path_a, path_part)
+    truncate_region(container_a, container_of(path_part), storage_id, (1, 1))
+    log_start = len(pav.read_log())
+    part = editor.load(path_part)
+    part_state = terrain_get(editor, part)
+    check("save: a terrain with a truncated region loads its other regions and lists the unread one",
+          (part_state.get("region_count") == 3) and (part_state.get("storage", {}).get("unread_regions") == [[1, 1]])
+          and bool(part_state.get("storage", {}).get("container_unreadable")), json.dumps(part_state.get("storage"))[:300])
+    part_reply = store_reply(save_scene(editor, part, os.path.join(OUTPUT_DIR, "part_copy.glb")))
+    check("save: its save to another path is reported as stored without the region",
+          (part_reply.get("outcome") == "stored") and any("(1, 1)" in text for text in part_reply.get("incomplete_terrains", [])), json.dumps(part_reply)[:300])
+    editor.close(part)
+
+    # Creating a terrain is refused where Save Scene stores none: a USD-backed scene needs a USD build (this tree has none).
+    run_save_integrity(editor, path_c, path_other)
+
+    # Timing on 1024 x 1024 samples: all regions dirty, then one region, then the open.
+    timing_log_start = len(pav.read_log())
+    timing = create_scene(editor)
+    big_args = dict(TERRAIN_ARGS, name="Big Terrain", region_count=[4, 4], region_size=256)
+    create_terrain(editor, timing, big_args)
+    path_t = os.path.join(OUTPUT_DIR, "timing.glb")
+    log_start = len(pav.read_log())
+    first = save_scene(editor, timing, path_t)
+    first_store = last_log_match(log_start, r"Terrain store of scene '[^']*': [^\n]*")
+    stroke(editor, timing, "Big Terrain", "raise", [[TERRAIN_ORIGIN[0] + 128.0, TERRAIN_ORIGIN[2] + 128.0]], radius=5.0, strength=2.0, time_step=0.5)
+    log_start = len(pav.read_log())
+    second_save = save_scene(editor, timing, path_t)
+    second_store = last_log_match(log_start, r"Terrain store of scene '[^']*': [^\n]*")
+    editor.close(timing)
+    log_start = len(pav.read_log())
+    editor.load(path_t)
+    loaded = last_log_match(log_start, r"Terrain store of scene '[^']*': loaded [^\n]*")
+    print(f"timing: save all {first.get('save_ms')} ms ({first_store}); save one region {second_save.get('save_ms')} ms ({second_store}); open: {loaded}", flush=True)
+    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions written" in first_store) and (second_store is not None) and ("1 regions written" in second_store),
+          f"{first_store}; {second_store}")
+    check("save: the timing saves and open log no warning or error", log_problems(timing_log_start) == [], "; ".join(log_problems(timing_log_start)[:3])[:400])
+
+
+def truncate_region(source, destination, storage_id, region):
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        for row_id, meta in connection.execute("SELECT id, meta FROM item WHERE kind = 11").fetchall():
+            parsed = json.loads(meta)
+            if (parsed.get("storage_id") == storage_id) and (tuple(parsed.get("region")) == tuple(region)):
+                connection.execute("UPDATE item_payload SET payload = substr(payload, 1, 100) WHERE id = ?", (row_id,))
+                connection.execute("UPDATE item SET payload_size = 100 WHERE id = ?", (row_id,))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def tweak_terrain_version(source, destination):
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        rows = connection.execute("SELECT id, meta FROM item WHERE kind = 10").fetchall()
+        for row_id, meta in rows:
+            parsed = json.loads(meta)
+            if parsed.get("name") == TERRAIN_NAME:
+                parsed["format_version"] = 99
+                connection.execute("UPDATE item SET meta = ? WHERE id = ?", (json.dumps(parsed), row_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def edit_terrain_meta(source, destination, name, change):
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        for row_id, meta in connection.execute("SELECT id, meta FROM item WHERE kind = 10").fetchall():
+            parsed = json.loads(meta)
+            if parsed.get("name") == name:
+                connection.execute("UPDATE item SET meta = ? WHERE id = ?", (json.dumps(change(parsed)), row_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def region_rows(connection, storage_id):
+    """{(i, j): (row id, meta)} of a terrain's region items."""
+    rows = {}
+    for row_id, meta in connection.execute("SELECT id, meta FROM item WHERE kind = 11").fetchall():
+        parsed = json.loads(meta)
+        if parsed.get("storage_id") == storage_id:
+            rows[tuple(parsed["region"])] = (row_id, parsed)
+    return rows
+
+
+def edit_region_meta(source, destination, storage_id, region, change):
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        row_id, parsed = region_rows(connection, storage_id)[tuple(region)]
+        connection.execute("UPDATE item SET meta = ? WHERE id = ?", (json.dumps(change(parsed)), row_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def swap_region_payloads(source, destination, storage_id, first, second):
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        rows = region_rows(connection, storage_id)
+        first_id, second_id = rows[tuple(first)][0], rows[tuple(second)][0]
+        first_payload = connection.execute("SELECT payload FROM item_payload WHERE id = ?", (first_id,)).fetchone()[0]
+        second_payload = connection.execute("SELECT payload FROM item_payload WHERE id = ?", (second_id,)).fetchone()[0]
+        if (len(first_payload) != len(second_payload)) or (first_payload == second_payload):
+            raise RuntimeError("the swapped payloads must differ and have one size")
+        connection.execute("UPDATE item_payload SET payload = ? WHERE id = ?", (second_payload, first_id))
+        connection.execute("UPDATE item_payload SET payload = ? WHERE id = ?", (first_payload, second_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def flip_region_byte(source, destination, storage_id, region):
+    """One bit of a height in the middle of the payload: the heights stay finite and the size stays."""
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        row_id = region_rows(connection, storage_id)[tuple(region)][0]
+        payload = bytearray(connection.execute("SELECT payload FROM item_payload WHERE id = ?", (row_id,)).fetchone()[0])
+        payload[(len(payload) // 2) & ~3] ^= 0x01
+        connection.execute("UPDATE item_payload SET payload = ? WHERE id = ?", (bytes(payload), row_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def leave_hot_journal(source, destination):
+    """destination and destination-journal as a writer killed inside its transaction leaves them: copied while an
+    uncommitted transaction has spilled pages into the file (a small page cache makes it spill)."""
+    work = destination + ".writer"
+    shutil.copyfile(source, work)
+    connection = sqlite3.connect(work, isolation_level=None)
+    try:
+        connection.execute("PRAGMA cache_size = 1")
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("UPDATE item_payload SET payload = zeroblob(length(payload))")
+        connection.execute("DELETE FROM asset WHERE name = 'terrain.scene_id'")
+        with open(source, "rb") as handle:
+            committed = handle.read()
+        with open(work, "rb") as handle:
+            spilled = handle.read() != committed
+        shutil.copyfile(work, destination)
+        shutil.copyfile(work + "-journal", destination + "-journal")
+        connection.execute("ROLLBACK")
+    finally:
+        connection.close()
+    os.remove(work)
+    return spilled
+
+
+def wal_mode(path):
+    connection = sqlite3.connect(path)
+    try:
+        mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+    finally:
+        connection.close()
+    return mode == "wal"
+
+
+def schema_only(source, destination):
+    """The file a first save leaves when it dies before its commit: the asset tables, no terrain item, no scene id."""
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        connection.execute("DELETE FROM item_payload")
+        connection.execute("DELETE FROM item")
+        connection.execute("DELETE FROM asset WHERE name LIKE 'terrain.%'")
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def file_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def error_lines(log_start):
+    return [line for line in log_problems(log_start) if "] [E] [" in line]
+
+
+REGION_00_POINT = [TERRAIN_ORIGIN[0] + 128.0, TERRAIN_ORIGIN[2] + 128.0]
+REGION_10_POINT = [TERRAIN_ORIGIN[0] + 384.0, TERRAIN_ORIGIN[2] + 128.0]
+
+
+def terrain_hash(editor, scene):
+    return terrain_get(editor, scene).get("hash")
+
+
+def raise_at(editor, scene, point):
+    stroke(editor, scene, TERRAIN_NAME, "raise", [point], radius=6.0, strength=3.0, time_step=0.5)
+
+
+def reopened_hash(editor, path):
+    scene = editor.load(path)
+    value = terrain_hash(editor, scene)
+    editor.close(scene)
+    return value
+
+
+def run_save_integrity(editor, path_c, path_other):
+    """The container changed under an open scene, the hot journal, the schema-only file, the write-phase refusals,
+    a refusal that leaves a WAL-mode file as it is, a scene whose terrains all left, and the prepared run."""
+    # Two open scenes on one file: the second store of the first scene finds another scene's token and writes whole.
+    path_two = os.path.join(OUTPUT_DIR, "two.glb")
+    first = create_scene(editor)
+    create_terrain(editor, first)
+    save_scene(editor, first, path_two)
+    second = editor.load(path_two)
+    raise_at(editor, second, REGION_00_POINT)
+    save_scene(editor, second, path_two)
+    raise_at(editor, first, REGION_10_POINT)
+    first_reply = store_reply(save_scene(editor, first, path_two))
+    first_hash, second_hash = terrain_hash(editor, first), terrain_hash(editor, second)
+    editor.close(second)
+    editor.close(first)
+    two_hash = reopened_hash(editor, path_two)
+    check("save: two open scenes of one file: the later save writes whole and the reopen gives that scene's hash",
+          (first_reply.get("outcome") == "stored") and (first_reply.get("written_region_count") == 4) and (two_hash == first_hash) and (first_hash != second_hash),
+          f"reply {json.dumps(first_reply)[:200]}, reopened {two_hash}, first {first_hash}, second {second_hash}")
+
+    # The container replaced under the open scene (a backup restored): the next save writes whole.
+    path_restore = os.path.join(OUTPUT_DIR, "restore.glb")
+    restore = create_scene(editor)
+    create_terrain(editor, restore)
+    save_scene(editor, restore, path_restore)
+    backup = container_of(path_restore) + ".backup"
+    shutil.copyfile(container_of(path_restore), backup)
+    raise_at(editor, restore, REGION_00_POINT)
+    incremental = store_reply(save_scene(editor, restore, path_restore))
+    shutil.copyfile(backup, container_of(path_restore))
+    raise_at(editor, restore, REGION_10_POINT)
+    restored_reply = store_reply(save_scene(editor, restore, path_restore))
+    restore_hash = terrain_hash(editor, restore)
+    editor.close(restore)
+    check("save: a container replaced under the open scene is written whole and reopens with both strokes",
+          (incremental.get("written_region_count") == 1) and (restored_reply.get("written_region_count") == 4) and (reopened_hash(editor, path_restore) == restore_hash),
+          f"incremental {json.dumps(incremental)[:120]}, after the restore {json.dumps(restored_reply)[:160]}")
+
+    # A hot journal: the open rolls it back to the last commit (warned, naming the file) and loads the terrain.
+    path_hot = os.path.join(OUTPUT_DIR, "hot.glb")
+    shutil.copyfile(path_restore, path_hot)
+    spilled = leave_hot_journal(container_of(path_restore), container_of(path_hot))
+    log_start = len(pav.read_log())
+    hot = editor.load(path_hot)
+    hot_state = terrain_get(editor, hot)
+    warnings = log_problems(log_start)
+    check("save: a container with a hot journal is rolled back at the open: the terrain loads with its committed hash, the journal is gone",
+          spilled and (hot_state.get("hash") == restore_hash) and (hot_state.get("storage", {}).get("container_unreadable") is None)
+          and not os.path.exists(container_of(path_hot) + "-journal")
+          and (len(warnings) == 1) and ("[W]" in warnings[0]) and (container_of(path_hot) in warnings[0]),
+          f"spilled {spilled}, hash {hot_state.get('hash')}, lines {warnings[:3]}")
+    hot_reply = store_reply(save_scene(editor, hot, path_hot))
+    check("save: the rolled-back container stores", hot_reply.get("outcome") == "stored", json.dumps(hot_reply)[:200])
+    editor.close(hot)
+
+    # The asset tables alone, no scene id, no item: no terrains and no error; a terrain made then is stored.
+    path_schema = os.path.join(OUTPUT_DIR, "schema.glb")
+    shutil.copyfile(path_c, path_schema)
+    schema_only(container_of(path_restore), container_of(path_schema))
+    log_start = len(pav.read_log())
+    schema = editor.load(path_schema)
+    schema_problems = log_problems(log_start)
+    no_terrain = editor.refusal("terrain_get", {"scene_name": schema, "terrain_name": TERRAIN_NAME}) is not None
+    create_terrain(editor, schema)
+    schema_reply = store_reply(save_scene(editor, schema, path_schema))
+    check("save: a container of the asset tables alone opens as no terrains without an error, and a terrain made then is stored whole",
+          no_terrain and (schema_problems == []) and (schema_reply.get("outcome") == "stored") and (schema_reply.get("written_region_count") == 4),
+          f"{schema_problems[:2]}; {json.dumps(schema_reply)[:200]}")
+    editor.close(schema)
+
+    # Write-phase refusals: a first save to a path whose container is another scene's, as it is and in WAL mode.
+    keeper = editor.load(path_restore)
+    for label, convert in (("", None), (" in WAL mode", wal_mode)):
+        path_foreign = os.path.join(OUTPUT_DIR, f"foreign{len(label)}.glb")
+        shutil.copyfile(container_of(path_other), container_of(path_foreign))
+        converted = (convert is None) or convert(container_of(path_foreign))
+        original = file_bytes(container_of(path_foreign))
+        log_start = len(pav.read_log())
+        reply = store_reply(save_scene(editor, keeper, path_foreign))
+        errors = error_lines(log_start)
+        # A read-only open of a WAL-mode file leaves an empty -wal and a -shm beside it (doc/erhe/asset_store.md).
+        side_files = [suffix for suffix in ("-wal", "-shm", "-journal") if os.path.exists(container_of(path_foreign) + suffix)]
+        expected_side_files = [] if convert is None else ["-wal", "-shm"]
+        empty_wal = (convert is None) or (os.path.getsize(container_of(path_foreign) + "-wal") == 0)
+        check(f"save: a first save onto another scene's container{label} is refused with one error line carrying the reason, the file byte for byte",
+              converted and (reply.get("outcome") == "refused") and ("another scene" in reply.get("reason", "")) and (file_bytes(container_of(path_foreign)) == original)
+              and (side_files == expected_side_files) and empty_wal and (len(errors) == 1) and (reply.get("reason", "") in errors[0]),
+              f"{json.dumps(reply)[:200]}; errors {errors[:3]}; side files {side_files}")
+
+    # An older container of the same scene that holds a terrain the scene no longer knows: Save As onto it is refused.
+    third = create_terrain(editor, keeper, dict(TERRAIN_ARGS, name="Third Terrain", position=[3000.0, 0.0, 3000.0], region_count=[1, 1], region_size=64))
+    save_scene(editor, keeper, path_restore)
+    path_older = os.path.join(OUTPUT_DIR, "older.glb")
+    shutil.copyfile(path_restore, path_older)
+    shutil.copyfile(container_of(path_restore), container_of(path_older))
+    editor.call("delete_nodes", {"scene_name": keeper, "ids": [third["id"]]})
+    editor.wait_idle()
+    save_scene(editor, keeper, path_restore)
+    editor.close(keeper)
+    keeper = editor.load(path_restore)
+    original = file_bytes(container_of(path_older))
+    older_reply = store_reply(save_scene(editor, keeper, path_older))
+    check("save: Save As onto an older container of the scene holding a terrain the reopened scene does not know is refused, the file byte for byte",
+          (older_reply.get("outcome") == "refused") and ("did not load or store" in older_reply.get("reason", "")) and (file_bytes(container_of(path_older)) == original),
+          json.dumps(older_reply)[:300])
+    editor.close(keeper)
+
+    # Every terrain deleted: the container keeps an empty list, reopens clean and stores a terrain made later.
+    path_gone = os.path.join(OUTPUT_DIR, "gone.glb")
+    gone = create_scene(editor)
+    made = create_terrain(editor, gone)
+    save_scene(editor, gone, path_gone)
+    editor.call("delete_nodes", {"scene_name": gone, "ids": [made["id"]]})
+    editor.wait_idle()
+    gone_reply = store_reply(save_scene(editor, gone, path_gone))
+    terrains, regions, records = read_container(container_of(path_gone))
+    editor.close(gone)
+    log_start = len(pav.read_log())
+    gone = editor.load(path_gone)
+    gone_problems = log_problems(log_start)
+    create_terrain(editor, gone)
+    again = store_reply(save_scene(editor, gone, path_gone))
+    check("save: a save after every terrain is deleted leaves an empty terrain.items; the reopen is clean and a new terrain stores",
+          (gone_reply.get("outcome") == "stored") and (gone_reply.get("removed_item_count") == 5) and (terrains == {}) and (regions == {})
+          and (json.loads(records.get("terrain.items", "null")) == []) and (gone_problems == []) and (again.get("outcome") == "stored") and (again.get("written_region_count") == 4),
+          f"{json.dumps(gone_reply)[:160]}; records {sorted(records)}; {gone_problems[:2]}; {json.dumps(again)[:160]}")
+    editor.close(gone)
+
+    # A prepared run stores no terrain, so terrain_create is refused there.
+    path_prepared = os.path.join(OUTPUT_DIR, "prep.glb")
+    shutil.copyfile(path_c, path_prepared)
+    prepared_source = editor.load(path_prepared)
+    status = editor.export(prepared_source)
+    editor.close(prepared_source)
+    away = os.path.join(OUTPUT_DIR, "away")
+    os.makedirs(away, exist_ok=True)
+    shutil.move(path_prepared, os.path.join(away, "prep.glb"))
+    run = editor.load(os.path.join(OUTPUT_DIR, "prep.pc.erhe_prepared"))
+    refusal = editor.refusal("terrain_create", dict(TERRAIN_ARGS, scene_name=run))
+    check("save: terrain_create is refused in a prepared run", (status.get("state") == "done") and (refusal is not None) and ("prepared run" in refusal),
+          f"export {status.get('state')}, scene {run}, refusal {(refusal or '')[:160]}")
+    editor.close(run)
+
+
 # --- undo ---------------------------------------------------------------------------------------
 
 def settle_viewport_hover(editor, scene):
@@ -1218,9 +1905,10 @@ def main():
     parser.add_argument("--only-regions", action="store_true", help="run only the regions group")
     parser.add_argument("--only-sculpt", action="store_true", help="run only the sculpt group (MCP strokes and the Terrain tool)")
     parser.add_argument("--only-undo",   action="store_true", help="run only the undo group")
+    parser.add_argument("--only-save",   action="store_true", help="run only the save group (the terrain container)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions or args.only_sculpt or args.only_undo)
+    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions or args.only_sculpt or args.only_undo or args.only_save)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -1263,6 +1951,8 @@ def main():
                 run(editor, scene)
                 warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
                 check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_save:
+            run_save(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

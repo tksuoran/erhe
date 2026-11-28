@@ -27,6 +27,7 @@
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/variant_table.hpp"
+#include "terrain/terrain_store.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/library_attach_operation.hpp"
@@ -1985,6 +1986,8 @@ public:
     Overwritten_sources                                 overwritten;
     std::string                                         editor_asset_record; // R2.2, relative to the written file
     std::size_t                                         detached_primitive_count{0};
+    std::unique_ptr<Terrain_store_snapshot>             terrain_store; // a scene file's terrains (doc/editor/terrain.md "Storage")
+    Terrain_store_result                                terrain_store_result;
     double                                              export_ms {0.0};
     std::size_t                                         file_bytes{0};
 };
@@ -2027,6 +2030,10 @@ auto begin_scene_save_gltf(
         impl.gpu_vertex_formats = make_gltf_gpu_vertex_formats(*context.mesh_memory);
     }
 
+    // A terrain container records the scene id, so the scene file must carry one (get_scene_id() makes it once).
+    if ((kind == Gltf_scene_save_kind::scene) && has_terrains_to_store(scene_root)) {
+        static_cast<void>(scene_root.get_scene_id());
+    }
     impl.physics_data = build_physics_description(scene, scene_root.get_content_library().get(), &impl.physics_items);
     impl.export_arguments.emplace(erhe::gltf::Gltf_export_arguments{
         .root_node             = *root_node,
@@ -2140,6 +2147,10 @@ auto begin_scene_save_gltf(
         export_arguments.image_source_provider = make_gltf_image_source_provider(content_library);
         export_arguments.written_layout        = &impl.written_layout;
     }
+    // The terrains are copied here, on the main thread, and written after the scene file by the write phase.
+    if (kind == Gltf_scene_save_kind::scene) {
+        impl.terrain_store = begin_terrain_store(scene_root, path, impl.terrain_store_result);
+    }
     return save;
 }
 
@@ -2181,6 +2192,9 @@ auto write_scene_save_gltf(Gltf_scene_save& save) -> bool
         return false;
     }
     impl.file_bytes = document.get_byte_count();
+    if (impl.terrain_store) {
+        write_terrain_store(*impl.terrain_store);
+    }
     return true;
 }
 
@@ -2282,6 +2296,12 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
 
     if ((impl.kind == Gltf_scene_save_kind::scene) && (normalize_asset_path(path) == normalize_asset_path(scene_root.get_source_path()))) {
         scene_root.set_editor_asset_record(normalize_asset_path(path.parent_path() / impl.editor_asset_record));
+    }
+    if (impl.terrain_store) {
+        impl.terrain_store_result = finish_terrain_store(scene_root, *impl.terrain_store);
+    }
+    if (report != nullptr) {
+        report->terrain_store = impl.terrain_store_result;
     }
     if (impl.kind == Gltf_scene_save_kind::scene) {
 #if defined(ERHE_USE_DETOUR)
@@ -2529,6 +2549,11 @@ auto finish_open_scene_gltf(
         } else {
             child->set_parent(scene_root_node);
         }
+    }
+
+    // The scene's terrains, from the terrain container beside the file; a prepared run has none.
+    if (!prepared_asset) {
+        load_terrain_store(context, *scene_root, path);
     }
 
     // The injected default camera is session_only and never saved

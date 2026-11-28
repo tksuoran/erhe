@@ -1,5 +1,7 @@
 #pragma once
 
+#include "terrain/terrain_store_result.hpp"
+
 #include "erhe_gltf/gltf.hpp"
 #include "erhe_math/aabb.hpp"
 #include "erhe_primitive/enums.hpp"
@@ -299,6 +301,8 @@ public:
     std::size_t                                 rebound_primitive_count {0};
     std::size_t                                 detached_primitive_count{0};
     std::size_t                                 rebound_image_count     {0};
+    // The scene's terrain container (doc/editor/terrain.md "Storage").
+    Terrain_store_result                        terrain_store;
 };
 
 // What a save writes: the scene file (File > Save Scene), or the Scene item of

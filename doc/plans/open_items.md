@@ -111,10 +111,9 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: the minimum viable product is being built step by step
-    (`doc/plans/terrain_implementation.md` "Steps"; design
-    `doc/plans/terrain_design.md`). Then the user's windowed test and the
-    open rulings (`doc/plans/terrain.md` "For the user to rule on").
+29. Terrain: steps 1 - 5 of the minimum viable product are built; the
+    user's manual test comes next (`doc/plans/terrain_implementation.md`
+    "User test"), then step 6, the final pass, when the user says so.
 
 ## Quest session follow-ups
 

@@ -1,5 +1,6 @@
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain.hpp"
+#include "scene/scene_root.hpp"
 
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_scene/trs_transform.hpp"
@@ -33,6 +34,17 @@ auto region_fill_refusal(const erhe::terrain::Region_fill& fill) -> std::optiona
             erhe::terrain::min_noise_octave_count, erhe::terrain::max_noise_octave_count, erhe::terrain::max_noise_amplitude,
             erhe::terrain::min_noise_feature_size, erhe::terrain::max_noise_feature_size
         );
+    }
+    return {};
+}
+
+auto terrain_scene_refusal(const Scene_root& scene_root) -> std::optional<std::string>
+{
+    if (scene_root.get_source_format() == Scene_source_format::usd) {
+        return fmt::format("scene '{}' is USD-backed: its Save writes no terrain container, so a terrain there would be lost at close", scene_root.get_name());
+    }
+    if (scene_root.is_prepared_run()) {
+        return fmt::format("scene '{}' is a prepared run: it is not saved, so a terrain there would be lost at close", scene_root.get_name());
     }
     return {};
 }

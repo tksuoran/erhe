@@ -65,6 +65,7 @@ enum class Property_row_id : uint32_t
     properties_terrain_region_size,
     properties_terrain_counts,
     properties_terrain_height_range,
+    properties_terrain_unread_regions,
     properties_terrain_snow_height,
     properties_terrain_region_fill,
     properties_terrain_regions,

@@ -26,7 +26,9 @@ extensions are optional (`extensionsUsed` only, never `extensionsRequired`),
 so any stock glTF viewer can open a saved scene and see the render content.
 
 There is no sidecar: no scene JSON, no per-scene imgui ini, no companion
-geometry files.
+geometry files. The one file beside it is the terrain container
+`<scene file name>.erhe_terrain`, which holds the scene's terrains (Save Scene writes it
+after the scene file, the open reads it; `doc/editor/terrain.md` "Storage").
 
 ## File anatomy
 

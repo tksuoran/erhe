@@ -1,0 +1,828 @@
+#include "terrain/terrain_store.hpp"
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_settings.hpp"
+#include "terrain/terrain_system.hpp"
+
+#include "app_context.hpp"
+#include "assets/asset_paths.hpp"
+#include "editor_log.hpp"
+#include "scene/scene_root.hpp"
+
+#include "erhe_asset_store/asset_store.hpp"
+#include "erhe_asset_store/key.hpp"
+#include "erhe_file/file.hpp"
+#include "erhe_hash/content_hash.hpp"
+#include "erhe_scene/node.hpp"
+#include "erhe_scene/scene.hpp"
+#include "erhe_scene/trs_transform.hpp"
+#include "erhe_terrain/region_bytes.hpp"
+
+#include <fmt/format.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <random>
+#include <set>
+#include <string_view>
+#include <system_error>
+#include <utility>
+
+namespace editor {
+
+using erhe::asset_store::Asset_store;
+using erhe::asset_store::Item_data;
+using erhe::asset_store::Item_info;
+using erhe::asset_store::Item_kind;
+using erhe::asset_store::Key;
+using erhe::asset_store::Key_builder;
+using erhe::asset_store::Open_mode;
+using erhe::asset_store::Write_transaction;
+
+namespace {
+
+constexpr std::string_view items_record_name       = "terrain.items";
+constexpr std::string_view save_serial_record_name = "terrain.save_serial";
+constexpr std::string_view save_token_record_name  = "terrain.save_token";
+constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
+
+[[nodiscard]] auto make_terrain_key(const std::uint64_t storage_id) -> Key
+{
+    return Key_builder{Item_kind::terrain}.add_uint_setting("terrain", storage_id).finish();
+}
+
+[[nodiscard]] auto make_region_key(const std::uint64_t storage_id, const glm::ivec2 region) -> Key
+{
+    return Key_builder{Item_kind::terrain_region}
+        .add_uint_setting("terrain", storage_id)
+        .add_int_setting("i", region.x)
+        .add_int_setting("j", region.y)
+        .finish();
+}
+
+[[nodiscard]] auto format_storage_id(const std::uint64_t storage_id) -> std::string
+{
+    return fmt::format("{:016x}", storage_id);
+}
+
+[[nodiscard]] auto parse_storage_id(const std::string_view text) -> std::optional<std::uint64_t>
+{
+    std::uint64_t value = 0;
+    if (text.size() != 16) {
+        return {};
+    }
+    const std::from_chars_result result = std::from_chars(text.data(), text.data() + text.size(), value, 16);
+    if ((result.ec != std::errc{}) || (result.ptr != (text.data() + text.size()))) {
+        return {};
+    }
+    return value;
+}
+
+// The storage id an item's meta names; empty when it does not read.
+[[nodiscard]] auto read_meta_storage_id(const std::string& text) -> std::optional<std::uint64_t>
+{
+    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
+    if (!meta.is_object()) {
+        return {};
+    }
+    const nlohmann::json::const_iterator storage_id = meta.find("storage_id");
+    if ((storage_id == meta.end()) || !storage_id->is_string()) {
+        return {};
+    }
+    return parse_storage_id(storage_id->get<std::string>());
+}
+
+[[nodiscard]] auto make_terrain_meta(const Terrain& terrain) -> std::string
+{
+    const erhe::terrain::Terrain_data& data = terrain.get_data();
+    nlohmann::json regions = nlohmann::json::array();
+    for (const auto& [coordinate, region] : data.get_regions()) {
+        regions.push_back(nlohmann::json::array({coordinate.x, coordinate.y}));
+    }
+    const glm::vec3 translation = terrain.world_from_node_transform().get_translation();
+    return nlohmann::json{
+        {"format_version", terrain_store_format_version},
+        {"storage_id",     format_storage_id(terrain.get_storage_id())},
+        {"name",           terrain.get_name()},
+        {"translation",    nlohmann::json::array({translation.x, translation.y, translation.z})},
+        {"visible",        terrain.is_visible()},
+        {"sample_spacing", data.get_sample_spacing()},
+        {"region_size",    data.get_region_size()},
+        {"snow_height",    terrain.get_snow_height()},
+        {"regions",        regions}
+    }.dump();
+}
+
+[[nodiscard]] auto make_region_meta(const std::uint64_t storage_id, const glm::ivec2 region, const std::span<const std::byte> payload) -> std::string
+{
+    return nlohmann::json{
+        {"format_version", terrain_store_format_version},
+        {"storage_id",     format_storage_id(storage_id)},
+        {"region",         nlohmann::json::array({region.x, region.y})},
+        {"payload_hash",   erhe::hash::Xxh3_128_hasher::hash(payload).to_hex()}
+    }.dump();
+}
+
+// 128 random bits as 32 hex digits; a save serial alone repeats across copies of a container.
+[[nodiscard]] auto make_save_token() -> std::string
+{
+    thread_local std::mt19937_64 random_engine{std::random_device{}()};
+    const std::uint64_t high = random_engine();
+    const std::uint64_t low  = random_engine();
+    return fmt::format("{:016x}{:016x}", high, low);
+}
+
+[[nodiscard]] auto format_regions(const std::vector<glm::ivec2>& regions) -> std::string
+{
+    std::string text;
+    for (const glm::ivec2 region : regions) {
+        text += fmt::format("{}({}, {})", text.empty() ? "" : " ", region.x, region.y);
+    }
+    return text;
+}
+
+[[nodiscard]] auto elapsed_ms(const std::chrono::steady_clock::time_point start) -> double
+{
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+// A terrain item's meta, checked against the limits every terrain input is held to.
+class Loaded_terrain
+{
+public:
+    std::uint64_t           storage_id{0};
+    std::string             name;
+    glm::vec3               translation{0.0f};
+    bool                    visible{true};
+    float                   sample_spacing{0.0f};
+    int                     region_size{0};
+    float                   snow_height{default_snow_height};
+    std::vector<glm::ivec2> regions;
+};
+
+// The terrain_create position rule: finite in float.
+[[nodiscard]] auto read_finite(const nlohmann::json& value, float& out) -> bool
+{
+    if (!value.is_number()) {
+        return false;
+    }
+    const double number = value.get<double>();
+    if (!std::isfinite(number) || (std::abs(number) > static_cast<double>(std::numeric_limits<float>::max()))) {
+        return false;
+    }
+    out = static_cast<float>(number);
+    return true;
+}
+
+// Range checked on the 64-bit value, before any narrowing; an unsigned value above the limit is refused.
+[[nodiscard]] auto read_integer(const nlohmann::json& value, const std::int64_t min_value, const std::int64_t max_value, std::int64_t& out) -> bool
+{
+    if (value.is_number_unsigned()) {
+        const std::uint64_t unsigned_value = value.get<std::uint64_t>();
+        if (unsigned_value > static_cast<std::uint64_t>(max_value)) {
+            return false;
+        }
+        out = static_cast<std::int64_t>(unsigned_value);
+    } else if (value.is_number_integer()) {
+        out = value.get<std::int64_t>();
+    } else {
+        return false;
+    }
+    return (out >= min_value) && (out <= max_value);
+}
+
+[[nodiscard]] auto parse_terrain_meta(const std::string& text, Loaded_terrain& out) -> std::string
+{
+    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
+    if (!meta.is_object()) {
+        return "the meta is not a JSON object";
+    }
+    const nlohmann::json::const_iterator version = meta.find("format_version");
+    std::int64_t version_value = 0;
+    if ((version == meta.end()) || !read_integer(*version, 0, std::numeric_limits<std::int32_t>::max(), version_value)) {
+        return "the meta has no format version";
+    }
+    if (version_value != terrain_store_format_version) {
+        return fmt::format("it has format version {}; this build reads format version {}", version_value, terrain_store_format_version);
+    }
+    const nlohmann::json::const_iterator storage_id = meta.find("storage_id");
+    const std::optional<std::uint64_t> parsed_id = ((storage_id != meta.end()) && storage_id->is_string())
+        ? parse_storage_id(storage_id->get<std::string>())
+        : std::optional<std::uint64_t>{};
+    if (!parsed_id.has_value()) {
+        return "the storage id does not read";
+    }
+    out.storage_id = parsed_id.value();
+    const nlohmann::json::const_iterator name = meta.find("name");
+    if ((name == meta.end()) || !name->is_string() || name->get<std::string>().empty()) {
+        return "the name does not read";
+    }
+    out.name = name->get<std::string>();
+    const nlohmann::json::const_iterator translation = meta.find("translation");
+    if ((translation == meta.end()) || !translation->is_array() || (translation->size() != 3) ||
+        !read_finite((*translation)[0], out.translation.x) || !read_finite((*translation)[1], out.translation.y) || !read_finite((*translation)[2], out.translation.z)) {
+        return "the translation does not read or is not finite";
+    }
+    const nlohmann::json::const_iterator visible = meta.find("visible");
+    if ((visible == meta.end()) || !visible->is_boolean()) {
+        return "the visibility does not read";
+    }
+    out.visible = visible->get<bool>();
+    const nlohmann::json::const_iterator sample_spacing = meta.find("sample_spacing");
+    if ((sample_spacing == meta.end()) || !read_finite(*sample_spacing, out.sample_spacing) || !erhe::terrain::is_valid_sample_spacing(out.sample_spacing)) {
+        return "the sample spacing is not one of the allowed values";
+    }
+    const nlohmann::json::const_iterator region_size = meta.find("region_size");
+    std::int64_t region_size_value = 0;
+    if ((region_size == meta.end()) || !read_integer(*region_size, 1, 1 << 16, region_size_value) || !erhe::terrain::is_valid_region_size(static_cast<int>(region_size_value))) {
+        return "the region size is not one of the allowed values";
+    }
+    out.region_size = static_cast<int>(region_size_value);
+    const nlohmann::json::const_iterator snow_height = meta.find("snow_height");
+    if ((snow_height == meta.end()) || !read_finite(*snow_height, out.snow_height) || snow_height_refusal(out.snow_height).has_value()) {
+        return "the snow height does not read or is outside its limits";
+    }
+    const nlohmann::json::const_iterator regions = meta.find("regions");
+    if ((regions == meta.end()) || !regions->is_array() || regions->empty()) {
+        return "the region list does not read or is empty";
+    }
+    const std::size_t region_sample_count = static_cast<std::size_t>(out.region_size) * static_cast<std::size_t>(out.region_size);
+    if ((regions->size() * region_sample_count) > max_terrain_sample_count) {
+        return fmt::format("{} regions of {} samples exceed the sample limit", regions->size(), out.region_size);
+    }
+    std::set<glm::ivec2, erhe::terrain::Region_coordinate_less> seen;
+    for (const nlohmann::json& region : *regions) {
+        std::int64_t i = 0;
+        std::int64_t j = 0;
+        if (!region.is_array() || (region.size() != 2) ||
+            !read_integer(region[0], -max_region_coordinate, max_region_coordinate, i) ||
+            !read_integer(region[1], -max_region_coordinate, max_region_coordinate, j)) {
+            return "a region coordinate does not read or is outside the coordinate limit";
+        }
+        const glm::ivec2 coordinate{static_cast<int>(i), static_cast<int>(j)};
+        if (!seen.insert(coordinate).second) {
+            return fmt::format("region ({}, {}) is listed twice", i, j);
+        }
+        out.regions.push_back(coordinate);
+    }
+    return {};
+}
+
+// The terrain and region items of a container, by kind, with their meta.
+class Container_items
+{
+public:
+    std::vector<Item_info> terrains;
+    std::vector<Item_info> regions;
+};
+
+[[nodiscard]] auto list_container_items(const Asset_store& store, Container_items& out) -> bool
+{
+    return store.for_each_item(
+        [&out](const Item_info& info) {
+            if (info.kind == Item_kind::terrain) {
+                out.terrains.push_back(info);
+            } else if (info.kind == Item_kind::terrain_region) {
+                out.regions.push_back(info);
+            }
+        }
+    );
+}
+
+// A region item's meta against its key; out_payload_hash gets the hash the payload must have.
+[[nodiscard]] auto check_region_meta(const std::string& text, const std::uint64_t storage_id, const glm::ivec2 coordinate, std::string& out_payload_hash) -> std::string
+{
+    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
+    if (!meta.is_object()) {
+        return "its meta is not a JSON object";
+    }
+    const nlohmann::json::const_iterator version = meta.find("format_version");
+    std::int64_t version_value = 0;
+    if ((version == meta.end()) || !read_integer(*version, 0, std::numeric_limits<std::int32_t>::max(), version_value) || (version_value != terrain_store_format_version)) {
+        return fmt::format("its meta does not have format version {}", terrain_store_format_version);
+    }
+    if (read_meta_storage_id(text) != std::optional<std::uint64_t>{storage_id}) {
+        return "its meta names another storage id";
+    }
+    const nlohmann::json::const_iterator region = meta.find("region");
+    std::int64_t i = 0;
+    std::int64_t j = 0;
+    if ((region == meta.end()) || !region->is_array() || (region->size() != 2) ||
+        !read_integer((*region)[0], -max_region_coordinate, max_region_coordinate, i) ||
+        !read_integer((*region)[1], -max_region_coordinate, max_region_coordinate, j) ||
+        (glm::ivec2{static_cast<int>(i), static_cast<int>(j)} != coordinate)) {
+        return "its meta names another region";
+    }
+    const nlohmann::json::const_iterator payload_hash = meta.find("payload_hash");
+    if ((payload_hash == meta.end()) || !payload_hash->is_string() || !erhe::hash::Content_hash::from_hex(payload_hash->get<std::string>()).has_value()) {
+        return "its meta has no payload hash";
+    }
+    out_payload_hash = payload_hash->get<std::string>();
+    return {};
+}
+
+enum class Container_check : unsigned int
+{
+    accepted = 0,
+    refused,
+    failed
+};
+
+// The container is this scene's and holds only items this scene loaded or stored (doc/editor/terrain.md "Storage").
+[[nodiscard]] auto check_container(const Asset_store& store, const Terrain_store_snapshot& snapshot, Container_items& out_items, std::string& out_reason) -> Container_check
+{
+    const std::string& name = snapshot.result.container_name;
+    out_items = Container_items{};
+    if (!list_container_items(store, out_items)) {
+        out_reason = fmt::format("the items of '{}' cannot be listed", name);
+        return Container_check::failed;
+    }
+    const std::optional<std::string> stored_scene_id = store.get_record(scene_id_record_name);
+    if (stored_scene_id.has_value() ? (stored_scene_id.value() != snapshot.scene_id) : (!out_items.terrains.empty() || !out_items.regions.empty())) {
+        out_reason = stored_scene_id.has_value()
+            ? fmt::format("'{}' holds the terrains of another scene (scene id '{}', this scene '{}') - it is left as it is", name, stored_scene_id.value(), snapshot.scene_id)
+            : fmt::format("'{}' holds terrain items of no recorded scene - it is left as it is", name);
+        return Container_check::refused;
+    }
+    std::set<std::uint64_t> current_ids;
+    for (const Terrain_store_entry& entry : snapshot.entries) {
+        current_ids.insert(entry.storage_id);
+    }
+    // Every terrain item is one this scene loaded or stored; a save removes only those it no longer holds.
+    for (const std::vector<Item_info>* list : {&out_items.terrains, &out_items.regions}) {
+        for (const Item_info& info : *list) {
+            const std::optional<std::uint64_t> owner = read_meta_storage_id(info.meta);
+            if (!owner.has_value() || (!current_ids.contains(owner.value()) && !snapshot.known_storage_ids.contains(owner.value()))) {
+                out_reason = fmt::format("'{}' holds item {} that this scene did not load or store - it is left as it is", name, info.key.to_hex());
+                return Container_check::refused;
+            }
+        }
+    }
+    return Container_check::accepted;
+}
+
+// A `-journal` beside the container is left by a save that died inside its commit; only an open for writing rolls it back.
+void roll_back_hot_journal(const std::filesystem::path& container)
+{
+    std::filesystem::path journal = container;
+    journal += "-journal";
+    std::error_code error_code;
+    if (!std::filesystem::is_regular_file(container, error_code) || !std::filesystem::exists(journal, error_code)) {
+        return;
+    }
+    log_terrain->warn(
+        "Terrain container '{}' has the journal of a save that did not finish; it is opened for writing once, which rolls it back to its last commit",
+        erhe::file::to_string(container)
+    );
+    // A failed open is logged by the asset store, and the open that follows reports the container.
+    const std::unique_ptr<Asset_store> store = Asset_store::open(container, Open_mode::authoring_read_write);
+}
+
+void log_store_problem(const Terrain_store_result& result, const std::string_view scene_name)
+{
+    log_terrain->error("Terrain store of scene '{}' {}: {}; the terrains are not stored", scene_name, c_str(result.outcome), result.reason);
+}
+
+} // anonymous namespace
+
+auto get_terrain_container_path(const std::filesystem::path& scene_path) -> std::filesystem::path
+{
+    std::filesystem::path container = normalize_asset_path(scene_path);
+    container += ".erhe_terrain";
+    return container;
+}
+
+auto get_terrain_container_name(const std::filesystem::path& container) -> std::string
+{
+    return erhe::file::to_string(container.filename());
+}
+
+auto has_terrains_to_store(const Scene_root& scene_root) -> bool
+{
+    return !scene_root.get_terrain_system().get_terrains().empty();
+}
+
+auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& scene_path, Terrain_store_result& out_result) -> std::unique_ptr<Terrain_store_snapshot>
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const std::filesystem::path container = get_terrain_container_path(scene_path);
+    Terrain_system&             system    = scene_root.get_terrain_system();
+    out_result = Terrain_store_result{};
+    out_result.container_name = get_terrain_container_name(container);
+    const std::set<std::uint64_t> known = system.get_known_storage_ids(container);
+    if (system.get_terrains().empty() && known.empty()) {
+        return {}; // nothing to store; an existing container is left alone
+    }
+    const std::string* const unreadable = system.find_unreadable_reason(container);
+    if (unreadable != nullptr) {
+        out_result.outcome = Terrain_store_outcome::refused;
+        out_result.reason  = fmt::format("'{}' {} - it is left as it is; save the scene to another path to store its terrains", out_result.container_name, *unreadable);
+        log_store_problem(out_result, scene_root.get_name());
+        return {};
+    }
+    std::unique_ptr<Terrain_store_snapshot> snapshot = std::make_unique<Terrain_store_snapshot>();
+    snapshot->scene_name        = scene_root.get_name();
+    snapshot->scene_id          = scene_root.get_scene_settings().scene_id;
+    snapshot->container         = container;
+    snapshot->known_storage_ids = known;
+    snapshot->expected_token    = system.get_container_token(container);
+    snapshot->save_token        = make_save_token();
+    snapshot->result            = out_result;
+    // Every region is copied: whether the container still holds the clean ones is known only inside the write's transaction.
+    for (const Terrain* const terrain : system.get_terrains()) {
+        const erhe::terrain::Terrain_data& data = terrain->get_data();
+        Terrain_store_entry entry{};
+        entry.storage_id      = terrain->get_storage_id();
+        entry.name            = terrain->get_name();
+        entry.meta            = make_terrain_meta(*terrain);
+        entry.container_state = (terrain->get_stored_container() == container) ? Terrain_container_state::last_stored : Terrain_container_state::other;
+        entry.unread_regions  = terrain->get_unread_regions();
+        entry.stored_changes  = terrain->get_dirty_regions();
+        for (const auto& [coordinate, region] : data.get_regions()) {
+            std::unique_ptr<erhe::terrain::Region> copy = std::make_unique<erhe::terrain::Region>(region->get_size());
+            const std::span<const float> heights = std::as_const(*region).get_heights();
+            std::copy(heights.begin(), heights.end(), copy->get_heights().begin());
+            entry.regions.push_back(coordinate);
+            entry.heights.push_back(std::move(copy));
+        }
+        snapshot->entries.push_back(std::move(entry));
+    }
+    snapshot->copy_ms = elapsed_ms(start);
+    return snapshot;
+}
+
+void write_terrain_store(Terrain_store_snapshot& snapshot)
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    Terrain_store_result& result = snapshot.result;
+    const std::string& name = result.container_name;
+    const auto fail = [&result](const Terrain_store_outcome outcome, std::string reason) {
+        result.outcome = outcome;
+        result.reason  = std::move(reason);
+    };
+    const auto check = [&snapshot, &fail](const Asset_store& store, Container_items& items) -> bool {
+        std::string reason;
+        const Container_check outcome = check_container(store, snapshot, items, reason);
+        if (outcome == Container_check::accepted) {
+            return true;
+        }
+        if (outcome == Container_check::refused) {
+            snapshot.mark_unreadable = true;
+            fail(Terrain_store_outcome::refused, std::move(reason));
+        } else {
+            fail(Terrain_store_outcome::failed, std::move(reason));
+        }
+        return false;
+    };
+    roll_back_hot_journal(snapshot.container);
+    std::error_code error_code;
+    const bool exists     = std::filesystem::exists(snapshot.container, error_code);
+    const bool empty_file = exists && std::filesystem::is_regular_file(snapshot.container, error_code) && (std::filesystem::file_size(snapshot.container, error_code) == 0);
+    std::string error;
+    Container_items items;
+    if (exists && !empty_file) {
+        // Checked read-only first: the open for writing switches a WAL-mode file to the rollback journal (doc/erhe/asset_store.md).
+        const std::unique_ptr<Asset_store> reader = Asset_store::open(snapshot.container, Open_mode::prepared_read_only, error);
+        if (!reader) {
+            fail(Terrain_store_outcome::failed, fmt::format("'{}' cannot be opened ({})", name, error));
+            return;
+        }
+        if (!check(*reader, items)) {
+            return;
+        }
+    }
+    std::unique_ptr<Asset_store> store = Asset_store::open(snapshot.container, Open_mode::authoring_read_write, error);
+    if (!store) {
+        fail(Terrain_store_outcome::failed, fmt::format("'{}' cannot be opened ({})", name, error));
+        return;
+    }
+    Write_transaction transaction{*store};
+    if (!transaction.is_active()) {
+        fail(Terrain_store_outcome::failed, fmt::format("'{}' gave no writer turn", name));
+        return;
+    }
+    // The writer turn keeps every other writer out until the commit: the checks and the token read here hold for it.
+    if (!check(*store, items)) {
+        return;
+    }
+    const std::optional<std::string> stored_token = store->get_record(save_token_record_name);
+    const bool container_unchanged = stored_token.has_value() && !snapshot.expected_token.empty() && (stored_token.value() == snapshot.expected_token);
+    std::set<Key> held;
+    for (const std::vector<Item_info>* list : {&items.terrains, &items.regions}) {
+        for (const Item_info& info : *list) {
+            held.insert(info.key);
+        }
+    }
+    std::set<Key> current;
+    for (const Terrain_store_entry& entry : snapshot.entries) {
+        current.insert(make_terrain_key(entry.storage_id));
+        for (const glm::ivec2 coordinate : entry.regions) {
+            current.insert(make_region_key(entry.storage_id, coordinate));
+        }
+    }
+    std::vector<Key> removals;
+    for (const Key& key : held) {
+        if (!current.contains(key)) {
+            removals.push_back(key);
+        }
+    }
+    std::uint64_t save_serial = 1;
+    const std::optional<std::string> serial_text = store->get_record(save_serial_record_name);
+    if (serial_text.has_value()) {
+        std::uint64_t previous = 0;
+        const std::from_chars_result parsed = std::from_chars(serial_text->data(), serial_text->data() + serial_text->size(), previous);
+        if (parsed.ec == std::errc{}) {
+            save_serial = previous + 1;
+        }
+    }
+    const std::string info = nlohmann::json{{"save", save_serial}}.dump();
+
+    nlohmann::json         terrain_keys = nlohmann::json::array();
+    std::vector<std::byte> bytes;
+    const std::string terrain_stamp = fmt::format("erhe_terrain={}", terrain_store_format_version);
+    const std::string region_stamp  = fmt::format("erhe_terrain_region={}", erhe::terrain::region_bytes_version);
+    for (const Terrain_store_entry& entry : snapshot.entries) {
+        const Key terrain_key = make_terrain_key(entry.storage_id);
+        terrain_keys.push_back(terrain_key.to_hex());
+        if (!transaction.put(Item_data{.key = terrain_key, .kind = Item_kind::terrain, .stamp = terrain_stamp, .meta = entry.meta, .info = info, .payload = {}})) {
+            fail(Terrain_store_outcome::failed, fmt::format("terrain '{}' was not written", entry.name));
+            return;
+        }
+        // Only a container unchanged since this scene's last store or load, which the terrain was last stored to, holds its clean regions.
+        const bool incremental = container_unchanged && (entry.container_state == Terrain_container_state::last_stored);
+        for (std::size_t i = 0, end = entry.regions.size(); i < end; ++i) {
+            const glm::ivec2 coordinate = entry.regions[i];
+            const Key        region_key = make_region_key(entry.storage_id, coordinate);
+            if (incremental && !entry.stored_changes.contains(coordinate)) {
+                if (!held.contains(region_key)) {
+                    fail(
+                        Terrain_store_outcome::failed,
+                        fmt::format("'{}' lacks unchanged region ({}, {}) of '{}' (changed outside the editor); the next save writes every region", name, coordinate.x, coordinate.y, entry.name)
+                    );
+                    return;
+                }
+                continue;
+            }
+            erhe::terrain::write_region_bytes(*entry.heights[i], bytes);
+            const std::string region_meta = make_region_meta(entry.storage_id, coordinate, std::span<const std::byte>{bytes});
+            const Item_data item{
+                .key     = region_key,
+                .kind    = Item_kind::terrain_region,
+                .stamp   = region_stamp,
+                .meta    = region_meta,
+                .info    = info,
+                .payload = std::span<const std::byte>{bytes}
+            };
+            if (!transaction.put(item)) {
+                fail(Terrain_store_outcome::failed, fmt::format("region ({}, {}) of '{}' was not written", coordinate.x, coordinate.y, entry.name));
+                return;
+            }
+            ++result.written_region_count;
+        }
+        if (!entry.unread_regions.empty()) {
+            result.incomplete_terrains.push_back(fmt::format("{}: {}", entry.name, format_regions(entry.unread_regions)));
+        }
+    }
+    for (const Key& key : removals) {
+        if (!transaction.remove(key)) {
+            fail(Terrain_store_outcome::failed, fmt::format("item {} was not removed", key.to_hex()));
+            return;
+        }
+        ++result.removed_item_count;
+    }
+    if (
+        !transaction.set_record(items_record_name, terrain_keys.dump()) ||
+        !transaction.set_record(save_serial_record_name, std::to_string(save_serial)) ||
+        !transaction.set_record(save_token_record_name, snapshot.save_token) ||
+        !transaction.set_record(scene_id_record_name, snapshot.scene_id) ||
+        !transaction.commit()
+    ) {
+        fail(Terrain_store_outcome::failed, fmt::format("the transaction on '{}' did not commit", name));
+        return;
+    }
+    result.outcome       = Terrain_store_outcome::stored;
+    result.terrain_count = snapshot.entries.size();
+    snapshot.write_ms    = elapsed_ms(start);
+}
+
+auto finish_terrain_store(Scene_root& scene_root, const Terrain_store_snapshot& snapshot) -> Terrain_store_result
+{
+    Terrain_system& system = scene_root.get_terrain_system();
+    const Terrain_store_result& result = snapshot.result;
+    const bool stored = (result.outcome == Terrain_store_outcome::stored);
+    for (Terrain* const terrain : system.get_terrains()) {
+        for (const Terrain_store_entry& entry : snapshot.entries) {
+            if (entry.storage_id != terrain->get_storage_id()) {
+                continue;
+            }
+            if (stored) {
+                terrain->set_stored(snapshot.container, entry.stored_changes);
+            } else {
+                terrain->forget_stored();
+            }
+        }
+    }
+    system.set_container_token(snapshot.container, stored ? std::string_view{snapshot.save_token} : std::string_view{});
+    if (stored) {
+        for (const Terrain_store_entry& entry : snapshot.entries) {
+            system.add_known_storage_id(snapshot.container, entry.storage_id);
+        }
+        log_terrain->info(
+            "Terrain store of scene '{}': {} terrains, {} regions written, {} items removed in '{}' (copy {:.1f} ms, write {:.1f} ms)",
+            snapshot.scene_name, result.terrain_count, result.written_region_count, result.removed_item_count,
+            result.container_name, snapshot.copy_ms, snapshot.write_ms
+        );
+        for (const std::string& incomplete : result.incomplete_terrains) {
+            log_terrain->error("Terrain store of scene '{}': stored without the regions that did not read when the scene opened - {}", snapshot.scene_name, incomplete);
+        }
+    } else {
+        if (snapshot.mark_unreadable) {
+            system.set_unreadable_container(snapshot.container, result.reason);
+        }
+        log_store_problem(result, snapshot.scene_name);
+    }
+    return result;
+}
+
+void load_terrain_store(App_context& context, Scene_root& scene_root, const std::filesystem::path& scene_path)
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const std::filesystem::path container = get_terrain_container_path(scene_path);
+    const std::string container_text = get_terrain_container_name(container);
+    roll_back_hot_journal(container);
+    std::error_code error_code;
+    const bool exists = std::filesystem::exists(container, error_code);
+    if (!error_code && (!exists || (std::filesystem::is_regular_file(container, error_code) && (std::filesystem::file_size(container, error_code) == 0)))) {
+        return; // no container, or an empty file: no terrains
+    }
+    Terrain_system& system = scene_root.get_terrain_system();
+    const auto refuse = [&system, &container, &container_text, &scene_root](const std::string& reason) {
+        log_terrain->error(
+            "Terrain container '{}' of scene '{}': {}; the scene opens without its terrains, and Save Scene leaves the file as it is",
+            container_text, scene_root.get_name(), reason
+        );
+        system.set_unreadable_container(container, reason);
+    };
+    std::size_t problem_count = 0;
+    std::size_t terrain_count = 0;
+    std::size_t region_count  = 0;
+    double      build_ms      = 0.0;
+    {
+        // Read-only: an open never writes the container (doc/erhe/asset_store.md "prepared_read_only").
+        std::string error;
+        std::unique_ptr<Asset_store> store = Asset_store::open(container, Open_mode::prepared_read_only, error);
+        if (!store) {
+            refuse(fmt::format("it cannot be opened ({})", error));
+            return;
+        }
+        Container_items items;
+        if (!list_container_items(*store, items)) {
+            refuse("its items cannot be listed");
+            return;
+        }
+        const std::optional<std::string> stored_scene_id = store->get_record(scene_id_record_name);
+        if (!stored_scene_id.has_value() && items.terrains.empty() && items.regions.empty()) {
+            return; // the schema alone, left by a first save that did not commit: no terrains
+        }
+        const std::string& scene_id = scene_root.get_scene_settings().scene_id;
+        if (!stored_scene_id.has_value() || (stored_scene_id.value() != scene_id)) {
+            refuse(
+                stored_scene_id.has_value()
+                    ? fmt::format("it holds the terrains of another scene (scene id '{}', this scene '{}')", stored_scene_id.value(), scene_id)
+                    : std::string{"it records no scene id"}
+            );
+            return;
+        }
+        const std::optional<std::string> save_token = store->get_record(save_token_record_name);
+        if (save_token.has_value()) {
+            system.set_container_token(container, save_token.value());
+        }
+        // The record is a cross-check: the items themselves are what the container holds.
+        const std::optional<std::string> items_text = store->get_record(items_record_name);
+        const nlohmann::json listed = items_text.has_value() ? nlohmann::json::parse(items_text.value(), nullptr, false) : nlohmann::json{};
+        std::set<std::string> listed_keys;
+        if (listed.is_array()) {
+            for (const nlohmann::json& entry : listed) {
+                if (entry.is_string()) {
+                    listed_keys.insert(entry.get<std::string>());
+                }
+            }
+        }
+        std::set<std::string> terrain_keys;
+        for (const Item_info& info : items.terrains) {
+            terrain_keys.insert(info.key.to_hex());
+        }
+        if (!listed.is_array() || (listed_keys != terrain_keys)) {
+            log_terrain->error("Terrain container '{}': the record {} does not list exactly its {} terrain items", container_text, items_record_name, terrain_keys.size());
+            ++problem_count;
+        }
+        const std::shared_ptr<erhe::scene::Node> root_node = scene_root.get_scene().get_root_node();
+        std::set<Key>          claimed;
+        std::set<std::uint64_t> seen_ids;
+        std::vector<std::byte> bytes;
+        for (const Item_info& info : items.terrains) {
+            const std::string key_text = info.key.to_hex();
+            Loaded_terrain loaded{};
+            const std::string problem = parse_terrain_meta(info.meta, loaded);
+            if (!problem.empty()) {
+                log_terrain->error("Terrain container '{}': terrain item {} does not read ({}); skipped", container_text, key_text, problem);
+                ++problem_count;
+                continue;
+            }
+            if ((make_terrain_key(loaded.storage_id) != info.key) || !seen_ids.insert(loaded.storage_id).second) {
+                log_terrain->error("Terrain container '{}': terrain item {} does not match its storage id; skipped", container_text, key_text);
+                ++problem_count;
+                continue;
+            }
+            const std::optional<std::string> name_refusal = terrain_name_refusal(*root_node, loaded.name);
+            if (name_refusal.has_value()) {
+                log_terrain->error("Terrain container '{}': terrain item {}: {}; skipped", container_text, key_text, name_refusal.value());
+                ++problem_count;
+                continue;
+            }
+            claimed.insert(info.key);
+            std::shared_ptr<Terrain> terrain = make_terrain(loaded.name, loaded.sample_spacing, loaded.region_size);
+            terrain->set_storage_id(loaded.storage_id);
+            const std::size_t expected_size = erhe::terrain::get_region_byte_size(loaded.region_size);
+            std::vector<glm::ivec2> unread_regions;
+            for (const glm::ivec2 coordinate : loaded.regions) {
+                const Key region_key = make_region_key(loaded.storage_id, coordinate);
+                claimed.insert(region_key);
+                const std::optional<Item_info> region_info = store->get_info(region_key);
+                std::unique_ptr<erhe::terrain::Region> region = std::make_unique<erhe::terrain::Region>(loaded.region_size);
+                std::string problem;
+                std::string payload_hash;
+                if (!region_info.has_value() || (region_info->kind != Item_kind::terrain_region)) {
+                    problem = "missing";
+                } else {
+                    problem = check_region_meta(region_info->meta, loaded.storage_id, coordinate, payload_hash);
+                }
+                if (problem.empty()) {
+                    erhe::terrain::Region_read_result result = erhe::terrain::Region_read_result::truncated;
+                    if (region_info->payload_size == expected_size) {
+                        bytes.resize(expected_size);
+                        if (store->read_payload(region_key, 0, std::span<std::byte>{bytes})) {
+                            result = erhe::terrain::read_region_bytes(std::span<const std::byte>{bytes}, loaded.region_size, *region);
+                        }
+                    } else if (region_info->payload_size > expected_size) {
+                        result = erhe::terrain::Region_read_result::trailing_bytes;
+                    }
+                    if (result != erhe::terrain::Region_read_result::ok) {
+                        problem = erhe::terrain::c_str(result);
+                    } else if (erhe::hash::Xxh3_128_hasher::hash(std::span<const std::byte>{bytes}).to_hex() != payload_hash) {
+                        problem = "its payload does not match the hash in its meta";
+                    }
+                }
+                if (!problem.empty()) {
+                    log_terrain->error(
+                        "Terrain container '{}': region ({}, {}) of '{}', item {}, does not read ({}); skipped",
+                        container_text, coordinate.x, coordinate.y, loaded.name, region_key.to_hex(), problem
+                    );
+                    ++problem_count;
+                    unread_regions.push_back(coordinate);
+                    continue;
+                }
+                terrain->insert_region(coordinate, std::move(region));
+            }
+            if (terrain->get_data().get_region_count() == 0) {
+                log_terrain->error("Terrain container '{}': terrain '{}' has no region that reads; skipped", container_text, loaded.name);
+                continue;
+            }
+            terrain->set_unread_regions(std::move(unread_regions));
+            terrain->set_world_from_node(erhe::scene::Trs_transform{loaded.translation});
+            terrain->set_visible(loaded.visible);
+            terrain->set_parent(root_node);
+            const std::chrono::steady_clock::time_point build_start = std::chrono::steady_clock::now();
+            terrain->set_snow_height(context, loaded.snow_height); // builds every chunk
+            build_ms += elapsed_ms(build_start);
+            const Terrain_dirty_regions loaded_regions = terrain->get_dirty_regions();
+            terrain->set_stored(container, loaded_regions);
+            system.add_known_storage_id(container, loaded.storage_id);
+            ++terrain_count;
+            region_count += terrain->get_data().get_region_count();
+        }
+        for (const Item_info& info : items.regions) {
+            if (!claimed.contains(info.key)) {
+                log_terrain->error("Terrain container '{}': region item {} belongs to no terrain that loaded", container_text, info.key.to_hex());
+                ++problem_count;
+            }
+        }
+    }
+    if (problem_count > 0) {
+        system.set_unreadable_container(container, fmt::format("had {} items that did not read when the scene opened", problem_count));
+        log_terrain->error(
+            "Terrain container '{}': {} items did not read; Save Scene leaves the file as it is (save the scene to another path to store the terrains that loaded)",
+            container_text, problem_count
+        );
+    }
+    log_terrain->info(
+        "Terrain store of scene '{}': loaded {} terrains, {} regions from '{}' in {:.1f} ms ({:.1f} ms of it the chunk build)",
+        scene_root.get_name(), terrain_count, region_count, container_text, elapsed_ms(start), build_ms
+    );
+}
+
+} // namespace editor

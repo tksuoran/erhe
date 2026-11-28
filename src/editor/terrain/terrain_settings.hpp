@@ -16,6 +16,7 @@ namespace erhe { class Hierarchy; }
 
 namespace editor {
 
+class Scene_root;
 class Terrain;
 
 // The limits every terrain input (MCP, Create window, Properties window) is checked against before the library sees it.
@@ -70,6 +71,8 @@ public:
 // Empty when valid; else the reason, worded for a user and an MCP reply alike.
 [[nodiscard]] auto region_fill_refusal         (const erhe::terrain::Region_fill& fill) -> std::optional<std::string>;
 [[nodiscard]] auto terrain_create_refusal      (const Terrain_create_settings& settings) -> std::optional<std::string>;
+// A terrain is made only in a scene whose Save Scene stores terrains: not a USD-backed scene, not a prepared run.
+[[nodiscard]] auto terrain_scene_refusal       (const Scene_root& scene_root) -> std::optional<std::string>;
 // A terrain is made under the scene root, and its name is unique among the root's children.
 [[nodiscard]] auto terrain_name_refusal        (const erhe::Hierarchy& parent, std::string_view name) -> std::optional<std::string>;
 [[nodiscard]] auto terrain_region_add_refusal   (const Terrain& terrain, glm::ivec2 region, const erhe::terrain::Region_fill& fill) -> std::optional<std::string>;

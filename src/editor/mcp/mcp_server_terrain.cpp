@@ -11,6 +11,7 @@
 #include "terrain/terrain_create_operation.hpp"
 #include "terrain/terrain_region_operation.hpp"
 #include "terrain/terrain_settings.hpp"
+#include "terrain/terrain_store.hpp"
 #include "terrain/terrain_stroke.hpp"
 #include "terrain/terrain_system.hpp"
 #include "terrain/terrain_tool.hpp"
@@ -268,9 +269,27 @@ namespace {
     float      height_max = 0.0f;
     const bool has_range  = data.get_height_range(height_min, height_max);
     const glm::vec3 position = terrain.world_from_node_transform().get_translation();
+    json unread_regions = json::array();
+    for (const glm::ivec2 region : terrain.get_unread_regions()) {
+        unread_regions.push_back(json::array({region.x, region.y}));
+    }
+    const Scene_root* const terrain_scene = dynamic_cast<const Scene_root*>(terrain.get_item_host());
+    const Terrain_system* const system = find_terrain_system(terrain);
+    const std::string* const unreadable = ((terrain_scene != nullptr) && (system != nullptr) && !terrain_scene->get_source_path().empty())
+        ? system->find_unreadable_reason(get_terrain_container_path(terrain_scene->get_source_path()))
+        : nullptr;
+    const json storage{
+        {"stored_container",     terrain.get_stored_container().empty() ? json() : json(get_terrain_container_name(terrain.get_stored_container()))},
+        {"container_unreadable", (unreadable != nullptr) ? json(*unreadable) : json()},
+        {"dirty_region_count",   terrain.get_dirty_regions().size()},
+        {"unread_regions",       unread_regions}
+    };
     return json{
+        {"storage",        storage},
         {"name",           terrain.get_name()},
         {"id",             terrain.get_id()},
+        {"storage_id",     fmt::format("{:016x}", terrain.get_storage_id())},
+        {"visible",        terrain.is_visible()},
         {"position",       json::array({position.x, position.y, position.z})},
         {"sample_spacing", data.get_sample_spacing()},
         {"region_size",    data.get_region_size()},
@@ -357,7 +376,10 @@ auto Mcp_server::action_terrain_create(const json& args) -> std::string
     if (args.contains("position") && !read_number_array(args, "position", &settings.position.x, 3, error)) {
         return make_error_content("terrain_create: " + error);
     }
-    const std::optional<std::string> refusal = terrain_create_refusal(settings);
+    std::optional<std::string> refusal = terrain_scene_refusal(*scene_root);
+    if (!refusal.has_value()) {
+        refusal = terrain_create_refusal(settings);
+    }
     if (refusal.has_value()) {
         return make_error_content("terrain_create: " + refusal.value());
     }
