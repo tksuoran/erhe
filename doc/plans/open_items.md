@@ -113,7 +113,9 @@ the user's review.
     `memory-bank/topics/foliage_wind.md`.
 29. Terrain: steps 1 - 5 of the minimum viable product are built; the
     user's manual test comes next (`doc/plans/terrain_implementation.md`
-    "User test"), then step 6, the final pass, when the user says so.
+    "User test"), then step 6, the final pass, when the user says so. The
+    commits are local and wait for the final pass before a push. Working
+    notes: `memory-bank/topics/terrain.md`.
 
 ## Quest session follow-ups
 
