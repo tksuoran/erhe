@@ -368,9 +368,13 @@ layer or a cube face, the pass's clear included - when
   disabled wind or a pass without a swaying caster keeps the pass, and
   advancing wind time redraws the passes that drew one. A drawn pass
   records whether it did (`Pass::wind_casters`, from
-  `Draw_statistics::wind_casters`: a `USE_WIND` list drew entries, or had
-  entries to draw under GPU-generated commands), so the test is one flag
-  per pass;
+  `Draw_statistics::wind_casters`: a `USE_WIND` list drew entries; under
+  GPU-generated commands, which count nothing on the CPU, an entry of the
+  list passes the caster filter and the view's bit of the frame's CPU cull
+  masks, `Draw_list_scene::has_view_entries()`), so the test is one flag
+  per pass and a swaying plant redraws only the passes whose culling view
+  its render bounds reach (`scripts/foliage_wind_verify.py
+  --only-shadow-passes` checks a point light's faces on both paths);
 - its casters' levels of detail are the ones it was drawn with
   (`doc/plans/lod_gpu_selection.md` section 4): a pass whose culling view
   has no LOD column drew the template range and is kept while the view has

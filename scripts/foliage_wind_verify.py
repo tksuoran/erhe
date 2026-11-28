@@ -3,7 +3,8 @@
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
                                            [--only-direction] [--only-gusts] [--only-flutter] [--only-bounds]
-                                           [--only-normals] [--only-continuity] [--only-picking]
+                                           [--only-normals] [--only-continuity] [--only-picking] [--only-bake]
+                                           [--only-shadow-passes]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -129,6 +130,20 @@ tree at the same pixels; the swayed scan hovers it at pixels off the rest pose a
 the rest pose the swayed plant has left. A raycast (the hover ray's mask) through the trunk misses the flagged
 tree, hits it cleared, and misses it again once the flag is set again.
 
+Group bake (step 9): the world-space bake of prepared assets (doc/editor/world_space_bake.md) asks the static
+content predicate first. The flag group's two trees, the first with the foliage animation flag cleared, saved and
+loaded again, with export settings, in the wind. Bake World-Space Meshes (its log lines name the reasons for the
+nodes it keeps) keeps the flagged tree for its wind response; the cleared tree passes that test and is kept for its
+static physics body, which every kit piece carries; the ground is baked. In the world-space form (render_scene_image
+mesh_form world_space) the flagged tree still sways and the cleared one does not. With the flag set on both trees a
+second bake keeps both for their wind response.
+
+Group shadow passes (step 9): a point light 3 m over the ground and a tree 10 m from it along +X, in the wind, under
+each culling classification (gpu: GPU-generated shadow commands where the device has them, reported by
+get_scene_lights shadow_draw_list_counts_frame_index; then cpu). While wind time advances, the cube faces the tree's
+render bounds reach are drawn again and every face they do not reach that holds the ground keeps its map
+(shadow_cube_face_draw_counts): one swaying plant redraws only the passes whose view its bounds reach, on both paths.
+
 Every group but gusts, bounds and continuity sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
 Launches the headless editor (prepared_asset_verify.Editor: deterministic
@@ -140,6 +155,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -323,7 +339,7 @@ class Session:
         self.size = size
         self.index = 0
 
-    def render(self, label, output="linear", shader_debug=0):
+    def render(self, label, output="linear", shader_debug=0, mesh_form=None):
         self.index += 1
         extension = "pfm" if output == "linear" else "png"
         path = os.path.join(OUTPUT_DIR, f"{self.prefix}{self.index:02d}_{label}.{extension}")
@@ -331,11 +347,13 @@ class Session:
                      "height": self.size[1], "output": output, "msaa_samples": 0, "path": path, "shader_debug": shader_debug}
         if output == "linear":
             arguments["color_format"] = "rgba32f"
+        if mesh_form is not None:
+            arguments["mesh_form"] = mesh_form
         self.e.call("render_scene_image", arguments)
         return path
 
-    def pixels(self, label, shader_debug=0):
-        return read_pfm(self.render(label, shader_debug=shader_debug))
+    def pixels(self, label, shader_debug=0, mesh_form=None):
+        return read_pfm(self.render(label, shader_debug=shader_debug, mesh_form=mesh_form))
 
     def advance(self, seconds):
         self.e.call("advance_time", {"seconds": seconds})
@@ -1291,6 +1309,141 @@ def run_picking(s, pieces):
     s.set_wind(False)
 
 
+BAKE_DIR = os.path.join(OUTPUT_DIR, "bake")
+
+
+def kept_reasons(log_start):
+    """reason -> count of the last world-space bake logged after log offset log_start."""
+    with open(os.path.join(REPO_ROOT, "logs", "log.txt"), "r", encoding="utf-8", errors="replace") as handle:
+        text = handle.read()[log_start:]
+    planned = text.rfind("world-space bake planned")
+    reasons = {}
+    for match in re.finditer(r"world-space bake keeps (\d+) node\(s\): (.+)", text[max(planned, 0):]):
+        reasons[match.group(2).strip()] = int(match.group(1))
+    return reasons
+
+
+def log_size():
+    return os.path.getsize(os.path.join(REPO_ROOT, "logs", "log.txt"))
+
+
+def run_bake(e):
+    names = [f"wind {shape} {x}" for shape, x in FLAG_PIECES]
+    scene, pieces = build_scene(e, FLAG_PIECES, SPECTRUM_CENTER)
+    s = Session(e, scene, SPECTRUM_CENTER, "bake_")
+    set_flag(s, pieces[0]["id"], False)
+    wait_states(s, [(False, False), (True, True)])
+    shutil.rmtree(BAKE_DIR, ignore_errors=True)
+    os.makedirs(BAKE_DIR, exist_ok=True)
+    path = os.path.join(BAKE_DIR, "bake_scene.glb")
+    e.save(scene, path)
+    e.close(scene)
+    s.scene = e.load(path)
+    wait_follow(s)
+    s.set_wind(True)
+    e.set_export_settings(s.scene, {})
+    e.wait_idle()
+    e.save(s.scene, path)
+    check("bake: the loaded trees keep their flag states", piece_states(s) == [(False, False), (True, True)], json.dumps(piece_states(s)))
+
+    # A kit piece carries a static physics body, which the bake keeps in its node space after the static content test.
+    start = log_size()
+    bake = pav.bake_world(e, s.scene)
+    first = pav.world_status(e, s.scene)
+    reasons = kept_reasons(start)
+    print(f"  bake: {json.dumps(first)}, kept {json.dumps(reasons)}")
+    check("bake: Bake World-Space Meshes keeps the flagged tree for its wind response, the cleared tree passes the static content "
+          "test (kept for its physics body only) and the ground is baked",
+          (bake.get("state") == "done") and first.get("available") and (first.get("admitted_count") == 1) and
+          (reasons.get("wind response") == 1) and (reasons.get("physics") == 1), f"state {bake.get('state')}, kept {json.dumps(reasons)}")
+    check("bake: the flagged tree keeps its wind response after the bake", pieces_by_name(s)[names[1]]["wind"])
+
+    s.set_wind(False)
+    world_rest = s.pixels("world_rest", shader_debug=36, mesh_form="world_space")
+    columns = piece_pixels_of(world_rest, [pieces_by_name(s)[name] for name in names])
+    s.set_wind(True)
+    before = s.pixels("world_form_t0", mesh_form="world_space")
+    s.advance(TIME_STEP)
+    after = s.pixels("world_form_t1", mesh_form="world_space")
+    moved = [changed_count(before, after, p) for p in columns]
+    png = s.render("world_form_t1", output="png", mesh_form="world_space")
+    check("bake: in the world-space form the flagged tree sways and the cleared one does not",
+          (len(columns[0]) > 0) and (moved[0] == 0) and (moved[1] >= MIN_CHANGED_PIXELS), f"changed pixels {moved} of {[len(p) for p in columns]}")
+
+    set_flag(s, pieces_by_name(s)[names[0]]["id"], True)
+    wait_states(s, [(True, True), (True, True)])
+    start = log_size()
+    pav.bake_world(e, s.scene)
+    second = pav.world_status(e, s.scene)
+    reasons = kept_reasons(start)
+    check("bake: with the flag set on both trees a second bake keeps both for their wind response and still bakes the ground",
+          second.get("available") and (second.get("admitted_count") == 1) and (reasons.get("wind response") == 2) and ("physics" not in reasons),
+          f"admitted {second.get('admitted_count')}, kept {json.dumps(reasons)}")
+    s.set_wind(False)
+    print(f"  world-space form in the wind: {png}")
+
+
+SHADOW_PASS_LIGHT  = [0.0, 3.0, 0.0]
+SHADOW_PASS_PIECES = [("nature.tree", 10.0, {"species": "broadleaf", "derive": []})]
+
+
+def cube_faces_reached(box, light):
+    """The cube faces (+X, -X, +Y, -Y, +Z, -Z) whose volume the box may reach: a face is reached when some point of the
+    box has the face's axis as its dominant one, on the face's side (a superset of the exact test)."""
+    lo = [box["min"][i] - light[i] for i in range(3)]
+    hi = [box["max"][i] - light[i] for i in range(3)]
+
+    def min_abs(i):
+        return 0.0 if lo[i] <= 0.0 <= hi[i] else min(abs(lo[i]), abs(hi[i]))
+    faces = []
+    for axis in range(3):
+        others = [min_abs(j) for j in range(3) if j != axis]
+        for sign, extent in ((1, hi[axis]), (-1, -lo[axis])):
+            faces.append((extent > 0.0) and all(extent >= other for other in others))
+    return [i for i, reached in enumerate(faces) if reached]
+
+
+def lamp_state(s):
+    reply = s.e.call("get_scene_lights", {"scene_name": s.scene})
+    for light in reply.get("lights", []):
+        if light.get("name") == "Lamp":
+            return light.get("shadow_cube_face_draw_counts"), ("shadow_draw_list_counts_frame_index" in reply)
+    return None, False
+
+
+def run_shadow_passes(e):
+    scene, pieces = build_scene(e, SHADOW_PASS_PIECES, 0.0)
+    e.call("create_light", {"scene_name": scene, "name": "Lamp", "type": "point", "intensity": 50.0, "position": SHADOW_PASS_LIGHT,
+                            "range": 25.0})
+    e.wait_idle()
+    s = Session(e, scene, 0.0, "shadow_passes_")
+    s.set_wind(True)
+    render_aabb = pieces_by_name(s)[pieces[0]["name"]]["render_aabb"]
+    reached = cube_faces_reached(render_aabb, SHADOW_PASS_LIGHT)
+    print(f"  shadow passes: the tree's render bounds reach cube faces {reached}")
+    for mode in ("gpu", "cpu"):
+        e.call("set_culling_classification", {"mode": mode})
+        e.wait_frames(8)
+        s.advance(TIME_STEP)  # the passes the other mode stored are drawn once under this one
+        e.wait_frames(2)
+        counts_0, gpu_commands = lamp_state(s)
+        s.advance(TIME_STEP)
+        e.wait_frames(2)
+        counts_1, _ = lamp_state(s)
+        print(f"  shadow passes ({mode}): GPU-generated commands {gpu_commands}, face draw counts {counts_0} -> {counts_1}")
+        if (counts_0 is None) or (counts_1 is None):
+            check(f"shadow passes ({mode}): the scene view reports the lamp's cube face draw counts", False)
+            continue
+        redrawn = [f for f in range(6) if counts_1[f] > counts_0[f]]
+        kept    = [f for f in range(6) if (f not in reached) and (counts_0[f] > 0)]
+        check(f"shadow passes ({mode}): the faces the swaying tree reaches are drawn again", any(f in reached for f in redrawn),
+              f"redrawn {redrawn}, reached {reached}")
+        check(f"shadow passes ({mode}): every face the tree does not reach keeps its map", (len(kept) > 0) and all(counts_1[f] == counts_0[f] for f in kept),
+              f"redrawn {redrawn}, not reached and drawn {kept}")
+    e.call("set_culling_classification", {"mode": "gpu"})
+    s.set_wind(False)
+
+
 def run_bounds(e):
     scene, _ = build_scene(e, BOUNDS_PIECES, 10.0)
     run_bounds_padding(Session(e, scene, 10.0, "bounds_"))
@@ -1312,9 +1465,12 @@ def main():
     parser.add_argument("--only-normals", action="store_true", help="run only the normals group")
     parser.add_argument("--only-continuity", action="store_true", help="run only the wind edit continuity group")
     parser.add_argument("--only-picking", action="store_true", help="run only the pointer picking group")
+    parser.add_argument("--only-bake", action="store_true", help="run only the world-space bake group")
+    parser.add_argument("--only-shadow-passes", action="store_true", help="run only the shadow passes group")
     args = parser.parse_args()
     run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
-                   or args.only_flutter or args.only_bounds or args.only_normals or args.only_continuity or args.only_picking)
+                   or args.only_flutter or args.only_bounds or args.only_normals or args.only_continuity or args.only_picking
+                   or args.only_bake or args.only_shadow_passes)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -1365,6 +1521,12 @@ def main():
         if run_all or args.only_picking:
             scene, pieces = build_scene(editor, PICKING_PIECES, 0.0)
             run_picking(Session(editor, scene, 0.0, "picking_"), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_bake:
+            run_bake(editor)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_shadow_passes:
+            run_shadow_passes(editor)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

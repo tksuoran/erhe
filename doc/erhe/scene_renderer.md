@@ -611,12 +611,15 @@ follow the new response.
 - MCP: `level_get_pieces` reports a piece's `render_aabb` beside its rest
   `world_aabb`.
 - Shadow map cache (`doc/erhe/shadows.md` "Shadow map cache"): the wind is
-  an input of the passes that hold a swaying caster.
-- PVS and lightmaps: a mesh with a response is dynamic content
+  an input of the passes whose culling view a swaying caster's render
+  bounds reach, on the CPU command path and under GPU-generated commands.
+- Bakes: a mesh with a response is dynamic content
   (`erhe::scene::is_static_shape()`, `doc/editor/pvs.md` D3,
-  `doc/editor/lightmap_baking.md`): the PVS bake gives it no column,
-  `Draw_list_scene` registers its entries untracked and the lightmap baker
-  leaves it out.
+  `doc/editor/lightmap_baking.md`, `doc/editor/world_space_bake.md`): the
+  PVS bake gives it no column, `Draw_list_scene` registers its entries
+  untracked, the lightmap baker leaves it out and the world-space bake of
+  prepared assets keeps it in its node space, so it sways in a prepared
+  scene.
 
 ### Wind vertex stream
 

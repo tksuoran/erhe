@@ -73,6 +73,7 @@ private:
         bool complete         {false};
         bool transform_matches{true};
         bool shapes_match     {true};
+        bool static_shape     {true}; // a mesh that sways or is skinned since the bake draws in its node space
         bool registered       {true};
         [[nodiscard]] auto is_valid() const -> bool;
     };

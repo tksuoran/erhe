@@ -1494,6 +1494,14 @@ private:
         uint64_t                                frame_index,
         Draw_statistics&                        statistics
     );
+    // Whether an entry of the published list passes the filter and the view's CPU mask bit: the entries a
+    // pass draws, whichever path writes its commands.
+    [[nodiscard]] auto has_view_entries(
+        const Draw_list&         draw_list,
+        std::size_t              draw_list_index,
+        Cull_view                cull_view,
+        const erhe::Item_filter& filter
+    ) const -> bool;
     // Draw one list in chunks of <= max primitives per multi-draw (P3a).
     // record_layout packed: the pass writes the passing entries' records;
     // chunk_entries: the chunk's shared records (shared_records()).

@@ -6,6 +6,7 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/trs_transform.hpp"
+#include "erhe_scene/wind_response.hpp"
 #include "erhe_scene/xform.hpp"
 
 #include <gtest/gtest.h>
@@ -104,6 +105,19 @@ TEST_F(World_space_validity_test, a_primitive_swap_flips_validity_at_the_primiti
     validity.on_mesh_primitives_changed(*mesh);
     EXPECT_EQ(validity.get_status().missing_count, 1u);
     mesh->set_primitives({erhe::scene::Mesh_primitive{primitive}});
+    validity.on_mesh_primitives_changed(*mesh);
+    EXPECT_EQ(validity.get_status().missing_count, 0u);
+    EXPECT_TRUE(validity.get_status().is_available());
+}
+
+// D4.1 (doc/plans/foliage_wind.md): a baked mesh that gets a wind response draws in its node space; taking it away restores.
+TEST_F(World_space_validity_test, a_wind_response_flips_validity_at_the_primitives_hook)
+{
+    mesh->set_wind_response(erhe::scene::Wind_response{});
+    validity.on_mesh_primitives_changed(*mesh);
+    EXPECT_EQ(validity.get_status().missing_count, 1u);
+    EXPECT_FALSE(validity.get_status().is_available());
+    mesh->set_wind_response(std::nullopt);
     validity.on_mesh_primitives_changed(*mesh);
     EXPECT_EQ(validity.get_status().missing_count, 0u);
     EXPECT_TRUE(validity.get_status().is_available());

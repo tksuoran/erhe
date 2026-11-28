@@ -40,7 +40,7 @@ auto World_space_form_status::is_available() const -> bool
 
 auto World_space_validity::Entry::is_valid() const -> bool
 {
-    return complete && transform_matches && shapes_match;
+    return complete && transform_matches && shapes_match && static_shape;
 }
 
 auto World_space_validity::root_relative(const erhe::scene::Mesh& mesh) const -> glm::mat4
@@ -123,8 +123,10 @@ void World_space_validity::on_mesh_transform_changed(const erhe::scene::Mesh& me
 
 void World_space_validity::on_mesh_primitives_changed(const erhe::scene::Mesh& mesh)
 {
+    // A wind response set or taken away reaches here too (Mesh::set_wind_response()).
     change_entry(mesh, [&mesh](Entry& entry) {
         entry.shapes_match = shapes_equal(mesh, entry.shapes);
+        entry.static_shape = erhe::scene::is_static_shape(mesh);
     });
 }
 
@@ -151,6 +153,7 @@ void World_space_validity::on_mesh_registered(const erhe::scene::Mesh& mesh)
     const bool was_valid = entry.is_valid();
     entry.transform_matches = (root_relative(mesh) == entry.world_from_node);
     entry.shapes_match      = shapes_equal(mesh, entry.shapes);
+    entry.static_shape      = erhe::scene::is_static_shape(mesh);
     const bool is_valid = entry.is_valid();
     if (was_valid && !is_valid) {
         --m_valid_count;

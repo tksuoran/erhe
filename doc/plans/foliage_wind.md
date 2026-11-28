@@ -202,13 +202,17 @@ built (`doc/erhe/scene_renderer.md` "Leaf flutter", `--only-flutter`). Step 7b,
 the render bounds following the configured wind, is built
 (`doc/erhe/scene_renderer.md` "Wind response", `--only-bounds`). Step 8,
 the normals following the deformation, is built
-(`doc/erhe/scene_renderer.md` "Normals", `--only-normals`).
+(`doc/erhe/scene_renderer.md` "Normals", `--only-normals`). Step 9's build
+work is built: the world-space bake of prepared assets asks the D4.1
+predicate (`doc/editor/world_space_bake.md`, `--only-bake`), and under
+GPU-generated commands a swaying plant flags only the shadow passes its
+render bounds reach (`doc/erhe/shadows.md` "Shadow map cache",
+`--only-shadow-passes`).
 
 ## User test
 
-The user tests steps 1 - 8 in a windowed Vulkan build
-(`build/Ninja_Vulkan_Release`) before step 9 starts (user, 2026-11-27).
-Step 9 starts on the user's word.
+The user tests the whole feature in a windowed Vulkan build
+(`build/Ninja_Vulkan_Release`) after the final gates (user, 2026-11-27).
 
 - To check: an edit of wind speed or direction changes the motion smoothly
   (`--only-continuity`; the gust and leaf waves carry advected phases, D3).
@@ -216,20 +220,16 @@ Step 9 starts on the user's word.
 - To check: the look of the leaf flutter and of the gusts with the advected
   phases ("Later" has the flutter frequency window).
 - To rule on: "For the user to review".
-- Verification state: `scripts/foliage_wind_verify.py` passes whole, also
-  under the Vulkan validation layer. The gates of step 9 have not run.
-  Nothing is pushed.
+- Verification state: `scripts/foliage_wind_verify.py` passed whole before
+  step 9, also under the Vulkan validation layer; step 9's groups
+  `--only-bake` and `--only-shadow-passes` pass. The final gates have not
+  run. Nothing is pushed.
 
 ## Steps to build
 
-9. Final pass. The world-space bake of prepared assets leaves out an item
-   with the foliage animation flag set, by the D4.1 predicate, so it stays
-   a node-space mesh with its wind response; shadow pass flags per pass
-   under GPU-generated commands (one plant flags every cached pass of its
-   layer there); `doc/editor/level_tools.md` and
-   `doc/erhe/scene_renderer.md` brought up to date; then the gates:
-   `editor_level_tests`, `scripts/level_tools_verify.py`,
-   `ctest -L editor`.
+9. Final gates: `editor_level_tests`, `scripts/level_tools_verify.py`,
+   `ctest -L editor`, and `scripts/foliage_wind_verify.py` whole; then the
+   user's windowed test ("User test").
 
 ## Later
 

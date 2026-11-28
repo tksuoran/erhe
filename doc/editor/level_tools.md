@@ -3512,17 +3512,20 @@ with the mesh as every authored flag is.
   flag. The replace's undo restores the earlier flag
   (`Kit_piece_mesh_state::animation`).
 - Set, the piece has its wind response and is dynamic content: the PVS
-  bake and the lightmap baker leave it out (`erhe::scene::is_static_shape()`,
-  `doc/editor/pvs.md`, `doc/editor/lightmap_baking.md`), and the viewport
+  bake, the lightmap baker and the world-space bake of prepared assets leave
+  it out (`erhe::scene::is_static_shape()`, `doc/editor/pvs.md`,
+  `doc/editor/lightmap_baking.md`, `doc/editor/world_space_bake.md`), so it
+  keeps its node space and sways in a prepared scene too, and the viewport
   pointer picks it through the ID render at its swayed pose
   (`doc/editor/rendering.md` "ID renderer"). Setting it on a
   baked piece takes the lightmap away at the change: its primitives sample
   no lightmap and a live partition releases it
   (`Lightmap_partitioner::release_dynamic_source()`).
 - Cleared, the piece has no wind response: it draws at its rest pose with
-  the shader it would have without wind, both bakes include it as static
-  content, whatever vertex format its shape is built with, and the CPU
-  raytrace picks it.
+  the shader it would have without wind, the PVS bake and the lightmap
+  baker include it as static content, whatever vertex format its shape is
+  built with, and the CPU raytrace picks it. The world-space bake keeps it
+  in its node space for its static physics body, as every kit piece.
 - The change site is the flag itself: `Scene_root::on_mesh_flags_changed()`
   queues a `Foliage_animation_changed_message` for every change of the bit,
   by any writer (the Properties row, either MCP tool, an undo or redo), and
@@ -3550,7 +3553,10 @@ that only the other moves, that the cleared one draws its rest pose, the
 undo and redo of the edit, the flag set again, the save and reload of
 a current and of an older file, the lightmap partition (a flagged tree is
 no source, a cleared one is, and setting the flag on a source releases it
-and makes it sway), and the replace of a rock by a tree with its undo.
+and makes it sway), and the replace of a rock by a tree with its undo;
+`--only-bake` runs Bake World-Space Meshes over a flagged and a cleared tree
+and checks the reasons it keeps them for and that the flagged tree sways in
+the world-space form.
 
 ## Parameter rows
 

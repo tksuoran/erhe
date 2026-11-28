@@ -2771,6 +2771,29 @@ auto Draw_list_scene::get_records_per_chunk(const Primitive_buffer& primitive_bu
     return std::max<std::size_t>(std::size_t{1}, primitive_buffer.get_max_primitive_count());
 }
 
+auto Draw_list_scene::has_view_entries(
+    const Draw_list&         draw_list,
+    const std::size_t        draw_list_index,
+    const Cull_view          cull_view,
+    const erhe::Item_filter& filter
+) const -> bool
+{
+    ERHE_VERIFY(cull_view != Cull_view::none);
+    const std::size_t entry_count = draw_list.entries.size();
+    const std::size_t view_index  = static_cast<std::size_t>(cull_view);
+    ERHE_VERIFY(draw_list_index < m_cull_masks.size());
+    const std::vector<uint64_t>& masks = m_cull_masks[draw_list_index];
+    ERHE_VERIFY(masks.size() >= (((view_index / 64) + 1) * entry_count));
+    const uint64_t* const view_masks = masks.data() + ((view_index / 64) * entry_count);
+    const uint64_t        view_bit   = uint64_t{1} << (view_index % 64);
+    for (std::size_t i = 0; i < entry_count; ++i) {
+        if (((view_masks[i] & view_bit) != 0) && filter(draw_list.entries[i].flag_bits)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Draw_list_scene::draw_list_chunks(
     const Draw_list&                         draw_list,
     erhe::graphics::Render_command_encoder&  render_encoder,
@@ -4561,7 +4584,10 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
             statistics
         );
         if (key.primitive_key.get(Shader_bool::USE_WIND)) {
-            const bool drew = gpu_commands || (statistics.entry_count > entry_count_before);
+            // GPU-generated commands count nothing on the CPU: the CPU masks name the entries they draw.
+            const bool drew = gpu_commands
+                ? has_view_entries(draw_list, list_index, parameters.cull_view, parameters.filter)
+                : (statistics.entry_count > entry_count_before);
             statistics.wind_casters = statistics.wind_casters || drew;
         }
     }

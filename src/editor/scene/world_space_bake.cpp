@@ -128,8 +128,9 @@ private:
         if ((mesh.get_flag_bits() & erhe::Item_flags::render_proxy) != 0) {
             return false; // derived data (the world-space form, lightmap pieces), not part of the scene
         }
-        if (mesh.skin) {
-            return keep("skinned");
+        // Static content only (doc/erhe/scene.md "Static content"): a skinned or swaying mesh keeps its node space.
+        if (!erhe::scene::is_static_shape(mesh)) {
+            return keep(mesh.skin ? "skinned" : "wind response");
         }
         if (m_joint_nodes.contains(&mesh)) {
             return keep("skin joint");

@@ -46,8 +46,11 @@ fields the bake reads:
 `plan_world_space_bake()` (`src/editor/scene/world_space_bake.{hpp,cpp}`)
 admits a mesh that:
 
-- is content, not a render proxy, not skinned, not a skin joint and carries
-  no physics (collider shapes live in the node's space);
+- is content, not a render proxy, static content (`erhe::scene::is_static_shape()`,
+  `doc/erhe/scene.md` "Static content": no skin and no wind response, so a
+  plant with the foliage animation flag set keeps its node space and sways),
+  not a skin joint and carries no physics (collider shapes live in the node's
+  space; every kit piece carries a static body, so no kit piece is baked);
 - has no ancestor (itself included) that is an animation target, moved by a
   rigid body of a motion mode other than none or static, or written as an
   external asset reference;
@@ -187,7 +190,8 @@ and follows the Scene_host hooks of `Scene_root`, change-driven:
   as the plan computes it, compared bit for bit with the keyed one;
 - `on_mesh_primitives_changed`: its render shapes compared with the keyed
   ones (an edit swaps in a new primitive, its undo restores the original,
-  `doc/editor/operations.md` "Undo of an in-place edit");
+  `doc/editor/operations.md` "Undo of an in-place edit"), and whether it is
+  still static content (`Mesh::set_wind_response()` reaches this hook too);
 - `register_mesh` / `unregister_mesh` of a content mesh that is not a proxy:
   a node the bake did not key entered the scene, or an admitted node left it
   ("scene changed"); the node leaving again, or entering again (an undo of the
