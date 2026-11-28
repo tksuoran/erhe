@@ -30,8 +30,9 @@ opening the file loads them ("Storage").
 - Regions are added and removed through `Terrain::add_region()`,
   `insert_region()` and `remove_region()`, which keep the region layout:
   per axis the sorted allocated coordinates and their neighbours, a skipped
-  run of coordinates stored as one gap entry. The caller then calls
-  `update_chunks()`.
+  run of coordinates stored as one gap entry. The layout is rebuilt by a
+  sort and one pass per axis, in O(n log n) for n regions however they lie.
+  The caller then calls `update_chunks()`.
 - `make_terrain()` makes the item with the flags `content`, `show_in_ui` and
   `session_only` and the channel locks `lock_rotation_mask` and
   `lock_scale_mask`: a terrain keeps world axes and unit scale, and the
@@ -228,12 +229,16 @@ before the library sees a value (the library aborts on invalid input):
   quad leave the chunk root and the chunk map. The first execute checks
   the refusals again and refuses when the terrain left its scene, since an
   operation the Properties window queues runs on a later frame.
-- `Terrain_surface_operation` sets the surface look (`Terrain_surface`:
-  snow height and checker cells) and undo sets the earlier one. A snow
-  height change rebuilds every chunk, since the ramp's colors are vertex
-  data; a checker cells change rebuilds none. The Properties window
-  records one per committed edit of either row, so a snow height change
-  rebuilds every chunk once.
+- `Terrain_surface_operation` sets the fields of the surface look
+  (`Terrain_surface`: snow height and checker cells) that one edit changes
+  (`Terrain_surface_change`). Execute reads the terrain's surface, keeps the
+  changed fields' values it replaces and writes the change over the rest;
+  undo writes those values back and leaves the other field as it is, so two
+  edits queued before either runs keep both changes. A snow height change
+  rebuilds every chunk, since the ramp's colors are vertex data; a checker
+  cells change rebuilds none; `get_rebuilt_chunks()` is the count of the last
+  execute or undo. The Properties window records one per committed edit of
+  either row, so a snow height change rebuilds every chunk once.
 - `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
   one stroke's `Stroke_record`: execute writes its after side, undo its
   before side, each followed by `update_chunks()` with the record's tiles.
@@ -393,6 +398,14 @@ smooth, flatten), radius (default 20 m), strength (default 5) and falloff
   one dab rebuilt).
 - The begin (with its button and operation), the release, the cancel and an
   abandoned stroke log at info.
+- Working size (T1.4), measured in the Release headless build on an
+  integrated GPU with the default look and LOD selection on, the camera
+  150 m above a 1024 x 1024 sample noise terrain (256 chunks, 1 m
+  spacing) and a 1611 x 1360 viewport: a 4.0 ms median frame at rest (p90
+  4.3 ms), and a 14.9 ms median frame (p90 17.6 ms, max 27.6 ms) during a
+  held stroke of 20 m radius, 100 frames with one dab and its chunk
+  rebuilds per frame. The frame times are the loop periods of
+  `get_frame_ticks`, read after the release for the frames of the stroke.
 
 ## Storage
 
@@ -521,12 +534,15 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   is found by its own file's name.
 - Opening a scene file (`finish_open_scene_gltf()`, on the main thread with
   the frame's command buffer, after the file's nodes are in the scene)
-  calls `load_terrain_store()`. A `-journal` file beside the container is
-  the hot journal of a save that died inside its transaction (the editor
-  or the machine stopped), which a read-only open cannot roll back: the open logs
+  calls `load_terrain_store()`. A `-journal` file beside the container
+  that is non-empty and whose 8-byte header is not zeroed is the hot
+  journal of a save that died inside its transaction (the editor or the
+  machine stopped), which a read-only open cannot roll back: the open logs
   a warning naming the container file, opens it once with
   `authoring_read_write` (SQLite rolls it back to the last commit and
-  removes the journal) and closes it. An absent or 0-byte container means
+  removes the journal) and closes it. An empty or zeroed journal (a
+  finished transaction of a truncating or persisting journal mode) is left
+  alone without a warning. An absent or 0-byte container means
   no terrains, and so does a container with the asset tables and no scene
   id and no terrain item (what a first save leaves when it dies before
   its commit, since `authoring_read_write` makes the tables before the
@@ -617,8 +633,9 @@ not met in practice).
   Executes at once and replies with the `terrain_get` fields.
 - `terrain_set_surface`: `snow_height` and `checker_cells`, each optional,
   checked by `snow_height_refusal()` and `checker_cells_refusal()`;
-  executes one `Terrain_surface_operation` when a value changes and replies
-  with the `terrain_get` fields plus `recorded`.
+  executes one `Terrain_surface_operation` of the values that change and
+  replies with the `terrain_get` fields plus `recorded` and `rebuilt_chunks`
+  (every chunk for a snow height change, none for checker cells alone).
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten), `radius`,
   `strength`, `falloff`, `points` (world [x, z], 1 .. 4096) and `time_step`
   (default 1/60 s), each type-checked and checked against the brush limits,
@@ -652,19 +669,32 @@ refusals, the rules of "Structure" on a chunk, the material and the chunk
 root, Cut and Paste, a group holding the terrain, delete, undo and redo of
 the terrain, the scene close of a second terrain releasing every item, no
 warning or error in the log), `--only-render`
-(`render_scene_image` coverage against the empty scene in near-gray checker
-tones with a green and a warm tint both present, level 0 under the camera and
-a higher level far away from `lod_nodes`, a hidden terrain leaves the image;
-on a flat terrain seen straight down, two adjacent cells across a region
-border have the two near-gray tones, every cell of a 6 x 4 block around the
-corner of four regions has the tone of its region UV parity, the tone changes
-across the region border as inside a region; at 64 checker cells two points
-of one 16-cell cell show the two tones as one undo entry and undo gives the
-16-cell image back, the 6 x 4 and 4 x 4 blocks keep their parity tones at
-256 and at 2 cells, `terrain_set_surface` refuses 512 and 48; the image is the same with the
-sun off and with a bright red sun, the steep side of a sculpted plateau is
-darker than its flat top, and a far band of higher level chunks seen at a
-grazing angle has a small pixel deviation) and `--only-pick`
+(in linear renders, `render_scene_image` output `linear`, whose pixels are
+the shader's values, with Shader Debug Terrain Checker: coverage against
+the empty scene in near-gray checker tones with a green and a warm tint
+both present, each tint threshold halfway between gray and the tint the
+shader's constants give, level 0 under the camera and a higher level far
+away from `lod_nodes`, a hidden terrain leaves the image; on a flat terrain
+seen straight down, two adjacent cells across a region border and every
+cell of a 6 x 4 block around the corner of four regions have the tone of
+their region UV parity, each tone (luminance over the V.N shade) within a
+quarter of the tone gap of the shader's 0.75 and 0.65, the tone changes
+across the region border as inside a region; at 64 checker cells two
+points of one 16-cell cell show the two tones as one undo entry that
+rebuilds no chunk and undo gives the 16-cell image back, a snow height
+change rebuilds every chunk once as one undo entry and its undo keeps the
+checker cells, a call with the current values records and rebuilds
+nothing, the 6 x 4 and 4 x 4 blocks keep their parity tones at 256 and at
+2 cells, `terrain_set_surface` refuses 512 and 48; the image is the same
+with the sun off and with a bright red sun, the steep side of a sculpted
+plateau is darker than its flat top, and a far band of higher level chunks
+seen at a grazing angle has a small pixel deviation; with Shader Debug None
+the flat terrain covers the view, its resolved base color (Shader Debug 37)
+is the ramp's grass and it is lit in that color, it differs from the
+checker image, the sun turned off halves its brightness and a red sun
+reddens it, and a box above it darkens terrain pixels, at least as many as
+the box covers, while the rest keeps its color)
+and `--only-pick`
 (`raycast` straight down meets `terrain_get_height` within 1 mm, a viewport
 click on a chunk selects the terrain) and `--only-regions` (a noise region
 added beside the terrain raises the counts and draws the quads across the
@@ -737,7 +767,7 @@ region that a save to another path reports; two open scenes of one file
 and a container restored from a backup under an open scene are written
 whole by the next save and reopen with that scene's hash; a hot journal
 is rolled back at the open with one warning and the terrain loads with its
-committed hash; a container of the asset tables alone opens as no terrains
+committed hash, and an empty or zeroed journal gives no warning; a container of the asset tables alone opens as no terrains
 and stores a terrain made then; a first save onto another scene's
 container, also in WAL mode, is refused with one error line and leaves the
 file's bytes; a Save As onto an older container of the scene that holds a

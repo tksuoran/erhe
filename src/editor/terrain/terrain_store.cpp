@@ -21,9 +21,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <optional>
 #include <random>
@@ -377,13 +379,22 @@ enum class Container_check : unsigned int
     return Container_check::accepted;
 }
 
-// A `-journal` beside the container is left by a save that died inside its commit; only an open for writing rolls it back.
+// A hot journal (SQLite: a non-empty `-journal` whose header is not zeroed) is left by a save that died inside its
+// commit; only an open for writing rolls it back. An empty or zeroed journal is a finished one and is left alone.
 void roll_back_hot_journal(const std::filesystem::path& container)
 {
     std::filesystem::path journal = container;
     journal += "-journal";
     std::error_code error_code;
-    if (!std::filesystem::is_regular_file(container, error_code) || !std::filesystem::exists(journal, error_code)) {
+    if (!std::filesystem::is_regular_file(container, error_code) || !std::filesystem::is_regular_file(journal, error_code)) {
+        return;
+    }
+    std::array<char, 8> header{};
+    std::ifstream journal_file{journal, std::ios::binary};
+    if (!journal_file.read(header.data(), static_cast<std::streamsize>(header.size()))) {
+        return;
+    }
+    if (std::all_of(header.begin(), header.end(), [](const char c) { return c == 0; })) {
         return;
     }
     log_terrain->warn(

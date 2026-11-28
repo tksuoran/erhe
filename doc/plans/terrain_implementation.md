@@ -8,46 +8,29 @@ coder brief (`doc/agents/orchestration_harness.md`); each diff is reviewed
 by a review agent before the commit. A done step is removed from "Steps"
 and what it built is described in the library's and the editor feature's documents (D1).
 
-Each step is checked with its own test cases and verify groups; step 6
-runs the whole suites (`AGENTS.md` "When to run the slow test suites").
-Builds and runs use the Linux headless Vulkan tree
-(`doc/agents/linux.md`).
-
 ## Steps
 
-Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`), and
-steps 2 to 5, the terrain item with its chunks, its regions, its UI, the
-terrain tool and the storage (`doc/editor/terrain.md`).
-
-Step 6 starts after the user's manual test of what is built ("User test").
-
-### 6 Final pass
-
-- The whole of `scripts/terrain_verify.py`, `erhe_terrain_tests`,
-  `erhe_asset_store_tests`, the editor unit tests and the verify scripts
-  that exercise what the steps touched (`level_tools_verify.py` for
-  placement on surfaces, `navigation_verify.py` for the save hooks),
-  `ctest`.
-- A run of the editor under Vulkan validation with a terrain created and
-  sculpted (`memory-bank/local/context.md` gives the environment).
-- The working size of T1.4 measured: frame time with a 1024 x 1024 sample
-  noise terrain at rest and during a stroke of 20 m radius (on a 512 x 512
-  sample terrain the Release headless build measures 5 ms at rest and a
-  13 ms median during the stroke, about 7 ms per rebuilt chunk), written into
-  the editor feature's document.
-- The other targets of `AGENTS.md` "Building" still build.
-- "User test" below is brought up to date.
+All steps are built: step 1, the `erhe::terrain` library
+(`doc/erhe/terrain.md`), steps 2 to 5, the terrain item with its chunks, its
+regions, its UI, the terrain tool and the storage, and step 6, the final
+pass with the measured working size of T1.4 (`doc/editor/terrain.md`).
+What stays open is the user's rulings below.
 
 ## User test
 
-The user tests the built steps windowed before the final pass. To look at:
+The user tests the built steps windowed. To look at:
 
 - Create window, Terrain form: a terrain of a few regions, flat and from
   noise.
 - The terrain item: select by a click on the terrain, move, hide, rename,
   delete and undo.
+- The look: with the viewport's Shader Debug None the terrain is lit by
+  the scene's lights in the colors of its height and slope ramp and
+  receives shadows; Shader Debug Terrain Checker shows the region UV
+  checker.
 - Properties, Terrain group: the region grid (add with a click, remove
-  with two), the snow height, the checker cells.
+  with two), the snow height, the checker cells (seen in the Terrain
+  Checker view).
 - The Terrain tool in the hotbar: a left drag applies the operation
   (raise, lower, smooth, flatten), a right drag the opposite of raise or
   lower while Alt + right drag still orbits the camera, Shift and the wheel
@@ -78,23 +61,12 @@ For the user to rule on after the test:
   rules out an extension for terrain.
 - The default window size is 2304 x 1440 (`config/editor/window.json`).
 
-Open notes of the reviews, for the final pass:
+Open notes of the reviews:
 
-- The journal warning of the terrain store names every `-journal` file as
-  an unfinished save, also one that is not hot; the rollback at open
-  applies to a foreign scene's container too.
-- A `Terrain_surface_operation` holds the whole surface (snow height and
-  checker cells) captured when it is queued: two Properties commits queued
-  before either runs (behind a save hold) make the second write the first
-  one's field back. Building the after side in `execute()` from the one
-  changed field closes it.
-- `scripts/terrain_verify.py --only-render` renders with shader debug 39
-  since the checker became a debug mode; the group has not been run since
-  (its tone thresholds were set through the lit path's exposure) and it
-  has no check of the lit terrain (lights and shadows received).
-- No check proves that a checker cells edit rebuilds no chunk; the reply
-  of `terrain_set_surface` needs a rebuilt chunk count for it.
-- The compressed region layout is rebuilt in quadratic time when every
-  region is isolated.
+- The rollback of a hot journal at the open applies to a foreign scene's
+  container too (an open for writing is what rolls it back).
 - A USD-backed scene refuses terrain creation; the refusal is not covered
   by the verify script (the Linux headless tree has no USD library).
+- No check drives two Properties surface edits queued before either runs
+  (it needs a save hold between two releases); `Terrain_surface_operation`
+  carries only the changed field, which is what keeps both.

@@ -104,10 +104,9 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                 if (refusal.has_value()) {
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
-                    const Terrain_surface surface_before = terrain->get_surface();
-                    Terrain_surface       surface_after  = surface_before;
-                    surface_after.snow_height = after;
-                    m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, surface_before, surface_after));
+                    m_context.operation_stack->queue(
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after})
+                    );
                 }
             }
             if (ImGui::IsItemDeactivated()) {
@@ -137,14 +136,14 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                 m_terrain_checker_edit_id = terrain->get_id();
             }
             if (ImGui::IsItemDeactivatedAfterEdit()) {
-                const Terrain_surface before = terrain->get_surface();
-                Terrain_surface       after  = before;
-                after.checker_cells = 1 << std::clamp(m_terrain_checker_exponent, min_exponent, max_exponent);
-                const std::optional<std::string> refusal = checker_cells_refusal(after.checker_cells, region_size);
+                const int after = 1 << std::clamp(m_terrain_checker_exponent, min_exponent, max_exponent);
+                const std::optional<std::string> refusal = checker_cells_refusal(after, region_size);
                 if (refusal.has_value()) {
                     log_terrain->info("Checker cells edit refused: {}", refusal.value());
-                } else if (after.checker_cells != before.checker_cells) {
-                    m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, before, after));
+                } else if (after != terrain->get_checker_cells()) {
+                    m_context.operation_stack->queue(
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.checker_cells = after})
+                    );
                 }
             }
             if (ImGui::IsItemDeactivated()) {

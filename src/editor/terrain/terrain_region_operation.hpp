@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <unordered_set>
 
@@ -53,21 +54,28 @@ private:
     bool                                    m_executed{false};
 };
 
-// Sets the surface look of a terrain (snow height, checker cells); a snow height change rebuilds its chunks' colors.
+// Sets the changed fields of a terrain's surface look (snow height, checker cells); a snow height change rebuilds
+// its chunks' colors. The fields it does not change are read at execute, so queued edits do not overwrite each other.
 class Terrain_surface_operation : public Operation
 {
 public:
-    Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface& before, const Terrain_surface& after);
+    // The change holds at least one field; the caller checked snow_height_refusal() / checker_cells_refusal().
+    Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface_change& change);
 
     // Implements Operation
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
+    // The chunks the last execute or undo rebuilt.
+    [[nodiscard]] auto get_rebuilt_chunks() const -> std::size_t;
+
 private:
     std::shared_ptr<Terrain> m_terrain;
-    Terrain_surface          m_before;
-    Terrain_surface          m_after;
+    Terrain_surface_change   m_change;
+    // The changed fields' values execute replaced.
+    Terrain_surface_change   m_replaced;
+    std::size_t              m_rebuilt_chunks{0};
 };
 
 } // namespace editor

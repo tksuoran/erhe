@@ -103,17 +103,40 @@ void Terrain_region_operation::collect_item_references(std::unordered_set<const 
     out_items.insert(m_terrain.get());
 }
 
-Terrain_surface_operation::Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface& before, const Terrain_surface& after)
-    : m_terrain{terrain}
-    , m_before {before}
-    , m_after  {after}
+namespace {
+
+auto format_surface_change(const Terrain_surface_change& change) -> std::string
 {
-    set_description(
-        fmt::format(
-            "[{}] Terrain surface (snow height {} -> {}, checker cells {} -> {}) of {}",
-            get_serial(), before.snow_height, after.snow_height, before.checker_cells, after.checker_cells, terrain->get_name()
-        )
-    );
+    std::string text;
+    if (change.snow_height.has_value()) {
+        text += fmt::format("snow height {}", change.snow_height.value());
+    }
+    if (change.checker_cells.has_value()) {
+        text += fmt::format("{}checker cells {}", text.empty() ? "" : ", ", change.checker_cells.value());
+    }
+    return text;
+}
+
+// The surface with the change's fields applied.
+auto apply_surface_change(Terrain_surface surface, const Terrain_surface_change& change) -> Terrain_surface
+{
+    if (change.snow_height.has_value()) {
+        surface.snow_height = change.snow_height.value();
+    }
+    if (change.checker_cells.has_value()) {
+        surface.checker_cells = change.checker_cells.value();
+    }
+    return surface;
+}
+
+} // anonymous namespace
+
+Terrain_surface_operation::Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface_change& change)
+    : m_terrain{terrain}
+    , m_change {change}
+{
+    ERHE_VERIFY(change.snow_height.has_value() || change.checker_cells.has_value());
+    set_description(fmt::format("[{}] Terrain surface ({}) of {}", get_serial(), format_surface_change(change), terrain->get_name()));
 }
 
 void Terrain_surface_operation::execute(App_context& context)
@@ -122,12 +145,22 @@ void Terrain_surface_operation::execute(App_context& context)
         set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
         return;
     }
-    m_terrain->set_surface(context, m_after);
+    const Terrain_surface current = m_terrain->get_surface();
+    m_replaced = Terrain_surface_change{
+        .snow_height   = m_change.snow_height  .has_value() ? std::optional<float>{current.snow_height}  : std::optional<float>{},
+        .checker_cells = m_change.checker_cells.has_value() ? std::optional<int>  {current.checker_cells} : std::optional<int>{}
+    };
+    m_rebuilt_chunks = m_terrain->set_surface(context, apply_surface_change(current, m_change));
 }
 
 void Terrain_surface_operation::undo(App_context& context)
 {
-    m_terrain->set_surface(context, m_before);
+    m_rebuilt_chunks = m_terrain->set_surface(context, apply_surface_change(m_terrain->get_surface(), m_replaced));
+}
+
+auto Terrain_surface_operation::get_rebuilt_chunks() const -> std::size_t
+{
+    return m_rebuilt_chunks;
 }
 
 void Terrain_surface_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

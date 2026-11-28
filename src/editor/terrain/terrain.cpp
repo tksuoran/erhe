@@ -38,10 +38,21 @@ void fill_layout_axis(const erhe::terrain::Region_map& regions, const Layout_axi
     }
     std::sort(axis.begin(), axis.end());
     axis.erase(std::unique(axis.begin(), axis.end()), axis.end());
+    // One gap entry between each two runs, written from the back in one pass.
+    std::size_t gap_count = 0;
     for (std::size_t i = 1; i < axis.size(); ++i) {
         if (axis[i] != (axis[i - 1] + 1)) {
-            axis.insert(axis.begin() + static_cast<std::ptrdiff_t>(i), Terrain_region_layout::gap_coordinate);
-            ++i;
+            ++gap_count;
+        }
+    }
+    const std::size_t value_count = axis.size();
+    axis.resize(value_count + gap_count);
+    std::size_t write = axis.size();
+    for (std::size_t read = value_count; read > 0; --read) {
+        const int value = axis[read - 1];
+        axis[--write] = value;
+        if ((read > 1) && (value != (axis[read - 2] + 1))) {
+            axis[--write] = Terrain_region_layout::gap_coordinate;
         }
     }
 }
@@ -86,11 +97,11 @@ auto Terrain::get_chunk_root() const -> const std::shared_ptr<erhe::scene::Node>
     return m_chunk_root;
 }
 
-void Terrain::set_snow_height(App_context& context, const float snow_height)
+auto Terrain::set_snow_height(App_context& context, const float snow_height) -> std::size_t
 {
     ERHE_VERIFY(!snow_height_refusal(snow_height).has_value());
     m_snow_height = snow_height;
-    update_all_chunks(context);
+    return update_all_chunks(context);
 }
 
 auto Terrain::get_checker_cells() const -> int
@@ -114,12 +125,13 @@ auto Terrain::get_surface() const -> Terrain_surface
     return Terrain_surface{.snow_height = m_snow_height, .checker_cells = m_checker_cells};
 }
 
-void Terrain::set_surface(App_context& context, const Terrain_surface& surface)
+auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) -> std::size_t
 {
     set_checker_cells(surface.checker_cells);
-    if (surface.snow_height != m_snow_height) {
-        set_snow_height(context, surface.snow_height);
+    if (surface.snow_height == m_snow_height) {
+        return 0;
     }
+    return set_snow_height(context, surface.snow_height);
 }
 
 auto Terrain::get_height_range() const -> std::optional<glm::vec2>
@@ -240,13 +252,13 @@ void Terrain::update_region_layout()
     fill_layout_axis(m_data->get_regions(), Layout_axis::rows,    m_region_layout.rows);
 }
 
-void Terrain::update_all_chunks(App_context& context)
+auto Terrain::update_all_chunks(App_context& context) -> std::size_t
 {
     const erhe::terrain::Sample_rectangle bounds = m_data->get_allocated_bounds();
     if (bounds.is_empty()) {
-        return;
+        return 0;
     }
-    static_cast<void>(rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}));
+    return rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1});
 }
 
 auto Terrain::get_local_position(const glm::vec3 world_position) const -> glm::vec2

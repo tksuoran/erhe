@@ -11689,18 +11689,19 @@ def check_transform_surface(editor, image_path):
 
     # transform_selection takes its own arguments: the UI setting is on, yet without them nothing rests.
     select(editor, scene, [mover["id"]])
-    reply = editor.call("transform_selection", {"translation": [-1.5, 1.5, -1.0]})
+    # Clear of the mate and the parent, whose gizmo-dragged positions lie within 0.02 m of their aimed ones.
+    reply = editor.call("transform_selection", {"translation": [-1.5, 1.5, 0.5]})
     editor.wait_idle()
     plain = piece_by_id(editor, scene, mover["id"])
     check("transform_selection without surface arguments does not snap although the UI setting is on, and echoes them off",
-          close(plain["position"], [-1.5, 1.5, -1.0], 1.0e-4) and (reply.get("surface_snap") is False) and (reply.get("surface_orient") is False),
+          close(plain["position"], [-1.5, 1.5, 0.5], 1.0e-4) and (reply.get("surface_snap") is False) and (reply.get("surface_orient") is False),
           f"{fmt3(plain['position'])} {json.dumps({k: reply.get(k) for k in ('surface_snap', 'surface_orient', 'surface_found_count')})}")
     depth = undo_depth(editor)
-    reply = editor.call("transform_selection", {"translation": [-1.5, 1.5, -1.0], "surface_snap": True, "surface_max_distance": 5.0})
+    reply = editor.call("transform_selection", {"translation": [-1.5, 1.5, 0.5], "surface_snap": True, "surface_max_distance": 5.0})
     editor.wait_idle()
     snapped = piece_by_id(editor, scene, mover["id"])
     check("transform_selection with surface_snap rests the moved block on the slab, one undo entry",
-          close(snapped["position"], [-1.5, slab_top, -1.0], 1.0e-4) and reply.get("surface_snap") and (reply.get("surface_found_count") == 1) and
+          close(snapped["position"], [-1.5, slab_top, 0.5], 1.0e-4) and reply.get("surface_snap") and (reply.get("surface_found_count") == 1) and
           reply["nodes"][0].get("surface_found") and (undo_depth(editor) == depth + 1),
           f"{fmt3(snapped['position'])} undo {undo_depth(editor) - depth}")
     error = call_error(editor, "drag_selection", {"rotation_axis": [0, 1, 0], "rotation_angle_deg": 10, "surface_snap": True})
@@ -11902,18 +11903,19 @@ def check_anchor_snap(editor):
     editor.call("set_surface_snap_settings", {"rest": "anchor"})
 
     # The camera ray: the anchor snaps along the ray from the viewport camera through it, onto the ground behind it.
-    place_at(editor, scene, mover["id"], [-3.0, 1.5, 0.0])
+    # At 1.4 m the ground (1.4 m below) is nearer on the line than the 3 m top of "anchor pair b" (1.6 m above).
+    place_at(editor, scene, mover["id"], [-3.0, 1.4, 0.0])
     select(editor, scene, [mover["id"]])
     editor.call("set_surface_snap_settings", {"drag_direction_mode": "camera_ray"})
     eye = camera_origin(viewport)
     gizmo_drag(editor, viewport, TRANSLATE_X, [1.0, 0.0, 0.0])
     rayed = piece_by_id(editor, scene, mover["id"])
-    expected = ray_plane_y(eye, [-2.0, 1.5, 0.0], ground_top)
+    expected = ray_plane_y(eye, [-2.0, 1.4, 0.0], ground_top)
     check("with the camera ray an X-handle drag snaps the origin onto the ground behind it as seen from the camera",
           (abs(rayed["position"][1] - ground_top) < 1.0e-4) and close(rayed["position"], expected, 0.05) and (abs(rayed["position"][2] - 0.0) > 0.3),
           f"{fmt3(rayed['position'])}, expected {fmt3(expected)}")
     # drag_selection takes its own mode: exact, along the last hovered viewport's camera ray.
-    place_at(editor, scene, mover["id"], [-3.0, 1.5, 0.0])
+    place_at(editor, scene, mover["id"], [-3.0, 1.4, 0.0])
     select(editor, scene, [mover["id"]])
     reply = editor.call("drag_selection", {"translation": [1.0, 0.0, 0.0], "frames": 4, "surface_snap": True, "surface_max_distance": 5.0,
                                            "surface_direction_mode": "camera_ray", "surface_rest": "anchor"})

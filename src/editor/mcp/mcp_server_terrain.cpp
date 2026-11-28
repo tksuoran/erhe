@@ -565,10 +565,18 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (refusal.has_value()) {
         return make_error_content("terrain_set_surface: " + refusal.value());
     }
-    const bool changed = (after.snow_height != before.snow_height) || (after.checker_cells != before.checker_cells);
+    Terrain_surface_change change;
+    if (after.snow_height != before.snow_height) {
+        change.snow_height = after.snow_height;
+    }
+    if (after.checker_cells != before.checker_cells) {
+        change.checker_cells = after.checker_cells;
+    }
+    const bool  changed        = change.snow_height.has_value() || change.checker_cells.has_value();
+    std::size_t rebuilt_chunks = 0;
     if (changed) {
         const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
-        const std::shared_ptr<Terrain_surface_operation> operation = std::make_shared<Terrain_surface_operation>(terrain_shared, before, after);
+        const std::shared_ptr<Terrain_surface_operation> operation = std::make_shared<Terrain_surface_operation>(terrain_shared, change);
         const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
         if (outcome == Operation_outcome::refused) {
             return make_error_content("terrain_set_surface: " + operation->get_error());
@@ -576,10 +584,12 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
         if (outcome == Operation_outcome::deferred) {
             return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
         }
+        rebuilt_chunks = operation->get_rebuilt_chunks();
     }
     json reply = terrain_to_json(*terrain);
-    reply["recorded"] = changed;
-    reply["scene_name"] = scene_name;
+    reply["recorded"]       = changed;
+    reply["rebuilt_chunks"] = rebuilt_chunks;
+    reply["scene_name"]     = scene_name;
     return make_json_content(reply).dump();
 }
 

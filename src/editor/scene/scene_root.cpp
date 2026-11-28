@@ -803,7 +803,7 @@ auto Scene_root::make_browser_window(
             }
             // A read-only part (a locked kit layout's child, a terrain part) offers none of the node edits below.
             if (const std::optional<std::string> refusal = read_only_part_refusal(*node); refusal.has_value()) {
-                ImGui::MenuItem("Read-only part", nullptr, false, false);
+                ImGui::MenuItem(terrain_part_refusal(*node).has_value() ? "Part of a terrain" : "Locked by its kit layout", nullptr, false, false);
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
                     ImGui::SetTooltip("%s", refusal.value().c_str());
                 }

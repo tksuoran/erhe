@@ -111,11 +111,10 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: steps 1 - 5 of the minimum viable product are built; the
-    user's manual test comes next (`doc/plans/terrain_implementation.md`
-    "User test"), then step 6, the final pass, when the user says so. The
-    commits are local and wait for the final pass before a push. Working
-    notes: `memory-bank/topics/terrain.md`.
+29. Terrain: the minimum viable product (increment 1) is built; the user's
+    rulings are open (`doc/plans/terrain_implementation.md` "User test"),
+    and increments 2 - 5 of `doc/plans/terrain.md` need them before their
+    design. Working notes: `memory-bank/topics/terrain.md`.
 
 ## Quest session follow-ups
 

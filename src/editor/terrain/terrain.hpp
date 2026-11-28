@@ -10,6 +10,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -77,14 +78,14 @@ public:
     [[nodiscard]] auto get_data       () -> erhe::terrain::Terrain_data&;
     [[nodiscard]] auto get_data       () const -> const erhe::terrain::Terrain_data&;
     [[nodiscard]] auto get_snow_height() const -> float;
-    // Rebuilds every chunk, since the snow height colors them; the height must pass snow_height_refusal().
-    void set_snow_height(App_context& context, float snow_height);
+    // Rebuilds every chunk, since the snow height colors them, and returns how many; must pass snow_height_refusal().
+    auto set_snow_height(App_context& context, float snow_height) -> std::size_t;
     [[nodiscard]] auto get_checker_cells() const -> int;
     // Sets the material's base color UV scale, which the checker reads; rebuilds nothing. Must pass checker_cells_refusal().
     void set_checker_cells(int checker_cells);
     [[nodiscard]] auto get_surface() const -> Terrain_surface;
-    // Rebuilds the chunks only when the snow height changes.
-    void set_surface(App_context& context, const Terrain_surface& surface);
+    // Rebuilds the chunks only when the snow height changes; returns the number of chunks built.
+    auto set_surface(App_context& context, const Terrain_surface& surface) -> std::size_t;
     // The lowest and highest height over the chunks, kept by update_chunks(); empty without chunks.
     [[nodiscard]] auto get_height_range() const -> std::optional<glm::vec2>;
 
@@ -115,8 +116,8 @@ public:
     // The heights of the changed sample rectangles changed: marks their regions dirty and rebuilds the chunks they
     // dirty (D7), each once; called by the change site. Returns the number of chunks built.
     auto update_chunks    (App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
-    // Rebuilds every chunk with no height change (a new terrain, the snow height).
-    void update_all_chunks(App_context& context);
+    // Rebuilds every chunk with no height change (a new terrain, the snow height); returns the number built.
+    auto update_all_chunks(App_context& context) -> std::size_t;
 
     // World (x, z) to the terrain's local (x, z).
     [[nodiscard]] auto get_local_position(glm::vec3 world_position) const -> glm::vec2;

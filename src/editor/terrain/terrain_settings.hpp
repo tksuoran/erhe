@@ -92,6 +92,14 @@ public:
     int   checker_cells{default_checker_cells};
 };
 
+// The fields of a Terrain_surface one edit changes; an empty field keeps the terrain's value.
+class Terrain_surface_change
+{
+public:
+    std::optional<float> snow_height;
+    std::optional<int>   checker_cells;
+};
+
 // A terrain item with the settings' regions filled and its world translation; the settings must be valid.
 [[nodiscard]] auto make_filled_terrain(const Terrain_create_settings& settings) -> std::shared_ptr<Terrain>;
 

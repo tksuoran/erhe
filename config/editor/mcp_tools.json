@@ -1696,7 +1696,7 @@
     "name": "terrain_remove_region"
   },
   {
-    "description": "Set a terrain's surface look (doc/editor/terrain.md \"Properties\") as ONE undo entry, executed at once, as the Properties window's Snow Height and Checker Cells rows do: snow_height (metres, +-100000) rebuilds every chunk's colors; checker_cells (the checker cells along each region side, a power of two from 2 to the terrain's region size) changes the material only. An absent argument keeps its value; a call that changes nothing records nothing. An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. Undo restores both values. The reply is the terrain_get reply plus scene_name and recorded (whether an undo entry was made).",
+    "description": "Set a terrain's surface look (doc/editor/terrain.md \"Properties\") as ONE undo entry, executed at once, as the Properties window's Snow Height and Checker Cells rows do: snow_height (metres, +-100000) rebuilds every chunk's colors; checker_cells (the checker cells along each region side, a power of two from 2 to the terrain's region size) changes the material only. An absent argument keeps its value; a call that changes nothing records nothing. An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. Undo restores the values the call changed. The reply is the terrain_get reply plus scene_name, recorded (whether an undo entry was made) and rebuilt_chunks (the chunks the call rebuilt: every chunk for a snow height change, none for checker cells alone).",
     "inputSchema": {
       "properties": {
         "checker_cells": {
