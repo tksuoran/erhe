@@ -165,6 +165,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
+from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 
 DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
 REPO_ROOT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1381,6 +1382,8 @@ def run_bake(e):
           f"admitted {second.get('admitted_count')}, kept {json.dumps(reasons)}")
     s.set_wind(False)
     print(f"  world-space form in the wind: {png}")
+    # A loaded scene's viewport stays in front of the next group's new scene, which then renders no view.
+    e.close(s.scene)
 
 
 SHADOW_PASS_LIGHT  = [0.0, 3.0, 0.0]
@@ -1417,6 +1420,9 @@ def run_shadow_passes(e):
                             "range": 25.0})
     e.wait_idle()
     s = Session(e, scene, 0.0, "shadow_passes_")
+    # The draw counts are the scene view's: its viewport must be the one shown (doc/agents/editor_runs.md).
+    isolate_viewport(e.call, scene_name=scene)
+    e.wait_idle()
     s.set_wind(True)
     render_aabb = pieces_by_name(s)[pieces[0]["name"]]["render_aabb"]
     reached = cube_faces_reached(render_aabb, SHADOW_PASS_LIGHT)
