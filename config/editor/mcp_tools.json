@@ -5097,7 +5097,8 @@
             "anisotropic_brdf",
             "anisotropic_slope",
             "anisotropic_engine_ready",
-            "leaf"
+            "leaf",
+            "terrain_checker"
           ],
           "type": "string"
         },
@@ -5624,7 +5625,8 @@
             "anisotropic_brdf",
             "anisotropic_slope",
             "anisotropic_engine_ready",
-            "leaf"
+            "leaf",
+            "terrain_checker"
           ],
           "type": "string"
         },

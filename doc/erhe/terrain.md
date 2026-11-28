@@ -147,6 +147,11 @@ into a scene. Every function runs on whichever thread owns the
   - Color, `get_terrain_color()`: grass green to rock grey by slope between
     25 and 45 degrees, blended to snow white over the 10 m below
     `Chunk_build_settings::snow_height`.
+  - Texcoords: the region UV of the sample, (0, 0) at the first sample of the
+    chunk's region (the region of its first sample) and 1 one region size
+    further along local x (u) and z (v); the samples of column or row 64 on
+    the region's far border get 1, where the next region's chunks start at 0.
+    Placeholder vertices get the UV of their sample too.
   - Levels: level k (k = 0 .. 4) has stride s = 2^k. Its cells span
     multiples of s along each axis, the last cell of a row or column
     clamped to `x_end` / `z_end` (cells 48 .. 63 at stride 16), so every
@@ -184,8 +189,8 @@ into a scene. Every function runs on whichever thread owns the
     triangles from the cell's inner corner that puts a vertex at 63 on the
     border.
   - Skirts: the skirt vertices lie `skirt_depth` (twice level 4's error
-    plus one sample spacing) below their grid vertices, with their normals and
-    colors. Skirts cover every outer side of the drawn quads: each drawn
+    plus one sample spacing) below their grid vertices, with their normals,
+    colors and texcoords. Skirts cover every outer side of the drawn quads: each drawn
     cell on the borders b = 0, a = `x_end`, b = `z_end` and a = 0 adds, per
     border segment, two triangles down to the skirt, facing away from the
     chunk, and the notch of a missing corner quad adds its two sides. On a
@@ -224,7 +229,7 @@ noise across a region border, every dab operation with its rectangle,
 dabs over a region border and over unallocated samples, the stroke record
 round trip, captures over unallocated tiles, the dab limits, height and
 normal on a plane, a pinned value of `hash_heights()`, the noise limits,
-the chunk build (counts per level, normals, error floor, clamped cells and
+the chunk build (counts per level, normals, region UV texcoords, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound
 the deviation, negative chunk coordinates, a known bump, skirts), the dirty
 chunk rule and the region byte form.

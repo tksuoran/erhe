@@ -17,6 +17,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   raytrace straight from the triangle soup, whatever the full build policy, without making a Geometry; called before
   the shape is in a mesh, they install nothing on a shape that has a raytrace or a pending one
   (`doc/erhe/primitive.md` "Triangle soup to mesh").
+- `erhe::primitive`: `Bxdf_model::terrain_checker` (6), a checker of texcoord 0 shaded by V.N without scene lights,
+  drawn by `erhe::scene_renderer`'s standard shader (`ERHE_BXDF_MODEL_TERRAIN_CHECKER`) and named `terrain_checker` in
+  `erhe::gltf`'s `ERHE_material` (`doc/erhe/shader_variants.md` "Terrain checker").
+- `erhe::terrain`: `Chunk_mesh_buffers::texcoords`, the region UV of each chunk vertex (`doc/erhe/terrain.md` "Chunk
+  meshes").
 - `erhe::terrain`: new library (`doc/erhe/terrain.md`) - `Terrain_data`, `Region`, `Region_map`, `Sample_rectangle`,
   `floor_div()`, `make_sample_normal()`, `Terrain_data::get_overlapping_regions()`, `Region_fill` / `Fill_kind` /
   `Noise_parameters`, `is_valid_noise_parameters()`, `fill_region()`, `sample_noise()`, `Brush_dab` / `Brush_operation`,

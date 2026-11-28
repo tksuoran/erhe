@@ -47,6 +47,7 @@ public:
     std::vector<glm::vec3>                      positions;
     std::vector<glm::vec3>                      normals;
     std::vector<glm::vec4>                      colors;
+    std::vector<glm::vec2>                      texcoords; // region UV: (0, 0) .. (1, 1) over the chunk's region along local x and z
     std::array<Chunk_level, chunk_level_count> levels;
     float                                       skirt_depth{0.0f};
     // Of the vertices the surface triangles use; placeholder and skirt vertices are left out.

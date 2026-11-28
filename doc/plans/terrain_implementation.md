@@ -62,8 +62,10 @@ The user tests the built steps windowed before the final pass. To look at:
 For the user to rule on after the test:
 
 - Q4 of the requirements (any number of terrains, translation only).
-- The color ramp of D5 and the tool's feel of D8 (defaults: radius 20 m,
-  strength 5 m/s, falloff 0.5).
+- The surface look of D5 (`doc/erhe/shader_variants.md` "Terrain
+  checker": 16 cells per region side, the V.N ramp from 0.3, the 25 % tint)
+  and the tool's feel of D8 (defaults: radius 20 m, strength 5 m/s, falloff
+  0.5).
 - The largest brush radius: at 200 m a dab rebuilds up to 49 chunks at
   about 7 ms each.
 - Opening a scene builds every chunk on the main thread: 1.6 s for 1024 x

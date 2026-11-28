@@ -39,10 +39,18 @@ opening the file loads them ("Storage").
   exporters off the item and everything below it; the item tree, the
   selection, rename, hide (the inherited `visible` hides the chunks with it),
   delete and undo treat it as any other node.
-- The shared material is a child prim of the item: white base color,
-  roughness 0.9, non-metal, `session_only` and without `show_in_ui`, so the
-  content library does not list it. The chunks' vertex colors carry the ramp
-  and the material's base color multiplies them.
+- The shared material is a child prim of the item: the terrain checker
+  shading model (`Bxdf_model::terrain_checker`, `doc/erhe/shader_variants.md`
+  "Terrain checker"), white base color, roughness 0.9, non-metal,
+  `session_only` and without `show_in_ui`, so the content library does not
+  list it. A chunk draws a sharp two-tone gray checkerboard of 16 x 16 cells
+  per region, in region UV (texcoord 0), shaded by V.N alone: no scene light,
+  shadow, image based light or probe reaches it, so it looks the same
+  whatever lights the scene has. The pattern is continuous over region
+  borders, its edges are antialiased, and far away it fades to its mean tone.
+  The chunks' vertex colors (the height and slope ramp with the snow height)
+  times the material's base color give a 25% tint, mixed toward a warm rock
+  hue on steep slopes. The terrain still casts shadows on other content.
 - World positions reach the data through the item's transform:
   `get_local_position()` maps world (x, z) into the terrain's local (x, z),
   and `get_world_height()` / `get_world_normal()` answer the height and the
@@ -63,7 +71,8 @@ opening the file loads them ("Storage").
   `Terrain material`. Neither name holds the terrain's name, so a rename of
   the terrain leaves them current.
 - Its one primitive is a triangle soup of the `build_chunk_mesh()` vertices
-  (position, normal, color as 32-bit floats) whose index list is level 0, the
+  (position, normal, color and region UV as texcoord 0, as 32-bit floats)
+  whose index list is level 0, the
   surface and then the skirt triangles. The original variant is the soup
   build of level 0; the optimized variant is the soup built into the
   optimized vertex format with levels 1 .. 4 as a stored level of detail
@@ -83,8 +92,10 @@ opening the file loads them ("Storage").
 - Per chunk the GPU holds two vertex copies of 4486 vertices (the editor's
   vertex format and the optimized one), level 0's indices twice (24 576
   surface and 1 536 skirt indices) and levels 1 .. 4 once (about a third of
-  level 0 more), all 16-bit. The CPU keeps the soup (4486 vertices of 40 bytes
-  and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
+  level 0 more), all 16-bit. Both vertex formats always hold texcoord 0
+  (32-bit floats, and unorm16 over the chunk's own UV range in the optimized
+  one), so the region UV adds no GPU memory. The CPU keeps the soup (4486
+  vertices of 48 bytes and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
   runs `build_chunk_mesh()`, fills a new soup and a new stored chain
   (reserved to size; the build takes the chain by move and frees it, so it is
   not reused), uploads two vertex and two index ranges, and builds the BVH of
@@ -611,9 +622,16 @@ refusals, the rules of "Structure" on a chunk, the material and the chunk
 root, Cut and Paste, a group holding the terrain, delete, undo and redo of
 the terrain, the scene close of a second terrain releasing every item, no
 warning or error in the log), `--only-render`
-(`render_scene_image` coverage against the empty scene in the ramp's lit
-colors, level 0 under the camera and a higher level far away from
-`lod_nodes`, a hidden terrain leaves the image) and `--only-pick`
+(`render_scene_image` coverage against the empty scene in near-gray checker
+tones with a green and a warm tint both present, level 0 under the camera and
+a higher level far away from `lod_nodes`, a hidden terrain leaves the image;
+on a flat terrain seen straight down, two adjacent cells across a region
+border have the two near-gray tones, every cell of a 6 x 4 block around the
+corner of four regions has the tone of its region UV parity, the tone changes
+across the region border as inside a region, the image is the same with the
+sun off and with a bright red sun, the steep side of a sculpted plateau is
+darker than its flat top, and a far band of higher level chunks seen at a
+grazing angle has a small pixel deviation) and `--only-pick`
 (`raycast` straight down meets `terrain_get_height` within 1 mm, a viewport
 click on a chunk selects the terrain) and `--only-regions` (a noise region
 added beside the terrain raises the counts and draws the quads across the

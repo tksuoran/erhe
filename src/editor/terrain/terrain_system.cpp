@@ -40,6 +40,7 @@ using erhe::terrain::Chunk_mesh_buffers;
     stream.emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::position, 0);
     stream.emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::normal,   0);
     stream.emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::color,    0);
+    stream.emplace_back(Format::format_32_vec2_float, Vertex_attribute_usage::tex_coord, 0);
     stream.finalize_stride();
     const std::size_t stride = stream.stride;
     soup->vertex_format.streams.push_back(std::move(stream));
@@ -51,6 +52,7 @@ using erhe::terrain::Chunk_mesh_buffers;
         std::memcpy(out,                                         &buffers.positions[i], sizeof(glm::vec3));
         std::memcpy(out + sizeof(glm::vec3),                     &buffers.normals[i],   sizeof(glm::vec3));
         std::memcpy(out + (2 * sizeof(glm::vec3)),               &buffers.colors[i],    sizeof(glm::vec4));
+        std::memcpy(out + (2 * sizeof(glm::vec3)) + sizeof(glm::vec4), &buffers.texcoords[i], sizeof(glm::vec2));
         out += stride;
     }
     soup->index_data = buffers.levels[0].indices;

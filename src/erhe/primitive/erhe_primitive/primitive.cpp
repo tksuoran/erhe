@@ -35,6 +35,7 @@ auto supports_anisotropy(Bxdf_model bxdf_model) -> bool
         case Bxdf_model::anisotropic_slope: return true;
         case Bxdf_model::anisotropic_engine_ready: return true;
         case Bxdf_model::leaf: return false;
+        case Bxdf_model::terrain_checker: return false;
         default: {
             ERHE_FATAL("Bad Bxdf_model");
         }
@@ -93,6 +94,7 @@ constexpr erhe::property::Enum_entry c_bxdf_model_entries[] = {
     {"Anisotropic Slope",        static_cast<int32_t>(Bxdf_model::anisotropic_slope)},
     {"Anisotropic Engine-Ready", static_cast<int32_t>(Bxdf_model::anisotropic_engine_ready)},
     {"Leaf",                     static_cast<int32_t>(Bxdf_model::leaf)},
+    {"Terrain Checker",          static_cast<int32_t>(Bxdf_model::terrain_checker)},
 };
 constexpr erhe::property::Enum_entry c_material_blending_mode_entries[] = {
     {"Opaque",      static_cast<int32_t>(Material_blending_mode::opaque)},
@@ -184,6 +186,7 @@ auto c_str(const Bxdf_model bxdf_model) -> const char*
         case Bxdf_model::anisotropic_slope       : return "anisotropic_slope";
         case Bxdf_model::anisotropic_engine_ready: return "anisotropic_engine_ready";
         case Bxdf_model::leaf                    : return "leaf";
+        case Bxdf_model::terrain_checker         : return "terrain_checker";
         default: { 
             ERHE_FATAL("Bad Bxdf_model");
         }

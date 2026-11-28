@@ -60,10 +60,38 @@ enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
 
 `ERHE_BXDF_MODEL` (integer axis) is the cast of
 `erhe::primitive::Bxdf_model` (`unlit`, `isotropic_brdf`,
-`anisotropic_brdf`, `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`;
-the leaf model is described in [leaf_material.md](leaf_material.md)).
-The GLSL `BXDF_CALL` macro in `standard.frag` dispatches on this
-constant.
+`anisotropic_brdf`, `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`,
+`terrain_checker`; the leaf model is described in
+[leaf_material.md](leaf_material.md), the terrain checker in "Terrain
+checker" below). The GLSL `BXDF_CALL` macro in `standard.frag` dispatches on
+this constant.
+
+### Terrain checker
+
+`Bxdf_model::terrain_checker` (`ERHE_BXDF_MODEL_TERRAIN_CHECKER`) is the
+surface of the editor's terrain chunks (`doc/editor/terrain.md`). It reads no
+light, shadow map, image based or ambient light, lightmap or probe: the
+color is a checkerboard of texcoord 0 shaded by `mix(0.3, 1, max(V.N, 0))`, tinted by
+the hue of the base color.
+
+- The pattern has 16 cells per texcoord unit along u and v; a cell is light
+  (0.75) when the sum of its u and v cell indices is even, else dark (0.35).
+  Its edges are a box filter of the square wave over the pixel's footprint
+  (`fwidth()` of the cell coordinate), faded to the mean tone as the pixel
+  footprint grows from half a cell to a whole one: crisp close up, no moire
+  far away.
+- The tint is 25% of the base color's hue (the base color divided by its
+  luminance, at most 2 per channel), mixed toward a warm rock hue as the
+  world normal turns from 32 to 57 degrees off up. The base color is the
+  material's times the vertex color, so a terrain's height and slope ramp
+  tints the checker.
+- The key reads the normal and texcoord 0 where the format has them
+  (`ERHE_USE_VERTEX_VARYING_TEXCOORD0`); without texcoord 0 the varying is the
+  constant (0.5, 0.5) and the surface is a plain V.N shade. The model is opaque
+  for shadows like the lit models (it casts as an occluder), its depth, shadow
+  and ID variants are those of any material, and it is not a lit color variant
+  for `FP16_PATHS`.
+- The ray query path (`erhe_ray_hit.glsl`) shades it as `isotropic_brdf`.
 
 ### Mesh sub-key (boolean axes)
 
@@ -83,7 +111,7 @@ mesh lacks tangents, the normal-mapping path drops out.
 | `ERHE_USE_VERTEX_VARYING_NORMAL` | vertex format has `normal` AND the BxDF is not `unlit` |
 | `ERHE_USE_VERTEX_VARYING_TANGENT` | vertex format has `tangent` AND `normal` AND (any texgen source is `tangent` OR (BxDF not `unlit` AND (material has a `normal` sampler OR the BxDF is anisotropic OR `material.use_circular_brushed_metal`))) |
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |
-| `ERHE_USE_VERTEX_VARYING_TEXCOORD0` | vertex format has `tex_coord,0` AND (any bound material sampler's `texgen_mode` is `uv0` OR the circular-brushed-metal block sources `uv0`); `TEXCOORD1` / `TEXCOORD2` likewise for `uv1` / `uv2`. The `detail_blend` sampler counts under `ERHE_USE_DETAIL_BLEND_TEXTURE` only |
+| `ERHE_USE_VERTEX_VARYING_TEXCOORD0` | vertex format has `tex_coord,0` AND (any bound material sampler's `texgen_mode` is `uv0` OR the circular-brushed-metal block sources `uv0` OR the BxDF is `terrain_checker`); `TEXCOORD1` / `TEXCOORD2` likewise for `uv1` / `uv2`. The `detail_blend` sampler counts under `ERHE_USE_DETAIL_BLEND_TEXTURE` only |
 | `ERHE_USE_LIGHTMAP` | scene-level environment axis: a lightmap atlas is bound (`Scene_pass_resources::get_lightmap_texture()` non-null). With the vertex format carrying `tex_coord,2` it derives `ERHE_USE_LIGHTMAP_SAMPLING` (`erhe_standard_variant.glsl`), which compiles in `v_texcoord_2`, `v_lightmap_scale_offset` and the atlas sampling; per-primitive `lightmap_scale_offset` then decides which draws sample. Without a bound atlas no variant carries the lightmap path, and binding the first atlas compiles the lightmap variants |
 | `ERHE_FLAT_DRAW_COLOR` | environment axis of the color passes, a fragment cost measurement mode (`Color_environment::flat_draw_color`, `Forward_renderer::Draw_parameters::flat_draw_color`; the editor's graphics preset `flat_draw_color`): `standard.vert` passes the draw's primitive record index (`ERHE_PRIMITIVE_INDEX`, location 19) and `standard.frag` writes one of 16 palette colors picked by it and returns before any material, texture, light or shadow map read (an alpha-tested material draws solid). On a color variant it derives `ERHE_VARIANT_FLAT_DRAW_COLOR`, a position pass (`erhe_standard_variant.glsl`): no lit or debug varying is declared or written, the draw index is the only one. Unlike `ERHE_SHADER_DEBUG` it keeps the draw-list path (reads no pass-dependent record field), so GPU culling and occlusion stay on |
 | `ERHE_USE_SHADOW_TINT` | environment axis of the color passes: the pass's `Light_projections` carry shadow tint maps (`Light_projections::has_shadow_tint()`, `Color_environment::shadow_tint_enabled`). The receivers then multiply each shadow-mapped light by `sample_light_transmission()`, a color (doc/erhe/shadows.md "Transparent shadows") |
@@ -328,10 +356,10 @@ fp32 chain operation for operation as before the axis existed.
 The environment key carries the preset's mask (`Forward_renderer` and
 `Draw_list_renderer` parameters `fp16_paths`, `Color_environment`,
 `Prewarm_parameters`); `set_fp16_paths_axis()` keeps it only on lit color
-keys (`BXDF_MODEL` not unlit, `SHADER_DEBUG` 0, none of the position-pass
-variant bits) and sets 0 on every other key, applied at the same sites as
-`set_specular_anti_aliasing_axis()`. The unlit, depth, shadow, ID, points
-and debug variants therefore never multiply; switching the mask compiles
+keys (`BXDF_MODEL` neither unlit nor terrain checker, `SHADER_DEBUG` 0, none
+of the position-pass variant bits) and sets 0 on every other key, applied at
+the same sites as `set_specular_anti_aliasing_axis()`. The unlit, terrain
+checker, depth, shadow, ID, points and debug variants therefore never multiply; switching the mask compiles
 the lit variants of the new mask once. The variant browser codes the axis
 `H`.
 

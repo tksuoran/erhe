@@ -346,6 +346,42 @@ vec3 erhe_leaf_shadow_record_to_light(uint shadow_record)
 #  define ERHE_USES_ANISOTROPIC_BRDF 1
 #endif
 
+#if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER) && !defined(ERHE_VARIANT_POSITION_PASS)
+// The terrain checker (doc/erhe/shader_variants.md "Terrain checker").
+const float c_terrain_checker_cells_per_uv = 16.0;
+const float c_terrain_checker_light        = 0.75;
+const float c_terrain_checker_dark         = 0.35;
+const float c_terrain_checker_v_dot_n_min  = 0.30;
+const float c_terrain_checker_tint         = 0.25;
+const vec3  c_terrain_checker_slope_hue    = vec3(1.20, 0.98, 0.78);
+
+// The square wave of period 2 (+1 on [0, 1), -1 on [1, 2)) box filtered over width w.
+float terrain_checker_wave(float x, float w)
+{
+    float half_w = 0.5 * w;
+    float hi     = 1.0 - abs(1.0 - 2.0 * fract(0.5 * (x + half_w)));
+    float lo     = 1.0 - abs(1.0 - 2.0 * fract(0.5 * (x - half_w)));
+    // Faded out where a pixel spans two cells, where the box filter leaves ripples.
+    return ((hi - lo) / w) * (1.0 - smoothstep(0.5, 1.0, w));
+}
+
+// Taken in uniform control flow: it reads the texcoord's derivatives.
+vec3 terrain_checker_color(vec2 uv, vec3 N, vec3 V, vec3 base_color)
+{
+    vec2  p        = uv * c_terrain_checker_cells_per_uv;
+    vec2  w        = max(fwidth(p), vec2(1.0e-4));
+    float parity   = terrain_checker_wave(p.x, w.x) * terrain_checker_wave(p.y, w.y);
+    float tone     = mix(c_terrain_checker_dark, c_terrain_checker_light, 0.5 + 0.5 * parity);
+    float shade    = mix(c_terrain_checker_v_dot_n_min, 1.0, max(dot(V, N), 0.0));
+    // The hue of the base color (the terrain's height and slope ramp), its luminance divided out.
+    float lum      = dot(base_color, vec3(0.2126, 0.7152, 0.0722));
+    vec3  hue      = min(base_color / max(lum, 0.05), vec3(2.0));
+    float steep    = 1.0 - smoothstep(0.55, 0.85, N.y);
+    vec3  tint     = mix(hue, c_terrain_checker_slope_hue, steep);
+    return vec3(tone * shade) * mix(vec3(1.0), tint, c_terrain_checker_tint);
+}
+#endif
+
 #if defined(ERHE_USE_LIGHTMAP_SAMPLING)
 // Bicubic lightmap sampling (doc/lightmap_baking_plan.md article
 // alignment): cubic B-spline reconstruction via 4 bilinear taps - hides
@@ -722,7 +758,8 @@ void main()
 
     // Visibility phase (doc/plans/shader_fp16.md R1): the loop path looks up
     // every shadow-mapped light here, before the material and BRDF state is live.
-#  if !defined(ERHE_LIGHT_SHADING_CLUSTERED)
+    // The terrain checker reads no light.
+#  if !defined(ERHE_LIGHT_SHADING_CLUSTERED) && (ERHE_BXDF_MODEL != ERHE_BXDF_MODEL_TERRAIN_CHECKER)
 #    define ERHE_SHADOW_RECORD_COUNT (ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)
 #    if ERHE_SHADOW_RECORD_COUNT > 0
 #      if defined(ERHE_USE_SHADOW_TINT)
@@ -932,6 +969,10 @@ void main()
 #  endif
 #endif // ERHE_USES_LIT_LOCALS
 
+#if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER) && defined(ERHE_USES_LIT_LOCALS)
+    vec3 terrain_checker = terrain_checker_color(v_texcoord_0, N, V, vec3(base_color));
+#endif
+
     // Alpha-test / screen-door discard, ahead of the ambient term and the
     // light loops: a discarded fragment pays for the material inputs only.
     // Placed after every derivative the lit path takes (the implicit-LOD
@@ -1024,6 +1065,8 @@ void main()
     acc_vec3 color;
 #if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_UNLIT
     color = acc_vec3(ERHE_ACCUMULATE_TERM(vec3(base_color)));
+#elif ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_TERRAIN_CHECKER
+    color = acc_vec3(ERHE_ACCUMULATE_TERM(terrain_checker));
 #else
     {
         // Compile-time BxDF dispatch. The Anisotropic branches need T

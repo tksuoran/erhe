@@ -12,9 +12,14 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   removes it with its chunks as one undo entry, undo and redo restore the hash; the group logs no
   warning or error;
 - render: render_scene_image from a camera above the terrain differs from the image of the empty
-  scene over most of the image, in terrain colors (green, grey, white), and the frame's LOD
-  selection (lod_nodes) has the chunk under the camera at level 0 and the far corner chunk at a
-  higher level; hiding the terrain gives the empty scene's image;
+  scene over most of the image, in near-gray checker tones with a slight green and a slight warm
+  tint, and the frame's LOD selection (lod_nodes) has the chunk under the camera at level 0 and the
+  far corner chunk at a higher level; hiding the terrain gives the empty scene's image; on a flat
+  terrain seen straight down, adjacent cells have the two near-gray checker tones, each cell of a
+  block around the corner of four regions has the tone of its region UV parity and the tone changes
+  across a region border as inside a region; the image is the same with the sun off and with a red
+  sun (V.N shading only); the steep side of a sculpted plateau is darker than its flat top; a far
+  band of higher level chunks seen at a grazing angle has a small pixel deviation (no aliasing);
 - pick: raycast straight down at three positions hits a chunk of the terrain at the height
   terrain_get_height reports, within 1 mm; outside the terrain terrain_get_height reports outside;
   a click on a chunk in the scene's viewport selects the terrain item;
@@ -336,15 +341,15 @@ def run_structure(editor, scene, created, chunk_ids, first_hash):
 # --- render -------------------------------------------------------------------------------------
 
 def classify_terrain_pixel(r, g, b):
-    """'grass', 'rock' (rock and snow) or None: the ramp's colors (grass 0.2 0.4 0.1, rock 0.4 0.38 0.35, snow 0.9)
-    lit; dark and black pixels and blue sky are none."""
-    if max(r, g, b) < 50:
+    """The checker's slight tint: 'green' (the ramp's grass), 'warm' (rock and steep slopes), 'neutral' (snow and the
+    rest) for near-gray pixels; None for dark and for strongly colored pixels (the old lit ramp, blue sky)."""
+    if (max(r, g, b) < 40) or not is_near_gray((r, g, b)):
         return None
-    if (g >= r + 10) and (g >= b + 20):
-        return "grass"
-    if (abs(r - g) <= 16) and (r >= b - 4) and (r - b <= 30):
-        return "rock"
-    return None
+    if (g >= r + 4) and (g >= b + 8):
+        return "green"
+    if (r >= g) and (r >= b + 4):
+        return "warm"
+    return "neutral"
 
 
 def run_render(editor, scene, created, baseline_path):
@@ -361,17 +366,17 @@ def run_render(editor, scene, created, baseline_path):
     width, height, pixels = pav.decode_png(path)
     _, _, empty = pav.decode_png(baseline_path)
     covered = 0
-    counts = {"grass": 0, "rock": 0, None: 0}
+    counts = {"green": 0, "warm": 0, "neutral": 0, None: 0}
     for i in range(0, len(pixels), 4):
         if pixels[i:i + 3] != empty[i:i + 3]:
             covered += 1
             counts[classify_terrain_pixel(pixels[i], pixels[i + 1], pixels[i + 2])] += 1
     total = width * height
-    lit = counts["grass"] + counts["rock"]
+    gray = counts["green"] + counts["warm"] + counts["neutral"]
     check("render: the terrain covers most of the image (differs from the empty scene's image)", covered > 0.6 * total, f"{covered} / {total} pixels")
-    check("render: most covered pixels are the ramp's colors lit, with grass and rock both present",
-          (lit > 0.5 * max(covered, 1)) and (counts["grass"] > 0.02 * covered) and (counts["rock"] > 0.02 * covered),
-          f"grass {counts['grass']}, rock {counts['rock']}, other {counts[None]} of {covered}")
+    check("render: most covered pixels are near gray, with a green and a warm tint both present",
+          (gray > 0.9 * max(covered, 1)) and (counts["green"] > 0.02 * covered) and (counts["warm"] > 0.02 * covered),
+          f"green {counts['green']}, warm {counts['warm']}, neutral {counts['neutral']}, other {counts[None]} of {covered}")
 
     selection = reply.get("lod_selection", {})
     columns   = selection.get("columns", [])
@@ -405,9 +410,200 @@ def run_render(editor, scene, created, baseline_path):
     editor.call("set_item_property", {"item_id": created["id"], "property": "visible", "value": "true"})
     editor.wait_idle()
 
-    # An overview from high above, for reading by eye: the ramp, the shadows, no holes between chunks.
+    # An overview from high above, for reading by eye: the checker, the tint, no holes between chunks.
     overview, _ = render(editor, scene, "terrain_overview.png", [0.0, 450.0, 380.0], [0.0, 0.0, 0.0])
     print(f"images: {path}, {overview}", flush=True)
+    run_render_checker(editor)
+
+
+# The terrain checker (doc/editor/terrain.md "The terrain item"): 16 cells per region side.
+CHECKER_NAME  = "Checker Terrain"
+CHECKER_CELLS = 16
+CHECKER_ARGS  = {
+    "name":           CHECKER_NAME,
+    "position":       [-256.0, 0.0, -256.0],
+    "sample_spacing": 1.0,
+    "region_size":    256,
+    "region_min":     [0, 0],
+    "region_count":   [2, 2],
+    "fill":           {"kind": "flat", "height": 0.0}
+}
+CHECKER_CELL_SIZE = 256.0 / CHECKER_CELLS   # metres; the four regions meet at the world origin
+TOP_DOWN_HEIGHT   = 60.0
+PLATEAU_CENTRE    = [-144.0, -96.0]   # a cell corner: the flat top holds both tones
+PLATEAU_HEIGHT    = 20.0
+PLATEAU_RADIUS    = 30.0
+
+
+def luminance(rgb):
+    return (0.2126 * rgb[0]) + (0.7152 * rgb[1]) + (0.0722 * rgb[2])
+
+
+def pixel_rgb(image, x, y):
+    width, height, pixels = image
+    xi = min(max(int(round(x)), 0), width - 1)
+    yi = min(max(int(round(y)), 0), height - 1)
+    i = 4 * ((yi * width) + xi)
+    return pixels[i], pixels[i + 1], pixels[i + 2]
+
+
+def is_near_gray(rgb):
+    return (max(rgb) - min(rgb)) <= 0.3 * max(max(rgb), 1)
+
+
+def project_down(eye, point):
+    """Image position of a world point under a straight-down camera at eye (up -z, so +x is right and +z is down)."""
+    depth = eye[1] - point[1]
+    tan_half = math.tan(math.radians(30.0))
+    aspect = IMAGE_SIZE[0] / IMAGE_SIZE[1]
+    ndc_x = (point[0] - eye[0]) / (depth * tan_half * aspect)
+    ndc_y = (point[2] - eye[2]) / (depth * tan_half)
+    return (ndc_x + 1.0) * 0.5 * IMAGE_SIZE[0] - 0.5, (ndc_y + 1.0) * 0.5 * IMAGE_SIZE[1] - 0.5
+
+
+def render_down(editor, scene, name, eye):
+    path, _ = render_camera(editor, scene, name, {"eye": eye, "target": [eye[0], eye[1] - 10.0, eye[2]], "up": [0.0, 0.0, -1.0]})
+    return path, pav.decode_png(path)
+
+
+def render_camera(editor, scene, name, camera, lod_nodes=None):
+    path = os.path.join(OUTPUT_DIR, name)
+    full = dict({"fov_y_degrees": 60.0, "near": 0.1, "far": 2000.0}, **camera)
+    arguments = {"scene": scene, "camera": full, "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1], "output": "png", "path": path}
+    if lod_nodes is not None:
+        arguments["lod_nodes"] = lod_nodes
+    return path, editor.call("render_scene_image", arguments)
+
+
+def light_cell(x, z):
+    """True for a light checker cell: even parity of the cell's region UV index (u along x, v along z)."""
+    return ((math.floor(x / CHECKER_CELL_SIZE) + math.floor(z / CHECKER_CELL_SIZE)) % 2) == 0
+
+
+def run_render_checker(editor):
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    created = editor.call("terrain_create", dict(CHECKER_ARGS, scene_name=scene))
+    editor.wait_idle()
+    eye = [0.0, TOP_DOWN_HEIGHT, 0.0]
+    top_path, top = render_down(editor, scene, "checker_top_down.png", eye)
+
+    # Two world points in adjacent cells on either side of the shared edge of regions (0, *) and (1, *).
+    half = 0.5 * CHECKER_CELL_SIZE
+    a_point, b_point = [-half, 0.0, half], [half, 0.0, half]
+    a_rgb = pixel_rgb(top, *project_down(eye, a_point))
+    b_rgb = pixel_rgb(top, *project_down(eye, b_point))
+    a_light, b_light = light_cell(a_point[0], a_point[2]), light_cell(b_point[0], b_point[2])
+    light_rgb, dark_rgb = (a_rgb, b_rgb) if a_light else (b_rgb, a_rgb)
+    check("render checker: adjacent cells across a region border have the two checker tones, both near gray",
+          (a_light != b_light) and (luminance(light_rgb) > 1.3 * luminance(dark_rgb)) and is_near_gray(a_rgb) and is_near_gray(b_rgb),
+          f"light cell {light_rgb}, dark cell {dark_rgb}")
+
+    # Every cell centre of a 6 x 4 block around the corner of the four regions has the tone of its parity.
+    lights, darks = [], []
+    for kx in range(-3, 3):
+        for kz in range(-2, 2):
+            x, z = (kx + 0.5) * CHECKER_CELL_SIZE, (kz + 0.5) * CHECKER_CELL_SIZE
+            value = luminance(pixel_rgb(top, *project_down(eye, [x, 0.0, z])))
+            (lights if light_cell(x, z) else darks).append(value)
+    check("render checker: the pattern is continuous over the four regions' borders (each cell's tone is its parity's)",
+          (len(lights) == 12) and (len(darks) == 12) and (min(lights) > max(darks)),
+          f"light cells {min(lights):.0f} .. {max(lights):.0f}, dark cells {min(darks):.0f} .. {max(darks):.0f}")
+    # Two pixels beside the region border x = 0, one each side, inside one cell row.
+    left  = pixel_rgb(top, project_down(eye, [0.0, 0.0, half])[0] - 3.0, project_down(eye, [0.0, 0.0, half])[1])
+    right = pixel_rgb(top, project_down(eye, [0.0, 0.0, half])[0] + 3.0, project_down(eye, [0.0, 0.0, half])[1])
+    tone_gap = luminance(light_rgb) - luminance(dark_rgb)
+    check("render checker: on the region border the tone changes from one cell to the next as inside a region",
+          (abs(luminance(left) - luminance(a_rgb)) < 0.25 * tone_gap) and (abs(luminance(right) - luminance(b_rgb)) < 0.25 * tone_gap),
+          f"left {left} (cell {a_rgb}), right {right} (cell {b_rgb})")
+
+    # V.N only: the image is the same without the sun and with a red sun four times as bright.
+    def terrain_difference(other):
+        _, _, base = top
+        _, _, pixels = other
+        diffs = [abs(base[i] - pixels[i]) for i in range(0, len(base)) if (i % 4) != 3]
+        return sum(diffs) / max(len(diffs), 1), max(diffs)
+    editor.call("edit_light", {"scene_name": scene, "light_name": "Sun", "intensity": 0.0})
+    editor.wait_idle()
+    _, dark_sun = render_down(editor, scene, "checker_no_sun.png", eye)
+    editor.call("edit_light", {"scene_name": scene, "light_name": "Sun", "intensity": 12.0, "color": [1.0, 0.2, 0.1]})
+    editor.wait_idle()
+    _, red_sun = render_down(editor, scene, "checker_red_sun.png", eye)
+    editor.call("edit_light", {"scene_name": scene, "light_name": "Sun", "intensity": 3.0, "color": [1.0, 1.0, 1.0]})
+    editor.wait_idle()
+    no_sun_mean, no_sun_max = terrain_difference(dark_sun)
+    red_mean, red_max = terrain_difference(red_sun)
+    check("render checker: the image is the same with the sun off and with a bright red sun (V.N shading only)",
+          (no_sun_mean < 1.0) and (no_sun_max <= 6) and (red_mean < 1.0) and (red_max <= 6),
+          f"sun off: mean {no_sun_mean:.2f}, max {no_sun_max}; red sun: mean {red_mean:.2f}, max {red_max}")
+
+    # A steep plateau side, seen from above at a grazing angle, is darker than the flat top seen head on.
+    # Level 0 everywhere: a coarser level draws the plateau's side on fewer vertices than the sampled points.
+    editor.call("set_graphics_preset", {"lod_enabled": False})
+    editor.wait_idle()
+    raised = editor.call("terrain_stroke", {"scene_name": scene, "terrain_name": CHECKER_NAME, "operation": "raise", "points": [PLATEAU_CENTRE],
+                                           "radius": PLATEAU_RADIUS, "strength": PLATEAU_HEIGHT, "falloff": 0.4, "time_step": 1.0})
+    editor.wait_idle()
+    plateau_eye = [PLATEAU_CENTRE[0], PLATEAU_HEIGHT + TOP_DOWN_HEIGHT, PLATEAU_CENTRE[1]]
+    plateau_path, plateau = render_down(editor, scene, "checker_plateau.png", plateau_eye)
+    # Per tone: [light, dark] samples, compared like against like.
+    steep, flat = ([], []), ([], [])
+    for step in range(16):
+        angle = 2.0 * math.pi * step / 16.0
+        for r in [float(r) for r in range(0, 6)] + [16.0 + float(r) for r in range(0, 14)]:
+            x = PLATEAU_CENTRE[0] + r * math.cos(angle)
+            z = PLATEAU_CENTRE[1] + r * math.sin(angle)
+            reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": CHECKER_NAME, "x": x, "z": z})
+            if reply.get("outside"):
+                continue
+            normal = reply.get("normal", [0.0, 1.0, 0.0])
+            value = luminance(pixel_rgb(plateau, *project_down(plateau_eye, [x, reply["height"], z])))
+            tone = 0 if light_cell(x, z) else 1
+            # A sample on an antialiased cell edge has neither tone.
+            if min(x % CHECKER_CELL_SIZE, -x % CHECKER_CELL_SIZE, z % CHECKER_CELL_SIZE, -z % CHECKER_CELL_SIZE) < 1.0:
+                continue
+            if (r < 6.0) and (normal[1] > 0.999):
+                flat[tone].append(value)
+            elif normal[1] < 0.5:
+                steep[tone].append(value)
+    check("render checker: a steep side of a sculpted plateau, seen at a grazing angle, is darker than the flat top seen head on",
+          raised.get("recorded") and all((len(steep[t]) >= 8) and (len(flat[t]) >= 8) and (max(steep[t]) < min(flat[t])) for t in (0, 1)),
+          "; ".join(f"{('light', 'dark')[t]}: {len(steep[t])} steep samples up to {max(steep[t], default=-1):.0f}, "
+                    f"{len(flat[t])} top samples from {min(flat[t], default=-1):.0f}" for t in (0, 1)))
+
+    # Far chunks at a higher level of detail: the checker fades to its mean tone instead of aliasing.
+    editor.call("set_graphics_preset", {"lod_enabled": True})
+    editor.wait_idle()
+    far_eye = [-250.0, 30.0, 0.0]
+    chunk_ids = [chunk["id"] for chunk in created.get("chunks", [])]
+    editor.call("set_item_property", {"item_id": created["id"], "property": "visible", "value": "false"})
+    editor.wait_idle()
+    far_empty_path, _ = render_camera(editor, scene, "checker_far_empty.png", {"eye": far_eye, "target": [256.0, 0.0, 0.0]})
+    editor.call("set_item_property", {"item_id": created["id"], "property": "visible", "value": "true"})
+    editor.wait_idle()
+    far_path, far_reply = render_camera(editor, scene, "checker_far.png", {"eye": far_eye, "target": [256.0, 0.0, 0.0]}, lod_nodes=chunk_ids)
+    width, height, far_pixels = pav.decode_png(far_path)
+    _, _, far_empty = pav.decode_png(far_empty_path)
+    def is_terrain(x, y):
+        # The background shifts by a few levels with the terrain in view.
+        i = 4 * (y * width + x)
+        return sum(abs(far_pixels[i + c] - far_empty[i + c]) for c in range(3)) > 24
+    edge_row = next((y for y in range(height) if is_terrain(width // 2, y)), None)
+    band = []
+    if edge_row is not None:
+        for y in range(edge_row + 2, min(edge_row + 8, height)):
+            for x in range(width // 4, (3 * width) // 4):
+                if is_terrain(x, y):
+                    i = 4 * (y * width + x)
+                    band.append(luminance(far_pixels[i:i + 3]))
+    mean = sum(band) / max(len(band), 1)
+    deviation = math.sqrt(sum((v - mean) ** 2 for v in band) / max(len(band), 1))
+    selection = far_reply.get("lod_selection", {})
+    far_levels = [max(entry.get("levels", [0])) for entry in selection.get("entries", []) if entry.get("purpose") == "color"]
+    check("render checker: the far band of chunks at a higher level shows no strong aliasing (small pixel deviation)",
+          (len(band) > 500) and (deviation < 0.1 * tone_gap) and (max(far_levels, default=0) > 0),
+          f"edge row {edge_row}, {len(band)} band pixels, deviation {deviation:.2f} (tone gap {tone_gap:.1f}), highest level {max(far_levels, default=0)}")
+    print(f"images: {top_path}, {plateau_path}, {far_path}", flush=True)
 
 
 # --- pick ---------------------------------------------------------------------------------------
@@ -2019,6 +2215,9 @@ def run_place(editor):
     for arguments in (PLACE_ARGS, ZERO_ARGS):
         editor.call("terrain_create", dict(arguments, scene_name=scene))
         editor.wait_idle()
+    # Level 0 everywhere: a coarser level draws the plateau's side on fewer vertices than the sampled points.
+    editor.call("set_graphics_preset", {"lod_enabled": False})
+    editor.wait_idle()
     raised = editor.call("terrain_stroke", {"scene_name": scene, "terrain_name": PLACE_NAME, "operation": "raise", "points": [PLATEAU],
                                            "radius": 12.0, "strength": PLATEAU_RISE, "falloff": 0.25, "time_step": 1.0})
     editor.wait_idle()

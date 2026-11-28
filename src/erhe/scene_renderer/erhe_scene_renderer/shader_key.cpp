@@ -92,7 +92,8 @@ namespace {
                 {"ERHE_BXDF_MODEL_ANISOTROPIC_BRDF",         u(Bxdf_model::anisotropic_brdf)},
                 {"ERHE_BXDF_MODEL_ANISOTROPIC_SLOPE",        u(Bxdf_model::anisotropic_slope)},
                 {"ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY", u(Bxdf_model::anisotropic_engine_ready)},
-                {"ERHE_BXDF_MODEL_LEAF",                     u(Bxdf_model::leaf)}
+                {"ERHE_BXDF_MODEL_LEAF",                     u(Bxdf_model::leaf)},
+                {"ERHE_BXDF_MODEL_TERRAIN_CHECKER",          u(Bxdf_model::terrain_checker)}
             });
         }
         case Shader_int::MATERIAL_BLENDING_MODE: {
@@ -564,7 +565,9 @@ auto Shader_key::derive(
             key.set(Shader_bool::USE_VERTEX_VARYING_TANGENT,   true);
             key.set(Shader_bool::USE_VERTEX_VARYING_BITANGENT, true);
         }
-        if (has_texcoord_0 && needs_texgen(erhe::primitive::Texgen_mode::uv0)) {
+        // The terrain checker draws its pattern from texcoord 0.
+        const bool is_terrain_checker = (data.bxdf_model == erhe::primitive::Bxdf_model::terrain_checker);
+        if (has_texcoord_0 && (needs_texgen(erhe::primitive::Texgen_mode::uv0) || is_terrain_checker)) {
             key.set(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0, true);
         }
         if (has_texcoord_1 && needs_texgen(erhe::primitive::Texgen_mode::uv1)) {
@@ -661,6 +664,7 @@ void set_fp16_paths_axis(Shader_key& key, const uint32_t mask)
 {
     const bool lit_color_variant =
         (key.get(Shader_int::BXDF_MODEL) != static_cast<uint32_t>(erhe::primitive::Bxdf_model::unlit)) &&
+        (key.get(Shader_int::BXDF_MODEL) != static_cast<uint32_t>(erhe::primitive::Bxdf_model::terrain_checker)) &&
         (key.get(Shader_int::SHADER_DEBUG) == static_cast<uint32_t>(Shader_debug::none)) &&
         !key.get(Shader_bool::VARIANT_DEPTH_ONLY) &&
         !key.get(Shader_bool::VARIANT_ID_RENDER) &&

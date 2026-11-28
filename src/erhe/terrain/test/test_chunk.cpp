@@ -279,6 +279,38 @@ TEST(Terrain_chunk, skirts_hang_outward_below_the_border)
     }
 }
 
+TEST(Terrain_chunk, texcoords_are_region_uv)
+{
+    // Two chunks per region side; the chunks on either side of a region border meet at UV 1 and UV 0.
+    Terrain_data terrain{0.5f, 128};
+    for (const glm::ivec2 region : {glm::ivec2{0, 0}, glm::ivec2{1, 0}, glm::ivec2{-1, -1}}) {
+        fill_plane(terrain, region, 0.0f, 0.0f);
+    }
+    const auto grid_uv = [](const Chunk_mesh_buffers& buffers, const int a, const int b) -> glm::vec2 {
+        return buffers.texcoords[static_cast<std::size_t>(b * erhe::terrain::chunk_vertex_side + a)];
+    };
+    Chunk_mesh_buffers buffers;
+    ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{1, 0}, Chunk_build_settings{}, buffers));
+    ASSERT_EQ(buffers.texcoords.size(), chunk_vertex_count);
+    EXPECT_EQ(grid_uv(buffers, 0,  0),  (glm::vec2{0.5f, 0.0f}));
+    EXPECT_EQ(grid_uv(buffers, 64, 0),  (glm::vec2{1.0f, 0.0f}));
+    EXPECT_EQ(grid_uv(buffers, 32, 64), (glm::vec2{0.75f, 0.5f}));
+    // A skirt vertex has its edge vertex's UV.
+    for (std::size_t skirt = chunk_grid_vertex_count; skirt < chunk_vertex_count; ++skirt) {
+        const glm::vec3 above = buffers.positions[skirt] + glm::vec3{0.0f, buffers.skirt_depth, 0.0f};
+        const glm::ivec2 g{static_cast<int>(std::lround(above.x / 0.5f)), static_cast<int>(std::lround(above.z / 0.5f))};
+        EXPECT_EQ(buffers.texcoords[skirt], grid_uv(buffers, g.x, g.y)) << "skirt vertex " << skirt;
+    }
+
+    ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{2, 0}, Chunk_build_settings{}, buffers));
+    EXPECT_EQ(grid_uv(buffers, 0,  0), (glm::vec2{0.0f, 0.0f}));
+    EXPECT_EQ(grid_uv(buffers, 64, 64), (glm::vec2{0.5f, 0.5f}));
+
+    ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{-1, -1}, Chunk_build_settings{}, buffers));
+    EXPECT_EQ(grid_uv(buffers, 0,  0),  (glm::vec2{0.5f, 0.5f}));
+    EXPECT_EQ(grid_uv(buffers, 64, 64), (glm::vec2{1.0f, 1.0f}));
+}
+
 TEST(Terrain_chunk, chunk_at_the_edge_of_the_allocated_area)
 {
     // A lone region of 64 samples: chunk (0, 0) has 63 x 63 quads; the last cell of a row or column is clamped.

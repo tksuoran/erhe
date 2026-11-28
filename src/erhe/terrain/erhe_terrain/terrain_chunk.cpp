@@ -383,6 +383,7 @@ void clear_buffers(Chunk_mesh_buffers& out)
     out.positions.clear();
     out.normals.clear();
     out.colors.clear();
+    out.texcoords.clear();
     for (Chunk_level& level : out.levels) {
         level.indices.clear();
         level.surface_index_count = 0;
@@ -447,6 +448,10 @@ auto build_chunk_mesh(
     out.positions.resize(chunk_vertex_count);
     out.normals  .resize(chunk_vertex_count);
     out.colors   .resize(chunk_vertex_count);
+    out.texcoords.resize(chunk_vertex_count);
+    // A chunk lies in the region of its first sample; its far border samples get UV 1.
+    const glm::ivec2 region_min    = terrain.get_region_sample_rectangle(terrain.get_region_of_sample(samples.min)).min;
+    const float      region_extent = static_cast<float>(terrain.get_region_size());
     for (int b = 0; b < chunk_vertex_side; ++b) {
         for (int a = 0; a < chunk_vertex_side; ++a) {
             const std::size_t g      = gather_index(a, b);
@@ -470,6 +475,10 @@ auto build_chunk_mesh(
             out.positions[v] = glm::vec3{static_cast<float>(a) * spacing, height, static_cast<float>(b) * spacing};
             out.normals  [v] = normal;
             out.colors   [v] = get_terrain_color(normal, height, settings.snow_height);
+            out.texcoords[v] = glm::vec2{
+                static_cast<float>(samples.min.x + a - region_min.x) / region_extent,
+                static_cast<float>(samples.min.y + b - region_min.y) / region_extent
+            };
         }
     }
 
@@ -521,12 +530,14 @@ auto build_chunk_mesh(
             out.positions[skirt] = out.positions[source] - drop;
             out.normals  [skirt] = out.normals[source];
             out.colors   [skirt] = out.colors[source];
+            out.texcoords[skirt] = out.texcoords[source];
         }
     }
     const std::uint32_t notch_source = grid_vertex(glm::ivec2{63, 63});
     out.positions[notch_skirt_vertex] = out.positions[notch_source] - drop;
     out.normals  [notch_skirt_vertex] = out.normals[notch_source];
     out.colors   [notch_skirt_vertex] = out.colors[notch_source];
+    out.texcoords[notch_skirt_vertex] = out.texcoords[notch_source];
     return true;
 }
 

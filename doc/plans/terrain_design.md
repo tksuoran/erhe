@@ -78,15 +78,18 @@ position, so regions filled with the same parameters join continuously.
   while at least one of its quads exists; quads that do not exist are left
   out of its index lists.
 - `build_chunk_mesh()` fills caller-owned buffers: one vertex per sample
-  of the chunk (65 x 65) with position, normal and color, and one triangle
-  index list per level of detail.
+  of the chunk (65 x 65) with position, normal, color and region UV, and one
+  triangle index list per level of detail.
 - Normals come from central differences of the heights, reading across
   chunk and region borders, so shading is continuous over them (T3.4).
   At the edge of the allocated area the difference is one sided.
 - Color is the fixed ramp of increment 1: a slope term (flat to steep:
   grass green to rock grey, between 25 and 45 degrees) and a height term
   (snow white above a height the terrain item holds, default 120 m,
-  blended over 10 m).
+  blended over 10 m). The surface draws a gray checkerboard of 16 cells per
+  region side in region UV, shaded by V.N without scene lights, with the
+  ramp as a slight tint (the terrain checker shading model,
+  `doc/editor/terrain.md` "The terrain item").
 - Levels of detail: level k draws the chunk with a sample stride of 2^k,
   k = 0 .. 4 (64, 32, 16, 8 and 4 quads per side). All levels index the
   same vertices. The error of level k is the largest vertical distance
