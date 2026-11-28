@@ -393,3 +393,38 @@ TEST(Shader_key_leaf, leaf_is_lit_and_reads_the_normal)
     EXPECT_EQ(key.get(Shader_int::BXDF_MODEL), static_cast<uint32_t>(Bxdf_model::leaf));
     EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
 }
+
+// USE_LAYER_MATERIALS needs a material with a layer and both layer weight attributes
+// (doc/erhe/shader_variants.md "Layer materials").
+TEST(Shader_key_layer_materials, axis_follows_the_material_and_the_format)
+{
+    const Vertex_format plain_format = make_format(true);
+    Vertex_format       layer_format = make_format(true);
+    layer_format.streams.push_back(
+        Vertex_stream{
+            3,
+            {
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+            }
+        }
+    );
+    Vertex_format half_format = make_format(true);
+    half_format.streams.push_back(
+        Vertex_stream{3, {{Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low}}}
+    );
+    const std::shared_ptr<Material> layered = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Material> plain   = make_material(Bxdf_model::isotropic_brdf);
+    erhe::primitive::Layer_materials layers{};
+    layers[1] = make_material(Bxdf_model::isotropic_brdf);
+    layered->set_layer_materials(layers);
+
+    EXPECT_TRUE (Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &plain_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &half_format,  Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(Shader_key{}.derive(plain.get(),   &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(Shader_key{}.derive(nullptr,       &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
+    // An empty list turns it off again.
+    layered->set_layer_materials(erhe::primitive::Layer_materials{});
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
+}

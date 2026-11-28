@@ -1,5 +1,5 @@
 // Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_raycast, terrain_add_region,
-// terrain_remove_region, terrain_set_surface, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
+// terrain_remove_region, terrain_set_surface, terrain_set_palette, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -27,6 +27,9 @@
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_terrain/terrain_raycast.hpp"
+#include "erhe_terrain/terrain_surface.hpp"
+#include "erhe_primitive/material.hpp"
+#include "content_library/content_library.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
@@ -35,6 +38,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -265,6 +269,24 @@ namespace {
             {"name",  chunk.mesh->get_name()}
         });
     }
+    json palette = json::array();
+    for (std::size_t entry = 0; entry < terrain.get_palette().size(); ++entry) {
+        const std::shared_ptr<erhe::primitive::Material>& material = terrain.get_palette()[entry];
+        palette.push_back({
+            {"entry",         entry},
+            {"material_name", material ? json(material->get_name()) : json()},
+            {"material_id",   material ? json(material->get_id())   : json()}
+        });
+    }
+    const erhe::terrain::Surface_rule& rule = terrain.get_surface_rule();
+    const auto rule_entry = [](const std::optional<std::uint8_t> entry) -> json {
+        return entry.has_value() ? json(entry.value()) : json();
+    };
+    const json surface_rule{
+        {"flat",  rule_entry(rule.flat_entry)},
+        {"steep", rule_entry(rule.steep_entry)},
+        {"snow",  rule_entry(rule.snow_entry)}
+    };
     const std::optional<glm::vec2> kept_range = terrain.get_height_range();
     const erhe::terrain::Sample_rectangle bounds = data.get_allocated_bounds();
     float      height_min = 0.0f;
@@ -309,6 +331,8 @@ namespace {
         {"height_max",     has_range ? json(height_max) : json()},
         {"kept_height_range", kept_range.has_value() ? json::array({kept_range->x, kept_range->y}) : json()},
         {"hash",           data.hash_heights().to_hex()},
+        {"palette",        palette},
+        {"surface_rule",   surface_rule},
         {"chunk_count",    terrain.get_chunks().size()},
         {"chunks",         chunks}
     };
@@ -476,12 +500,23 @@ auto Mcp_server::query_terrain_get_height(const json& args) -> std::string
         return make_json_content({{"terrain_id", terrain->get_id()}, {"outside", true}}).dump();
     }
     const glm::vec3 n = normal.value();
+    const std::optional<erhe::terrain::Surface_weights> weights = erhe::terrain::get_surface_weights_at(
+        terrain->get_data(), terrain->get_surface_rule(), terrain->get_snow_height(), terrain->get_local_position(world_position)
+    );
+    json surface_weights = json();
+    if (weights.has_value()) {
+        surface_weights = json::array();
+        for (const float weight : weights.value()) {
+            surface_weights.push_back(weight);
+        }
+    }
     return make_json_content({
-        {"terrain_id", terrain->get_id()},
-        {"outside",    false},
-        {"height",     height.value()},
-        {"position",   json::array({x, height.value(), z})},
-        {"normal",     json::array({n.x, n.y, n.z})}
+        {"terrain_id",      terrain->get_id()},
+        {"outside",         false},
+        {"height",          height.value()},
+        {"position",        json::array({x, height.value(), z})},
+        {"normal",          json::array({n.x, n.y, n.z})},
+        {"surface_weights", surface_weights}
     }).dump();
 }
 
@@ -659,6 +694,131 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     reply["recorded"]       = changed;
     reply["rebuilt_chunks"] = rebuild.chunks;
     reply["rebuilt_bodies"] = rebuild.bodies;
+    reply["scene_name"]     = scene_name;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
+{
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "entries", "rule"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("terrain_set_palette: unknown argument '{}'", unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_set_palette: " + error);
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content("terrain_set_palette: " + error);
+    }
+    Terrain_palette_change change{};
+    const Terrain_palette& before = terrain->get_palette();
+    if (args.contains("entries")) {
+        const json& entries = args.at("entries");
+        if (!entries.is_array() || (entries.size() > erhe::terrain::surface_entry_count)) {
+            return make_error_content(fmt::format("terrain_set_palette: 'entries' must be an array of at most {} items", erhe::terrain::surface_entry_count));
+        }
+        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+        for (std::size_t entry = 0; entry < erhe::terrain::surface_entry_count; ++entry) {
+            std::shared_ptr<erhe::primitive::Material> material;
+            if (entry < entries.size()) {
+                const json& item = entries.at(entry);
+                if (item.is_string()) {
+                    const std::string name = item.get<std::string>();
+                    if (library) {
+                        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+                        for (const std::shared_ptr<erhe::primitive::Material>& candidate : library->get_all<erhe::primitive::Material>()) {
+                            if (candidate->get_name() == name) {
+                                material = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    if (!material && before[entry] && (before[entry]->get_name() == name)) {
+                        material = before[entry]; // the entry's own material, also when deleted from the library since
+                    }
+                    if (!material) {
+                        return make_error_content(fmt::format("terrain_set_palette: entry {}: no material named '{}' in the scene's material library", entry, name));
+                    }
+                } else if (item.is_number_unsigned()) {
+                    material = find_material_by_id(item.get<std::size_t>());
+                    if (!material) {
+                        return make_error_content(fmt::format("terrain_set_palette: entry {}: no material with id {}", entry, item.get<std::size_t>()));
+                    }
+                } else if (!item.is_null()) {
+                    return make_error_content(fmt::format("terrain_set_palette: entry {} must be a material name, a material id or null", entry));
+                }
+            }
+            if (material == before[entry]) {
+                continue; // an unchanged entry keeps its material, also one deleted from the library since
+            }
+            if (material) {
+                const std::optional<std::string> refusal = palette_material_refusal(*scene_root, *material);
+                if (refusal.has_value()) {
+                    return make_error_content(fmt::format("terrain_set_palette: entry {}: {}", entry, refusal.value()));
+                }
+            }
+            change.entries[entry] = material;
+        }
+    }
+    if (args.contains("rule")) {
+        const json& rule_json = args.at("rule");
+        if (!rule_json.is_object()) {
+            return make_error_content("terrain_set_palette: 'rule' must be an object {flat, steep, snow}");
+        }
+        const std::optional<std::string> unknown_rule = find_unknown_key(rule_json, {"flat", "steep", "snow"});
+        if (unknown_rule.has_value()) {
+            return make_error_content(fmt::format("terrain_set_palette: unknown rule key '{}'", unknown_rule.value()));
+        }
+        erhe::terrain::Surface_rule rule = terrain->get_surface_rule();
+        const std::pair<const char*, std::optional<std::uint8_t>*> fields[] = {
+            {"flat", &rule.flat_entry}, {"steep", &rule.steep_entry}, {"snow", &rule.snow_entry}
+        };
+        for (const std::pair<const char*, std::optional<std::uint8_t>*>& field : fields) {
+            if (!rule_json.contains(field.first)) {
+                continue;
+            }
+            const json& value = rule_json.at(field.first);
+            if (value.is_null()) {
+                field.second->reset();
+            } else if (value.is_number_unsigned() && (value.get<std::uint64_t>() < erhe::terrain::surface_entry_count)) {
+                *field.second = static_cast<std::uint8_t>(value.get<std::uint64_t>());
+            } else {
+                return make_error_content(fmt::format("terrain_set_palette: rule '{}' must be a palette entry 0 .. {} or null", field.first, erhe::terrain::surface_entry_count - 1));
+            }
+        }
+        const std::optional<std::string> refusal = surface_rule_refusal(rule);
+        if (refusal.has_value()) {
+            return make_error_content("terrain_set_palette: " + refusal.value());
+        }
+        const erhe::terrain::Surface_rule& current = terrain->get_surface_rule();
+        if ((rule.flat_entry != current.flat_entry) || (rule.steep_entry != current.steep_entry) || (rule.snow_entry != current.snow_entry)) {
+            change.rule = rule;
+        }
+    }
+    const bool  changed        = !change.is_empty();
+    std::size_t rebuilt_chunks = 0;
+    if (changed) {
+        const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
+        const std::shared_ptr<Terrain_palette_operation> operation = std::make_shared<Terrain_palette_operation>(terrain_shared, change);
+        const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+        if (outcome == Operation_outcome::refused) {
+            return make_error_content("terrain_set_palette: " + operation->get_error());
+        }
+        if (outcome == Operation_outcome::deferred) {
+            return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
+        }
+        rebuilt_chunks = operation->get_rebuilt_chunks();
+    }
+    json reply = terrain_to_json(*terrain);
+    reply["recorded"]       = changed;
+    reply["rebuilt_chunks"] = rebuilt_chunks;
     reply["scene_name"]     = scene_name;
     return make_json_content(reply).dump();
 }

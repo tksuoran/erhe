@@ -3,6 +3,7 @@
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/primitive_log.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <glm/gtc/constants.hpp>
 
@@ -700,6 +701,7 @@ Material::Material() = default;
 Material::Material(const Material& other)
     : Item{other}
     , m_data{other.m_data}
+    , m_layer_materials{other.m_layer_materials}
 {
     register_slot_texture_users();
 }
@@ -711,7 +713,8 @@ Material& Material::operator=(const Material& other)
     }
     unregister_slot_texture_users();
     Item::operator=(other);
-    m_data = other.m_data;
+    m_data            = other.m_data;
+    m_layer_materials = other.m_layer_materials;
     register_slot_texture_users();
     ++m_change_serial;
     return *this;
@@ -741,6 +744,33 @@ void Material::on_referenced_texture_changed()
 void Material::notify_texture_rebaked()
 {
     ++m_change_serial;
+}
+
+void Material::set_layer_materials(const Layer_materials& layer_materials)
+{
+    for (const std::shared_ptr<Material>& layer : layer_materials) {
+        ERHE_VERIFY(layer.get() != this);
+    }
+    if (layer_materials == m_layer_materials) {
+        return;
+    }
+    m_layer_materials = layer_materials;
+    ++m_change_serial;
+}
+
+auto Material::get_layer_materials() const -> const Layer_materials&
+{
+    return m_layer_materials;
+}
+
+auto Material::has_layer_materials() const -> bool
+{
+    for (const std::shared_ptr<Material>& layer : m_layer_materials) {
+        if (layer) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Advances the change serial - every property of a material is a record or
@@ -1123,6 +1153,7 @@ auto Material::to_property_set(const Material_values& values) -> erhe::property:
     return
         (lhs.get_name() == rhs.get_name()) &&
         (lhs.get_data() == rhs.get_data()) &&
+        (lhs.get_layer_materials() == rhs.get_layer_materials()) &&
         (lhs.get_style() == rhs.get_style()) && // D25: the same shared style, or none
         (erhe::property::Property_set::read_local_values(lhs) == erhe::property::Property_set::read_local_values(rhs));
 }

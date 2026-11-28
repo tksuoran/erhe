@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -104,6 +105,12 @@ public:
     std::size_t back_base_color_roughness;         // vec4
     std::size_t diffuse_transmission;              // vec4
     std::size_t thickness;                         // float
+
+    // The record indices of the layer materials 0 .. 3 and 4 .. 7 in the same buffer, 0xffffffff for an empty
+    // entry (doc/erhe/scene_renderer.md "Material records"); the first starts at the 16-byte boundary after
+    // thickness.
+    std::size_t layer_materials_low;               // uvec4
+    std::size_t layer_materials_high;              // uvec4
 };
 
 // The texture half of one material record, resolved: the exact texture and
@@ -155,6 +162,9 @@ public:
     // (diffuse transmission color, diffuse transmission)
     glm::vec4  diffuse_transmission      {0.0f, 0.0f, 0.0f, 0.0f};
     float      thickness                 {0.0f};
+    // The layer materials' slots in the set the record is written for; not gathered from the material.
+    glm::uvec4 layer_materials_low       {0xffffffffu};
+    glm::uvec4 layer_materials_high      {0xffffffffu};
 
     Material_texture_record_inputs base_color_texture        {};
     Material_texture_record_inputs metallic_roughness_texture{};
@@ -238,11 +248,13 @@ public:
     // storage the caller owns; a null entry is a hole and is zero-filled. It
     // assigns no slot and writes nothing on the Material - the slot IS the
     // index into slot_materials, issued by the Material_set that owns this
-    // buffer.
+    // buffer. slot_layers holds each record's layer material slots, as many
+    // entries as slot_materials.
     void write_records(
         std::span<std::byte>                              gpu_data,
         erhe::graphics::Texture_heap&                     texture_heap,
-        std::span<const erhe::primitive::Material* const> slot_materials
+        std::span<const erhe::primitive::Material* const> slot_materials,
+        std::span<const std::array<uint32_t, 8>>          slot_layers
     );
 
     [[nodiscard]] auto get_record_byte_count() const -> std::size_t;

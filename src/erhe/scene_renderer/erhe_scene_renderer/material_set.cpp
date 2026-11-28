@@ -16,6 +16,8 @@
 
 namespace erhe::scene_renderer {
 
+static_assert(std::tuple_size_v<decltype(Material_slot::layer_slots)> == erhe::primitive::max_layer_material_count);
+
 // The GPU half, held apart only so that a membership-only set costs nothing
 // and needs no device (R16). Buffer and heap are always reset and rewritten
 // together: a heap handle baked into a record is meaningless in any other
@@ -153,6 +155,8 @@ public:
     // Slot-ordered view of the table, holes null. A member so the per-write
     // allocation is amortized. Read by update() only.
     std::vector<const erhe::primitive::Material*>     slot_materials;
+    // Slot-ordered layer slots of each record, beside slot_materials.
+    std::vector<std::array<uint32_t, 8>>              slot_layers;
     bool                                              force_dirty {true};
     std::size_t                                       write_count {0};
     std::size_t                                       written_byte_count{0};
@@ -217,6 +221,9 @@ void Material_set::update(erhe::graphics::Command_buffer& command_buffer)
     ERHE_PROFILE_FUNCTION();
     ERHE_VERIFY(m_gpu);
 
+    // Layer members first: the slots a layered record names are covered by the write below.
+    sync_layer_materials();
+
     // One integer compare per live member. Every write to what a record is
     // built from advances the material's change serial - the colour picker
     // drag and the MCP edit_material tool go through Material's setters and so
@@ -249,6 +256,8 @@ void Material_set::update(erhe::graphics::Command_buffer& command_buffer)
     ERHE_VERIFY(slot_count >= first_material_slot_index); // the reserved default slots are always live
     m_gpu->slot_materials.clear();
     m_gpu->slot_materials.resize(slot_count, nullptr);
+    m_gpu->slot_layers.clear();
+    m_gpu->slot_layers.resize(slot_count, c_no_layer_slots);
     // The write below covers every slot, so every live slot's serial is
     // recorded here - including the ones whose material did not change and the
     // ones allocated since the previous write.
@@ -258,6 +267,7 @@ void Material_set::update(erhe::graphics::Command_buffer& command_buffer)
             continue;
         }
         m_gpu->slot_materials[i] = slot.material.get();
+        m_gpu->slot_layers[i]    = slot.layer_slots;
         if (slot.material != nullptr) {
             slot.recorded_serial = slot.material->get_change_serial();
         }
@@ -274,7 +284,7 @@ void Material_set::update(erhe::graphics::Command_buffer& command_buffer)
     const std::size_t byte_count       = slot_count * entry_byte_count;
 
     const std::span<std::byte> gpu_data = m_gpu->buffer.begin_write(byte_count);
-    m_gpu->material_buffer.write_records(gpu_data, texture_heap, m_gpu->slot_materials);
+    m_gpu->material_buffer.write_records(gpu_data, texture_heap, m_gpu->slot_materials, m_gpu->slot_layers);
     m_gpu->buffer.commit(byte_count);
     m_gpu->current_heap = heap_index;
     m_gpu->publish();
@@ -327,10 +337,13 @@ auto Material_set::allocate_slot(const std::shared_ptr<erhe::primitive::Material
     Material_slot& slot = m_materials[index];
     // The generation was bumped when the slot was freed, so a Material_slot_id
     // issued for the previous occupant no longer validates.
-    slot.material   = material;
-    slot.in_library = false;
-    slot.use_count  = 0;
-    slot.alive        = true;
+    slot.material        = material;
+    slot.in_library      = false;
+    slot.use_count       = 0;
+    slot.layer_use_count = 0;
+    slot.layer_slots     = c_no_layer_slots;
+    slot.layer_serial.reset();
+    slot.alive           = true;
     // A reused slot must not carry the previous occupant's recorded serial
     // into the first update after the reuse, and a slot that has never been
     // written must be gathered whatever serial its material carries.
@@ -343,8 +356,13 @@ auto Material_set::allocate_slot(const std::shared_ptr<erhe::primitive::Material
 void Material_set::release_slot_if_unreferenced(const uint32_t index)
 {
     ERHE_VERIFY(index < m_materials.size());
+    if (!m_materials[index].alive || m_materials[index].in_library || (m_materials[index].use_count > 0)) {
+        return;
+    }
+    // Held as a layer at most: its own layers go first, which may free this slot through a cycle.
+    release_layer_slots(index);
     Material_slot& slot = m_materials[index];
-    if (!slot.alive || slot.in_library || (slot.use_count > 0)) {
+    if (!slot.alive || (slot.layer_use_count > 0)) {
         return;
     }
     m_index_by_material.erase(slot.material.get());
@@ -353,6 +371,68 @@ void Material_set::release_slot_if_unreferenced(const uint32_t index)
     ++slot.generation;
     m_free_slots.push_back(index);
     m_membership_dirty = true;
+}
+
+void Material_set::release_layer_slots(const uint32_t index)
+{
+    // Cleared before the releases, which can come back to this slot through a cycle.
+    const std::array<uint32_t, 8> layer_slots = m_materials[index].layer_slots;
+    m_materials[index].layer_slots = c_no_layer_slots;
+    m_materials[index].layer_serial.reset();
+    for (const uint32_t layer_index : layer_slots) {
+        if (layer_index == Material_slot_id::invalid_index) {
+            continue;
+        }
+        Material_slot& layer = m_materials[layer_index];
+        ERHE_VERIFY(layer.alive && (layer.layer_use_count > 0));
+        --layer.layer_use_count;
+        release_slot_if_unreferenced(layer_index);
+    }
+}
+
+void Material_set::sync_layer_materials()
+{
+    // By index: allocate_slot() can grow the table, and a slot it appends is visited by this same loop.
+    for (std::size_t i = first_material_slot_index; i < m_materials.size(); ++i) {
+        if (!m_materials[i].alive || !m_materials[i].material) {
+            continue;
+        }
+        const bool held_outside = m_materials[i].in_library || (m_materials[i].use_count > 0);
+        if (!held_outside) {
+            continue; // release_slot_if_unreferenced() already let its layers go
+        }
+        const uint64_t serial = m_materials[i].material->get_change_serial();
+        if (m_materials[i].layer_serial == serial) {
+            continue;
+        }
+        // The new references first, so a layer in both lists never drops to zero in between.
+        const erhe::primitive::Layer_materials layers = m_materials[i].material->get_layer_materials();
+        std::array<uint32_t, 8> new_slots = c_no_layer_slots;
+        for (std::size_t layer = 0; layer < layers.size(); ++layer) {
+            if (!layers[layer]) {
+                continue;
+            }
+            new_slots[layer] = allocate_slot(layers[layer]);
+            ++m_materials[new_slots[layer]].layer_use_count;
+        }
+        const std::array<uint32_t, 8> old_slots = m_materials[i].layer_slots;
+        m_materials[i].layer_slots  = new_slots;
+        m_materials[i].layer_serial = serial;
+        for (const uint32_t layer_index : old_slots) {
+            if (layer_index == Material_slot_id::invalid_index) {
+                continue;
+            }
+            ERHE_VERIFY(m_materials[layer_index].layer_use_count > 0);
+            --m_materials[layer_index].layer_use_count;
+            release_slot_if_unreferenced(layer_index);
+        }
+    }
+}
+
+auto Material_set::get_layer_slots(const uint32_t index) const -> const std::array<uint32_t, 8>&
+{
+    ERHE_VERIFY(index < m_materials.size());
+    return m_materials[index].layer_slots;
 }
 
 void Material_set::sync_library(const std::span<const std::shared_ptr<erhe::primitive::Material>> materials)

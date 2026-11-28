@@ -53,6 +53,7 @@ and flags:
 | `ERHE_USE_DETAIL_BLEND` | `material.detail_blend` ("Detail blend" below) |
 | `ERHE_USE_DETAIL_BLEND_TEXTURE` | `ERHE_USE_DETAIL_BLEND` and a texture in the `detail_blend` slot |
 | `ERHE_USE_DETAIL_BLEND_NOISE` | `ERHE_USE_DETAIL_BLEND` and `material.detail_blend_noise_amount > 0` |
+| `ERHE_USE_LAYER_MATERIALS` | the material has a layer material (`has_layer_materials()`) AND the vertex format has both layer weight attributes ("Layer materials" below) |
 
 The bool axes are bits of a `Shader_bool_mask` (`uint64_t`): the force
 enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
@@ -63,6 +64,37 @@ enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
 `anisotropic_brdf`, `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`;
 the leaf model is described in [leaf_material.md](leaf_material.md)). The GLSL `BXDF_CALL` macro in `standard.frag` dispatches on
 this constant.
+
+### Layer materials
+
+`ERHE_USE_LAYER_MATERIALS` (variant code `LyM`) shades a layered material
+(`doc/erhe/primitive.md` "Layer materials"). `standard.vert` passes the two
+weight attributes (`a_custom_8`, `a_custom_9`) as `v_layer_weights_low` /
+`_high` (locations 28 and 29), and `standard.frag`'s
+`erhe_layer_material_mix()` sums over the eight layers, each by its
+interpolated weight:
+
+- the base color: the layer record's base color factor times its base color
+  texture sampled at the world (x, z) position in metres, transformed by the
+  layer's own base color rotation / scale and offset;
+- the roughness and the metallic factor of the layer record.
+
+The layer records are those the record's `layer_materials_low` / `_high`
+name. An empty entry contributes the layered material's own base color
+factor, roughness and metallic; a layer whose weight is 0 is skipped. The
+texture fetch takes explicit gradients (`sample_texture_grad()`,
+`erhe_texture.glsl`) of the world (x, z) taken before the loop in uniform
+control flow, so the skip is correct with implicit derivatives unavailable
+in the branch. The mix replaces the layered material's own base color factor
+and texture, roughness and metallic; the vertex color still multiplies the
+base color, and the opacity, normal, occlusion and emissive inputs are the
+layered material's own (a layer's other slots are not read). The lighting,
+the shadows and every debug mode run once on the mix; the Terrain Checker
+reads the layered material's own texture transform and tints with the mixed
+base color. Position passes (depth, shadow, ID) do not carry the axis, and the
+ray tracer reads the layered material's own record. The draw lists' material
+identity hash folds `has_layer_materials()` in, since `derive(material,
+nullptr)` cannot see the weight attributes.
 
 ### Terrain checker
 

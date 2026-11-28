@@ -141,8 +141,8 @@ membership.
 `Material_interface` builds the `Material` struct of `material_block`
 (`material.materials[]`, binding 0, std430) at startup in one of two
 layouts with the same member names and order: every float field as a
-32-bit float (368 bytes per record), or as a 16-bit float (`float16_t`,
-`f16vec2`, `f16vec4`; 224 bytes) when `use_half_material_records()` holds
+32-bit float (464 bytes per record), or as a 16-bit float (`float16_t`,
+`f16vec2`, `f16vec4`; 288 bytes) when `use_half_material_records()` holds
 (`Material_interface::half_records`): the device reports
 `storage_buffer_16bit_access` and `shader_float16`, and
 `Graphics_config::material_record_half` is `on`, or `auto` on Android. The
@@ -166,13 +166,46 @@ height channel of the slot's texture, as component indices), which completes
 the 16 bytes of `input_sources`; the detail blend slot's `rotation_scale`
 (`vec4`); `vec4 detail_blend_parameters` (height influence, transition
 width, noise amount, noise scale); the slot's texture handle
-(`uvec2 detail_blend_texture`) and its `offset` (`vec2`). The struct size
-rounds up to a multiple of 16 bytes: 368 bytes in the 32-bit layout, 224 in
-the half layout, whose last 4 bytes are padding. `Material_record_inputs`
+(`uvec2 detail_blend_texture`) and its `offset` (`vec2`). The leaf fields
+and the layer material fields ("Layer material fields of a material record")
+follow, and the struct ends with the second layer `uvec4`, a multiple of 16
+bytes. `Material_record_inputs`
 holds the same fields (`detail_blend_channels`, `detail_blend_parameters`,
 `detail_blend_texture`) and the default records the property defaults. The
 switch and the noise space are no record fields: they are shader variant
 axes.
+
+### Layer material fields of a material record
+
+The record ends with `uvec4 layer_materials_low` and `uvec4
+layer_materials_high`, 32-bit in both layouts: the record indices, in the
+same buffer, of the material's layer materials 0 .. 3 and 4 .. 7
+(`doc/erhe/primitive.md` "Layer materials"), 0xffffffff for an empty entry
+and for every entry of a material without layers. The first starts at the
+16-byte boundary after `thickness`. `Material_record_inputs` holds the same
+two fields, which `Material_buffer::write_records()` fills from the set's
+layer slots (`slot_layers`, beside `slot_materials`): they are a property of
+the set, not of the material.
+
+### Layer materials in a material set
+
+`Material_set::sync_layer_materials()`, the first step of every `update()`,
+makes the layer materials of a layered member members too: a live slot that
+has a library or an object reference takes a layer reference
+(`Material_slot::layer_use_count` of the layer's slot) to each layer
+material of its material, allocating the layer's slot when it has none, and
+records the slots (`Material_slot::layer_slots`) and the material's change
+serial they were taken at (`layer_serial`); the list is reread only when
+that serial moved. A slot that loses its last library and object reference
+lets its layers go, and is freed once no layer reference holds it either; a
+slot held only as a layer holds no layers of its own, so a cycle of layer
+lists frees with its last outside reference. A layer material is therefore
+a member, its record written and its textures in the heap, while a layered
+material is drawn, also when no mesh uses it. Slots are free-listed and
+stable while referenced, and every write covers every slot, so the layer
+indices of a written copy name the slots of that copy. `get_layer_slots()`
+reads a slot's layer slots; `erhe_scene_renderer_tests` covers membership,
+a list change, a layer that is also in the library, and a cycle.
 
 ### Where a material record's base color and alpha come from
 

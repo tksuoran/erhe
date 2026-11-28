@@ -77,4 +77,27 @@ private:
     Terrain_surface_rebuild  m_rebuild{};
 };
 
+// Sets the changed palette entries and the rule of a terrain (doc/editor/terrain.md "Surface materials").
+class Terrain_palette_operation : public Operation
+{
+public:
+    // The change is not empty; the caller checked surface_rule_refusal() and palette_material_refusal().
+    Terrain_palette_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_palette_change& change);
+
+    // Implements Operation
+    void execute(App_context& context) override;
+    void undo   (App_context& context) override;
+    void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
+
+    // The chunks the last execute or undo rebuilt.
+    [[nodiscard]] auto get_rebuilt_chunks() const -> std::size_t;
+
+private:
+    std::shared_ptr<Terrain> m_terrain;
+    Terrain_palette_change   m_change;
+    // The changed fields' values execute replaced.
+    Terrain_palette_change   m_replaced;
+    std::size_t              m_rebuilt_chunks{0};
+};
+
 } // namespace editor

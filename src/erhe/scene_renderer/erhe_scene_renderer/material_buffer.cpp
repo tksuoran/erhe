@@ -112,6 +112,10 @@ Material_interface::Material_interface(erhe::graphics::Device& graphics_device, 
         .back_base_color_roughness   = add_f4("back_base_color_roughness"  )->get_offset_in_parent(),
         .diffuse_transmission        = add_f4("diffuse_transmission"       )->get_offset_in_parent(),
         .thickness                   = add_f1("thickness"                  )->get_offset_in_parent(),
+
+        // The layer materials' record indices; 32-bit in both layouts, each uvec4 vec4-aligned.
+        .layer_materials_low         = material_struct.add_uvec4("layer_materials_low"        )->get_offset_in_parent(),
+        .layer_materials_high        = material_struct.add_uvec4("layer_materials_high"       )->get_offset_in_parent(),
     };
     material_block.add_struct("materials", &material_struct, erhe::graphics::Shader_resource::unsized_array);
     log_startup->info(
@@ -402,18 +406,22 @@ void Material_buffer::write_record(
     write_floats(offsets.back_base_color_roughness,   &inputs.back_base_color_roughness.x,        4);
     write_floats(offsets.diffuse_transmission,        &inputs.diffuse_transmission.x,             4);
     write_floats(offsets.thickness,                   &inputs.thickness,                          1);
+    write(gpu_data, write_offset + offsets.layer_materials_low,               as_span(inputs.layer_materials_low));
+    write(gpu_data, write_offset + offsets.layer_materials_high,              as_span(inputs.layer_materials_high));
 }
 
 void Material_buffer::write_records(
     const std::span<std::byte>                              gpu_data,
     erhe::graphics::Texture_heap&                           texture_heap,
-    const std::span<const erhe::primitive::Material* const> slot_materials
+    const std::span<const erhe::primitive::Material* const> slot_materials,
+    const std::span<const std::array<uint32_t, 8>>          slot_layers
 )
 {
     ERHE_PROFILE_FUNCTION();
 
     const std::size_t entry_size = get_record_byte_count();
     ERHE_VERIFY(gpu_data.size() >= slot_materials.size() * entry_size);
+    ERHE_VERIFY(slot_layers.size() == slot_materials.size());
 
     // Zero the whole span - holes and the alignment tail included - so a slot
     // that is not live reads as an all-zero record rather than as whatever the
@@ -431,9 +439,13 @@ void Material_buffer::write_records(
     }
 
     std::size_t write_offset = 0;
-    for (const erhe::primitive::Material* material : slot_materials) {
+    for (std::size_t slot = 0, end = slot_materials.size(); slot < end; ++slot) {
+        const erhe::primitive::Material* material = slot_materials[slot];
         if (material != nullptr) {
-            const Material_record_inputs inputs = gather_material_record_inputs(*material, m_sampler_cache);
+            Material_record_inputs inputs = gather_material_record_inputs(*material, m_sampler_cache);
+            const std::array<uint32_t, 8>& layers = slot_layers[slot];
+            inputs.layer_materials_low  = glm::uvec4{layers[0], layers[1], layers[2], layers[3]};
+            inputs.layer_materials_high = glm::uvec4{layers[4], layers[5], layers[6], layers[7]};
             write_record(gpu_data, write_offset, inputs, texture_heap);
         }
         write_offset += entry_size;

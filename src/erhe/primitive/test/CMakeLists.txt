@@ -7,6 +7,7 @@ add_executable(${_target}
     test_material_style.cpp
     test_material_textures.cpp
     test_material_prim.cpp
+    test_material_layers.cpp
     test_mesh_optimizer.cpp
     test_optimized_variant_build.cpp
     test_empty_geometry_build.cpp

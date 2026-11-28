@@ -1,11 +1,14 @@
 #pragma once
 
+#include "erhe_primitive/material.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
+#include "erhe_terrain/terrain_surface.hpp"
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -119,6 +122,28 @@ public:
     std::optional<float> snow_height;
     std::optional<int>   checker_cells;
     std::optional<int>   collision_level;
+};
+
+// The surface materials of a terrain (doc/editor/terrain.md "Surface materials"): materials of the scene's library,
+// drawn as the terrain material's layer materials; an empty palette draws the vertex color ramp.
+using Terrain_palette = erhe::primitive::Layer_materials;
+static_assert(std::tuple_size_v<Terrain_palette> == erhe::terrain::surface_entry_count);
+
+[[nodiscard]] auto has_palette_entry(const Terrain_palette& palette) -> bool;
+// Every set entry of the rule names a palette entry (0 .. 7).
+[[nodiscard]] auto surface_rule_refusal(const erhe::terrain::Surface_rule& rule) -> std::optional<std::string>;
+// A palette entry is a material of the scene's material library.
+[[nodiscard]] auto palette_material_refusal(const Scene_root& scene_root, const erhe::primitive::Material& material) -> std::optional<std::string>;
+
+// The palette entries and the rule one edit changes; an empty field keeps the terrain's value, an entry holding null
+// clears it.
+class Terrain_palette_change
+{
+public:
+    std::array<std::optional<std::shared_ptr<erhe::primitive::Material>>, erhe::terrain::surface_entry_count> entries{};
+    std::optional<erhe::terrain::Surface_rule> rule{};
+
+    [[nodiscard]] auto is_empty() const -> bool;
 };
 
 // A terrain item with the settings' regions filled and its world translation; the settings must be valid.

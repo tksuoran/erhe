@@ -1,6 +1,7 @@
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain.hpp"
 #include "scene/scene_root.hpp"
+#include "content_library/content_library.hpp"
 
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_scene/trs_transform.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <mutex>
 
 namespace editor {
 
@@ -145,6 +147,38 @@ auto collision_level_refusal(const int collision_level) -> std::optional<std::st
         return fmt::format("collision level {} is not 0 .. {}", collision_level, max_collision_level);
     }
     return {};
+}
+
+auto has_palette_entry(const Terrain_palette& palette) -> bool
+{
+    return std::any_of(palette.begin(), palette.end(), [](const std::shared_ptr<erhe::primitive::Material>& entry) { return entry != nullptr; });
+}
+
+auto surface_rule_refusal(const erhe::terrain::Surface_rule& rule) -> std::optional<std::string>
+{
+    if (!erhe::terrain::is_valid_surface_rule(rule)) {
+        return fmt::format("a rule entry is not a palette entry 0 .. {}", erhe::terrain::surface_entry_count - 1);
+    }
+    return {};
+}
+
+auto palette_material_refusal(const Scene_root& scene_root, const erhe::primitive::Material& material) -> std::optional<std::string>
+{
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    bool listed = false;
+    if (library) {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+        listed = library->has_item(material);
+    }
+    if (!listed) {
+        return fmt::format("material '{}' is not in the material library of scene '{}'", material.get_name(), scene_root.get_name());
+    }
+    return {};
+}
+
+auto Terrain_palette_change::is_empty() const -> bool
+{
+    return !rule.has_value() && std::none_of(entries.begin(), entries.end(), [](const std::optional<std::shared_ptr<erhe::primitive::Material>>& entry) { return entry.has_value(); });
 }
 
 auto c_str(const erhe::terrain::Brush_operation operation) -> const char*

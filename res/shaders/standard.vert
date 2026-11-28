@@ -21,6 +21,16 @@
 #   define a_wind_leaf          a_custom_7
 #endif
 
+// The layer weights of a layered material (erhe::dataformat::custom_attribute_layer_weights_*,
+// doc/erhe/shader_variants.md "Layer materials").
+#if defined(ERHE_USE_LAYER_MATERIALS)
+#   if !defined(ERHE_ATTRIBUTE_a_custom_8) || !defined(ERHE_ATTRIBUTE_a_custom_9)
+#       error "ERHE_USE_LAYER_MATERIALS needs the layer weight vertex attributes"
+#   endif
+#   define a_layer_weights_low  a_custom_8
+#   define a_layer_weights_high a_custom_9
+#endif
+
 #if defined(ERHE_VARIANT_ID_RENDER)
 // The two flat outputs the fragment packs into an RGB id. Locations 19 and
 // 20 are used by no lit varying: the alpha-tested ID-render variant
@@ -132,6 +142,11 @@ layout(location = 27) out vec3     v_position_scale_only;
 //      to be passed to fragment shader
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 7) flat out uint v_material_index;
+#endif
+
+#if defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
+layout(location = 28) out vec4 v_layer_weights_low;
+layout(location = 29) out vec4 v_layer_weights_high;
 #endif
 
 // Debug-visualization varyings, only emitted when the viewport has
@@ -582,6 +597,11 @@ void main()
 
 #   if defined(ERHE_USE_VERTEX_VARYING_ANISO_CONTROL)
     v_aniso_control  = a_custom_1;
+#   endif
+
+#   if defined(ERHE_USE_LAYER_MATERIALS)
+    v_layer_weights_low  = a_layer_weights_low;
+    v_layer_weights_high = a_layer_weights_high;
 #   endif
 
 #   if ERHE_SHADER_DEBUG != 0

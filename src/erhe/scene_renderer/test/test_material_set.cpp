@@ -397,3 +397,79 @@ TEST(Material_set, shared_material_survives_a_list_diff)
     EXPECT_FALSE(set.get_slot(shared.get()).has_value());
     EXPECT_FALSE(set.get_slot(added.get()).has_value());
 }
+
+// Layer materials (doc/erhe/scene_renderer.md "Layer materials in a material set"): a layered material's layers are
+// members while it is, with no reference of their own, and leave with it.
+TEST(Material_set, layer_materials_are_members_while_the_layered_material_is)
+{
+    Material_set set;
+    const std::shared_ptr<Material> layered = make_material("layered");
+    const std::shared_ptr<Material> grass   = make_material("grass");
+    const std::shared_ptr<Material> rock    = make_material("rock");
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = grass;
+    layers[3] = rock;
+    layered->set_layer_materials(layers);
+
+    const Material_slot_id id = set.add_ref(layered);
+    EXPECT_FALSE(set.get_slot(grass.get()).has_value()) << "layers join at the next sync";
+    set.sync_layer_materials();
+    ASSERT_TRUE(set.get_slot(grass.get()).has_value());
+    ASSERT_TRUE(set.get_slot(rock.get()).has_value());
+    const std::array<uint32_t, 8>& slots = set.get_layer_slots(id.index);
+    EXPECT_EQ(slots[0], set.get_slot(grass.get()).value());
+    EXPECT_EQ(slots[1], Material_slot_id::invalid_index);
+    EXPECT_EQ(slots[3], set.get_slot(rock.get()).value());
+
+    // A changed list: the dropped layer leaves, the kept one keeps its slot.
+    const uint32_t grass_slot = set.get_slot(grass.get()).value();
+    layers[3].reset();
+    layered->set_layer_materials(layers);
+    set.sync_layer_materials();
+    EXPECT_FALSE(set.get_slot(rock.get()).has_value());
+    EXPECT_EQ(set.get_slot(grass.get()), grass_slot);
+
+    // The layered material leaves: its layers go with it.
+    set.release(layered.get());
+    EXPECT_FALSE(set.get_slot(layered.get()).has_value());
+    EXPECT_FALSE(set.get_slot(grass.get()).has_value());
+    EXPECT_EQ(set.get_live_count(), 0u);
+}
+
+TEST(Material_set, a_layer_in_the_library_keeps_its_slot_after_the_layered_material_leaves)
+{
+    Material_set set;
+    const std::shared_ptr<Material> layered = make_material("layered");
+    const std::shared_ptr<Material> grass   = make_material("grass");
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = grass;
+    layered->set_layer_materials(layers);
+    sync_library(set, Material_list{grass});
+    const uint32_t grass_slot = set.get_slot(grass.get()).value();
+    static_cast<void>(set.add_ref(layered));
+    set.sync_layer_materials();
+    set.release(layered.get());
+    EXPECT_EQ(set.get_slot(grass.get()), grass_slot);
+}
+
+// Two materials that list each other free when the last outside reference goes.
+TEST(Material_set, a_cycle_of_layer_lists_frees)
+{
+    Material_set set;
+    const std::shared_ptr<Material> a = make_material("a");
+    const std::shared_ptr<Material> b = make_material("b");
+    erhe::primitive::Layer_materials a_layers{};
+    a_layers[0] = b;
+    a->set_layer_materials(a_layers);
+    erhe::primitive::Layer_materials b_layers{};
+    b_layers[0] = a;
+    b->set_layer_materials(b_layers);
+    static_cast<void>(set.add_ref(a));
+    static_cast<void>(set.add_ref(b));
+    set.sync_layer_materials();
+    set.release(a.get());
+    EXPECT_TRUE(set.get_slot(a.get()).has_value()) << "b still lists a";
+    set.release(b.get());
+    set.sync_layer_materials();
+    EXPECT_EQ(set.get_live_count(), 0u);
+}

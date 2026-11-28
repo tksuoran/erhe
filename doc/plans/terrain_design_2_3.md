@@ -81,8 +81,12 @@ of each chunk's level 0 without its skirts.
   those samples drawn by the rule (E7).
 - The palette holds its materials as scene-hosted references
   (`doc/editor/coding_rules.md`), and is stored in the terrain's record
-  the way the scene's other features persist a material reference; an
-  entry whose material is not found at open is reported and left empty.
+  the way the scene's other features persist a material reference (by
+  material name; the scene file writes every palette material, also one no
+  mesh uses); an entry whose material is not found at open is reported and
+  left empty. The palette is scene content like a mesh's material: a
+  palette material deleted from the library keeps its entry and the look,
+  and the scene file still writes it.
 
 ### E6 Surface map (T5.2)
 
@@ -145,6 +149,11 @@ mixed by slope between 25 and 45 degrees and by the snow height over
   emissive) are not read.
 - The Terrain Checker debug mode keeps reading the terrain material's
   own record.
+- The layer list is runtime state of the material, not a registered
+  property; the material set makes a layer material a member while a
+  layered one is (its record and textures written), and the record names
+  the layers' slots, 0xffffffff for an empty entry, which contributes the
+  layered material's own factors.
 
 ### E9 Tool and MCP (T11.1)
 
@@ -170,11 +179,6 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-5. E8 and E5: layer materials in `erhe::primitive` and the scene
-   renderer, the shader variant, the terrain's palette and rule entries
-   with their operation, Properties rows, MCP and storage; verify group
-   `--only-surface` (rule only: a palette changes the rendered colors by
-   slope and height).
 6. E6 and E9 in the editor: surface strokes with the tool and MCP, undo,
    the surface map's storage; `--only-surface` extended (paint, spray,
    unpaint, undo, save and open).
@@ -215,6 +219,21 @@ Filled in as the steps are built.
   visualization covers the terrain; sculpt a steep plateau, build again:
   its wall has no polygons, its top is drawn unreachable (magenta) and the
   ground around it reachable (green).
+
+- E5, E7, E8, palette and rule: make three materials of distinct colors
+  (Create > Material) and, for one, a base color texture with a UV scale;
+  select a terrain with a sculpted plateau and a peak above the snow height:
+  in Properties drop the materials onto Palette rows 0, 1 and 2 (the first
+  one turns the terrain into entry 0's material), pick Flat 0, Steep 1, Snow 2
+  in Surface Rule: flat ground, slopes and the snow area take the materials,
+  blended over the slope band and the 10 m below the snow height, the
+  textured one tiling in world metres by its UV scale; change row 0 to
+  another material: the ground changes at once; undo and redo each edit;
+  clear every row: the terrain draws the height and slope color ramp again;
+  Terrain Checker still draws the checker; delete a palette material from
+  the library: its row and its area stay as they are, and undo of the delete
+  lists it in the library again; Save Scene, close and open: the palette and the rule
+  are there.
 
 ## For the user to rule on
 

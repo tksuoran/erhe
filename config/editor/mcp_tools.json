@@ -1536,7 +1536,7 @@
     "name": "terrain_create"
   },
   {
-    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1560,7 +1560,7 @@
     "name": "terrain_get"
   },
   {
-    "description": "The terrain surface at a world position (doc/editor/terrain.md): height (world y), position [x, height, z] and normal (world), interpolated over the quad's two triangles exactly as level 0 of the chunk mesh draws them, so a ray straight down meets the same height; outside true (and no height) where no quad exists.",
+    "description": "The terrain surface at a world position (doc/editor/terrain.md): height (world y), position [x, height, z] and normal (world), interpolated over the quad's two triangles exactly as level 0 of the chunk mesh draws them, so a ray straight down meets the same height; outside true (and no height) where no quad exists; surface_weights: the 8 palette entry weights there (summing to 1, interpolated as the chunk mesh draws them before quantization), under the rule, also with an empty palette.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1742,6 +1742,66 @@
       "type": "object"
     },
     "name": "terrain_remove_region"
+  },
+  {
+    "description": "Set a terrain's surface materials (doc/editor/terrain.md \"Surface materials\") as ONE undo entry: the palette of up to 8 entries, each a material of the scene's material library or empty, and the rule's flat, steep and snow entries (palette entry indices 0 .. 7, or null for unset, which draws as entry 0; a rule entry may name an empty palette entry, which draws in the terrain material's own white). 'entries' replaces the whole palette (shorter lists leave the rest empty, so entries: [] clears it); each item is a material name (string), a material id (integer) or null; an unchanged entry keeps its material, also one deleted from the library since it was set. 'rule' is an object with optional keys flat, steep, snow; a key left out keeps its value. Both are optional; every argument is checked before anything changes. An empty palette draws the vertex color ramp. A palette turning empty or non-empty rebuilds every chunk (the vertex format changes); a change of an entry's material rebuilds none; a rule change under a palette rebuilds every chunk mesh and no collision body. The reply is the terrain_get reply plus scene_name, recorded and rebuilt_chunks.",
+    "inputSchema": {
+      "properties": {
+        "entries": {
+          "description": "The palette, at most 8 items: a material name, a material id or null (empty)",
+          "items": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ]
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "rule": {
+          "description": "Rule entries {flat, steep, snow}: palette entry 0 .. 7 or null (unset)",
+          "properties": {
+            "flat": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "snow": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "steep": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_set_palette"
   },
   {
     "description": "Set a terrain's surface look (doc/editor/terrain.md \"Properties\") as ONE undo entry, executed at once, as the Properties window's Snow Height, Checker Cells and Collision Level rows do: snow_height (metres, +-100000) rebuilds every chunk's colors; checker_cells (the checker cells along each region side, a power of two from 2 to the terrain's region size) changes the material only; collision_level (0 .. 4) rebuilds every collision body and no chunk mesh. An absent argument keeps its value; a call that changes nothing records nothing. An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. Undo restores the values the call changed. The reply is the terrain_get reply plus scene_name, recorded (whether an undo entry was made) rebuilt_chunks (the chunks the call rebuilt: every chunk for a snow height change, none for checker cells or the collision level alone) and rebuilt_bodies (the collision bodies it rebuilt: every chunk's for a collision level change).",

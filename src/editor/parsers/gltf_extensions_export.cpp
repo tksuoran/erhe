@@ -18,6 +18,8 @@
 #include "prefabs/instance_structure.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/variant_table.hpp"
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_system.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 
@@ -858,6 +860,18 @@ void add_gltf_editor_state(
         };
         add_graph_output_materials(data->graph_meshes,   "Graph Mesh");
         add_graph_output_materials(data->graph_textures, "Graph Texture");
+    }
+
+    // A terrain's palette names its materials by name (doc/editor/terrain.md "Storage"); a palette material no mesh
+    // uses is written explicitly, or the open would not find it.
+    if (scene_file) {
+        for (const Terrain* const terrain : scene_root.get_terrain_system().get_terrains()) {
+            for (const std::shared_ptr<erhe::primitive::Material>& material : terrain->get_palette()) {
+                if (material) {
+                    add_extra_material(material);
+                }
+            }
+        }
     }
 
     // Asset-root payloads are resolved against glTF indices inside

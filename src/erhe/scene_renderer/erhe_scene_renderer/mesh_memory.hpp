@@ -161,6 +161,9 @@ public:
     [[nodiscard]] auto make_skinned_primitive_buffer_info(Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
     // Same as make_primitive_buffer_info but uses vertex_format_wind, the unskinned streams plus the wind stream.
     [[nodiscard]] auto make_wind_primitive_buffer_info   (Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
+    // Same as make_primitive_buffer_info but uses vertex_format_layer_weights, the unskinned streams plus the layer
+    // weight stream of a layered material's mesh.
+    [[nodiscard]] auto make_layer_weights_primitive_buffer_info(Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
 
     // Main thread, once per frame, after the frame's last mesh build and before
     // its draws are prepared (doc/erhe/mesh_memory.md "Upload order"):
@@ -295,6 +298,12 @@ public:
     erhe::dataformat::Vertex_format vertex_format_wind;
     erhe::dataformat::Vertex_format vertex_format_wind_wireframe;
     erhe::dataformat::Vertex_format vertex_format_wind_optimized;
+
+    // vertex_format_not_skinned plus the 8 byte layer weight stream (binding 3, custom_attribute_layer_weights_*:
+    // doc/erhe/mesh_memory.md "Layer weight vertex format"), and its expanded and optimized variants.
+    erhe::dataformat::Vertex_format vertex_format_layer_weights;
+    erhe::dataformat::Vertex_format vertex_format_layer_weights_wireframe;
+    erhe::dataformat::Vertex_format vertex_format_layer_weights_optimized;
 
     // A retired-range batch whose frame has completed but which may still be
     // the target of a queued LOADER write: freeing it would let the range be

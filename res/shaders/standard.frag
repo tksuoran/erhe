@@ -279,6 +279,52 @@ const  vec3 v_position_scale_only = vec3(0.0);
 layout(location = 7) flat in uint v_material_index;
 #endif
 
+#if defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
+#  if !defined(ERHE_USE_VARYING_POSITION)
+#    error "ERHE_USE_LAYER_MATERIALS needs v_position"
+#  endif
+layout(location = 28) in vec4 v_layer_weights_low;
+layout(location = 29) in vec4 v_layer_weights_high;
+
+// The layer mix (doc/erhe/shader_variants.md "Layer materials"): base color (factor times the base color texture at
+// p in the layer's own UV transform), roughness and metallic, summed by weight. An empty entry contributes the
+// layered material's own factors; a layer of weight 0 is skipped, its fetch taking the gradients computed here.
+void erhe_layer_material_mix(uint material_index, vec2 p, out vec3 out_base_color, out vec2 out_roughness, out float out_metallic)
+{
+    vec2 dpdx = dFdx(p);
+    vec2 dpdy = dFdy(p);
+    out_base_color = vec3(0.0);
+    out_roughness  = vec2(0.0);
+    out_metallic   = 0.0;
+    for (uint i = 0u; i < 8u; ++i) {
+        float w = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
+        if (w <= 0.0) {
+            continue;
+        }
+        uint layer = (i < 4u)
+            ? material.materials[material_index].layer_materials_low[i]
+            : material.materials[material_index].layer_materials_high[i - 4u];
+        if (layer == max_u32) {
+            out_base_color += w * vec3(material.materials[material_index].base_color.rgb);
+            out_roughness  += w * vec2(material.materials[material_index].roughness);
+            out_metallic   += w * float(material.materials[material_index].metallic);
+            continue;
+        }
+        vec4 texel = sample_texture_grad(
+            material.materials[layer].base_color_texture,
+            p,
+            vec4(material.materials[layer].base_color_rotation_scale),
+            vec2(material.materials[layer].base_color_offset),
+            dpdx,
+            dpdy
+        );
+        out_base_color += w * vec3(material.materials[layer].base_color.rgb) * texel.rgb;
+        out_roughness  += w * vec2(material.materials[layer].roughness);
+        out_metallic   += w * float(material.materials[layer].metallic);
+    }
+}
+#endif
+
 // Debug-visualization varyings. Mirror the gating in standard.vert
 // so the link succeeds even when the mesh lacks the underlying
 // attributes. Missing attributes fall back to neutral values so the
@@ -628,16 +674,27 @@ void main()
     // (mat_* of erhe_fp16_paths.glsl, ERHE_FP16_PATH_MATERIAL; doc/plans/
     // shader_fp16.md P1): unorm texture and vertex color values are exact
     // in fp16. Emissive is HDR and stays fp32.
+#if defined(ERHE_USE_LAYER_MATERIALS)
+    // The mix replaces the layered material's own base color factor and texture, roughness and metallic.
+    vec3  layer_base_color;
+    vec2  layer_roughness;
+    float layer_metallic;
+    erhe_layer_material_mix(v_material_index, v_position.xz, layer_base_color, layer_roughness, layer_metallic);
+#endif
     mat_vec3 base_color;
     if (material.input_sources.x == ERHE_MATERIAL_INPUT_SOURCE_VERTEX_COLOR) {
         base_color = mat_vec3(v_color.rgb);
     } else {
+#if defined(ERHE_USE_LAYER_MATERIALS)
+        base_color = mat_vec3(layer_base_color);
+#else
         base_color = mat_vec3(vec3(material.base_color.rgb));
+#endif
         // A detail blend material's vertex color holds its weight: data, not a tint.
 #if defined(ERHE_USE_VERTEX_VARYING_COLOR) && !defined(ERHE_USE_DETAIL_BLEND)
         base_color *= mat_vec3(v_color.rgb);
 #endif
-#ifdef ERHE_USE_BASE_COLOR_TEXTURE
+#if defined(ERHE_USE_BASE_COLOR_TEXTURE) && !defined(ERHE_USE_LAYER_MATERIALS)
         base_color *= mat_vec3(base_color_sample.rgb);
 #endif
     }
@@ -846,7 +903,11 @@ void main()
 #  else
     const float c_roughness_floor = 1e-4;
 #  endif
-#  ifdef ERHE_USE_METALLIC_ROUGHNESS_TEXTURE
+#  if defined(ERHE_USE_LAYER_MATERIALS)
+    mat_float metallic    = mat_float(layer_metallic);
+    mat_float roughness_x = max(mat_float(layer_roughness.x), mat_float(c_roughness_floor));
+    mat_float roughness_y = max(mat_float(layer_roughness.y), mat_float(c_roughness_floor));
+#  elif defined(ERHE_USE_METALLIC_ROUGHNESS_TEXTURE)
     vec4 metallic_roughness = ERHE_SAMPLE_MATERIAL_TEXTURE(material.metallic_roughness_texture, ERHE_SELECT_TEXCOORD(ERHE_METALLIC_ROUGHNESS_TEXGEN_MODE), vec4(material.metallic_roughness_rotation_scale), vec2(material.metallic_roughness_offset));
     // material.texture_channels holds the component index each scalar input
     // reads: (metallic, roughness, occlusion, opacity). glTF's fixed packing

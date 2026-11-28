@@ -106,10 +106,21 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   island, a path across the terrain is found; moving, hiding, deleting the terrain and a region add make the mesh stale
   (the first three undone current), a build after a move follows it; a stored mesh reopens stale; a control scene without the terrain has no
   polygon over its area;
+- surface: a flat terrain with a 30 m plateau (a steep wall, a snow top above the snow height of 20 m) and three
+  materials of distinct base colors as palette with rule entries; along a row and a column of pixels the resolved base color (shader debug 37) is the mix of the palette
+  colors by the terrain_get_height weights at each pixel's world position (flat ground, the wall, the snow top and a
+  mid slope all sampled, the weights summing to 1), and lit (shader debug 0) the flat ground is red, the wall green,
+  the top blue; a first palette rebuilds every chunk, changing an entry's material rebuilds none and changes the
+  pixels, a rule change rebuilds every chunk and no body; undo and redo of the edits, and undoing the first palette
+  renders exactly as before any palette; Terrain Checker keeps the checker's tone ratio; deleting a palette material
+  from the library keeps the entry and the look, and its undo lists the material in the library again; the refusals;
+  save and reopen keep the palette and the rule and draw them; a textured palette material no mesh uses (a texture of
+  an imported glTF file) tiles the flat terrain by world (x, z) with its UV scale (10 m at 0.1, 4 m at 0.25) without a
+  seam at a chunk border; the group logs no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -3597,6 +3608,314 @@ def check_close_released(editor, scene):
     check("create: closing a terrain's scene releases all its items", (found is not None) and found.startswith("scene-close check: all"), str(found))
 
 
+
+# --- surface ------------------------------------------------------------------------------------
+
+SURFACE_NAME        = "Surface Terrain"
+SURFACE_ARGS        = dict(CHECKER_ARGS, name=SURFACE_NAME, position=[-128.0, 0.0, -128.0], region_count=[1, 1])
+SURFACE_EYE         = [0.0, 100.0, 0.0]
+SURFACE_SNOW_HEIGHT = 20.0
+# A 30 m plateau of radius 40 m at the centre: a flat top above the snow height, a steep wall and a gentle foot.
+SURFACE_PLATEAU     = {"operation": "raise", "points": [[0.0, 0.0]], "radius": 40.0, "strength": 30.0, "falloff": 0.6, "time_step": 1.0}
+SURFACE_MATERIALS   = {
+    "Surface Flat":  (0.8, 0.1, 0.1),
+    "Surface Steep": (0.1, 0.8, 0.1),
+    "Surface Snow":  (0.1, 0.1, 0.8),
+    "Surface Other": (0.8, 0.8, 0.1)
+}
+TERRAIN_MATERIAL_BASE_COLOR = (1.0, 1.0, 1.0)
+
+
+def surface_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": SURFACE_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def surface_line(editor, scene, name, shader_debug, eye=SURFACE_EYE):
+    """A linear render of the down camera over the plateau."""
+    _, image = render_down(editor, scene, name, eye, shader_debug=shader_debug)
+    return image
+
+
+def surface_samples(editor, scene, world):
+    """The pixels of the middle row and column whose world position is on the terrain: (x, y, world position, weights)."""
+    samples = []
+    width, height = IMAGE_SIZE
+    pixels = [(x, height // 2) for x in range(40, width - 40)] + [(width // 2, y) for y in range(4, height - 4)]
+    for (x, y) in pixels:
+        position = pixel_rgb(world, x, y)
+        reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": SURFACE_NAME, "x": position[0], "z": position[2]})
+        if reply.get("outside", True) or (abs(reply["height"] - position[1]) > 0.05):
+            continue
+        samples.append((x, y, position, reply["surface_weights"]))
+    return samples
+
+
+def with_weights(editor, scene, samples):
+    """The samples with the weights of the terrain's current rule at their positions."""
+    return [(x, y, position, height_at_surface(editor, scene, position)) for (x, y, position, _weights) in samples]
+
+
+def expected_color(weights, palette_colors):
+    return tuple(sum(w * (palette_colors[e] if palette_colors[e] is not None else TERRAIN_MATERIAL_BASE_COLOR)[c] for e, w in enumerate(weights)) for c in range(3))
+
+
+def color_error(image, samples, palette_colors):
+    worst = 0.0
+    worst_at = None
+    for (x, y, _position, weights) in samples:
+        rgb = pixel_rgb(image, x, y)
+        error = max(abs(a - b) for a, b in zip(rgb, expected_color(weights, palette_colors)))
+        if error > worst:
+            worst, worst_at = error, (x, y, rgb, expected_color(weights, palette_colors))
+    return worst, worst_at
+
+
+def images_equal(first, second):
+    return max(abs(a - b) for a, b in zip(first[2], second[2])) if len(first[2]) == len(second[2]) else math.inf
+
+
+def run_surface(editor):
+    log_start = len(pav.read_log())
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    created = editor.call("terrain_create", dict(SURFACE_ARGS, scene_name=scene))
+    editor.wait_idle()
+    chunk_count = created["chunk_count"]
+    surface_call(editor, scene, "terrain_set_surface", snow_height=SURFACE_SNOW_HEIGHT)
+    surface_call(editor, scene, "terrain_stroke", **SURFACE_PLATEAU)
+    ids = {}
+    for name, color in SURFACE_MATERIALS.items():
+        reply = editor.call("create_material", {"scene_name": scene, "name": name, "base_color": list(color), "roughness": [0.7, 0.7], "metallic": 0.0})
+        editor.wait_idle()
+        ids[name] = reply.get("id", reply.get("material_id"))
+
+    # The empty palette draws as before: the images taken before any palette is set.
+    lit_before  = surface_line(editor, scene, "surface_lit_before.pfm",  SHADER_DEBUG_NONE)
+    base_before = surface_line(editor, scene, "surface_base_before.pfm", SHADER_DEBUG_BASE_COLOR)
+    world       = surface_line(editor, scene, "surface_world.pfm",       SHADER_DEBUG_WORLD_POSITION)
+    samples     = surface_samples(editor, scene, world)
+
+    names = list(SURFACE_MATERIALS.keys())
+    palette_reply = surface_call(editor, scene, "terrain_set_palette", entries=[names[0], names[1], names[2]], rule={"flat": 0, "steep": 1, "snow": 2})
+    check("surface: a first palette is one recorded change that rebuilds every chunk (the vertex format)",
+          palette_reply.get("recorded") and (palette_reply.get("rebuilt_chunks") == chunk_count),
+          f"recorded {palette_reply.get('recorded')}, rebuilt {palette_reply.get('rebuilt_chunks')} of {chunk_count}")
+    state = terrain_get_named(editor, scene, SURFACE_NAME)
+    check("surface: terrain_get reports the palette and the rule",
+          [e["material_name"] for e in state["palette"][:4]] == [names[0], names[1], names[2], None] and
+          state["palette"][0]["material_id"] == ids[names[0]] and state["surface_rule"] == {"flat": 0, "steep": 1, "snow": 2},
+          json.dumps({"palette": state["palette"][:4], "rule": state["surface_rule"]})[:300])
+
+    palette_colors = [SURFACE_MATERIALS[names[0]], SURFACE_MATERIALS[names[1]], SURFACE_MATERIALS[names[2]]] + [None] * 5
+    samples = with_weights(editor, scene, samples)
+    base = surface_line(editor, scene, "surface_base.pfm", SHADER_DEBUG_BASE_COLOR)
+    lit  = surface_line(editor, scene, "surface_lit.pfm",  SHADER_DEBUG_NONE)
+    flat  = [s for s in samples if s[3][0] > 0.99]
+    steep = [s for s in samples if s[3][1] > 0.9]
+    snow  = [s for s in samples if s[3][2] > 0.99]
+    mixed = [s for s in samples if (s[3][0] > 0.2) and (s[3][1] > 0.2)]
+    sums  = [abs(sum(s[3]) - 1.0) for s in samples]
+    check("surface: terrain_get_height weights sum to 1 and the flat ground, the wall, the snow top and a mid slope are sampled",
+          samples and (max(sums) < 1.0e-4) and flat and steep and snow and mixed,
+          f"{len(samples)} samples, sum error {max(sums) if sums else None}, flat {len(flat)}, steep {len(steep)}, snow {len(snow)}, mixed {len(mixed)}")
+    worst, worst_at = color_error(base, samples, palette_colors)
+    check("surface: every sampled base color pixel is the weighted mix of the palette colors (flat, steep, snow, a mid slope)",
+          worst < 0.03, f"worst error {worst:.4f} at {worst_at}")
+    dominant = {0: flat, 1: steep, 2: snow}
+    # Wall pixels facing away from the sun in its shadow are black (no ambient light): only lit pixels have a hue.
+    lit_pixels = {channel: [s for s in group if luminance(pixel_rgb(lit, s[0], s[1])) > 1.0e-3] for channel, group in dominant.items()}
+    lit_wrong = [(channel, s[0], s[1], pixel_rgb(lit, s[0], s[1]), s[3]) for channel, group in lit_pixels.items() for s in group
+                 if max(range(3), key=lambda c: pixel_rgb(lit, s[0], s[1])[c]) != channel]
+    check("surface: lit (shader debug 0), flat ground is red, the wall green and the snow top blue",
+          all(lit_pixels.values()) and not lit_wrong,
+          f"lit pixels {[len(g) for g in lit_pixels.values()]}, {len(lit_wrong)} of the wrong hue, first {lit_wrong[:2]}")
+
+    # An entry's material changed: the record only.
+    other = surface_call(editor, scene, "terrain_set_palette", entries=[names[3], names[1], names[2]])
+    other_colors = [SURFACE_MATERIALS[names[3]]] + palette_colors[1:]
+    base_other = surface_line(editor, scene, "surface_base_other.pfm", SHADER_DEBUG_BASE_COLOR)
+    worst_other, at_other = color_error(base_other, samples, other_colors)
+    check("surface: changing entry 0's material changes the pixels and rebuilds no chunk",
+          other.get("recorded") and (other.get("rebuilt_chunks") == 0) and (worst_other < 0.03) and (images_equal(base, base_other) > 0.3),
+          f"rebuilt {other.get('rebuilt_chunks')}, worst error {worst_other:.4f} at {at_other}")
+
+    # A rule change rebuilds every chunk mesh and no body.
+    collision_before = terrain_get_named(editor, scene, SURFACE_NAME)["collision_body_count"]
+    rule_log_start = len(pav.read_log())
+    swapped = surface_call(editor, scene, "terrain_set_palette", rule={"flat": 1, "steep": 0})
+    after_rule = terrain_get_named(editor, scene, SURFACE_NAME)
+    flat_weights = height_at_surface(editor, scene, flat[0][2]) if flat else None
+    check("surface: a rule change rebuilds every chunk mesh and no collision body, and the flat ground takes the new flat entry",
+          (swapped.get("rebuilt_chunks") == chunk_count) and (after_rule["collision_dirty_count"] == 0) and
+          (after_rule["collision_body_count"] == collision_before) and ("collision of" not in pav.read_log()[rule_log_start:]) and
+          (flat_weights is not None) and (flat_weights[1] > 0.99),
+          f"rebuilt {swapped.get('rebuilt_chunks')}, bodies {after_rule['collision_body_count']} / {collision_before}, flat weights {flat_weights}")
+
+    # Undo and redo of palette edits.
+    editor.call("undo")
+    editor.wait_idle()
+    undone_rule = terrain_get_named(editor, scene, SURFACE_NAME)["surface_rule"]
+    editor.call("undo")
+    editor.wait_idle()
+    base_undone = surface_line(editor, scene, "surface_base_undone.pfm", SHADER_DEBUG_BASE_COLOR)
+    editor.call("redo")
+    editor.wait_idle()
+    base_redone = surface_line(editor, scene, "surface_base_redone.pfm", SHADER_DEBUG_BASE_COLOR)
+    check("surface: undo restores the rule and then entry 0's material, redo the change",
+          (undone_rule == {"flat": 0, "steep": 1, "snow": 2}) and (images_equal(base_undone, base) < 1.0e-5) and (images_equal(base_redone, base_other) < 1.0e-5),
+          f"rule {undone_rule}, undone vs first {images_equal(base_undone, base):.6f}, redone vs changed {images_equal(base_redone, base_other):.6f}")
+    editor.call("undo")
+    editor.wait_idle()
+    editor.call("undo")
+    editor.wait_idle()
+    empty_state = terrain_get_named(editor, scene, SURFACE_NAME)
+    lit_empty  = surface_line(editor, scene, "surface_lit_empty.pfm",  SHADER_DEBUG_NONE)
+    base_empty = surface_line(editor, scene, "surface_base_empty.pfm", SHADER_DEBUG_BASE_COLOR)
+    check("surface: undoing the first palette gives the empty palette, which renders exactly as before any palette was set",
+          all(e["material_name"] is None for e in empty_state["palette"]) and
+          (images_equal(lit_empty, lit_before) == 0.0) and (images_equal(base_empty, base_before) == 0.0),
+          f"lit difference {images_equal(lit_empty, lit_before)}, base difference {images_equal(base_empty, base_before)}")
+    editor.call("redo")
+    editor.wait_idle()
+
+    # Terrain Checker keeps drawing the checker over a palette: adjacent flat cells keep the tone ratio 0.75 / 0.65.
+    checker = surface_line(editor, scene, "surface_checker.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
+    probe_a, probe_b = [-88.0, 0.0, 40.0], [-72.0, 0.0, 40.0]  # two adjacent 16 m cells on the flat ground
+    tone_a, tone_b = flat_tone(checker, SURFACE_EYE, probe_a), flat_tone(checker, SURFACE_EYE, probe_b)
+    light_tone, dark_tone = (tone_a, tone_b) if light_cell(probe_a[0], probe_a[2]) else (tone_b, tone_a)
+    ratio = light_tone / max(dark_tone, 1.0e-6)
+    check("surface: Terrain Checker over a palette draws the checker (light over dark tone of adjacent cells about 0.75 / 0.65)",
+          1.10 < ratio < 1.21, f"tones {tone_a:.4f}, {tone_b:.4f}, ratio {ratio:.4f}")
+
+    # The palette is scene content like a mesh's material: deleting a palette material from the library keeps the
+    # entry and the look; undo lists the material in the library again.
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [ids[names[0]]]})
+    editor.wait_idle()
+    deleted_state = terrain_get_named(editor, scene, SURFACE_NAME)
+    in_library = [m.get("name") for m in editor.call("get_scene_materials", {"scene_name": scene}).get("materials", [])]
+    base_deleted = surface_line(editor, scene, "surface_base_deleted.pfm", SHADER_DEBUG_BASE_COLOR)
+    worst_deleted, at_deleted = color_error(base_deleted, samples, palette_colors)
+    check("surface: deleting entry 0's material from the library keeps the entry and the look",
+          (names[0] not in in_library) and (deleted_state["palette"][0]["material_name"] == names[0]) and (worst_deleted < 0.03),
+          f"in library {names[0] in in_library}, palette {[e['material_name'] for e in deleted_state['palette'][:3]]}, worst error {worst_deleted:.4f} at {at_deleted}")
+    kept = surface_call(editor, scene, "terrain_set_palette", entries=[names[0], names[1], names[2]], rule={"snow": 2})
+    check("surface: a palette call naming the deleted material of an unchanged entry records nothing",
+          (not kept.get("recorded")) and (kept["palette"][0]["material_name"] == names[0]), f"recorded {kept.get('recorded')}")
+    editor.call("undo")
+    editor.wait_idle()
+    restored = terrain_get_named(editor, scene, SURFACE_NAME)
+    materials = [m.get("name") for m in editor.call("get_scene_materials", {"scene_name": scene}).get("materials", [])]
+    check("surface: undo of the delete lists the material in the library again, the entry unchanged",
+          (names[0] in materials) and (restored["palette"][0]["material_name"] == names[0]),
+          f"library has it {names[0] in materials}, entry 0 {restored['palette'][0]['material_name']}")
+    surface_call(editor, scene, "terrain_set_palette", entries=[names[0], names[1], names[2]])
+
+    # Refusals.
+    refusals = [
+        ("an unknown material", {"entries": ["No Such Material"]}),
+        ("nine entries", {"entries": [None] * 9}),
+        ("a rule entry of 8", {"rule": {"flat": 8}}),
+        ("an unknown rule key", {"rule": {"cliff": 1}}),
+        ("an entry of another type", {"entries": [1.5]})
+    ]
+    refused = [label for label, arguments in refusals if editor.refusal("terrain_set_palette", dict({"scene_name": scene, "terrain_name": SURFACE_NAME}, **arguments)) is not None]
+    check("surface: terrain_set_palette refuses bad arguments", len(refused) == len(refusals), f"refused {refused}")
+
+    # Save and reopen keep the palette and the rule; a palette material deleted from the library is written with the
+    # scene file and is in the library again after the open.
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [ids[names[2]]]})
+    editor.wait_idle()
+    path = os.path.join(OUTPUT_DIR, "surface.glb")
+    saved_state = terrain_get_named(editor, scene, SURFACE_NAME)
+    save_scene(editor, scene, path)
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened_state = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": SURFACE_NAME})
+    check("surface: save and reopen keep the palette (by material name) and the rule",
+          [e["material_name"] for e in opened_state["palette"]] == [e["material_name"] for e in saved_state["palette"]] and
+          opened_state["surface_rule"] == saved_state["surface_rule"],
+          json.dumps({"saved": [e["material_name"] for e in saved_state["palette"][:3]], "opened": [e["material_name"] for e in opened_state["palette"][:3]], "rule": opened_state["surface_rule"]}))
+    opened_materials = [m.get("name") for m in editor.call("get_scene_materials", {"scene_name": reopened}).get("materials", [])]
+    check("surface: a palette material deleted from the library before the save is in the reopened scene's library",
+          names[2] in opened_materials, f"{names[2]} in library {names[2] in opened_materials}")
+    base_opened = surface_line(editor, reopened, "surface_base_opened.pfm", SHADER_DEBUG_BASE_COLOR)
+    worst_opened, at_opened = color_error(base_opened, samples, palette_colors)
+    check("surface: the reopened terrain draws its palette", worst_opened < 0.03, f"worst error {worst_opened:.4f} at {at_opened}")
+    editor.close(reopened)
+    run_surface_texture(editor)
+    # Three open scenes exhaust the GPU timer pool (doc/plans/open_items.md "GPU timer slot pool exhausted").
+    warnings = [line for line in log_problems(log_start) if "GPU timer slot pool exhausted" not in line]
+    check("surface: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+
+
+TEXTURE_SOURCE = "res/editor/assets/SM_Deccer_Cubes_Textured.glb"
+TEXTURE_EYE    = [64.0, 30.0, 0.0]  # over the chunk border at world x 64, beside the imported meshes
+
+
+def row_period_difference(image, world, period, straddle=None):
+    """Mean color difference of the middle row's pixels and the pixel `period` metres further along world x; with
+    straddle, only pairs on the two sides of that world x."""
+    width, height = IMAGE_SIZE
+    y = height // 2
+    xs = [pixel_rgb(world, x, y)[0] for x in range(width)]
+    total, count = 0.0, 0
+    for x in range(width):
+        target = xs[x] + period
+        if (target > xs[-1]) or ((straddle is not None) and not (xs[x] < straddle < target)):
+            continue
+        # The pixel whose world x is nearest to the target (x grows with the pixel on a down camera).
+        other = min(range(x, width), key=lambda i: abs(xs[i] - target))
+        if abs(xs[other] - target) > 0.5 * abs(xs[1] - xs[0]):
+            continue
+        a, b = pixel_rgb(image, x, y), pixel_rgb(image, other, y)
+        total += sum(abs(a[c] - b[c]) for c in range(3)) / 3.0
+        count += 1
+    return (total / count) if count else math.inf, count
+
+
+def run_surface_texture(editor):
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    editor.call("import_gltf", {"scene_name": scene, "path": os.path.realpath(TEXTURE_SOURCE)})
+    editor.wait_idle()
+    # The imported meshes stay around the origin, outside the view; the material made below uses no mesh.
+    textures = editor.call("get_scene_textures", {"scene_name": scene}).get("textures", [])
+    check("surface texture: the imported file gives library textures", len(textures) > 0, f"{len(textures)} textures")
+    if not textures:
+        editor.close(scene)
+        return
+    texture = textures[0].get("name")
+    editor.call("terrain_create", dict(SURFACE_ARGS, scene_name=scene))
+    editor.wait_idle()
+    reply = editor.call("create_material", {"scene_name": scene, "name": "Surface Textured", "base_color": [1.0, 1.0, 1.0],
+                                            "texture_samplers": {"base_color": {"texture": texture, "wrap": "repeat", "scale": [0.1, 0.1]}}})
+    editor.wait_idle()
+    material_id = reply.get("id", reply.get("material_id"))
+    surface_call(editor, scene, "terrain_set_palette", entries=["Surface Textured"])
+    world = surface_line(editor, scene, "texture_world.pfm", SHADER_DEBUG_WORLD_POSITION, eye=TEXTURE_EYE)
+    results = {}
+    for scale, period, other in ((0.1, 10.0, 4.0), (0.25, 4.0, 10.0)):
+        editor.call("edit_material", {"scene_name": scene, "material_id": material_id,
+                                      "texture_samplers": {"base_color": {"scale": [scale, scale]}}})
+        editor.wait_idle()
+        image = surface_line(editor, scene, f"texture_base_{scale}.pfm", SHADER_DEBUG_BASE_COLOR, eye=TEXTURE_EYE)
+        same, same_count = row_period_difference(image, world, period)
+        wrong, _ = row_period_difference(image, world, other)
+        seam, seam_count = row_period_difference(image, world, period, straddle=64.0)
+        results[scale] = (same, wrong, seam, same_count, seam_count)
+        check(f"surface texture: UV scale {scale} tiles the terrain every {period:g} m of world x and not every {other:g} m, also across a chunk border",
+              (same_count > 50) and (seam_count > 5) and (same < 0.25 * wrong) and (seam < 0.25 * wrong) and (wrong > 0.02),
+              f"difference at {period:g} m {same:.4f} ({same_count} pairs), at {other:g} m {wrong:.4f}, across the border {seam:.4f} ({seam_count} pairs)")
+    editor.close(scene)
+
+
+def height_at_surface(editor, scene, position):
+    reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": SURFACE_NAME, "x": position[0], "z": position[2]})
+    return None if reply.get("outside", True) else reply["surface_weights"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -3611,10 +3930,11 @@ def main():
     parser.add_argument("--only-save",   action="store_true", help="run only the save group (the terrain container)")
     parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags, the Brush tool and foliage on a terrain)")
     parser.add_argument("--only-navigation", action="store_true", help="run only the navigation group (chunks as navigation input)")
+    parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette and rule)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation)
+                   or args.only_place or args.only_navigation or args.only_surface)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -3676,6 +3996,8 @@ def main():
             check("navigation: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_save:
             run_save(editor)
+        if run_all or args.only_surface:
+            run_surface(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

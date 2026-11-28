@@ -2,6 +2,7 @@
 
 #include "erhe_utility/debug_label.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -43,6 +44,12 @@ public:
     [[nodiscard]] auto operator==(const Material_slot_id&) const -> bool = default;
 };
 
+// The layer slots of a slot that holds none.
+inline constexpr std::array<uint32_t, 8> c_no_layer_slots{
+    Material_slot_id::invalid_index, Material_slot_id::invalid_index, Material_slot_id::invalid_index, Material_slot_id::invalid_index,
+    Material_slot_id::invalid_index, Material_slot_id::invalid_index, Material_slot_id::invalid_index, Material_slot_id::invalid_index
+};
+
 // One registered material. Owns the material for as long as it is registered,
 // so a cached record naming this slot keeps meaning the same material until
 // the record is rewritten or dropped.
@@ -59,6 +66,15 @@ public:
     // reference for the session.
     bool     in_library {false};
     uint32_t use_count  {0};
+    // References from the layer lists of other slots (sync_layer_materials()).
+    uint32_t layer_use_count{0};
+
+    // The slots of the material's layer materials this slot holds a layer reference to, invalid_index for an empty
+    // entry; held only while the slot has a library or object reference. A layer that is held only as a layer holds
+    // no layers of its own, so a cycle of layer lists frees with its last outside reference.
+    std::array<uint32_t, 8>  layer_slots{c_no_layer_slots};
+    // The material's change serial the layer slots were taken at; empty while the slot holds none.
+    std::optional<uint64_t>  layer_serial{};
 
     // The material's change serial as of the record write that last covered
     // this slot. Empty while the slot has never been written - a freshly
@@ -173,6 +189,16 @@ public:
     void sync_object_materials   (uint64_t object_key, std::span<const std::shared_ptr<erhe::primitive::Material>> materials);
     void release_object_materials(uint64_t object_key);
 
+    // Layer membership (doc/erhe/scene_renderer.md "Layer materials in a material set"): every live slot that has a
+    // library or object reference takes a layer reference to each layer material of its material, so a layer
+    // material is a member, its record and textures written, while a layered material is; a slot that lost those
+    // references lets its layers go. Rereads a slot's layer list only when its material's change serial moved.
+    // update() calls it first; main thread only.
+    void sync_layer_materials();
+    // The slot of each layer of the material at `index` as the last sync_layer_materials() registered them
+    // (invalid_index for an empty entry or a slot that holds no layers).
+    [[nodiscard]] auto get_layer_slots(uint32_t index) const -> const std::array<uint32_t, 8>&;
+
     // Compares each live member's change serial with the one recorded at its
     // last record write and, if any of them moved, writes a fresh copy of the
     // whole record payload and repopulates the texture heap from it. Otherwise
@@ -251,8 +277,10 @@ private:
     };
 
     [[nodiscard]] auto allocate_slot(const std::shared_ptr<erhe::primitive::Material>& material) -> uint32_t;
-    // Frees the slot when neither reference source holds it any more.
+    // Frees the slot when no reference source holds it any more; a slot left with layer references only lets its
+    // own layers go.
     void release_slot_if_unreferenced(uint32_t index);
+    void release_layer_slots         (uint32_t index);
 
     std::vector<Material_slot>                                     m_materials;   // holes: alive == false
     std::vector<uint32_t>                                          m_free_slots;

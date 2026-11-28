@@ -18,7 +18,8 @@ opening the file loads them ("Storage").
   (`erhe::scene::Xformable`) with the type bit `Editor_item_types::terrain`,
   the label `Terrain` and the grid icon in an earth color. It owns its
   `erhe::terrain::Terrain_data`, the snow height of the color ramp (120 m),
-  the checker cells per region side (16), the collision level (0), its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
+  the checker cells per region side (16), the collision level (0), the palette and the rule ("Surface materials"),
+  its shared material, the map from chunk coordinate to chunk (`Terrain_chunk`:
   the mesh and the lowest and highest height its surface draws), the height
   range and the region layout of the Properties grid.
 - The height range is kept, never recomputed from the samples: every
@@ -89,8 +90,9 @@ opening the file loads them ("Storage").
   `Terrain material`. Neither name holds the terrain's name, so a rename of
   the terrain leaves them current.
 - Its one primitive is a triangle soup of the `build_chunk_mesh()` vertices
-  (position, normal, color and region UV as texcoord 0, as 32-bit floats)
-  whose index list is level 0, the
+  (position, normal, color and region UV as texcoord 0, as 32-bit floats;
+  with a palette also the two layer weight attributes of "Surface materials",
+  unorm8 x 4 each) whose index list is level 0, the
   surface and then the skirt triangles. The original variant is the soup
   build of level 0; the optimized variant is the soup built into the
   optimized vertex format with levels 1 .. 4 as a stored level of detail
@@ -113,7 +115,7 @@ opening the file loads them ("Storage").
   level 0 more), all 16-bit. Both vertex formats always hold texcoord 0
   (32-bit floats, and unorm16 over the chunk's own UV range in the optimized
   one), so the region UV adds no GPU memory. The CPU keeps the soup (4486
-  vertices of 48 bytes and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
+  vertices of 48 bytes, 56 with a palette, and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
   runs `build_chunk_mesh()`, fills a new soup and a new stored chain
   (reserved to size; the build takes the chain by move and frees it, so it is
   not reused), uploads two vertex and two index ranges, and builds the BVH of
@@ -130,6 +132,52 @@ opening the file loads them ("Storage").
   the outer edge of the allocated area are such surfaces too (a raytrace of
   the surface triangles alone would need a second soup). What is placed on
   the terrain through these hits is "Content on the terrain".
+
+## Surface materials
+
+- A terrain has a palette of 8 entries (`Terrain_palette`, the
+  `erhe::primitive::Layer_materials` array), each a material of the scene's
+  material library or empty, and the rule's flat, steep and snow entries
+  (`erhe::terrain::Surface_rule`, each unset or a palette entry; unset draws
+  as entry 0). `Terrain::set_palette()` writes both, empty for an entry whose
+  material is not in the library (`palette_material_refusal()`, logged at
+  info), and sets the palette as the terrain material's layer materials
+  (`doc/erhe/primitive.md` "Layer materials"; the material is a sealed part,
+  so the terrain unseals it for the write).
+- An empty palette draws as without the feature: the chunk build writes no
+  weights, the chunks use the editor's vertex format and the vertex color
+  ramp, and no shader variant changes. With an entry set, the chunk build runs
+  with `Chunk_surface_weights::emit` and the rule: the soup carries the two
+  weight attributes, the chunks are built with
+  `make_layer_weights_primitive_buffer_info()`, the vertex color is white, and
+  the terrain material draws with `ERHE_USE_LAYER_MATERIALS`
+  (`doc/erhe/shader_variants.md` "Layer materials"): each palette material's
+  base color factor times its base color texture at the world (x, z) in its
+  own UV transform, roughness and metallic, mixed by the weights. An empty
+  entry whose weight is not 0 contributes the terrain material's own factors:
+  white, roughness 0.9, non-metal.
+- What a change rebuilds: a palette turning empty or non-empty rebuilds every
+  chunk (the vertex format changes) and no body; a change of an entry's
+  material rebuilds none (the material record only); a rule change under a
+  palette rebuilds every chunk mesh (the weights are vertex data) and no body.
+- `Terrain_palette_operation` (`terrain/terrain_region_operation.hpp`) is the
+  one undoable edit of both: `Terrain_palette_change` holds the entries and
+  the rule one edit changes (an empty field keeps the terrain's value);
+  execute keeps the replaced values, undo writes them back, so two queued
+  edits of different entries keep both. `get_rebuilt_chunks()` holds the
+  chunks of the last execute or undo.
+- The palette is scene content like a mesh primitive's material: it holds its
+  materials strongly and keeps an entry across a delete of its material from
+  the library, which leaves the terrain's look as it is (the material set's
+  layer reference keeps the record and its textures resident). The undo of
+  the delete lists the material in the library again. A palette material
+  deleted from the library is still written with the scene file
+  ("Storage"), so after Save Scene and open it is in the library again. The
+  edit sites check only a newly set entry against the library
+  (`palette_material_refusal()`: the Properties rows, `terrain_set_palette`,
+  which also keeps an unchanged entry named by its deleted material's name);
+  `Terrain::set_palette()`, undo, redo and rule changes never drop an entry.
+  A scene close destroys the terrains with their palettes.
 
 ## Collision
 
@@ -422,6 +470,13 @@ A single selected terrain shows the Terrain group in the Properties window
   queues one `Terrain_surface_operation`.
 - Collision Level: a slider 0 .. 4 that edits a copy; its release queues
   one `Terrain_surface_operation`.
+- Palette: eight rows 0 .. 7, each an `item_reference_imgui()` field of
+  materials (drop a material, pick one of the library, clear); a change of a
+  row queues one `Terrain_palette_operation` of that entry; a newly set
+  material not in the scene's library is refused and logged at info.
+- Surface Rule: Flat, Steep and Snow combos listing "(unset: entry 0)" and the
+  eight entries by material name; a pick queues one `Terrain_palette_operation`
+  of the rule.
 - New Region Fill: the fill widgets of the Create form, for the regions the
   grid adds (default flat at 0 m).
 - Regions: a grid of the region layout's columns (i, to the right) and rows
@@ -570,11 +625,23 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   - one `Item_kind::terrain` item per terrain; its `meta` is JSON with
     `format_version` (`terrain_store_format_version`, 1), `storage_id` (16
     hex digits), `name`, `translation`, `visible`, `sample_spacing`,
-    `region_size`, `snow_height`, `checker_cells`, `collision_level` and
-    `regions` (the coordinate list). `checker_cells` and `collision_level`
-    are optional: a meta without them reads as 16 and 0, so a container
-    written before the fields opens, and a build that does not know them
-    ignores them, which is why the format version stays 1;
+    `region_size`, `snow_height`, `checker_cells`, `collision_level`,
+    `palette` (8 material names or null), `surface_rule` (`flat`, `steep`,
+    `snow`: a palette entry or null) and `regions` (the coordinate list).
+    `checker_cells`, `collision_level`, `palette` and `surface_rule` are
+    optional: a meta without them reads as 16, 0, an empty palette and an
+    unset rule, so a container written before the fields opens, and a build
+    that does not know them ignores them, which is why the format version
+    stays 1. A palette material is named by its material name, the identity a
+    material keeps across Save Scene and open (its glTF material name, as the
+    graph assets name their output materials); the scene file's save writes
+    every palette material as a glTF material also when no mesh uses it
+    (`Gltf_export_arguments::extra_materials`). At the open the scene file's
+    materials are in the library before the terrain items apply; a name found
+    there takes the first material of that name, a name not found is logged
+    as a warning and its entry left empty. A palette that does not read (not
+    an array of at most 8 names or nulls) or a rule entry outside 0 .. 7
+    makes the terrain item unreadable;
   - one `Item_kind::terrain_region` item per region, its payload the region
     byte form of `erhe::terrain` (`doc/erhe/terrain.md`), its `meta` the
     format version, the storage id, the coordinate and `payload_hash` (the
@@ -743,7 +810,7 @@ addresses a terrain takes `terrain_id` (a non-negative integer) or
 `terrain_name`, or none when the scene has exactly one terrain. Every
 argument is checked for its type and range and refused with an MCP error.
 The editing tools (`terrain_create`, `terrain_add_region`,
-`terrain_remove_region`, `terrain_set_surface`) run their operation through
+`terrain_remove_region`, `terrain_set_surface`, `terrain_set_palette`) run their operation through
 `Operation_stack::execute_now()`: during a live edit (a drag held open) the
 operation is refused and the reply is the reason; behind a scene save hold
 it is queued and the reply is the scene name, the terrain's id and `queued:
@@ -760,6 +827,18 @@ not met in practice).
   an MCP error, since the library aborts on invalid input; the position
   must be finite in float. Executes a `Terrain_create_operation` at once and
   replies with the `terrain_get` fields.
+- `terrain_set_palette`: `entries` (at most 8 items, each a material name of
+  the scene's library, a material id or null; the list replaces the whole
+  palette, shorter lists leave the rest empty and `[]` clears it; an
+  unchanged entry keeps its material, also one deleted from the library) and `rule` (an object of
+  optional `flat`, `steep`, `snow`: a palette entry 0 .. 7 or null for unset;
+  a key left out keeps its value; an entry may name an empty palette entry,
+  which draws in the terrain material's white), both optional and every value checked
+  before anything changes (an unknown material, a material of another scene,
+  more than 8 entries, a rule entry of 8, an unknown key and a wrong type are
+  refused with an MCP error). Executes one `Terrain_palette_operation` of the
+  fields that change and replies with the `terrain_get` fields plus
+  `recorded` and `rebuilt_chunks`.
 - `terrain_get`: name, id, `storage_id` and `storage` (the container it was
   last stored to, by file name, the reason the scene's container is not
   written, the dirty region count and the unread regions; "Storage"),
@@ -769,10 +848,14 @@ not met in practice).
   (chunks whose heights changed since their body was built), region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
   item's kept range, which equals them), `hash`
-  (`Terrain_data::hash_heights()` as 32 hex digits), chunk count and the
-  chunks (coordinate, node id, name).
+  (`Terrain_data::hash_heights()` as 32 hex digits), `palette` (per entry
+  `entry`, `material_name`, `material_id`; null for an empty one),
+  `surface_rule` (`flat`, `steep`, `snow`), chunk count and the chunks
+  (coordinate, node id, name).
 - `terrain_get_height`: the world height, position and normal at world
-  (x, z), or `outside` where no quad exists.
+  (x, z) and `surface_weights`, the 8 palette entry weights there
+  (`erhe::terrain::get_surface_weights_at()` with the terrain's rule and snow
+  height, summing to 1), or `outside` where no quad exists.
 - `terrain_raycast`: world `origin` and `direction` (arrays of 3 finite
   numbers, the direction non-zero) and an optional `max_distance` (metres,
   not negative; no limit without it); replies `terrain_id` and `hit` false,
@@ -1005,7 +1088,29 @@ make it stale and their undo current, a region add makes it stale, and a
 build after a 1 m move lays the ground 1 m higher; a stored navigation mesh
 reopens stale; a
 control scene without the terrain has no polygon over its area; no warning
-or error in the log). `--keep`
+or error in the log) and `--only-surface` (a flat terrain with a 30 m
+plateau of radius 40 m and a snow height of 20 m, three materials of
+distinct base colors as palette with the rule entries: along a pixel row and
+column of a down camera, each pixel's resolved base color (Shader Debug 37,
+linear) equals within 0.03 the mix of the palette colors by the
+`terrain_get_height` weights at its world position (Shader Debug 36), with
+flat ground, the wall, the snow top and a mid slope all sampled and the
+weights summing to 1; lit, the lit pixels of the three areas have their
+material's hue; the first palette rebuilds every chunk, an entry's material
+change rebuilds none and changes the pixels, a rule change rebuilds every
+chunk and no body; undo and redo of the edits, and undoing the first palette
+renders bit for bit as before any palette; Terrain Checker keeps its tone
+ratio over a palette; deleting a palette material from the library keeps the
+entry and the look, a call naming it for its unchanged entry records nothing,
+and the undo lists it in the library again; the refusals; a palette material
+deleted before Save Scene is in the reopened library, and the reopened
+terrain keeps the palette and the rule and draws them; a textured palette
+material no mesh uses (a texture of the imported
+`SM_Deccer_Cubes_Textured.glb`, repeat wrap) tiles a flat terrain every
+10 m of world x at UV scale 0.1 and every 4 m at 0.25 (Shader Debug 37 along
+a pixel row), also across a chunk border; no warning or error in the log
+besides the GPU timer pool warning of three open scenes,
+`doc/plans/open_items.md`). `--keep`
 keeps the work directory with the images.
 
 ## Future work

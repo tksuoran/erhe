@@ -498,9 +498,31 @@ Mesh_memory::Mesh_memory(
         }
     );
 
+    // The layer weight formats: the unskinned streams plus the layer weight stream, appended last so the
+    // unskinned attributes keep their locations.
+    const erhe::dataformat::Vertex_stream layer_weights_stream{
+        3,
+        {
+            { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
+            { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+        }
+    };
+    vertex_format_layer_weights = vertex_format_not_skinned;
+    vertex_format_layer_weights.streams.push_back(layer_weights_stream);
+    vertex_format_layer_weights_wireframe = vertex_format_layer_weights;
+    vertex_format_layer_weights_wireframe.streams.push_back(
+        erhe::dataformat::Vertex_stream{
+            4,
+            {
+                { Format::format_32_scalar_uint, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_wireframe}
+            }
+        }
+    );
+
     vertex_format_not_skinned_optimized = make_optimized_format(vertex_format_not_skinned);
     vertex_format_skinned_optimized     = make_optimized_format(vertex_format_skinned);
     vertex_format_wind_optimized        = make_optimized_format(vertex_format_wind);
+    vertex_format_layer_weights_optimized = make_optimized_format(vertex_format_layer_weights);
 
     for (erhe::dataformat::Vertex_format* format : get_all_vertex_formats()) {
         format->repack(packing);
@@ -541,6 +563,9 @@ auto Mesh_memory::get_all_vertex_formats() -> std::vector<erhe::dataformat::Vert
         &vertex_format_wind,
         &vertex_format_wind_wireframe,
         &vertex_format_wind_optimized,
+        &vertex_format_layer_weights,
+        &vertex_format_layer_weights_wireframe,
+        &vertex_format_layer_weights_optimized,
         &vertex_format_edge_line,
         &vertex_format_edge_line_joints,
         &vertex_format_edge_line_wind
@@ -993,6 +1018,30 @@ auto Mesh_memory::make_wind_primitive_buffer_info(const Mesh_memory_queue queue)
         .optimize_meshes            = m_mesh_memory_config.optimize_meshes,
         .optimized_vertex_format    = &vertex_format_wind_optimized,
         .optimized_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_wind_optimized).key
+    };
+}
+
+auto Mesh_memory::make_layer_weights_primitive_buffer_info(const Mesh_memory_queue queue) -> erhe::primitive::Buffer_info
+{
+    erhe::primitive::Vertex_buffer_sink& vertex_sink = (queue == Mesh_memory_queue::loader)
+        ? static_cast<erhe::primitive::Vertex_buffer_sink&>(m_loader_sink)
+        : static_cast<erhe::primitive::Vertex_buffer_sink&>(*this);
+    erhe::primitive::Index_buffer_sink& index_sink = (queue == Mesh_memory_queue::loader)
+        ? static_cast<erhe::primitive::Index_buffer_sink&>(m_loader_sink)
+        : static_cast<erhe::primitive::Index_buffer_sink&>(*this);
+    return erhe::primitive::Buffer_info{
+        .index_type                = erhe::dataformat::Format::format_32_scalar_uint,
+        .vertex_format             = vertex_format_layer_weights,
+        .vertex_buffer_sink        = vertex_sink,
+        .index_buffer_sink         = index_sink,
+        .vertex_input_key          = get_vertex_input_from_vertex_format(vertex_format_layer_weights).key,
+        .edge_line_vertex_stream   = &vertex_format_edge_line       .streams.front(),
+        .edge_line_joint_stream    = &vertex_format_edge_line_joints.streams.front(),
+        .expanded_vertex_format    = &vertex_format_layer_weights_wireframe,
+        .expanded_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_layer_weights_wireframe).key,
+        .optimize_meshes            = m_mesh_memory_config.optimize_meshes,
+        .optimized_vertex_format    = &vertex_format_layer_weights_optimized,
+        .optimized_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_layer_weights_optimized).key
     };
 }
 

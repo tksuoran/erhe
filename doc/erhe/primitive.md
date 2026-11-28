@@ -529,6 +529,27 @@ stride), so an edge line sways as the fill vertex at its endpoint
 carry no wind data. Tests:
 `src/erhe/primitive/test/test_wind_vertex_encoding.cpp`.
 
+## Layer materials
+
+A material can mix up to `max_layer_material_count` (8) other materials, its
+layer materials, by per-vertex weights: `Material::set_layer_materials()`
+takes a `Layer_materials` (`std::array` of eight `shared_ptr<Material>`, an
+empty entry allowed, none of them the material itself), `get_layer_materials()`
+reads it and `has_layer_materials()` is true when an entry is set. The list is
+runtime state, not a registered property: it is not serialized, styled or
+shown in the Properties window, and a copy of the material carries it. A
+change advances the change serial, so the material set rewrites the records
+and the draw lists re-derive the material's variant identity.
+
+A mesh drawn with a layered material carries the weights in two custom
+attributes, `custom_attribute_layer_weights_low` (layers 0 .. 3) and
+`custom_attribute_layer_weights_high` (layers 4 .. 7), unorm8 x 4 each, that
+sum to one (`erhe::scene_renderer::Mesh_memory::vertex_format_layer_weights`,
+`doc/erhe/mesh_memory.md` "Layer weight vertex format"). The shading is
+`doc/erhe/shader_variants.md` "Layer materials"; the editor's terrain lists its
+palette as its material's layer materials (`doc/editor/terrain.md` "Surface
+materials").
+
 ## Dependencies
 - `erhe::geometry` -- source `Geometry` type
 - `erhe::dataformat` -- `Vertex_format`, `Format` enums

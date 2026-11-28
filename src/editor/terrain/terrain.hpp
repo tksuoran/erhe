@@ -119,6 +119,14 @@ public:
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
 
+    // The surface materials (doc/editor/terrain.md "Surface materials").
+    [[nodiscard]] auto get_palette     () const -> const Terrain_palette&;
+    [[nodiscard]] auto get_surface_rule() const -> const erhe::terrain::Surface_rule&;
+    // Sets the palette and the rule, which must pass surface_rule_refusal(); the edit sites check a newly set entry
+    // with palette_material_refusal(). The terrain material's layer materials are the palette. Rebuilds every chunk
+    // (no body) when the palette turns empty or non-empty, or when the rule changes under a palette; returns how many.
+    auto set_palette(App_context& context, const Terrain_palette& palette, const erhe::terrain::Surface_rule& rule) -> std::size_t;
+
     // Builds the collision bodies of the chunks whose heights changed since their last build and lifts the bodies the
     // new surface buried; called by each height change site, never per dab. Returns the number of bodies built.
     auto update_collision(App_context& context) -> std::size_t;
@@ -182,6 +190,8 @@ private:
     float                                        m_snow_height{default_snow_height};
     int                                          m_checker_cells{default_checker_cells};
     int                                          m_collision_level{default_collision_level};
+    Terrain_palette                              m_palette{};
+    erhe::terrain::Surface_rule                  m_surface_rule{};
     std::optional<glm::vec2>                     m_height_range;
     Terrain_region_layout                        m_region_layout;
     std::shared_ptr<erhe::primitive::Material>   m_material;

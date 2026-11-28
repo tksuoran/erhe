@@ -7,8 +7,12 @@
 #include "terrain/terrain_region_operation.hpp"
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_ui.hpp"
+#include "content_library/content_library.hpp"
+#include "scene/scene_root.hpp"
+#include "windows/item_reference.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_primitive/material.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 
@@ -18,6 +22,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -181,6 +186,21 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         "The chunk level of detail the collision bodies are built from: 0 is the sample grid, 4 the coarsest"
     );
     add_entry(
+        Property_row_id::properties_terrain_palette, "Palette",
+        [this, terrain]() {
+            terrain_palette_rows(terrain);
+        },
+        "Surface materials of the scene's library, mixed by the rule (and later the surface map).\n"
+        "Drop a material, pick one, or clear an entry; an empty palette draws the height and slope color ramp."
+    );
+    add_entry(
+        Property_row_id::properties_terrain_surface_rule, "Surface Rule",
+        [this, terrain]() {
+            terrain_surface_rule_rows(terrain);
+        },
+        "The palette entries of flat ground, steep slopes (25 to 45 degrees) and snow; an unset entry draws as entry 0"
+    );
+    add_entry(
         Property_row_id::properties_terrain_region_fill, "New Region Fill",
         [this]() {
             ImGui::PushID("region_fill");
@@ -199,6 +219,104 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         "Filled cells are allocated regions, + cells their unallocated neighbours.\n"
         "Click + to add a region with the New Region Fill; click a region, then click it again to remove it."
     );
+}
+
+void Properties::terrain_palette_rows(const std::shared_ptr<Terrain>& terrain)
+{
+    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(terrain->get_item_host());
+    if (scene_root == nullptr) {
+        return;
+    }
+    const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+    Item_reference_options options{};
+    options.none_text = "(empty)";
+    // Copied under the lock: the rows' widgets dispatch selection messages, which must not run with the library locked.
+    m_terrain_palette_candidates.clear();
+    if (library) {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> library_lock{library->mutex};
+        const std::vector<std::shared_ptr<erhe::Item_base>>& materials = library->get_all_of_kind(
+            Content_library::get_kind_type_bit_of_type(erhe::primitive::Material::get_static_type())
+        );
+        m_terrain_palette_candidates.assign(materials.begin(), materials.end());
+    }
+    options.candidates = m_terrain_palette_candidates;
+    const Terrain_palette& palette = terrain->get_palette();
+    char label[32];
+    for (std::size_t entry = 0; entry < palette.size(); ++entry) {
+        const fmt::format_to_n_result<char*> end = fmt::format_to_n(label, sizeof(label) - 1, "palette {}", entry);
+        *end.out = '\0';
+        ImGui::Text("%zu", entry);
+        ImGui::SameLine();
+        std::shared_ptr<erhe::Item_base> value = palette[entry];
+        if (!item_reference_imgui(m_context, label, value, erhe::primitive::Material::get_static_type(), options)) {
+            continue;
+        }
+        // The change site: one operation per committed edit.
+        const std::shared_ptr<erhe::primitive::Material> material = std::dynamic_pointer_cast<erhe::primitive::Material>(value);
+        if (material == palette[entry]) {
+            continue;
+        }
+        bool listed = false;
+        if (material && library) {
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> library_lock{library->mutex};
+            listed = library->has_item(*material);
+        }
+        if (material && !listed) {
+            log_terrain->info("Palette entry {} refused: material '{}' is not in the scene's material library", entry, material->get_name());
+            continue;
+        }
+        Terrain_palette_change change{};
+        change.entries[entry] = material;
+        m_context.operation_stack->queue(std::make_shared<Terrain_palette_operation>(terrain, change));
+    }
+}
+
+void Properties::terrain_surface_rule_rows(const std::shared_ptr<Terrain>& terrain)
+{
+    const Terrain_palette&             palette = terrain->get_palette();
+    const erhe::terrain::Surface_rule& rule    = terrain->get_surface_rule();
+    // Into a stack buffer: the combo labels are formatted every frame.
+    char text[128];
+    const auto entry_text = [&palette, &text](const std::optional<std::uint8_t> entry) -> const char* {
+        if (!entry.has_value()) {
+            return "(unset: entry 0)";
+        }
+        const std::shared_ptr<erhe::primitive::Material>& material = palette[entry.value()];
+        const fmt::format_to_n_result<char*> end = fmt::format_to_n(
+            text, sizeof(text) - 1, "{}: {}", entry.value(), material ? std::string_view{material->get_name()} : std::string_view{"(empty)"}
+        );
+        *end.out = '\0';
+        return text;
+    };
+    const char* const names[] = {"Flat", "Steep", "Snow"};
+    const std::optional<std::uint8_t> values[] = {rule.flat_entry, rule.steep_entry, rule.snow_entry};
+    for (std::size_t field = 0; field < 3; ++field) {
+        ImGui::PushID(static_cast<int>(field));
+        ImGui::TextUnformatted(names[field]);
+        ImGui::SameLine();
+        std::optional<std::optional<std::uint8_t>> picked;
+        if (ImGui::BeginCombo("##rule_entry", entry_text(values[field]))) {
+            if (ImGui::Selectable(entry_text({}), !values[field].has_value())) {
+                picked = std::optional<std::uint8_t>{};
+            }
+            for (std::uint8_t entry = 0; entry < erhe::terrain::surface_entry_count; ++entry) {
+                if (ImGui::Selectable(entry_text(entry), values[field] == entry)) {
+                    picked = std::optional<std::uint8_t>{entry};
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::PopID();
+        if (!picked.has_value() || (picked.value() == values[field])) {
+            continue;
+        }
+        erhe::terrain::Surface_rule after = rule;
+        std::optional<std::uint8_t>* const targets[] = {&after.flat_entry, &after.steep_entry, &after.snow_entry};
+        *targets[field] = picked.value();
+        Terrain_palette_change change{};
+        change.rule = after;
+        m_context.operation_stack->queue(std::make_shared<Terrain_palette_operation>(terrain, change));
+    }
 }
 
 void Properties::reset_terrain_grid_state()

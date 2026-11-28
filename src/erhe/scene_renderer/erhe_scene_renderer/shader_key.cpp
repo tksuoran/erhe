@@ -385,6 +385,10 @@ auto Shader_key::derive(
         vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wind_branch_origin) &&
         vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wind_branch_axis) &&
         vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wind_leaf);
+    const bool has_layer_weights =
+        (vertex_format != nullptr) &&
+        vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_layer_weights_low) &&
+        vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_layer_weights_high);
 
     // Skinning: needs both joint attributes AND the mesh actually has a Skin.
     if (has_joint_indices && has_joint_weights && (vertex_space == Vertex_space::skinned)) {
@@ -589,6 +593,11 @@ auto Shader_key::derive(
 
         if (has_aniso_control && data.use_aniso_control) {
             key.set(Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL, true);
+        }
+
+        // Layer materials mixed by the mesh's weights (doc/erhe/shader_variants.md "Layer materials").
+        if (has_layer_weights && (material != nullptr) && material->has_layer_materials()) {
+            key.set(Shader_bool::USE_LAYER_MATERIALS, true);
         }
     }
 

@@ -281,11 +281,14 @@ public:
     // Material-derived Shader_key components only (no vertex format, no
     // skinning): the exact inputs whose change alters draw list identity.
     // derive() with a null vertex format drops every has_<attribute> gate,
-    // which hides use_aniso_control (only visible together with the aniso
-    // vertex attribute) - fold it in explicitly.
+    // which hides use_aniso_control and the layer materials (each only visible
+    // together with its vertex attributes) - fold them in explicitly.
     uint64_t hash = Shader_key{}.derive(material, nullptr, Vertex_space::node, Vertex_motion::rest).get_hash();
     if ((material != nullptr) && material->get_use_aniso_control()) {
         hash = erhe::hash::hash(static_cast<uint8_t>(1u), hash);
+    }
+    if ((material != nullptr) && material->has_layer_materials()) {
+        hash = erhe::hash::hash(static_cast<uint8_t>(2u), hash);
     }
     return hash;
 }

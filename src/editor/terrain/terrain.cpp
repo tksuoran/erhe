@@ -154,6 +154,37 @@ auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) 
     return rebuild;
 }
 
+auto Terrain::get_palette() const -> const Terrain_palette&
+{
+    return m_palette;
+}
+
+auto Terrain::get_surface_rule() const -> const erhe::terrain::Surface_rule&
+{
+    return m_surface_rule;
+}
+
+auto Terrain::set_palette(App_context& context, const Terrain_palette& palette, const erhe::terrain::Surface_rule& rule) -> std::size_t
+{
+    ERHE_VERIFY(!surface_rule_refusal(rule).has_value());
+    const bool had_palette  = has_palette_entry(m_palette);
+    const bool has_palette  = has_palette_entry(palette);
+    const bool rule_changed =
+        (rule.flat_entry != m_surface_rule.flat_entry) || (rule.steep_entry != m_surface_rule.steep_entry) || (rule.snow_entry != m_surface_rule.snow_entry);
+    m_palette      = palette;
+    m_surface_rule = rule;
+    // The terrain's own write to its sealed part.
+    m_material->set_lock_edit(false);
+    m_material->set_layer_materials(m_palette);
+    m_material->set_lock_edit(true);
+    // The weights are vertex data, and a palette turning empty or non-empty changes the vertex format.
+    const bool rebuild = (had_palette != has_palette) || (has_palette && rule_changed);
+    if (!rebuild || m_chunks.empty()) {
+        return 0;
+    }
+    return update_all_chunks(context);
+}
+
 auto Terrain::get_collision_level() const -> int
 {
     return m_collision_level;

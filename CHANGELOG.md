@@ -9,6 +9,16 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: layer materials (`doc/erhe/primitive.md` "Layer materials") - `max_layer_material_count`,
+  `Layer_materials`, `Material::set_layer_materials()`, `get_layer_materials()`, `has_layer_materials()`; a layer
+  list takes part in `operator==` of two materials.
+- `erhe::dataformat`: `custom_attribute_layer_weights_low` (8) and `custom_attribute_layer_weights_high` (9).
+- `erhe::scene_renderer`: `Shader_bool::USE_LAYER_MATERIALS` (`doc/erhe/shader_variants.md` "Layer materials");
+  `Mesh_memory::vertex_format_layer_weights`, `_wireframe`, `_optimized` and
+  `make_layer_weights_primitive_buffer_info()`; `Material_set::sync_layer_materials()` and `get_layer_slots()`,
+  `Material_slot::layer_use_count` / `layer_slots` / `layer_serial`, `c_no_layer_slots`; the material record fields
+  `layer_materials_low` / `layer_materials_high` (`Material_struct`, `Material_record_inputs`)
+  (`doc/erhe/scene_renderer.md` "Layer materials in a material set").
 - `erhe::asset_store`: `Open_mode::authoring_read_write` (rollback journal, creates an absent file, refuses and keeps
   a file of another format version or one that is not a container, switches a WAL-mode file to the rollback journal
   at open, rolls back a hot journal that `prepared_read_only` fails on) and the item kinds `Item_kind::terrain` (10)
@@ -392,6 +402,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_PRIMITIVE_INDEX` (doc/erhe/graphics.md "Draw records").
 
 ### Changed
+
+- `erhe::scene_renderer`: `Material_buffer::write_records()` takes the layer slots of each record (`slot_layers`).
 
 - `erhe::scene_renderer`: the gust and leaf waves are fixed in the world and carried by the accumulated wind -
   `set_wind_gusts(parameters, strength, size)` drops the heading and speed, `c_wind_gust_angles_deg` are world

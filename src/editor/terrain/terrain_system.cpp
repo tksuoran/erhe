@@ -50,6 +50,12 @@ using erhe::terrain::Chunk_mesh_buffers;
     stream.emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::normal,   0);
     stream.emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::color,    0);
     stream.emplace_back(Format::format_32_vec2_float, Vertex_attribute_usage::tex_coord, 0);
+    // With a palette the layer weights of the terrain material's layer materials (doc/editor/terrain.md "Surface materials").
+    const bool has_weights = !buffers.surface_weights_low.empty();
+    if (has_weights) {
+        stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low);
+        stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high);
+    }
     stream.finalize_stride();
     const std::size_t stride = stream.stride;
     soup->vertex_format.streams.push_back(std::move(stream));
@@ -62,6 +68,11 @@ using erhe::terrain::Chunk_mesh_buffers;
         std::memcpy(out + sizeof(glm::vec3),                     &buffers.normals[i],   sizeof(glm::vec3));
         std::memcpy(out + (2 * sizeof(glm::vec3)),               &buffers.colors[i],    sizeof(glm::vec4));
         std::memcpy(out + (2 * sizeof(glm::vec3)) + sizeof(glm::vec4), &buffers.texcoords[i], sizeof(glm::vec2));
+        if (has_weights) {
+            std::uint8_t* const weights = out + (2 * sizeof(glm::vec3)) + sizeof(glm::vec4) + sizeof(glm::vec2);
+            std::memcpy(weights,                       &buffers.surface_weights_low [i], sizeof(glm::u8vec4));
+            std::memcpy(weights + sizeof(glm::u8vec4), &buffers.surface_weights_high[i], sizeof(glm::u8vec4));
+        }
         out += stride;
     }
     soup->index_data = buffers.levels[0].indices;
@@ -91,6 +102,16 @@ using erhe::terrain::Chunk_mesh_buffers;
         stored.chain.indices.insert(stored.chain.indices.end(), source.indices.begin(), source.indices.end());
     }
     return stored;
+}
+
+// The chunk build of the terrain's look: the weights of its palette's entries when it has one.
+[[nodiscard]] auto make_chunk_build_settings(const Terrain& terrain) -> erhe::terrain::Chunk_build_settings
+{
+    return erhe::terrain::Chunk_build_settings{
+        .snow_height     = terrain.get_snow_height(),
+        .surface_weights = has_palette_entry(terrain.get_palette()) ? erhe::terrain::Chunk_surface_weights::emit : erhe::terrain::Chunk_surface_weights::none,
+        .surface_rule    = terrain.get_surface_rule()
+    };
 }
 
 } // anonymous namespace
@@ -176,7 +197,9 @@ auto Terrain_system::make_chunk_primitive(
     // The draw list renderer reads a chain from the optimized variant only, so a chunk holds both variants
     // (doc/editor/terrain.md "Chunks"); a terrain draws no edge lines, so neither build has an edge-line stream.
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(soup);
-    erhe::primitive::Buffer_info buffer_info = context.mesh_memory->make_primitive_buffer_info();
+    erhe::primitive::Buffer_info buffer_info = has_palette_entry(terrain.get_palette())
+        ? context.mesh_memory->make_layer_weights_primitive_buffer_info()
+        : context.mesh_memory->make_primitive_buffer_info();
     buffer_info.edge_line_vertex_stream = nullptr;
     buffer_info.edge_line_joint_stream  = nullptr;
     buffer_info.edge_line_wind_stream   = nullptr;
@@ -252,7 +275,7 @@ auto Terrain_system::update_chunks(
     );
 
     const std::shared_ptr<erhe::scene::Node>& chunk_root = terrain.get_chunk_root();
-    const erhe::terrain::Chunk_build_settings settings{.snow_height = terrain.get_snow_height()};
+    const erhe::terrain::Chunk_build_settings settings = make_chunk_build_settings(terrain);
     std::size_t built_count   = 0;
     std::size_t removed_count = 0;
     for (const glm::ivec2 chunk : m_dirty_chunks) {
@@ -337,7 +360,7 @@ auto Terrain_system::update_chunks(
 
 void Terrain_system::set_collision_indices(Terrain& terrain)
 {
-    const erhe::terrain::Chunk_build_settings settings{.snow_height = terrain.get_snow_height()};
+    const erhe::terrain::Chunk_build_settings settings = make_chunk_build_settings(terrain);
     for (auto& [coordinate, chunk] : terrain.m_chunks) {
         const bool has_quads = erhe::terrain::build_chunk_mesh(terrain.get_data(), coordinate, settings, m_chunk_buffers);
         ERHE_VERIFY(has_quads);

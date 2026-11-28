@@ -7,6 +7,9 @@
 #include "assets/asset_paths.hpp"
 #include "editor_log.hpp"
 #include "scene/scene_root.hpp"
+#include "content_library/content_library.hpp"
+
+#include "erhe_primitive/material.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/key.hpp"
@@ -27,6 +30,7 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <set>
@@ -106,7 +110,18 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         regions.push_back(nlohmann::json::array({coordinate.x, coordinate.y}));
     }
     const glm::vec3 translation = terrain.world_from_node_transform().get_translation();
+    // Palette materials by name, the identity a material keeps across Save Scene and open (its glTF name).
+    nlohmann::json palette = nlohmann::json::array();
+    for (const std::shared_ptr<erhe::primitive::Material>& material : terrain.get_palette()) {
+        palette.push_back(material ? nlohmann::json(material->get_name()) : nlohmann::json());
+    }
+    const erhe::terrain::Surface_rule& rule = terrain.get_surface_rule();
+    const auto rule_entry = [](const std::optional<std::uint8_t> entry) -> nlohmann::json {
+        return entry.has_value() ? nlohmann::json(entry.value()) : nlohmann::json();
+    };
     return nlohmann::json{
+        {"palette",        palette},
+        {"surface_rule",   {{"flat", rule_entry(rule.flat_entry)}, {"steep", rule_entry(rule.steep_entry)}, {"snow", rule_entry(rule.snow_entry)}}},
         {"format_version", terrain_store_format_version},
         {"storage_id",     format_storage_id(terrain.get_storage_id())},
         {"name",           terrain.get_name()},
@@ -167,6 +182,8 @@ public:
     float                   snow_height{default_snow_height};
     int                     checker_cells{default_checker_cells};
     int                     collision_level{default_collision_level};
+    std::array<std::optional<std::string>, erhe::terrain::surface_entry_count> palette_names{};
+    erhe::terrain::Surface_rule surface_rule{};
     std::vector<glm::ivec2> regions;
 };
 
@@ -271,6 +288,40 @@ public:
         }
         out.collision_level = static_cast<int>(collision_level_value);
     }
+    const nlohmann::json::const_iterator palette = meta.find("palette");
+    if (palette != meta.end()) {
+        if (!palette->is_array() || (palette->size() > erhe::terrain::surface_entry_count)) {
+            return fmt::format("the palette is not an array of at most {} entries", erhe::terrain::surface_entry_count);
+        }
+        for (std::size_t entry = 0; entry < palette->size(); ++entry) {
+            const nlohmann::json& name = (*palette)[entry];
+            if (name.is_string() && !name.get<std::string>().empty()) {
+                out.palette_names[entry] = name.get<std::string>();
+            } else if (!name.is_null()) {
+                return fmt::format("palette entry {} is neither a material name nor null", entry);
+            }
+        }
+    }
+    const nlohmann::json::const_iterator surface_rule = meta.find("surface_rule");
+    if (surface_rule != meta.end()) {
+        if (!surface_rule->is_object()) {
+            return "the surface rule is not an object";
+        }
+        const std::pair<const char*, std::optional<std::uint8_t>*> fields[] = {
+            {"flat", &out.surface_rule.flat_entry}, {"steep", &out.surface_rule.steep_entry}, {"snow", &out.surface_rule.snow_entry}
+        };
+        for (const std::pair<const char*, std::optional<std::uint8_t>*>& field : fields) {
+            const nlohmann::json::const_iterator value = surface_rule->find(field.first);
+            if ((value == surface_rule->end()) || value->is_null()) {
+                continue;
+            }
+            std::int64_t entry = 0;
+            if (!read_integer(*value, 0, static_cast<std::int64_t>(erhe::terrain::surface_entry_count) - 1, entry)) {
+                return fmt::format("the surface rule's {} entry is not a palette entry", field.first);
+            }
+            *field.second = static_cast<std::uint8_t>(entry);
+        }
+    }
     const nlohmann::json::const_iterator regions = meta.find("regions");
     if ((regions == meta.end()) || !regions->is_array() || regions->empty()) {
         return "the region list does not read or is empty";
@@ -295,6 +346,35 @@ public:
         out.regions.push_back(coordinate);
     }
     return {};
+}
+
+// The palette of a loaded terrain from the scene's library by name; a name not found is reported and left empty.
+[[nodiscard]] auto find_palette_materials(const Scene_root& scene_root, const Loaded_terrain& loaded, const std::string& container_text) -> Terrain_palette
+{
+    Terrain_palette palette{};
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    for (std::size_t entry = 0; entry < loaded.palette_names.size(); ++entry) {
+        if (!loaded.palette_names[entry].has_value()) {
+            continue;
+        }
+        const std::string& name = loaded.palette_names[entry].value();
+        if (library) {
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+            for (const std::shared_ptr<erhe::primitive::Material>& material : library->get_all<erhe::primitive::Material>()) {
+                if (material->get_name() == name) {
+                    palette[entry] = material;
+                    break;
+                }
+            }
+        }
+        if (!palette[entry]) {
+            log_terrain->warn(
+                "Terrain container '{}': terrain '{}' palette entry {} names material '{}', which the scene does not have; the entry is empty",
+                container_text, loaded.name, entry, name
+            );
+        }
+    }
+    return palette;
 }
 
 // The terrain and region items of a container, by kind, with their meta.
@@ -834,6 +914,8 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             const std::chrono::steady_clock::time_point build_start = std::chrono::steady_clock::now();
             terrain->set_checker_cells(loaded.checker_cells);
             terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
+            // Before the chunks, which take its vertex format: the scene file's materials are in the library by now.
+            static_cast<void>(terrain->set_palette(context, find_palette_materials(scene_root, loaded, container_text), loaded.surface_rule));
             terrain->set_snow_height(context, loaded.snow_height); // builds every chunk
             build_ms += elapsed_ms(build_start);
             const std::chrono::steady_clock::time_point collision_start = std::chrono::steady_clock::now();

@@ -59,6 +59,8 @@ static constexpr std::size_t custom_attribute_wireframe          = 4; // uint: c
 static constexpr std::size_t custom_attribute_wind_branch_origin = 5; // unorm8 vec4: level 1 root, w1 (doc/erhe/scene_renderer.md "Wind vertex stream")
 static constexpr std::size_t custom_attribute_wind_branch_axis   = 6; // unorm8 vec4: octahedral axis direction, sqrt length, phase
 static constexpr std::size_t custom_attribute_wind_leaf          = 7; // unorm8 vec4: leaf x, reserved, level 1 flexibility factor, level 1 resonance
+static constexpr std::size_t custom_attribute_layer_weights_low  = 8; // unorm8 vec4: weights of layer materials 0 .. 3 (doc/erhe/primitive.md "Layer materials")
+static constexpr std::size_t custom_attribute_layer_weights_high = 9; // unorm8 vec4: weights of layer materials 4 .. 7
 
 enum class Vertex_step : unsigned int
 {

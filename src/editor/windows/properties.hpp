@@ -146,6 +146,8 @@ private:
     // A terrain's "Terrain" group (doc/editor/terrain.md "Properties"): settings, snow height and the region grid.
     void terrain_properties           (const std::shared_ptr<Terrain>& terrain);
     void terrain_region_grid          (const std::shared_ptr<Terrain>& terrain);
+    void terrain_palette_rows         (const std::shared_ptr<Terrain>& terrain);
+    void terrain_surface_rule_rows    (const std::shared_ptr<Terrain>& terrain);
 
     void animation_properties         (const std::shared_ptr<erhe::scene::Animation>& animation);
     void light_properties             (erhe::scene::Light& light);
@@ -249,6 +251,7 @@ private:
     int                        m_terrain_checker_exponent{0};
     std::size_t                m_terrain_collision_edit_id{0};
     int                        m_terrain_collision_level{0};
+    std::vector<std::shared_ptr<erhe::Item_base>> m_terrain_palette_candidates; // scratch of the palette rows
 
     // Reused scratch for the mesh-primitive material picker (cleared + refilled each use).
 };

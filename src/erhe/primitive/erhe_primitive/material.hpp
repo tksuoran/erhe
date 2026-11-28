@@ -11,6 +11,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -170,6 +171,13 @@ public:
 
 [[nodiscard]] auto operator==(const Material_values& lhs, const Material_values& rhs) -> bool;
 [[nodiscard]] auto operator!=(const Material_values& lhs, const Material_values& rhs) -> bool;
+
+class Material;
+
+// The materials a layered material mixes by the mesh's layer weights (doc/erhe/primitive.md "Layer materials"); an
+// empty entry is allowed.
+static constexpr std::size_t max_layer_material_count = 8;
+using Layer_materials = std::array<std::shared_ptr<Material>, max_layer_material_count>;
 
 class Material_create_info
 {
@@ -472,6 +480,13 @@ public:
     // recorded a serial and finds the same one has nothing to re-derive.
     [[nodiscard]] auto get_change_serial() const -> uint64_t { return m_change_serial; }
 
+    // The layer materials: runtime state, not a registered property (not serialized, not styled); a change advances
+    // the change serial. No entry is this material.
+    void               set_layer_materials(const Layer_materials& layer_materials);
+    [[nodiscard]] auto get_layer_materials() const -> const Layer_materials&;
+    // True when an entry is set.
+    [[nodiscard]] auto has_layer_materials() const -> bool;
+
     // Implements erhe::graphics::Texture_reference_user: a slot's reference
     // resolves to a different texture now, so the record and the shader
     // variant this material feeds are stale.
@@ -491,8 +506,9 @@ private:
     void register_slot_texture_users  ();
     void unregister_slot_texture_users();
 
-    Material_data m_data         {};
-    uint64_t      m_change_serial{0};
+    Material_data   m_data           {};
+    Layer_materials m_layer_materials{};
+    uint64_t        m_change_serial  {0};
 };
 
 [[nodiscard]] auto operator==(const Material_data& lhs, const Material_data& rhs) -> bool;

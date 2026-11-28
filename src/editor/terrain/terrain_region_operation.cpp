@@ -177,4 +177,93 @@ void Terrain_surface_operation::collect_item_references(std::unordered_set<const
     out_items.insert(m_terrain.get());
 }
 
+namespace {
+
+auto format_palette_change(const Terrain_palette_change& change) -> std::string
+{
+    std::string text;
+    for (std::size_t entry = 0; entry < change.entries.size(); ++entry) {
+        if (!change.entries[entry].has_value()) {
+            continue;
+        }
+        const std::shared_ptr<erhe::primitive::Material>& material = change.entries[entry].value();
+        text += fmt::format("{}entry {} {}", text.empty() ? "" : ", ", entry, material ? material->get_name() : std::string{"(none)"});
+    }
+    if (change.rule.has_value()) {
+        text += fmt::format("{}rule", text.empty() ? "" : ", ");
+    }
+    return text;
+}
+
+// The terrain's palette with the change's entries applied.
+auto apply_palette_change(Terrain_palette palette, const Terrain_palette_change& change) -> Terrain_palette
+{
+    for (std::size_t entry = 0; entry < palette.size(); ++entry) {
+        if (change.entries[entry].has_value()) {
+            palette[entry] = change.entries[entry].value();
+        }
+    }
+    return palette;
+}
+
+} // anonymous namespace
+
+Terrain_palette_operation::Terrain_palette_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_palette_change& change)
+    : m_terrain{terrain}
+    , m_change {change}
+{
+    ERHE_VERIFY(!change.is_empty());
+    set_description(fmt::format("[{}] Terrain palette ({}) of {}", get_serial(), format_palette_change(change), terrain->get_name()));
+}
+
+void Terrain_palette_operation::execute(App_context& context)
+{
+    if (find_terrain_system(*m_terrain) == nullptr) {
+        set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
+        return;
+    }
+    const Terrain_palette& current = m_terrain->get_palette();
+    m_replaced = Terrain_palette_change{};
+    for (std::size_t entry = 0; entry < current.size(); ++entry) {
+        if (m_change.entries[entry].has_value()) {
+            m_replaced.entries[entry] = current[entry];
+        }
+    }
+    if (m_change.rule.has_value()) {
+        m_replaced.rule = m_terrain->get_surface_rule();
+    }
+    m_rebuilt_chunks = m_terrain->set_palette(
+        context,
+        apply_palette_change(current, m_change),
+        m_change.rule.has_value() ? m_change.rule.value() : m_terrain->get_surface_rule()
+    );
+    log_terrain->info("{}: {} chunks rebuilt", describe(), m_rebuilt_chunks);
+}
+
+void Terrain_palette_operation::undo(App_context& context)
+{
+    m_rebuilt_chunks = m_terrain->set_palette(
+        context,
+        apply_palette_change(m_terrain->get_palette(), m_replaced),
+        m_replaced.rule.has_value() ? m_replaced.rule.value() : m_terrain->get_surface_rule()
+    );
+}
+
+auto Terrain_palette_operation::get_rebuilt_chunks() const -> std::size_t
+{
+    return m_rebuilt_chunks;
+}
+
+void Terrain_palette_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
+{
+    out_items.insert(m_terrain.get());
+    for (const Terrain_palette_change* change : {&m_change, &m_replaced}) {
+        for (const std::optional<std::shared_ptr<erhe::primitive::Material>>& entry : change->entries) {
+            if (entry.has_value() && entry.value()) {
+                out_items.insert(entry.value().get());
+            }
+        }
+    }
+}
+
 } // namespace editor

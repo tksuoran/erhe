@@ -84,8 +84,22 @@ expanded fill and the optimized build follows `optimize_meshes`.
 with `edge_line_wind_stream` pointing at `vertex_format_edge_line_wind`: one
 stream of the same three attributes, 12 bytes per edge-line endpoint, the
 side buffer of the edge lines' wind data (`doc/erhe/primitive.md` "Wind
-vertex stream"). Meshes built with the other formats are unchanged. There
-are 13 formats of at most 5 streams, 36 streams in all.
+vertex stream"). Meshes built with the other formats are unchanged.
+
+### Layer weight vertex format
+
+`vertex_format_layer_weights` is `vertex_format_not_skinned` plus a fourth
+stream (binding 3) of the two layer weight attributes
+(`custom_attribute_layer_weights_low` and `_high`, unorm8 x 4 each, 8 bytes
+per vertex): the weights of a layered material's eight layer materials
+(`doc/erhe/primitive.md` "Layer materials"). The stream comes last, so the
+unskinned attributes keep their locations and a variant compiled against the
+unskinned format (the shadow and ID passes) reads the same locations. The
+constructor derives its expanded form `vertex_format_layer_weights_wireframe`
+(the wireframe attribute at binding 4) and its optimized form
+`vertex_format_layer_weights_optimized`; `make_layer_weights_primitive_buffer_info()`
+returns a `Buffer_info` for the three, without an edge-line wind stream.
+There are 16 formats of at most 5 streams, 49 streams in all.
 
 ### Two transfer queues
 
