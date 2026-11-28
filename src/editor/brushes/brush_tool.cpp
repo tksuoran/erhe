@@ -1092,6 +1092,9 @@ void Brush_tool::update_preview_mesh_node_transform(const std::optional<Hover_pl
     m_world_from_hover.reset();
     m_hover_transform.reset();
     m_align_transform.reset();
+    // The pose and join describe the shown preview: an early return below leaves none, never the last hover's.
+    m_kit_pose.reset();
+    clear_kit_join();
 
     const std::shared_ptr<Brush> shared_brush = get_effective_brush();
     std::shared_ptr<erhe::scene::Mesh> hover_scene_mesh = m_hover.scene_mesh_weak.lock();
@@ -1106,15 +1109,16 @@ void Brush_tool::update_preview_mesh_node_transform(const std::optional<Hover_pl
         return;
     }
 
-    const bool got_hover_frame_from_mesh = update_hover_frame_from_mesh();
-    const bool got_hover_frame_from_grid = !got_hover_frame_from_mesh && update_hover_frame_from_grid();
-    if (!got_hover_frame_from_mesh && !got_hover_frame_from_grid) {
+    Brush& brush = *shared_brush.get();
+    // The kit pose needs no hover face frame: a surface without Geometry (a terrain chunk's soup raytrace) is placed on too.
+    if (kit().brush && (shared_brush == kit().brush)) {
+        update_kit_preview_transform(brush, motion_placement);
         return;
     }
 
-    Brush& brush = *shared_brush.get();
-    if (kit().brush && (shared_brush == kit().brush)) {
-        update_kit_preview_transform(brush, motion_placement);
+    const bool got_hover_frame_from_mesh = update_hover_frame_from_mesh();
+    const bool got_hover_frame_from_grid = !got_hover_frame_from_mesh && update_hover_frame_from_grid();
+    if (!got_hover_frame_from_mesh && !got_hover_frame_from_grid) {
         return;
     }
     const bool brush_frame_ok = update_brush_frame(brush);
@@ -1156,8 +1160,6 @@ void Brush_tool::update_preview_mesh_node_transform(const std::optional<Hover_pl
 
 void Brush_tool::update_kit_preview_transform(Brush& brush, const std::optional<Hover_placement_hit>* const motion_placement)
 {
-    m_kit_pose.reset();
-    clear_kit_join();
     const std::shared_ptr<Scene_root>& scene_root = get_scene_root();
     Scene_view* const scene_view = get_hover_scene_view();
     if (!scene_root || (scene_view == nullptr)) {

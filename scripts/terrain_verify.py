@@ -59,10 +59,14 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   with the bytes kept; deleting every terrain leaves an empty terrain.items that reopens clean; terrain_create is
   refused in a prepared run; the save and open times of a 1024 x 1024 sample terrain are printed; the group logs no
   warning or error outside the unreadable cases;
+- place: a Block row dragged from the Level Kit window (module and surface snap on) over a flat terrain 3.5 m above the
+  editor grid, over a sculpted plateau and, after the drag crossed the grid, over both and over a terrain at height 0
+  previews with its base at terrain_get_height under it and x / z the pointer's rounded to the module; the release
+  places one block at the shown pose as one undo entry;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions]
-       [--only-sculpt] [--only-undo] [--only-save] [--keep]
+       [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -1874,6 +1878,115 @@ def run_undo(editor, scene):
     check_kept_range_named(editor, scene, SCULPT_NAME, "after both undos")
 
 
+# --- place --------------------------------------------------------------------------------------
+
+PLACE_NAME   = "Place Terrain"
+# One region of 64 x 64 samples at 1 m, flat at 3.5 m: x and z -32 .. 31 m. The editor grid at y = 0 lies under it,
+# so a ray that reaches the grid has passed the terrain.
+PLACE_ORIGIN = [-32.0, 0.0, -32.0]
+PLACE_HEIGHT = 3.5
+PLACE_ARGS   = {"name": PLACE_NAME, "position": PLACE_ORIGIN, "sample_spacing": 1.0, "region_size": 64, "region_min": [0, 0],
+                "region_count": [1, 1], "fill": {"kind": "flat", "height": PLACE_HEIGHT}}
+# A second terrain flat at 0, on the editor grid's plane: x 44 .. 107 m, z -16 .. 47 m.
+ZERO_NAME    = "Place Terrain Zero"
+ZERO_ARGS    = {"name": ZERO_NAME, "position": [44.0, 0.0, -16.0], "sample_spacing": 1.0, "region_size": 64, "region_min": [0, 0],
+                "region_count": [1, 1], "fill": {"kind": "flat", "height": 0.0}}
+# The grid between the two terrains: a drag passes it before it reaches a terrain.
+GRID_POINT   = [37.55, 0.0, 0.35]
+# The raised plateau: a raise of 4 m with a hard core of radius 9 m (radius 12, falloff 0.25).
+PLATEAU      = [10.0, 10.0]
+PLATEAU_RISE = 4.0
+
+
+def run_place(editor):
+    """A Level Kit shape row dragged from the Level Kit window over a terrain previews and lands on the terrain surface
+    (doc/editor/terrain.md "Chunks", doc/editor/level_tools.md "Dragging a kit item"): on flat ground above the editor
+    grid, on a sculpted plateau and on a terrain in the grid's plane, each also after the drag crossed the grid; the
+    drive is the one of level_tools_verify.py --only-kit-drag."""
+    import level_tools_verify as ltv  # noqa: E402 - the Level Kit window and placement preview helpers
+    import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
+    scene = create_scene(editor)
+    for arguments in (PLACE_ARGS, ZERO_ARGS):
+        editor.call("terrain_create", dict(arguments, scene_name=scene))
+        editor.wait_idle()
+    raised = editor.call("terrain_stroke", {"scene_name": scene, "terrain_name": PLACE_NAME, "operation": "raise", "points": [PLATEAU],
+                                           "radius": 12.0, "strength": PLATEAU_RISE, "falloff": 0.25, "time_step": 1.0})
+    editor.wait_idle()
+    plateau_height = named_height(editor, scene, PLACE_NAME, PLATEAU[0], PLATEAU[1])
+    check("place: the flat terrain stands at 3.5 m, the stroke raised a plateau 4 m above it, the second terrain is at 0 m",
+          raised.get("recorded") and (named_height(editor, scene, PLACE_NAME, -15.0, -12.0) == PLACE_HEIGHT)
+          and (plateau_height is not None) and (abs(plateau_height - (PLACE_HEIGHT + PLATEAU_RISE)) < 1.0e-4)
+          and (named_height(editor, scene, ZERO_NAME, 60.0, 0.0) == 0.0)
+          and (named_height(editor, scene, PLACE_NAME, GRID_POINT[0], GRID_POINT[2]) is None)
+          and (named_height(editor, scene, ZERO_NAME, GRID_POINT[0], GRID_POINT[2]) is None), f"plateau {plateau_height}")
+
+    viewport = cv.frame_camera(editor, scene, [20.0, 40.0, 45.0], [20.0, 0.0, 0.0],
+                               [[x, 0.0, z] for x in (-16.0, 64.0) for z in (-14.0, 14.0)])
+    ltv.hover(editor, viewport, [0.0, PLACE_HEIGHT, 0.0])  # the Level Kit window acts on the last hovered viewport
+    check("place setup: the Level Kit window is open", ltv.open_window(editor, ltv.WINDOW), "")
+    saved_checks = {label: ltv.is_checked(editor, label) for label in ("Snap To Module", "Snap To Surface", "Orient To Surface", "Place As Layout")}
+    saved_distance = editor.call("get_surface_snap_settings", {}).get("connector_snap_distance", 0.0)
+    try:
+        settings_ok = (ltv.set_checkbox(editor, "Snap To Module", True) and ltv.set_checkbox(editor, "Snap To Surface", True)
+                       and ltv.set_checkbox(editor, "Orient To Surface", False) and ltv.set_checkbox(editor, "Place As Layout", False))
+        editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0})
+        check("place setup: module and surface snap on, orient and Place As Layout off", settings_ok, "")
+
+        def pixel(point):
+            x, y = ltv.window_point(viewport, point)
+            return float(round(x)), float(round(y))
+
+        def held_at(point):
+            return ltv.wait_preview(editor, lambda r: ltv.close(r.get("hover_position") or [99, 99, 99], point, 0.15)
+                                    and ((r.get("kit_item_drag") or {}).get("visible") is True))
+
+        def drag_block(label, terrain, aim, via=None):
+            """Drags the Block row to the aimed point (through the via point first), reads the preview while held, releases;
+            checks the preview and the placed piece against terrain_get_height and returns the shown position."""
+            known = {p["id"] for p in ltv.pieces(editor, scene)}
+            depth = undo_depth(editor)
+            rect = ltv.item_rect(editor, ltv.WINDOW, "Block")
+            first = via if via is not None else aim
+            editor.call("mouse_drag", {"from": [rect["center_x"], rect["center_y"]], "to": list(pixel(first)), "frames": 12, "hold": True})
+            crossed = None
+            if via is not None:
+                crossed = (held_at(via).get("kit_item_drag") or {}).get("position")
+                x, y = pixel(aim)
+                editor.call("mouse_wheel", {"x": x, "y": y, "dy": 0.0})
+            held = held_at(aim)
+            drag = held.get("kit_item_drag") or {}
+            editor.call("mouse_release", {})
+            editor.wait_idle()
+            added = ltv.new_pieces(editor, scene, known)
+            placed = added[0] if len(added) == 1 else {}
+            position = drag.get("position") or [99.0, 99.0, 99.0]
+            ground = named_height(editor, scene, terrain, position[0], position[2])
+            check(f"place: dragging the Block row over {label} previews it on the terrain surface under the pointer: its base at "
+                  f"terrain_get_height under its position within 1 mm, x and z the pointer's rounded to the module",
+                  bool(drag.get("visible")) and drag.get("surface_found") and (ground is not None)
+                  and (abs(position[1] - ground) <= 1.0e-3) and (abs(drag.get("world_aabb", {}).get("min", [0, 99, 0])[1] - ground) <= 1.0e-3)
+                  and all(abs(position[i] - round(aim[i])) < 1.0e-4 for i in (0, 2)),
+                  f"crossed the grid at {crossed}, hover {held.get('hover_position')}, shown {position} {drag.get('world_aabb')}, ground {ground}")
+            check(f"place: the release over {label} places one block at the shown pose, one undo entry",
+                  (len(added) == 1) and (placed.get("shape") == "basic.block") and ltv.close(placed.get("position", [9, 9, 9]), position, 1.0e-5)
+                  and (undo_depth(editor) == depth + 1),
+                  f"added {[(p.get('shape'), p.get('position')) for p in added]}, depth {depth} -> {undo_depth(editor)}")
+            return position
+
+        flat = drag_block("the flat terrain 3.5 m above the grid", PLACE_NAME, [-10.3, PLACE_HEIGHT, -7.8])
+        check("place: the flat terrain's block stands at 3.5 m, not on the grid at 0", abs(flat[1] - PLACE_HEIGHT) <= 1.0e-3, str(flat))
+        top = drag_block("the sculpted plateau", PLACE_NAME, [PLATEAU[0] + 0.3, PLACE_HEIGHT + PLATEAU_RISE, PLATEAU[1] - 0.4])
+        check("place: the plateau's block stands at the raised height", abs(top[1] - (PLACE_HEIGHT + PLATEAU_RISE)) <= 1.0e-3, str(top))
+        drag_block("the flat terrain after crossing the grid", PLACE_NAME, [24.4, PLACE_HEIGHT, -10.3], via=GRID_POINT)
+        drag_block("the plateau after crossing the grid", PLACE_NAME, [PLATEAU[0] - 0.6, PLACE_HEIGHT + PLATEAU_RISE, PLATEAU[1] + 1.4], via=GRID_POINT)
+        drag_block("the terrain in the grid's plane after crossing the grid", ZERO_NAME, [60.3, 0.0, -3.4], via=GRID_POINT)
+    finally:
+        editor.call("set_surface_snap_settings", {"connector_snap_distance": saved_distance})
+        for label, value in saved_checks.items():
+            ltv.set_checkbox(editor, label, value)
+    editor.close(scene)
+
+
 def check_kept_range_named(editor, scene, name, label):
     state = terrain_get_named(editor, scene, name)
     kept = state.get("kept_height_range")
@@ -1906,9 +2019,11 @@ def main():
     parser.add_argument("--only-sculpt", action="store_true", help="run only the sculpt group (MCP strokes and the Terrain tool)")
     parser.add_argument("--only-undo",   action="store_true", help="run only the undo group")
     parser.add_argument("--only-save",   action="store_true", help="run only the save group (the terrain container)")
+    parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags onto a terrain)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions or args.only_sculpt or args.only_undo or args.only_save)
+    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
+                   or args.only_place)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -1951,6 +2066,8 @@ def main():
                 run(editor, scene)
                 warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
                 check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_place:
+            run_place(editor)
         if run_all or args.only_save:
             run_save(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check

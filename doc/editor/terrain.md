@@ -99,7 +99,12 @@ opening the file loads them ("Storage").
   by `raycast`
   and a surface of the placement rays like any mesh, and the skirt walls on
   the outer edge of the allocated area are such surfaces too (a raytrace of
-  the surface triangles alone would need a second soup).
+  the surface triangles alone would need a second soup). A Level Kit shape
+  dragged over the terrain, or placed by the Brush tool's kit mode, takes its
+  pose from that ray hit alone (`doc/editor/level_tools.md` "Placing in the
+  viewport"): it previews and lands on the surface under the pointer, module
+  snap and the surface options applied as on any mesh, whether the surface
+  is sculpted or lies in the editor grid's plane.
 
 ## Structure
 
@@ -660,7 +665,13 @@ terrain the reopened scene does not know is refused; a save after every
 terrain is deleted leaves an empty `terrain.items` that reopens clean;
 `terrain_create` is refused in a prepared run; the save and open times of
 a 1024 x 1024 terrain; no warning or error in the log outside the cases
-that expect them). `--keep`
+that expect them) and `--only-place` (a Block row dragged from the Level
+Kit window with module and surface snap on: over a flat terrain 3.5 m
+above the editor grid, over a sculpted plateau, and after the drag crossed
+the grid over that terrain, the plateau and a second terrain at height 0,
+the preview shows with its base at `terrain_get_height` under its position
+within 1 mm and x and z the pointer's rounded to the module, and the
+release places one block at the shown pose as one undo entry). `--keep`
 keeps the work directory with the images.
 
 ## Future work

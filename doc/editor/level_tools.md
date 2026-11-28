@@ -4811,7 +4811,12 @@ MCP `level_get_kit_thumbnails` reports them ("MCP").
 
 In kit mode the Brush tool keeps its hover, preview and insert machinery and
 takes the piece's transform from `make_placement_pose()` ("Surface
-placement"): the point is the hovered point on content, else the grid-snapped
+placement") applied to the placement hit (`Level_kits::get_placement_hover()`)
+alone, without the face frame of the face-aligned insert, so a raytraced
+surface without Geometry (a terrain chunk, `doc/editor/terrain.md` "Chunks")
+is placed on like any mesh; each pointer motion computes the pose anew, and
+with no hit there is none (no preview pose, a click or drop places nothing).
+The point is the hovered point on content, else the grid-snapped
 point on the grid, and the normal is the hover's normal there (the hit
 facet's world normal on content, the grid's normal on the grid), turned to
 face the viewer when the hit is a back face (a double-sided plane seen from

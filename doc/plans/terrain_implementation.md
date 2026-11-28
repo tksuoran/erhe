@@ -53,8 +53,10 @@ The user tests the built steps windowed before the final pass. To look at:
   strokes.
 - Save Scene, close, open: the terrain comes back as sculpted;
   `<scene file name>.erhe_terrain` is beside the scene file.
-- Kit pieces and foliage placed on the terrain (not verified by a script
-  yet; increment 2 owns it).
+- Kit pieces placed on the terrain: a shape dragged from the Level Kit
+  window previews and lands on the surface under the pointer, flat or
+  sculpted (`scripts/terrain_verify.py --only-place`). Foliage placed on
+  the terrain is not verified by a script yet; increment 2 owns it.
 
 For the user to rule on after the test:
 
