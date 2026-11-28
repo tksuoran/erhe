@@ -682,8 +682,8 @@ void generate_cracked_floor(const Kit_parameter_values& values, GEO::Mesh& mesh)
 }
 
 //
-// Boat: an open hull of two skins lofted over stations along its keel, with a gunwale, thwarts and two sleepers
-// under it; it stands level or heeled toward +Z.
+// Boat: an open hull of two skins lofted over stations along its keel, with a gunwale and thwarts, on two sleepers
+// or on the ground; it stands level or heeled toward +Z.
 //
 
 constexpr uint32_t boat_wood_slot   = 0;
@@ -814,6 +814,7 @@ void generate_boat_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
 {
     const Boat_lines lines{values, build};
     const int        thwarts = std::clamp(values.get_int("thwarts"), 0, boat_thwart_max);
+    const bool       on_sleepers = values.get_enum("sleepers") != "none";
     constexpr int    across  = boat_strakes + 1;
     // The two skins' points before the heel.
     std::vector<glm::vec3> outer;
@@ -826,7 +827,7 @@ void generate_boat_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
             inner.push_back(lines.get_inner(u, t));
         }
     }
-    // Heeled about the keel line toward +Z, then lifted so that its lowest point lies on the sleepers.
+    // Heeled about the keel line toward +Z, then lifted so that its lowest point lies on the sleepers or the ground.
     const float c = std::cos(lines.heel);
     const float s = std::sin(lines.heel);
     Placement place{.x = x_axis, .y = glm::vec3{0.0f, c, s}, .z = glm::vec3{0.0f, -s, c}};
@@ -834,7 +835,7 @@ void generate_boat_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
     for (const glm::vec3& point : outer) {
         lowest = std::min(lowest, place.at(point).y);
     }
-    const float sleeper = std::clamp(0.05f * lines.beam, 0.04f, 0.1f);
+    const float sleeper = on_sleepers ? std::clamp(0.05f * lines.beam, 0.04f, 0.1f) : 0.0f;
     place.origin.y = sleeper - lowest;
 
     Kit_mesh_builder builder;
@@ -937,6 +938,9 @@ void generate_boat_build(const Kit_parameter_values& values, GEO::Mesh& mesh, co
     }
     // Two sleepers on the ground, each up to the hull's lowest point over its station.
     for (const float side : {-1.0f, 1.0f}) {
+        if (!on_sleepers) {
+            break;
+        }
         const int   station = (boat_bands / 2) + static_cast<int>(side * static_cast<float>(boat_bands / 5));
         const float x       = lines.length * ((static_cast<float>(station) / static_cast<float>(boat_bands)) - 0.5f);
         float       top     = std::numeric_limits<float>::max();
@@ -1093,11 +1097,13 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.kit             = "harbour";
         shape.display_name    = "Boat";
         shape.description     =
-            "Open boat along X, its bow toward +X, on two sleepers: a hull of two skins under a gunwale and a top "
+            "Open boat along X, its bow toward +X, on two sleepers or on the ground: a hull of two skins under a gunwale and a top "
             "strake of slot trim, with thwarts across it. Rowboat: a round hull with a transom and a pointed bow. "
             "Skiff: a flat bottom under flared sides. Barge: a flat bottom with raked square ends. The sheer lifts the "
             "ends, and the heel lays the boat over toward +Z.";
         shape.tags            = {"obstacle", "decoration", "harbour", "boat", "size:4x1.4"};
+        Kit_parameter sleepers = derive_enum(make_enum_parameter("sleepers", "The two sleepers under the hull, or the hull on the ground", {"none", "pair"}, 1));
+        sleepers.text_presence = Kit_text_presence::unless_default; // pieces saved before it keep their sleepers
         shape.parameters      = {
             derive_enum (make_enum_parameter  ("form",   "Rowboat, skiff or barge", {"rowboat", "skiff", "barge"}, 0)),
             from_seed_by_default(derive_float(make_length_parameter("length", "Size along X", 4.0f, Kit_default_scale::meters, 2.0f, 12.0f), 3.0f, 8.0f, 0.5f)),
@@ -1105,12 +1111,14 @@ void add_extra_33_36_shapes(std::vector<Kit_shape_definition>& shapes)
             derive_float(make_share_parameter ("sheer",  "How far the gunwale rises toward the ends", 0.15f, 0.0f, 0.3f), 0.0f, 0.3f, 0.05f),
             derive_int  (make_count_parameter ("thwarts", "Thwarts across the hull", 2, 0, boat_thwart_max), 0, 4),
             from_seed_by_default(derive_float(make_angle_parameter("heel", "How far the boat lies over toward +Z", 0.0f, 0.0f, 25.0f), 0.0f, 25.0f, 5.0f)),
+            sleepers,
             make_seed_parameter()
         };
         shape.material_slots  = {"wood", "trim"};
         shape.default_shading = Kit_shading::smooth;
         shape.triangle_budget = 520;
         shape.collision       = Kit_collision::triangle_mesh;
+        shape.origin_rule     = Kit_origin_rule::bounds_contain_origin; // a hull on the ground rests on its lowest point
         shape.generator       = generate_boat;
         shape.get_connectors  = [](const Kit_parameter_values&, std::vector<Kit_connector>& out_connectors) {
             out_connectors.push_back(make_base_connector());

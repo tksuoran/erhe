@@ -67,7 +67,9 @@ the ceiling at its range maxima.
 - Origin: a shape with `Kit_origin_rule::base_contains_origin` has a base
   that surrounds the origin without being centered on it (among others the
   quay wall, the pipe, the table, the cart, the well, the stairs and the
-  machine parts that rest on narrow lines).
+  machine parts that rest on narrow lines). A shape with
+  `Kit_origin_rule::bounds_contain_origin` can rest on one point, and its
+  horizontal bounds surround the origin (the boat).
 - Arch heads: `make_kit_arch_head_points()` (`kit_shapes.hpp`, Q3 of
   `doc/plans/level_kit_more_shapes.md`) is the head of an opening: half an
   ellipse (`round`) or two arcs with their centers on the springing line that
@@ -2752,9 +2754,9 @@ six bands and 24 points).
 (`rowboat`, `skiff`, `barge`; default `rowboat`), `length` (4 m, 2 - 12),
 `beam` (the width amidships, 1.4 m, 0.8 - 4), `sheer` (how far the gunwale
 rises toward the ends, 0 - 0.3, default 0.15), `thwarts` (0 - 4, default 2),
-`heel` (how far the boat lies over toward +Z, 0 - 25 degrees, default 0) and
-`seed`; slots `wood` and `trim`; connector base; a triangle mesh body; tags
-`harbour` and `boat`.
+`heel` (how far the boat lies over toward +Z, 0 - 25 degrees, default 0),
+`sleepers` (`none`, `pair`; default `pair`) and `seed`; slots `wood` and `trim`; connector base; a triangle mesh body; origin
+rule `bounds_contain_origin`; tags `harbour` and `boat`.
 
 - The hull is one part of two skins: eleven stations along the keel, nine
   points across each from gunwale over keel to gunwale, the outer skin and the
@@ -2769,19 +2771,23 @@ rises toward the ends, 0 - 0.3, default 0.15), `thwarts` (0 - 4, default 2),
 - `sheer` lifts the gunwale toward the ends by up to 0.25 of it times the
   length, the bow more than the stern.
 - A board closes each end inside the hull, `thwarts` boards cross it at 0.62
-  of its depth and reach into the inner skin at their lower face, and two
-  sleepers lie level on the ground under it at stations 3 and 7, each up to
-  the hull's lowest point over its station, so the hull rests on both.
+  of its depth and reach into the inner skin at their lower face.
+- `sleepers` `pair`: two sleepers lie level on the ground under the hull at
+  stations 3 and 7, each up to the hull's lowest point over its station, so
+  the hull rests on both. `none`: no sleepers, and the hull's lowest point is
+  on the ground (a boat on water or on a beach). The default is left out of a
+  piece's canonical text (`Kit_text_presence::unless_default`), so pieces
+  saved before the parameter keep their sleepers.
 - `heel` turns the hull, its boards and its thwarts about the keel line toward
-  +Z; the hull's lowest point lies on the sleepers at every heel, so the base
-  is level: water is no snap to surface target, and the boat is sunk by hand
+  +Z; the hull's lowest point lies on the sleepers, or on the ground, at every
+  heel, so the base is level: water is no snap to surface target, and the boat is sunk by hand
   (`doc/editor/level_tools.md` "Surface placement").
 - The generator draws nothing from the seed; with `length` and `heel`
   derived, the seed sizes and heels the boat.
 
 Derive ranges: `form` all values, `length` 3 - 8 m (step 0.5), `beam`
 1.2 - 1.8 m (0.1), `sheer` 0 - 0.3 (0.05), `thwarts` 0 - 4, `heel` 0 - 25
-degrees (5). `length` and `heel` are in the default mask.
+degrees (5), `sleepers` both values. `length` and `heel` are in the default mask.
 
 At the default seed it has 488 triangles (budget 520); the most is 512 (a
 rowboat with four thwarts).

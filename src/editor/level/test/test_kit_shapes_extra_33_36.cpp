@@ -527,8 +527,8 @@ TEST_P(Kit_boat_forms, every_thwart_count_passes_at_the_corners_with_every_slot)
     }
 }
 
-// The hull (one part of two skins under a rim), its two end boards, the thwarts and two sleepers. The hull is the length long and about
-// the beam wide, and stands on its sleepers on the ground.
+// The hull (one part of two skins under a rim), its two end boards, the thwarts and the sleepers. The hull is the length long and about
+// the beam wide, and stands on its sleepers or on the ground.
 TEST_P(Kit_boat_forms, parts_and_size_follow_the_values)
 {
     const Kit_shape_definition& boat = get_shape("harbour.boat");
@@ -537,18 +537,19 @@ TEST_P(Kit_boat_forms, parts_and_size_follow_the_values)
         SCOPED_TRACE(values.to_canonical_text());
         const float        length  = values.get_float("length");
         const float        beam    = values.get_float("beam");
-        const unsigned int thwarts = static_cast<unsigned int>(values.get_int("thwarts"));
+        const unsigned int thwarts  = static_cast<unsigned int>(values.get_int("thwarts"));
+        const unsigned int sleepers = (values.get_enum("sleepers") == "pair") ? 2u : 0u;
         const Kit_mesh_report report = editor::check_kit_shape(values);
         ASSERT_TRUE(report.is_valid()) << describe(report);
-        EXPECT_EQ(report.component_count, 5u + thwarts);
+        EXPECT_EQ(report.component_count, 3u + thwarts + sleepers);
         // Ten bands of eight strakes in two skins, the rim along the gunwales and across the stern (a barge's bow too),
         // the two end boards (of nine corners in a round hull, of four in a flat one) and the boxes. A skiff's flat
         // bottom closes to the stem: the four bottom strakes of each skin lose a triangle in the last band.
         const unsigned int board = (GetParam() == "rowboat") ? 32u : 12u;
         const unsigned int rim   = (GetParam() == "barge") ? 72u : 56u;
         const unsigned int bands = (GetParam() == "skiff") ? 312u : 320u;
-        EXPECT_EQ(report.triangle_count, bands + rim + (2u * board) + (12u * (thwarts + 2u)));
-        EXPECT_EQ(report.bounds_min.y, 0.0f);
+        EXPECT_EQ(report.triangle_count, bands + rim + (2u * board) + (12u * (thwarts + sleepers)));
+        EXPECT_NEAR(report.bounds_min.y, 0.0f, 1.0e-6f); // exact on sleepers; a hull on the ground is lifted by its lowest point
         EXPECT_FLOAT_EQ(report.bounds_min.x, -0.5f * length);
         EXPECT_FLOAT_EQ(report.bounds_max.x, 0.5f * length);
         EXPECT_GE(report.bounds_max.z - report.bounds_min.z, 0.84f * beam);
@@ -592,6 +593,39 @@ TEST_P(Kit_boat_forms, the_hull_rests_on_both_sleepers)
             }
         });
     }
+}
+
+// Without its sleepers the hull lies on the ground: the same mesh less the two boxes, lower by their height. A piece
+// saved before the parameter keeps its sleepers.
+TEST_P(Kit_boat_forms, the_sleepers_are_a_choice)
+{
+    const Kit_shape_definition& boat = get_shape("harbour.boat");
+    const std::size_t sleepers = boat.find_parameter("sleepers").value();
+    EXPECT_EQ(boat.parameters[sleepers].enum_values, (std::vector<std::string>{"none", "pair"}));
+    EXPECT_EQ(boat.parameters[sleepers].text_presence, editor::Kit_text_presence::unless_default);
+    Kit_parameter_values with = explicit_enum(boat, "form", GetParam(), 1);
+    EXPECT_EQ(with.get_enum("sleepers"), "pair");
+    EXPECT_EQ(with.to_canonical_text().find("sleepers"), std::string::npos);
+    for_each_corner(with, boat_floats, [](const Kit_parameter_values& corner) {
+        SCOPED_TRACE(corner.to_canonical_text());
+        Kit_parameter_values bare = corner;
+        ASSERT_TRUE(bare.set_enum("sleepers", "none"));
+        const Kit_mesh_report on_sleepers = editor::check_kit_shape(corner);
+        const Kit_mesh_report on_ground   = editor::check_kit_shape(bare);
+        ASSERT_TRUE(on_ground.is_valid()) << describe(on_ground);
+        EXPECT_EQ(on_ground.component_count + 2u, on_sleepers.component_count);
+        EXPECT_EQ(on_ground.triangle_count + 24u, on_sleepers.triangle_count);
+        EXPECT_NEAR(on_ground.bounds_min.y, 0.0f, 1.0e-6f);
+        const float sleeper = std::clamp(0.05f * corner.get_float("beam"), 0.04f, 0.1f);
+        EXPECT_NEAR(on_ground.bounds_max.y + sleeper, on_sleepers.bounds_max.y, 1.0e-5f);
+        // The hull's own lowest point is on the ground.
+        const std::unique_ptr<GEO::Mesh> mesh = generate(bare);
+        float lowest = 1.0e6f;
+        for (GEO::index_t v = 0; v < (2 * 11 * 9); ++v) {
+            lowest = std::min(lowest, point_of(*mesh, v).y);
+        }
+        EXPECT_NEAR(lowest, 0.0f, 1.0e-6f);
+    });
 }
 
 // The heel lays the boat over toward +Z: its gunwale at +Z comes down and the one at -Z goes up.

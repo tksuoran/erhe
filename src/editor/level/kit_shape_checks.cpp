@@ -340,6 +340,10 @@ auto check_kit_origin(const GEO::Mesh& mesh, const Kit_origin_rule rule) -> std:
         if ((std::abs(center.x) > tolerance) || (std::abs(center.y) > tolerance)) {
             return fmt::format("base center is at x = {}, z = {}, not at the origin", center.x, center.y);
         }
+    } else if (rule == Kit_origin_rule::bounds_contain_origin) {
+        if ((bounds_min.x >= 0.0f) || (bounds_max.x <= 0.0f) || (bounds_min.z >= 0.0f) || (bounds_max.z <= 0.0f)) {
+            return "the bounds do not contain the origin";
+        }
     } else {
         if ((base_min.x >= 0.0f) || (base_max.x <= 0.0f) || (base_min.y >= 0.0f) || (base_max.y <= 0.0f)) {
             return "the base does not contain the origin";

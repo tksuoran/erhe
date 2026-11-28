@@ -88,7 +88,8 @@ enum class Kit_side : unsigned int {
 // Where the origin sits in a shape's base (R2.2).
 enum class Kit_origin_rule : unsigned int {
     base_center = 0,     // the base's vertices average to the origin
-    base_contains_origin // the origin lies within the base's horizontal bounds (seeded shapes)
+    base_contains_origin, // the origin lies within the base's horizontal bounds (seeded shapes)
+    bounds_contain_origin // the origin lies within the mesh's horizontal bounds: a shape that can rest on one point
 };
 
 // Whether a parameter can take its value from the seed (D1.8, R3.9).

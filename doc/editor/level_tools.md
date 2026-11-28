@@ -50,7 +50,8 @@ the editor.
 - Shape conventions: Y up, front toward +Z, the origin at the center of the
   base (a seeded shape, and a shape whose `origin_rule` is
   `Kit_origin_rule::base_contains_origin`: inside its base; the tower, whose
-  doorway leaves the base's front open); stairs and the wedge rise toward -Z
+  doorway leaves the base's front open; a shape whose rule is
+  `Kit_origin_rule::bounds_contain_origin`: inside its horizontal bounds); stairs and the wedge rise toward -Z
   from their front edge. `kit_shape_checks.hpp` holds the mesh checks the
   tests run.
 
