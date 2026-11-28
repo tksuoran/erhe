@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <cstddef>
 #include <span>
 #include <vector>
 
@@ -32,8 +33,9 @@ public:
     // Registration order; entries are valid while registered.
     [[nodiscard]] auto get_terrains() const -> std::span<Terrain* const>;
 
-    // Builds, rebuilds and removes the chunks the changed sample rectangles dirty; main thread.
-    void update_chunks(App_context& context, Terrain& terrain, std::span<const erhe::terrain::Sample_rectangle> changed_samples);
+    // Builds, rebuilds and removes the chunks the changed sample rectangles dirty, each dirty chunk once; main thread.
+    // Returns the number of chunks built.
+    auto update_chunks(App_context& context, Terrain& terrain, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
 
 private:
     [[nodiscard]] auto make_chunk_primitive(App_context& context, const Terrain& terrain) -> std::shared_ptr<erhe::primitive::Primitive>;

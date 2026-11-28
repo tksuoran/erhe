@@ -143,7 +143,8 @@ position, so regions filled with the same parameters join continuously.
 - All chunks of a terrain share one material the terrain item owns: white
   base color, roughness 0.9, non-metal. The vertex color carries the ramp.
 - `Terrain::update_chunks(rectangles)` rebuilds the chunks the rectangles
-  dirty (D5): a new primitive per chunk, swapped in with
+  dirty (D5): a new primitive per chunk, its raytrace shape built straight from the
+  soup (`make_soup_raytrace()`), swapped in with
   `swap_mesh_primitives()` (`operations/mesh_primitive_swap.hpp`). It is
   called by whoever changed the heights, on the frame of the change: the
   tool's dab, an operation's execute or undo, a region add or remove.
@@ -162,7 +163,8 @@ position, so regions filled with the same parameters join continuously.
   (`Terrain_tool_config`: operation, radius, strength, falloff) shown in
   Tool Properties.
 - The brush centre is the content hover hit when the hit mesh belongs to a
-  terrain, updated on the hover messages. The brush is drawn in
+  terrain and the hit's (x, z) has a quad, at the terrain's own height
+  there, updated on the hover messages. The brush is drawn in
   `tool_render()` as a circle of 64 segments laid on the terrain surface
   (each point at the terrain's height) and an inner circle at the falloff
   start.
@@ -170,14 +172,14 @@ position, so regions filled with the same parameters join continuously.
   200 m (T4.3).
 - Left press over a terrain starts a stroke; while the button is held, one
   dab is applied per update of the tool's update command with the frame's
-  time step at the current brush centre, and the dirtied chunks are
+  time step (at most 50 ms) at the current brush centre, and the dirtied chunks are
   rebuilt on that frame (T4.4). The hover follows the new surface because
   the swap rebuilds the chunk's raytrace shape.
-- Release ends the stroke: the `Stroke_record` is finished and queued as a
-  `Terrain_stroke_operation` whose execute applies the after side and whose
-  undo applies the before side, each followed by `update_chunks()` (T4.5;
-  the precedent of an edit applied live and recorded at release is
-  `Paint_colors_operation`). Escape during a stroke applies the before
+- A stroke is a live edit of the operation stack
+  (`doc/editor/operations.md` "Live edits") whose owner writes the heights.
+  Release ends it: the `Stroke_record` is finished and recorded as one
+  `Terrain_stroke_operation` whose redo applies the after side and whose
+  undo applies the before side, each followed by `update_chunks()` (T4.5). Escape during a stroke applies the before
   side and records nothing. A stroke that changed no sample records
   nothing.
 - The other operations: `Terrain_create_operation` (insert and remove the

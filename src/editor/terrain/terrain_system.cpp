@@ -149,13 +149,14 @@ auto Terrain_system::make_chunk_primitive(App_context& context, const Terrain& t
             log_terrain->error("Terrain '{}' chunk ({}, {}): the optimized buffer mesh did not build", terrain.get_name(), m_chunk_buffers.chunk.x, m_chunk_buffers.chunk.y);
         }
     }
-    if (!primitive->make_raytrace()) {
+    // Straight from the soup: the BVH is all a chunk's raytrace needs, and no Geometry is made for it.
+    if (!primitive->make_soup_raytrace()) {
         log_terrain->error("Terrain '{}' chunk ({}, {}): the raytrace did not build", terrain.get_name(), m_chunk_buffers.chunk.x, m_chunk_buffers.chunk.y);
     }
     return primitive;
 }
 
-void Terrain_system::update_chunks(App_context& context, Terrain& terrain, const std::span<const erhe::terrain::Sample_rectangle> changed_samples)
+auto Terrain_system::update_chunks(App_context& context, Terrain& terrain, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
 {
     ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
     ERHE_VERIFY(context.mesh_memory != nullptr);
@@ -236,6 +237,7 @@ void Terrain_system::update_chunks(App_context& context, Terrain& terrain, const
         );
     }
     log_terrain->debug("Terrain '{}': {} chunks built, {} removed", terrain.get_name(), built_count, removed_count);
+    return built_count;
 }
 
 } // namespace editor

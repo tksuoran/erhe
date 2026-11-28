@@ -294,6 +294,15 @@ outside the stack records or undoes them.
 - `Foliage_stroke`'s destructor cancels a stroke left open, with a warning,
   so no early return or exception of an owner leaves a live edit or its
   callback behind.
+- An owner may also apply its change itself and hand the stack one
+  operation at the end: the terrain stroke (`Terrain_stroke`,
+  `doc/editor/terrain.md` "Strokes") writes the heights dab by dab outside
+  the stack, runs one operation in `end()`, whose first execute changes
+  nothing, and records it as the entry. The edit holds no operation until
+  then, so a cancel or an abandon undoes nothing in the stack: the owner
+  writes the heights from before the edit back in its cancel and in its
+  `on_abandoned`. The live edit still keeps every other change of the stack
+  out while the heights are changing.
 
 While a live edit is open only its owner changes the scene through the
 stack, so the history's order is the order of execution. `execute_now()`

@@ -8,7 +8,7 @@ from erhe_codegen import *
 # read live by tools/debug_visualizations.cpp. Negative line widths are in
 # pixels and do not scale by distance.
 struct("Debug_visualizations_style",
-    version=17,
+    version=18,
     short_desc="Debug Visualizations Style",
     long_desc="Editor-global colors and line widths for the debug visualizations",
     developer=False,
@@ -121,6 +121,10 @@ struct("Debug_visualizations_style",
         # The Foliage Paint tool's brush (doc/editor/level_tools.md "Foliage paint").
         field("foliage_paint_color",               Vec4,  added_in=17, default="0.35f, 0.95f, 0.35f, 1.0f", short_desc="Foliage Paint Color",  long_desc="The foliage brush circle and normal, and during a paint stroke"),
         field("foliage_remove_color",              Vec4,  added_in=17, default="1.0f, 0.35f, 0.25f, 1.0f",  short_desc="Foliage Remove Color", long_desc="The foliage brush circle and normal during a remove stroke"),
+
+        # The Terrain tool's brush (doc/editor/terrain.md "Terrain tool").
+        field("terrain_brush_color",               Vec4,  added_in=18, default="1.0f, 0.85f, 0.2f, 1.0f",   short_desc="Terrain Brush Color",  long_desc="The terrain brush's circles while no stroke is open"),
+        field("terrain_stroke_color",              Vec4,  added_in=18, default="1.0f, 0.45f, 0.1f, 1.0f",   short_desc="Terrain Stroke Color", long_desc="The terrain brush's circles during a stroke"),
 
         field("skin_bone_color_a",                 Vec4,  added_in=1, default="0.0f, 1.0f, 1.0f, 1.0f", short_desc="Skin Bone Color A", long_desc="Color for joints at even hierarchy depth; alternates with Skin Bone Color B"),
         field("skin_bone_color_b",                 Vec4,  added_in=1, default="1.0f, 0.0f, 1.0f, 1.0f", short_desc="Skin Bone Color B", long_desc="Color for joints at odd hierarchy depth; alternates with Skin Bone Color A"),

@@ -897,8 +897,14 @@ erhe_target_sources_grouped(
     terrain/terrain_region_operation.hpp
     terrain/terrain_settings.cpp
     terrain/terrain_settings.hpp
+    terrain/terrain_stroke.cpp
+    terrain/terrain_stroke.hpp
+    terrain/terrain_stroke_operation.cpp
+    terrain/terrain_stroke_operation.hpp
     terrain/terrain_system.cpp
     terrain/terrain_system.hpp
+    terrain/terrain_tool.cpp
+    terrain/terrain_tool.hpp
     terrain/terrain_ui.cpp
     terrain/terrain_ui.hpp
     time.cpp
@@ -1361,6 +1367,11 @@ set(_config_sources
     ${_config_out}/paint_brush_blend.cpp
     ${_config_out}/paint_brush_channel.hpp
     ${_config_out}/paint_brush_channel.cpp
+    ${_config_out}/terrain_tool_config.hpp
+    ${_config_out}/terrain_tool_config_serialization.hpp
+    ${_config_out}/terrain_tool_config.cpp
+    ${_config_out}/terrain_brush_operation.hpp
+    ${_config_out}/terrain_brush_operation.cpp
     ${_config_out}/lod_config.hpp
     ${_config_out}/lod_config_serialization.hpp
     ${_config_out}/lod_config.cpp

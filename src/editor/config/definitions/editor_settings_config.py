@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Editor_settings_config",
-    version=24,
+    version=25,
     short_desc="Editor settings",
     long_desc="Runtime-editable settings saved to editor_settings.json.",
     developer=False,
@@ -67,6 +67,8 @@ struct("Editor_settings_config",
         field("foliage_paint",        StructRef("Foliage_paint_config"),   added_in=22),
         # The Paint tool's Brush mode values (doc/editor/tools.md "Paint tool brush").
         field("paint_brush",          StructRef("Paint_brush_config"),     added_in=23),
+        # The Terrain tool's brush (doc/editor/terrain.md "Terrain tool").
+        field("terrain_tool",         StructRef("Terrain_tool_config"),    added_in=25),
         # The default export settings that adding a scene's export settings
         # copies (doc/editor/prepared_assets.md "Export settings").
         field("export_settings",      StructRef("Scene_export_settings"),  added_in=16),

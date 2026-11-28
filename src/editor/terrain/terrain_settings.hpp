@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 
@@ -23,6 +24,35 @@ static constexpr std::size_t max_terrain_sample_count = std::size_t{4096} * std:
 static constexpr int         max_region_coordinate    = 1 << 20;
 static constexpr float       max_terrain_height       = erhe::terrain::max_noise_amplitude;
 static constexpr float       default_snow_height      = 120.0f;
+
+// The brush limits of the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md "Terrain tool").
+static constexpr float       min_brush_radius         = 0.5f;
+static constexpr float       max_brush_radius         = 200.0f;
+static constexpr float       min_brush_strength       = 0.01f;
+static constexpr float       max_brush_strength       = 100.0f;
+static constexpr float       max_brush_time_step      = 1.0f;
+// The tool's dab time step is the frame's, at most this: below 20 frames per second a stroke slows down instead of
+// growing its dabs.
+static constexpr float       max_tool_dab_time_step   = 0.05f;
+static constexpr std::size_t max_stroke_point_count   = 4096;
+static constexpr float       brush_radius_wheel_step  = 1.1f;
+
+// One stroke's brush: what each of its dabs applies.
+class Terrain_brush_settings
+{
+public:
+    erhe::terrain::Brush_operation operation{erhe::terrain::Brush_operation::raise};
+    float                          radius   {20.0f};
+    float                          strength {5.0f};
+    float                          falloff  {0.5f};
+};
+
+[[nodiscard]] auto c_str              (erhe::terrain::Brush_operation operation) -> const char*;
+[[nodiscard]] auto find_brush_operation(std::string_view name) -> std::optional<erhe::terrain::Brush_operation>;
+// The largest brush radius on the terrain: max_brush_radius, and at most get_max_dab_radius() of its spacing.
+[[nodiscard]] auto get_max_brush_radius(const Terrain& terrain) -> float;
+[[nodiscard]] auto terrain_brush_refusal(const Terrain& terrain, const Terrain_brush_settings& settings) -> std::optional<std::string>;
+[[nodiscard]] auto brush_time_step_refusal(float time_step) -> std::optional<std::string>;
 
 // What a new terrain is made from; the defaults are those of MCP terrain_create.
 class Terrain_create_settings

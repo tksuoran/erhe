@@ -725,7 +725,7 @@ auto Mcp_server::process_queued_requests() -> int
 // batch among them, is refused. validate_tool_list_against_dispatch() verifies each name is a dispatched tool.
 auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
 {
-    static constexpr std::array<std::string_view, 31> tools{
+    static constexpr std::array<std::string_view, 34> tools{
         "get_async_status",
         "wait_frames",
         "list_scenes",
@@ -756,6 +756,9 @@ auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
         "imgui_scroll",
         "imgui_scroll_to_item",
         "level_get_kits",
+        "terrain_get",
+        "terrain_get_height",
+        "terrain_get_tool_settings",
         // A shutdown abandons an open live edit (~Editor()), as closing the window does.
         "request_exit"
     };
@@ -836,6 +839,9 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "terrain_get_height",             &Mcp_server::query_terrain_get_height             },
         { "terrain_add_region",             &Mcp_server::action_terrain_add_region            },
         { "terrain_remove_region",          &Mcp_server::action_terrain_remove_region         },
+        { "terrain_stroke",                 &Mcp_server::action_terrain_stroke                },
+        { "terrain_get_tool_settings",      &Mcp_server::query_terrain_get_tool_settings      },
+        { "terrain_set_tool_settings",      &Mcp_server::action_terrain_set_tool_settings     },
         { "level_get_kits",                 &Mcp_server::query_level_kits                     },
         { "level_get_kit_thumbnails",       &Mcp_server::query_level_kit_thumbnails           },
         { "level_place_pieces",             &Mcp_server::action_level_place_pieces            },

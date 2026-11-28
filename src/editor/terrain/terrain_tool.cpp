@@ -1,0 +1,570 @@
+#include "terrain/terrain_tool.hpp"
+#include "terrain/terrain.hpp"
+
+#include "app_context.hpp"
+#include "app_message_bus.hpp"
+#include "app_settings.hpp"
+#include "config/generated/editor_settings_config.hpp"
+#include "config/generated/terrain_tool_config.hpp"
+#include "editor_log.hpp"
+#include "graphics/icon_set.hpp"
+#include "operations/operation_stack.hpp"
+#include "renderers/render_context.hpp"
+#include "scene/scene_root.hpp"
+#include "scene/scene_view.hpp"
+#include "scene/viewport_scene_view.hpp"
+#include "time.hpp"
+#include "tools/tools.hpp"
+
+#include "erhe_commands/commands.hpp"
+#include "erhe_commands/input_arguments.hpp"
+#include "erhe_profile/profile.hpp"
+#include "erhe_renderer/primitive_renderer.hpp"
+#include "erhe_scene/mesh.hpp"
+#include "erhe_verify/verify.hpp"
+#include "erhe_window/window_event_handler.hpp"
+
+#include <fmt/format.h>
+#include <glm/gtc/constants.hpp>
+#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <string>
+
+namespace editor {
+
+namespace {
+
+constexpr float brush_line_width = -2.0f; // pixels
+
+// Tool Properties labels in Terrain_brush_operation order.
+constexpr const char* c_operation_labels[] = {"Raise", "Lower", "Smooth", "Flatten"};
+
+[[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
+{
+    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::flatten);
+}
+
+void fill_circle(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
+{
+    for (std::size_t i = 0; i < terrain_brush_segment_count; ++i) {
+        const float     angle  = (glm::two_pi<float>() * static_cast<float>(i)) / static_cast<float>(terrain_brush_segment_count);
+        const glm::vec3 point  = center + glm::vec3{radius * std::cos(angle), 0.0f, radius * std::sin(angle)};
+        const std::optional<float> height = terrain.get_world_height(point);
+        out_circle.on_terrain[i] = height.has_value() ? 1 : 0;
+        out_circle.points[i]     = glm::vec3{point.x, height.value_or(center.y), point.z};
+    }
+}
+
+} // anonymous namespace
+
+auto to_brush_operation(const Terrain_brush_operation operation) -> erhe::terrain::Brush_operation
+{
+    switch (operation) {
+        case Terrain_brush_operation::raise:   return erhe::terrain::Brush_operation::raise;
+        case Terrain_brush_operation::lower:   return erhe::terrain::Brush_operation::lower;
+        case Terrain_brush_operation::smooth:  return erhe::terrain::Brush_operation::smooth;
+        case Terrain_brush_operation::flatten: return erhe::terrain::Brush_operation::flatten;
+    }
+    return erhe::terrain::Brush_operation::raise;
+}
+
+auto to_config_operation(const erhe::terrain::Brush_operation operation) -> Terrain_brush_operation
+{
+    switch (operation) {
+        case erhe::terrain::Brush_operation::raise:   return Terrain_brush_operation::raise;
+        case erhe::terrain::Brush_operation::lower:   return Terrain_brush_operation::lower;
+        case erhe::terrain::Brush_operation::smooth:  return Terrain_brush_operation::smooth;
+        case erhe::terrain::Brush_operation::flatten: return Terrain_brush_operation::flatten;
+    }
+    return Terrain_brush_operation::raise;
+}
+
+#pragma region Commands
+Terrain_tool_stroke_command::Terrain_tool_stroke_command(erhe::commands::Commands& commands, Terrain_tool& tool)
+    : Command{commands, "Terrain_tool.stroke"}
+    , m_tool {tool}
+{
+}
+
+void Terrain_tool_stroke_command::try_ready()
+{
+    if (m_tool.is_stroke_ready()) {
+        set_ready();
+    }
+}
+
+auto Terrain_tool_stroke_command::try_call_with_input(erhe::commands::Input_arguments&) -> bool
+{
+    // The press (called while Ready) begins the stroke; motion while the button is held is consumed.
+    if (get_command_state() == erhe::commands::State::Ready) {
+        m_tool.begin_stroke();
+        return true;
+    }
+    return get_command_state() == erhe::commands::State::Active;
+}
+
+void Terrain_tool_stroke_command::on_inactive()
+{
+    m_tool.end_stroke();
+}
+
+Terrain_tool_radius_command::Terrain_tool_radius_command(erhe::commands::Commands& commands, Terrain_tool& tool)
+    : Command{commands, "Terrain_tool.radius"}
+    , m_tool {tool}
+{
+}
+
+auto Terrain_tool_radius_command::try_call_with_input(erhe::commands::Input_arguments& input) -> bool
+{
+    return m_tool.adjust_radius(input.variant.vector2.relative_value.y);
+}
+
+Terrain_tool_cancel_command::Terrain_tool_cancel_command(erhe::commands::Commands& commands, Terrain_tool& tool)
+    : Command{commands, "Terrain_tool.cancel"}
+    , m_tool {tool}
+{
+}
+
+auto Terrain_tool_cancel_command::try_call() -> bool
+{
+    return m_tool.cancel_stroke();
+}
+
+Terrain_tool_dab_command::Terrain_tool_dab_command(erhe::commands::Commands& commands, Terrain_tool& tool)
+    : Command{commands, "Terrain_tool.dab"}
+    , m_tool {tool}
+{
+}
+
+auto Terrain_tool_dab_command::try_call() -> bool
+{
+    m_tool.apply_dab();
+    return false;
+}
+#pragma endregion Commands
+
+Terrain_tool::Terrain_tool(
+    Terrain_tool_config&      config,
+    erhe::commands::Commands& commands,
+    App_context&              context,
+    App_message_bus&          app_message_bus,
+    Icon_set&                 icon_set,
+    Tools&                    tools
+)
+    : Tool            {context, tools, Tool_flags::toolbox}
+    , m_config        {config}
+    , m_stroke_command{commands, *this}
+    , m_radius_command{commands, *this}
+    , m_cancel_command{commands, *this}
+    , m_dab_command   {commands, *this}
+    , m_stroke        {context}
+{
+    ERHE_PROFILE_FUNCTION();
+
+    set_base_priority(c_priority);
+    set_description  ("Terrain Tool");
+    set_icon         (icon_set.custom_icons, icon_set.icons.pull);
+
+    m_stroke_command.set_host(this);
+    m_radius_command.set_host(this);
+    m_cancel_command.set_host(this);
+    m_dab_command   .set_host(this);
+    commands.register_command(&m_stroke_command);
+    commands.register_command(&m_radius_command);
+    commands.register_command(&m_cancel_command);
+    commands.register_command(&m_dab_command);
+    commands.bind_command_to_update(&m_dab_command);
+    // Exactly the binding's modifiers: a press with others reaches the camera's drags.
+    commands.bind_command_to_mouse_drag (&m_stroke_command, erhe::window::Mouse_button_left, true, 0u, erhe::commands::Drag_modifier_match::exact);
+    commands.bind_command_to_mouse_wheel(&m_radius_command, erhe::window::Key_modifier_bit_shift);
+    commands.bind_command_to_key        (&m_cancel_command, erhe::window::Key_escape, erhe::commands::Button_trigger::Button_pressed);
+
+    m_hover_scene_view_subscription = app_message_bus.hover_scene_view.subscribe(
+        [this](Hover_scene_view_message& message) {
+            on_hover_scene_view(message);
+        }
+    );
+    m_hover_mesh_subscription = app_message_bus.hover_mesh.subscribe(
+        [this](Hover_mesh_message&) {
+            update_brush();
+        }
+    );
+    m_close_scene_subscription = app_message_bus.close_scene.subscribe(
+        [this](Close_scene_message& message) {
+            on_close_scene(static_cast<const erhe::Item_host*>(message.scene_root.get()));
+        }
+    );
+    m_stroke.set_abandon_callback([this]() { on_stroke_abandoned(); });
+
+    // A saved value outside the limits (a hand-edited settings file) is brought within them.
+    if (!is_valid_operation(m_config.operation)) {
+        m_config.operation = Terrain_brush_operation::raise;
+    }
+    m_config.radius   = std::isfinite(m_config.radius)   ? std::clamp(m_config.radius,   min_brush_radius,   max_brush_radius)   : 20.0f;
+    m_config.strength = std::isfinite(m_config.strength) ? std::clamp(m_config.strength, min_brush_strength, max_brush_strength) : 5.0f;
+    m_config.falloff  = std::isfinite(m_config.falloff)  ? std::clamp(m_config.falloff,  0.0f,               1.0f)               : 0.5f;
+}
+
+Terrain_tool::~Terrain_tool() noexcept
+{
+    // The shutdown abandons an open stroke before the parts go (Operation_stack::abandon_live_edit()).
+    ERHE_VERIFY(!m_stroke.is_open());
+}
+
+auto Terrain_tool::get_brush() const -> const std::optional<Terrain_brush>&
+{
+    return m_brush;
+}
+
+auto Terrain_tool::is_stroke_open() const -> bool
+{
+    return m_stroke.is_open();
+}
+
+auto Terrain_tool::get_config() const -> const Terrain_tool_config&
+{
+    return m_config;
+}
+
+auto Terrain_tool::get_circle_radius() const -> float
+{
+    if (!m_brush.has_value()) {
+        return 0.0f;
+    }
+    const glm::vec3 offset = m_outer_circle.points[0] - m_brush->center;
+    return glm::length(glm::vec2{offset.x, offset.z});
+}
+
+void Terrain_tool::set_values(const Terrain_tool_values& values)
+{
+    ERHE_VERIFY(std::isfinite(values.radius) && std::isfinite(values.strength) && std::isfinite(values.falloff));
+    m_config.operation = to_config_operation(values.operation);
+    m_config.radius    = std::clamp(values.radius,   min_brush_radius,   max_brush_radius);
+    m_config.strength  = std::clamp(values.strength, min_brush_strength, max_brush_strength);
+    m_config.falloff   = std::clamp(values.falloff,  0.0f,               1.0f);
+    on_settings_changed();
+}
+
+void Terrain_tool::set_operation(const erhe::terrain::Brush_operation operation)
+{
+    m_config.operation = to_config_operation(operation);
+    on_settings_changed();
+}
+
+void Terrain_tool::set_radius(const float radius)
+{
+    ERHE_VERIFY(std::isfinite(radius));
+    m_config.radius = std::clamp(radius, min_brush_radius, max_brush_radius);
+    on_settings_changed();
+}
+
+void Terrain_tool::set_strength(const float strength)
+{
+    ERHE_VERIFY(std::isfinite(strength));
+    m_config.strength = std::clamp(strength, min_brush_strength, max_brush_strength);
+    on_settings_changed();
+}
+
+void Terrain_tool::set_falloff(const float falloff)
+{
+    ERHE_VERIFY(std::isfinite(falloff));
+    m_config.falloff = std::clamp(falloff, 0.0f, 1.0f);
+    on_settings_changed();
+}
+
+auto Terrain_tool::get_brush_settings(const Terrain& terrain) const -> Terrain_brush_settings
+{
+    return Terrain_brush_settings{
+        .operation = to_brush_operation(m_config.operation),
+        .radius    = std::min(m_config.radius, get_max_brush_radius(terrain)),
+        .strength  = m_config.strength,
+        .falloff   = m_config.falloff
+    };
+}
+
+void Terrain_tool::handle_priority_update(const int old_priority, const int new_priority)
+{
+    if (new_priority < old_priority) {
+        // A drag in progress ends with its stroke (on_inactive()); no active mouse command is left behind.
+        m_stroke_command.set_inactive();
+        if (m_stroke.is_open()) {
+            end_stroke();
+        }
+        disable_command_host();
+        m_brush.reset();
+    }
+    if (new_priority > old_priority) {
+        enable_command_host();
+        update_brush();
+    }
+}
+
+void Terrain_tool::on_hover_scene_view(Hover_scene_view_message& message)
+{
+    Tool::on_message(message);
+    update_brush();
+}
+
+void Terrain_tool::on_close_scene(const erhe::Item_host* const closing_host)
+{
+    if (m_brush.has_value()) {
+        const std::shared_ptr<Scene_root> scene_root = m_brush->scene_root.lock();
+        if (!scene_root || (static_cast<const erhe::Item_host*>(scene_root.get()) == closing_host)) {
+            m_brush.reset();
+        }
+    }
+}
+
+void Terrain_tool::on_stroke_abandoned()
+{
+    m_last_stroke = "abandoned: the heights from before the stroke were restored";
+    log_tools->info("Terrain tool: the stroke was abandoned (a scene close or the shutdown); its heights were restored");
+}
+
+auto Terrain_tool::is_pointer_in_view(const Scene_view& scene_view) const -> bool
+{
+    const Viewport_scene_view* const viewport_scene_view = dynamic_cast<const Viewport_scene_view*>(&scene_view);
+    if (viewport_scene_view == nullptr) {
+        return true;
+    }
+    const std::optional<glm::vec2> position = viewport_scene_view->get_position_in_viewport();
+    const erhe::math::Viewport&    viewport = viewport_scene_view->get_window_viewport();
+    return
+        position.has_value() && (position->x >= 0.0f) && (position->y >= 0.0f) &&
+        (position->x < static_cast<float>(viewport.width)) && (position->y < static_cast<float>(viewport.height));
+}
+
+void Terrain_tool::update_brush()
+{
+    m_brush.reset();
+    if (!is_enabled()) {
+        return;
+    }
+    // A drag keeps its viewport hovered (pointer capture) while the pointer is over another window.
+    Scene_view* const scene_view = get_hover_scene_view();
+    if ((scene_view == nullptr) || !is_pointer_in_view(*scene_view)) {
+        return;
+    }
+    const std::shared_ptr<Scene_root> scene_root = scene_view->get_scene_root();
+    const Hover_entry&                entry      = scene_view->get_hover(Hover_entry::content_slot);
+    if (!scene_root || !entry.valid || !entry.position.has_value()) {
+        return;
+    }
+    const std::shared_ptr<erhe::scene::Mesh> mesh = entry.scene_mesh_weak.lock();
+    Terrain* const terrain = mesh ? find_part_terrain(*mesh) : nullptr;
+    if (terrain == nullptr) {
+        return;
+    }
+    // A stroke stays on its terrain.
+    if (m_stroke.is_open() && (terrain != m_stroke.get_terrain())) {
+        return;
+    }
+    // The brush is at the terrain's own height at the hit's (x, z); a hit whose (x, z) has no quad (beyond an outer
+    // skirt wall) gives none.
+    const glm::vec3            hit    = entry.position.value();
+    const std::optional<float> height = terrain->get_world_height(hit);
+    if (!height.has_value() || !std::isfinite(hit.x) || !std::isfinite(hit.z)) {
+        return;
+    }
+    m_brush = Terrain_brush{
+        .scene_root = scene_root,
+        .terrain    = std::static_pointer_cast<Terrain>(terrain->shared_from_this()),
+        .center     = glm::vec3{hit.x, height.value(), hit.z},
+        .radius     = get_brush_settings(*terrain).radius
+    };
+    update_brush_circles();
+}
+
+void Terrain_tool::update_brush_circles()
+{
+    if (!m_brush.has_value()) {
+        return;
+    }
+    const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
+    if (!terrain) {
+        m_brush.reset();
+        return;
+    }
+    fill_circle(*terrain, m_brush->center, m_brush->radius, m_outer_circle);
+    fill_circle(*terrain, m_brush->center, m_brush->radius * (1.0f - m_config.falloff), m_falloff_circle);
+}
+
+void Terrain_tool::on_settings_changed()
+{
+    if (m_stroke.is_open()) {
+        m_stroke.set_settings(get_brush_settings(*m_stroke.get_terrain()));
+    }
+    if (m_brush.has_value()) {
+        const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
+        if (terrain) {
+            m_brush->radius = get_brush_settings(*terrain).radius;
+        }
+        update_brush_circles();
+    }
+    if (m_context.app_settings != nullptr) {
+        m_context.app_settings->settings_store().touch();
+    }
+}
+
+auto Terrain_tool::is_stroke_ready() const -> bool
+{
+    if (!is_enabled() || m_stroke.is_open() || !m_brush.has_value() || m_brush->scene_root.expired()) {
+        return false;
+    }
+    const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
+    if (!terrain || (find_terrain_system(*terrain) == nullptr)) {
+        return false;
+    }
+    return (m_context.operation_stack != nullptr) && (m_context.operation_stack->get_undo_block_reason() == nullptr);
+}
+
+void Terrain_tool::begin_stroke()
+{
+    if (!m_brush.has_value() || m_stroke.is_open()) {
+        return;
+    }
+    const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
+    if (!terrain) {
+        return;
+    }
+    const Terrain_brush_settings settings = get_brush_settings(*terrain);
+    const std::string            refusal  = m_stroke.begin(terrain, settings, m_brush->center, Terrain_chunk_rebuild::per_dab);
+    if (!refusal.empty()) {
+        m_last_stroke = "did not begin: " + refusal;
+        log_tools->info("Terrain tool: the {} stroke on '{}' did not begin: {}", c_str(settings.operation), terrain->get_name(), refusal);
+        return;
+    }
+    m_last_stroke = fmt::format("{} stroke open on '{}'", c_str(settings.operation), terrain->get_name());
+}
+
+void Terrain_tool::apply_dab()
+{
+    // Not a poll: the work of the open stroke, one dab per update while the button is held (D8, T4.4).
+    if (!m_stroke.is_open() || !m_brush.has_value() || (m_brush->terrain.lock().get() != m_stroke.get_terrain())) {
+        return;
+    }
+    const float frame_step = (m_context.time != nullptr) ? static_cast<float>(static_cast<double>(m_context.time->get_frame_advance_ns()) * 1.0e-9) : 0.0f;
+    const float time_step  = std::min(frame_step, max_tool_dab_time_step);
+    if (!(time_step > 0.0f)) {
+        return;
+    }
+    const std::string refusal = m_stroke.dab(m_brush->center, time_step);
+    if (!refusal.empty()) {
+        log_tools->info("Terrain tool: a dab was refused: {}", refusal);
+        return;
+    }
+    // The heights under the brush changed: its centre and circles follow the new surface.
+    const Terrain* const       terrain = m_stroke.get_terrain();
+    const std::optional<float> height  = terrain->get_world_height(m_brush->center);
+    if (height.has_value()) {
+        m_brush->center.y = height.value();
+    }
+    update_brush_circles();
+}
+
+void Terrain_tool::end_stroke()
+{
+    if (!m_stroke.is_open()) {
+        return;
+    }
+    const std::string                    name      = m_stroke.get_terrain()->get_name();
+    const erhe::terrain::Brush_operation operation = m_stroke.get_settings().operation;
+    const Terrain_stroke_end             end       = m_stroke.end();
+    m_last_stroke = fmt::format(
+        "{} stroke on '{}' {}: {} dabs, at most {} chunks rebuilt per dab",
+        c_str(operation), name, c_str(end), m_stroke.get_dab_count(), m_stroke.get_max_rebuild_chunks()
+    );
+    log_tools->info("Terrain tool: {}", m_last_stroke);
+}
+
+auto Terrain_tool::cancel_stroke() -> bool
+{
+    if (!m_stroke.is_open()) {
+        return false;
+    }
+    m_stroke.cancel();
+    m_last_stroke = "cancelled: the heights from before the stroke were restored";
+    log_tools->info("Terrain tool: the stroke was cancelled");
+    update_brush_circles();
+    return true;
+}
+
+auto Terrain_tool::adjust_radius(const float wheel_steps) -> bool
+{
+    // T4.3: over a viewport, with a brush or not.
+    const Scene_view* const scene_view = get_hover_scene_view();
+    if (!is_enabled() || (scene_view == nullptr) || !is_pointer_in_view(*scene_view) || (wheel_steps == 0.0f) || !std::isfinite(wheel_steps)) {
+        return false;
+    }
+    set_radius(m_config.radius * std::pow(brush_radius_wheel_step, wheel_steps));
+    return true;
+}
+
+void Terrain_tool::tool_render(const Render_context& context)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (!is_enabled() || !m_brush.has_value() || !context.scene_root || (m_brush->scene_root.lock() != context.scene_root) ||
+        (context.app_context.editor_settings == nullptr)) {
+        return;
+    }
+    const Debug_visualizations_style& style = context.app_context.editor_settings->debug_visualizations_style;
+    const glm::vec4& color = m_stroke.is_open() ? style.terrain_stroke_color : style.terrain_brush_color;
+    erhe::renderer::Primitive_renderer line_renderer = context.get(
+        {
+            .primitive_type    = erhe::graphics::Primitive_type::line,
+            .stencil_reference = 2,
+            .draw_visible      = true,
+            .draw_hidden       = true,
+            .thin_lines        = false,
+            .xray              = true
+        }
+    );
+    for (const Terrain_brush_circle* circle : {&m_outer_circle, &m_falloff_circle}) {
+        for (std::size_t i = 0; i < terrain_brush_segment_count; ++i) {
+            const std::size_t next = (i + 1) % terrain_brush_segment_count;
+            if ((circle->on_terrain[i] == 0) || (circle->on_terrain[next] == 0)) {
+                continue;
+            }
+            line_renderer.add_line(color, brush_line_width, circle->points[i], color, brush_line_width, circle->points[next]);
+        }
+    }
+    const glm::vec3 tip = m_brush->center + glm::vec3{0.0f, 0.25f * m_brush->radius, 0.0f};
+    line_renderer.add_line(color, brush_line_width, m_brush->center, color, brush_line_width, tip);
+}
+
+void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    // The widgets are the change site: each edit updates the open stroke and the brush once.
+    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::flatten) + 1));
+    int operation = static_cast<int>(m_config.operation);
+    if (ImGui::Combo("Operation", &operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
+        m_config.operation = static_cast<Terrain_brush_operation>(std::clamp(operation, 0, static_cast<int>(Terrain_brush_operation::flatten)));
+        on_settings_changed();
+    }
+    float radius = m_config.radius;
+    if (ImGui::SliderFloat("Radius", &radius, min_brush_radius, max_brush_radius, "%.2f m", ImGuiSliderFlags_Logarithmic)) {
+        set_radius(radius);
+    }
+    float strength = m_config.strength;
+    if (ImGui::SliderFloat("Strength", &strength, min_brush_strength, max_brush_strength, "%.2f", ImGuiSliderFlags_Logarithmic)) {
+        set_strength(strength);
+    }
+    float falloff = m_config.falloff;
+    if (ImGui::SliderFloat("Falloff", &falloff, 0.0f, 1.0f, "%.2f")) {
+        set_falloff(falloff);
+    }
+    if (m_brush.has_value() && (m_brush->radius < m_config.radius)) {
+        ImGui::TextWrapped("The radius is %.2f m on this terrain (%d sample spacings).", m_brush->radius, erhe::terrain::max_dab_radius_samples);
+    }
+    ImGui::TextUnformatted("Left drag sculpts, Shift + wheel sets the radius, Escape cancels a stroke.");
+    ImGui::SeparatorText("Last Stroke");
+    ImGui::TextWrapped("%s", m_last_stroke.empty() ? "No stroke yet." : m_last_stroke.c_str());
+}
+
+} // namespace editor

@@ -44,7 +44,7 @@ void Terrain_region_operation::insert(App_context& context)
     }
     // The region's samples and their neighbours: chunks across the borders change quads and normals.
     const erhe::terrain::Sample_rectangle samples = m_terrain->get_data().get_region_sample_rectangle(m_region);
-    m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&samples, 1});
+    static_cast<void>(m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&samples, 1}));
     notify_regions_changed(context);
 }
 
@@ -53,7 +53,7 @@ void Terrain_region_operation::remove(App_context& context)
     m_heights = m_terrain->remove_region(m_region);
     ERHE_VERIFY(m_heights);
     const erhe::terrain::Sample_rectangle samples = m_terrain->get_data().get_region_sample_rectangle(m_region);
-    m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&samples, 1});
+    static_cast<void>(m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&samples, 1}));
     notify_regions_changed(context);
 }
 

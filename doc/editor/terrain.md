@@ -3,8 +3,8 @@
 Stability: experimental
 
 The editor puts a height map terrain into a scene: the `Terrain` item, its
-chunk meshes, its regions, its user interface and the MCP tools that create,
-read and edit it. The terrain's data
+chunk meshes, its regions, its user interface, the Terrain tool that sculpts
+it and the MCP tools that create, read and edit it. The terrain's data
 and arithmetic (sample grid, regions, fills, queries, the chunk mesh
 builder) are `erhe::terrain` (`doc/erhe/terrain.md`); this document is layer
 two of `doc/plans/terrain_design.md` D1. The code lives in
@@ -84,13 +84,19 @@ a file has none.
   vertex format and the optimized one), level 0's indices twice (24 576
   surface and 1 536 skirt indices) and levels 1 .. 4 once (about a third of
   level 0 more), all 16-bit. The CPU keeps the soup (4486 vertices of 40 bytes
-  and the level 0 indices) and the raytrace's Geometry and BVH. A rebuild of
-  one chunk runs `build_chunk_mesh()`, fills a new soup and a new stored chain
+  and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
+  runs `build_chunk_mesh()`, fills a new soup and a new stored chain
   (reserved to size; the build takes the chain by move and frees it, so it is
-  not reused), uploads two vertex and two index ranges, and builds the
-  Geometry and the BVH of the raytrace.
-- `make_raytrace()` builds the chunk's raytrace shape from the soup, that is
-  level 0 with its skirt triangles: the terrain is hovered, hit by `raycast`
+  not reused), uploads two vertex and two index ranges, and builds the BVH of
+  the raytrace; about 7 ms per chunk in a Release build (64 chunks of the
+  verify script's noise terrain in one MCP stroke).
+- The chunk's raytrace is built straight from the soup
+  (`Primitive::make_soup_raytrace()`, triangle t of the BVH being soup
+  triangle t), so a rebuild makes no Geometry; the shape keeps the default
+  full build policy, so a viewport style's full-build request (edge lines,
+  corner points) leaves the chunks alone, as they draw no edge lines. The
+  raytrace is level 0 with its skirt triangles: the terrain is hovered, hit
+  by `raycast`
   and a surface of the placement rays like any mesh, and the skirt walls on
   the outer edge of the allocated area are such surfaces too (a raytrace of
   the surface triangles alone would need a second soup).
@@ -195,6 +201,13 @@ before the library sees a value (the library aborts on invalid input):
   chunk, since the ramp's colors are vertex data; undo sets the earlier
   height. The Properties window records one per committed edit, so a
   snow height change rebuilds every chunk once.
+- `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
+  one stroke's `Stroke_record`: execute writes its after side, undo its
+  before side, each followed by `update_chunks()` with the record's tiles.
+  Made by a stroke whose dabs already wrote the after side
+  (`Terrain_stroke_application::applied_live`), its first execute changes
+  nothing and rebuilds nothing; redo writes the after side. A later
+  execute refuses when the terrain left its scene.
 - A `Terrain_region_operation` execute, undo or redo sends
   `Terrain_regions_changed_message` (the terrain's id) on the
   `App_message_bus`.
@@ -237,6 +250,96 @@ A single selected terrain shows the Terrain group in the Properties window
   info and shown under the grid of that terrain until the selection
   changes. The cells are recorded for MCP as `region <i> <j>`.
 
+## Strokes
+
+`Terrain_stroke` (`terrain/terrain_stroke.hpp`) is the one code path of a
+sculpt stroke, used by the Terrain tool and MCP `terrain_stroke`. A stroke
+is a live edit of the operation stack (`doc/editor/operations.md` "Live
+edits") from its begin to its end, so undo, redo, saves and other parties'
+operations wait for it and the history's order stays the order of the
+changes. The live edit is the precedent chosen over a queue at the release:
+the heights change at every dab, before the operation exists, and the live
+edit keeps every other change of the stack out until the stroke is recorded.
+
+- `begin()` takes the terrain and a `Terrain_brush_settings` that passed
+  `terrain_brush_refusal()`, sets the flatten reference height from
+  `get_height()` under the first point (a flatten stroke whose first point
+  has no quad is refused), starts a fresh `Stroke_record` and opens the live
+  edit; a block reason of the stack (a save, another live edit) refuses it.
+- `dab()` checks the dab with `is_valid_brush_dab()` and runs `apply_dab()`
+  with the record and the stroke's `Dab_scratch`. When the chunks are
+  rebuilt is the begin's `Terrain_chunk_rebuild`: `per_dab` (the tool) calls
+  `update_chunks()` with the dab's rectangle on the same call, so the drawn
+  terrain, its raytrace and its kept height range follow on the frame of the
+  dab (T4.4); `at_end` (MCP, whose dabs run in one call with nothing drawn
+  between them) keeps the changed rectangles in a buffer of the stroke and
+  calls `update_chunks()` once with all of them before `end()`.
+  `update_chunks()` rebuilds each dirty chunk once however many rectangles
+  dirty it, and returns how many it built. A dab allocates nothing beyond
+  the record's first capture of a tile and what `update_chunks()` does per
+  rebuilt chunk ("Chunks").
+- `end()` finishes the record. An empty record (no sample changed) ends the
+  live edit with nothing recorded. Otherwise the record moves into a
+  `Terrain_stroke_operation` (`applied_live`) that runs in the live edit and
+  is recorded as one undo entry (T4.5). The stack neither refuses it nor
+  records anything else: the stroke's token names the open edit (an abandon
+  closes the stroke) and the first execute changes nothing, which `end()`
+  verifies.
+- `cancel()` writes the before side back, rebuilds the chunks and records
+  nothing. When the stack abandons the live edit (a scene close, the
+  shutdown) the stroke does the same, then tells its owner.
+- The stroke reports its dab count and the most chunks one rebuild built.
+
+Brush limits (`terrain/terrain_settings.hpp`, one definition for the tool,
+its Tool Properties widgets and MCP): radius 0.5 .. 200 m and at most
+`get_max_dab_radius()` of the terrain's spacing (`get_max_brush_radius()`:
+256 sample spacings, 64 m at 0.25 m), strength 0.01 .. 100, falloff 0 .. 1,
+an MCP time step in (0, 1] s and at most 4096 points per MCP stroke.
+
+## Terrain tool
+
+`Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
+the Foliage Paint tool (D8). Its values are `Terrain_tool_config`, the
+`terrain_tool` section of the editor settings: operation (raise, lower,
+smooth, flatten), radius (default 20 m), strength (default 5) and falloff
+(default 0.5). A settings file without the section reads the defaults.
+
+- The brush is the content hover hit of the hovered viewport when its mesh is
+  a part of a terrain (`find_part_terrain()`), updated on the hover messages:
+  the hit's (x, z) at the terrain's own height there; a hit whose (x, z) has
+  no quad gives none. A hit on an outer skirt wall therefore gives the brush
+  on the terrain's edge when its (x, z) falls on a quad and none when it falls
+  outside. No height comparison is made, so a terrain far from the origin
+  gives a brush wherever its surface is hovered. During a stroke only the
+  stroke's terrain gives a brush.
+  The brush radius is the configured radius within the hovered terrain's
+  `get_max_brush_radius()`.
+- `tool_render()` draws two circles of 64 segments laid on the terrain
+  surface, each point at the terrain's height (a segment whose end has no
+  quad under it is left out): the radius and the falloff start, radius * (1
+  - falloff), and a short vertical line at the centre. The colors are
+  `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
+  Debug Visualizations style (Terrain Brush row).
+- A plain left press with a brush begins a stroke (`Terrain_stroke`); while
+  the button is held the tool's update command applies one dab per update at
+  the brush centre with the frame's time step (`Time::get_frame_advance_ns()`;
+  1/60 s on the deterministic clock), at most `max_tool_dab_time_step` (50
+  ms): below 20 frames per second a stroke slows down instead of growing its
+  dabs. The stroke rebuilds the chunks per dab; then the tool sets the brush
+  centre and circles to the new heights. The release ends the stroke (one undo entry, or none
+  when nothing changed). Escape cancels it. Losing the tool's priority ends
+  an open stroke as a release does.
+- Shift and the wheel scale the radius by 1.1 per step within 0.5 .. 200 m
+  (T4.3). A change of a value, by the wheel or a Tool Properties widget,
+  applies to the open stroke's next dab and to the brush at once.
+- `set_operation()`, `set_radius()`, `set_strength()` and `set_falloff()`
+  are the one change site of the values, used by the widgets, the wheel and
+  MCP `terrain_set_tool_settings`.
+- Tool Properties: Operation, Radius, Strength, Falloff, the radius the
+  hovered terrain allows when it is below the configured one, and what the
+  last stroke did (dabs, the most chunks one dab rebuilt).
+- The press, the release, the cancel and an abandoned stroke log at info.
+
 ## MCP
 
 Handlers in `src/editor/mcp/mcp_server_terrain.cpp`, schemas in
@@ -277,6 +380,25 @@ not met in practice).
 - `terrain_remove_region`: `region` [i, j]; refused by
   `terrain_region_remove_refusal()` (not allocated, or the last region).
   Executes at once and replies with the `terrain_get` fields.
+- `terrain_stroke`: `operation` (raise, lower, smooth, flatten), `radius`,
+  `strength`, `falloff`, `points` (world [x, z], 1 .. 4096) and `time_step`
+  (default 1/60 s), each type-checked and checked against the brush limits,
+  and every dab with `is_valid_brush_dab()`, before the first dab: a refused
+  call changes nothing. Runs one `Terrain_stroke` (`at_end`) with one dab per
+  point and replies with the `terrain_get` fields plus `dab_count`,
+  `recorded` and `rebuilt_chunks`. Refused while a live edit is open (a
+  stroke of the tool).
+- `terrain_get_tool_settings`: the tool's values, whether it is active, its
+  brush (terrain id, centre, radius on that terrain, the drawn circle's
+  radius), whether a stroke is open, and the brush colors of the style.
+  `terrain_set_tool_settings` sets operation, radius, strength and falloff
+  as the widgets do, each argument type-checked and range-checked before any
+  changes.
+- `terrain_get`, `terrain_get_height` and `terrain_get_tool_settings` are
+  reads the MCP server serves
+  while a live edit is open, so a check reads the heights during a held
+  stroke.
+- `set_active_tool` and `get_input_state` name the tool `terrain`.
 - `get_scene_nodes` reports `show_in_ui` per prim, which tells the listed
   terrain item from its unlisted chunks.
 
@@ -307,7 +429,31 @@ types included; the Create window's form; the Properties group in a
 grid's cell count with a region 3000 regions away, a region added and
 removed through the grid, the arm dropped by a selection change and by an
 MCP add, a Snow Height drag as one undo entry; no warning or error in the
-log). `--keep` keeps the work directory with the images.
+log), `--only-sculpt` (on a flat terrain one raise dab raises the centre by
+strength times the time step and leaves a sample outside the radius, lower
+mirrors it, smooth lowers the peak of a bump, flatten brings a noise area to
+the height under the first point, `raycast` meets the new surface, a stroke
+across a chunk border leaves the shared sample at one height in
+`terrain_get_height` and in rays on both chunks, a stroke beside the terrain
+records nothing, the argument refusals with types and the 64 m limit at
+0.25 m spacing; the Terrain tool through the input drivers, its values set
+by `terrain_set_tool_settings`: the brush at the pointer at the terrain's
+height with its circle at the radius, Shift + wheel scaling the radius by
+1.1 with the circle following, a `capture_screenshot` with the tool showing
+pixels of the brush color the one without it lacks, a held left drag
+changing the heights while held with nothing recorded and `terrain_stroke`
+refused, the release recording one entry and raising the height under the
+pointer, Escape restoring the heights, undo restoring the hash, a pointer
+beside the terrain giving no brush and no stroke, a pointer on a skirt wall
+giving no brush or one on the edge and a stroke there changing allocated
+samples only, a brush at each of 98 interior pointer positions of a terrain
+at 100 km with 0.25 m spacing; turning edge lines on queues no full build of
+a chunk and a rebuilt chunk has no Geometry like its neighbours; no warning
+or error in the log) and `--only-undo` (a stroke of 40 dabs is one entry and
+rebuilds its two dirty chunks once, undo and redo restore the hashes before
+and after it, a second stroke is a second entry, the kept height range equals a pass over
+the samples; no warning or error in the log). `--keep` keeps the work
+directory with the images.
 
 ## Future work
 

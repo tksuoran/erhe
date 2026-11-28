@@ -97,11 +97,11 @@ auto Terrain::get_height_range() const -> std::optional<glm::vec2>
     return m_height_range;
 }
 
-void Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples)
+auto Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
 {
     Terrain_system* const system = find_terrain_system(*this);
     ERHE_VERIFY(system != nullptr);
-    system->update_chunks(context, *this, changed_samples);
+    const std::size_t built_count = system->update_chunks(context, *this, changed_samples);
     // Every allocated sample is on a drawn quad, so the chunks' surface extremes are the terrain's (one pass over the chunks).
     m_height_range.reset();
     for (const auto& [coordinate, chunk] : m_chunks) {
@@ -111,6 +111,7 @@ void Terrain::update_chunks(App_context& context, const std::span<const erhe::te
             m_height_range = glm::vec2{std::min(m_height_range->x, chunk.height_range.x), std::max(m_height_range->y, chunk.height_range.y)};
         }
     }
+    return built_count;
 }
 
 void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fill& fill)
@@ -150,7 +151,7 @@ void Terrain::update_all_chunks(App_context& context)
     if (bounds.is_empty()) {
         return;
     }
-    update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1});
+    static_cast<void>(update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}));
 }
 
 auto Terrain::get_local_position(const glm::vec3 world_position) const -> glm::vec2

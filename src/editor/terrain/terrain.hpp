@@ -87,8 +87,9 @@ public:
     // The child that holds the chunk meshes, so the terrain itself has no mesh child.
     [[nodiscard]] auto get_chunk_root () const -> const std::shared_ptr<erhe::scene::Node>&;
 
-    // Rebuilds the chunks the changed sample rectangles dirty (D7); called by the change site.
-    void update_chunks    (App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples);
+    // Rebuilds the chunks the changed sample rectangles dirty (D7), each once; called by the change site.
+    // Returns the number of chunks built.
+    auto update_chunks    (App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
     void update_all_chunks(App_context& context);
 
     // World (x, z) to the terrain's local (x, z).

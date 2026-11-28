@@ -7,6 +7,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -113,6 +114,58 @@ auto snow_height_refusal(const float snow_height) -> std::optional<std::string>
 {
     if (!std::isfinite(snow_height) || (std::abs(snow_height) > max_terrain_height)) {
         return fmt::format("snow height is out of range (+-{} m)", max_terrain_height);
+    }
+    return {};
+}
+
+auto c_str(const erhe::terrain::Brush_operation operation) -> const char*
+{
+    switch (operation) {
+        case erhe::terrain::Brush_operation::raise:   return "raise";
+        case erhe::terrain::Brush_operation::lower:   return "lower";
+        case erhe::terrain::Brush_operation::smooth:  return "smooth";
+        case erhe::terrain::Brush_operation::flatten: return "flatten";
+    }
+    return "";
+}
+
+auto find_brush_operation(const std::string_view name) -> std::optional<erhe::terrain::Brush_operation>
+{
+    for (const erhe::terrain::Brush_operation operation : {
+        erhe::terrain::Brush_operation::raise, erhe::terrain::Brush_operation::lower,
+        erhe::terrain::Brush_operation::smooth, erhe::terrain::Brush_operation::flatten
+    }) {
+        if (name == c_str(operation)) {
+            return operation;
+        }
+    }
+    return {};
+}
+
+auto get_max_brush_radius(const Terrain& terrain) -> float
+{
+    return std::min(max_brush_radius, erhe::terrain::get_max_dab_radius(terrain.get_data().get_sample_spacing()));
+}
+
+auto terrain_brush_refusal(const Terrain& terrain, const Terrain_brush_settings& settings) -> std::optional<std::string>
+{
+    const float max_radius = get_max_brush_radius(terrain);
+    if (!std::isfinite(settings.radius) || (settings.radius < min_brush_radius) || (settings.radius > max_radius)) {
+        return fmt::format("radius {} is outside {} .. {} m (the most on terrain '{}')", settings.radius, min_brush_radius, max_radius, terrain.get_name());
+    }
+    if (!std::isfinite(settings.strength) || (settings.strength < min_brush_strength) || (settings.strength > max_brush_strength)) {
+        return fmt::format("strength {} is outside {} .. {}", settings.strength, min_brush_strength, max_brush_strength);
+    }
+    if (!std::isfinite(settings.falloff) || (settings.falloff < 0.0f) || (settings.falloff > 1.0f)) {
+        return fmt::format("falloff {} is outside 0 .. 1", settings.falloff);
+    }
+    return {};
+}
+
+auto brush_time_step_refusal(const float time_step) -> std::optional<std::string>
+{
+    if (!std::isfinite(time_step) || !(time_step > 0.0f) || (time_step > max_brush_time_step)) {
+        return fmt::format("time_step {} is not in (0, {}] s", time_step, max_brush_time_step);
     }
     return {};
 }

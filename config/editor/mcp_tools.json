@@ -1696,6 +1696,111 @@
     "name": "terrain_remove_region"
   },
   {
+    "description": "Sculpt a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the heights from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100; falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made) and rebuilt_chunks (the chunks the stroke rebuilt).",
+    "inputSchema": {
+      "properties": {
+        "falloff": {
+          "description": "Share of the radius over which the weight falls from 1 to 0, 0 .. 1 (default 0.5); 0 is a hard edge",
+          "type": "number"
+        },
+        "operation": {
+          "description": "raise, lower, smooth or flatten",
+          "enum": [
+            "raise",
+            "lower",
+            "smooth",
+            "flatten"
+          ],
+          "type": "string"
+        },
+        "points": {
+          "description": "World [x, z] dab centres, in order (1 .. 4096)",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "radius": {
+          "description": "Brush radius in metres, 0.5 .. 200 and at most 256 sample spacings",
+          "type": "number"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "strength": {
+          "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 .. 100, default 5)",
+          "type": "number"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        },
+        "time_step": {
+          "description": "Seconds per dab, in (0, 1] (default 1/60)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "operation",
+        "points",
+        "radius",
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_stroke"
+  },
+  {
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (raise, lower, smooth, flatten), radius (metres, 0.5 - 200), strength (0.01 - 100), falloff (0 - 1), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "terrain_get_tool_settings"
+  },
+  {
+    "description": "Set the Terrain tool's values as its Tool Properties widgets do (doc/editor/terrain.md \"Terrain tool\"); every argument is optional and an absent one keeps its value. Editor state saved with the editor settings, not a document edit (no undo entry). An unknown argument, a type other than the one stated or a value out of its range fails the call and nothing changes. A change applies to an open stroke's next dab and to the brush at once. Returns the terrain_get_tool_settings reply.",
+    "inputSchema": {
+      "properties": {
+        "falloff": {
+          "description": "Share of the radius over which the weight falls to 0, 0 - 1",
+          "type": "number"
+        },
+        "operation": {
+          "description": "raise, lower, smooth or flatten",
+          "enum": [
+            "raise",
+            "lower",
+            "smooth",
+            "flatten"
+          ],
+          "type": "string"
+        },
+        "radius": {
+          "description": "Brush radius in metres, 0.5 - 200 (a terrain limits it to 256 of its sample spacings)",
+          "type": "number"
+        },
+        "strength": {
+          "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 - 100)",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "name": "terrain_set_tool_settings"
+  },
+  {
     "description": "The level kit catalog (doc/editor/level_tools.md \"MCP\"): the kits (name, display_name, triangle_ceiling, shape ids) and per shape its id (<kit>.<shape>), former_ids (ids the shape had before, which saved pieces and layout items may still name; every tool that takes a shape id resolves them to the shape), kit, name, kind, description, tags, parameters (name, description, type float|int|enum, unit, default, min, max; a float default resolved against the scene's level settings, with its default_scale meters|modules|wall_heights and default_factor; an enum's values; derive fixed|derivable, default_derived (in the shape's default mask) and for a derivable float or int derive_min and derive_max (a float's in meters, resolved against the level settings, with its derive_step); an enum derives over all its values), default_derive (the default mask's parameter names), default_size and default_bounds (the mesh at the defaults, meters), material_slots (in slot order: slot, default_material and alternatives, palette material names; nature.tree and nature.palm have bark and foliage, nature.cliff cliff and grass), connectors (at the defaults: name, position, outward and up in the piece's local space, and types: the connector types it accepts, generic | wall | wall-floor | floor | rail, two connectors joining only when they share one; the riders (railing, battlement, entablature) stand by a base accepting rail on a wall's top or a floor layout's rail_<i>; property_mappings: the standard properties the shape takes when connected, each {property: room.height | floor.thickness | wall.thickness | child.length | floor.material | wall.material, target: the parameter or material slot it maps onto}, empty for most shapes; level_get_connectors gives a placed piece's in world space), light_frames (at the defaults, at most four: name, position and direction (where the light shines) in the piece's local space, and the values a new light node of the frame starts with: type point|spot, color, intensity, range, inner_spot_angle and outer_spot_angle; shadow casting starts off; doc/editor/level_tools.md \"Lights on pieces\"), normal_style, triangle_budget, collision (the kind a piece of the default values gets: convex_hull | triangle_mesh | box: a box of the mesh bounds in the piece's frame | none: no physics body, not navigation input and no snap surface, nature.water), collision_by_values (true: the kind depends on the values, a box for some of them and collision of the shape's own kind for the others, e.g. the pillar's square profile; level_get_pieces states each piece's), mesh_kind (solid: a closed mesh | surface: an open stated surface, nature.water), seeded (true: the generator draws from the seed, so each seed is another mesh) and mirror_planes (x, z: the planes through the origin the mesh is symmetric about at every parameter value, which level_mirror_group uses for an exact mirror image; empty for the seeded nature shapes). Also the scene's level {module, wall_height}, shape_count and the palette (name, linear base_color, roughness, linear emissive). cached_brush_count: the kit brushes alive in the cache (held by a piece or an undo entry; doc/editor/level_tools.md \"Kit brushes\").",
     "inputSchema": {
       "properties": {
@@ -6896,7 +7001,7 @@
           "type": "integer"
         },
         "tool": {
-          "description": "Toolbox tool name (brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint), or null for a vacant slot",
+          "description": "Toolbox tool name (brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain), or null for a vacant slot",
           "type": [
             "string",
             "null"
@@ -13147,7 +13252,7 @@
     "name": "inject_input_events"
   },
   {
-    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
+    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
     "inputSchema": {
       "properties": {},
       "required": [],
@@ -13156,7 +13261,7 @@
     "name": "get_input_state"
   },
   {
-    "description": "Make a toolbox tool the active (priority) tool, as choosing it in the hotbar does, or make no tool active with null. Takes the stable names get_input_state reports as active_tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint. Returns the active_tool after the change. As with the hotbar, the Move, Rotate and Scale tools show their gizmo part while active and hide it when another tool becomes active (set_gizmo_visibility gives the parts back); the Selection tool clears the selection when it loses priority, and the Brush tool ends its kit mode and drops its active brush. A call without 'tool' is refused, and so is a name whose tool this build or run lacks (travel outside OpenXR).",
+    "description": "Make a toolbox tool the active (priority) tool, as choosing it in the hotbar does, or make no tool active with null. Takes the stable names get_input_state reports as active_tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain. Returns the active_tool after the change. As with the hotbar, the Move, Rotate and Scale tools show their gizmo part while active and hide it when another tool becomes active (set_gizmo_visibility gives the parts back); the Selection tool clears the selection when it loses priority, and the Brush tool ends its kit mode and drops its active brush. A call without 'tool' is refused, and so is a name whose tool this build or run lacks (travel outside OpenXR).",
     "inputSchema": {
       "properties": {
         "tool": {

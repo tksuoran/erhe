@@ -16,30 +16,8 @@ Builds and runs use the Linux headless Vulkan tree
 ## Steps
 
 Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`), and
-steps 2 and 3, the terrain item with its chunks, its regions and its UI
-(`doc/editor/terrain.md`).
-
-### 4 The terrain tool
-
-D8 and `terrain_stroke` of D10: `Terrain_tool`, `Terrain_tool_config`,
-`Terrain_stroke_operation`, the brush drawing, `set_active_tool` with
-`terrain`.
-
-- Gate: `scripts/terrain_verify.py --only-sculpt --only-undo`.
-  - sculpt: on a flat terrain, a raise stroke of one dab raises the centre
-    by strength times the time step and leaves a sample outside the
-    radius unchanged; lower mirrors it; smooth lowers the peak of a raised
-    bump; flatten brings a noise area to the reference height; `raycast`
-    after a stroke hits the new surface; a stroke across a chunk border
-    leaves the heights of both chunks' shared samples equal in
-    `terrain_get_height` and in `raycast`.
-  - undo: one undo after a stroke of many dabs restores the hash from
-    before the stroke, redo restores the hash after it, and the undo
-    stack shows one entry per stroke.
-  - the tool itself: with the tool active, a scripted pointer press, drag
-    and release over the terrain (the input path the level tools verify
-    script uses) changes the heights under the pointer and records one
-    undo entry; a `capture_screenshot` shows the brush circle.
+steps 2 to 4, the terrain item with its chunks, its regions, its UI and
+the terrain tool (`doc/editor/terrain.md`).
 
 ### 5 Storage
 
@@ -69,7 +47,9 @@ the dirty region set.
 - A run of the editor under Vulkan validation with a terrain created and
   sculpted (`memory-bank/local/context.md` gives the environment).
 - The working size of T1.4 measured: frame time with a 1024 x 1024 sample
-  noise terrain at rest and during a stroke of 20 m radius, written into
+  noise terrain at rest and during a stroke of 20 m radius (on a 512 x 512
+  sample terrain the Release headless build measures 5 ms at rest and a
+  13 ms median during the stroke, about 7 ms per rebuilt chunk), written into
   the editor feature's document.
 - The other targets of `AGENTS.md` "Building" still build.
 - "User test" below is brought up to date.

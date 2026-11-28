@@ -3005,6 +3005,15 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
             ImGui::SetTooltip("The foliage brush circle and normal: idle and painting, removing");
         }
     });
+    // The Terrain tool's brush (doc/editor/terrain.md "Terrain tool").
+    p.add_entry(Property_row_id::debug_terrain_brush_colors, "Terrain Brush", [&style]() {
+        ImGui::ColorEdit4("##brush",  &style.terrain_brush_color.x,  ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
+        ImGui::SameLine();
+        ImGui::ColorEdit4("##stroke", &style.terrain_stroke_color.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("The terrain brush circles: idle, during a stroke");
+        }
+    });
 
     p.add_entry(Property_row_id::debug_primitive_boxes, "Primitive Boxes",   [style_row, &style](){ style_row(&style.mesh_primitive_box_color, &style.mesh_primitive_box_width); });
     p.add_entry(Property_row_id::debug_bone_boxes, "Bone Boxes",        [style_row, &style](){ style_row(&style.bone_box_color,           &style.bone_box_width); });

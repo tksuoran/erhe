@@ -29,13 +29,26 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   submits a few dozen cells with a region 3000 regions away, a click on a + cell adds a region, two clicks on it
   remove it, a selection change and an MCP add drop an armed removal, a drag of Snow Height records one undo entry;
   the group logs no warning or error;
+- sculpt: on a flat terrain one raise dab raises the centre sample by strength times the time step and leaves a
+  sample outside the radius unchanged, a lower dab mirrors it; smooth lowers the peak of a raised bump; flatten brings
+  the samples of a noise area to the height under the first point; raycast after a stroke meets the new surface; a
+  stroke across a chunk border leaves the shared samples at one height in terrain_get_height and in rays on both
+  chunks; terrain_stroke refuses invalid arguments (types included) and changes nothing; a stroke beside the terrain
+  records nothing; the Terrain tool: set_active_tool terrain, a held left drag over the terrain changes the heights
+  while held (terrain_get answers during the live edit, terrain_stroke is refused), the release records one undo
+  entry, Escape during a drag restores the heights and records nothing, a capture_screenshot with the tool active
+  shows the brush circle in the brush color; the group logs no warning or error;
+- undo: one undo after a stroke of many dabs restores the hash from before it, redo the hash after it, each stroke is
+  one undo entry; the group logs no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
-Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions] [--keep]
+Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions]
+       [--only-sculpt] [--only-undo] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
 import argparse
+import json
 import math
 import re
 import os
@@ -696,6 +709,491 @@ def run_regions_ui(editor, scene, hash0):
     check("regions: undo of the snow height edit gives 120 m back", terrain_get(editor, scene).get("snow_height") == 120.0)
 
 
+# --- sculpt -------------------------------------------------------------------------------------
+
+# A flat terrain of 2 x 2 regions of 64 samples at 1 m: chunk and region borders at local x = 64 and z = 64.
+SCULPT_NAME   = "Sculpt Terrain"
+SCULPT_ORIGIN = [1000.0, 0.0, 0.0]
+SCULPT_ARGS   = {"name": SCULPT_NAME, "position": SCULPT_ORIGIN, "sample_spacing": 1.0, "region_size": 64, "region_min": [0, 0],
+                 "region_count": [2, 2], "fill": {"kind": "flat", "height": 0.0}}
+
+
+def ensure_sculpt_terrain(editor, scene):
+    if editor.refusal("terrain_get", {"scene_name": scene, "terrain_name": SCULPT_NAME}) is not None:
+        editor.call("terrain_create", dict(SCULPT_ARGS, scene_name=scene))
+        editor.wait_idle()
+    return editor.call("terrain_get", {"scene_name": scene, "terrain_name": SCULPT_NAME})
+
+
+def sculpt_world(local_x, local_z):
+    return [SCULPT_ORIGIN[0] + local_x, SCULPT_ORIGIN[2] + local_z]
+
+
+def named_height(editor, scene, name, x, z):
+    reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": name, "x": x, "z": z})
+    return None if reply.get("outside") else reply["height"]
+
+
+def sculpt_height(editor, scene, local_x, local_z):
+    x, z = sculpt_world(local_x, local_z)
+    return named_height(editor, scene, SCULPT_NAME, x, z)
+
+
+def stroke(editor, scene, name, operation, points, **extra):
+    arguments = {"scene_name": scene, "terrain_name": name, "operation": operation, "points": points}
+    arguments.update(extra)
+    reply = editor.call("terrain_stroke", arguments)
+    editor.wait_idle()
+    return reply
+
+
+def ray_down(editor, scene, x, z):
+    hit = editor.call("raycast", {"scene_name": scene, "origin": [x, 1000.0, z], "direction": [0.0, -1.0, 0.0], "max_distance": 5000.0})
+    if hit.get("hit") and str(hit.get("mesh_name", "")).startswith("chunk "):
+        return hit
+    return None
+
+
+def undo_entries(editor):
+    return editor.call("get_undo_redo_stack").get("undo", [])
+
+
+def run_sculpt(editor, scene):
+    created = ensure_sculpt_terrain(editor, scene)
+    check("sculpt: the flat sculpt terrain has 128 x 128 samples at height 0 and 4 chunks",
+          (created.get("sample_count") == 128 * 128) and (created.get("height_min") == 0.0) and (created.get("height_max") == 0.0)
+          and (created.get("chunk_count") == 4), f"{created.get('sample_count')} samples, {created.get('chunk_count')} chunks")
+    one_dab = {"radius": 5.0, "strength": 2.0, "falloff": 1.0, "time_step": 0.5}  # centre weight 1: 2 m/s * 0.5 s = 1 m
+
+    depth = len(undo_entries(editor))
+    raised = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(32.0, 32.0)], **one_dab)
+    centre, near_centre, outside = sculpt_height(editor, scene, 32.0, 32.0), sculpt_height(editor, scene, 34.0, 32.0), sculpt_height(editor, scene, 40.0, 32.0)
+    check("sculpt: a raise stroke of one dab raises the centre by strength times the time step (1 m), a sample 2 m out less, "
+          "and leaves a sample outside the radius at 0",
+          raised.get("recorded") and (raised.get("dab_count") == 1) and (abs(centre - 1.0) <= 1.0e-5) and (0.0 < near_centre < 1.0) and (outside == 0.0)
+          and (len(undo_entries(editor)) == depth + 1),
+          f"centre {centre}, 2 m out {near_centre}, outside {outside}, recorded {raised.get('recorded')}")
+    lowered = stroke(editor, scene, SCULPT_NAME, "lower", [sculpt_world(96.0, 32.0)], **one_dab)
+    centre_low, near_low, outside_low = sculpt_height(editor, scene, 96.0, 32.0), sculpt_height(editor, scene, 98.0, 32.0), sculpt_height(editor, scene, 104.0, 32.0)
+    check("sculpt: a lower stroke of one dab mirrors it (-1 m at the centre, the same share 2 m out, 0 outside)",
+          lowered.get("recorded") and (abs(centre_low + 1.0) <= 1.0e-5) and (abs(near_low + near_centre) <= 1.0e-5) and (outside_low == 0.0),
+          f"centre {centre_low}, 2 m out {near_low}, outside {outside_low}")
+
+    x, z = sculpt_world(32.0, 32.0)
+    hit = ray_down(editor, scene, x, z)
+    check("sculpt: raycast after the stroke meets the raised surface (1 m) on a chunk of the terrain",
+          (hit is not None) and (abs(hit["position"][1] - 1.0) <= 1.0e-3), str(hit)[:200])
+
+    smoothed = stroke(editor, scene, SCULPT_NAME, "smooth", [sculpt_world(32.0, 32.0)], radius=5.0, strength=30.0, falloff=0.5, time_step=1.0 / 60.0)
+    peak = sculpt_height(editor, scene, 32.0, 32.0)
+    check("sculpt: smooth lowers the peak of the raised bump", smoothed.get("recorded") and (peak < centre - 1.0e-3) and (peak > 0.0), f"peak {centre} -> {peak}")
+
+    # Flatten on the noise terrain: every sample within the hard-edged radius goes to the height under the first point.
+    first = [TERRAIN_ORIGIN[0] + 100.0, TERRAIN_ORIGIN[2] + 100.0]
+    reference = height_at(editor, scene, first[0], first[1])["height"]
+    probes = [(dx, dz) for dx in range(-2, 3) for dz in range(-2, 3)]
+    far_probe = (first[0] + 8.0, first[1])
+    before = [height_at(editor, scene, first[0] + dx, first[1] + dz)["height"] for dx, dz in probes]
+    far_before = height_at(editor, scene, far_probe[0], far_probe[1])["height"]
+    flattened = stroke(editor, scene, TERRAIN_NAME, "flatten", [first, [first[0] + 2.0, first[1]]], radius=4.0, strength=100.0, falloff=0.0, time_step=0.1)
+    after = [height_at(editor, scene, first[0] + dx, first[1] + dz)["height"] for dx, dz in probes]
+    far_after = height_at(editor, scene, far_probe[0], far_probe[1])["height"]
+    check("sculpt: flatten brings a noise area to the reference height (the height under the first point) and leaves a sample outside unchanged",
+          flattened.get("recorded") and (max(before) - min(before) > 0.01) and all(abs(h - reference) <= 1.0e-4 for h in after) and (far_after == far_before),
+          f"reference {reference}, before {min(before):.3f} .. {max(before):.3f}, after {min(after):.4f} .. {max(after):.4f}, outside {far_before} -> {far_after}")
+    editor.call("undo")
+    editor.wait_idle()
+
+    # A stroke across the chunk border at local x = 64: both chunks are rebuilt and draw the shared samples at one height.
+    border = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(64.0, 32.0)], radius=6.0, strength=2.0, falloff=1.0, time_step=0.5)
+    shared = sculpt_height(editor, scene, 64.0, 32.0)
+    left, right = ray_down(editor, scene, *sculpt_world(64.0 - 1.0e-3, 32.0)), ray_down(editor, scene, *sculpt_world(64.0 + 1.0e-3, 32.0))
+    off_left, off_right = ray_down(editor, scene, *sculpt_world(63.5, 32.25)), ray_down(editor, scene, *sculpt_world(64.5, 32.25))
+    expected_left, expected_right = sculpt_height(editor, scene, 63.5, 32.25), sculpt_height(editor, scene, 64.5, 32.25)
+    check("sculpt: a stroke across a chunk border leaves the shared sample at one height in terrain_get_height and in rays on both chunks",
+          border.get("recorded") and (abs(shared - 1.0) <= 1.0e-5) and (left is not None) and (right is not None)
+          and (left.get("mesh_name") != right.get("mesh_name")) and (abs(left["position"][1] - shared) <= 1.0e-3) and (abs(right["position"][1] - shared) <= 1.0e-3)
+          and (off_left is not None) and (off_right is not None) and (abs(off_left["position"][1] - expected_left) <= 1.0e-3)
+          and (abs(off_right["position"][1] - expected_right) <= 1.0e-3) and (expected_left > 0.1) and (expected_right > 0.1),
+          f"shared {shared}, rays {left and left['mesh_name']} {left and left['position'][1]} / {right and right['mesh_name']} {right and right['position'][1]}, "
+          f"off-border {off_left and off_left['position'][1]} / {expected_left}, {off_right and off_right['position'][1]} / {expected_right}")
+
+    # A stroke that changes no sample records nothing.
+    depth = len(undo_entries(editor))
+    beside = stroke(editor, scene, SCULPT_NAME, "raise", [[SCULPT_ORIGIN[0] - 500.0, 0.0]], **one_dab)
+    check("sculpt: a stroke beside the terrain changes no sample and records nothing",
+          (beside.get("recorded") is False) and (len(undo_entries(editor)) == depth), f"recorded {beside.get('recorded')}")
+
+    fine = editor.call("terrain_create", {"scene_name": scene, "name": "Fine Terrain", "position": [0.0, -800.0, 3000.0], "sample_spacing": 0.25, "region_size": 64})
+    editor.wait_idle()
+    hash_before = terrain_get_named(editor, scene, SCULPT_NAME).get("hash")
+    good = {"operation": "raise", "radius": 5.0, "points": [sculpt_world(20.0, 20.0)]}
+    for label, arguments in (
+        ("an empty point list",                 {"points": []}),
+        ("4097 points",                         {"points": [sculpt_world(20.0, 20.0)] * 4097}),
+        ("a radius below 0.5 m",                {"radius": 0.2}),
+        ("a radius above 200 m",                {"radius": 250.0}),
+        ("an unknown operation",                {"operation": "dig"}),
+        ("an operation that is not a string",   {"operation": 5}),
+        ("a point that is not an array",        {"points": [5.0]}),
+        ("a point of three numbers",            {"points": [[1.0, 2.0, 3.0]]}),
+        ("a point with a string",               {"points": [["a", 2.0]]}),
+        ("a strength that is not a number",     {"strength": "x"}),
+        ("a falloff of 2",                      {"falloff": 2.0}),
+        ("a time step of 0",                    {"time_step": 0.0}),
+        ("an unknown argument",                 {"bogus": 1}),
+        ("points that is not an array",         {"points": "here"}),
+        ("a flatten whose first point has no quad", {"operation": "flatten", "points": [[SCULPT_ORIGIN[0] - 500.0, 0.0]]}),
+        ("no radius",                           {"radius": None}),
+        ("a radius above 256 sample spacings (64 m at 0.25 m)", {"terrain_name": "Fine Terrain", "radius": 100.0, "points": [[1.0, 3001.0]]})
+    ):
+        merged = dict({"scene_name": scene, "terrain_name": SCULPT_NAME}, **good)
+        merged.update(arguments)
+        merged = {key: value for key, value in merged.items() if value is not None}
+        refusal = editor.refusal("terrain_stroke", merged)
+        check(f"sculpt: terrain_stroke refuses {label} with a reply of its own", (refusal is not None) and ("threw" not in refusal), str(refusal)[:200])
+    editor.wait_idle()
+    check("sculpt: the terrain is unchanged after the refusals", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == hash_before)
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [fine["id"]]})
+    editor.wait_idle()
+
+    run_tool(editor, scene)
+    run_edge_lines(editor, scene)
+
+
+def terrain_get_named(editor, scene, name):
+    return editor.call("terrain_get", {"scene_name": scene, "terrain_name": name})
+
+
+def color_bytes(color):
+    """The 8-bit sRGB form of a linear color the overlay lines draw with."""
+    def encode(c):
+        c = min(max(c, 0.0), 1.0)
+        return 255.0 * ((12.92 * c) if (c <= 0.0031308) else (1.055 * (c ** (1.0 / 2.4)) - 0.055))
+    return [encode(c) for c in color[:3]]
+
+
+def brush_pixels(path, viewport, color):
+    """The pixels of the viewport within a small distance of the brush color (read from terrain_get_tool_settings)."""
+    target = color_bytes(color)
+    width, height, pixels = pav.decode_png(path)
+    count = 0
+    for y in range(max(0, int(viewport["y"])), min(height, int(viewport["y"] + viewport["height"]))):
+        for x in range(max(0, int(viewport["x"])), min(width, int(viewport["x"] + viewport["width"]))):
+            offset = (y * width + x) * 4
+            if all(abs(pixels[offset + i] - target[i]) <= 24.0 for i in range(3)):
+                count += 1
+    return count
+
+
+def tool_state(editor):
+    return editor.call("terrain_get_tool_settings")
+
+
+def wait_tool(editor, predicate, frames=120):
+    """The tool's state once the predicate holds (read each frame), else the last state read."""
+    state = tool_state(editor)
+    for _ in range(frames):
+        if predicate(state):
+            return state
+        editor.wait_frames(1)
+        state = tool_state(editor)
+    return state
+
+
+TOOL_SETTINGS = {"operation": "raise", "radius": 10.0, "strength": 5.0, "falloff": 0.5}
+
+
+def run_tool(editor, scene):
+    """The Terrain tool through the input drivers (the path of the level tools verify script): hover, Shift + wheel, a
+    held left drag, the release, Escape, the brush-centre rule; its values set through terrain_set_tool_settings, so the
+    run does not depend on the editor settings file."""
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    title, camera_name = viewport.get("title"), viewport.get("camera")
+    half = math.radians(-90.0) * 0.5
+    down = [math.sin(half), 0.0, 0.0, math.cos(half)]
+
+    def look(translation, rotation):
+        editor.call("set_node_transform", {"scene_name": scene, "node_name": camera_name, "translation": translation, "rotation_xyzw": rotation})
+        editor.call("edit_camera", {"scene_name": scene, "camera_name": camera_name, "z_far": 1000.0})
+        editor.wait_idle()
+        return next(v for v in editor.call("get_viewports")["viewports"] if v.get("title") == title)
+
+    x0, z0 = -100.0, -120.0
+    viewport = look([x0, 150.0, z0], down)
+    cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+    editor.wait_idle()
+
+    def hover_centre():
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
+
+    saved = tool_state(editor)
+    reply = editor.call("set_active_tool", {"tool": "terrain"})
+    check("tool: set_active_tool terrain makes the Terrain tool active",
+          (reply.get("active_tool") == "terrain") and (editor.call("get_input_state").get("active_tool") == "terrain") and tool_state(editor).get("tool_active"),
+          f"{reply.get('active_tool')}")
+    try:
+        written = editor.call("terrain_set_tool_settings", TOOL_SETTINGS)
+        refusals = {label: editor.refusal("terrain_set_tool_settings", arguments) for label, arguments in (
+            ("radius 300", {"radius": 300.0}), ("operation dig", {"operation": "dig"}), ("strength as text", {"strength": "x"}),
+            ("an unknown argument", {"size": 3.0}), ("falloff -1 with a valid radius", {"radius": 12.0, "falloff": -1.0}))}
+        check("tool: terrain_set_tool_settings writes the values and refuses invalid ones with nothing changed",
+              all(written.get(key) == value for key, value in TOOL_SETTINGS.items()) and all(refusals.values()) and (tool_state(editor).get("radius") == 10.0),
+              json.dumps({k: (v or "")[:80] for k, v in refusals.items()}))
+
+        hover_centre()
+        state = wait_tool(editor, lambda r: r.get("brush") is not None)
+        brush = state.get("brush") or {}
+        centre = brush.get("center", [0.0, 0.0, 0.0])
+        ground = height_at(editor, scene, centre[0], centre[2]).get("height")
+        check("tool: the brush is the point under the pointer at the terrain's height, its circle drawn at the radius",
+              (brush.get("terrain_id") == terrain_get(editor, scene).get("id")) and (abs(centre[0] - x0) < 0.5) and (abs(centre[2] - z0) < 0.5)
+              and (ground is not None) and (abs(centre[1] - ground) <= 1.0e-3) and (abs(brush.get("circle_radius", 0.0) - 10.0) <= 1.0e-3),
+              json.dumps(brush))
+
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 1.0, "modifiers": ["shift"]})
+        state = wait_tool(editor, lambda r: abs(r.get("radius", 0.0) - 10.0) > 1.0e-3)
+        brush = state.get("brush") or {}
+        check("tool: Shift + wheel up scales the radius by 1.1 and the brush circle follows",
+              (abs(state.get("radius", 0.0) - 11.0) <= 1.0e-4) and (abs(brush.get("radius", 0.0) - 11.0) <= 1.0e-4)
+              and (abs(brush.get("circle_radius", 0.0) - 11.0) <= 1.0e-3), f"radius {state.get('radius')}, brush {json.dumps(brush)}")
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": -1.0, "modifiers": ["shift"]})
+        state = wait_tool(editor, lambda r: abs(r.get("radius", 0.0) - 11.0) > 1.0e-3)
+        check("tool: Shift + wheel down gives the radius back", abs(state.get("radius", 0.0) - 10.0) <= 1.0e-4, str(state.get("radius")))
+
+        brush_path = os.path.join(OUTPUT_DIR, "terrain_brush.png")
+        editor.call("capture_screenshot", {"path": brush_path})
+        print(f"image: {brush_path}", flush=True)
+        editor.call("set_active_tool", {"tool": None})
+        hover_centre()
+        wait_tool(editor, lambda r: r.get("brush") is None)
+        plain_path = os.path.join(OUTPUT_DIR, "terrain_no_brush.png")
+        editor.call("capture_screenshot", {"path": plain_path})
+        color = state.get("brush_color", [1.0, 1.0, 1.0, 1.0])
+        with_brush, without_brush = brush_pixels(brush_path, viewport, color), brush_pixels(plain_path, viewport, color)
+        check("tool: a capture_screenshot with the tool active shows the brush circles in the brush color, which the image without the tool lacks",
+              (with_brush > 200) and (with_brush > 4 * without_brush), f"{with_brush} pixels of {[round(c, 2) for c in color]} with the tool, {without_brush} without")
+        editor.call("set_active_tool", {"tool": "terrain"})
+        hover_centre()
+        wait_tool(editor, lambda r: r.get("brush") is not None)
+
+        hash0 = terrain_get(editor, scene).get("hash")
+        h0 = height_at(editor, scene, x0, z0)["height"]
+        depth = len(undo_entries(editor))
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "hold": True})
+        held = terrain_get(editor, scene).get("hash")
+        held_state = editor.call("get_input_state")
+        held_depth = len(undo_entries(editor))
+        blocked = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": TERRAIN_NAME, "operation": "raise", "radius": 5.0, "points": [[x0, z0]]})
+        check("tool: during a held left drag the heights have changed already, nothing is recorded yet and terrain_stroke is refused",
+              (held != hash0) and (held_depth == depth) and (held_state.get("active_mouse_command") == "Terrain_tool.stroke") and tool_state(editor).get("stroke_open")
+              and (blocked is not None) and ("terrain stroke is in progress" in blocked),
+              f"hash changed {held != hash0}, depth {held_depth} / {depth}, command {held_state.get('active_mouse_command')}, refusal {str(blocked)[:120]}")
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        after = terrain_get(editor, scene).get("hash")
+        entries = undo_entries(editor)
+        h1 = height_at(editor, scene, x0, z0)["height"]
+        check("tool: the release records one undo entry, a raise stroke, and the height under the pointer rose",
+              (len(entries) == depth + 1) and ("Terrain stroke raise" in entries[-1].get("description", "")) and (after != hash0) and (h1 > h0 + 0.1),
+              f"depth {len(entries)} / {depth + 1}, last {entries[-1].get('description', '')[:120] if entries else None}, height {h0} -> {h1}")
+
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx - 20.0, cy], "frames": 10, "hold": True})
+        changed = terrain_get(editor, scene).get("hash")
+        editor.call("key_press", {"key": "escape"})
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        check("tool: Escape during a drag writes the heights from before the stroke back and records nothing",
+              (changed != after) and (terrain_get(editor, scene).get("hash") == after) and (len(undo_entries(editor)) == depth + 1),
+              f"changed while held {changed != after}")
+
+        editor.call("undo")
+        editor.wait_idle()
+        check("tool: undo of the tool's stroke restores the hash from before it", terrain_get(editor, scene).get("hash") == hash0)
+
+        # The brush-centre rule: a hit whose (x, z) has a quad gives a brush at the terrain's height there, one whose
+        # (x, z) has none gives none. Beside the terrain: no brush and no stroke.
+        ensure_sculpt_terrain(editor, scene)
+        sculpt_before = terrain_get_named(editor, scene, SCULPT_NAME)
+        viewport = look([SCULPT_ORIGIN[0] + 32.0, 150.0, SCULPT_ORIGIN[2] - 60.0], down)
+        cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+        hover_centre()
+        editor.wait_frames(3)
+        state = tool_state(editor)
+        depth = len(undo_entries(editor))  # the camera moves of look() are undo entries of their own
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 10.0, cy], "frames": 5})
+        editor.wait_idle()
+        check("tool: a pointer beside the terrain, where no quad is, gives no brush and a drag there no stroke",
+              (state.get("brush") is None) and (len(undo_entries(editor)) == depth)
+              and (terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == sculpt_before.get("hash")),
+              f"brush {json.dumps(state.get('brush'))}, depth {len(undo_entries(editor))} / {depth}")
+
+        # On an outer skirt wall the hit's (x, z) lies on the terrain's edge: a brush there or none are both the rule;
+        # a stroke started there changes allocated samples only and records at most one entry.
+        wall_eye = [SCULPT_ORIGIN[0] + 32.0, -0.5, SCULPT_ORIGIN[2] - 12.0]
+        wall_hit = editor.call("raycast", {"scene_name": scene, "origin": wall_eye, "direction": [0.0, 0.0, 1.0], "max_distance": 100.0})
+        viewport = look(wall_eye, [0.0, 1.0, 0.0, 0.0])  # looking along +z, at the wall
+        cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+        hover_centre()
+        editor.wait_frames(3)
+        state = tool_state(editor)
+        brush = state.get("brush")
+        depth = len(undo_entries(editor))
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 10.0, cy], "frames": 5})
+        editor.wait_idle()
+        after = terrain_get_named(editor, scene, SCULPT_NAME)
+        added = len(undo_entries(editor)) - depth
+        on_edge = (brush is None) or ((abs(brush["center"][2] - SCULPT_ORIGIN[2]) < 0.01) and (abs(brush["center"][1]) < 1.0e-3))
+        check("tool: a pointer on an outer skirt wall gives no brush or one on the terrain's edge at the terrain's height, and a stroke "
+              "started there changes allocated samples only and records at most one entry",
+              wall_hit.get("hit") and str(wall_hit.get("mesh_name", "")).startswith("chunk ") and (abs(wall_hit["position"][1] + 0.5) < 1.0e-3)
+              and on_edge and (added <= 1) and (after.get("regions") == sculpt_before.get("regions"))
+              and (after.get("sample_count") == sculpt_before.get("sample_count")) and ((added == 1) or (after.get("hash") == sculpt_before.get("hash"))),
+              f"wall hit {wall_hit.get('position')}, brush {json.dumps(brush)}, entries added {added}")
+        if added == 1:
+            editor.call("undo")
+            editor.wait_idle()
+
+        # Far from the origin every interior pointer position gives a brush: the rule has no tolerance a float ulp exceeds.
+        far = editor.call("terrain_create", {"scene_name": scene, "name": "Far Terrain", "position": [100000.0, 0.0, 100000.0], "sample_spacing": 0.25,
+                                             "region_size": 256, "fill": {"kind": "noise", "height": 0.0, "amplitude": 4.0, "feature_size": 20.0}})
+        editor.wait_idle()
+        centre_x, centre_z = 100000.0 + 32.0, 100000.0 + 32.0
+        missing = []
+        positions = 0
+        for label, translation, rotation in (
+            ("straight down", [centre_x, 40.0, centre_z], down),
+            ("at 45 degrees", [centre_x, 30.0, centre_z + 30.0], [math.sin(math.radians(-45.0) * 0.5), 0.0, 0.0, math.cos(math.radians(-45.0) * 0.5)])
+        ):
+            viewport = look(translation, rotation)
+            for i in range(-3, 4):
+                for j in range(-3, 4):
+                    x = viewport["x"] + viewport["width"] * (0.5 + 0.04 * i)
+                    y = viewport["y"] + viewport["height"] * (0.5 + 0.04 * j)
+                    editor.call("mouse_wheel", {"x": x, "y": y, "dy": 0.0})
+                    state = wait_tool(editor, lambda r: (r.get("brush") or {}).get("terrain_id") == far["id"], frames=10)
+                    positions += 1
+                    if (state.get("brush") or {}).get("terrain_id") != far["id"]:
+                        missing.append(f"{label} ({i}, {j})")
+        check("tool: on a terrain at 100 km with 0.25 m spacing every one of 98 interior pointer positions gives a brush (down and at 45 degrees)",
+              (positions == 98) and not missing, f"{len(missing)} of {positions} without a brush: {', '.join(missing[:6])}")
+        editor.call("delete_nodes", {"scene_name": scene, "ids": [far["id"]]})
+        editor.wait_idle()
+    finally:
+        for button in editor.call("get_input_state").get("buttons", []):
+            editor.call("mouse_release", {"button": button})
+        editor.call("set_active_tool", {"tool": None})
+        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "radius", "strength", "falloff")})
+        editor.wait_idle()
+
+
+def find_key(value, key):
+    """The first value of the key anywhere in a JSON reply, else None."""
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            found = find_key(item, key)
+            if found is not None:
+                return found
+    return None
+
+
+def chunk_facets(editor, scene, chunk_ids):
+    """Facet count per chunk: the Geometry a full build makes (0 while a chunk has none)."""
+    return [(editor.call("get_node_details", {"scene_name": scene, "node_id": chunk_id}).get("mesh") or {}).get("facet_count") for chunk_id in chunk_ids]
+
+
+def run_edge_lines(editor, scene):
+    """Edge lines on in a viewport style queue no full build of a terrain chunk (they draw none), and a chunk a stroke
+    rebuilds afterwards is like its neighbours: no Geometry."""
+    state = terrain_get(editor, scene)
+    chunk_ids = [chunk["id"] for chunk in state["chunks"]]
+    saved = editor.call("set_viewport_style", {})  # changes nothing; replies with the current style
+    log_start = len(pav.read_log())
+    reply = editor.call("set_viewport_style", {"edge_lines": True})
+    try:
+        editor.wait_idle()
+        lines = [line for line in pav.read_log()[log_start:].splitlines() if "full build tasks queued" in line]
+        queued = [int(re.search(r"(\d+) full build tasks queued", line).group(1)) for line in lines]
+        facets = chunk_facets(editor, scene, chunk_ids)
+        check("edge lines: turning edge lines on queues no full build task (the scenes hold no prepared mesh) and no chunk gains a Geometry",
+              reply.get("full_builds_queued") and (len(queued) >= 1) and all(count == 0 for count in queued) and (len(chunk_ids) > 0) and all(f == 0 for f in facets),
+              f"full_builds_queued {reply.get('full_builds_queued')}, logged {queued}, chunks {len(chunk_ids)}, chunks with facets {sum(1 for f in facets if f)}")
+        first = [TERRAIN_ORIGIN[0] + 96.0, TERRAIN_ORIGIN[2] + 96.0]  # inside chunk (1, 1)
+        stroked = stroke(editor, scene, TERRAIN_NAME, "raise", [first], radius=5.0, strength=2.0, time_step=0.5)
+        facets = chunk_facets(editor, scene, chunk_ids)
+        check("edge lines: a chunk a stroke rebuilds afterwards is like its neighbours (no Geometry, no edge lines)",
+              stroked.get("recorded") and (stroked.get("rebuilt_chunks", 0) >= 1) and (len(chunk_ids) > 0) and all(f == 0 for f in facets),
+              f"rebuilt {stroked.get('rebuilt_chunks')}, chunks {len(chunk_ids)}, chunks with facets {sum(1 for f in facets if f)}")
+        editor.call("undo")
+        editor.wait_idle()
+    finally:
+        editor.call("set_viewport_style", {"edge_lines": bool(find_key(saved, "edge_lines"))})
+        editor.wait_idle()
+
+
+# --- undo ---------------------------------------------------------------------------------------
+
+def settle_viewport_hover(editor, scene):
+    """The first hover of a scene's viewport starts the Level Kit window's thumbnails for that scene; they are built
+    before a group's log scan starts, so the scan reads the group's own lines."""
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    editor.call("mouse_wheel", {"x": viewport["x"] + viewport["width"] * 0.5, "y": viewport["y"] + viewport["height"] * 0.5, "dy": 0.0})
+    deadline = time.monotonic() + 300.0
+    while time.monotonic() < deadline:
+        editor.wait_frames(5)
+        if editor.call("get_executor_status").get("background_idle") and (sum(editor.call("level_get_kit_thumbnails").get(key, 0) for key in ("queued_count", "building_count")) == 0):
+            return
+    raise RuntimeError("the background work after the first viewport hover did not finish")
+
+
+def run_undo(editor, scene):
+    ensure_sculpt_terrain(editor, scene)
+    hash_a = terrain_get_named(editor, scene, SCULPT_NAME).get("hash")
+    depth = len(undo_entries(editor))
+    points = [sculpt_world(10.0 + 2.5 * i, 96.0) for i in range(40)]
+    first = stroke(editor, scene, SCULPT_NAME, "raise", points, radius=5.0, strength=2.0, time_step=1.0 / 60.0)
+    hash_b = first.get("hash")
+    entries = undo_entries(editor)
+    check("undo: a raise stroke of 40 dabs changes the hash and is one undo entry",
+          (first.get("dab_count") == 40) and first.get("recorded") and (hash_b != hash_a) and (len(entries) == depth + 1)
+          and ("Terrain stroke raise" in entries[-1].get("description", "")), entries[-1].get("description", "")[:160] if entries else "")
+    # The dabs run with nothing drawn between them: the two chunks they dirty (row 1, columns 0 and 1) are rebuilt once.
+    check("undo: the MCP stroke rebuilds the chunks it dirtied once each, after its last dab",
+          first.get("rebuilt_chunks") == 2, f"rebuilt_chunks {first.get('rebuilt_chunks')}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("undo: one undo restores the hash from before the stroke", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == hash_a)
+    editor.call("redo")
+    editor.wait_idle()
+    check("undo: redo restores the hash after the stroke", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == hash_b)
+    check_kept_range_named(editor, scene, SCULPT_NAME, "after the redo")
+
+    second = stroke(editor, scene, SCULPT_NAME, "lower", [sculpt_world(30.0 + 3.0 * i, 100.0) for i in range(10)], radius=8.0, strength=4.0, time_step=1.0 / 60.0)
+    entries = undo_entries(editor)
+    check("undo: a second stroke is a second undo entry",
+          second.get("recorded") and (len(entries) == depth + 2) and all("Terrain stroke" in e.get("description", "") for e in entries[-2:]),
+          "; ".join(e.get("description", "")[:80] for e in entries[-2:]))
+    editor.call("undo")
+    editor.wait_idle()
+    check("undo: undo of the second stroke gives the hash after the first", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == hash_b)
+    editor.call("undo")
+    editor.wait_idle()
+    check("undo: undo of the first stroke gives the hash from before both", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == hash_a)
+    check_kept_range_named(editor, scene, SCULPT_NAME, "after both undos")
+
+
+def check_kept_range_named(editor, scene, name, label):
+    state = terrain_get_named(editor, scene, name)
+    kept = state.get("kept_height_range")
+    check(f"undo: {label}: the kept height range equals a full pass over the heights",
+          (kept is not None) and (kept == [state.get("height_min"), state.get("height_max")]), f"kept {kept}, full {state.get('height_min')} .. {state.get('height_max')}")
+
+
 def check_close_released(editor, scene):
     """Closing a terrain's scene releases every item of it, the terrain's parts and the undo history's included."""
     log_start = len(pav.read_log())
@@ -718,9 +1216,11 @@ def main():
     parser.add_argument("--only-render", action="store_true", help="run only the render group")
     parser.add_argument("--only-pick",   action="store_true", help="run only the pick group")
     parser.add_argument("--only-regions", action="store_true", help="run only the regions group")
+    parser.add_argument("--only-sculpt", action="store_true", help="run only the sculpt group (MCP strokes and the Terrain tool)")
+    parser.add_argument("--only-undo",   action="store_true", help="run only the undo group")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions)
+    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions or args.only_sculpt or args.only_undo)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -756,6 +1256,13 @@ def main():
             run_regions(editor, scene)
             warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
             check("regions: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        for group, enabled, run in (("sculpt", args.only_sculpt, run_sculpt), ("undo", args.only_undo, run_undo)):
+            if run_all or enabled:
+                settle_viewport_hover(editor, scene)
+                log_start = len(pav.read_log())
+                run(editor, scene)
+                warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
+                check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:
