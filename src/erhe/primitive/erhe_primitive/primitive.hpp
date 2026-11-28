@@ -208,6 +208,9 @@ public:
     // carry a Buffer_mesh with no Geometry of their own (scene_builder's
     // instanced cubes), where the no-arg overload has nothing to build from.
     auto make_raytrace(const GEO::Mesh& mesh) -> bool;
+    // Real raytrace straight from the soup, no Geometry (doc/erhe/primitive.md "Triangle soup to mesh").
+    // Call before the shape is in a mesh; with a raytrace or pending one, installs nothing, returns has_real_raytrace().
+    auto make_soup_raytrace() -> bool;
     // Prepared soup shape (get_prepared_data() with a stored BVH): builds the
     // real raytrace from the soup with the stored BVH and installs it when no
     // raytrace exists yet. Returns false, installing nothing, when the shape
@@ -341,6 +344,8 @@ protected:
     // Caller holds m_build_mutex. Builds the raytrace aside and installs it
     // under m_state_mutex.
     auto make_raytrace_build_locked(const GEO::Mesh& mesh) -> bool;
+    // Caller holds m_build_mutex. Shared body of make_soup_raytrace() and make_prepared_raytrace().
+    auto make_soup_raytrace_build_locked(std::unique_ptr<erhe::raytrace::Prebuilt_bvh> stored_bvh) -> bool;
     // Caller holds m_state_mutex.
     [[nodiscard]] auto has_real_raytrace_state_locked() const -> bool;
 
@@ -544,6 +549,8 @@ public:
     [[nodiscard]] auto make_renderable_mesh    (const Build_info& build_info, Normal_style normal_style) -> bool;
     [[nodiscard]] auto make_renderable_mesh    (const erhe::primitive::Buffer_info& buffer_info) const -> bool;
     [[nodiscard]] auto make_raytrace           () const -> bool;
+    // Primitive_shape::make_soup_raytrace() of get_shape_for_raytrace().
+    [[nodiscard]] auto make_soup_raytrace      () const -> bool;
     // Load path of a soup primitive carrying prepared mesh data
     // (Primitive_shape::get_prepared_data(), doc/plans/gltf_fast_load.md step
     // 6): the fill-only soup build of the render shape (as

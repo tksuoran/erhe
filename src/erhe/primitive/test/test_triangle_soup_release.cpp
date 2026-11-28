@@ -7,6 +7,7 @@
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_math/aabb.hpp"
 #include "erhe_raytrace/igeometry.hpp"
 
 #include <gtest/gtest.h>
@@ -25,6 +26,7 @@ using erhe::dataformat::Format;
 using erhe::dataformat::Vertex_attribute_usage;
 using erhe::primitive::Primitive_raytrace;
 using erhe::primitive::Primitive_render_shape;
+using erhe::primitive::Primitive_shape;
 using erhe::primitive::Shape_memory_statistics;
 using erhe::primitive::Triangle_soup;
 using erhe::primitive::Triangle_soup_source;
@@ -196,6 +198,73 @@ TEST(Triangle_soup_release, soup_raytrace_frees_its_copies_and_maps_facets_by_id
     const erhe::primitive::Buffer_mesh& mesh = raytrace.get_raytrace_mesh();
     EXPECT_EQ(mesh.triangle_fill_indices.index_count, soup->get_index_count());
     EXPECT_TRUE(mesh.bounding_box.is_valid_3d());
+}
+
+TEST(Triangle_soup_release, make_soup_raytrace_builds_no_geometry)
+{
+    Primitive_render_shape shape{make_grid_soup(4)};
+    ASSERT_TRUE(shape.make_soup_raytrace());
+    EXPECT_TRUE(shape.has_real_raytrace());
+    EXPECT_FALSE(shape.get_geometry_const());
+    // The deferred raytrace step sees the real raytrace and builds nothing.
+    EXPECT_TRUE(shape.prepare_real_raytrace());
+    EXPECT_FALSE(shape.commit_real_raytrace());
+    EXPECT_FALSE(shape.get_geometry_const());
+}
+
+TEST(Triangle_soup_release, make_soup_raytrace_needs_soup_triangles)
+{
+    Primitive_shape no_soup{};
+    EXPECT_FALSE(no_soup.make_soup_raytrace());
+    EXPECT_FALSE(no_soup.has_raytrace_triangles());
+
+    std::shared_ptr<Triangle_soup> empty = make_grid_soup(2);
+    empty->index_data.clear();
+    Primitive_render_shape empty_shape{empty};
+    EXPECT_FALSE(empty_shape.make_soup_raytrace());
+    EXPECT_FALSE(empty_shape.has_raytrace_triangles());
+}
+
+TEST(Triangle_soup_release, make_soup_raytrace_keeps_an_existing_raytrace)
+{
+    Primitive_render_shape shape{make_grid_soup(3)};
+    ASSERT_TRUE(shape.make_soup_raytrace());
+    const erhe::raytrace::IGeometry* const first = shape.get_raytrace().get_raytrace_geometry().get();
+    EXPECT_TRUE(shape.make_soup_raytrace());
+    EXPECT_EQ(shape.get_raytrace().get_raytrace_geometry().get(), first);
+
+    // A proxy stays: meshes' Raytrace_primitives may reference its IGeometry.
+    Primitive_render_shape proxied{make_grid_soup(3)};
+    erhe::math::Aabb aabb{};
+    aabb.include(glm::vec3{0.0f, 0.0f, 0.0f});
+    aabb.include(glm::vec3{3.0f, 3.0f, 1.0f});
+    ASSERT_TRUE(proxied.make_raytrace_proxy(aabb));
+    const erhe::raytrace::IGeometry* const proxy = proxied.get_raytrace().get_raytrace_geometry().get();
+    EXPECT_FALSE(proxied.make_soup_raytrace());
+    EXPECT_TRUE(proxied.get_raytrace().is_proxy());
+    EXPECT_EQ(proxied.get_raytrace().get_raytrace_geometry().get(), proxy);
+
+    // A pending real raytrace stays for its commit.
+    Primitive_render_shape pending{make_grid_soup(3)};
+    ASSERT_TRUE(pending.prepare_real_raytrace());
+    EXPECT_FALSE(pending.make_soup_raytrace());
+    EXPECT_FALSE(pending.has_raytrace_triangles());
+    EXPECT_TRUE(pending.commit_real_raytrace());
+    EXPECT_TRUE(pending.has_real_raytrace());
+}
+
+TEST(Triangle_soup_release, make_soup_raytrace_reads_back_a_released_soup)
+{
+    const std::shared_ptr<Triangle_soup> original = make_grid_soup(4);
+    std::shared_ptr<Copying_soup_source> source = std::make_shared<Copying_soup_source>(*original);
+    Primitive_render_shape shape{original};
+    shape.set_triangle_soup_source(source);
+    ASSERT_TRUE(shape.release_triangle_soup());
+    ASSERT_TRUE(shape.make_soup_raytrace());
+    EXPECT_EQ(source->load_count, 1);
+    EXPECT_TRUE(shape.has_real_raytrace());
+    EXPECT_FALSE(shape.get_geometry_const());
+    EXPECT_EQ(shape.get_raytrace().get_raytrace_mesh().triangle_fill_indices.index_count, original->get_index_count());
 }
 
 } // anonymous namespace

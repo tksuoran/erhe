@@ -136,6 +136,20 @@ Tests: `src/erhe/primitive/test/test_triangle_soup_release.cpp`.
 
 ## Triangle soup to mesh
 
+A soup shape's raytrace does not need the mesh: `Primitive_shape::make_soup_raytrace()`
+(`Primitive::make_soup_raytrace()` for the shape `get_shape_for_raytrace()`
+names) builds the real raytrace from the soup with `Primitive_raytrace(const
+Triangle_soup&, prebuilt)`, triangle t of the BVH being soup triangle t, under
+the build lock, and installs it under the state lock, whatever the full build
+policy. It is called before the shape is in a mesh: a shape that already has
+a raytrace (proxy or real) or a pending one gets nothing installed, and the
+call returns `has_real_raytrace()`. No Geometry is made, so a hit has no facet
+detail until a request builds one. The hit's facet is then read through the
+identity map (facet = soup triangle), which holds only for a soup without
+degenerate triangles, since `mesh_from_triangle_soup()` drops those; this is
+the same property the `Full_build_policy::on_demand` soup raytrace relies on.
+The editor's terrain chunks use it (`doc/editor/terrain.md` "Chunks").
+
 `mesh_from_triangle_soup()` (`triangle_soup.hpp`) converts a
 `Triangle_soup` into a `GEO::Mesh` plus the soup-index `Element_mappings`
 (`triangle_to_mesh_facet`, `mesh_corner_to_vertex_buffer_index`). Only the

@@ -1445,15 +1445,12 @@ auto Primitive_shape::make_raytrace() -> bool
     //    !m_element_mappings.mesh_corner_to_vertex_buffer_index.empty();
 
     return make_raytrace_build_locked(geometry->get_mesh());
+}
 
-    // TODO Is it possible to make raytrace only / directly from triangle soup?
-    //      We would lack element mappings, is that still useful?
-    //
-    // if (m_geometry) {
-    //     m_raytrace = Primitive_raytrace{*m_geometry.get()};
-    // } else if (m_triangle_soup) {
-    //     m_raytrace = Primitive_raytrace{*m_triangle_soup.get()};
-    // }
+auto Primitive_shape::make_soup_raytrace() -> bool
+{
+    const std::lock_guard<std::mutex> build_lock{m_build_mutex};
+    return make_soup_raytrace_build_locked(std::unique_ptr<erhe::raytrace::Prebuilt_bvh>{});
 }
 
 auto Primitive_shape::make_prepared_raytrace() -> bool
@@ -1468,17 +1465,31 @@ auto Primitive_shape::make_prepared_raytrace() -> bool
     if (!m_prepared_data || !m_stored_bvh) {
         return false;
     }
+    // The stored BVH moves into the build: used or not, it is not kept twice.
+    return make_soup_raytrace_build_locked(std::move(m_stored_bvh));
+}
+
+auto Primitive_shape::make_soup_raytrace_build_locked(std::unique_ptr<erhe::raytrace::Prebuilt_bvh> stored_bvh) -> bool
+{
+    // Installing over a raytrace or a pending one would free an IGeometry
+    // that Raytrace_primitives or a later commit_real_raytrace() rely on.
+    {
+        const std::lock_guard<std::mutex> state_lock{m_state_mutex};
+        if (m_raytrace.has_raytrace_triangles() || m_pending_raytrace) {
+            return has_real_raytrace_state_locked();
+        }
+    }
     const std::shared_ptr<Triangle_soup> triangle_soup = get_triangle_soup();
     if (!triangle_soup) {
         return false;
     }
-    // Built aside with no state lock held, like every raytrace build. The
-    // stored BVH moves into the backend: used or not, it is not kept twice.
-    Primitive_raytrace raytrace{*triangle_soup, std::move(m_stored_bvh)};
+    const bool use_stored_bvh = static_cast<bool>(stored_bvh);
+    // Built aside with no state lock held, like every raytrace build.
+    Primitive_raytrace raytrace{*triangle_soup, std::move(stored_bvh)};
     if (!raytrace.has_raytrace_triangles()) {
         return false;
     }
-    if (raytrace.get_bvh_source() != static_cast<unsigned int>(erhe::raytrace::Bvh_source::prebuilt)) {
+    if (use_stored_bvh && (raytrace.get_bvh_source() != static_cast<unsigned int>(erhe::raytrace::Bvh_source::prebuilt))) {
         // The parse validated this BVH against the same soup, so the backend
         // refusing it is unexpected; the caller falls back to the deferred
         // raytrace.
@@ -1489,8 +1500,8 @@ auto Primitive_shape::make_prepared_raytrace() -> bool
         return false;
     }
     const std::lock_guard<std::mutex> state_lock{m_state_mutex};
-    if (m_raytrace.has_raytrace_triangles()) {
-        return !m_raytrace.is_proxy(); // another path won while we built
+    if (m_raytrace.has_raytrace_triangles() || m_pending_raytrace) {
+        return has_real_raytrace_state_locked(); // another path won while we built
     }
     m_raytrace = std::move(raytrace);
     return true;
@@ -2793,6 +2804,12 @@ auto Primitive::make_raytrace() const -> bool
         }
     }
     return false;
+}
+
+auto Primitive::make_soup_raytrace() const -> bool
+{
+    const std::shared_ptr<Primitive_shape> shape = get_shape_for_raytrace();
+    return shape && shape->make_soup_raytrace();
 }
 
 auto Primitive::make_renderable_mesh(const Build_info& build_info, const Normal_style normal_style) -> bool

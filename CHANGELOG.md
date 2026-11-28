@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: `Primitive_shape::make_soup_raytrace()` and `Primitive::make_soup_raytrace()` build the real
+  raytrace straight from the triangle soup, whatever the full build policy, without making a Geometry; called before
+  the shape is in a mesh, they install nothing on a shape that has a raytrace or a pending one
+  (`doc/erhe/primitive.md` "Triangle soup to mesh").
 - `erhe::terrain`: new library (`doc/erhe/terrain.md`) - `Terrain_data`, `Region`, `Region_map`, `Sample_rectangle`,
   `floor_div()`, `make_sample_normal()`, `Terrain_data::get_overlapping_regions()`, `Region_fill` / `Fill_kind` /
   `Noise_parameters`, `is_valid_noise_parameters()`, `fill_region()`, `sample_noise()`, `Brush_dab` / `Brush_operation`,
