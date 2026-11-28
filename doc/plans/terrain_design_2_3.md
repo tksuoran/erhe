@@ -196,6 +196,41 @@ and `doc/editor/terrain.md`.
    runs after `doc/plans/terrain_height_blend.md` is built and tested by
    the user, once for both (user, 2026-11-29).
 
+What no step has checked, for the final pass to cover:
+
+- The Vulkan validation run with a palette, painting and height blending
+  on (the shader, the layer weight vertex format and the material record
+  changed without one).
+- The Box3D build: `IRigid_body::get_world_bounds()` and
+  `IWorld::activate_bodies_in_box()` of the Box3D backend have never been
+  compiled.
+- Height blending: no editor-driven check exists (H6.2 of
+  `doc/plans/terrain_height_blend.md`), the store round trip of its three
+  settings and the one-undo-entry-per-edit of its Properties rows have not
+  been run, and the last slider rework (the preview writes the material
+  only) has not been reviewed. A toggle of the layer height blend switch
+  re-registering the draw identity has no test.
+- The Properties palette rows, rule combos and the Tool Properties widgets
+  during an open stroke: the headless layout shows none of them, so they
+  were never driven.
+- The ID renderer's hover normal on a chunk
+  (`Scene_view::get_raytrace_normal()`): headless ID queries return no
+  id, so it needs a windowed run with `id_renderer.enabled`.
+- Changes made after their last review: the collision lift rule (a body
+  rises only when the new surface is above its underside) and the wake
+  area grown by one collision cell, the navigation job's
+  `ERHE_VERIFY(chunk != nullptr)`, the Properties palette candidates
+  copied under the library lock, the pixel width leaving fading layers
+  out.
+- `scripts/terrain_verify.py --only-save` once stopped on a 10 s
+  `list_scenes` timeout after `load_scene` and passed on the rerun; watch
+  for it.
+- Known limits to state or fix: a stack of bodies taller than a rise is
+  lifted only as far as the new surface reaches; a body on a platform
+  above a stroke is woken though not moved; undoing a region add leaves a
+  navigation mesh stale; the open of a 1024 x 1024 sample terrain takes
+  about 2.2 s on the main thread (1.7 s chunks, 0.46 s collision bodies).
+
 ## User test
 
 Everything of increments 2 and 3 to look at by hand, windowed, before the

@@ -20,6 +20,19 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   feedback in a fresh session.
 - For screenshots of docked panes, make the window bigger in
   `config/editor/window.json` rather than scrolling (user, 2026-11-28).
+- Heavy verification (whole suites, the Vulkan validation run,
+  measurements) runs once, after everything of a round is built and the
+  user has tested it; a step runs its own group only. The user may ask
+  for a feature built with no editor-driven check at all and test it
+  first (user, 2026-11-29, height blending): the review is then a read
+  plus unit tests, and a GPU unit test that compiles the shader variant
+  stands in for the editor run.
+- A design choice a review forces mid-build is made, written into the plan
+  and told to the user with the alternatives, not parked as a question
+  (the height share rule of height blending, 2026-11-29).
+- The orchestrator applies a review's last small fixes itself when the
+  coder is out of context, reruns the step's group and says in the report
+  that the change was not reviewed again.
 
 ## Review workflow traps
 
@@ -44,6 +57,17 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   an item id. Sealing parts and one shared refusal predicate
   (`read_only_part_refusal()`) closed it; a new by-id MCP tool has to ask
   that predicate.
+
+- A reviewer given the coder's own claim that something cannot be tested
+  ("no MCP tool makes a texture") checks the claim: it was false, and the
+  textured layer path had no check.
+- A coder copies the nearest pattern also where its reason does not hold
+  (sliders applying on release, copied from a row that rebuilds). Ask the
+  reviewer what the copied pattern was for.
+- `Imgui_windows::flush_queue()` runs its queue last in, first out: two
+  callbacks queued in one frame run in reverse.
+- A step that adds Properties rows runs `--only-regions` (the region grid
+  is clicked by position) besides its own group.
 
 ## Verify script traps
 
