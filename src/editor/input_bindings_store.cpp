@@ -5,6 +5,7 @@
 #include "config/generated/input_bindings_config.hpp"
 #include "config/generated/input_bindings_config_serialization.hpp"
 #include "erhe_codegen/config_io.hpp"
+#include "erhe_codegen/config_persistence.hpp"
 #include "erhe_commands/binding_desc.hpp"
 #include "erhe_commands/commands.hpp"
 
@@ -53,7 +54,8 @@ void Input_bindings_store::load()
 
 void Input_bindings_store::save()
 {
-    if (!m_persist) {
+    // A read_only persistence policy (an AI-driven run) writes no configuration by design.
+    if (!m_persist || (erhe::codegen::get_config_persistence() == erhe::codegen::Config_persistence::read_only)) {
         return;
     }
 

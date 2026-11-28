@@ -7,6 +7,7 @@
 #include "erhe_imgui/generated/windows_visibility_config.hpp"
 #include "erhe_imgui/generated/windows_visibility_config_serialization.hpp"
 #include "erhe_codegen/config_io.hpp"
+#include "erhe_codegen/config_persistence.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_window.hpp"
@@ -189,7 +190,8 @@ auto Imgui_windows::get_windows_config() const -> const Windows_visibility_confi
 
 void Imgui_windows::save_window_state()
 {
-    if (m_config_path.empty()) {
+    // A read_only persistence policy (an AI-driven run) writes no configuration by design.
+    if (m_config_path.empty() || (erhe::codegen::get_config_persistence() == erhe::codegen::Config_persistence::read_only)) {
         return;
     }
     Windows_visibility_config config;
