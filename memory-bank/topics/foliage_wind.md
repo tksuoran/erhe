@@ -39,3 +39,7 @@ Working notes for `doc/plans/foliage_wind.md`.
 - A coder's wait loop on `pgrep -f <command>` matches its own shell and
   never ends; the pattern needs a bracketed character
   (`doc/agents/orchestration_harness.md` "Parallel coders").
+- A verify group that opens or loads a scene leaves that scene's viewport
+  in front; the next group's new scene is then a hidden dock tab and draws
+  nothing (no shadow face draw counts). A group closes the scene it opened
+  and calls `isolate_viewport` before it reads what a view draws.

@@ -211,25 +211,23 @@ render bounds reach (`doc/erhe/shadows.md` "Shadow map cache",
 
 ## User test
 
-The user tests the whole feature in a windowed Vulkan build
-(`build/Ninja_Vulkan_Release`) after the final gates (user, 2026-11-27).
+Every step is built and the final gates pass. What remains is the user's
+test of the whole feature in a windowed Vulkan build
+(`build/Ninja_Vulkan_Release`), then the push.
 
 - To check: an edit of wind speed or direction changes the motion smoothly
   (`--only-continuity`; the gust and leaf waves carry advected phases, D3).
   The user saw the jump before that change and has not looked since.
 - To check: the look of the leaf flutter and of the gusts with the advected
   phases ("Later" has the flutter frequency window).
+- To check: the pointer hovers and selects a swaying plant where it is
+  drawn (D6).
 - To rule on: "For the user to review".
-- Verification state: `scripts/foliage_wind_verify.py` passed whole before
-  step 9, also under the Vulkan validation layer; step 9's groups
-  `--only-bake` and `--only-shadow-passes` pass. The final gates have not
-  run. Nothing is pushed.
-
-## Steps to build
-
-9. Final gates: `editor_level_tests`, `scripts/level_tools_verify.py`,
-   `ctest -L editor`, and `scripts/foliage_wind_verify.py` whole; then the
-   user's windowed test ("User test").
+- Verification state: `editor_level_tests`, `ctest -L editor`,
+  `scripts/level_tools_verify.py` and `scripts/foliage_wind_verify.py`
+  pass whole on headless Vulkan (RADV). The Vulkan validation layer run of
+  `scripts/foliage_wind_verify.py` predates step 9 and the ID render
+  picking. Nothing is pushed.
 
 ## Later
 
@@ -287,3 +285,7 @@ The user tests the whole feature in a windowed Vulkan build
 - A flagged plant casts no shadow into the lightmap bake, as a skinned mesh
   does not (D4.1).
 - Wind is on by default at a low speed (D1).
+- A swaying plant shares the raytrace mask of skinned meshes (D6): the
+  level tool rays (snap to surface, support report, height map) pass
+  through it, so a piece does not snap onto its crown, and mesh component
+  selection does not work on it. Its own mask bit would keep both.

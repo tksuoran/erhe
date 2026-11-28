@@ -107,9 +107,9 @@ the user's review.
     glass): built and verified on Vulkan, on in the desktop presets; the
     Metal and Windows runs
     (`doc/plans/transparent_shadows.md` "Verification open").
-28. Foliage wind animation: steps 1 - 8 are built; the user's windowed
-    test comes first (`doc/plans/foliage_wind.md` "User test"), then step 9
-    on the user's word ("Steps to build"). Working notes:
+28. Foliage wind animation: every step is built and the gates pass; the
+    user's windowed test and rulings, then the push
+    (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
 
 ## Quest session follow-ups
