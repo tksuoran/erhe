@@ -111,9 +111,10 @@ the user's review. Item 29 waits for the user's rulings.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: the requirements are a first draft; the user's rulings
-    (`doc/plans/terrain.md` "For the user to rule on") and approval come
-    before the design and the build order are written.
+29. Terrain: the requirements carry the user's first rulings (G1 - G9);
+    the open rulings (`doc/plans/terrain.md` "For the user to rule on") and
+    the user's approval come before the design and the build order are
+    written.
 
 ## Quest session follow-ups
 

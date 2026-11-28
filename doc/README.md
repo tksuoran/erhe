@@ -540,7 +540,7 @@ flowchart TD
 - [plans/shadow_robustness.md](plans/shadow_robustness.md) (proposed): Shadow robustness future work (Metal verification, forward pass cost profiling and optimization)
 - [plans/shadows.md](plans/shadows.md) (proposed): Shadow follow-ups
 - [plans/transparent_shadows.md](plans/transparent_shadows.md) (in progress): Transparent shadows, remaining work: Metal and Windows verification, point cubes in the GPU tests, debug views, the preset default
-- [plans/terrain.md](plans/terrain.md) (proposed): Terrain: requirements (height map terrain with regions, level of detail, sculpting, surface materials, collision, persistence; increments from a minimum viable product; reference Terrain3D)
+- [plans/terrain.md](plans/terrain.md) (proposed): Terrain: requirements (height map terrain with regions, level of detail through the draw list renderer, sculpting, surface materials, collision on Jolt and Box3D, storage in an asset container; rulings, increments from a minimum viable product; reference Terrain3D)
 - [plans/texture_graph.md](plans/texture_graph.md) (proposed): Texture graph backlog
 - [plans/texture_memory.md](plans/texture_memory.md) (proposed): Per-scene texture memory cost
 - [plans/timeline_editor.md](plans/timeline_editor.md) (in progress): Animation window remaining work: dope sheet, tangent handles, interpolation editing
