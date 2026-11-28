@@ -27,13 +27,46 @@ auto get_max_dab_radius(const float sample_spacing) -> float
     return static_cast<float>(max_dab_radius_samples) * sample_spacing;
 }
 
+auto is_valid_dab_shape(
+    const Terrain_data& terrain,
+    const glm::vec2     center,
+    const float         radius,
+    const float         strength,
+    const float         falloff,
+    const float         time_step
+) -> bool
+{
+    return
+        std::isfinite(center.x) && std::isfinite(center.y) &&
+        std::isfinite(radius) && (radius > 0.0f) && (radius <= get_max_dab_radius(terrain.get_sample_spacing())) &&
+        std::isfinite(strength) && std::isfinite(falloff) && std::isfinite(time_step);
+}
+
 auto is_valid_brush_dab(const Terrain_data& terrain, const Brush_dab& dab) -> bool
 {
     return
-        std::isfinite(dab.center.x) && std::isfinite(dab.center.y) &&
-        std::isfinite(dab.radius) && (dab.radius > 0.0f) && (dab.radius <= get_max_dab_radius(terrain.get_sample_spacing())) &&
-        std::isfinite(dab.strength) && std::isfinite(dab.falloff) && std::isfinite(dab.time_step) &&
+        is_valid_dab_shape(terrain, dab.center, dab.radius, dab.strength, dab.falloff, dab.time_step) &&
         std::isfinite(dab.reference_height);
+}
+
+auto get_dab_sample_rectangle(const Terrain_data& terrain, const glm::vec2 center, const float radius) -> Sample_rectangle
+{
+    const Sample_rectangle allocated = terrain.get_allocated_bounds();
+    if (allocated.is_empty()) {
+        return {};
+    }
+    const float spacing = terrain.get_sample_spacing();
+    const float x_first = std::max(std::ceil ((center.x - radius) / spacing), static_cast<float>(allocated.min.x));
+    const float z_first = std::max(std::ceil ((center.y - radius) / spacing), static_cast<float>(allocated.min.y));
+    const float x_last  = std::min(std::floor((center.x + radius) / spacing), static_cast<float>(allocated.max.x - 1));
+    const float z_last  = std::min(std::floor((center.y + radius) / spacing), static_cast<float>(allocated.max.y - 1));
+    if ((x_first > x_last) || (z_first > z_last)) {
+        return {};
+    }
+    return Sample_rectangle::from_inclusive(
+        glm::ivec2{static_cast<int>(x_first), static_cast<int>(z_first)},
+        glm::ivec2{static_cast<int>(x_last),  static_cast<int>(z_last)}
+    );
 }
 
 namespace {
@@ -58,22 +91,10 @@ auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch
     }
     const float rate = std::min(1.0f, rate_step);
 
-    // Clamped to the allocated samples in float, before the conversion to int.
-    const Sample_rectangle allocated = terrain.get_allocated_bounds();
-    if (allocated.is_empty()) {
+    const Sample_rectangle candidates = get_dab_sample_rectangle(terrain, dab.center, dab.radius);
+    if (candidates.is_empty()) {
         return {};
     }
-    const float x_first = std::max(std::ceil ((dab.center.x - dab.radius) / spacing), static_cast<float>(allocated.min.x));
-    const float z_first = std::max(std::ceil ((dab.center.y - dab.radius) / spacing), static_cast<float>(allocated.min.y));
-    const float x_last  = std::min(std::floor((dab.center.x + dab.radius) / spacing), static_cast<float>(allocated.max.x - 1));
-    const float z_last  = std::min(std::floor((dab.center.y + dab.radius) / spacing), static_cast<float>(allocated.max.y - 1));
-    if ((x_first > x_last) || (z_first > z_last)) {
-        return {};
-    }
-    const Sample_rectangle candidates = Sample_rectangle::from_inclusive(
-        glm::ivec2{static_cast<int>(x_first), static_cast<int>(z_first)},
-        glm::ivec2{static_cast<int>(x_last),  static_cast<int>(z_last)}
-    );
 
     // One sample of border for the 3 x 3 neighbourhood of smooth.
     const Sample_rectangle layout = candidates.expand(1);
@@ -144,13 +165,35 @@ auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch
     return changed;
 }
 
-auto Stroke_record::get_tile_rectangle(const glm::ivec2 tile) -> Sample_rectangle
+void Height_layer::read(const Terrain_data& terrain, const Sample_rectangle& rectangle, const std::span<Sample> out)
+{
+    terrain.read_heights(rectangle, out);
+}
+
+void Height_layer::write(Terrain_data& terrain, const Sample_rectangle& rectangle, const std::span<const Sample> source)
+{
+    terrain.write_heights(rectangle, rectangle, source);
+}
+
+void Surface_layer::read(const Terrain_data& terrain, const Sample_rectangle& rectangle, const std::span<Sample> out)
+{
+    terrain.read_surface(rectangle, out);
+}
+
+void Surface_layer::write(Terrain_data& terrain, const Sample_rectangle& rectangle, const std::span<const Sample> source)
+{
+    terrain.write_surface(rectangle, rectangle, source);
+}
+
+template <typename Layer>
+auto Tile_record<Layer>::get_tile_rectangle(const glm::ivec2 tile) -> Sample_rectangle
 {
     const glm::ivec2 first = tile * stroke_tile_size;
     return Sample_rectangle{.min = first, .max = first + glm::ivec2{stroke_tile_size, stroke_tile_size}};
 }
 
-void Stroke_record::capture_before(const Terrain_data& terrain, const Sample_rectangle& rectangle)
+template <typename Layer>
+void Tile_record<Layer>::capture_before(const Terrain_data& terrain, const Sample_rectangle& rectangle)
 {
     ERHE_VERIFY(!m_finished);
     ERHE_VERIFY((terrain.get_region_size() % stroke_tile_size) == 0);
@@ -171,21 +214,22 @@ void Stroke_record::capture_before(const Terrain_data& terrain, const Sample_rec
             }
             std::unique_ptr<Tile> tile = std::make_unique<Tile>();
             tile->coordinate = tile_coordinate;
-            terrain.read_heights(tile_rectangle, std::span<float>{tile->before});
+            Layer::read(terrain, tile_rectangle, std::span<Sample>{tile->before});
             m_tile_index.emplace(tile_coordinate, m_tiles.size());
             m_tiles.push_back(std::move(tile));
         }
     }
 }
 
-void Stroke_record::finish(const Terrain_data& terrain)
+template <typename Layer>
+void Tile_record<Layer>::finish(const Terrain_data& terrain)
 {
     ERHE_VERIFY(!m_finished);
     std::size_t kept = 0;
     for (std::size_t i = 0, end = m_tiles.size(); i < end; ++i) {
         Tile& tile = *m_tiles[i];
-        terrain.read_heights(get_tile_rectangle(tile.coordinate), std::span<float>{tile.after});
-        if (std::memcmp(tile.before.data(), tile.after.data(), sizeof(float) * tile_sample_count) == 0) {
+        Layer::read(terrain, get_tile_rectangle(tile.coordinate), std::span<Sample>{tile.after});
+        if (std::memcmp(tile.before.data(), tile.after.data(), sizeof(Sample) * tile_sample_count) == 0) {
             continue;
         }
         if (kept != i) {
@@ -199,57 +243,66 @@ void Stroke_record::finish(const Terrain_data& terrain)
     m_finished = true;
 }
 
-void Stroke_record::apply(Terrain_data& terrain, const Side side, std::vector<Sample_rectangle>& out_rectangles) const
+template <typename Layer>
+void Tile_record<Layer>::apply(Terrain_data& terrain, const Side side, std::vector<Sample_rectangle>& out_rectangles) const
 {
     ERHE_VERIFY(m_finished);
     out_rectangles.clear();
     for (const std::unique_ptr<Tile>& tile : m_tiles) {
         const Sample_rectangle tile_rectangle = get_tile_rectangle(tile->coordinate);
         ERHE_VERIFY(terrain.is_allocated(tile_rectangle.min));
-        const std::array<float, tile_sample_count>& heights = (side == Side::before) ? tile->before : tile->after;
-        terrain.write_heights(tile_rectangle, tile_rectangle, std::span<const float>{heights});
+        const std::array<Sample, tile_sample_count>& samples = (side == Side::before) ? tile->before : tile->after;
+        Layer::write(terrain, tile_rectangle, std::span<const Sample>{samples});
         out_rectangles.push_back(tile_rectangle);
     }
 }
 
-void Stroke_record::apply_before(Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const
+template <typename Layer>
+void Tile_record<Layer>::apply_before(Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const
 {
     apply(terrain, Side::before, out_rectangles);
 }
 
-void Stroke_record::apply_after(Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const
+template <typename Layer>
+void Tile_record<Layer>::apply_after(Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const
 {
     apply(terrain, Side::after, out_rectangles);
 }
 
-void Stroke_record::clear()
+template <typename Layer>
+void Tile_record<Layer>::clear()
 {
     m_tiles.clear();
     m_tile_index.clear();
     m_finished = false;
 }
 
-auto Stroke_record::is_finished() const -> bool
+template <typename Layer>
+auto Tile_record<Layer>::is_finished() const -> bool
 {
     return m_finished;
 }
 
-auto Stroke_record::is_empty() const -> bool
+template <typename Layer>
+auto Tile_record<Layer>::is_empty() const -> bool
 {
     return m_tiles.empty();
 }
 
-auto Stroke_record::get_tile_count() const -> std::size_t
+template <typename Layer>
+auto Tile_record<Layer>::get_tile_count() const -> std::size_t
 {
     return m_tiles.size();
 }
 
-auto Stroke_record::get_byte_size() const -> std::size_t
+template <typename Layer>
+auto Tile_record<Layer>::get_byte_size() const -> std::size_t
 {
     return m_tiles.size() * sizeof(Tile);
 }
 
-auto Stroke_record::get_bounds() const -> Sample_rectangle
+template <typename Layer>
+auto Tile_record<Layer>::get_bounds() const -> Sample_rectangle
 {
     Sample_rectangle bounds{};
     for (const std::unique_ptr<Tile>& tile : m_tiles) {
@@ -257,5 +310,8 @@ auto Stroke_record::get_bounds() const -> Sample_rectangle
     }
     return bounds;
 }
+
+template class Tile_record<Height_layer>;
+template class Tile_record<Surface_layer>;
 
 }

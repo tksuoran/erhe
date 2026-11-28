@@ -30,6 +30,7 @@ auto is_valid_sample_spacing(const float sample_spacing) -> bool
 Region::Region(const int region_size)
     : m_size   {region_size}
     , m_heights(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), 0.0f)
+    , m_surface(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Surface_sample{})
 {
     ERHE_VERIFY(is_valid_region_size(region_size));
 }
@@ -57,6 +58,45 @@ auto Region::get_height(const int i, const int j) const -> float
 void Region::set_height(const int i, const int j, const float height)
 {
     m_heights[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)] = height;
+}
+
+auto is_canonical_surface_sample(const Surface_sample sample) -> bool
+{
+    if (!sample.is_painted()) {
+        return sample == Surface_sample{};
+    }
+    return
+        ((sample.flags & static_cast<std::uint8_t>(~surface_flags_known)) == 0) &&
+        (sample.base < surface_entry_count) && (sample.overlay < surface_entry_count) &&
+        (sample.blend < 255) &&
+        ((sample.blend == 0) == (sample.overlay == sample.base));
+}
+
+auto Region::get_surface_storage() -> std::span<Surface_sample>
+{
+    return std::span<Surface_sample>{m_surface};
+}
+
+auto Region::get_surface() const -> std::span<const Surface_sample>
+{
+    return std::span<const Surface_sample>{m_surface};
+}
+
+auto Region::get_surface_sample(const int i, const int j) const -> Surface_sample
+{
+    return m_surface[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)];
+}
+
+void Region::set_surface_sample(const int i, const int j, const Surface_sample sample)
+{
+    ERHE_VERIFY(is_canonical_surface_sample(sample));
+    m_surface[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)] = sample;
+}
+
+auto Region::is_surface_unpainted() const -> bool
+{
+    // Unpainted samples are all zero.
+    return std::all_of(m_surface.begin(), m_surface.end(), [](const Surface_sample sample) { return sample == Surface_sample{}; });
 }
 
 auto make_sample_normal(
@@ -170,10 +210,10 @@ auto Terrain_data::remove_region(const glm::ivec2 region) -> std::unique_ptr<Reg
     return result;
 }
 
-template <typename Height, typename Self>
-auto Terrain_data::find_sample_in(Self& self, const glm::ivec2 sample) -> Height*
+template <typename Sample, typename Self, typename Get_span>
+auto Terrain_data::find_sample_in(Self& self, const glm::ivec2 sample, Get_span get_span) -> Sample*
 {
-    using Region_pointer = std::conditional_t<std::is_const_v<Height>, const Region*, Region*>;
+    using Region_pointer = std::conditional_t<std::is_const_v<Sample>, const Region*, Region*>;
     const glm::ivec2     region_coordinate = self.get_region_of_sample(sample);
     const Region_pointer region            = self.find_region(region_coordinate);
     if (region == nullptr) {
@@ -182,17 +222,33 @@ auto Terrain_data::find_sample_in(Self& self, const glm::ivec2 sample) -> Height
     const int         size  = self.m_region_size;
     const glm::ivec2  local = sample - (region_coordinate * size);
     const std::size_t index = (static_cast<std::size_t>(local.y) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(local.x);
-    return &region->get_heights()[index];
+    return &get_span(*region)[index];
 }
 
 auto Terrain_data::find_sample(const glm::ivec2 sample) const -> const float*
 {
-    return find_sample_in<const float>(*this, sample);
+    return find_sample_in<const float>(*this, sample, [](const Region& region) { return region.get_heights(); });
 }
 
 auto Terrain_data::find_sample(const glm::ivec2 sample) -> float*
 {
-    return find_sample_in<float>(*this, sample);
+    return find_sample_in<float>(*this, sample, [](Region& region) { return region.get_heights(); });
+}
+
+auto Terrain_data::find_surface_sample(const glm::ivec2 sample) const -> const Surface_sample*
+{
+    return find_sample_in<const Surface_sample>(*this, sample, [](const Region& region) { return region.get_surface(); });
+}
+
+auto Terrain_data::set_surface_sample(const glm::ivec2 sample, const Surface_sample value) -> bool
+{
+    ERHE_VERIFY(is_canonical_surface_sample(value));
+    Surface_sample* const target = find_sample_in<Surface_sample>(*this, sample, [](Region& region) { return region.get_surface_storage(); });
+    if (target == nullptr) {
+        return false;
+    }
+    *target = value;
+    return true;
 }
 
 auto Terrain_data::is_allocated(const glm::ivec2 sample) const -> bool
@@ -243,28 +299,18 @@ auto Terrain_data::get_sample_normal(const glm::ivec2 sample) const -> glm::vec3
     );
 }
 
-namespace {
-
-// The quad under a position and the barycentric weights of its corners 00, 10, 01, 11.
-class Quad_weights
-{
-public:
-    glm::ivec2 quad{0, 0};
-    glm::vec4  weights{0.0f};
-};
-
-auto locate_quad(const Terrain_data& terrain, const glm::vec2 position, Quad_weights& out) -> bool
+auto Terrain_data::locate_quad(const glm::vec2 position) const -> std::optional<Quad_location>
 {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
-        return false;
+        return {};
     }
-    const float spacing = terrain.get_sample_spacing();
+    const float spacing = m_sample_spacing;
     const float fx      = position.x / spacing;
     const float fz      = position.y / spacing;
     const float fi      = std::floor(fx);
     const float fj      = std::floor(fz);
     if ((std::fabs(fi) > 1.0e9f) || (std::fabs(fj) > 1.0e9f)) {
-        return false;
+        return {};
     }
     const glm::ivec2 base{static_cast<int>(fi), static_cast<int>(fj)};
     const float      u0 = fx - fi;
@@ -280,12 +326,12 @@ auto locate_quad(const Terrain_data& terrain, const glm::vec2 position, Quad_wei
             continue;
         }
         const glm::ivec2 quad = base + offset;
-        if (!terrain.has_quad(quad)) {
+        if (!has_quad(quad)) {
             continue;
         }
         const float u = (offset.x != 0) ? 1.0f : u0;
         const float v = (offset.y != 0) ? 1.0f : v0;
-        out.quad = quad;
+        Quad_location out{.quad = quad};
         if (v >= u) {
             // Triangle 00, 01, 11
             out.weights = glm::vec4{1.0f - v, 0.0f, v - u, u};
@@ -293,10 +339,12 @@ auto locate_quad(const Terrain_data& terrain, const glm::vec2 position, Quad_wei
             // Triangle 00, 11, 10
             out.weights = glm::vec4{1.0f - u, u - v, 0.0f, v};
         }
-        return true;
+        return out;
     }
-    return false;
+    return {};
 }
+
+namespace {
 
 const std::array<glm::ivec2, 4> c_quad_corners{glm::ivec2{0, 0}, glm::ivec2{1, 0}, glm::ivec2{0, 1}, glm::ivec2{1, 1}};
 
@@ -304,10 +352,11 @@ const std::array<glm::ivec2, 4> c_quad_corners{glm::ivec2{0, 0}, glm::ivec2{1, 0
 
 auto Terrain_data::get_height(const glm::vec2 position) const -> std::optional<float>
 {
-    Quad_weights location{};
-    if (!locate_quad(*this, position, location)) {
+    const std::optional<Quad_location> located = locate_quad(position);
+    if (!located.has_value()) {
         return {};
     }
+    const Quad_location& location = located.value();
     float height = 0.0f;
     for (std::size_t corner = 0; corner < 4; ++corner) {
         const float weight = location.weights[static_cast<glm::length_t>(corner)];
@@ -322,10 +371,11 @@ auto Terrain_data::get_height(const glm::vec2 position) const -> std::optional<f
 
 auto Terrain_data::get_normal(const glm::vec2 position) const -> std::optional<glm::vec3>
 {
-    Quad_weights location{};
-    if (!locate_quad(*this, position, location)) {
+    const std::optional<Quad_location> located = locate_quad(position);
+    if (!located.has_value()) {
         return {};
     }
+    const Quad_location& location = located.value();
     glm::vec3 normal{0.0f};
     for (std::size_t corner = 0; corner < 4; ++corner) {
         const float weight = location.weights[static_cast<glm::length_t>(corner)];
@@ -384,6 +434,18 @@ auto Terrain_data::hash_heights() const -> erhe::hash::Content_hash
     return hasher.finish();
 }
 
+auto Terrain_data::hash_surface() const -> erhe::hash::Content_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+    for (const Region_map::value_type& entry : m_regions) {
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.x)));
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.y)));
+        // Four single byte fields: the same bytes on every byte order.
+        hasher.update(std::as_bytes(entry.second->get_surface()));
+    }
+    return hasher.finish();
+}
+
 template <typename Visit>
 void Terrain_data::for_each_region_overlap(const Sample_rectangle& rectangle, Visit&& visit) const
 {
@@ -435,37 +497,72 @@ void Terrain_data::gather_heights(
     );
 }
 
-void Terrain_data::read_heights(const Sample_rectangle& rectangle, const std::span<float> out) const
+template <typename Sample, typename Get_span>
+void Terrain_data::read_samples(const Sample_rectangle& rectangle, const std::span<Sample> out, Get_span get_span) const
 {
     ERHE_VERIFY(out.size() >= (static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height())));
     for_each_region_overlap(
         rectangle,
         [&](const glm::ivec2 region_coordinate, const Sample_rectangle& overlap) {
-            const Sample_rectangle       region_layout = get_region_sample_rectangle(region_coordinate);
-            const std::span<const float> heights       = find_region(region_coordinate)->get_heights();
+            const Sample_rectangle        region_layout = get_region_sample_rectangle(region_coordinate);
+            const std::span<const Sample> samples       = get_span(*find_region(region_coordinate));
             for (int j = overlap.min.y; j < overlap.max.y; ++j) {
                 const glm::ivec2 row_first{overlap.min.x, j};
-                std::memcpy(&out[row_index(row_first, rectangle)], &heights[row_index(row_first, region_layout)], static_cast<std::size_t>(overlap.width()) * sizeof(float));
+                std::memcpy(&out[row_index(row_first, rectangle)], &samples[row_index(row_first, region_layout)], static_cast<std::size_t>(overlap.width()) * sizeof(Sample));
             }
         }
     );
 }
 
-void Terrain_data::write_heights(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const float> source)
+template <typename Sample, typename Get_span>
+void Terrain_data::write_samples(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const Sample> source, Get_span get_span)
 {
     ERHE_VERIFY(source.size() >= (static_cast<std::size_t>(source_rectangle.width()) * static_cast<std::size_t>(source_rectangle.height())));
     const Sample_rectangle clipped = target.intersect(source_rectangle);
     for_each_region_overlap(
         clipped,
         [&](const glm::ivec2 region_coordinate, const Sample_rectangle& overlap) {
-            const Sample_rectangle region_layout = get_region_sample_rectangle(region_coordinate);
-            const std::span<float> heights       = find_region(region_coordinate)->get_heights();
+            const Sample_rectangle  region_layout = get_region_sample_rectangle(region_coordinate);
+            const std::span<Sample> samples       = get_span(*find_region(region_coordinate));
             for (int j = overlap.min.y; j < overlap.max.y; ++j) {
                 const glm::ivec2 row_first{overlap.min.x, j};
-                std::memcpy(&heights[row_index(row_first, region_layout)], &source[row_index(row_first, source_rectangle)], static_cast<std::size_t>(overlap.width()) * sizeof(float));
+                std::memcpy(&samples[row_index(row_first, region_layout)], &source[row_index(row_first, source_rectangle)], static_cast<std::size_t>(overlap.width()) * sizeof(Sample));
             }
         }
     );
+}
+
+void Terrain_data::read_heights(const Sample_rectangle& rectangle, const std::span<float> out) const
+{
+    read_samples<float>(rectangle, out, [](const Region& region) { return region.get_heights(); });
+}
+
+void Terrain_data::write_heights(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const float> source)
+{
+    write_samples<float>(target, source_rectangle, source, [](Region& region) { return region.get_heights(); });
+}
+
+void Terrain_data::gather_surface(const Sample_rectangle& rectangle, std::vector<Surface_sample>& out_samples) const
+{
+    const std::size_t count = static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height());
+    out_samples.assign(count, Surface_sample{});
+    read_surface(rectangle, std::span<Surface_sample>{out_samples});
+}
+
+void Terrain_data::read_surface(const Sample_rectangle& rectangle, const std::span<Surface_sample> out) const
+{
+    read_samples<Surface_sample>(rectangle, out, [](const Region& region) { return region.get_surface(); });
+}
+
+void Terrain_data::write_surface(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const Surface_sample> source)
+{
+    const Sample_rectangle clipped = target.intersect(source_rectangle);
+    for (int j = clipped.min.y; j < clipped.max.y; ++j) {
+        for (int i = clipped.min.x; i < clipped.max.x; ++i) {
+            ERHE_VERIFY(is_canonical_surface_sample(source[row_index(glm::ivec2{i, j}, source_rectangle)]));
+        }
+    }
+    write_samples<Surface_sample>(target, source_rectangle, source, [](Region& region) { return region.get_surface_storage(); });
 }
 
 }

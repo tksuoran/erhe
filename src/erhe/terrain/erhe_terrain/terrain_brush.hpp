@@ -10,11 +10,81 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace erhe::terrain {
 
-class Stroke_record;
+static constexpr int stroke_tile_size = 32;
+
+// The sample layers a stroke record holds: the heights or the surface map.
+class Height_layer
+{
+public:
+    using Sample = float;
+    static void read (const Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<Sample> out);
+    static void write(Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<const Sample> source);
+};
+
+class Surface_layer
+{
+public:
+    using Sample = Surface_sample;
+    static void read (const Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<Sample> out);
+    static void write(Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<const Sample> source);
+};
+
+// One layer's samples before and after one stroke, per tile of 32 x 32 samples: the undo payload of a stroke.
+template <typename Layer>
+class Tile_record
+{
+public:
+    using Sample = typename Layer::Sample;
+
+    // Copies the current samples of each allocated tile of `rectangle` the record does not hold yet.
+    void capture_before(const Terrain_data& terrain, const Sample_rectangle& rectangle);
+    // Copies the samples after the stroke and drops the tiles whose bits did not change.
+    void finish(const Terrain_data& terrain);
+
+    // Writes one side back; `out_rectangles` is cleared and receives one rectangle per tile.
+    void apply_before(Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const;
+    void apply_after (Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const;
+
+    void clear();
+
+    [[nodiscard]] auto is_finished   () const -> bool;
+    // True when no tile is held; after finish(), when the stroke changed no sample.
+    [[nodiscard]] auto is_empty      () const -> bool;
+    [[nodiscard]] auto get_tile_count() const -> std::size_t;
+    [[nodiscard]] auto get_byte_size () const -> std::size_t;
+    [[nodiscard]] auto get_bounds    () const -> Sample_rectangle;
+
+private:
+    static constexpr std::size_t tile_sample_count = static_cast<std::size_t>(stroke_tile_size) * static_cast<std::size_t>(stroke_tile_size);
+
+    class Tile
+    {
+    public:
+        glm::ivec2                            coordinate{0, 0};
+        std::array<Sample, tile_sample_count> before{};
+        std::array<Sample, tile_sample_count> after{};
+    };
+
+    [[nodiscard]] static auto get_tile_rectangle(glm::ivec2 tile) -> Sample_rectangle;
+    enum class Side : unsigned int { before = 0, after };
+    void apply(Terrain_data& terrain, Side side, std::vector<Sample_rectangle>& out_rectangles) const;
+
+    std::vector<std::unique_ptr<Tile>>                        m_tiles;
+    std::map<glm::ivec2, std::size_t, Region_coordinate_less> m_tile_index;
+    bool                                                      m_finished{false};
+};
+
+extern template class Tile_record<Height_layer>;
+extern template class Tile_record<Surface_layer>;
+
+// One stroke edits either the heights or the surface map.
+using Stroke_record         = Tile_record<Height_layer>;
+using Surface_stroke_record = Tile_record<Surface_layer>;
 
 enum class Brush_operation : unsigned int
 {
@@ -44,6 +114,12 @@ static constexpr int max_dab_radius_samples = 256;
 // 1 inside radius * (1 - falloff), 0 at and beyond the radius, smoothstep between.
 [[nodiscard]] auto get_brush_weight(float distance, float radius, float falloff) -> float;
 
+// The allocated samples a dab of this centre and radius can reach, clamped in float before the conversion to int;
+// the shared geometry of the height and surface dabs.
+[[nodiscard]] auto get_dab_sample_rectangle(const Terrain_data& terrain, glm::vec2 center, float radius) -> Sample_rectangle;
+// The fields every dab has are finite and the radius is in (0, get_max_dab_radius()].
+[[nodiscard]] auto is_valid_dab_shape(const Terrain_data& terrain, glm::vec2 center, float radius, float strength, float falloff, float time_step) -> bool;
+
 // Caller-owned buffers of apply_dab(), reused from dab to dab.
 class Dab_scratch
 {
@@ -60,49 +136,5 @@ public:
 // strength * time_step changes nothing.
 // With a record, the tiles the dab changes are captured before they are written.
 auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch, Stroke_record* record) -> Sample_rectangle;
-
-static constexpr int stroke_tile_size = 32;
-
-// The heights before and after one stroke, per tile of 32 x 32 samples: the undo payload of a stroke.
-class Stroke_record
-{
-public:
-    // Copies the current heights of each allocated tile of `rectangle` the record does not hold yet.
-    void capture_before(const Terrain_data& terrain, const Sample_rectangle& rectangle);
-    // Copies the heights after the stroke and drops the tiles whose heights did not change.
-    void finish(const Terrain_data& terrain);
-
-    // Writes one side back; `out_rectangles` is cleared and receives one rectangle per tile.
-    void apply_before(Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const;
-    void apply_after (Terrain_data& terrain, std::vector<Sample_rectangle>& out_rectangles) const;
-
-    void clear();
-
-    [[nodiscard]] auto is_finished   () const -> bool;
-    // True when no tile is held; after finish(), when the stroke changed no sample.
-    [[nodiscard]] auto is_empty      () const -> bool;
-    [[nodiscard]] auto get_tile_count() const -> std::size_t;
-    [[nodiscard]] auto get_byte_size () const -> std::size_t;
-    [[nodiscard]] auto get_bounds    () const -> Sample_rectangle;
-
-private:
-    static constexpr std::size_t tile_sample_count = static_cast<std::size_t>(stroke_tile_size) * static_cast<std::size_t>(stroke_tile_size);
-
-    class Tile
-    {
-    public:
-        glm::ivec2                           coordinate{0, 0};
-        std::array<float, tile_sample_count> before{};
-        std::array<float, tile_sample_count> after{};
-    };
-
-    [[nodiscard]] static auto get_tile_rectangle(glm::ivec2 tile) -> Sample_rectangle;
-    enum class Side : unsigned int { before = 0, after };
-    void apply(Terrain_data& terrain, Side side, std::vector<Sample_rectangle>& out_rectangles) const;
-
-    std::vector<std::unique_ptr<Tile>>                        m_tiles;
-    std::map<glm::ivec2, std::size_t, Region_coordinate_less> m_tile_index;
-    bool                                                      m_finished{false};
-};
 
 }

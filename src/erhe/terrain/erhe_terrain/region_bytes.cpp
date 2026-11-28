@@ -97,4 +97,107 @@ auto read_region_bytes(const std::span<const std::byte> bytes, const int expecte
     return result;
 }
 
+auto c_str(const Surface_read_result result) -> const char*
+{
+    switch (result) {
+        case Surface_read_result::ok:                  return "ok";
+        case Surface_read_result::truncated:           return "truncated";
+        case Surface_read_result::bad_magic:           return "bad magic";
+        case Surface_read_result::unsupported_version: return "unsupported version";
+        case Surface_read_result::size_mismatch:       return "region size mismatch";
+        case Surface_read_result::trailing_bytes:      return "trailing bytes";
+        case Surface_read_result::entry_out_of_range:  return "entry out of range";
+        case Surface_read_result::unknown_flags:       return "unknown flags";
+        case Surface_read_result::unpainted_not_zero:  return "unpainted sample not zero";
+        case Surface_read_result::non_canonical:       return "non-canonical sample";
+    }
+    return "?";
+}
+
+auto get_surface_byte_size(const int region_size) -> std::size_t
+{
+    const std::size_t sample_count = static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size);
+    return surface_bytes_header_size + (sample_count * sizeof(Surface_sample));
+}
+
+void write_surface_bytes(const Region& region, std::vector<std::byte>& out)
+{
+    out.clear();
+    out.reserve(get_surface_byte_size(region.get_size()));
+    put_u32(out, surface_bytes_magic);
+    put_u32(out, surface_bytes_version);
+    put_u32(out, static_cast<std::uint32_t>(region.get_size()));
+    for (const Surface_sample sample : region.get_surface()) {
+        out.push_back(static_cast<std::byte>(sample.base));
+        out.push_back(static_cast<std::byte>(sample.overlay));
+        out.push_back(static_cast<std::byte>(sample.blend));
+        out.push_back(static_cast<std::byte>(sample.flags));
+    }
+}
+
+namespace {
+
+auto get_surface_sample(const std::span<const std::byte> bytes, const std::size_t index) -> Surface_sample
+{
+    const std::size_t offset = surface_bytes_header_size + (4 * index);
+    return Surface_sample{
+        .base    = static_cast<std::uint8_t>(bytes[offset + 0]),
+        .overlay = static_cast<std::uint8_t>(bytes[offset + 1]),
+        .blend   = static_cast<std::uint8_t>(bytes[offset + 2]),
+        .flags   = static_cast<std::uint8_t>(bytes[offset + 3])
+    };
+}
+
+auto check_surface_sample(const Surface_sample sample) -> Surface_read_result
+{
+    if ((sample.flags & static_cast<std::uint8_t>(~surface_flags_known)) != 0) {
+        return Surface_read_result::unknown_flags;
+    }
+    if (!sample.is_painted()) {
+        return (sample == Surface_sample{}) ? Surface_read_result::ok : Surface_read_result::unpainted_not_zero;
+    }
+    if ((sample.base >= surface_entry_count) || (sample.overlay >= surface_entry_count)) {
+        return Surface_read_result::entry_out_of_range;
+    }
+    return is_canonical_surface_sample(sample) ? Surface_read_result::ok : Surface_read_result::non_canonical;
+}
+
+}
+
+auto read_surface_bytes(const std::span<const std::byte> bytes, const int expected_region_size, Region& out) -> Surface_read_result
+{
+    ERHE_VERIFY(out.get_size() == expected_region_size);
+    Surface_read_result result = Surface_read_result::ok;
+    if (bytes.size() < surface_bytes_header_size) {
+        result = Surface_read_result::truncated;
+    } else if (get_u32(bytes, 0) != surface_bytes_magic) {
+        result = Surface_read_result::bad_magic;
+    } else if (get_u32(bytes, 4) != surface_bytes_version) {
+        result = Surface_read_result::unsupported_version;
+    } else if (get_u32(bytes, 8) != static_cast<std::uint32_t>(expected_region_size)) {
+        result = Surface_read_result::size_mismatch;
+    } else if (bytes.size() < get_surface_byte_size(expected_region_size)) {
+        result = Surface_read_result::truncated;
+    } else if (bytes.size() > get_surface_byte_size(expected_region_size)) {
+        result = Surface_read_result::trailing_bytes;
+    } else {
+        const std::size_t sample_count = out.get_surface().size();
+        for (std::size_t i = 0; (i < sample_count) && (result == Surface_read_result::ok); ++i) {
+            result = check_surface_sample(get_surface_sample(bytes, i));
+        }
+    }
+    if (result != Surface_read_result::ok) {
+        log_terrain->debug("surface bytes rejected: {} ({} bytes)", c_str(result), bytes.size());
+        return result;
+    }
+    const int size = out.get_size();
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            const std::size_t index = (static_cast<std::size_t>(j) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(i);
+            out.set_surface_sample(i, j, get_surface_sample(bytes, index));
+        }
+    }
+    return result;
+}
+
 }

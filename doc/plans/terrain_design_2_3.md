@@ -95,14 +95,27 @@ of each chunk's level 0 without its skirts.
     the selected entry as base with blend 0, and become painted.
   - `spray`: samples inside the brush get the selected entry as overlay
     and their blend raised by strength, weight and time; a blend that
-    reaches full makes the overlay the base.
-  - `unpaint`: samples whose weight passes one half lose the painted flag.
+    reaches full makes the overlay the base. Spraying the base lowers the
+    blend. Spraying a third entry first fades the lesser of base and
+    overlay out (swapping the two, same look, when the overlay's share is
+    the larger), then fades the sprayed entry in, so the look never jumps.
+    An unpainted sample starts from the rule's two largest entries at
+    their relative shares. The blend rises by a dithered whole number of
+    units per dab (seeded by the sample and the dab's number in its
+    stroke), so weak sprays keep their rate.
+  - `unpaint`: samples whose weight passes one half lose the painted flag
+    and become zero.
+- The surface map is allocated with its region (4 bytes per sample, as
+  much as the heights).
 - A surface stroke is one undo step with the tile record of D4, holding
   surface samples instead of heights.
 - The surface map is stored one item per region beside the region's
   heights, written when the session changed it, in the save's transaction
   (T9.3). A container without surface items opens as all samples
-  unpainted.
+  unpainted. The surface block has its own magic and version, so the
+  height block is unchanged; unknown flag bits, entries of 8 or more and
+  samples the dabs never write (unpainted not zero, blend 255, blend 0
+  with another overlay, the base as overlay with a blend) are rejected.
 
 ### E7 Rule (T5.3)
 
@@ -157,9 +170,6 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-4. E6 and E7 in `erhe::terrain`: the surface map, its brush operations
-   and stroke record, the rule's weights, the chunk builder's weight
-   attributes, the surface byte form; `erhe_terrain_tests`.
 5. E8 and E5: layer materials in `erhe::primitive` and the scene
    renderer, the shader variant, the terrain's palette and rule entries
    with their operation, Properties rows, MCP and storage; verify group

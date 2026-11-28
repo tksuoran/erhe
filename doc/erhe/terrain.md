@@ -6,7 +6,8 @@ Stability: experimental
 
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
-and normal queries, the chunk mesh builder and the byte form of a region. It
+and normal queries, the surface map with its brush and rule, the chunk mesh
+builder and the byte forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
 into a scene. Every function runs on whichever thread owns the
 `Terrain_data`; the library holds no global state besides its logger.
@@ -31,8 +32,10 @@ into a scene. Every function runs on whichever thread owns the
 
 ## Key Types
 
-- `Region` -- region size squared `float` heights in metres, row major with
-  j as the row.
+- `Region` -- region size squared `float` heights in metres and as many
+  `Surface_sample`s, both row major with j as the row.
+- `Surface_sample` -- 4 bytes: base entry, overlay entry, blend, flags
+  ("Surface map").
 - `Terrain_data` -- sample spacing (0.25 to 16 m, default 1) and region size
   (64, 128, 256, 512 or 1024, default 256), both fixed at construction, and
   a `Region_map` (a `std::map` ordered by j, then i).
@@ -47,8 +50,16 @@ into a scene. Every function runs on whichever thread owns the
   `flatten`), centre, radius, strength, falloff, time step and the
   reference height of flatten.
 - `Dab_scratch` -- caller-owned buffers of `apply_dab()`.
-- `Stroke_record` -- the heights before and after one stroke, per tile of
-  32 x 32 samples.
+- `Tile_record<Layer>` -- one layer's samples before and after one stroke,
+  per tile of 32 x 32 samples: `Stroke_record` over the heights
+  (`Height_layer`), `Surface_stroke_record` over the surface map
+  (`Surface_layer`). A stroke edits one of the two.
+- `Surface_dab` -- operation (`Surface_operation::paint`, `spray`,
+  `unpaint`), centre, radius, strength, falloff and time step as in
+  `Brush_dab`, the palette entry, and the rule and snow height a spray over
+  an unpainted sample starts from. `Surface_dab_scratch` holds its buffers.
+- `Surface_rule` -- the palette entries of the rule (flat, steep, snow), each
+  a `std::optional`; one that is not set counts as entry 0.
 - `Chunk_mesh_buffers` -- caller-owned output and scratch of
   `build_chunk_mesh()`.
 - `Ray_hit` -- the distance in metres along the ray, the local position, the
@@ -65,6 +76,9 @@ into a scene. Every function runs on whichever thread owns the
   `get_height_range()`, and `get_overlapping_regions(samples, out)`, which
   lists the allocated regions holding a sample of a rectangle (the regions a
   changed rectangle dirties for storage).
+- `locate_quad(position)` gives the quad under a local position and the
+  barycentric weights of its corners 00, 10, 01, 11 on the triangle that
+  holds it; the queries below interpolate with it.
 - `get_height(position)` and `get_normal(position)` interpolate over the
   quad's triangle under the position, the surface the chunk mesh draws (a
   ray cast against level 0 meets the same height). The normal interpolates
@@ -96,8 +110,14 @@ into a scene. Every function runs on whichever thread owns the
   region in `Region_map` order, each as its coordinate (two 64-bit little
   endian integers) followed by its heights as little endian IEEE-754
   floats.
+- `hash_surface()`: XXH3-128 over every region in `Region_map` order, each as
+  its coordinate (two 64-bit little endian integers) followed by its surface
+  samples as 4 bytes each (base, overlay, blend, flags).
 - `gather_heights()`, `read_heights()`, `write_heights()`: copy a
-  rectangle of samples between the regions and a row major buffer.
+  rectangle of samples between the regions and a row major buffer;
+  `gather_surface()`, `read_surface()` and `write_surface()` do the same for
+  the surface map (unallocated samples gather as zero). `find_surface_sample()`
+  is nullptr where no region is allocated.
 - `fill_region(terrain, region, fill)` writes every sample of an allocated
   region; `sample_noise()` is the noise of one local position. The fill
   height is finite and the noise parameters pass
@@ -107,6 +127,11 @@ into a scene. Every function runs on whichever thread owns the
 
 ### Brush dabs
 
+- `get_dab_sample_rectangle(terrain, centre, radius)` is the rectangle of
+  allocated samples a dab can reach, clamped to the allocated bounds in float
+  before the conversion to integers; `is_valid_dab_shape()` checks the fields
+  every dab has. The height and surface dabs share both and
+  `get_brush_weight()`.
 - `get_brush_weight(distance, radius, falloff)` is 1 inside radius * (1 -
   falloff), 0 at and beyond the radius, and falls by smoothstep between;
   falloff 0 is a hard edge that includes the radius.
@@ -132,7 +157,7 @@ into a scene. Every function runs on whichever thread owns the
   does not hold yet (the only allocation of a stroke, one tile the first
   time the stroke touches it). Region sizes are multiples of 32, so a tile
   lies in one region.
-- `Stroke_record::finish()` copies the tiles' heights after the stroke and
+- `Tile_record::finish()` copies the tiles' samples after the stroke and
   drops the tiles whose bits did not change; `is_empty()` is then true for
   a stroke that changed no sample. `apply_before()` and `apply_after()`
   write one side back bit for bit and list one rectangle per tile.
@@ -167,7 +192,17 @@ into a scene. Every function runs on whichever thread owns the
     chunk and region borders.
   - Color, `get_terrain_color()`: grass green to rock grey by slope between
     25 and 45 degrees, blended to snow white over the 10 m below
-    `Chunk_build_settings::snow_height`.
+    `Chunk_build_settings::snow_height`; the two mix factors are
+    `get_ramp_factors()`, which the rule shares ("Surface map").
+  - Surface weights: with `Chunk_build_settings::surface_weights` at
+    `Chunk_surface_weights::emit`, each vertex gets
+    `quantize_surface_weights()` of `get_surface_weights()` of its sample
+    (with the vertex normal and height and `surface_rule`), entries 0 .. 3 in
+    `surface_weights_low` and 4 .. 7 in `surface_weights_high`, and the
+    vertex color is white. Placeholder vertices get the rule's weights at
+    their placeholder normal and height. With `none` (the default) both
+    buffers stay empty and the other buffers are those the builder writes
+    without weights.
   - Texcoords: the region UV of the sample, (0, 0) at the first sample of the
     chunk's region (the region of its first sample) and 1 one region size
     further along local x (u) and z (v); the samples of column or row 64 on
@@ -212,7 +247,7 @@ into a scene. Every function runs on whichever thread owns the
     border.
   - Skirts: the skirt vertices lie `skirt_depth` (twice level 4's error
     plus one sample spacing) below their grid vertices, with their normals,
-    colors and texcoords. Skirts cover every outer side of the drawn quads: each drawn
+    colors, texcoords and surface weights. Skirts cover every outer side of the drawn quads: each drawn
     cell on the borders b = 0, a = `x_end`, b = `z_end` and a = 0 adds, per
     border segment, two triangles down to the skirt, facing away from the
     chunk, and the notch of a missing corner quad adds its two sides. On a
@@ -226,6 +261,83 @@ into a scene. Every function runs on whichever thread owns the
     edge of the allocated area, where no neighbour exists, it closes the
     terrain's side down to the skirt depth.
 
+## Surface map
+
+- A `Surface_sample` is the model of Terrain3D's control map: `base` and
+  `overlay` palette entries (0 .. 7, `surface_entry_count`), a `blend` of
+  0 .. 255 from base to overlay, and `flags` with bit 0
+  `surface_flag_painted`. An unpainted sample is all zero, and the rule
+  covers it.
+- A surface map holds canonical samples only (`is_canonical_surface_sample()`):
+  unpainted all zero; painted with entries below 8, a blend below 255, and
+  the overlay equal to the base exactly when the blend is 0, so one look has
+  one bit pattern. The dabs write only such samples; the writers
+  `Region::set_surface_sample()`, `Terrain_data::set_surface_sample()`
+  (false where no region is allocated) and `write_surface()` refuse any
+  other with `ERHE_VERIFY`, and no mutable view of the map is public.
+- The surface map is allocated with the region, zero filled: 4 bytes per
+  sample, as much as the heights (64 KB for a region of 128, 256 KB for
+  256, 4 MB for 1024). `Region::is_surface_unpainted()` scans for a non-zero
+  sample, so a store can skip an all-unpainted map.
+- `apply_surface_dab(terrain, dab, scratch, record)` changes the allocated
+  samples within the radius, with the weight of the height dabs, and returns
+  the rectangle of samples whose value changed; with a
+  `Surface_stroke_record` it captures the tiles first, as `apply_dab()`
+  does. `is_valid_surface_dab()` is its precondition (`ERHE_VERIFY`): the
+  dab shape valid, the entry and the rule's set entries below 8, the snow
+  height finite.
+  - `paint`: a sample whose weight is above one half becomes painted with
+    the entry as base and overlay, blend 0.
+  - `unpaint`: a sample whose weight is above one half becomes zero.
+  - `spray`: a sample with a positive weight takes `spray_surface_sample()`
+    of `get_spray_units()` = floor(min(strength * weight * time_step * 255,
+    510) + dither) blend units (strength in full blends per second). The
+    dither, `get_spray_dither(sample, dab.sequence)`, is in [0, 1) from an
+    integer hash of the sample coordinate and the dab's `sequence` (the
+    stroke numbers its dabs), so the mean rate is exact also below one unit
+    per dab, the falloff edge progresses, integral units are exact, and the
+    same stroke gives the same result. A dab whose `strength * time_step` is
+    not positive changes nothing. Paint and unpaint ignore strength and time
+    step.
+- `spray_surface_sample(sample, entry, units, start)`:
+  - An unpainted sample first becomes `start`, which the dab takes from
+    `get_spray_start_sample()` of the rule's weights at the sample: the
+    largest weight's entry as base, the second largest as overlay (ties to
+    the lower entry), blend round(255 * w2 / (w1 + w2)), and the overlay
+    equal to the base when that blend is 0. Each entry's weight differs from
+    the rule's by at most the third rule entry's share plus half a unit, so
+    where the rule mixes two entries one sprayed unit moves no weight by
+    more than one and a half units.
+  - Spraying the base lowers the blend by the units, to at least 0.
+  - Spraying the overlay raises the blend; a blend that reaches 255 makes
+    the overlay the base, with blend 0.
+  - Spraying a third entry fades the lesser of base and overlay out first:
+    when the overlay's share is the larger (blend above 127), base and
+    overlay swap and the blend becomes 255 - blend, the same look; the blend
+    then falls by the units, and the units left when it reaches 0 make the
+    sprayed entry the overlay at that blend. The look changes continuously,
+    with no reset of the blend.
+- The rule: `get_ramp_factors(normal, height, snow_height)` gives the slope
+  factor (smoothstep from 25 to 45 degrees) and the snow factor (smoothstep
+  over the 10 m below the snow height); `get_rule_weights(rule, ramp)` gives
+  `(1 - slope) * (1 - snow)` to the flat entry, `slope * (1 - snow)` to the
+  steep entry and `snow` to the snow entry, summed where two of them are
+  one entry: the color ramp's mix with entries in place of colors.
+- `get_surface_weights(sample, rule, normal, height, snow_height)`: a painted
+  sample gives `1 - blend / 255` to its base and `blend / 255` to its
+  overlay, an unpainted one the rule's weights; they sum to 1.
+  `quantize_surface_weights()` scales them to 8 bytes that sum to exactly
+  255 by the largest remainder (ties to the lower entry); a painted sample
+  quantizes to exactly (255 - blend, blend).
+- `get_surface_weights_at(terrain, rule, snow_height, position)`
+  interpolates the corner samples' weights with `locate_quad()`, as
+  `get_height()` interpolates the heights, so it is the mix the chunk mesh
+  draws before quantization; empty where no quad exists.
+- `get_surface_dirty_chunk_rectangle(changed)` returns the chunks that hold
+  a changed surface sample: chunks floor((min - 1) / 64) .. floor((max - 1)
+  / 64) on each axis, `max` exclusive. Weights read no neighbour sample, so
+  the rectangle is narrower than the height rule's.
+
 ## Region byte form
 
 `write_region_bytes()` writes, all little endian: the magic `ERTR` (u32
@@ -236,6 +348,24 @@ expected_region_size, region)` writes the region only when the result is
 `bad_magic`, an `unsupported_version`, a `size_mismatch` with the expected
 region size, `trailing_bytes` or a `non_finite_height` (NaN or infinity),
 and logs the reason at debug level.
+
+## Surface byte form
+
+The surface map of a region is a block of its own beside the height block,
+so the height block's format and version are unchanged.
+`write_surface_bytes()` writes, all little endian: the magic `ERSF` (u32
+0x46535245), the version (u32, 1), the region size (u32), then per sample in
+row order its base, overlay, blend and flags bytes. `read_surface_bytes(bytes,
+expected_region_size, region)` writes the region's surface map only when the
+result is `Surface_read_result::ok`; it rejects a payload that is
+`truncated`, has a `bad_magic` (a height block among them), an
+`unsupported_version`, a `size_mismatch`, `trailing_bytes`, an
+`entry_out_of_range` (a painted sample's base or overlay of 8 or more),
+`unknown_flags` (a bit other than painted; a later version that adds flags
+raises the version), an `unpainted_not_zero` sample or a `non_canonical`
+one (a painted sample with blend 255, or with blend 0 and another overlay,
+or with the base as overlay and a blend: "Surface map"), and logs the
+reason at debug level.
 
 ## Dependencies
 
@@ -251,7 +381,20 @@ noise across a region border, every dab operation with its rectangle,
 dabs over a region border and over unallocated samples, the stroke record
 round trip, captures over unallocated tiles, the dab limits, height and
 normal on a plane, a pinned value of `hash_heights()`, the noise limits,
-the chunk build (counts per level, normals, region UV texcoords, error floor, clamped cells and
+the surface map (new regions unpainted, paint and unpaint at the half
+weight, the spray rule's arithmetic with saturation, promotion, the third
+entry and the start from the rule, entries 0 and 7, dabs outside the
+allocated area and across a region seam, the dithered rate of a weak
+spray, its falloff edge and its determinism, the spray start from a two
+entry rule mix, the refusal of non-canonical samples, the surface stroke
+record round trip with the heights untouched, quantized weights summing to
+255, the rule weights against the ramp's factors and colors, the weights
+option leaving positions, normals, texcoords, indices and skirts as without
+it with colors that follow the ramp, the weights against the sample weights,
+skirt weights, the surface dirty chunk rule against rebuilt chunks, the
+surface byte form and its rejections, `hash_surface()`, the weights query
+on both triangles, and scratch buffers kept over repeated dabs), the chunk
+build (counts per level, normals, region UV texcoords, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound
 the deviation, negative chunk coordinates, a known bump, skirts, the
 surface indices ending where the skirt begins), the dirty

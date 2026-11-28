@@ -58,11 +58,9 @@ auto get_terrain_color(const glm::vec3 normal, const float height, const float s
     const glm::vec3 grass{0.20f, 0.40f, 0.10f};
     const glm::vec3 rock {0.40f, 0.38f, 0.35f};
     const glm::vec3 snow {0.90f, 0.90f, 0.92f};
-    const float     slope_degrees = glm::degrees(std::acos(std::clamp(normal.y, -1.0f, 1.0f)));
-    const float     slope_t       = glm::smoothstep(25.0f, 45.0f, slope_degrees);
-    const float     snow_t        = glm::smoothstep(snow_height - 10.0f, snow_height, height);
-    const glm::vec3 ground        = glm::mix(grass, rock, slope_t);
-    return glm::vec4{glm::mix(ground, snow, snow_t), 1.0f};
+    const Ramp_factors ramp   = get_ramp_factors(normal, height, snow_height);
+    const glm::vec3    ground = glm::mix(grass, rock, ramp.slope);
+    return glm::vec4{glm::mix(ground, snow, ramp.snow), 1.0f};
 }
 
 namespace {
@@ -384,6 +382,8 @@ void clear_buffers(Chunk_mesh_buffers& out)
     out.normals.clear();
     out.colors.clear();
     out.texcoords.clear();
+    out.surface_weights_low.clear();
+    out.surface_weights_high.clear();
     for (Chunk_level& level : out.levels) {
         level.indices.clear();
         level.surface_index_count = 0;
@@ -449,6 +449,13 @@ auto build_chunk_mesh(
     out.normals  .resize(chunk_vertex_count);
     out.colors   .resize(chunk_vertex_count);
     out.texcoords.resize(chunk_vertex_count);
+    const bool emit_weights = (settings.surface_weights == Chunk_surface_weights::emit);
+    if (emit_weights) {
+        ERHE_VERIFY(is_valid_surface_rule(settings.surface_rule));
+        terrain.gather_surface(samples.expand(1), out.surface_samples);
+        out.surface_weights_low .resize(chunk_vertex_count);
+        out.surface_weights_high.resize(chunk_vertex_count);
+    }
     // A chunk lies in the region of its first sample; its far border samples get UV 1.
     const glm::ivec2 region_min    = terrain.get_region_sample_rectangle(terrain.get_region_of_sample(samples.min)).min;
     const float      region_extent = static_cast<float>(terrain.get_region_size());
@@ -474,7 +481,16 @@ auto build_chunk_mesh(
             const std::size_t v = grid_vertex(glm::ivec2{a, b});
             out.positions[v] = glm::vec3{static_cast<float>(a) * spacing, height, static_cast<float>(b) * spacing};
             out.normals  [v] = normal;
-            out.colors   [v] = get_terrain_color(normal, height, settings.snow_height);
+            if (emit_weights) {
+                const Surface_weight_bytes bytes = quantize_surface_weights(
+                    get_surface_weights(out.surface_samples[g], settings.surface_rule, normal, height, settings.snow_height)
+                );
+                out.colors              [v] = glm::vec4{1.0f};
+                out.surface_weights_low [v] = glm::u8vec4{bytes[0], bytes[1], bytes[2], bytes[3]};
+                out.surface_weights_high[v] = glm::u8vec4{bytes[4], bytes[5], bytes[6], bytes[7]};
+            } else {
+                out.colors[v] = get_terrain_color(normal, height, settings.snow_height);
+            }
             out.texcoords[v] = glm::vec2{
                 static_cast<float>(samples.min.x + a - region_min.x) / region_extent,
                 static_cast<float>(samples.min.y + b - region_min.y) / region_extent
@@ -531,6 +547,10 @@ auto build_chunk_mesh(
             out.normals  [skirt] = out.normals[source];
             out.colors   [skirt] = out.colors[source];
             out.texcoords[skirt] = out.texcoords[source];
+            if (emit_weights) {
+                out.surface_weights_low [skirt] = out.surface_weights_low [source];
+                out.surface_weights_high[skirt] = out.surface_weights_high[source];
+            }
         }
     }
     const std::uint32_t notch_source = grid_vertex(glm::ivec2{63, 63});
@@ -538,6 +558,10 @@ auto build_chunk_mesh(
     out.normals  [notch_skirt_vertex] = out.normals[notch_source];
     out.colors   [notch_skirt_vertex] = out.colors[notch_source];
     out.texcoords[notch_skirt_vertex] = out.texcoords[notch_source];
+    if (emit_weights) {
+        out.surface_weights_low [notch_skirt_vertex] = out.surface_weights_low [notch_source];
+        out.surface_weights_high[notch_skirt_vertex] = out.surface_weights_high[notch_source];
+    }
     return true;
 }
 

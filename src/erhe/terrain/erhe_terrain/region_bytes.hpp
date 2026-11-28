@@ -35,4 +35,34 @@ void write_region_bytes(const Region& region, std::vector<std::byte>& out);
 // Reads a payload of `expected_region_size` into `out` (of that size); `out` is written only when the result is ok.
 [[nodiscard]] auto read_region_bytes(std::span<const std::byte> bytes, int expected_region_size, Region& out) -> Region_read_result;
 
+// The byte form of a region's surface map (doc/erhe/terrain.md "Surface byte form"): a 12 byte header, then
+// base, overlay, blend and flags of each sample.
+static constexpr std::uint32_t surface_bytes_magic       = 0x46535245u; // "ERSF" little endian
+static constexpr std::uint32_t surface_bytes_version     = 1;
+static constexpr std::size_t   surface_bytes_header_size = 12;
+
+enum class Surface_read_result : unsigned int
+{
+    ok = 0,
+    truncated,           // shorter than the header or the samples
+    bad_magic,
+    unsupported_version,
+    size_mismatch,       // the header's region size is not the expected one
+    trailing_bytes,
+    entry_out_of_range,  // a base or overlay entry of 8 or more
+    unknown_flags,       // a flag bit other than painted
+    unpainted_not_zero,  // an unpainted sample with a non-zero field
+    non_canonical        // a painted sample with blend 255, or with overlay == base not matching blend == 0
+};
+
+[[nodiscard]] auto c_str(Surface_read_result result) -> const char*;
+
+[[nodiscard]] auto get_surface_byte_size(int region_size) -> std::size_t;
+
+// Clears `out` and writes the byte form of the region's surface map into it.
+void write_surface_bytes(const Region& region, std::vector<std::byte>& out);
+
+// Reads a surface map of `expected_region_size` into `out` (of that size); written only when the result is ok.
+[[nodiscard]] auto read_surface_bytes(std::span<const std::byte> bytes, int expected_region_size, Region& out) -> Surface_read_result;
+
 }

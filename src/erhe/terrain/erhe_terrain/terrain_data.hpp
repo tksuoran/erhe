@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <vector>
 
 namespace erhe::terrain {
@@ -26,7 +27,34 @@ static constexpr int   default_region_size    = 256;
 [[nodiscard]] auto is_valid_region_size   (int region_size) -> bool;
 [[nodiscard]] auto is_valid_sample_spacing(float sample_spacing) -> bool;
 
-// The heights of one region: region size squared floats in metres, row major with j as the row.
+// Palette entries a surface sample names (doc/erhe/terrain.md "Surface map").
+static constexpr int          surface_entry_count  = 8;
+static constexpr std::uint8_t surface_flag_painted = 0x01u;
+static constexpr std::uint8_t surface_flags_known  = surface_flag_painted;
+
+// One sample of the surface map: all zero is unpainted, which the rule covers.
+class Surface_sample
+{
+public:
+    [[nodiscard]] auto is_painted() const -> bool
+    {
+        return (flags & surface_flag_painted) != 0;
+    }
+    auto operator==(const Surface_sample& other) const -> bool = default;
+
+    std::uint8_t base   {0}; // palette entry 0 .. 7
+    std::uint8_t overlay{0}; // palette entry 0 .. 7
+    std::uint8_t blend  {0}; // 0 .. 255 from base to overlay
+    std::uint8_t flags  {0}; // surface_flag_painted
+};
+static_assert(sizeof(Surface_sample) == 4);
+static_assert(std::is_trivially_copyable_v<Surface_sample>);
+
+// The only samples a surface map holds: unpainted all zero; painted with entries below 8, a blend below 255, and
+// the overlay equal to the base exactly when the blend is 0.
+[[nodiscard]] auto is_canonical_surface_sample(Surface_sample sample) -> bool;
+
+// The heights and surface map of one region: region size squared samples each, row major with j as the row.
 class Region
 {
 public:
@@ -39,9 +67,20 @@ public:
     [[nodiscard]] auto get_height (int i, int j) const -> float;
     void set_height(int i, int j, float height);
 
+    [[nodiscard]] auto get_surface         () const -> std::span<const Surface_sample>;
+    [[nodiscard]] auto get_surface_sample  (int i, int j) const -> Surface_sample;
+    // The sample must be canonical (ERHE_VERIFY).
+    void set_surface_sample(int i, int j, Surface_sample sample);
+    [[nodiscard]] auto is_surface_unpainted() const -> bool;
+
 private:
-    int                m_size{0};
-    std::vector<float> m_heights;
+    // Terrain_data writes rows of canonical samples it has checked.
+    friend class Terrain_data;
+    [[nodiscard]] auto get_surface_storage() -> std::span<Surface_sample>;
+
+    int                         m_size{0};
+    std::vector<float>          m_heights;
+    std::vector<Surface_sample> m_surface;
 };
 
 // Orders region coordinates row major: by j (y), then by i (x).
@@ -65,6 +104,14 @@ using Region_map = std::map<glm::ivec2, std::unique_ptr<Region>, Region_coordina
     const float* z_plus,
     float        sample_spacing
 ) -> glm::vec3;
+
+// The quad under a position and the barycentric weights of its corners 00, 10, 01, 11.
+class Quad_location
+{
+public:
+    glm::ivec2 quad{0, 0};
+    glm::vec4  weights{0.0f};
+};
 
 // A sparse grid of regions on an unbounded sample grid (doc/erhe/terrain.md).
 class Terrain_data
@@ -94,6 +141,9 @@ public:
     // nullptr when the sample is not allocated.
     [[nodiscard]] auto find_sample (glm::ivec2 sample) const -> const float*;
     [[nodiscard]] auto find_sample (glm::ivec2 sample) -> float*;
+    [[nodiscard]] auto find_surface_sample(glm::ivec2 sample) const -> const Surface_sample*;
+    // False when the sample is not allocated; the value must be canonical (ERHE_VERIFY).
+    auto set_surface_sample(glm::ivec2 sample, Surface_sample value) -> bool;
     [[nodiscard]] auto is_allocated(glm::ivec2 sample) const -> bool;
     // Quad (i, j) spans samples (i, j) .. (i + 1, j + 1) and exists when all four are allocated.
     [[nodiscard]] auto has_quad    (glm::ivec2 quad) const -> bool;
@@ -107,6 +157,8 @@ public:
     // Central differences, one sided at the edge of the allocated area; the sample must be allocated.
     [[nodiscard]] auto get_sample_normal(glm::ivec2 sample) const -> glm::vec3;
 
+    // The quad's triangle under local (x, z), as the chunk mesh draws it; empty outside every quad.
+    [[nodiscard]] auto locate_quad(glm::vec2 position) const -> std::optional<Quad_location>;
     // At local (x, z) in metres, over the quad's two triangles as the chunk mesh draws them; empty outside every quad.
     [[nodiscard]] auto get_height(glm::vec2 position) const -> std::optional<float>;
     [[nodiscard]] auto get_normal(glm::vec2 position) const -> std::optional<glm::vec3>;
@@ -116,6 +168,8 @@ public:
 
     // XXH3-128 over every region in Region_map order: its coordinate, then its heights as little endian floats.
     [[nodiscard]] auto hash_heights() const -> erhe::hash::Content_hash;
+    // XXH3-128 over every region in Region_map order: its coordinate, then its surface samples as 4 bytes each.
+    [[nodiscard]] auto hash_surface() const -> erhe::hash::Content_hash;
 
     // Fills `out_heights` and `out_valid` (row major over `rectangle`) with the heights and allocation of its samples.
     void gather_heights(const Sample_rectangle& rectangle, std::vector<float>& out_heights, std::vector<std::uint8_t>& out_valid) const;
@@ -123,10 +177,19 @@ public:
     void read_heights  (const Sample_rectangle& rectangle, std::span<float> out) const;
     // Writes the allocated samples of `target` from `source`, laid out row major over `source_rectangle`.
     void write_heights (const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const float> source);
+    // The surface map counterparts of the three above; gather_surface() gives unallocated samples zero.
+    void gather_surface(const Sample_rectangle& rectangle, std::vector<Surface_sample>& out_samples) const;
+    void read_surface  (const Sample_rectangle& rectangle, std::span<Surface_sample> out) const;
+    // The written source samples must be canonical (ERHE_VERIFY).
+    void write_surface (const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const Surface_sample> source);
 
 private:
-    template <typename Height, typename Self>
-    static auto find_sample_in(Self& self, glm::ivec2 sample) -> Height*;
+    template <typename Sample, typename Self, typename Get_span>
+    static auto find_sample_in(Self& self, glm::ivec2 sample, Get_span get_span) -> Sample*;
+    template <typename Sample, typename Get_span>
+    void read_samples (const Sample_rectangle& rectangle, std::span<Sample> out, Get_span get_span) const;
+    template <typename Sample, typename Get_span>
+    void write_samples(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const Sample> source, Get_span get_span);
 
     template <typename Visit>
     void for_each_region_overlap(const Sample_rectangle& rectangle, Visit&& visit) const;

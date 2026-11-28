@@ -21,6 +21,20 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   base color texture transform) shaded by V.N without scene lights (`doc/erhe/shader_variants.md` "Terrain checker").
 - `erhe::physics`: `IRigid_body::get_world_bounds()` and `IWorld::activate_bodies_in_box()`, which wakes the sleeping
   dynamic bodies overlapping a world box (Jolt, Box3D, null) (`doc/erhe/physics.md` "Public API").
+- `erhe::terrain`: the surface map (`doc/erhe/terrain.md` "Surface map") - `Surface_sample`, `surface_entry_count`,
+  `surface_flag_painted`, `Region::get_surface()` / `get_surface_sample()` / `set_surface_sample()` /
+  `is_surface_unpainted()`, `Terrain_data::find_surface_sample()` (const), `gather_surface()`, `read_surface()`,
+  `write_surface()`, `hash_surface()`, `locate_quad()` / `Quad_location`; `Surface_dab` / `Surface_operation`,
+  `Surface_dab_scratch`, `is_valid_surface_dab()`, `apply_surface_dab()`, `spray_surface_sample()`,
+  `get_spray_start_sample()`, `get_spray_dither()`, `get_spray_units()`, `is_canonical_surface_sample()`,
+  `Terrain_data::set_surface_sample()`,
+  `get_dab_sample_rectangle()`, `is_valid_dab_shape()`; `Tile_record<Layer>` with `Height_layer` and `Surface_layer`,
+  `Stroke_record` now its height alias and `Surface_stroke_record`; `Surface_rule`, `is_valid_surface_rule()`,
+  `Ramp_factors`, `get_ramp_factors()`, `get_rule_weights()`, `get_surface_weights()`, `get_surface_weights_at()`,
+  `quantize_surface_weights()`, `Surface_weights`, `Surface_weight_bytes`, `get_surface_dirty_chunk_rectangle()`;
+  `Chunk_surface_weights`, `Chunk_build_settings::surface_weights` / `surface_rule`,
+  `Chunk_mesh_buffers::surface_weights_low` / `surface_weights_high`; `write_surface_bytes()`,
+  `read_surface_bytes()`, `Surface_read_result`, `get_surface_byte_size()`.
 - `erhe::terrain`: `intersect_ray()`, `Ray_hit`, `Ray_face` and `c_str(Ray_face)`, the nearest hit of a ray on the
   level 0 surface by a grid walk over the allocated regions (`doc/erhe/terrain.md` "Public API").
 - `erhe::terrain`: `Chunk_mesh_buffers::texcoords`, the region UV of each chunk vertex (`doc/erhe/terrain.md` "Chunk

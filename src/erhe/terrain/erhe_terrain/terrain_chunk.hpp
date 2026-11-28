@@ -1,8 +1,10 @@
 #pragma once
 
 #include "erhe_terrain/sample_rectangle.hpp"
+#include "erhe_terrain/terrain_surface.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/type_precision.hpp>
 
 #include <array>
 #include <cstddef>
@@ -10,8 +12,6 @@
 #include <vector>
 
 namespace erhe::terrain {
-
-class Terrain_data;
 
 // Chunk layout of doc/plans/terrain_design.md D5 (doc/erhe/terrain.md "Chunk meshes").
 static constexpr int         chunk_quad_count         = 64;
@@ -22,10 +22,19 @@ static constexpr std::size_t chunk_skirt_vertex_count = (4 * static_cast<std::si
 static constexpr std::size_t chunk_vertex_count       = chunk_grid_vertex_count + chunk_skirt_vertex_count;
 static constexpr std::size_t chunk_level_count        = 5;
 
+// Whether build_chunk_mesh() writes the per vertex weights of the palette entries.
+enum class Chunk_surface_weights : unsigned int
+{
+    none = 0, // the vertex color carries the ramp
+    emit      // two unorm8 x 4 weights per vertex, the vertex color is white
+};
+
 class Chunk_build_settings
 {
 public:
-    float snow_height{120.0f}; // metres; snow is blended in over the 10 m below it
+    float                 snow_height    {120.0f}; // metres; snow is blended in over the 10 m below it
+    Chunk_surface_weights surface_weights{Chunk_surface_weights::none};
+    Surface_rule          surface_rule   {};       // must pass is_valid_surface_rule()
 };
 
 // One level of detail: `indices` holds surface_index_count surface indices, then skirt_index_count skirt indices.
@@ -48,6 +57,9 @@ public:
     std::vector<glm::vec3>                      normals;
     std::vector<glm::vec4>                      colors;
     std::vector<glm::vec2>                      texcoords; // region UV: (0, 0) .. (1, 1) over the chunk's region along local x and z
+    // With Chunk_surface_weights::emit: the weights of entries 0 .. 3 and 4 .. 7, the 8 bytes summing to 255.
+    std::vector<glm::u8vec4>                    surface_weights_low;
+    std::vector<glm::u8vec4>                    surface_weights_high;
     std::array<Chunk_level, chunk_level_count> levels;
     float                                       skirt_depth{0.0f};
     // Of the vertices the surface triangles use; placeholder and skirt vertices are left out.
@@ -55,9 +67,10 @@ public:
     float                                       surface_max_height{0.0f};
 
     // Scratch
-    std::vector<float>         heights;
-    std::vector<std::uint8_t>  valid;
-    std::vector<std::uint32_t> skirt_indices;
+    std::vector<float>          heights;
+    std::vector<std::uint8_t>   valid;
+    std::vector<Surface_sample> surface_samples;
+    std::vector<std::uint32_t>  skirt_indices;
 };
 
 // The chunk that holds a quad.
@@ -72,7 +85,7 @@ public:
 // The chunks a changed sample rectangle dirties: those that hold one of its samples or one of their neighbours.
 [[nodiscard]] auto get_dirty_chunk_rectangle  (const Sample_rectangle& changed_samples) -> Sample_rectangle;
 
-// The fixed color ramp: grass to rock by slope (25 to 45 degrees), snow by height.
+// The fixed color ramp: grass to rock by slope, then snow by height, mixed by get_ramp_factors().
 [[nodiscard]] auto get_terrain_color(glm::vec3 normal, float height, float snow_height) -> glm::vec4;
 
 // Fills `out` with the chunk's vertices and level index lists; false (and empty buffers) when the chunk has no quad.
