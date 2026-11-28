@@ -257,7 +257,7 @@ Usage: python3 scripts/level_tools_verify.py [--editor <binary>] [--image <png p
        [--only-path-layouts] [--only-window-layout] [--only-replace] [--only-layout-selection] [--only-scatter] [--only-connectors] [--only-attachments] [--only-connector-types] [--only-polygon-floor] [--only-connection-records] [--only-property-flow] [--only-riders] [--only-surface-attachment] [--only-flow-preview] [--only-connector-snap]
        [--only-layout-indicators] [--only-region-handles] [--only-layout-handles] [--only-segment-handles] [--only-more-shapes] [--only-former-ids] [--only-layout-connectors] [--only-stairs-layout] [--only-stairs-drag-uploads]
        [--only-piece-lights] [--piece-lights-shape <shape id>] [--only-wrap-with-path] [--only-create-menu] [--only-kit-drag] [--only-kit-slots] [--only-foliage-flag] [--only-foliage-index] [--only-foliage-paint] [--only-foliage-remove] [--only-foliage-tool]
-       [--only-thumbnails] [--thumbnails-image <png path>] [--only-machine-kit]
+       [--only-thumbnails] [--thumbnails-image <png path>] [--only-window-materials] [--only-machine-kit]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
 """
 
@@ -338,10 +338,12 @@ FORMER_ID_SHAPES = ("basic.block", "basic.wedge", "basic.cylinder", "basic.stair
                     "architecture.door_wall", "architecture.pillar", "architecture.arch", "architecture.battlement", "architecture.tower",
                     "nature.leaf_plant", "nature.palm_shrub", "nature.rock_spire", "nature.rock", "nature.land_mass", "nature.hill",
                     "nature.tree", "nature.bush")
-SHAPE_COUNT = 104
+SHAPE_COUNT = 113
+# The parameters every shape has, carried by a replace (doc/editor/level_tools.md "Replace").
+COMMON_PARAMETERS = ("seed", "shading", "detail")
 # The kits in catalog order and their shape counts.
-KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 21), ("nature", 25), ("prop", 8), ("ruin", 5), ("traversal", 4),
-                    ("harbour", 8), ("light", 4), ("industrial", 6), ("machine", 18)]
+KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 21), ("nature", 27), ("prop", 10), ("ruin", 5), ("traversal", 4),
+                    ("harbour", 10), ("light", 5), ("industrial", 7), ("machine", 19)]
 
 
 def default_editor():
@@ -560,8 +562,9 @@ def check_sharing_and_undo(editor, scene, row):
           (reply["count"] == 4) and (len(pieces(editor, scene)) == count_before + 4) and (undo_depth(editor) == depth_before + 1),
           f"count {reply['count']}, undo {depth_before} -> {undo_depth(editor)}")
     check("the reply echoes the given parameters over the defaults",
-          (c["parameters"] == {"width": 2.0, "height": 1.0, "depth": 1.0, "seed": 1, "derive": []}) and
-          (stairs["parameters"] == {"rise": 1.5, "width": 2.0, "step_rise_limit": stairs["parameters"]["step_rise_limit"], "seed": 1, "derive": []}) and
+          (c["parameters"] == {"width": 2.0, "height": 1.0, "depth": 1.0, "shading": "faceted", "detail": 0.5, "seed": 1, "derive": []}) and
+          (stairs["parameters"] == {"rise": 1.5, "width": 2.0, "step_rise_limit": stairs["parameters"]["step_rise_limit"], "shading": "faceted",
+                                    "detail": 0.5, "seed": 1, "derive": []}) and
           (abs(stairs["parameters"]["step_rise_limit"] - 0.2) < TOLERANCE),
           json.dumps([c["parameters"], stairs["parameters"]]))
     check("two pieces of equal values share one mesh (one brush, one mesh key)",
@@ -9438,8 +9441,9 @@ def check_window_materials(editor, scene, image_path):
     rows = [i for i in imgui_items(editor) if i.get("display_label") == "bark material"]
     check("a selected tree shows its own bark material and foliage material rows under its parameter rows", len(rows) == 2, f"{len(rows)} bark rows")
     depth = undo_depth(editor)
+    # By id: scrolled to the second row, the first (the shape to place) is out of view, and the click counts visible rows alone.
     editor.call("imgui_scroll_to_item", {"window": WINDOW, "label": "bark material", "index": 1})
-    editor.call("imgui_click", {"window": WINDOW, "label": "bark material", "index": 1})
+    editor.call("imgui_click", {"window": WINDOW, "id": rows[1]["id"]})
     editor.call("imgui_click", {"label": "Kit Wood"})
     editor.wait_idle()
     after = piece_by_id(editor, scene, placed["id"])
@@ -12698,7 +12702,7 @@ def check_replace(editor):
           (entry["shape"] == "nature.rock") and (after["shape"] == "nature.rock") and kept_place(before, after) and (undo_depth(editor) == depth + 1),
           f"reply {json.dumps({k: entry.get(k) for k in ('id', 'old_shape', 'shape', 'replaced')})} undo {undo_depth(editor) - depth}")
     check("the rock carries the block's seed and takes the rock defaults for the rest (the size derived from that seed), as a rock placed with that seed",
-          (entry["carried"] == ["seed"]) and (sorted(entry["defaulted"]) == sorted(["form", "size", "roughness", "pieces"])) and
+          (sorted(entry["carried"]) == sorted(COMMON_PARAMETERS)) and (sorted(entry["defaulted"]) == sorted(["form", "size", "roughness", "pieces"])) and
           (entry["parameters"]["seed"] == 77) and (after["parameters_text"] == expected_text) and (entry["given"] == []),
           f"carried {entry['carried']} defaulted {entry['defaulted']} text {after['parameters_text']} expected {expected_text}")
     check("the rock slot has no namesake on the block: it takes its palette default; the mesh is the rock brush's with a collision shape and body",
@@ -12727,7 +12731,7 @@ def check_replace(editor):
           (as_rock["shape"] == "nature.rock") and (as_rock["primitive_count"] == 1) and (as_tree["shape"] == "nature.tree") and
           (as_tree["primitive_count"] == 2) and kept_place(tree_before, as_rock) and kept_place(tree_before, as_tree) and
           (as_tree["parameters_text"] == tree_before["parameters_text"]) and (as_tree["mesh_key"] == tree_before["mesh_key"]) and
-          (undo_depth(editor) == depth + 2) and (to_rock["carried"] == ["seed"]) and ("seed" in back["carried"]),
+          (undo_depth(editor) == depth + 2) and (sorted(to_rock["carried"]) == sorted(COMMON_PARAMETERS)) and ("seed" in back["carried"]),
           f"{as_rock['shape']} -> {as_tree['shape']} text {as_tree['parameters_text']} vs {tree_before['parameters_text']} undo {undo_depth(editor) - depth}")
     check("the tree back from the rock has its slot defaults (bark and foliage have no namesake on the rock)",
           (as_tree["materials"] == defaults["nature.tree"]) and (back["kept_materials"] == []), json.dumps(as_tree["materials"]))
@@ -19354,7 +19358,8 @@ def check_collision_scale(editor, directory):
           "the closed container, the quay wall without fenders or batter and the whole cracked floor too; the round pillar, three tiers, "
           "the open crate, the fan vent, the open container, the fendered quay and the broken floor keep their own kind",
           all(kind_results.values()), json.dumps({n: (r["collision"], r["physics"]["collision_shape"], r["physics"]["box"]) for n, r in kind_rows.items()})[:600])
-    level_check_kinds = editor.call("level_get_kits", {"scene_name": scene})["shapes"]
+    # A former build (<id>_old, doc/editor/level_kit_shapes.md "Former builds") copies its shape's collision.
+    level_check_kinds = [k for k in editor.call("level_get_kits", {"scene_name": scene})["shapes"] if not k["id"].endswith("_old")]
     by_values = sorted(k["id"] for k in level_check_kinds if k.get("collision_by_values"))
     boxes = sorted(k["id"] for k in level_check_kinds if k["collision"] == "box")
     check("U54 level_get_kits: the block, the floor slab, the wall and at their defaults the pillar, the container, the crate and the vent "
@@ -23106,6 +23111,7 @@ def main():
     parser.add_argument("--only-brush-connect", action="store_true", help="run the Level Kit window checks and the Brush tool kit mode connector join alone (step 40)")
     parser.add_argument("--only-brush-normal", action="store_true", help="run the Level Kit window checks and the Brush tool kit mode placement along the surface normal alone (U51)")
     parser.add_argument("--only-window-layout", action="store_true", help="run the Level Kit window checks up to its Layout section alone")
+    parser.add_argument("--only-window-materials", action="store_true", help="run the Level Kit window's slot material row checks alone")
     parser.add_argument("--only-thumbnails", action="store_true", help="run the Level Kit window's shape thumbnail and live parameter drag checks alone (R4.5, R6.2)")
     parser.add_argument("--thumbnails-image", default=DEFAULT_THUMBNAILS_IMAGE, help="Level Kit window thumbnails screenshot PNG (relative to the repository root or absolute)")
     parser.add_argument("--only-layout-drags", action="store_true", help="run the live layout preview checks alone")
@@ -23194,8 +23200,8 @@ def main():
     try:
         editor = Editor(args.editor)
         hide_windows_over_viewports(editor)
-        # The pointer drags assume no connector snap; the saved editor_settings.json may hold a distance.
-        editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0})
+        # The pointer drags assume no connector snap and no snap turn; the saved editor_settings.json may hold a distance and an orientation.
+        editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.0, "connector_snap_orientation": "off"})
         start_state = editor_state(editor)
 
         def catalog_level(editor):
@@ -23300,6 +23306,8 @@ def main():
             groups = [("Level Kit window layout", level_kit_window(*window_layout))]
         elif args.only_thumbnails:
             groups = [("Level Kit window thumbnails", level_kit_window(*window_thumbnails))]
+        elif args.only_window_materials:
+            groups = [("Level Kit window materials", level_kit_window(lambda e, s, _: check_window_materials(e, s, materials_image_path)))]
         elif args.only_layout_drags:
             groups = [("layout live drags", check_layout_live_drags, layout_drag_image_path), ("layout transform rows", check_layout_transform_rows)]
         elif args.only_transform_rows:

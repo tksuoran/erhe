@@ -6682,6 +6682,8 @@ Kit window and the MCP tools both call; their scene-free parts are in
   `--only-thumbnails` the Level Kit window checks, its shape thumbnails, the
   Properties rows and the live parameter drags (the screenshot
   `logs/level_tools_kit_thumbnails.png`, `--thumbnails-image`),
+  `--only-window-materials` the Level Kit window checks and its slot
+  material rows (for the shape to place and for a selected tree),
   `--only-window-layout` the Level Kit window checks up to its Layout section,
   the Properties Kit Layout group and the Properties write,
   `--only-brush-normal` the Level Kit window checks and the kit mode
