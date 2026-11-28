@@ -1,0 +1,92 @@
+// The layer height blend variant of standard.vert / standard.frag (doc/erhe/shader_variants.md "Layer materials")
+// compiles and links for a layered material on the layer weight vertex format, with the shader debug modes that
+// read the mix and with the fp16 paths where the device has them.
+
+#include "gpu_test_fixture.hpp"
+#include "scene_renderer_test_logging.hpp"
+
+#include "erhe_scene_renderer/mesh_memory.hpp"
+#include "erhe_scene_renderer/program_interface.hpp"
+#include "erhe_scene_renderer/shader_key.hpp"
+#include "erhe_scene_renderer/shader_variant_cache.hpp"
+#include "erhe_scene_renderer/generated/mesh_memory_config.hpp"
+
+#include "erhe_graphics/device.hpp"
+#include "erhe_graphics/shader_stages.hpp"
+#include "erhe_primitive/material.hpp"
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+namespace erhe::scene_renderer::test {
+
+using erhe::graphics::test::Gpu_test;
+
+class Layer_height_blend_gpu_test : public Gpu_test
+{
+protected:
+    void SetUp() override
+    {
+        Gpu_test::SetUp();
+        initialize_scene_renderer_test_logging();
+        m_mesh_memory = std::make_unique<Mesh_memory>(m_mesh_memory_config, device());
+        m_program_interface_config.shader_paths = {
+            std::filesystem::path{ERHE_SCENE_RENDERER_TEST_REPO_ROOT} / "res" / "shaders"
+        };
+        m_program_interface    = std::make_unique<Program_interface>(device(), *m_mesh_memory, m_program_interface_config);
+        m_shader_variant_cache = std::make_unique<Shader_variant_cache>(device(), *m_program_interface);
+    }
+
+    void TearDown() override
+    {
+        m_shader_variant_cache.reset();
+        m_program_interface.reset();
+        m_mesh_memory.reset();
+        Gpu_test::TearDown();
+    }
+
+    Mesh_memory_config                    m_mesh_memory_config{};
+    std::unique_ptr<Mesh_memory>          m_mesh_memory;
+    Program_interface_config              m_program_interface_config{};
+    std::unique_ptr<Program_interface>    m_program_interface;
+    std::unique_ptr<Shader_variant_cache> m_shader_variant_cache;
+};
+
+TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
+{
+    using erhe::primitive::Material;
+    const std::shared_ptr<Material> layered = std::make_shared<Material>(std::string_view{"layered"});
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = std::make_shared<Material>(std::string_view{"sand"});
+    layers[3] = std::make_shared<Material>(std::string_view{"rock"});
+    layered->set_layer_materials(layers);
+
+    std::vector<Shader_debug> debug_modes{Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color};
+    std::vector<uint32_t>     fp16_masks{0u};
+    if (device().get_info().shader_float16) {
+        fp16_masks.push_back(fp16_paths_all);
+    }
+    const erhe::dataformat::Vertex_format& format = m_mesh_memory->vertex_format_layer_weights;
+    for (const bool height_blend : {false, true}) {
+        layered->set_layer_height_blend(height_blend);
+        for (const Shader_debug debug_mode : debug_modes) {
+            for (const uint32_t fp16_mask : fp16_masks) {
+                Shader_key environment{};
+                environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(debug_mode));
+                environment.set(Shader_int::FP16_PATHS,   fp16_mask);
+                const Shader_key key = environment.derive(layered.get(), &format, Vertex_space::node, Vertex_motion::rest);
+                ASSERT_TRUE(key.get(Shader_bool::USE_LAYER_MATERIALS));
+                EXPECT_EQ(key.get(Shader_bool::USE_LAYER_HEIGHT_BLEND), height_blend);
+                const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache->get(key, &format);
+                EXPECT_NE(stages, nullptr)
+                    << "height blend " << height_blend << " debug " << static_cast<uint32_t>(debug_mode) << " fp16 " << fp16_mask;
+            }
+        }
+    }
+}
+
+} // namespace erhe::scene_renderer::test

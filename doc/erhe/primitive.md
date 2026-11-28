@@ -546,7 +546,16 @@ attributes, `custom_attribute_layer_weights_low` (layers 0 .. 3) and
 `custom_attribute_layer_weights_high` (layers 4 .. 7), unorm8 x 4 each, that
 sum to one (`erhe::scene_renderer::Mesh_memory::vertex_format_layer_weights`,
 `doc/erhe/mesh_memory.md` "Layer weight vertex format"). The shading is
-`doc/erhe/shader_variants.md` "Layer materials"; the editor's terrain lists its
+`doc/erhe/shader_variants.md` "Layer materials".
+
+The layer height blend (`doc/plans/terrain_height_blend.md`) is the layered
+material's registered property `layer_height_blend` (`get_layer_height_blend()`,
+`set_layer_height_blend()`, `Material_values::layer_height_blend`, default off,
+in the Properties window's "Detail Blend" group while the material has a layer
+material): with it on, the layers meet by the heights of their own detail blend
+height texture slots, and the layered material's own detail blend transition
+width and height influence (shown while either switch is on) are the blend's.
+It is an `affects_shader_variant` property. The editor's terrain lists its
 palette as its material's layer materials (`doc/editor/terrain.md` "Surface
 materials").
 

@@ -54,6 +54,7 @@ and flags:
 | `ERHE_USE_DETAIL_BLEND_TEXTURE` | `ERHE_USE_DETAIL_BLEND` and a texture in the `detail_blend` slot |
 | `ERHE_USE_DETAIL_BLEND_NOISE` | `ERHE_USE_DETAIL_BLEND` and `material.detail_blend_noise_amount > 0` |
 | `ERHE_USE_LAYER_MATERIALS` | the material has a layer material (`has_layer_materials()`) AND the vertex format has both layer weight attributes ("Layer materials" below) |
+| `ERHE_USE_LAYER_HEIGHT_BLEND` | `ERHE_USE_LAYER_MATERIALS` AND `material.layer_height_blend` ("Layer materials" below) |
 
 The bool axes are bits of a `Shader_bool_mask` (`uint64_t`): the force
 enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
@@ -93,8 +94,40 @@ the shadows and every debug mode run once on the mix; the Terrain Checker
 reads the layered material's own texture transform and tints with the mixed
 base color. Position passes (depth, shadow, ID) do not carry the axis, and the
 ray tracer reads the layered material's own record. The draw lists' material
-identity hash folds `has_layer_materials()` in, since `derive(material,
-nullptr)` cannot see the weight attributes.
+identity hash folds `has_layer_materials()` and, with it, the height blend
+switch in, since `derive(material, nullptr)` cannot see the weight attributes.
+
+`ERHE_USE_LAYER_HEIGHT_BLEND` (variant code `LyH`) adds the layer height blend
+(`doc/plans/terrain_height_blend.md`) to the mix: the layers meet by height in
+place of the linear cross-fade. `erhe_layer_height_blend_weights()` replaces the
+interpolated weights by the blend weights of `erhe_layer_height_blend()`
+(`erhe_detail_blend.glsl`; its CPU twin and its form are `doc/erhe/math.md`
+"Layer height blend") before the mix sums base color, roughness and metallic:
+
+- The height of a layer of non-zero weight is its record's detail blend height
+  texel (`detail_blend_texture`, its rotation / scale and offset, channel
+  `detail_blend_channels.y`) sampled at the same world (x, z) as its base color,
+  with the same gradients; a layer without a height texture and an empty entry
+  have height 0.5 and fetch nothing. The layer's own detail blend switch, its
+  surface noise and the slot's texgen mode are not read: every layer samples at
+  world (x, z), as its base color does.
+- The transition width and the height influence are the layered material's own
+  `detail_blend_parameters` (y and x). The influence is scaled by the height
+  share, the summed weight of the active layers that have a height texture
+  (their bits in the blend's height mask): a palette without height textures
+  draws exactly the linear mix.
+- A fragment with one layer of non-zero weight, or with no active layer that
+  has a height texture, fetches no height and keeps its weights.
+- The pixel width, the antialiasing lower bound of the transition width, is the
+  greatest `fwidth()` of the score `h_i + w_i / w_max` over the layers whose
+  weight is above its own `fwidth()` (a layer that fades out within the pixel
+  quad is left out), taken in uniform control flow after the height fetches. All eight scores are defined in
+  every invocation (a height not fetched reads 0.5, an inactive layer has weight
+  0), so each derivative spans the whole quad. Where a layer's area begins, its
+  height jumps from 0.5 to its texel between neighbouring fragments; that
+  layer's score is the one left out there.
+
+With the switch off the generated source is that of the layer mix alone.
 
 ### Terrain checker
 

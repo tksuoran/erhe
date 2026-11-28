@@ -167,6 +167,9 @@ public:
     float                     detail_blend_noise_amount         {0.0f};
     float                     detail_blend_noise_scale          {1.0f};
     Detail_blend_noise_space  detail_blend_noise_space          {Detail_blend_noise_space::node};
+    // A layered material's layers meet by their detail blend heights (doc/erhe/primitive.md "Layer materials"); the
+    // blend's transition width and height influence are detail_blend_transition_width and _height_influence above.
+    bool                      layer_height_blend                {false};
 };
 
 [[nodiscard]] auto operator==(const Material_values& lhs, const Material_values& rhs) -> bool;
@@ -255,6 +258,7 @@ public:
     static const erhe::property::Property<float>                    detail_blend_noise_amount_property;
     static const erhe::property::Property<float>                    detail_blend_noise_scale_property;
     static const erhe::property::Property<Detail_blend_noise_space> detail_blend_noise_space_property;
+    static const erhe::property::Property<bool>                     layer_height_blend_property;
     // The texture slots (entry-store references that inherit, mirrored
     // into data.texture_samplers by on_property_changed): an
     // Object_reference whose pointee is a Texture_reference (a Texture, a
@@ -388,6 +392,7 @@ public:
     [[nodiscard]] auto get_detail_blend_noise_amount         () const -> float                    { return get_value(detail_blend_noise_amount_property); }
     [[nodiscard]] auto get_detail_blend_noise_scale          () const -> float                    { return get_value(detail_blend_noise_scale_property); }
     [[nodiscard]] auto get_detail_blend_noise_space          () const -> Detail_blend_noise_space { return get_value(detail_blend_noise_space_property); }
+    [[nodiscard]] auto get_layer_height_blend                () const -> bool                     { return get_value(layer_height_blend_property); }
     [[nodiscard]] auto get_base_color_texture                () const -> const std::shared_ptr<erhe::graphics::Texture_reference>& { return m_data.texture_samplers.base_color.texture_reference; }
     [[nodiscard]] auto get_metallic_roughness_texture        () const -> const std::shared_ptr<erhe::graphics::Texture_reference>& { return m_data.texture_samplers.metallic_roughness.texture_reference; }
     [[nodiscard]] auto get_normal_texture                    () const -> const std::shared_ptr<erhe::graphics::Texture_reference>& { return m_data.texture_samplers.normal.texture_reference; }
@@ -429,6 +434,7 @@ public:
     void set_detail_blend_noise_amount         (float value)                    { set_value(detail_blend_noise_amount_property, value); }
     void set_detail_blend_noise_scale          (float value)                    { set_value(detail_blend_noise_scale_property, value); }
     void set_detail_blend_noise_space          (Detail_blend_noise_space value) { set_value(detail_blend_noise_space_property, value); }
+    void set_layer_height_blend                (bool value)                     { set_value(layer_height_blend_property, value); }
     void set_base_color_texture                (const std::shared_ptr<erhe::graphics::Texture_reference>& texture);
     void set_metallic_roughness_texture        (const std::shared_ptr<erhe::graphics::Texture_reference>& texture);
     void set_normal_texture                    (const std::shared_ptr<erhe::graphics::Texture_reference>& texture);

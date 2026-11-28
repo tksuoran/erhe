@@ -598,6 +598,9 @@ auto Shader_key::derive(
         // Layer materials mixed by the mesh's weights (doc/erhe/shader_variants.md "Layer materials").
         if (has_layer_weights && (material != nullptr) && material->has_layer_materials()) {
             key.set(Shader_bool::USE_LAYER_MATERIALS, true);
+            if (material->get_layer_height_blend()) {
+                key.set(Shader_bool::USE_LAYER_HEIGHT_BLEND, true);
+            }
         }
     }
 

@@ -7,6 +7,7 @@ add_executable(${_target}
     test_detail_blend.cpp
     test_euler_angles.cpp
     test_hermite.cpp
+    test_layer_height_blend.cpp
     test_projection.cpp
     test_sphere.cpp
     test_shadow_fit_bench.cpp

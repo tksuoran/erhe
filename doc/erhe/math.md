@@ -21,7 +21,7 @@ vector/matrix helper functions used throughout erhe.
 - `coordinate_conventions.hpp`: `Coordinate_conventions` and its enums (`Depth_range`, `Framebuffer_origin`, `Texture_origin`, `Clip_space_y_flip`), the per-backend conventions a `Device_info` carries; a header with no glm or profile dependency, included by `math_util.hpp`.
 - `box_hull.hpp`: `calculate_bounding_convex_hull_of_boxes()` returns the 2D convex hull of the projected corners of many `Aabb`s plus extra points, bit-identical to hulling every projected corner but without sorting the corners of boxes that lie inside the hull of the others (a polygon from the extreme corners in 16 directions, then a center and extents test per box). `Box_hull_scratch` holds the persistent buffers. The shadow fit's rotation stage uses it; `test/test_box_hull.cpp` checks exact equality with the plain hull.
 - `curve_path.hpp`: the curve path (next section) and the general-degree Bezier and parallel-transport helpers the sweep shape (`doc/erhe/geometry.md`) evaluates through: `bezier_point()`, `bezier_unit_tangent()` (a finite difference where the derivative vanishes), `initial_transport_up()` (+Y taken off the tangent, +X when the tangent is vertical) and `transport_up()` (the previous up turned by the minimal rotation between the tangents, re-orthogonalized). Callers pass a scratch span of at least the control point count.
-- `detail_blend.hpp`: `detail_blend()`, the detail weight of the detail blend ("Detail blend" below).
+- `detail_blend.hpp`: `detail_blend()`, the detail weight of the detail blend ("Detail blend" below), and `layer_height_blend()`, the blend weights of layers meeting by height ("Layer height blend" below).
 - `math_util.hpp`: `remap()`, `unproject<T>()`, `project_to_screen_space<T>()`, color conversion (`vec3_from_uint`, `uint_from_vector3`), axis helpers (`min_axis`, `max_axis`), predefined rotation/swap matrices
 
 ## Curve path
@@ -50,6 +50,40 @@ exactly 0 and 1), and the result is `w + (d - w) * influence`.
 - An influence of 0 gives `w`.
 - `test/test_detail_blend.cpp` (`Detail_blend.*`) holds these over a grid of weights, heights, influences,
   widths and pixel widths.
+
+## Layer height blend
+`detail_blend.hpp` holds `layer_height_blend(weights, heights, height_mask, influence, width, pixel_width,
+out_blend)`, a `constexpr` function over spans of `max_layer_height_blend_count` (8) layers, and
+`layer_height_blend_score()`; they are the CPU twins of `erhe_layer_height_blend()` and
+`erhe_layer_height_blend_score()` in `res/shaders/erhe_detail_blend.glsl`, in the same arithmetic
+(`doc/plans/terrain_height_blend.md` H1). The weights `w_i` sum to 1, the heights `h_i` are in [0, 1], and bit i of
+`height_mask` is set when layer i has a height texture (a layer without one has height 0.5). With
+`s = max(width, pixel_width, 1e-4)` and `w_max` the greatest weight:
+
+- the height share `t` is the sum of the weights of the layers of non-zero weight that have a height; with `t = 0`
+  the result is the weights, else the influence is `k = influence * t`, so the heights act as far as the layers that
+  have one cover the fragment, and the share is continuous in the weights;
+- the score of a layer is `x_i = h_i + w_i / w_max`, and `m` is the greatest score over the layers of non-zero
+  weight;
+- `d_i = w_i * max(x_i - m + s, 0)`, and the blend weight is `b_i = w_i + (d_i / sum_j d_j - w_i) * k`.
+
+The weight enters the score divided by `w_max`, so a layer of weight near 0 scores at most `h_i <= 1`, below the
+score `h + 1 >= 1` of the layer of the greatest weight: a vanishing layer cannot take over, and `b_i` is continuous
+as `w_i` reaches 0 (with `h_i + w_i` a vanishing layer of height 1 among layers of weight 1/3 would take the whole
+fragment). The layer attaining `m` has `d = w * s > 0`, so the sum is never 0.
+
+- A layer of weight 0 gets exactly 0, a layer of weight 1 exactly 1; the outputs sum to 1.
+- `b_i` is continuous in every weight and height. It never falls as `h_i` of a layer with a height rises; with
+  every layer having a height it never falls as `w_i` rises with the other weights keeping their ratios. With some
+  layers lacking a height, raising `w_i` also moves the share, and `b_i` may dip: over a whole sweep of
+  `w_i` by up to about 0.05 at the default width with three layers, and up to about 0.2 over all widths.
+- At equal weights the greater height shows; an influence of 0 gives `w_i` exactly; a width near 0 gives a hard
+  boundary, which the pixel width widens to a ramp, and a width of 1 a soft one; layers without heights keep their
+  weights exactly.
+- Two layers of equal height at the default width 0.2 meet nearly hard: the first draws 0 up to the weight 4/9,
+  1 from 5/9, and a ramp between (0.069 at 0.45, 0.5 at 0.5).
+- `test/test_layer_height_blend.cpp` (`Layer_height_blend.*`) holds these over random inputs of 2 to 8 layers and
+  random height masks.
 
 ## Dependencies
 - `erhe::profile` -- profiling macros (in math_util.hpp)

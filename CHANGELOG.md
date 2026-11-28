@@ -9,6 +9,12 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::math`: `layer_height_blend()`, `layer_height_blend_score()` and `max_layer_height_blend_count`, the blend
+  weights of up to 8 layers meeting by height (`doc/erhe/math.md` "Layer height blend").
+- `erhe::primitive`: the layer height blend switch of a layered material - `Material::layer_height_blend_property`,
+  `get_layer_height_blend()`, `set_layer_height_blend()`, `Material_values::layer_height_blend`
+  (`doc/erhe/primitive.md` "Layer materials").
+- `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND` (`doc/erhe/shader_variants.md` "Layer materials").
 - `erhe::terrain`: `Surface_entry_mask`, `all_surface_entries` and `Chunk_build_settings::set_entries`: a painted share
   whose base or overlay entry holds no material takes the rule's weights (`doc/erhe/terrain.md` "Surface map").
 - `erhe::asset_store`: the item kind `Item_kind::terrain_surface` (12), a terrain region's surface map

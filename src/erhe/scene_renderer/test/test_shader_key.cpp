@@ -428,3 +428,47 @@ TEST(Shader_key_layer_materials, axis_follows_the_material_and_the_format)
     layered->set_layer_materials(erhe::primitive::Layer_materials{});
     EXPECT_FALSE(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
 }
+
+// USE_LAYER_HEIGHT_BLEND is the layered material's switch under USE_LAYER_MATERIALS (doc/erhe/shader_variants.md
+// "Layer materials"); with the switch off the key is the one without the feature.
+TEST(Shader_key_layer_materials, height_blend_axis_follows_the_switch_under_the_layer_axis)
+{
+    Vertex_format layer_format = make_format(true);
+    layer_format.streams.push_back(
+        Vertex_stream{
+            3,
+            {
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+            }
+        }
+    );
+    const Vertex_format             plain_format = make_format(true);
+    const std::shared_ptr<Material> layered      = make_material(Bxdf_model::isotropic_brdf);
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = make_material(Bxdf_model::isotropic_brdf);
+    layered->set_layer_materials(layers);
+
+    const Shader_key off = Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE (off.get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(off.get(Shader_bool::USE_LAYER_HEIGHT_BLEND));
+
+    layered->set_layer_height_blend(true);
+    const Shader_key on = Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE(on.get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_TRUE(on.get(Shader_bool::USE_LAYER_HEIGHT_BLEND));
+    Shader_key on_without_axis = on;
+    on_without_axis.set(Shader_bool::USE_LAYER_HEIGHT_BLEND, false);
+    EXPECT_EQ(on_without_axis, off);
+
+    // Not without the weight attributes, nor without a layer.
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &plain_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_HEIGHT_BLEND));
+    layered->set_layer_materials(erhe::primitive::Layer_materials{});
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_HEIGHT_BLEND));
+
+    // A material without layers ignores the switch.
+    const std::shared_ptr<Material> plain = make_material(Bxdf_model::isotropic_brdf);
+    const Shader_key plain_off = Shader_key{}.derive(plain.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
+    plain->set_layer_height_blend(true);
+    EXPECT_EQ(Shader_key{}.derive(plain.get(), &layer_format, Vertex_space::node, Vertex_motion::rest), plain_off);
+}

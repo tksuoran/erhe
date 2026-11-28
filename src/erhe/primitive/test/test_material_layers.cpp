@@ -57,3 +57,23 @@ TEST(Material_layers, a_copy_carries_the_list)
     EXPECT_EQ(copy.get_layer_materials()[2], grass);
     EXPECT_TRUE(copy == material);
 }
+
+TEST(Material_layers, the_height_blend_switch_is_a_shader_variant_property_that_advances_the_serial)
+{
+    Material material{"layered"};
+    EXPECT_FALSE(material.get_layer_height_blend());
+    EXPECT_NE((Material::layer_height_blend_property.get().get_default_metadata().flags & erhe::property::Property_flags::affects_shader_variant), 0u);
+
+    const uint64_t before = material.get_change_serial();
+    material.set_layer_height_blend(true);
+    EXPECT_TRUE(material.get_layer_height_blend());
+    EXPECT_GT(material.get_change_serial(), before);
+    EXPECT_TRUE(material.get_values().layer_height_blend);
+
+    // A snapshot carries the switch.
+    erhe::primitive::Material_values values{};
+    values.layer_height_blend = true;
+    Material from_values{"from values"};
+    from_values.set_values(values);
+    EXPECT_TRUE(from_values.get_layer_height_blend());
+}

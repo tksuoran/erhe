@@ -91,6 +91,18 @@ auto is_detail_blend(const erhe::property::Dependency_object& object) -> bool
     return static_cast<const Material&>(object).get_detail_blend();
 }
 
+auto is_layered(const erhe::property::Dependency_object& object) -> bool
+{
+    return static_cast<const Material&>(object).has_layer_materials();
+}
+
+// The transition width and the height influence are also the values of the layer height blend.
+auto is_detail_or_layer_height_blend(const erhe::property::Dependency_object& object) -> bool
+{
+    const Material& material = static_cast<const Material&>(object);
+    return material.get_detail_blend() || (material.has_layer_materials() && material.get_layer_height_blend());
+}
+
 // A weight or height channel is one of the four components; `none` reads nothing.
 auto is_rgba_channel(const Property_value& v) -> bool
 {
@@ -255,12 +267,12 @@ const Property<Texture_channel> Material::detail_blend_height_channel_property =
 );
 const Property<float> Material::detail_blend_height_influence_property = Property<float>::register_property(
     "detail_blend_height_influence", c_owner,
-    Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.0f, .max = 1.0f, .presentation = Property_ui::Presentation::slider, .group = c_detail_blend_group, .tooltip = "0 makes the detail weight equal to the painted weight", .label = "Height Influence", .visible_when = is_detail_blend}},
+    Property_metadata{.default_value = 1.0f, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.0f, .max = 1.0f, .presentation = Property_ui::Presentation::slider, .group = c_detail_blend_group, .tooltip = "0 makes the detail weight equal to the painted weight", .label = "Height Influence", .visible_when = is_detail_or_layer_height_blend}},
     unit_range
 );
 const Property<float> Material::detail_blend_transition_width_property = Property<float>::register_property(
     "detail_blend_transition_width", c_owner,
-    Property_metadata{.default_value = 0.2f, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.0f, .max = 1.0f, .presentation = Property_ui::Presentation::slider, .group = c_detail_blend_group, .tooltip = "Share of the weight range over which one fragment goes from 0 to 1", .label = "Transition Width", .visible_when = is_detail_blend}},
+    Property_metadata{.default_value = 0.2f, .inherits = true, .flags = c_native, .ui = Property_ui{.min = 0.0f, .max = 1.0f, .presentation = Property_ui::Presentation::slider, .group = c_detail_blend_group, .tooltip = "Width of the blend's ramp: the share of the weight range (detail blend) or of the layer score range (layer height blend) over which a fragment goes from one side to the other", .label = "Transition Width", .visible_when = is_detail_or_layer_height_blend}},
     unit_range
 );
 const Property<float> Material::detail_blend_noise_amount_property = Property<float>::register_property(
@@ -276,6 +288,10 @@ const Property<float> Material::detail_blend_noise_scale_property = Property<flo
 const Property<Detail_blend_noise_space> Material::detail_blend_noise_space_property = Property<Detail_blend_noise_space>::register_property(
     "detail_blend_noise_space", c_owner, c_detail_blend_noise_space_enum_info,
     Property_metadata{.default_value = erhe::property::make_value(Detail_blend_noise_space::node), .inherits = true, .flags = c_variant_native, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Node space noise moves with the node, world space noise stays in the world", .label = "Noise Space", .visible_when = is_detail_blend}}
+);
+// The layer height blend (doc/plans/terrain_height_blend.md H3.1) selects a shader variant of a layered material.
+const Property<bool> Material::layer_height_blend_property = Property<bool>::register_property(
+    "layer_height_blend", c_owner, Property_metadata{.default_value = false, .inherits = true, .flags = c_variant, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Layers meet by the heights of their detail blend height textures", .label = "Layer Height Blend", .visible_when = is_layered}}
 );
 
 // Texture slots (D28): entry-store object references that inherit (a
@@ -940,7 +956,8 @@ auto Material::get_values() const -> Material_values
         .detail_blend_transition_width      = get_detail_blend_transition_width(),
         .detail_blend_noise_amount          = get_detail_blend_noise_amount(),
         .detail_blend_noise_scale           = get_detail_blend_noise_scale(),
-        .detail_blend_noise_space           = get_detail_blend_noise_space()
+        .detail_blend_noise_space           = get_detail_blend_noise_space(),
+        .layer_height_blend                 = get_layer_height_blend()
     };
 }
 
@@ -1007,6 +1024,7 @@ void Material::set_values(const Material_values& values)
     set_or_clear(*this, detail_blend_noise_amount_property,          values.detail_blend_noise_amount);
     set_or_clear(*this, detail_blend_noise_scale_property,           values.detail_blend_noise_scale);
     set_or_clear(*this, detail_blend_noise_space_property,           values.detail_blend_noise_space);
+    set_or_clear(*this, layer_height_blend_property,                 values.layer_height_blend);
 }
 
 auto Material::to_property_set(const Material_values& values) -> erhe::property::Property_set
@@ -1053,6 +1071,7 @@ auto Material::to_property_set(const Material_values& values) -> erhe::property:
     result.set(detail_blend_noise_amount_property,          make_value(values.detail_blend_noise_amount));
     result.set(detail_blend_noise_scale_property,           make_value(values.detail_blend_noise_scale));
     result.set(detail_blend_noise_space_property,           make_value(values.detail_blend_noise_space));
+    result.set(layer_height_blend_property,                 make_value(values.layer_height_blend));
     return result;
 }
 
@@ -1130,7 +1149,8 @@ auto Material::to_property_set(const Material_values& values) -> erhe::property:
         (lhs.detail_blend_transition_width      == rhs.detail_blend_transition_width     ) &&
         (lhs.detail_blend_noise_amount          == rhs.detail_blend_noise_amount         ) &&
         (lhs.detail_blend_noise_scale           == rhs.detail_blend_noise_scale          ) &&
-        (lhs.detail_blend_noise_space           == rhs.detail_blend_noise_space          );
+        (lhs.detail_blend_noise_space           == rhs.detail_blend_noise_space          ) &&
+        (lhs.layer_height_blend                 == rhs.layer_height_blend                );
 }
 
 [[nodiscard]] auto operator!=(const Material_values& lhs, const Material_values& rhs) -> bool
