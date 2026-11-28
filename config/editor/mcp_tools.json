@@ -1762,7 +1762,7 @@
     "name": "terrain_stroke"
   },
   {
-    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (raise, lower, smooth, flatten), radius (metres, 0.5 - 200), strength (0.01 - 100), falloff (0 - 1), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (raise, lower, smooth, flatten), radius (metres, 0.5 - 200), strength (0.01 - 100), falloff (0 - 1), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
     "inputSchema": {
       "properties": {},
       "type": "object"

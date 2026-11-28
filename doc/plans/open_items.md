@@ -211,6 +211,13 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   same `logs/log.txt` as a windowed editor the user runs there, and
   truncates it at its start; the scripts need a log path of their own.
 
+- Foliage Paint tool: its stroke commands become the active mouse command
+  at the first pointer motion, not at the press. A left press after a right
+  press whose remove stroke was refused begins a paint stroke that the
+  first motion ends, and Escape before the first motion goes to
+  `Logs.toggle_pause`. The Terrain tool activates its stroke command at the
+  press (`doc/editor/terrain.md` "Terrain tool"); the same change applies.
+
 - Box3D: `ICollision_shape::get_penetration_depth()`
   (`box3d_collision_shape.cpp`, used by `find_overlaps()`) has not been
   compiled or run (no Box3D build tree on the machines used).

@@ -48,9 +48,10 @@ The user tests the built steps windowed before the final pass. To look at:
   delete and undo.
 - Properties, Terrain group: the region grid (add with a click, remove
   with two), the snow height.
-- The Terrain tool in the hotbar: raise, lower, smooth and flatten, Shift
-  and the wheel for the radius, Escape during a stroke, undo and redo of
-  strokes.
+- The Terrain tool in the hotbar: a left drag applies the operation
+  (raise, lower, smooth, flatten), a right drag the opposite of raise or
+  lower while Alt + right drag still orbits the camera, Shift and the wheel
+  for the radius, Escape during a stroke, undo and redo of strokes.
 - Save Scene, close, open: the terrain comes back as sculpted;
   `<scene file name>.erhe_terrain` is beside the scene file.
 - Kit pieces placed on the terrain: a shape dragged from the Level Kit

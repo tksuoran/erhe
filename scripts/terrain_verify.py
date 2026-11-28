@@ -36,8 +36,12 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   chunks; terrain_stroke refuses invalid arguments (types included) and changes nothing; a stroke beside the terrain
   records nothing; the Terrain tool: set_active_tool terrain, a held left drag over the terrain changes the heights
   while held (terrain_get answers during the live edit, terrain_stroke is refused), the release records one undo
-  entry, Escape during a drag restores the heights and records nothing, a capture_screenshot with the tool active
-  shows the brush circle in the brush color; the group logs no warning or error;
+  entry, Escape during a drag restores the heights and records nothing, a held right drag with raise selected lowers
+  the height while held and records one lower entry at the release with the camera unmoved, a right drag with smooth
+  selected changes nothing, a left press while that right button is held begins nothing, Escape before the first
+  motion of a left press cancels its stroke, Alt + right drag moves the camera, a right drag beside the terrain turns the camera and
+  begins no stroke, a capture_screenshot with the tool active shows the brush circle in the brush color; the group
+  logs no warning or error;
 - undo: one undo after a stroke of many dabs restores the hash from before it, redo the hash after it, each stroke is
   one undo entry; the group logs no warning or error;
 - save: a never-saved scene's first Save Scene writes the terrain container `<file name>.erhe_terrain` with the terrain
@@ -61,8 +65,8 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   warning or error outside the unreadable cases;
 - place: a Block row dragged from the Level Kit window (module and surface snap on) over a flat terrain 3.5 m above the
   editor grid, over a sculpted plateau and, after the drag crossed the grid, over both and over a terrain at height 0
-  previews with its base at terrain_get_height under it and x / z the pointer's rounded to the module; the release
-  places one block at the shown pose as one undo entry;
+  previews with its base at terrain_get_height under it and x / z the pointer's rounded to the module, on a slope of
+  the plateau with a surface found and its position within the block's size of the terrain; the release places one block at the shown pose as one undo entry;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions]
@@ -758,6 +762,11 @@ def named_height(editor, scene, name, x, z):
     return None if reply.get("outside") else reply["height"]
 
 
+def height_at_named_normal(editor, scene, name, x, z):
+    reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": name, "x": x, "z": z})
+    return None if reply.get("outside") else reply.get("normal")
+
+
 def sculpt_height(editor, scene, local_x, local_z):
     x, z = sculpt_world(local_x, local_z)
     return named_height(editor, scene, SCULPT_NAME, x, z)
@@ -952,6 +961,10 @@ def run_tool(editor, scene):
     def hover_centre():
         editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
 
+    def camera_transform():
+        local = editor.call("get_node_details", {"scene_name": scene, "node_name": camera_name}).get("local_transform") or {}
+        return [round(v, 6) for v in list(local.get("translation", [])) + list(local.get("rotation_xyzw", []))]
+
     saved = tool_state(editor)
     reply = editor.call("set_active_tool", {"tool": "terrain"})
     check("tool: set_active_tool terrain makes the Terrain tool active",
@@ -1036,6 +1049,95 @@ def run_tool(editor, scene):
         editor.wait_idle()
         check("tool: undo of the tool's stroke restores the hash from before it", terrain_get(editor, scene).get("hash") == hash0)
 
+        # The right drag: the opposite of raise or lower, nothing with smooth; the camera stays, Alt + right still moves it.
+        camera0 = camera_transform()
+        depth = len(undo_entries(editor))
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "hold": True, "button": "right"})
+        held_height = height_at(editor, scene, x0, z0)["height"]
+        held_state = editor.call("get_input_state")
+        held_tool = tool_state(editor)
+        held_depth = len(undo_entries(editor))
+        check("tool: during a held right drag with raise selected a lower stroke is open, the height under the pointer has sunk and nothing is recorded yet",
+              (held_height < h0 - 0.1) and (held_depth == depth) and (held_state.get("active_mouse_command") == "Terrain_tool.inverted_stroke")
+              and held_tool.get("stroke_open") and (held_tool.get("stroke_button") == "right") and (held_tool.get("stroke_operation") == "lower"),
+              f"height {h0} -> {held_height}, depth {held_depth} / {depth}, command {held_state.get('active_mouse_command')}, "
+              f"stroke {held_tool.get('stroke_button')} {held_tool.get('stroke_operation')}")
+        editor.call("mouse_release", {"button": "right"})
+        editor.wait_idle()
+        entries = undo_entries(editor)
+        h1 = height_at(editor, scene, x0, z0)["height"]
+        camera1 = camera_transform()
+        check("tool: the right release records one undo entry, a lower stroke, the height under the pointer sank and the camera did not move",
+              (len(entries) == depth + 1) and ("Terrain stroke lower" in entries[-1].get("description", "")) and (h1 < h0 - 0.1)
+              and (camera1 == camera0) and (tool_state(editor).get("stroke_open") is False),
+              f"depth {len(entries)} / {depth + 1}, last {entries[-1].get('description', '')[:120] if entries else None}, height {h0} -> {h1}, "
+              f"camera {camera0} -> {camera1}")
+        editor.call("undo")
+        editor.wait_idle()
+
+        editor.call("terrain_set_tool_settings", {"operation": "smooth"})
+        depth = len(undo_entries(editor))
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "button": "right", "hold": True})
+        held_open = tool_state(editor).get("stroke_open")
+        editor.call("mouse_release", {"button": "right"})
+        editor.wait_idle()
+        camera1 = camera_transform()
+        check("tool: a right drag with smooth selected begins no stroke, changes no height, records nothing and leaves the camera",
+              (held_open is False) and (len(undo_entries(editor)) == depth) and (terrain_get(editor, scene).get("hash") == hash0) and (camera1 == camera0),
+              f"stroke open while held {held_open}, depth {len(undo_entries(editor))} / {depth}, camera {camera0} -> {camera1}")
+
+        # A left press while the right button is held without a stroke is the tool's and begins nothing; the
+        # motion after it ends nothing either.
+        editor.call("inject_input_events", {"events": [
+            {"type": "mouse_move", "frame": 0, "x": cx, "y": cy},
+            {"type": "mouse_button", "frame": 1, "button": "right", "pressed": True},
+            {"type": "mouse_button", "frame": 2, "button": "left", "pressed": True}]})
+        after_press = tool_state(editor)
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "frame": i, "x": cx + 3.0 * (i + 1), "y": cy} for i in range(6)]})
+        after_motion = tool_state(editor)
+        motion_depth = len(undo_entries(editor))
+        editor.call("inject_input_events", {"events": [
+            {"type": "mouse_button", "frame": 0, "button": "left", "pressed": False},
+            {"type": "mouse_button", "frame": 1, "button": "right", "pressed": False}]})
+        editor.wait_idle()
+        camera1 = camera_transform()
+        check("tool: with smooth selected and the right button held, a left press begins no stroke, the motion records nothing "
+              "and the releases record nothing, the camera unmoved",
+              (after_press.get("stroke_open") is False) and (after_motion.get("stroke_open") is False) and (motion_depth == depth)
+              and (len(undo_entries(editor)) == depth) and (terrain_get(editor, scene).get("hash") == hash0) and (camera1 == camera0),
+              f"open after press {after_press.get('stroke_open')} ({after_press.get('stroke_button')} {after_press.get('stroke_operation')}), "
+              f"after motion {after_motion.get('stroke_open')}, depth {motion_depth} / {len(undo_entries(editor))} / {depth}, camera {camera0} -> {camera1}")
+
+        # Escape right after the press, before any pointer motion, cancels the stroke.
+        editor.call("terrain_set_tool_settings", {"operation": "raise"})
+        editor.call("inject_input_events", {"events": [
+            {"type": "mouse_move", "frame": 0, "x": cx, "y": cy},
+            {"type": "mouse_button", "frame": 1, "button": "left", "pressed": True}]})
+        editor.wait_frames(3)
+        pressed = tool_state(editor)
+        pressed_hash = terrain_get(editor, scene).get("hash")
+        editor.call("inject_input_events", {"events": [
+            {"type": "key", "frame": 0, "keycode": "escape", "pressed": True},
+            {"type": "key", "frame": 1, "keycode": "escape", "pressed": False}]})
+        escaped = tool_state(editor)
+        escaped_hash = terrain_get(editor, scene).get("hash")
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "frame": i, "x": cx + 3.0 * (i + 1), "y": cy} for i in range(4)]
+                                            + [{"type": "mouse_button", "frame": 4, "button": "left", "pressed": False}]})
+        editor.wait_idle()
+        check("tool: Escape after a left press with no pointer motion yet cancels the stroke: the heights from before it, nothing recorded",
+              pressed.get("stroke_open") and (pressed_hash != hash0) and (escaped.get("stroke_open") is False) and (escaped_hash == hash0)
+              and (terrain_get(editor, scene).get("hash") == hash0) and (len(undo_entries(editor)) == depth),
+              f"open after press {pressed.get('stroke_open')}, changed {pressed_hash != hash0}, open after Escape {escaped.get('stroke_open')}, "
+              f"restored {escaped_hash == hash0}, depth {len(undo_entries(editor))} / {depth}")
+        editor.call("terrain_set_tool_settings", {"operation": "smooth"})
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "button": "right", "modifiers": ["menu"]})
+        editor.wait_idle()
+        camera1 = camera_transform()
+        check("tool: Alt + right drag still moves the camera while the tool has a brush, and sculpts nothing",
+              (camera1 != camera0) and (terrain_get(editor, scene).get("hash") == hash0) and (len(undo_entries(editor)) == depth),
+              f"camera {camera0} -> {camera1}")
+        editor.call("terrain_set_tool_settings", {"operation": "raise"})
+
         # The brush-centre rule: a hit whose (x, z) has a quad gives a brush at the terrain's height there, one whose
         # (x, z) has none gives none. Beside the terrain: no brush and no stroke.
         ensure_sculpt_terrain(editor, scene)
@@ -1052,6 +1154,14 @@ def run_tool(editor, scene):
               (state.get("brush") is None) and (len(undo_entries(editor)) == depth)
               and (terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == sculpt_before.get("hash")),
               f"brush {json.dumps(state.get('brush'))}, depth {len(undo_entries(editor))} / {depth}")
+        camera0 = camera_transform()
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 10, "button": "right"})
+        editor.wait_idle()
+        camera1 = camera_transform()
+        check("tool: a right drag beside the terrain begins no stroke and turns the camera as it does without the tool",
+              (not any("Terrain stroke" in e.get("description", "") for e in undo_entries(editor)[depth:]))
+              and (terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == sculpt_before.get("hash")) and (camera1 != camera0),
+              f"entries {[e.get('description', '')[:60] for e in undo_entries(editor)[depth:]]}, camera {camera0} -> {camera1}")
 
         # On an outer skirt wall the hit's (x, z) lies on the terrain's edge: a brush there or none are both the rule;
         # a stroke started there changes allocated samples only and records at most one entry.
@@ -1940,7 +2050,7 @@ def run_place(editor):
             return ltv.wait_preview(editor, lambda r: ltv.close(r.get("hover_position") or [99, 99, 99], point, 0.15)
                                     and ((r.get("kit_item_drag") or {}).get("visible") is True))
 
-        def drag_block(label, terrain, aim, via=None):
+        def drag_block(label, terrain, aim, via=None, slope=False):
             """Drags the Block row to the aimed point (through the via point first), reads the preview while held, releases;
             checks the preview and the placed piece against terrain_get_height and returns the shown position."""
             known = {p["id"] for p in ltv.pieces(editor, scene)}
@@ -1961,12 +2071,23 @@ def run_place(editor):
             placed = added[0] if len(added) == 1 else {}
             position = drag.get("position") or [99.0, 99.0, 99.0]
             ground = named_height(editor, scene, terrain, position[0], position[2])
-            check(f"place: dragging the Block row over {label} previews it on the terrain surface under the pointer: its base at "
-                  f"terrain_get_height under its position within 1 mm, x and z the pointer's rounded to the module",
-                  bool(drag.get("visible")) and drag.get("surface_found") and (ground is not None)
-                  and (abs(position[1] - ground) <= 1.0e-3) and (abs(drag.get("world_aabb", {}).get("min", [0, 99, 0])[1] - ground) <= 1.0e-3)
-                  and all(abs(position[i] - round(aim[i])) < 1.0e-4 for i in (0, 2)),
-                  f"crossed the grid at {crossed}, hover {held.get('hover_position')}, shown {position} {drag.get('world_aabb')}, ground {ground}")
+            if slope:
+                # On a slope the base is offset along the surface normal: the shown position is bounded by the block's size.
+                aabb = drag.get("world_aabb") or {}
+                size = max((aabb.get("max", [0, 0, 0])[i] - aabb.get("min", [0, 0, 0])[i]) for i in range(3)) if aabb else 0.0
+                hover = held.get("hover_position") or [99.0, 99.0, 99.0]
+                check(f"place: dragging the Block row over {label} shows the preview with a surface found, its position within the "
+                      f"block's size of the pointer's surface point",
+                      bool(drag.get("visible")) and (drag.get("surface_found") is True) and (0.0 < size < 10.0)
+                      and (math.dist(position, hover) <= size),
+                      f"hover {hover}, shown {position}, size {size}, surface_found {drag.get('surface_found')}")
+            else:
+                check(f"place: dragging the Block row over {label} previews it on the terrain surface under the pointer: its base at "
+                      f"terrain_get_height under its position within 1 mm, x and z the pointer's rounded to the module",
+                      bool(drag.get("visible")) and drag.get("surface_found") and (ground is not None)
+                      and (abs(position[1] - ground) <= 1.0e-3) and (abs(drag.get("world_aabb", {}).get("min", [0, 99, 0])[1] - ground) <= 1.0e-3)
+                      and all(abs(position[i] - round(aim[i])) < 1.0e-4 for i in (0, 2)),
+                      f"crossed the grid at {crossed}, hover {held.get('hover_position')}, shown {position} {drag.get('world_aabb')}, ground {ground}")
             check(f"place: the release over {label} places one block at the shown pose, one undo entry",
                   (len(added) == 1) and (placed.get("shape") == "basic.block") and ltv.close(placed.get("position", [9, 9, 9]), position, 1.0e-5)
                   and (undo_depth(editor) == depth + 1),
@@ -1977,6 +2098,14 @@ def run_place(editor):
         check("place: the flat terrain's block stands at 3.5 m, not on the grid at 0", abs(flat[1] - PLACE_HEIGHT) <= 1.0e-3, str(flat))
         top = drag_block("the sculpted plateau", PLACE_NAME, [PLATEAU[0] + 0.3, PLACE_HEIGHT + PLATEAU_RISE, PLATEAU[1] - 0.4])
         check("place: the plateau's block stands at the raised height", abs(top[1] - (PLACE_HEIGHT + PLATEAU_RISE)) <= 1.0e-3, str(top))
+        # The plateau's falloff band (9 .. 12 m from its centre) slopes.
+        slope_x, slope_z = PLATEAU[0] + 10.3, PLATEAU[1] + 0.2
+        slope_y = named_height(editor, scene, PLACE_NAME, slope_x, slope_z)
+        slope_normal = height_at_named_normal(editor, scene, PLACE_NAME, slope_x, slope_z)
+        check("place setup: the aimed point lies on a slope of the plateau",
+              (slope_y is not None) and (PLACE_HEIGHT + 0.5 < slope_y < PLACE_HEIGHT + PLATEAU_RISE - 0.5) and (slope_normal is not None) and (slope_normal[1] < 0.95),
+              f"height {slope_y}, normal {slope_normal}")
+        drag_block("a slope of the plateau", PLACE_NAME, [slope_x, slope_y if slope_y is not None else PLACE_HEIGHT, slope_z], slope=True)
         drag_block("the flat terrain after crossing the grid", PLACE_NAME, [24.4, PLACE_HEIGHT, -10.3], via=GRID_POINT)
         drag_block("the plateau after crossing the grid", PLACE_NAME, [PLATEAU[0] - 0.6, PLACE_HEIGHT + PLATEAU_RISE, PLATEAU[1] + 1.4], via=GRID_POINT)
         drag_block("the terrain in the grid's plane after crossing the grid", ZERO_NAME, [60.3, 0.0, -3.4], via=GRID_POINT)

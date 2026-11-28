@@ -336,6 +336,10 @@ namespace {
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
     };
+    const std::optional<Terrain_stroke_button>          stroke_button    = tool.get_stroke_button();
+    const std::optional<erhe::terrain::Brush_operation> stroke_operation = tool.get_stroke_operation();
+    reply["stroke_button"]    = stroke_button.has_value()    ? json(c_str(stroke_button.value()))    : json();
+    reply["stroke_operation"] = stroke_operation.has_value() ? json(c_str(stroke_operation.value())) : json();
     if (context.editor_settings != nullptr) {
         reply["brush_color"]  = to_json(context.editor_settings->debug_visualizations_style.terrain_brush_color);
         reply["stroke_color"] = to_json(context.editor_settings->debug_visualizations_style.terrain_stroke_color);

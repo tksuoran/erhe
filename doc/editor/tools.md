@@ -50,7 +50,7 @@ Defines the Tool abstraction and the Tools container, plus several concrete tool
 
 - **`Foliage_paint_tool`** (`level/foliage_paint_tool.hpp`) -- Paints foliage kit pieces onto the surfaces under a spherical brush with a left drag and removes them with a right drag, one undo entry per stroke; Shift + wheel sets the brush radius and Escape cancels a stroke (`doc/editor/level_tools.md` "Foliage paint").
 
-- **`Terrain_tool`** (`terrain/terrain_tool.hpp`) -- Sculpts a terrain under a circular brush laid on its surface with a left drag (raise, lower, smooth or flatten), one undo entry per stroke; Shift + wheel sets the brush radius and Escape cancels a stroke (`doc/editor/terrain.md` "Terrain tool").
+- **`Terrain_tool`** (`terrain/terrain_tool.hpp`) -- Sculpts a terrain under a circular brush laid on its surface with a left drag (raise, lower, smooth or flatten) and the opposite of raise or lower with a right drag, one undo entry per stroke; Shift + wheel sets the brush radius and Escape cancels a stroke (`doc/editor/terrain.md` "Terrain tool").
 
 - **`Clipboard`** -- Cut/copy/paste for scene items.
 

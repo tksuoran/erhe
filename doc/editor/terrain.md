@@ -325,25 +325,43 @@ smooth, flatten), radius (default 20 m), strength (default 5) and falloff
   - falloff), and a short vertical line at the centre. The colors are
   `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
   Debug Visualizations style (Terrain Brush row).
-- A plain left press with a brush begins a stroke (`Terrain_stroke`); while
-  the button is held the tool's update command applies one dab per update at
-  the brush centre with the frame's time step (`Time::get_frame_advance_ns()`;
-  1/60 s on the deterministic clock), at most `max_tool_dab_time_step` (50
-  ms): below 20 frames per second a stroke slows down instead of growing its
-  dabs. The stroke rebuilds the chunks per dab; then the tool sets the brush
-  centre and circles to the new heights. The release ends the stroke (one undo entry, or none
-  when nothing changed). Escape cancels it. Losing the tool's priority ends
-  an open stroke as a release does.
+- A plain left press with a brush begins a stroke of the operation
+  (`Terrain_stroke`). A plain right press with a brush begins a stroke of
+  the opposite operation when the operation is raise or lower (raise gives
+  lower, lower gives raise) and none with smooth or flatten. With a brush
+  the plain right press is the tool's in either case, so a plain right drag
+  does not turn the camera, while Alt + right drag tumbles it as without
+  the tool (both drag bindings match their modifiers exactly). Without a
+  brush a right press reaches the camera and the viewport context menu.
+  The two commands are `Terrain_tool.stroke` and
+  `Terrain_tool.inverted_stroke`.
+- The press makes its command the active mouse command at once, with or
+  without a stroke: while that button is held, no mouse command accepts
+  the other button's press (it begins nothing, and the camera does not see
+  it), and the tool's keys come first (Escape cancels also before the
+  first pointer motion). A stroke ends at the release of its own button.
+- While the button is held the tool's update command applies one dab per
+  update at the brush centre with the frame's time step
+  (`Time::get_frame_advance_ns()`; 1/60 s on the deterministic clock), at
+  most `max_tool_dab_time_step` (50 ms): below 20 frames per second a
+  stroke slows down instead of growing its dabs. The stroke rebuilds the
+  chunks per dab; then the tool sets the brush centre and circles to the
+  new heights. The release of the stroke's button ends the stroke (one
+  undo entry, or none when nothing changed). Escape cancels it. Losing the
+  tool's priority ends an open stroke as a release does.
 - Shift and the wheel scale the radius by 1.1 per step within 0.5 .. 200 m
   (T4.3). A change of a value, by the wheel or a Tool Properties widget,
-  applies to the open stroke's next dab and to the brush at once.
+  applies to the open stroke's next dab and to the brush at once; a right
+  stroke keeps the operation it began with.
 - `set_operation()`, `set_radius()`, `set_strength()` and `set_falloff()`
   are the one change site of the values, used by the widgets, the wheel and
   MCP `terrain_set_tool_settings`.
 - Tool Properties: Operation, Radius, Strength, Falloff, the radius the
-  hovered terrain allows when it is below the configured one, and what the
-  last stroke did (dabs, the most chunks one dab rebuilt).
-- The press, the release, the cancel and an abandoned stroke log at info.
+  hovered terrain allows when it is below the configured one, one line
+  naming the bindings, and what the last stroke did (dabs, the most chunks
+  one dab rebuilt).
+- The begin (with its button and operation), the release, the cancel and an
+  abandoned stroke log at info.
 
 ## Storage
 
@@ -570,7 +588,9 @@ not met in practice).
   stroke of the tool).
 - `terrain_get_tool_settings`: the tool's values, whether it is active, its
   brush (terrain id, centre, radius on that terrain, the drawn circle's
-  radius), whether a stroke is open, and the brush colors of the style.
+  radius), whether a stroke is open, the open stroke's button
+  (`stroke_button`: left, right) and operation (`stroke_operation`), null
+  without one, and the brush colors of the style.
   `terrain_set_tool_settings` sets operation, radius, strength and falloff
   as the widgets do, each argument type-checked and range-checked before any
   changes.
@@ -623,9 +643,16 @@ height with its circle at the radius, Shift + wheel scaling the radius by
 pixels of the brush color the one without it lacks, a held left drag
 changing the heights while held with nothing recorded and `terrain_stroke`
 refused, the release recording one entry and raising the height under the
-pointer, Escape restoring the heights, undo restoring the hash, a pointer
-beside the terrain giving no brush and no stroke, a pointer on a skirt wall
-giving no brush or one on the edge and a stroke there changing allocated
+pointer, Escape restoring the heights, undo restoring the hash, a held right
+drag with raise selected open as a right lower stroke that sinks the height
+while held, its release one lower entry with the camera unmoved, a right
+drag with smooth selected opening no stroke, changing nothing and leaving
+the camera, a left press while that right button is held beginning
+nothing through the motion and the releases, Escape after a left press
+before any motion restoring the heights with nothing recorded, Alt +
+right drag moving the camera, a pointer beside the terrain giving no brush
+and no stroke and a right drag there turning the camera, a pointer on a
+skirt wall giving no brush or one on the edge and a stroke there changing allocated
 samples only, a brush at each of 98 interior pointer positions of a terrain
 at 100 km with 0.25 m spacing; turning edge lines on queues no full build of
 a chunk and a rebuilt chunk has no Geometry like its neighbours; no warning
@@ -671,7 +698,10 @@ above the editor grid, over a sculpted plateau, and after the drag crossed
 the grid over that terrain, the plateau and a second terrain at height 0,
 the preview shows with its base at `terrain_get_height` under its position
 within 1 mm and x and z the pointer's rounded to the module, and the
-release places one block at the shown pose as one undo entry). `--keep`
+release places one block at the shown pose as one undo entry; the same
+holds on a slope of the plateau's falloff band, where the preview shows
+with a surface found and its position within the block's size of the
+pointer's surface point). `--keep`
 keeps the work directory with the images.
 
 ## Future work

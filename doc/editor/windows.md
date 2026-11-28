@@ -69,8 +69,8 @@ there (`Viewport_context_menu`, `windows/viewport_context_menu.*`).
   motion before the release drops it, so a right drag stays with the drags
   bound to the button (the camera turn, the physics drag). A command that
   consumes the right press comes first: the Brush tool's insert, the
-  material paint tool's pick and the Foliage Paint tool's remove stroke
-  while their tool is active, a modal mesh
+  material paint tool's pick, the Foliage Paint tool's remove stroke and
+  the Terrain tool's right stroke while their tool is active, a modal mesh
   component gesture's cancel. A tool handle or a rendertarget's own UI under
   the pointer takes the click too. The binding is editable in the Input
   Bindings window like any other.

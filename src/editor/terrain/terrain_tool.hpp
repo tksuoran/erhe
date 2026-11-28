@@ -40,17 +40,30 @@ inline constexpr std::size_t terrain_brush_segment_count = 64;
 [[nodiscard]] auto to_brush_operation (Terrain_brush_operation operation) -> erhe::terrain::Brush_operation;
 [[nodiscard]] auto to_config_operation(erhe::terrain::Brush_operation operation) -> Terrain_brush_operation;
 
-// The left drag: the press begins a stroke, the release ends it.
+// The button of a stroke: left applies the selected operation, right the opposite of raise or lower.
+enum class Terrain_stroke_button : unsigned int
+{
+    left,
+    right
+};
+
+[[nodiscard]] auto c_str(Terrain_stroke_button button) -> const char*;
+
+// The opposite of raise or lower; smooth and flatten have none.
+[[nodiscard]] auto get_inverted_operation(erhe::terrain::Brush_operation operation) -> std::optional<erhe::terrain::Brush_operation>;
+
+// A drag of one button: the press begins a stroke, the release of that button ends it.
 class Terrain_tool_stroke_command : public erhe::commands::Command
 {
 public:
-    Terrain_tool_stroke_command(erhe::commands::Commands& commands, Terrain_tool& tool);
+    Terrain_tool_stroke_command(erhe::commands::Commands& commands, const char* name, Terrain_tool& tool, Terrain_stroke_button button);
     void try_ready          () override;
     auto try_call_with_input(erhe::commands::Input_arguments& input) -> bool override;
     void on_inactive        () override;
 
 private:
-    Terrain_tool& m_tool;
+    Terrain_tool&         m_tool;
+    Terrain_stroke_button m_button;
 };
 
 // Shift + wheel: the brush radius.
@@ -137,15 +150,18 @@ public:
     void handle_priority_update(int old_priority, int new_priority)      override;
 
     // Commands
-    [[nodiscard]] auto is_stroke_ready() const -> bool;
-    void               begin_stroke   ();
-    void               end_stroke     ();
+    [[nodiscard]] auto is_stroke_ready(Terrain_stroke_button button) const -> bool;
+    void               begin_stroke   (Terrain_stroke_button button);
+    void               end_stroke     (Terrain_stroke_button button);
     [[nodiscard]] auto cancel_stroke  () -> bool;
     [[nodiscard]] auto adjust_radius  (float wheel_steps) -> bool;
     void               apply_dab      ();
 
     [[nodiscard]] auto get_brush     () const -> const std::optional<Terrain_brush>&;
     [[nodiscard]] auto is_stroke_open() const -> bool;
+    // The open stroke's button and operation; none without a stroke.
+    [[nodiscard]] auto get_stroke_button   () const -> std::optional<Terrain_stroke_button>;
+    [[nodiscard]] auto get_stroke_operation() const -> std::optional<erhe::terrain::Brush_operation>;
     [[nodiscard]] auto get_config    () const -> const Terrain_tool_config&;
     // The distance of the brush circle's first point from the brush centre, in the horizontal plane.
     [[nodiscard]] auto get_circle_radius() const -> float;
@@ -165,6 +181,7 @@ private:
     void update_brush       ();
     void update_brush_circles();
     void on_settings_changed();
+    void finish_stroke      ();
     [[nodiscard]] auto is_pointer_in_view(const Scene_view& scene_view) const -> bool;
     [[nodiscard]] auto get_brush_settings(const Terrain& terrain) const -> Terrain_brush_settings;
 
@@ -173,10 +190,12 @@ private:
     erhe::message_bus::Subscription<Hover_mesh_message>       m_hover_mesh_subscription;
     erhe::message_bus::Subscription<Close_scene_message>      m_close_scene_subscription;
     Terrain_tool_stroke_command                               m_stroke_command;
+    Terrain_tool_stroke_command                               m_inverted_stroke_command;
     Terrain_tool_radius_command                               m_radius_command;
     Terrain_tool_cancel_command                               m_cancel_command;
     Terrain_tool_dab_command                                  m_dab_command;
     Terrain_stroke                                            m_stroke;
+    Terrain_stroke_button                                     m_stroke_button{Terrain_stroke_button::left}; // of the open stroke
     std::optional<Terrain_brush>                              m_brush;
     Terrain_brush_circle                                      m_outer_circle;
     Terrain_brush_circle                                      m_falloff_circle;

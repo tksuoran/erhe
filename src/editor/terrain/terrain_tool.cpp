@@ -82,16 +82,42 @@ auto to_config_operation(const erhe::terrain::Brush_operation operation) -> Terr
     return Terrain_brush_operation::raise;
 }
 
+auto c_str(const Terrain_stroke_button button) -> const char*
+{
+    switch (button) {
+        case Terrain_stroke_button::left:  return "left";
+        case Terrain_stroke_button::right: return "right";
+    }
+    return "?";
+}
+
+auto get_inverted_operation(const erhe::terrain::Brush_operation operation) -> std::optional<erhe::terrain::Brush_operation>
+{
+    switch (operation) {
+        case erhe::terrain::Brush_operation::raise: return erhe::terrain::Brush_operation::lower;
+        case erhe::terrain::Brush_operation::lower: return erhe::terrain::Brush_operation::raise;
+        case erhe::terrain::Brush_operation::smooth:
+        case erhe::terrain::Brush_operation::flatten: return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 #pragma region Commands
-Terrain_tool_stroke_command::Terrain_tool_stroke_command(erhe::commands::Commands& commands, Terrain_tool& tool)
-    : Command{commands, "Terrain_tool.stroke"}
-    , m_tool {tool}
+Terrain_tool_stroke_command::Terrain_tool_stroke_command(
+    erhe::commands::Commands&   commands,
+    const char* const           name,
+    Terrain_tool&               tool,
+    const Terrain_stroke_button button
+)
+    : Command {commands, name}
+    , m_tool  {tool}
+    , m_button{button}
 {
 }
 
 void Terrain_tool_stroke_command::try_ready()
 {
-    if (m_tool.is_stroke_ready()) {
+    if (m_tool.is_stroke_ready(m_button)) {
         set_ready();
     }
 }
@@ -100,7 +126,9 @@ auto Terrain_tool_stroke_command::try_call_with_input(erhe::commands::Input_argu
 {
     // The press (called while Ready) begins the stroke; motion while the button is held is consumed.
     if (get_command_state() == erhe::commands::State::Ready) {
-        m_tool.begin_stroke();
+        m_tool.begin_stroke(m_button);
+        // Active from the press: no other mouse command accepts the other button, and Escape reaches the tool first.
+        set_active();
         return true;
     }
     return get_command_state() == erhe::commands::State::Active;
@@ -108,7 +136,7 @@ auto Terrain_tool_stroke_command::try_call_with_input(erhe::commands::Input_argu
 
 void Terrain_tool_stroke_command::on_inactive()
 {
-    m_tool.end_stroke();
+    m_tool.end_stroke(m_button);
 }
 
 Terrain_tool_radius_command::Terrain_tool_radius_command(erhe::commands::Commands& commands, Terrain_tool& tool)
@@ -156,11 +184,12 @@ Terrain_tool::Terrain_tool(
 )
     : Tool            {context, tools, Tool_flags::toolbox}
     , m_config        {config}
-    , m_stroke_command{commands, *this}
-    , m_radius_command{commands, *this}
-    , m_cancel_command{commands, *this}
-    , m_dab_command   {commands, *this}
-    , m_stroke        {context}
+    , m_stroke_command         {commands, "Terrain_tool.stroke",          *this, Terrain_stroke_button::left}
+    , m_inverted_stroke_command{commands, "Terrain_tool.inverted_stroke", *this, Terrain_stroke_button::right}
+    , m_radius_command         {commands, *this}
+    , m_cancel_command         {commands, *this}
+    , m_dab_command            {commands, *this}
+    , m_stroke                 {context}
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -169,16 +198,19 @@ Terrain_tool::Terrain_tool(
     set_icon         (icon_set.custom_icons, icon_set.icons.pull);
 
     m_stroke_command.set_host(this);
+    m_inverted_stroke_command.set_host(this);
     m_radius_command.set_host(this);
     m_cancel_command.set_host(this);
     m_dab_command   .set_host(this);
     commands.register_command(&m_stroke_command);
+    commands.register_command(&m_inverted_stroke_command);
     commands.register_command(&m_radius_command);
     commands.register_command(&m_cancel_command);
     commands.register_command(&m_dab_command);
     commands.bind_command_to_update(&m_dab_command);
-    // Exactly the binding's modifiers: a press with others reaches the camera's drags.
-    commands.bind_command_to_mouse_drag (&m_stroke_command, erhe::window::Mouse_button_left, true, 0u, erhe::commands::Drag_modifier_match::exact);
+    // Exactly the binding's modifiers: a press with others reaches the camera's drags (Alt + right drag tumbles).
+    commands.bind_command_to_mouse_drag (&m_stroke_command,          erhe::window::Mouse_button_left,  true, 0u, erhe::commands::Drag_modifier_match::exact);
+    commands.bind_command_to_mouse_drag (&m_inverted_stroke_command, erhe::window::Mouse_button_right, true, 0u, erhe::commands::Drag_modifier_match::exact);
     commands.bind_command_to_mouse_wheel(&m_radius_command, erhe::window::Key_modifier_bit_shift);
     commands.bind_command_to_key        (&m_cancel_command, erhe::window::Key_escape, erhe::commands::Button_trigger::Button_pressed);
 
@@ -222,6 +254,22 @@ auto Terrain_tool::get_brush() const -> const std::optional<Terrain_brush>&
 auto Terrain_tool::is_stroke_open() const -> bool
 {
     return m_stroke.is_open();
+}
+
+auto Terrain_tool::get_stroke_button() const -> std::optional<Terrain_stroke_button>
+{
+    if (!m_stroke.is_open()) {
+        return std::nullopt;
+    }
+    return m_stroke_button;
+}
+
+auto Terrain_tool::get_stroke_operation() const -> std::optional<erhe::terrain::Brush_operation>
+{
+    if (!m_stroke.is_open()) {
+        return std::nullopt;
+    }
+    return m_stroke.get_settings().operation;
 }
 
 auto Terrain_tool::get_config() const -> const Terrain_tool_config&
@@ -290,9 +338,8 @@ void Terrain_tool::handle_priority_update(const int old_priority, const int new_
     if (new_priority < old_priority) {
         // A drag in progress ends with its stroke (on_inactive()); no active mouse command is left behind.
         m_stroke_command.set_inactive();
-        if (m_stroke.is_open()) {
-            end_stroke();
-        }
+        m_inverted_stroke_command.set_inactive();
+        finish_stroke();
         disable_command_host();
         m_brush.reset();
     }
@@ -395,7 +442,12 @@ void Terrain_tool::update_brush_circles()
 void Terrain_tool::on_settings_changed()
 {
     if (m_stroke.is_open()) {
-        m_stroke.set_settings(get_brush_settings(*m_stroke.get_terrain()));
+        Terrain_brush_settings settings = get_brush_settings(*m_stroke.get_terrain());
+        if (m_stroke_button == Terrain_stroke_button::right) {
+            // A right stroke keeps the operation it began with.
+            settings.operation = m_stroke.get_settings().operation;
+        }
+        m_stroke.set_settings(settings);
     }
     if (m_brush.has_value()) {
         const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
@@ -409,10 +461,14 @@ void Terrain_tool::on_settings_changed()
     }
 }
 
-auto Terrain_tool::is_stroke_ready() const -> bool
+auto Terrain_tool::is_stroke_ready(const Terrain_stroke_button button) const -> bool
 {
     if (!is_enabled() || m_stroke.is_open() || !m_brush.has_value() || m_brush->scene_root.expired()) {
         return false;
+    }
+    // With a brush the plain right press is the tool's, also when the operation has no opposite: the camera does not turn.
+    if (button == Terrain_stroke_button::right) {
+        return true;
     }
     const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
     if (!terrain || (find_terrain_system(*terrain) == nullptr)) {
@@ -421,7 +477,7 @@ auto Terrain_tool::is_stroke_ready() const -> bool
     return (m_context.operation_stack != nullptr) && (m_context.operation_stack->get_undo_block_reason() == nullptr);
 }
 
-void Terrain_tool::begin_stroke()
+void Terrain_tool::begin_stroke(const Terrain_stroke_button button)
 {
     if (!m_brush.has_value() || m_stroke.is_open()) {
         return;
@@ -430,14 +486,23 @@ void Terrain_tool::begin_stroke()
     if (!terrain) {
         return;
     }
-    const Terrain_brush_settings settings = get_brush_settings(*terrain);
-    const std::string            refusal  = m_stroke.begin(terrain, settings, m_brush->center, Terrain_chunk_rebuild::per_dab);
+    Terrain_brush_settings settings = get_brush_settings(*terrain);
+    if (button == Terrain_stroke_button::right) {
+        const std::optional<erhe::terrain::Brush_operation> inverted = get_inverted_operation(settings.operation);
+        if (!inverted.has_value()) {
+            return;
+        }
+        settings.operation = inverted.value();
+    }
+    const std::string refusal = m_stroke.begin(terrain, settings, m_brush->center, Terrain_chunk_rebuild::per_dab);
     if (!refusal.empty()) {
         m_last_stroke = "did not begin: " + refusal;
-        log_tools->info("Terrain tool: the {} stroke on '{}' did not begin: {}", c_str(settings.operation), terrain->get_name(), refusal);
+        log_tools->info("Terrain tool: the {} {} stroke on '{}' did not begin: {}", c_str(button), c_str(settings.operation), terrain->get_name(), refusal);
         return;
     }
-    m_last_stroke = fmt::format("{} stroke open on '{}'", c_str(settings.operation), terrain->get_name());
+    m_stroke_button = button;
+    m_last_stroke   = fmt::format("{} stroke open on '{}'", c_str(settings.operation), terrain->get_name());
+    log_tools->info("Terrain tool: {} {} stroke began on '{}'", c_str(button), c_str(settings.operation), terrain->get_name());
 }
 
 void Terrain_tool::apply_dab()
@@ -465,7 +530,15 @@ void Terrain_tool::apply_dab()
     update_brush_circles();
 }
 
-void Terrain_tool::end_stroke()
+void Terrain_tool::end_stroke(const Terrain_stroke_button button)
+{
+    // Only the release of the stroke's own button ends it.
+    if (button == m_stroke_button) {
+        finish_stroke();
+    }
+}
+
+void Terrain_tool::finish_stroke()
 {
     if (!m_stroke.is_open()) {
         return;
@@ -562,7 +635,7 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     if (m_brush.has_value() && (m_brush->radius < m_config.radius)) {
         ImGui::TextWrapped("The radius is %.2f m on this terrain (%d sample spacings).", m_brush->radius, erhe::terrain::max_dab_radius_samples);
     }
-    ImGui::TextUnformatted("Left drag sculpts, Shift + wheel sets the radius, Escape cancels a stroke.");
+    ImGui::TextWrapped("Left drag: the operation; right drag: the opposite of raise or lower. Shift + wheel sets the radius, Escape cancels a stroke.");
     ImGui::SeparatorText("Last Stroke");
     ImGui::TextWrapped("%s", m_last_stroke.empty() ? "No stroke yet." : m_last_stroke.c_str());
 }
