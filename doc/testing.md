@@ -104,7 +104,7 @@ the editor compiles; a second run passes. Judge that case on the second run.
 The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/curve_verify.py`, `scripts/navigation_verify.py`,
 `scripts/prepared_asset_verify.py`, `scripts/prepared_asset_bistro_verify.py`,
-`scripts/level_shape_render.py`, `scripts/foliage_wind_verify.py`) launch their headless editor through
+`scripts/level_shape_render.py`, `scripts/foliage_wind_verify.py`, `scripts/terrain_verify.py`) launch their headless editor through
 `prepared_asset_verify.Editor`. The editor runs on its deterministic clock
 and every wait reads the condition it waits for (AGENTS.md "Waiting for the
 editor: no time-based sleeps"):

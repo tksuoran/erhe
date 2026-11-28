@@ -1,4 +1,5 @@
 #include "operations/async_raytrace_kickoff_operation.hpp"
+#include "terrain/terrain.hpp"
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
@@ -854,6 +855,10 @@ auto request_lod_generation(
     for (const std::shared_ptr<erhe::Item_base>& item : items) {
         std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(item);
         if (!mesh) {
+            continue;
+        }
+        // A terrain chunk keeps the stored chain its terrain gave it.
+        if (find_part_terrain(*mesh) != nullptr) {
             continue;
         }
         Scene_root* const mesh_host = dynamic_cast<Scene_root*>(mesh->get_item_host());

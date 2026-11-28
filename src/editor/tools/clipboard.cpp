@@ -19,6 +19,7 @@
 #include "scene/scene_commands.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_view.hpp"
+#include "terrain/terrain.hpp"
 #include "tools/tools.hpp"
 #include "tools/selection_tool.hpp"
 
@@ -303,6 +304,11 @@ auto Clipboard::try_paste(
         log_tools->info("Paste refused: {}", layout_refusal.value());
         return false;
     }
+    const std::optional<std::string> terrain_refusal = terrain_child_refusal(*target_parent);
+    if (terrain_refusal.has_value()) {
+        log_tools->info("Paste refused: {}", terrain_refusal.value());
+        return false;
+    }
     // TODO Paste into content library
 
     Compound_operation::Parameters compound_parameters{};
@@ -314,6 +320,7 @@ auto Clipboard::try_paste(
             continue;
         }
         std::shared_ptr<erhe::Item_base> clone_of_item = item->clone();
+        ERHE_VERIFY(clone_of_item); // the clipboard holds clonable items only (copy_refusal())
         const auto& dst_hierarchy = std::dynamic_pointer_cast<erhe::Hierarchy>(clone_of_item);
         if (dst_hierarchy) {
             remap_copied_surface_attachments(*src_hierarchy, *dst_hierarchy);

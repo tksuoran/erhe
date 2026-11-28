@@ -531,6 +531,7 @@ erhe_target_sources_grouped(
     mcp/mcp_server_shared.cpp
     mcp/mcp_server_shared.hpp
     mcp/mcp_server_skinning.cpp
+    mcp/mcp_server_terrain.cpp
     mcp/mcp_server_tool_list.cpp
     mcp/mcp_server_ui.cpp
     navigation/navigation_seeds.cpp
@@ -888,6 +889,12 @@ erhe_target_sources_grouped(
     texture_graph/nodes/texture_output_node.hpp
     task_guard.cpp
     task_guard.hpp
+    terrain/terrain.cpp
+    terrain/terrain.hpp
+    terrain/terrain_create_operation.cpp
+    terrain/terrain_create_operation.hpp
+    terrain/terrain_system.cpp
+    terrain/terrain_system.hpp
     time.cpp
     time.hpp
     tools/bone_visualization.cpp
@@ -1608,6 +1615,7 @@ target_link_libraries(
         erhe::scene
         erhe::scene_renderer
         erhe::task
+        erhe::terrain
         erhe::texgen
         erhe::time
         erhe::ui

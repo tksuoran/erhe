@@ -241,7 +241,8 @@ void add_material_asset_references(
     scene_root.get_scene().for_each_node(
         [&consider_material](const std::shared_ptr<erhe::scene::Node>& node) {
             const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node.get());
-            if (mesh) {
+            // A session_only mesh is not exported, so its materials are not candidates.
+            if (mesh && ((mesh->get_flag_bits() & erhe::Item_flags::session_only) == 0)) {
                 for (const erhe::scene::Mesh_primitive& primitive : mesh->get_primitives()) {
                     consider_material(primitive.material);
                 }

@@ -2494,7 +2494,7 @@ auto Mcp_server::action_level_snap_to_surface(const json& args) -> std::string
         if (std::find(excluded.begin(), excluded.end(), mesh.get()) != excluded.end()) {
             return make_error_content("level_snap_to_surface: node " + id.dump() + " is listed twice; nothing was moved");
         }
-        const std::optional<std::string> refusal = locked_layout_refusal(*mesh);
+        const std::optional<std::string> refusal = read_only_part_refusal(*mesh);
         if (refusal.has_value() && !query_only) {
             return make_error_content("level_snap_to_surface: " + refusal.value() + "; nothing was moved");
         }

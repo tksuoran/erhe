@@ -1447,6 +1447,153 @@
     "name": "place_brush_instances"
   },
   {
+    "description": "Create a height map terrain item (doc/editor/terrain.md) under the scene root as ONE undo entry, executed at once: the item, its regions filled flat or from fractal noise, and its chunk meshes (64 x 64 quads each, with a five level LOD chain and skirts). The terrain keeps world axes and unit scale; position is its world translation. Undo removes it, redo restores it with the same heights. The terrain lives in memory only: Save Scene does not write it yet. The reply is the terrain_get reply plus scene_name.",
+    "inputSchema": {
+      "properties": {
+        "fill": {
+          "description": "Fill of the new regions (default flat at height 0)",
+          "properties": {
+            "amplitude": {
+              "description": "Noise amplitude of the first octave in metres (default 10)",
+              "type": "number"
+            },
+            "feature_size": {
+              "description": "Noise wavelength of the first octave in metres, 0.01 .. 1e6 (default 100)",
+              "type": "number"
+            },
+            "height": {
+              "description": "Flat height in metres; the noise is added to it (default 0)",
+              "type": "number"
+            },
+            "kind": {
+              "description": "flat or noise (default flat)",
+              "enum": [
+                "flat",
+                "noise"
+              ],
+              "type": "string"
+            },
+            "octave_count": {
+              "description": "Noise octaves 1 .. 16, each half the amplitude and wavelength of the one before (default 6)",
+              "type": "integer"
+            },
+            "seed": {
+              "description": "Noise seed, 0 .. 4294967295 (default 0)",
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "Name of the terrain item (default 'Terrain'); refused when the scene root has a child of that name",
+          "type": "string"
+        },
+        "position": {
+          "description": "World position of the terrain item (default origin); sample (0, 0) lies there",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "region_count": {
+          "description": "Regions to allocate along x and z from region_min (default [1, 1]); at most 64 regions and 4096 x 4096 samples",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "region_min": {
+          "description": "Region coordinate [i, j] of the first region to allocate (default [0, 0])",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "region_size": {
+          "description": "Samples per region side: 64, 128, 256, 512 or 1024 (default 256)",
+          "type": "integer"
+        },
+        "sample_spacing": {
+          "description": "Distance between neighbour samples in metres, 0.25 .. 16 (default 1)",
+          "type": "number"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_create"
+  },
+  {
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, position (world translation), sample_spacing, region_size, snow_height, region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (null without regions), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_get"
+  },
+  {
+    "description": "The terrain surface at a world position (doc/editor/terrain.md): height (world y), position [x, height, z] and normal (world), interpolated over the quad's two triangles exactly as level 0 of the chunk mesh draws them, so a ray straight down meets the same height; outside true (and no height) where no quad exists.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        },
+        "x": {
+          "description": "World x",
+          "type": "number"
+        },
+        "z": {
+          "description": "World z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene_name",
+        "x",
+        "z"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_get_height"
+  },
+  {
     "description": "The level kit catalog (doc/editor/level_tools.md \"MCP\"): the kits (name, display_name, triangle_ceiling, shape ids) and per shape its id (<kit>.<shape>), former_ids (ids the shape had before, which saved pieces and layout items may still name; every tool that takes a shape id resolves them to the shape), kit, name, kind, description, tags, parameters (name, description, type float|int|enum, unit, default, min, max; a float default resolved against the scene's level settings, with its default_scale meters|modules|wall_heights and default_factor; an enum's values; derive fixed|derivable, default_derived (in the shape's default mask) and for a derivable float or int derive_min and derive_max (a float's in meters, resolved against the level settings, with its derive_step); an enum derives over all its values), default_derive (the default mask's parameter names), default_size and default_bounds (the mesh at the defaults, meters), material_slots (in slot order: slot, default_material and alternatives, palette material names; nature.tree and nature.palm have bark and foliage, nature.cliff cliff and grass), connectors (at the defaults: name, position, outward and up in the piece's local space, and types: the connector types it accepts, generic | wall | wall-floor | floor | rail, two connectors joining only when they share one; the riders (railing, battlement, entablature) stand by a base accepting rail on a wall's top or a floor layout's rail_<i>; property_mappings: the standard properties the shape takes when connected, each {property: room.height | floor.thickness | wall.thickness | child.length | floor.material | wall.material, target: the parameter or material slot it maps onto}, empty for most shapes; level_get_connectors gives a placed piece's in world space), light_frames (at the defaults, at most four: name, position and direction (where the light shines) in the piece's local space, and the values a new light node of the frame starts with: type point|spot, color, intensity, range, inner_spot_angle and outer_spot_angle; shadow casting starts off; doc/editor/level_tools.md \"Lights on pieces\"), normal_style, triangle_budget, collision (the kind a piece of the default values gets: convex_hull | triangle_mesh | box: a box of the mesh bounds in the piece's frame | none: no physics body, not navigation input and no snap surface, nature.water), collision_by_values (true: the kind depends on the values, a box for some of them and collision of the shape's own kind for the others, e.g. the pillar's square profile; level_get_pieces states each piece's), mesh_kind (solid: a closed mesh | surface: an open stated surface, nature.water), seeded (true: the generator draws from the seed, so each seed is another mesh) and mirror_planes (x, z: the planes through the origin the mesh is symmetric about at every parameter value, which level_mirror_group uses for an exact mirror image; empty for the seeded nature shapes). Also the scene's level {module, wall_height}, shape_count and the palette (name, linear base_color, roughness, linear emissive). cached_brush_count: the kit brushes alive in the cache (held by a piece or an undo entry; doc/editor/level_tools.md \"Kit brushes\").",
     "inputSchema": {
       "properties": {

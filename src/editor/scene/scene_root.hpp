@@ -100,6 +100,7 @@ class Geometry_graph_mesh_system;
 class Node_physics_system;
 class Foliage_system;
 class Joint_system;
+class Terrain_system;
 class Physics_drag_constraint;
 class Node_physics;
 class Raytrace_primitive;
@@ -473,6 +474,9 @@ public:
     // unregister_prim() report every joint entering and leaving the tree.
     [[nodiscard]] auto get_joint_system() -> Joint_system&;
     [[nodiscard]] auto get_joint_system() const -> const Joint_system&;
+    // The terrains of this scene (doc/editor/terrain.md); register_node() and unregister_node() report them.
+    [[nodiscard]] auto get_terrain_system() -> Terrain_system&;
+    [[nodiscard]] auto get_terrain_system() const -> const Terrain_system&;
     // True when a live joint constraint of this scene references rigid_body.
     // Asked at events (selection, drag start), never per frame: a selected
     // jointed dynamic body stays dynamic, and a Transform tool drag pulls it
@@ -836,6 +840,7 @@ private:
     std::unique_ptr<Node_physics_system>            m_node_physics_system;
     std::unique_ptr<Foliage_system>                 m_foliage_system;
     std::unique_ptr<Joint_system>                   m_joint_system;
+    std::unique_ptr<Terrain_system>                 m_terrain_system;
     // Own mutex: register_node runs on load workers.
     mutable ERHE_PROFILE_MUTEX(std::mutex, m_navigation_seed_mutex);
     std::vector<std::shared_ptr<erhe::scene::Node>> m_navigation_seed_nodes;

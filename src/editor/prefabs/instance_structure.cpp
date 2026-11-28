@@ -2,6 +2,7 @@
 
 #include "level/kit_layout.hpp"
 #include "parsers/usd.hpp"
+#include "terrain/terrain.hpp"
 
 #include "erhe_file/file.hpp"
 #include "erhe_item/composition_arc.hpp"
@@ -75,6 +76,10 @@ auto instance_structure_refusal(const erhe::Item_base& item) -> std::optional<st
     const erhe::Composition_arc*           arc = nullptr;
     const erhe::Hierarchy*                 carrier = find_carrier(parent.get(), arc);
     if (carrier == nullptr) {
+        std::optional<std::string> terrain_refusal = terrain_part_refusal(item);
+        if (terrain_refusal.has_value()) {
+            return terrain_refusal;
+        }
         return locked_layout_refusal(item);
     }
     return fmt::format(
@@ -83,11 +88,24 @@ auto instance_structure_refusal(const erhe::Item_base& item) -> std::optional<st
     );
 }
 
+auto read_only_part_refusal(const erhe::Item_base& item) -> std::optional<std::string>
+{
+    std::optional<std::string> terrain_refusal = terrain_part_refusal(item);
+    if (terrain_refusal.has_value()) {
+        return terrain_refusal;
+    }
+    return locked_layout_refusal(item);
+}
+
 auto instance_child_refusal(const erhe::Hierarchy& parent) -> std::optional<std::string>
 {
     const erhe::Composition_arc* arc = nullptr;
     const erhe::Hierarchy*       carrier = find_carrier(&parent, arc);
     if (carrier == nullptr) {
+        std::optional<std::string> terrain_refusal = terrain_child_refusal(parent);
+        if (terrain_refusal.has_value()) {
+            return terrain_refusal;
+        }
         return locked_layout_child_refusal(parent);
     }
     if (carrier == &parent) {
@@ -110,7 +128,7 @@ auto is_instance_structure_protected(const erhe::Item_base& item) -> bool
     }
     const std::shared_ptr<erhe::Hierarchy> parent = hierarchy->get_parent().lock();
     const erhe::Composition_arc*           arc = nullptr;
-    return (find_carrier(parent.get(), arc) != nullptr) || static_cast<bool>(find_locking_kit_layout(item));
+    return (find_carrier(parent.get(), arc) != nullptr) || (find_part_terrain(item) != nullptr) || static_cast<bool>(find_locking_kit_layout(item));
 }
 
 auto is_instance_content(const erhe::Hierarchy& hierarchy) -> bool
@@ -122,7 +140,7 @@ auto is_instance_content(const erhe::Hierarchy& hierarchy) -> bool
 auto refuses_instance_child(const erhe::Hierarchy& parent) -> bool
 {
     const erhe::Composition_arc* arc = nullptr;
-    if (find_carrier(&parent, arc) != nullptr) {
+    if ((find_carrier(&parent, arc) != nullptr) || refuses_terrain_child(parent)) {
         return true;
     }
     const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(&parent);

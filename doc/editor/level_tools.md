@@ -839,7 +839,8 @@ edited directly; unlocked, it leaves them alone and they are ordinary pieces.
   - Structure: `instance_structure_refusal()` and `instance_child_refusal()`
     (`prefabs/instance_structure.hpp`) and their bool forms refuse an item
     below a locked kit layout node and an insert under one
-    (`locked_layout_refusal()`, `locked_layout_child_refusal()`), so delete,
+    (`read_only_part_refusal()`, which forwards to `locked_layout_refusal()`,
+    and `locked_layout_child_refusal()`), so delete,
     reparent (the item tree's drag and drop, `reparent_item`), paste into the
     node (`clipboard_paste`, the item tree's Paste and Create entries, and
     `Clipboard::try_paste()` for the Paste command), `create_node` and the

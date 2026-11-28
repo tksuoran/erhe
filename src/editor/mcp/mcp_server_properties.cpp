@@ -5,6 +5,7 @@
 // so enumerations travel as their labels.
 
 #include "mcp/mcp_server.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
 #include "level/level_kits.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -357,11 +358,11 @@ auto Mcp_server::action_set_item_property(const json& args) -> std::string
     if (property->is_read_only()) {
         return make_error_content("Property '" + property_name + "' is read-only");
     }
+    if (const std::optional<std::string> refusal = read_only_part_refusal(*item); refusal.has_value()) {
+        return make_error_content(refusal.value() + "; nothing was changed");
+    }
     if (target->is_write_sealed(*property)) { // D24; lock_edit itself stays writable
         return make_error_content("Item '" + item->get_name() + "' is sealed (lock_edit): set lock_edit false or unlock_items first, or edit the prefab's source scene");
-    }
-    if (const std::optional<std::string> refusal = locked_layout_refusal(*item); refusal.has_value()) {
-        return make_error_content(refusal.value() + "; nothing was changed");
     }
     const bool kit_layout_value = is_kit_layout_property(*property) && !sub_object.has_value();
     const bool computed_writable = property->get_metadata(target->get_property_owner_type()).is_computed_writable(); // D26
@@ -546,7 +547,7 @@ auto Mcp_server::action_set_item_style(const json& args) -> std::string
     if (item->is_sealed()) {
         return make_error_content("Item '" + item->get_name() + "' is sealed (lock_edit): unlock_items first");
     }
-    if (const std::optional<std::string> refusal = locked_layout_refusal(*item); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal(*item); refusal.has_value()) {
         return make_error_content(refusal.value() + "; nothing was changed");
     }
     const erhe::property::Property_set source_values = erhe::property::Property_set::read_local_values(*source);
@@ -621,7 +622,7 @@ auto Mcp_server::action_clear_item_style(const json& args) -> std::string
     if (item->is_sealed()) {
         return make_error_content("Item '" + item->get_name() + "' is sealed (lock_edit): unlock_items first");
     }
-    if (const std::optional<std::string> refusal = locked_layout_refusal(*item); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal(*item); refusal.has_value()) {
         return make_error_content(refusal.value() + "; nothing was changed");
     }
     if (!item->get_style()) {

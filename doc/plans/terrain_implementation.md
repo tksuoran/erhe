@@ -15,30 +15,8 @@ Builds and runs use the Linux headless Vulkan tree
 
 ## Steps
 
-Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`).
-
-### 2 The terrain item and its chunks
-
-D6 and D7 without the UI: `editor::Terrain`, `Terrain_system`, the chunk
-nodes and meshes with the stored level of detail chain, the shared
-material, `update_chunks()`, `Terrain_create_operation`, the click on a
-chunk selecting the item, and the MCP tools `terrain_create`,
-`terrain_get` and `terrain_get_height` (D10).
-
-- New: `src/editor/terrain/`, `src/editor/mcp/mcp_server_terrain.cpp`,
-  `scripts/terrain_verify.py`, the editor feature's document (D1).
-- Gate: `scripts/terrain_verify.py --only-create --only-render
-  --only-pick`.
-  - create: a 2 x 2 region noise terrain reports its settings, 512 x 512
-    samples, a chunk count of 64 and a hash that is the same on a second
-    run; undo removes it and redo restores the same hash; the terrain is
-    listed in the scene's items and its chunks are not.
-  - render: `render_scene_image` from a camera above the terrain shows
-    terrain colors over most of the image; the draw list statistics or a
-    scene query show chunks near the camera at level 0 and far chunks at a
-    higher level.
-  - pick: MCP `raycast` straight down at three positions hits the terrain
-    at the height `terrain_get_height` reports, within 1 mm.
+Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`), and
+step 2, the terrain item and its chunks (`doc/editor/terrain.md`).
 
 ### 3 Regions and the terrain's UI
 
@@ -115,6 +93,5 @@ the dirty region set.
 ## User test
 
 Written at the final pass: the steps the user walks through windowed, and
-the points of the design the user rules on after seeing them (level
-switches of D7, the ramp of D5, the tool's feel of D8, Q3 and Q4 of the
+the points of the design the user rules on after seeing them (the ramp of D5, the tool's feel of D8, Q3 and Q4 of the
 requirements).

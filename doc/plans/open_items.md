@@ -561,6 +561,16 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
 
 ## Rendering features
 
+- Shadow lines at triangle creases under the default `receiver_plane`
+  bias with `pcf_4x4` and `cull_back`: 1 px dark lines on the edges
+  between lit triangles that meet at an angle (a noise terrain's 1 m
+  triangles near the camera, the facet edges of a low-poly torus). They
+  are in the shadow visibility term, fade with `shadow_bias`
+  `normal_offset` and vanish with `shadow_cull_mode` `cull_front`. The
+  receiver plane extrapolated across an edge is compared against the
+  neighbour triangle's depth; the mode needs a crease term
+  (`doc/erhe/shadows.md`, the receiver plane taps). Accepted on terrain in
+  its first increment (`doc/plans/terrain.md` G10).
 - Radiance cascades remaining work and the change-driven refit for both
   probe producers (`doc/plans/radiance_cascades.md` "Remaining work",
   `doc/plans/ddgi.md`).

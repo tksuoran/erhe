@@ -95,6 +95,7 @@ Item_insert_remove_operation::Item_insert_remove_operation(const Parameters& par
     m_active_item_before     = selection.get_active_item();
     m_index_in_parent_insert = parameters.index_in_parent;
     m_first_insert           = parameters.first_insert;
+    m_children               = parameters.children;
 
     if (parameters.mode == Mode::insert) {
         m_after_parent = parameters.parent;
@@ -105,25 +106,27 @@ Item_insert_remove_operation::Item_insert_remove_operation(const Parameters& par
 
         const auto& children = parameters.item->get_children();
         const auto parent = parameters.item->get_parent().lock();
-        for (const auto& child : children) {
-            // Editor-generated bone proxies are not content and must not be
-            // recorded: Bone_visualization detaches them when their skin
-            // unregisters, so a recorded parent change would replay against a
-            // proxy that is no longer where the record says (undo's parent
-            // VERIFY), and undo would resurrect a proxy next to the fresh one
-            // the re-registered skin creates. Selection::delete_items skips
-            // them the same way.
-            if ((child->get_flag_bits() & editor::Editor_item_flags::bone_proxy) != 0) {
-                continue;
+        if (m_children == Item_remove_children::promote) {
+            for (const auto& child : children) {
+                // Editor-generated bone proxies are not content and must not be
+                // recorded: Bone_visualization detaches them when their skin
+                // unregisters, so a recorded parent change would replay against a
+                // proxy that is no longer where the record says (undo's parent
+                // VERIFY), and undo would resurrect a proxy next to the fresh one
+                // the re-registered skin creates. Selection::delete_items skips
+                // them the same way.
+                if ((child->get_flag_bits() & editor::Editor_item_flags::bone_proxy) != 0) {
+                    continue;
+                }
+                m_parent_changes.push_back(
+                    std::make_shared<Item_parent_change_operation>(
+                        parent,
+                        child,
+                        std::shared_ptr<erhe::Hierarchy>{},
+                        std::shared_ptr<erhe::Hierarchy>{}
+                    )
+                );
             }
-            m_parent_changes.push_back(
-                std::make_shared<Item_parent_change_operation>(
-                    parent,
-                    child,
-                    std::shared_ptr<erhe::Hierarchy>{},
-                    std::shared_ptr<erhe::Hierarchy>{}
-                )
-            );
         }
 
         log_operations->trace("selection size = {}", m_selection_after.size());
@@ -183,20 +186,22 @@ void Item_insert_remove_operation::execute(App_context& context)
 
         const auto& children = m_item->get_children();
         m_parent_changes.clear();
-        for (const auto& child : children) {
-            // See the constructor: bone proxies are never recorded.
-            if ((child->get_flag_bits() & editor::Editor_item_flags::bone_proxy) != 0) {
-                continue;
+        if (m_children == Item_remove_children::promote) {
+            for (const auto& child : children) {
+                // See the constructor: bone proxies are never recorded.
+                if ((child->get_flag_bits() & editor::Editor_item_flags::bone_proxy) != 0) {
+                    continue;
+                }
+                log_operations->trace("  child -> parent {}", child->get_name(), m_before_parent->get_name());
+                m_parent_changes.push_back(
+                    std::make_shared<Item_parent_change_operation>(
+                        m_before_parent,
+                        child,
+                        std::shared_ptr<erhe::Hierarchy>{},
+                        std::shared_ptr<erhe::Hierarchy>{}
+                    )
+                );
             }
-            log_operations->trace("  child -> parent {}", child->get_name(), m_before_parent->get_name());
-            m_parent_changes.push_back(
-                std::make_shared<Item_parent_change_operation>(
-                    m_before_parent,
-                    child,
-                    std::shared_ptr<erhe::Hierarchy>{},
-                    std::shared_ptr<erhe::Hierarchy>{}
-                )
-            );
         }
     } else {
         m_index_in_parent = m_index_in_parent_insert;
@@ -207,8 +212,7 @@ void Item_insert_remove_operation::execute(App_context& context)
     }
 
     if (m_mode == Mode::remove) {
-        // The children have been promoted; what is left under m_item is what
-        // actually leaves the scene.
+        // What is left under m_item (all of it in keep mode, nothing promoted) actually leaves the scene.
         note_subtree_removed(context, m_item);
     }
 

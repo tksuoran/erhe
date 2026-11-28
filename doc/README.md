@@ -371,6 +371,7 @@ flowchart TD
 - [editor/selection.md](editor/selection.md) (stable): Per-scene selection and active scene
 - [editor/settings_codegen_scene_reference.md](editor/settings_codegen_scene_reference.md) (stable): Reference map for three subsystems that are easy to lose track of: the editor settings model, the `erhe_codegen` struct generator, and scene save / load
 - [editor/style_library.md](editor/style_library.md) (mostly stable): Style items: live property inheritance, assignment, persistence
+- [editor/terrain.md](editor/terrain.md) (experimental): Height map terrain in a scene: the Terrain item, its chunk meshes with the stored LOD chain and skirts, the per-scene Terrain_system and update_chunks, Terrain_create_operation, the chunk pick redirect, MCP terrain_create / terrain_get / terrain_get_height
 - [editor/texture_graph.md](editor/texture_graph.md) (mostly stable): Procedural texture graph status against Material Maker
 - [editor/tools.md](editor/tools.md) (stable): Defines the Tool abstraction and the Tools container, plus several concrete tools for interacting with the 3D scene
 - [editor/transform.md](editor/transform.md) (stable): Transform gizmo system for interactive translate, rotate, and scale operations

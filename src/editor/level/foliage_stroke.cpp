@@ -420,7 +420,7 @@ auto Foliage_stroke::remove_stamp(const glm::vec3 center) -> std::string
             continue;
         }
         std::shared_ptr<erhe::scene::Node> node = system.get_node(candidate.handle);
-        if (locked_layout_refusal(*node).has_value()) {
+        if (read_only_part_refusal(*node).has_value()) {
             continue;
         }
         m_remove_items.push_back(node);

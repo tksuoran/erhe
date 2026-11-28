@@ -93,6 +93,7 @@ Icon_set::Icon_set(
     type_icons[editor::Editor_item_types::index_joint               ] = { .code = icons.physics,     .color = glm::vec4{0.2f, 0.5f, 1.0f, 1.0f}};
     type_icons[editor::Editor_item_types::index_raytrace            ] = { .code = icons.raytrace,    .color = glm::vec4{0.5f, 0.5f, 0.5f, 1.0f}};
     type_icons[editor::Editor_item_types::index_grid                ] = { .code = icons.grid,        .color = glm::vec4{0.0f, 0.6f, 0.0f, 1.0f}};
+    type_icons[editor::Editor_item_types::index_terrain             ] = { .code = icons.grid,        .color = glm::vec4{0.7f, 0.55f, 0.3f, 1.0f}};
     type_icons[erhe::Item_type::index_texture             ] = { .code = icons.texture,     .color = glm::vec4{0.5f, 0.8f, 1.0f, 1.0f}};
     type_icons[editor::Editor_item_types::index_graph_texture       ] = { .code = icons.texture,     .color = glm::vec4{0.5f, 0.8f, 1.0f, 1.0f}};
     type_icons[editor::Editor_item_types::index_asset_folder        ] = { .code = icons.folder,      .color = glm::vec4{1.0f, 0.5f, 0.0f, 1.0f}};

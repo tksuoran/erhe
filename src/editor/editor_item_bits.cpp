@@ -68,7 +68,8 @@ constexpr erhe::Item_type_info c_editor_item_types[] = {
     { Editor_item_types::index_graph_mesh,             "Graph_mesh"             },
     { Editor_item_types::index_asset_file_texture,     "Asset_file_texture"     },
     { Editor_item_types::index_style,                  "Style"                  },
-    { Editor_item_types::index_asset_file_usd,         "Asset_file_usd"         }
+    { Editor_item_types::index_asset_file_usd,         "Asset_file_usd"         },
+    { Editor_item_types::index_terrain,                "Terrain"                }
 };
 
 // A persistent editor flag bit as a bridged boolean of every item.

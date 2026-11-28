@@ -1,4 +1,5 @@
 #include "operations/operations_window.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
 #include "level/level_kits.hpp"
 #include "editor_item_bits.hpp"
@@ -613,7 +614,7 @@ namespace {
             log_operations->info("Operation refused: '{}' is a locked kit layout node; its children are made from its values", node->get_name());
             return true;
         }
-        const std::optional<std::string> refusal = locked_layout_refusal(*item);
+        const std::optional<std::string> refusal = read_only_part_refusal(*item);
         if (refusal.has_value()) {
             log_operations->info("Operation refused: {}", refusal.value());
             return true;

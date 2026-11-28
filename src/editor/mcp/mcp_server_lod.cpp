@@ -5,6 +5,7 @@
 // primitives' requests and chains.
 
 #include "mcp/mcp_server.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 #include "app_context.hpp"
@@ -209,7 +210,7 @@ auto Mcp_server::action_generate_lods(const json& args) -> std::string
         }
     } else {
         const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*scene_root, args, "node_id", "node_name");
-        if (const std::optional<std::string> layout_refusal = node ? locked_layout_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
+        if (const std::optional<std::string> layout_refusal = node ? read_only_part_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
             return make_error_content("generate_lods: " + layout_refusal.value() + "; nothing was changed");
         }
         if (!node) {

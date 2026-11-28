@@ -244,6 +244,7 @@
 #include "erhe_task/executor.hpp"
 #include "erhe_task/task.hpp"
 #include "erhe_task/task_log.hpp"
+#include "erhe_terrain/terrain_log.hpp"
 #include "erhe_raytrace/raytrace_log.hpp"
 #include "erhe_renderer/debug_renderer.hpp"
 #include "erhe_scene_renderer/content_wide_line_interface.hpp"
@@ -6223,6 +6224,7 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         erhe::scene::initialize_logging();
         erhe::scene_renderer::initialize_logging();
         erhe::task::initialize_logging();
+        erhe::terrain::initialize_logging();
         erhe::window::initialize_logging();
         erhe::ui::initialize_logging();
 #if defined(ERHE_USD_LIBRARY_LIGHTUSD)

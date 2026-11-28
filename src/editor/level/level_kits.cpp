@@ -2406,7 +2406,7 @@ auto Level_kits::connect_piece(Scene_root& scene_root, const std::shared_ptr<erh
     if (!result.error.empty()) {
         return result;
     }
-    const std::optional<std::string> refusal = locked_layout_refusal(*node);
+    const std::optional<std::string> refusal = read_only_part_refusal(*node);
     if (refusal.has_value()) {
         result.error = refusal.value();
         return result;
@@ -2648,7 +2648,7 @@ auto Level_kits::set_connector_switches(
     if (!result.error.empty()) {
         return result;
     }
-    const std::optional<std::string> refusal = locked_layout_refusal(*node);
+    const std::optional<std::string> refusal = read_only_part_refusal(*node);
     if (refusal.has_value()) {
         result.error = refusal.value();
         return result;
@@ -3042,7 +3042,7 @@ void apply_preview_primitives(App_context& context, const std::shared_ptr<erhe::
     if (!out_mesh || (out_mesh->get_item_host() == nullptr)) {
         return "the node is not a mesh of a scene";
     }
-    const std::optional<std::string> refusal = locked_layout_refusal(*out_mesh);
+    const std::optional<std::string> refusal = read_only_part_refusal(*out_mesh);
     if (refusal.has_value()) {
         return refusal.value();
     }
@@ -3333,7 +3333,7 @@ auto Level_kits::set_slot_material(
         result.error = fmt::format("the node is not a mesh of scene '{}'", scene_root.get_name());
         return result;
     }
-    const std::optional<std::string> refusal = locked_layout_refusal(*mesh);
+    const std::optional<std::string> refusal = read_only_part_refusal(*mesh);
     if (refusal.has_value()) {
         result.error = refusal.value();
         return result;
@@ -3420,7 +3420,7 @@ auto Level_kits::find_replace_skip(const std::shared_ptr<erhe::scene::Node>& nod
 {
     const erhe::scene::Node&                 node   = *node_in;
     const std::shared_ptr<erhe::scene::Mesh> mesh   = std::dynamic_pointer_cast<erhe::scene::Mesh>(node_in);
-    const std::optional<std::string>         locked = locked_layout_refusal(node);
+    const std::optional<std::string>         locked = read_only_part_refusal(node);
     const std::optional<Kit_piece_data>      record = mesh ? read_kit_piece(*mesh) : std::optional<Kit_piece_data>{};
     Kit_parameter_values old_values;
     const std::string record_problem = record.has_value() ? read_piece_values(record.value(), old_values) : std::string{};

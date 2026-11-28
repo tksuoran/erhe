@@ -3,6 +3,7 @@
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
@@ -333,7 +334,7 @@ auto Mcp_server::action_animation_create_key(const json& args) -> std::string
     if (nodes.empty()) {
         return make_error_content(error);
     }
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::scene::Node>>{nodes}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::scene::Node>>{nodes}); refusal.has_value()) {
         return make_error_content("animation keying: " + refusal.value() + "; nothing was changed");
     }
 
@@ -452,7 +453,7 @@ auto Mcp_server::action_animation_delete_key(const json& args) -> std::string
     if (nodes.empty()) {
         return make_error_content(error);
     }
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::scene::Node>>{nodes}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::scene::Node>>{nodes}); refusal.has_value()) {
         return make_error_content("animation keying: " + refusal.value() + "; nothing was changed");
     }
 

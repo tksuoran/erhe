@@ -47,6 +47,14 @@ User, 2026-11-28:
 - G9 Height map import is future work the user promotes; the minimum
   viable product has none ("Later").
 
+User, 2026-11-28, on the first rendered terrain:
+
+- G10 Shadow acne on the terrain is acceptable in the minimum viable
+  product; removing it is future work ("Later").
+- G11 Visible faceting of chunks at the coarser levels of detail at mid
+  distance is acceptable in the minimum viable product; smoother level
+  transitions are future work ("Later").
+
 ## Terms
 
 - Terrain: one height map surface of a scene, a function from a horizontal
@@ -276,6 +284,9 @@ Taken up when the user promotes them into an increment:
   slopes, displacement and tessellation (G5).
 - Content placed on a terrain follows the terrain when the height under
   it is sculpted (`doc/plans/level_kit_surface_attachment.md`).
+- Shadow acne on lit terrain slopes (G10).
+- Level of detail without visible faceting or switches: geomorphing, a
+  terrain specific error threshold, normals from a height texture (G11).
 - A world background outside the regions (flat or noise).
 - Sculpting on the GPU.
 - Mesh export of a terrain (glTF, USD).

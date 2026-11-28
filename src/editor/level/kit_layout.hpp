@@ -126,21 +126,6 @@ void write_kit_layout(erhe::scene::Node& node, const Kit_layout_data& data);
 // The reason nothing may be added under the parent: it is a locked kit layout node or below one.
 [[nodiscard]] auto locked_layout_child_refusal(const erhe::Hierarchy& parent) -> std::optional<std::string>;
 
-// The refusal of the first of the items below a locked kit layout node; nothing when none is.
-template <typename T>
-[[nodiscard]] auto locked_layout_refusal_of_any(std::span<const std::shared_ptr<T>> items) -> std::optional<std::string>
-{
-    for (const std::shared_ptr<T>& item : items) {
-        if (item) {
-            std::optional<std::string> refusal = locked_layout_refusal(*item);
-            if (refusal.has_value()) {
-                return refusal;
-            }
-        }
-    }
-    return {};
-}
-
 // True for the properties of the Kit_layout group.
 [[nodiscard]] auto is_kit_layout_property(const erhe::property::Dependency_property& property) -> bool;
 

@@ -293,6 +293,10 @@ private:
     auto query_navigation_find_point          (const nlohmann::json& args) -> std::string;
     auto query_navigation_find_path           (const nlohmann::json& args) -> std::string;
 #endif
+    // Terrain tools (mcp_server_terrain.cpp, doc/editor/terrain.md "MCP").
+    auto action_terrain_create                (const nlohmann::json& args) -> std::string;
+    auto query_terrain_get                    (const nlohmann::json& args) -> std::string;
+    auto query_terrain_get_height             (const nlohmann::json& args) -> std::string;
     // Level kit tools (mcp_server_level.cpp, doc/editor/level_tools.md "MCP").
     auto query_level_kits                     (const nlohmann::json& args) -> std::string;
     auto query_level_kit_thumbnails           (const nlohmann::json& args) -> std::string;

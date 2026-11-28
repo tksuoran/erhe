@@ -2,6 +2,7 @@
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
@@ -1309,7 +1310,7 @@ auto Mcp_server::action_set_node_graph_mesh(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found: " + node_name);
     }
-    if (const std::optional<std::string> refusal = locked_layout_refusal(*node); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal(*node); refusal.has_value()) {
         return make_error_content("set_node_graph_mesh: " + refusal.value() + "; nothing was changed");
     }
 

@@ -66,6 +66,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "tools/clipboard.hpp"
+#include "terrain/terrain.hpp"
 #include "tools/selection_tool.hpp"
 #include "transform/ik_drag.hpp"
 #include "transform/transform_tool.hpp"
@@ -891,7 +892,7 @@ auto Mcp_server::action_set_item_flags(const json& args) -> std::string
     const bool enabled = args.value("enabled", true);
 
     const std::vector<std::shared_ptr<erhe::Item_base>> flag_items = find_items_by_ids(*sr, target_ids);
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{flag_items}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{flag_items}); refusal.has_value()) {
         return make_error_content("set_item_flags: " + refusal.value() + "; nothing was changed");
     }
     json updated = json::array();
@@ -2179,7 +2180,7 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
         if (!node) {
             return make_error_content("Node not found");
         }
-        if (const std::optional<std::string> refusal = locked_layout_refusal(*node); refusal.has_value()) {
+        if (const std::optional<std::string> refusal = read_only_part_refusal(*node); refusal.has_value()) {
             return make_error_content("physics_drag: " + refusal.value() + "; nothing was changed");
         }
         std::shared_ptr<erhe::scene::Mesh> mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
@@ -2290,7 +2291,7 @@ auto Mcp_server::action_set_node_transform(const json& args) -> std::string
         return r.dump();
     }
     {
-        const std::optional<std::string> refusal = locked_layout_refusal(*node);
+        const std::optional<std::string> refusal = read_only_part_refusal(*node);
         if (refusal.has_value()) {
             json r = make_text_content("set_node_transform: " + refusal.value() + "; nothing was changed");
             r["isError"] = true;
@@ -2429,7 +2430,7 @@ auto Mcp_server::action_ik_drag(const json& args) -> std::string
         return r.dump();
     }
     const std::shared_ptr<erhe::scene::Node> effector = find_node_in_scene(*sr, args, "node_id", "node_name");
-    if (const std::optional<std::string> layout_refusal = effector ? locked_layout_refusal(*effector) : std::optional<std::string>{}; layout_refusal.has_value()) {
+    if (const std::optional<std::string> layout_refusal = effector ? read_only_part_refusal(*effector) : std::optional<std::string>{}; layout_refusal.has_value()) {
         return make_error_content("ik_drag: " + layout_refusal.value() + "; nothing was changed");
     }
     if (!effector) {
@@ -4214,6 +4215,10 @@ auto Mcp_server::action_clipboard_copy_nodes(const json& args) -> std::string
         if (!copied_ids.insert(item->get_id()).second) {
             continue; // find_items_by_ids reports a camera or light prim once per list it is in
         }
+        const std::optional<std::string> refusal = copy_refusal(*item);
+        if (refusal.has_value()) {
+            return make_error_content("clipboard_copy_nodes: " + refusal.value() + "; nothing was copied");
+        }
         std::shared_ptr<erhe::Item_base> clone = item->clone();
         const erhe::Hierarchy* const source_hierarchy = dynamic_cast<const erhe::Hierarchy*>(item.get());
         erhe::Hierarchy* const       clone_hierarchy  = dynamic_cast<erhe::Hierarchy*>(clone.get());
@@ -4289,7 +4294,7 @@ auto Mcp_server::action_lock_items(const json& args) -> std::string
         if (v.is_number()) target_ids.insert(v.get<std::size_t>());
     }
     auto items = find_items_by_ids(*sr, target_ids);
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
         return make_error_content("lock_items: " + refusal.value() + "; nothing was changed");
     }
     for (auto& item : items) {
@@ -4313,7 +4318,7 @@ auto Mcp_server::action_unlock_items(const json& args) -> std::string
         if (v.is_number()) target_ids.insert(v.get<std::size_t>());
     }
     auto items = find_items_by_ids(*sr, target_ids);
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
         return make_error_content("unlock_items: " + refusal.value() + "; nothing was changed");
     }
     for (auto& item : items) {
@@ -4342,7 +4347,7 @@ auto Mcp_server::action_add_tags(const json& args) -> std::string
         if (v.is_string()) tags.push_back(v.get<std::string>());
     }
     auto items = find_items_by_ids(*sr, target_ids);
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
         return make_error_content("add_tags: " + refusal.value() + "; nothing was changed");
     }
     for (auto& item : items) {
@@ -4373,7 +4378,7 @@ auto Mcp_server::action_remove_tags(const json& args) -> std::string
         if (v.is_string()) tags.push_back(v.get<std::string>());
     }
     auto items = find_items_by_ids(*sr, target_ids);
-    if (const std::optional<std::string> refusal = locked_layout_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
         return make_error_content("remove_tags: " + refusal.value() + "; nothing was changed");
     }
     for (auto& item : items) {
@@ -4392,7 +4397,7 @@ auto Mcp_server::action_merge_static_subtree(const json& args) -> std::string
         return make_error_content("Scene not found: " + scene_name);
     }
     const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
-    if (const std::optional<std::string> layout_refusal = node ? locked_layout_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
+    if (const std::optional<std::string> layout_refusal = node ? read_only_part_refusal(*node) : std::optional<std::string>{}; layout_refusal.has_value()) {
         return make_error_content("merge_static_subtree: " + layout_refusal.value() + "; nothing was changed");
     }
     if (node) {
@@ -4412,6 +4417,21 @@ auto Mcp_server::action_merge_static_subtree(const json& args) -> std::string
                 "merge_static_subtree: the subtree holds the locked kit layout node '" + locked_layout->get_name() +
                 "', whose children the merge would consume; unlock it first; nothing was changed"
             );
+        }
+        // A terrain is one unit with its chunks (doc/editor/terrain.md "Structure"): a merge would consume them.
+        const erhe::scene::Node* terrain = nullptr;
+        static_cast<void>(
+            node->for_each_const<erhe::scene::Node>(
+                [&terrain](const erhe::scene::Node& visited) -> bool {
+                    if (dynamic_cast<const Terrain*>(&visited) != nullptr) {
+                        terrain = &visited;
+                    }
+                    return terrain == nullptr;
+                }
+            )
+        );
+        if (terrain != nullptr) {
+            return make_error_content("merge_static_subtree: the subtree holds the terrain '" + terrain->get_name() + "', whose chunks the merge would consume; nothing was changed");
         }
     }
     if (!node) {

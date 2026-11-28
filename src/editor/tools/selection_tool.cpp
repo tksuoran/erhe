@@ -25,6 +25,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
+#include "terrain/terrain.hpp"
 #include "tools/clipboard.hpp"
 #include "tools/mesh_component_selection.hpp"
 #include "tools/tools.hpp"
@@ -38,6 +39,8 @@
 #include "erhe_utility/bit_helpers.hpp"
 #include "erhe_hash/xxhash.hpp"
 #include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <functional>
@@ -645,6 +648,10 @@ auto Selection::make_delete_operation(const std::vector<std::shared_ptr<erhe::It
             return;
         }
         recursive_selection.push_back(item.shared_from_this());
+        // A terrain leaves with its parts in one remove (doc/editor/terrain.md "Structure").
+        if (dynamic_cast<const Terrain*>(&item) != nullptr) {
+            return;
+        }
         bool collect_subtree_unconditionally = inside_prefab_instance;
         if (is_instance_carrier(item)) {
             collect_subtree_unconditionally = true;
@@ -704,10 +711,13 @@ auto Selection::make_delete_operation(const std::vector<std::shared_ptr<erhe::It
         compound_parameters.operations.push_back(
             std::make_shared<Item_insert_remove_operation>(
                 Item_insert_remove_operation::Parameters{
-                    .context = m_context,
-                    .item    = hierarchy,
-                    .parent  = hierarchy->get_parent().lock(),
-                    .mode    = Item_insert_remove_operation::Mode::remove,
+                    .context  = m_context,
+                    .item     = hierarchy,
+                    .parent   = hierarchy->get_parent().lock(),
+                    .mode     = Item_insert_remove_operation::Mode::remove,
+                    .children = (dynamic_cast<const Terrain*>(hierarchy.get()) != nullptr)
+                        ? Item_remove_children::keep
+                        : Item_remove_children::promote
                 }
             )
         );
@@ -725,6 +735,14 @@ auto Selection::cut_selection() -> bool
         return false;
     }
 
+    // The clipboard holds only what can be cloned at paste.
+    for (const std::shared_ptr<erhe::Item_base>& item : target_selection) {
+        const std::optional<std::string> refusal = copy_refusal(*item);
+        if (refusal.has_value()) {
+            log_selection->info("Cut refused: {}", refusal.value());
+            return false;
+        }
+    }
     m_context.clipboard->set_contents(target_selection);
     return delete_selection();
 }
@@ -737,6 +755,11 @@ auto Selection::copy_selection() -> bool
 
     std::vector<std::shared_ptr<erhe::Item_base>> selection_clone;
     for (const auto& item : m_selection) {
+        const std::optional<std::string> refusal = copy_refusal(*item);
+        if (refusal.has_value()) {
+            log_selection->info("Copy refused: {}", refusal.value());
+            continue;
+        }
         std::shared_ptr<erhe::Item_base> clone = item->clone();
         const erhe::Hierarchy* const source_hierarchy = dynamic_cast<const erhe::Hierarchy*>(item.get());
         erhe::Hierarchy* const       clone_hierarchy  = dynamic_cast<erhe::Hierarchy*>(clone.get());
@@ -744,6 +767,9 @@ auto Selection::copy_selection() -> bool
             remap_copied_surface_attachments(*source_hierarchy, *clone_hierarchy);
         }
         selection_clone.push_back(std::move(clone));
+    }
+    if (selection_clone.empty()) {
+        return false;
     }
     m_context.clipboard->set_contents(selection_clone);
     return true;
@@ -766,17 +792,14 @@ auto Selection::duplicate_selection() -> bool
             // Clones keep the source name; a duplicate wants a
             // distinguishing name, so rename the duplicate root here. The
             // attach then makes it sibling-unique (M2).
-            const std::shared_ptr<erhe::Hierarchy> duplicate = std::dynamic_pointer_cast<erhe::Hierarchy>(hierarchy->clone());
-            if (!duplicate) {
-                // erhe::Item_kind::not_clonable: a Brush shares an immutable
-                // payload and a graph asset owns its node graph, so neither
-                // has a copy constructor to duplicate through.
-                log_selection->info(
-                    "duplicate: {} '{}' is not clonable - skipped",
-                    hierarchy->get_type_name(), hierarchy->get_name()
-                );
+            // erhe::Item_kind::not_clonable: a Brush shares an immutable payload and a graph asset owns its node graph.
+            const std::optional<std::string> refusal = copy_refusal(*hierarchy);
+            if (refusal.has_value()) {
+                log_selection->info("Duplicate refused: {}", refusal.value());
                 continue;
             }
+            const std::shared_ptr<erhe::Hierarchy> duplicate = std::dynamic_pointer_cast<erhe::Hierarchy>(hierarchy->clone());
+            ERHE_VERIFY(duplicate);
             duplicate->set_name(hierarchy->get_name() + " Copy");
             remap_copied_surface_attachments(*hierarchy, *duplicate);
             compound_parameters.operations.push_back(
@@ -862,6 +885,28 @@ auto item_set_sort_predicate(const std::shared_ptr<erhe::Item_base>& lhs, const 
     return out_items;
 }
 
+auto copy_refusal(const erhe::Item_base& item) -> std::optional<std::string>
+{
+    std::optional<std::string> part_refusal = terrain_part_refusal(item);
+    if (part_refusal.has_value()) {
+        return part_refusal;
+    }
+    if (!item.is_clonable()) {
+        return fmt::format("{} '{}' is not clonable, so it is not copied", item.get_type_name(), item.get_name());
+    }
+    // A clone leaves out the children that have no clone, so a subtree holding one is not copied either.
+    const erhe::Hierarchy* const hierarchy = dynamic_cast<const erhe::Hierarchy*>(&item);
+    if (hierarchy != nullptr) {
+        for (const std::shared_ptr<erhe::Hierarchy>& child : hierarchy->get_children()) {
+            std::optional<std::string> child_refusal = copy_refusal(*child);
+            if (child_refusal.has_value()) {
+                return fmt::format("'{}' is not copied because of an item it holds: {}", item.get_name(), child_refusal.value());
+            }
+        }
+    }
+    return {};
+}
+
 auto get_selectable(const std::shared_ptr<erhe::Item_base>& item) -> std::shared_ptr<erhe::Item_base>
 {
     if (!item) {
@@ -871,6 +916,11 @@ auto get_selectable(const std::shared_ptr<erhe::Item_base>& item) -> std::shared
     const erhe::scene::Xformable* const xformable = dynamic_cast<const erhe::scene::Xformable*>(item.get());
     if ((xformable != nullptr) && (xformable->get_item_host() == nullptr)) {
         return {};
+    }
+    // A terrain's chunk or material stands for the terrain (doc/editor/terrain.md "Structure").
+    Terrain* const terrain = find_part_terrain(*item);
+    if (terrain != nullptr) {
+        return get_selectable(terrain->shared_from_this());
     }
     const std::shared_ptr<erhe::scene::Node> layout = find_locking_kit_layout(*item);
     return layout ? std::shared_ptr<erhe::Item_base>{layout} : item;
@@ -1394,6 +1444,12 @@ void Selection::toggle_node_selection(const std::shared_ptr<erhe::scene::Node>& 
             node = owner.get();
         }
     }
+    // A terrain chunk is derived content of its terrain item, so a pick of it selects the item (D6).
+    Terrain* const terrain          = find_part_terrain(*picked);
+    const bool     terrain_redirect = (terrain != nullptr);
+    if (terrain_redirect) {
+        node = terrain;
+    }
 
     // Prefab instance subtrees are sealed: picking anything inside an
     // instance selects the outermost instance root instead of the picked
@@ -1401,8 +1457,9 @@ void Selection::toggle_node_selection(const std::shared_ptr<erhe::scene::Node>& 
     // and must not block that redirection; the redirected target's own lock
     // flags still apply.
     erhe::scene::Node* const prefab_instance_root = get_outermost_prefab_instance_node(node);
-    bool               redirected  = (prefab_instance_root != nullptr) && (prefab_instance_root != node);
-    erhe::scene::Node* target_node = redirected ? prefab_instance_root : node;
+    const bool         prefab_redirect = (prefab_instance_root != nullptr) && (prefab_instance_root != node);
+    bool               redirected      = prefab_redirect || terrain_redirect;
+    erhe::scene::Node* target_node     = prefab_redirect ? prefab_instance_root : node;
 
     // A child of a locked kit layout node selects the layout node.
     const std::shared_ptr<erhe::scene::Node> layout = find_locking_kit_layout(*target_node);

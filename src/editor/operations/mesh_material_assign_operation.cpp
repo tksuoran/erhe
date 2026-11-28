@@ -4,6 +4,8 @@
 #include "app_message_bus.hpp"
 #include "assets/asset_manager.hpp"
 #include "operations/operation_stack.hpp"
+#include "editor_log.hpp"
+#include "terrain/terrain.hpp"
 
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -115,6 +117,10 @@ auto make_mesh_material_assign_operation(
     if (!mesh) {
         return {};
     }
+    if (const std::optional<std::string> refusal = terrain_part_refusal(*mesh); refusal.has_value()) {
+        log_operations->info("Material assignment refused: {}", refusal.value());
+        return {};
+    }
     const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
     if (primitive_index >= primitives.size()) {
         return {};
@@ -134,6 +140,10 @@ auto make_mesh_material_assign_operation_for_all_primitives(
 ) -> std::shared_ptr<Mesh_material_assign_operation>
 {
     if (!mesh) {
+        return {};
+    }
+    if (const std::optional<std::string> refusal = terrain_part_refusal(*mesh); refusal.has_value()) {
+        log_operations->info("Material assignment refused: {}", refusal.value());
         return {};
     }
     const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();

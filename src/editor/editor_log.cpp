@@ -42,6 +42,7 @@ std::shared_ptr<spdlog::logger> log_scene_view;
 std::shared_ptr<spdlog::logger> log_selection;
 std::shared_ptr<spdlog::logger> log_startup;
 std::shared_ptr<spdlog::logger> log_svg;
+std::shared_ptr<spdlog::logger> log_terrain;
 std::shared_ptr<spdlog::logger> log_textures;
 std::shared_ptr<spdlog::logger> log_tools;
 std::shared_ptr<spdlog::logger> log_tree;
@@ -95,6 +96,7 @@ void initialize_logging()
     log_scene_view                 = make_frame_logger("editor.scene_view"                );
     log_selection                  = make_logger      ("editor.selection"                 );
     log_svg                        = make_logger      ("editor.svg"                       );
+    log_terrain                    = make_logger      ("editor.terrain"                   );
     log_textures                   = make_logger      ("editor.textures"                  );
     log_tools                      = make_logger      ("editor.tools"                     );
     log_trs_tool                   = make_logger      ("editor.transform_tool"            );

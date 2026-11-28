@@ -25,6 +25,8 @@ namespace editor {
 // The children of a locked kit layout node are protected the same way and
 // more (doc/editor/level_tools.md "Kit layout nodes"): every predicate below
 // also refuses an item below a locked kit layout node, and a child under one.
+// A terrain's parts are protected the same way (doc/editor/terrain.md
+// "Structure"): a chunk or the terrain's material, and a child under a terrain.
 //
 // The two predicates answer that question for the two shapes a structural
 // edit takes; both return the user-facing reason when the edit is refused,
@@ -45,6 +47,25 @@ namespace editor {
 // True (a reason) when nothing can be added under `parent`: `parent` is an
 // instance carrier, or is itself inside an instance.
 [[nodiscard]] auto instance_child_refusal(const erhe::Hierarchy& parent) -> std::optional<std::string>;
+
+// The reason a direct edit of the item - a value, a flag, a transform, its material or geometry - is refused:
+// it is a read-only part of a whole, a part of a terrain or an item below a locked kit layout node.
+[[nodiscard]] auto read_only_part_refusal(const erhe::Item_base& item) -> std::optional<std::string>;
+
+// The refusal of the first read-only part among the items; nothing when none is.
+template <typename T>
+[[nodiscard]] auto read_only_part_refusal_of_any(std::span<const std::shared_ptr<T>> items) -> std::optional<std::string>
+{
+    for (const std::shared_ptr<T>& item : items) {
+        if (item) {
+            std::optional<std::string> refusal = read_only_part_refusal(*item);
+            if (refusal.has_value()) {
+                return refusal;
+            }
+        }
+    }
+    return {};
+}
 
 // True when `hierarchy` is an instance carrier or inside an instance (the arc rule alone, not the kit layout lock).
 [[nodiscard]] auto is_instance_content(const erhe::Hierarchy& hierarchy) -> bool;

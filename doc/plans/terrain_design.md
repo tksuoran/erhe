@@ -117,13 +117,20 @@ position, so regions filled with the same parameters join continuously.
   persists it.
 - A per-scene `Terrain_system`, owned by the `Scene_root` beside
   `Joint_system`, lists the scene's terrains (registered and unregistered
-  through `Scene_root::register_prim` / `unregister_prim`) and answers
+  through `Scene_root::register_node` / `unregister_node`, on the main
+  thread) and answers
   "which terrain owns this mesh".
-- A click on a chunk selects the terrain item.
+- A terrain and its parts are one unit: every descendant of the terrain
+  item (the `chunks` node, the chunk nodes and meshes, the material prim)
+  is a part, sealed when made, that resolves to the terrain on selection
+  and refuses every edit, removal, move and copy of its own
+  (`read_only_part_refusal()`, `prefabs/instance_structure.hpp`). A click
+  on a chunk selects the terrain item.
 
 ## D7 Chunks in the scene
 
-- A chunk is a child node of the terrain item with one `erhe::scene::Mesh`
+- A chunk is a node under the terrain item's `chunks` child node (so the
+  terrain item itself has no mesh child) with one `erhe::scene::Mesh`
   of one primitive, built from the buffers of D5 as an
   `erhe::primitive::Triangle_soup` with a stored level of detail chain
   (`doc/erhe/meshoptimizer_integration.md` "Stored chains") and a raytrace
@@ -144,8 +151,8 @@ position, so regions filled with the same parameters join continuously.
   last one are removed.
 - The scratch buffers of the chunk build are members of the terrain
   system, cleared and reused.
-- Level switches are discrete. Whether they are visible at the editor's
-  LOD threshold is a point of the user's test.
+- Level switches are discrete, and at the editor's LOD threshold the
+  coarser levels show facets at mid distance (G11).
 
 ## D8 The terrain tool
 
@@ -215,8 +222,8 @@ Handlers in `src/editor/mcp/mcp_server_terrain.cpp`, schemas in
 `config/editor/mcp_tools.json`. Positions are world positions.
 
 - `terrain_create`: scene, name, position, sample spacing, region size,
-  the region rectangle to allocate, and the fill of D3. Queues the
-  operation; returns the terrain's name and id.
+  the region rectangle to allocate, and the fill of D3. Runs the
+  operation at once; returns the terrain's name and id.
 - `terrain_get`: the terrain's settings, region list, chunk count, sample
   count, lowest and highest height, and an XXH3 hash of all heights in
   region order. This is the read back of every check.

@@ -15,6 +15,12 @@ enum class Item_insert_transform : unsigned int {
     keep_local      // the local transform the caller gave the detached item (its place under the parent)
 };
 
+// What a remove does with the item's children: promote them to its parent, or take them along.
+enum class Item_remove_children : unsigned int {
+    promote = 0,
+    keep        // the item leaves with its subtree intact (a terrain and its parts)
+};
+
 class Item_insert_remove_operation : public Operation
 {
 public:
@@ -45,6 +51,7 @@ public:
         Mode                             mode;
         std::size_t                      index_in_parent = 0;
         Item_insert_transform            first_insert    = Item_insert_transform::keep_world;
+        Item_remove_children             children        = Item_remove_children::promote;
     };
 
     explicit Item_insert_remove_operation(const Parameters& parameters);
@@ -72,6 +79,7 @@ private:
     std::size_t                                                m_index_in_parent_insert{};
     bool                                                       m_inserted_once{false};
     Item_insert_transform                                      m_first_insert{Item_insert_transform::keep_world};
+    Item_remove_children                                       m_children{Item_remove_children::promote};
 
     erhe::Item_host*                              m_scene_host{nullptr};
     std::vector<std::shared_ptr<erhe::Item_base>> m_selection_before;

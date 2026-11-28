@@ -1475,6 +1475,7 @@ auto Mcp_server::query_scene_nodes(const json& args) -> std::string
                 {"content",     (prim->get_flag_bits() & erhe::Item_flags::content) != 0},
                 {"import_root", (prim->get_flag_bits() & erhe::Item_flags::import_root) != 0},
                 {"render_proxy", (prim->get_flag_bits() & erhe::Item_flags::render_proxy) != 0},
+                {"show_in_ui",  (prim->get_flag_bits() & erhe::Item_flags::show_in_ui) != 0},
                 {"gltf_uid",    prim->get_gltf_uid()},
                 {"tags",        tags_arr}
             };

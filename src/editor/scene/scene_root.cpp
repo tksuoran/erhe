@@ -51,6 +51,8 @@
 #include "scene/child_prim_types.hpp"
 #include "scene/joint.hpp"
 #include "scene/joint_system.hpp"
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_system.hpp"
 #include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "scene/draw_mode_system.hpp"
 #include "rig/rig_system.hpp"
@@ -292,6 +294,7 @@ Scene_root::Scene_root(
     // Not a node system: a joint prim is no node, so it is reported through
     // the prim registration hook rather than the node hooks (D3).
     m_joint_system = std::make_unique<Joint_system>(*this);
+    m_terrain_system = std::make_unique<Terrain_system>(*this);
 
     // The scene owns its content library: its resources are prims of this
     // scene's tree, under the kind scopes the library keeps below the root
@@ -499,6 +502,7 @@ Scene_root::~Scene_root() noexcept
     // the joint system outlives it.
     m_node_physics_system.reset();
     m_joint_system.reset();
+    m_terrain_system.reset();
 
     // Library items (and possibly the library itself, via browser windows or
     // clipboard/selection references) can outlive this host; detach them now
@@ -797,9 +801,9 @@ auto Scene_root::make_browser_window(
             if (!node) {
                 return;
             }
-            // A child of a locked kit layout node offers none of the node edits below.
-            if (const std::optional<std::string> refusal = locked_layout_refusal(*node); refusal.has_value()) {
-                ImGui::MenuItem("Locked by its kit layout", nullptr, false, false);
+            // A read-only part (a locked kit layout's child, a terrain part) offers none of the node edits below.
+            if (const std::optional<std::string> refusal = read_only_part_refusal(*node); refusal.has_value()) {
+                ImGui::MenuItem("Read-only part", nullptr, false, false);
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
                     ImGui::SetTooltip("%s", refusal.value().c_str());
                 }
@@ -1704,6 +1708,9 @@ void Scene_root::register_node(const std::shared_ptr<erhe::scene::Node>& node)
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_curves_mutex};
         m_curves.push_back(std::static_pointer_cast<erhe::scene::Curve>(node));
     }
+    if (erhe::is<Terrain>(node.get()) && m_terrain_system) {
+        m_terrain_system->register_terrain(static_cast<Terrain&>(*node));
+    }
 }
 
 void Scene_root::unregister_node(const std::shared_ptr<erhe::scene::Node>& node)
@@ -1724,6 +1731,9 @@ void Scene_root::unregister_node(const std::shared_ptr<erhe::scene::Node>& node)
     if (erhe::is<erhe::scene::Curve>(node.get())) {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_curves_mutex};
         std::erase(m_curves, node);
+    }
+    if (erhe::is<Terrain>(node.get()) && m_terrain_system) {
+        m_terrain_system->unregister_terrain(static_cast<Terrain&>(*node));
     }
 }
 
@@ -2646,6 +2656,16 @@ auto Scene_root::get_joint_system() -> Joint_system&
 auto Scene_root::get_joint_system() const -> const Joint_system&
 {
     return *m_joint_system.get();
+}
+
+auto Scene_root::get_terrain_system() -> Terrain_system&
+{
+    return *m_terrain_system.get();
+}
+
+auto Scene_root::get_terrain_system() const -> const Terrain_system&
+{
+    return *m_terrain_system.get();
 }
 
 auto Scene_root::is_jointed_rigid_body(const erhe::physics::IRigid_body* const rigid_body) const -> bool

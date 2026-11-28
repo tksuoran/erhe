@@ -1547,7 +1547,7 @@ void Item_tree::item_context_menu_entries(
         // Like the clipboard entries, Rename on a selected row acts on the
         // selection: with several items selected, the one added last.
         // A child of a locked kit layout node is not renamed (doc/editor/level_tools.md "Kit layout nodes").
-        const std::optional<std::string> rename_refusal = locked_layout_refusal(*item);
+        const std::optional<std::string> rename_refusal = read_only_part_refusal(*item);
         if (ImGui::MenuItem("Rename", "F2", false, !rename_refusal.has_value())) {
             begin_rename(item->is_selected() ? get_rename_target() : item);
         }
@@ -1840,7 +1840,7 @@ auto Item_tree::try_commit_rename() -> bool
     if (!item || (m_rename_buffer == item->get_name())) {
         return true;
     }
-    if (const std::optional<std::string> refusal = locked_layout_refusal(*item); refusal.has_value()) {
+    if (const std::optional<std::string> refusal = read_only_part_refusal(*item); refusal.has_value()) {
         m_rename_error = refusal.value();
         return false;
     }

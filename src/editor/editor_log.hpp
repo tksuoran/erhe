@@ -45,6 +45,7 @@ extern std::shared_ptr<spdlog::logger> log_scene_view;
 extern std::shared_ptr<spdlog::logger> log_selection;
 extern std::shared_ptr<spdlog::logger> log_startup;
 extern std::shared_ptr<spdlog::logger> log_svg;
+extern std::shared_ptr<spdlog::logger> log_terrain;
 extern std::shared_ptr<spdlog::logger> log_textures;
 extern std::shared_ptr<spdlog::logger> log_tools;
 extern std::shared_ptr<spdlog::logger> log_tree;

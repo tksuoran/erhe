@@ -11,6 +11,8 @@
 #include "erhe_utility/bit_helpers.hpp"
 
 #include <memory>
+#include <optional>
+#include <string>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -41,6 +43,10 @@ class Tools;
 // What a request to select the item selects: a child of a locked kit layout node stands for the
 // outermost locked layout node above it (doc/editor/level_tools.md "Kit layout nodes"), else the item.
 [[nodiscard]] auto get_selectable(const std::shared_ptr<erhe::Item_base>& item) -> std::shared_ptr<erhe::Item_base>;
+
+// Why `item` cannot be copied to the clipboard or duplicated: a class without a clone (a terrain) or a part of a
+// terrain; nothing when it can.
+[[nodiscard]] auto copy_refusal(const erhe::Item_base& item) -> std::optional<std::string>;
 
 // Clears the selection (every scene's): Edit menu and the Selection window.
 class Selection_clear_command : public erhe::commands::Command

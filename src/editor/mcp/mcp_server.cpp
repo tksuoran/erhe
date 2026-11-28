@@ -831,6 +831,9 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "navigation_find_point",          &Mcp_server::query_navigation_find_point          },
         { "navigation_find_path",           &Mcp_server::query_navigation_find_path           },
 #endif
+        { "terrain_create",                 &Mcp_server::action_terrain_create                },
+        { "terrain_get",                    &Mcp_server::query_terrain_get                    },
+        { "terrain_get_height",             &Mcp_server::query_terrain_get_height             },
         { "level_get_kits",                 &Mcp_server::query_level_kits                     },
         { "level_get_kit_thumbnails",       &Mcp_server::query_level_kit_thumbnails           },
         { "level_place_pieces",             &Mcp_server::action_level_place_pieces            },
