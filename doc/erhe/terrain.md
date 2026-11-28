@@ -197,7 +197,7 @@ into a scene. Every function runs on whichever thread owns the
   - Surface weights: with `Chunk_build_settings::surface_weights` at
     `Chunk_surface_weights::emit`, each vertex gets
     `quantize_surface_weights()` of `get_surface_weights()` of its sample
-    (with the vertex normal and height and `surface_rule`), entries 0 .. 3 in
+    (with the vertex normal and height, `surface_rule` and `set_entries`), entries 0 .. 3 in
     `surface_weights_low` and 4 .. 7 in `surface_weights_high`, and the
     vertex color is white. Placeholder vertices get the rule's weights at
     their placeholder normal and height. With `none` (the default) both
@@ -323,13 +323,17 @@ into a scene. Every function runs on whichever thread owns the
   `(1 - slope) * (1 - snow)` to the flat entry, `slope * (1 - snow)` to the
   steep entry and `snow` to the snow entry, summed where two of them are
   one entry: the color ramp's mix with entries in place of colors.
-- `get_surface_weights(sample, rule, normal, height, snow_height)`: a painted
-  sample gives `1 - blend / 255` to its base and `blend / 255` to its
-  overlay, an unpainted one the rule's weights; they sum to 1.
+- `get_surface_weights(sample, rule, normal, height, snow_height,
+  set_entries)`: a painted sample gives `1 - blend / 255` to its base and
+  `blend / 255` to its overlay, an unpainted one the rule's weights; they sum
+  to 1. `set_entries` (`Surface_entry_mask`, bit e for palette entry e;
+  `all_surface_entries` for all) names the entries that hold a material: the
+  share of a base or overlay outside it takes the rule's weights, so a
+  sample painted with an entry the palette lost draws by the rule.
   `quantize_surface_weights()` scales them to 8 bytes that sum to exactly
   255 by the largest remainder (ties to the lower entry); a painted sample
   quantizes to exactly (255 - blend, blend).
-- `get_surface_weights_at(terrain, rule, snow_height, position)`
+- `get_surface_weights_at(terrain, rule, snow_height, set_entries, position)`
   interpolates the corner samples' weights with `locate_quad()`, as
   `get_height()` interpolates the heights, so it is the mix the chunk mesh
   draws before quantization; empty where no quad exists.
@@ -392,7 +396,9 @@ record round trip with the heights untouched, quantized weights summing to
 option leaving positions, normals, texcoords, indices and skirts as without
 it with colors that follow the ramp, the weights against the sample weights,
 skirt weights, the surface dirty chunk rule against rebuilt chunks, the
-surface byte form and its rejections, `hash_surface()`, the weights query
+surface byte form and its rejections, `hash_surface()`, the painted shares
+of unset entries taking the rule in the weights, the chunk build and the
+position query, the weights query
 on both triangles, and scratch buffers kept over repeated dabs), the chunk
 build (counts per level, normals, region UV texcoords, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound

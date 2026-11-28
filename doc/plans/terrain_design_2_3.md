@@ -112,11 +112,17 @@ of each chunk's level 0 without its skirts.
 - The surface map is allocated with its region (4 bytes per sample, as
   much as the heights).
 - A surface stroke is one undo step with the tile record of D4, holding
-  surface samples instead of heights.
-- The surface map is stored one item per region beside the region's
-  heights, written when the session changed it, in the save's transaction
-  (T9.3). A container without surface items opens as all samples
-  unpainted. The surface block has its own magic and version, so the
+  surface samples instead of heights. It is the live edit of a height
+  stroke (the same stroke class over the two layers); its dabs rebuild the
+  chunk meshes holding the changed samples and no collision body.
+- The surface map is stored one item per painted region beside the
+  region's heights, written when the session changed it (a dirty set of its
+  own, so a height stroke writes no surface item and a surface stroke no
+  height item), in the save's transaction (T9.3); a map that became all
+  unpainted loses its item. A container without surface items opens as all
+  samples unpainted. A region whose surface item does not read is an unread
+  region, as one whose heights do not read: the container is unreadable for
+  the session and its saves are refused. The surface block has its own magic and version, so the
   height block is unchanged; unknown flag bits, entries of 8 or more and
   samples the dabs never write (unpainted not zero, blend 255, blend 0
   with another overlay, the base as overlay with a blend) are rejected.
@@ -153,20 +159,26 @@ mixed by slope between 25 and 45 degrees and by the snow height over
   property; the material set makes a layer material a member while a
   layered one is (its record and textures written), and the record names
   the layers' slots, 0xffffffff for an empty entry, which contributes the
-  layered material's own factors.
+  layered material's own factors. The chunk builder gives the painted share
+  of an empty entry the rule's weights (E5), so only a rule entry naming an
+  empty entry draws the layered material's own factors.
 
 ### E9 Tool and MCP (T11.1)
 
 - The terrain tool's operation list gains paint, spray and unpaint, with
-  the selected palette entry in Tool Properties (a list of the hovered
-  or selected terrain's entries by material name). The brush, the radius
+  the selected palette entry in Tool Properties (a list of the entries of
+  the terrain the brush was last on, by material name). The brush, the radius
   binding, the stroke as a live edit, Escape and the right drag rules are
   those of the sculpt operations; a right drag strokes nothing for the
-  surface operations.
+  surface operations. Paint and spray need a palette entry that holds a
+  material: otherwise Tool Properties says why and a press begins no stroke.
+  Spray strength is in full blends per second, 0.01 .. 10, default 1; paint
+  and unpaint take none. An open stroke keeps its layer and keeps its entry
+  when the newly selected one holds no material.
 - `terrain_stroke` takes the surface operations and a palette entry;
-  `terrain_get` reports the palette, the rule entries and a hash of the
-  surface maps; `terrain_get_height` adds the entry weights at the
-  position.
+  `terrain_get` reports the palette, the rule entries, a hash of the
+  surface maps and the painted sample count; `terrain_get_height` adds the
+  entry weights at the position.
 
 ## Build order
 
@@ -179,16 +191,14 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-6. E6 and E9 in the editor: surface strokes with the tool and MCP, undo,
-   the surface map's storage; `--only-surface` extended (paint, spray,
-   unpaint, undo, save and open).
 7. Final pass, after the user's test: the whole suites, the validation
    run, collision and surface measurements at the working size of T1.4,
    the Box3D build.
 
 ## User test
 
-Filled in as the steps are built.
+Everything of increments 2 and 3 to look at by hand, windowed, before the
+final pass.
 
 - E1, the ray query (no user interface): with a terrain in the scene, MCP
   `terrain_raycast` (`scripts/mcp_call.py`) with a ray straight down meets
@@ -234,6 +244,21 @@ Filled in as the steps are built.
   the library: its row and its area stay as they are, and undo of the delete
   lists it in the library again; Save Scene, close and open: the palette and the rule
   are there.
+- E6, E9, painting: with that palette, pick the Terrain tool and in Tool
+  Properties choose Paint and a Palette Entry (the combo lists the hovered
+  terrain's entries by material name): a left drag paints the entry under
+  the brush circle, the release is one undo entry, undo and redo take it off
+  and put it back; Escape during a drag takes the paint of that drag off;
+  Spray with a low Spray Strength fades the entry in over a few seconds of
+  holding, a second drag further; Unpaint returns the ground to the rule's
+  look; a right drag with a surface operation does nothing (the camera stays);
+  choose an empty entry: Tool Properties says it holds no material and a drag
+  paints nothing; a sculpt stroke across painted ground keeps the paint on
+  the new shape; a box resting on the terrain stays asleep while painting
+  under it; clear the painted entry's row in Properties: that ground takes
+  the rule's look, undo brings the paint back; remove a painted region in the
+  grid and undo: the paint is back; Save Scene, close and open: the painting
+  is there.
 
 ## For the user to rule on
 
@@ -246,6 +271,8 @@ Filled in as the steps are built.
   palette materials are not read.
 - Collision is one body per chunk, built at a stroke's end; during a
   stroke bodies rest on the surface of the stroke's start.
+- Spray strength is 0.01 .. 10 full blends per second, default 1, a value of
+  its own beside the sculpt strength.
 - Foliage painted on a terrain is not parented to it and does not move
   with a terrain that is moved.
 - A stored navigation mesh over a terrain opens stale: the saved item names

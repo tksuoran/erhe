@@ -116,7 +116,16 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   from the library keeps the entry and the look, and its undo lists the material in the library again; the refusals;
   save and reopen keep the palette and the rule and draw them; a textured palette material no mesh uses (a texture of
   an imported glTF file) tiles the flat terrain by world (x, z) with its UV scale (10 m at 0.1, 4 m at 0.25) without a
-  seam at a chunk border; the group logs no warning or error;
+  seam at a chunk border; the group logs no warning or error; then painting: terrain_stroke refuses paint with an empty
+  palette or an entry that holds no material (with the reason) and bad entries; paint gives the entry weight 1 inside the
+  brush (weights and base color pixels), changes the surface hash only and rebuilds no body; spray at 0.05 per second
+  blends to 0.2 in 4 s and 0.4 with a second stroke, a weak spray of 1/60 s dabs reaches 0.2 too; unpaint gives the rule
+  back; undo and redo of each restore the surface hash; the Terrain tool refuses an empty entry, strokes nothing on a
+  right drag, Escape restores the surface, a release records one paint entry; a cleared palette entry draws its
+  samples by the rule; region remove and undo keep the painting; a height stroke keeps the surface hash; painting under
+  a sleeping box leaves it asleep; saves write surface items by their own dirty set, remove the item of an unpainted
+  region, and reopen with the same surface hash and image; an unreadable surface block is an unread region with the
+  save refused; a container saved before painting opens unpainted;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
@@ -2647,7 +2656,7 @@ def run_save(editor):
     editor.load(path_t)
     loaded = last_log_match(log_start, r"Terrain store of scene '[^']*': loaded [^\n]*")
     print(f"timing: save all {first.get('save_ms')} ms ({first_store}); save one region {second_save.get('save_ms')} ms ({second_store}); open: {loaded}", flush=True)
-    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions written" in first_store) and (second_store is not None) and ("1 regions written" in second_store),
+    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions and 0 surface maps written" in first_store) and (second_store is not None) and ("1 regions and 0 surface maps written" in second_store),
           f"{first_store}; {second_store}")
     check("save: the timing saves and open log no warning or error", log_problems(timing_log_start) == [], "; ".join(log_problems(timing_log_start)[:3])[:400])
 
@@ -3848,6 +3857,7 @@ def run_surface(editor):
     # Three open scenes exhaust the GPU timer pool (doc/plans/open_items.md "GPU timer slot pool exhausted").
     warnings = [line for line in log_problems(log_start) if "GPU timer slot pool exhausted" not in line]
     check("surface: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+    run_surface_paint(editor)
 
 
 TEXTURE_SOURCE = "res/editor/assets/SM_Deccer_Cubes_Textured.glb"
@@ -3916,6 +3926,444 @@ def height_at_surface(editor, scene, position):
     return None if reply.get("outside", True) else reply["surface_weights"]
 
 
+# --- surface painting ---------------------------------------------------------------------------
+
+PAINT_NAME   = "Paint Terrain"
+# Two flat regions of 64 samples at 1 m: world x -64 .. 63 (region 1 from x 0), z -32 .. 31; one chunk per region.
+PAINT_ARGS   = {"name": PAINT_NAME, "position": [-64.0, 0.0, -32.0], "sample_spacing": 1.0, "region_size": 64,
+                "region_min": [0, 0], "region_count": [2, 1], "fill": {"kind": "flat", "height": 0.0}}
+PAINT_EYE    = [0.0, 60.0, 0.0]
+PAINT_COLORS = [SURFACE_MATERIALS["Surface Flat"], SURFACE_MATERIALS["Surface Steep"], SURFACE_MATERIALS["Surface Snow"], SURFACE_MATERIALS["Surface Other"]]
+PAINT_P      = [-40.0, -10.0]  # region 0: paint, then unpaint
+PAINT_Q      = [-20.0, 10.0]   # region 0: spray at strength 0.05, one second per dab
+PAINT_Q2     = [-40.0, 15.0]   # region 0: weak spray, 1/60 s per dab
+PAINT_TOOL   = [-50.0, 0.0]    # region 0: the tool's strokes
+PAINT_R      = [20.0, -10.0]   # region 1: the entry removed from the palette, the region removal
+PAINT_BOX    = [40.0, 10.0]    # region 1: a sleeping box
+PAINT_S3     = [30.0, 15.0]    # region 1: the paint stroke of the paint-only save
+
+
+# The GPU timer pool of several open scenes and the Hotbar's rendertarget node outliving its scene once the tool was
+# activated (both doc/plans/open_items.md), the box generator's normal fallback and the Hotbar quad material's glTF
+# export warning.
+PAINT_KNOWN_WARNINGS = ("GPU timer slot pool exhausted", "Used fallback smooth normal",
+                        "glTF export: reference material 'Rendertarget Node' has no file-scope asset key",
+                        "scene-close leak: Xform 'Hotbar imgui host RT node'", "scene-close leak: Rendertarget_mesh 'Rendertarget Node'")
+
+
+def paint_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": PAINT_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def paint_stroke(editor, scene, operation, points, **extra):
+    return paint_call(editor, scene, "terrain_stroke", **dict({"operation": operation, "points": points, "radius": 6.0, "falloff": 0.0}, **extra))
+
+
+def paint_weights(editor, scene, point, name=PAINT_NAME):
+    reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": name, "x": point[0], "z": point[1]})
+    return None if reply.get("outside", True) else reply["surface_weights"]
+
+
+def mean_weights(editor, scene, point):
+    """The weights averaged over the 5 x 5 samples around a sample point: the spray's dither averages out."""
+    total = [0.0] * 8
+    for dx in range(-2, 3):
+        for dz in range(-2, 3):
+            weights = paint_weights(editor, scene, [point[0] + dx, point[1] + dz])
+            total = [t + w for t, w in zip(total, weights)]
+    return [t / 25.0 for t in total]
+
+
+def paint_image(editor, scene, name):
+    _, image = render_down(editor, scene, name, PAINT_EYE, shader_debug=SHADER_DEBUG_BASE_COLOR)
+    return image
+
+
+def paint_pixel_error(image, point, weights, colors):
+    rgb = pixel_rgb(image, *project_down(PAINT_EYE, [point[0], 0.0, point[1]]))
+    expected = expected_color(weights, colors + [None] * (8 - len(colors)))
+    return max(abs(a - b) for a, b in zip(rgb, expected)), rgb, expected
+
+
+def terrain_image_difference(first, second):
+    """The largest difference of two images over the pixels finite in both (the empty background is not); infinite when
+    the finite pixels differ in place or there are none."""
+    a, b = first[2], second[2]
+    if len(a) != len(b):
+        return math.inf
+    worst, count = 0.0, 0
+    for x, y in zip(a, b):
+        if math.isfinite(x) != math.isfinite(y):
+            return math.inf
+        if math.isfinite(x):
+            worst = max(worst, abs(x - y))
+            count += 1
+    return worst if count else math.inf
+
+
+def surface_items(container):
+    """{(storage id, (i, j)): payload} of a container's surface items (kind 12)."""
+    items, _records = pav.read_store(container)
+    surfaces = {}
+    for _key, (kind, _target, _stamp, meta, payload, _info) in items.items():
+        if kind == 12:
+            parsed = json.loads(meta)
+            surfaces[(parsed["storage_id"], tuple(parsed["region"]))] = bytes(payload)
+    return surfaces
+
+
+def flip_surface_byte(source, destination, storage_id, region):
+    """A painted sample's base entry in a surface payload set to 9: a block that does not read."""
+    shutil.copyfile(source, destination)
+    connection = sqlite3.connect(destination)
+    try:
+        for row_id, meta in connection.execute("SELECT id, meta FROM item WHERE kind = 12").fetchall():
+            parsed = json.loads(meta)
+            if (parsed.get("storage_id") != storage_id) or (tuple(parsed["region"]) != tuple(region)):
+                continue
+            payload = bytearray(connection.execute("SELECT payload FROM item_payload WHERE id = ?", (row_id,)).fetchone()[0])
+            painted = next(i for i in range(12, len(payload), 4) if payload[i + 3] & 1)
+            payload[painted] = 9
+            connection.execute("UPDATE item_payload SET payload = ? WHERE id = ?", (bytes(payload), row_id))
+            connection.commit()
+            return
+        raise RuntimeError(f"no surface item of region {region}")
+    finally:
+        connection.close()
+
+
+def run_surface_paint(editor):
+    """Surface strokes (doc/editor/terrain.md "Strokes", "Surface materials", "Storage"): paint, spray and unpaint over
+    MCP and the Terrain tool, undo and redo, the layers kept apart, the palette rule of an empty entry, the storage."""
+    log_start = len(pav.read_log())
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    created = editor.call("terrain_create", dict(PAINT_ARGS, scene_name=scene))
+    editor.wait_idle()
+    chunk_count = created["chunk_count"]
+    names = ["Surface Flat", "Surface Steep", "Surface Snow", "Surface Other"]
+    for name, color in zip(names, PAINT_COLORS):
+        editor.call("create_material", {"scene_name": scene, "name": name, "base_color": list(color), "roughness": [0.7, 0.7], "metallic": 0.0})
+        editor.wait_idle()
+    unpainted_hash = created["surface_hash"]
+
+    # Painting needs a palette entry that holds a material.
+    refusals = {}
+    refusals["an empty palette"] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": PAINT_NAME, "operation": "paint", "entry": 0, "radius": 6.0, "points": [PAINT_P]})
+    paint_call(editor, scene, "terrain_set_palette", entries=names[:3], rule={"flat": 0, "steep": 1, "snow": 2})
+    for label, arguments in (
+        ("an entry that holds no material", {"entry": 3}),
+        ("an entry of 8",                   {"entry": 8}),
+        ("an entry that is not an integer", {"entry": "x"}),
+        ("paint without an entry",          {"entry": None}),
+        ("spray strength 20",               {"operation": "spray", "entry": 0, "strength": 20.0}),
+    ):
+        merged = {"scene_name": scene, "terrain_name": PAINT_NAME, "operation": "paint", "entry": 0, "radius": 6.0, "points": [PAINT_P]}
+        merged.update(arguments)
+        refusals[label] = editor.refusal("terrain_stroke", {key: value for key, value in merged.items() if value is not None})
+    state = terrain_get_named(editor, scene, PAINT_NAME)
+    check("paint: terrain_stroke refuses painting with an empty palette and with an entry that holds no material (with the reason), a bad entry and spray strength, and changes nothing",
+          all(refusals.values()) and ("empty palette" in refusals["an empty palette"]) and ("holds no material" in refusals["an entry that holds no material"])
+          and (state["surface_hash"] == unpainted_hash) and (state["painted_sample_count"] == 0),
+          json.dumps({k: (v or "")[:90] for k, v in refusals.items()}))
+    paint_call(editor, scene, "terrain_set_palette", entries=names)
+
+    # Paint: entry 3 inside the brush, the rule outside; the heights and the bodies stay.
+    before = terrain_get_named(editor, scene, PAINT_NAME)
+    painted = paint_stroke(editor, scene, "paint", [PAINT_P], entry=3)
+    inside, outside = paint_weights(editor, scene, PAINT_P), paint_weights(editor, scene, [PAINT_P[0] + 9.0, PAINT_P[1]])
+    image = paint_image(editor, scene, "paint_painted.pfm")
+    error_in, rgb_in, _ = paint_pixel_error(image, PAINT_P, [0, 0, 0, 1], PAINT_COLORS)
+    error_out, rgb_out, _ = paint_pixel_error(image, [PAINT_P[0] + 9.0, PAINT_P[1]], [1, 0, 0, 0], PAINT_COLORS)
+    check("paint: a paint stroke gives entry 3 weight 1 inside the brush and leaves the rule's entry 0 outside; the pixels show entry 3's and entry 0's base color",
+          painted.get("recorded") and (inside is not None) and (abs(inside[3] - 1.0) < 1.0e-6) and (outside is not None) and (abs(outside[0] - 1.0) < 1.0e-6)
+          and (error_in < 0.03) and (error_out < 0.03) and (painted["painted_sample_count"] > 100),
+          f"inside {inside}, outside {outside}, pixel in {rgb_in} ({error_in:.3f}), out {rgb_out} ({error_out:.3f}), painted {painted.get('painted_sample_count')}")
+    check("paint: a paint stroke changes the surface hash and not the height hash, rebuilds no collision body and leaves no chunk collision dirty",
+          (painted["surface_hash"] != before["surface_hash"]) and (painted["hash"] == before["hash"]) and (painted.get("rebuilt_bodies") == 0)
+          and (painted["collision_dirty_count"] == 0) and (painted["collision_body_count"] == before["collision_body_count"]),
+          f"surface changed {painted['surface_hash'] != before['surface_hash']}, heights changed {painted['hash'] != before['hash']}, bodies rebuilt {painted.get('rebuilt_bodies')}")
+    paint_call(editor, scene, "undo")
+    undone = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    paint_call(editor, scene, "redo")
+    redone = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    check("paint: undo of the paint stroke restores the surface hash from before it, redo the one after it",
+          (undone == before["surface_hash"]) and (redone == painted["surface_hash"]), f"undone {undone == before['surface_hash']}, redone {redone == painted['surface_hash']}")
+
+    # Spray: strength 0.05 of a full blend per second; one second per dab adds 0.05 per dab.
+    spray_before = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    first = paint_stroke(editor, scene, "spray", [PAINT_Q] * 4, entry=1, strength=0.05, time_step=1.0, radius=8.0)
+    mix_first = mean_weights(editor, scene, PAINT_Q)
+    second = paint_stroke(editor, scene, "spray", [PAINT_Q] * 4, entry=1, strength=0.05, time_step=1.0, radius=8.0)
+    mix_second = mean_weights(editor, scene, PAINT_Q)
+    image = paint_image(editor, scene, "paint_spray.pfm")
+    error_mix, rgb_mix, expected_mix = paint_pixel_error(image, PAINT_Q, paint_weights(editor, scene, PAINT_Q), PAINT_COLORS)
+    check("paint: spray at 0.05 per second over 4 s blends entry 1 in to 0.2, a second stroke to 0.4, and the pixel shows the mix",
+          first.get("recorded") and second.get("recorded") and (abs(mix_first[1] - 0.2) < 0.02) and (abs(mix_first[0] - 0.8) < 0.02)
+          and (abs(mix_second[1] - 0.4) < 0.02) and (error_mix < 0.03),
+          f"after one {[round(w, 3) for w in mix_first[:4]]}, after two {[round(w, 3) for w in mix_second[:4]]}, pixel {rgb_mix} vs {expected_mix}")
+    weak_before = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    weak = paint_stroke(editor, scene, "spray", [PAINT_Q2] * 240, entry=1, strength=0.05, time_step=1.0 / 60.0, radius=8.0)
+    mix_weak = mean_weights(editor, scene, PAINT_Q2)
+    check("paint: a weak spray (0.05 per second, 240 dabs of 1/60 s: under one blend unit per dab) still reaches 0.2",
+          weak.get("recorded") and (abs(mix_weak[1] - 0.2) < 0.02), f"mix {[round(w, 3) for w in mix_weak[:4]]}")
+    paint_call(editor, scene, "undo")
+    check("paint: undo of the weak spray restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == weak_before)
+    paint_call(editor, scene, "undo")
+    paint_call(editor, scene, "undo")
+    sprays_undone = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    paint_call(editor, scene, "redo")
+    paint_call(editor, scene, "redo")
+    check("paint: undo of both sprays restores the hash before them, redo the one after them",
+          (sprays_undone == spray_before) and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == second["surface_hash"]))
+
+    # Unpaint: back to the rule's look.
+    unpaint_before = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    unpainted = paint_stroke(editor, scene, "unpaint", [PAINT_P], radius=7.0)
+    back = paint_weights(editor, scene, PAINT_P)
+    image = paint_image(editor, scene, "paint_unpainted.pfm")
+    error_back, rgb_back, _ = paint_pixel_error(image, PAINT_P, [1, 0, 0, 0], PAINT_COLORS)
+    nothing = paint_stroke(editor, scene, "unpaint", [PAINT_P], radius=7.0)
+    check("paint: unpaint gives the rule's weights and look back, and an unpaint over unpainted samples records nothing",
+          unpainted.get("recorded") and (abs(back[0] - 1.0) < 1.0e-6) and (error_back < 0.03) and (nothing.get("recorded") is False),
+          f"weights {back}, pixel {rgb_back} ({error_back:.3f}), second recorded {nothing.get('recorded')}")
+    paint_call(editor, scene, "undo")
+    undone = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+    paint_call(editor, scene, "redo")
+    check("paint: undo of the unpaint restores the painting's hash, redo the unpainted one",
+          (undone == unpaint_before) and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == unpainted["surface_hash"]))
+
+    run_paint_tool(editor, scene)
+
+    # Removing an entry painted samples use: those samples draw by the rule (E5).
+    removal_before = paint_stroke(editor, scene, "paint", [PAINT_R], entry=3)
+    removed = paint_call(editor, scene, "terrain_set_palette", entries=names[:3])
+    rule_weights = paint_weights(editor, scene, PAINT_R)
+    image = paint_image(editor, scene, "paint_entry_removed.pfm")
+    error_rule, rgb_rule, _ = paint_pixel_error(image, PAINT_R, [1, 0, 0, 0], PAINT_COLORS[:3])
+    check("paint: clearing the painted entry 3 from the palette draws its samples by the rule (entry 0, its color) and rebuilds every chunk",
+          (removed.get("rebuilt_chunks") == chunk_count) and (rule_weights is not None) and (abs(rule_weights[0] - 1.0) < 1.0e-6) and (rule_weights[3] == 0.0)
+          and (error_rule < 0.03) and (removed["surface_hash"] == removal_before["surface_hash"]),
+          f"rebuilt {removed.get('rebuilt_chunks')} of {chunk_count}, weights {rule_weights}, pixel {rgb_rule} ({error_rule:.3f})")
+    paint_call(editor, scene, "undo")
+    restored = paint_weights(editor, scene, PAINT_R)
+    check("paint: undo of the clear gives the painted samples entry 3 again", (restored is not None) and (abs(restored[3] - 1.0) < 1.0e-6), str(restored))
+
+    # Region remove and undo keep the painting.
+    region_before = terrain_get_named(editor, scene, PAINT_NAME)
+    paint_call(editor, scene, "terrain_remove_region", region=[1, 0])
+    region_removed = terrain_get_named(editor, scene, PAINT_NAME)
+    paint_call(editor, scene, "undo")
+    region_back = terrain_get_named(editor, scene, PAINT_NAME)
+    weights_back = paint_weights(editor, scene, PAINT_R)
+    check("paint: removing a painted region and undoing it keeps its painting (surface hash, weights)",
+          (region_removed["surface_hash"] != region_before["surface_hash"]) and (region_back["surface_hash"] == region_before["surface_hash"])
+          and (weights_back is not None) and (abs(weights_back[3] - 1.0) < 1.0e-6),
+          f"removed changed {region_removed['surface_hash'] != region_before['surface_hash']}, back {region_back['surface_hash'] == region_before['surface_hash']}, weights {weights_back}")
+
+    # A height stroke leaves the surface map.
+    raised = paint_call(editor, scene, "terrain_stroke", operation="raise", points=[[50.0, -20.0]], radius=3.0, strength=2.0, time_step=0.5)
+    check("paint: a height stroke changes the height hash and leaves the surface hash",
+          raised.get("recorded") and (raised["hash"] != region_back["hash"]) and (raised["surface_hash"] == region_back["surface_hash"]))
+
+    run_paint_box(editor, scene)
+    broken_start, broken_end = run_paint_storage(editor, scene, names)
+    run_paint_unpainted_container(editor, names)
+    log = pav.read_log()
+    # The unreadable surface block logs its errors (checked above) between broken_start and broken_end.
+    warnings = [line for line in (log[log_start:broken_start] + log[broken_end:]).splitlines()
+                if (("] [W] [" in line) or ("] [E] [" in line)) and not any(known in line for known in PAINT_KNOWN_WARNINGS)]
+    check("paint: the group logs no warning or error besides the unreadable surface block's and the known ones (GPU timer pool, the box's normals, "
+          "the Hotbar's)", warnings == [], "; ".join(warnings[:3])[:400])
+
+
+def run_paint_tool(editor, scene):
+    """The Terrain tool's surface strokes through the input drivers."""
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    title, camera_name = viewport.get("title"), viewport.get("camera")
+    half = math.radians(-90.0) * 0.5
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": camera_name, "translation": [PAINT_TOOL[0], 80.0, PAINT_TOOL[1]],
+                                       "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
+    editor.wait_idle()
+    viewport = next(v for v in editor.call("get_viewports")["viewports"] if v.get("title") == title)
+    cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+    saved = tool_state(editor)
+    editor.call("set_active_tool", {"tool": "terrain"})
+    try:
+        editor.call("terrain_set_tool_settings", {"operation": "paint", "entry": 5, "radius": 3.0, "falloff": 0.0})
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
+        wait_tool(editor, lambda r: r.get("brush") is not None)
+        hash0 = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+        depth = len(undo_entries(editor))
+        log_start = len(pav.read_log())
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10})
+        editor.wait_idle()
+        refused_line = last_log_match(log_start, r"Terrain tool: the left paint stroke on '[^']*' did not begin: [^\n]*")
+        check("paint tool: a left drag with an entry that holds no material begins no stroke, logs why and changes nothing",
+              (refused_line is not None) and ("palette entry 5" in refused_line) and (len(undo_entries(editor)) == depth)
+              and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0), str(refused_line))
+
+        editor.call("terrain_set_tool_settings", {"entry": 3})
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "button": "right", "hold": True})
+        held_open = tool_state(editor).get("stroke_open")
+        editor.call("mouse_release", {"button": "right"})
+        editor.wait_idle()
+        check("paint tool: a right drag with paint selected strokes nothing",
+              (held_open is False) and (len(undo_entries(editor)) == depth) and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0),
+              f"open while held {held_open}")
+
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "hold": True})
+        held = terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"]
+        held_tool = tool_state(editor)
+        editor.call("key_press", {"key": "escape"})
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        check("paint tool: during a held paint drag the surface has changed with nothing recorded; Escape restores the surface hash and records nothing",
+              (held != hash0) and held_tool.get("stroke_open") and (held_tool.get("stroke_operation") == "paint")
+              and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0) and (len(undo_entries(editor)) == depth),
+              f"changed while held {held != hash0}, stroke {held_tool.get('stroke_operation')}, depth {len(undo_entries(editor))} / {depth}")
+
+        heights0 = terrain_get_named(editor, scene, PAINT_NAME)["hash"]
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "hold": True})
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        entries = undo_entries(editor)
+        after = terrain_get_named(editor, scene, PAINT_NAME)
+        brush = (tool_state(editor).get("brush") or {}).get("center", [PAINT_TOOL[0], 0.0, PAINT_TOOL[1]])
+        weights = paint_weights(editor, scene, [brush[0], brush[2]])
+        check("paint tool: the release records one paint entry; the samples under the pointer take entry 3 and the heights stay",
+              (len(entries) == depth + 1) and ("Terrain stroke paint" in entries[-1].get("description", "")) and (after["surface_hash"] != hash0)
+              and (after["hash"] == heights0) and (weights is not None) and (weights[3] > 0.99),
+              f"depth {len(entries)} / {depth + 1}, last {entries[-1].get('description', '')[:80] if entries else None}, weights {weights}")
+        paint_call(editor, scene, "undo")
+        check("paint tool: undo of the tool's paint stroke restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0)
+
+        # The palette list names the terrain it belongs to; a deleted terrain leaves it, a hover after the undo brings it back.
+        terrain_id = terrain_get_named(editor, scene, PAINT_NAME)["id"]
+        listed = tool_state(editor).get("palette_terrain_id")
+        paint_call(editor, scene, "delete_nodes", ids=[terrain_id])
+        after_delete = wait_tool(editor, lambda r: r.get("palette_terrain_id") is None).get("palette_terrain_id")
+        paint_call(editor, scene, "undo")
+        editor.call("mouse_wheel", {"x": cx + 1.0, "y": cy, "dy": 0.0})
+        after_undo = wait_tool(editor, lambda r: r.get("palette_terrain_id") == terrain_id).get("palette_terrain_id")
+        check("paint tool: the palette list belongs to the hovered terrain, drops it when the terrain is deleted and takes it again by hover after the undo",
+              (listed == terrain_id) and (after_delete is None) and (after_undo == terrain_id), f"listed {listed}, after delete {after_delete}, after undo {after_undo} (id {terrain_id})")
+    finally:
+        for button in editor.call("get_input_state").get("buttons", []):
+            editor.call("mouse_release", {"button": button})
+        editor.call("set_active_tool", {"tool": None})
+        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "radius", "strength", "falloff", "entry", "spray_strength")})
+        editor.wait_idle()
+
+
+def run_paint_box(editor, scene):
+    """A paint stroke under a sleeping box rebuilds no body and leaves the box asleep where it lay."""
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("advance_time", {"mode": "manual"})
+    try:
+        box = drop_box(editor, scene, "paint box", PAINT_BOX[0], 2.0, PAINT_BOX[1])
+        state = {}
+        for _ in range(40):  # simulated seconds, until the box sleeps
+            settle(editor, 1.0)
+            state = body_state(editor, scene, box)
+            if state.get("is_active") is False:
+                break
+        log_start = len(pav.read_log())
+        stroke_reply = paint_stroke(editor, scene, "paint", [PAINT_BOX], entry=2, radius=5.0)
+        settle(editor, 0.5)
+        after = body_state(editor, scene, box)
+    finally:
+        editor.call("toggle_physics", {"enabled": False})
+        editor.call("advance_time", {"mode": "wall_clock"})
+        editor.wait_idle()
+    check("paint: a paint stroke under a sleeping box rebuilds 0 collision bodies (none logged) and the box stays asleep at its position",
+          (state.get("is_active") is False) and stroke_reply.get("recorded") and (stroke_reply.get("rebuilt_bodies") == 0)
+          and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position")),
+          f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, after {after.get('is_active')} {after.get('position')} / {state.get('position')}")
+
+
+def run_paint_storage(editor, scene, names):
+    path = os.path.join(OUTPUT_DIR, "paint.glb")
+    container = container_of(path)
+    storage_id = terrain_get_named(editor, scene, PAINT_NAME)["storage_id"]
+    first = store_reply(save_scene(editor, scene, path))
+    surfaces = surface_items(container)
+    check("paint storage: the first save writes a surface item for each painted region (both)",
+          (first.get("written_surface_count") == 2) and (sorted(region for (_owner, region) in surfaces) == [(0, 0), (1, 0)]), json.dumps(first)[:300])
+
+    paint_call(editor, scene, "terrain_stroke", operation="raise", points=[[50.0, -20.0]], radius=3.0, strength=2.0, time_step=0.5)
+    heights_only = store_reply(save_scene(editor, scene, path))
+    paint_stroke(editor, scene, "paint", [PAINT_S3], entry=3, radius=4.0)
+    surface_only = store_reply(save_scene(editor, scene, path))
+    check("paint storage: a save after only a height stroke writes its region's heights and no surface item; after only a paint stroke the surface item and no heights",
+          (heights_only.get("written_region_count") == 1) and (heights_only.get("written_surface_count") == 0)
+          and (surface_only.get("written_region_count") == 0) and (surface_only.get("written_surface_count") == 1),
+          f"height save {heights_only.get('written_region_count')} / {heights_only.get('written_surface_count')}, "
+          f"paint save {surface_only.get('written_region_count')} / {surface_only.get('written_surface_count')}")
+
+    # Region 1 unpainted: its stored surface item goes, region 0's stays.
+    paint_stroke(editor, scene, "unpaint", [PAINT_R, PAINT_BOX, PAINT_S3], radius=8.0)
+    cleared = store_reply(save_scene(editor, scene, path))
+    surfaces = surface_items(container)
+    check("paint storage: unpainting a region removes its stored surface item at the next save and keeps the other region's",
+          (cleared.get("removed_item_count") == 1) and (cleared.get("written_surface_count") == 0)
+          and (sorted(region for (_owner, region) in surfaces) == [(0, 0)]), f"{json.dumps(cleared)[:200]}, surface items {sorted(surfaces)}")
+
+    saved = terrain_get_named(editor, scene, PAINT_NAME)
+    image_saved = paint_image(editor, scene, "paint_saved.pfm")
+    editor.close(scene)  # the caller's scene
+    reopened = editor.load(path)
+    opened = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": PAINT_NAME})
+    image_opened = paint_image(editor, reopened, "paint_opened.pfm")
+    check("paint storage: save and reopen keep the surface hash, the painted sample count and the look",
+          (opened["surface_hash"] == saved["surface_hash"]) and (opened["painted_sample_count"] == saved["painted_sample_count"])
+          and (terrain_image_difference(image_opened, image_saved) < 1.0e-5),
+          f"hash {opened['surface_hash'] == saved['surface_hash']}, painted {opened['painted_sample_count']} / {saved['painted_sample_count']}, "
+          f"image difference {terrain_image_difference(image_opened, image_saved)}")
+    editor.close(reopened)
+
+    # A surface block that does not read: the region is unread, the container unreadable, saves refused.
+    broken = os.path.join(OUTPUT_DIR, "paint_broken.glb")
+    shutil.copyfile(path, broken)
+    flip_surface_byte(container, container_of(broken), storage_id, (0, 0))
+    container_bytes = file_bytes(container_of(broken))
+    log_start = len(pav.read_log())
+    broken_scene = editor.load(broken)
+    broken_state = editor.call("terrain_get", {"scene_name": broken_scene, "terrain_name": PAINT_NAME})
+    refused = store_reply(save_scene(editor, broken_scene, broken))
+    check("paint storage: a surface block with an entry of 9 leaves its region unread with the reason in the log, and the save is refused with the bytes kept",
+          (broken_state["storage"]["unread_regions"] == [[0, 0]]) and (broken_state["storage"]["container_unreadable"] is not None)
+          and ("its surface map: entry out of range" in pav.read_log()[log_start:]) and (refused.get("outcome") == "refused") and (file_bytes(container_of(broken)) == container_bytes),
+          f"unread {broken_state['storage']['unread_regions']}, outcome {refused.get('outcome')}")
+    editor.close(broken_scene)
+    return log_start, len(pav.read_log())
+
+
+def run_paint_unpainted_container(editor, names):
+    """A container saved before any painting opens with every sample unpainted."""
+    scene = create_scene(editor)
+    created = editor.call("terrain_create", dict(PAINT_ARGS, scene_name=scene))
+    editor.wait_idle()
+    for name, color in zip(names, PAINT_COLORS):
+        editor.call("create_material", {"scene_name": scene, "name": name, "base_color": list(color)})
+        editor.wait_idle()
+    paint_call(editor, scene, "terrain_set_palette", entries=names)
+    path = os.path.join(OUTPUT_DIR, "paint_before.glb")
+    stored = store_reply(save_scene(editor, scene, path))
+    painted = paint_stroke(editor, scene, "paint", [PAINT_P], entry=3)
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": PAINT_NAME})
+    check("paint storage: a container saved before painting holds no surface item and opens unpainted",
+          (stored.get("written_surface_count") == 0) and (surface_items(container_of(path)) == {}) and painted.get("recorded")
+          and (opened["painted_sample_count"] == 0) and (opened["surface_hash"] == created["surface_hash"]),
+          f"written {stored.get('written_surface_count')}, painted after open {opened['painted_sample_count']}")
+    editor.close(reopened)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -3930,7 +4378,7 @@ def main():
     parser.add_argument("--only-save",   action="store_true", help="run only the save group (the terrain container)")
     parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags, the Brush tool and foliage on a terrain)")
     parser.add_argument("--only-navigation", action="store_true", help="run only the navigation group (chunks as navigation input)")
-    parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette and rule)")
+    parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette, rule and painting)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save

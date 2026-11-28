@@ -306,6 +306,7 @@ namespace {
         {"stored_container",     terrain.get_stored_container().empty() ? json() : json(get_terrain_container_name(terrain.get_stored_container()))},
         {"container_unreadable", (unreadable != nullptr) ? json(*unreadable) : json()},
         {"dirty_region_count",   terrain.get_dirty_regions().size()},
+        {"dirty_surface_region_count", terrain.get_dirty_surface_regions().size()},
         {"unread_regions",       unread_regions}
     };
     return json{
@@ -331,6 +332,8 @@ namespace {
         {"height_max",     has_range ? json(height_max) : json()},
         {"kept_height_range", kept_range.has_value() ? json::array({kept_range->x, kept_range->y}) : json()},
         {"hash",           data.hash_heights().to_hex()},
+        {"surface_hash",   data.hash_surface().to_hex()},
+        {"painted_sample_count", terrain.get_painted_sample_count()},
         {"palette",        palette},
         {"surface_rule",   surface_rule},
         {"chunk_count",    terrain.get_chunks().size()},
@@ -358,17 +361,21 @@ namespace {
             {"circle_radius", tool.get_circle_radius()}
         };
     }
+    const std::shared_ptr<Terrain> palette_terrain = tool.get_palette_terrain();
     json reply = json{
         {"tool_active", (context.tools != nullptr) && (context.tools->get_priority_tool() == &tool)},
-        {"operation",   c_str(to_brush_operation(config.operation))},
+        {"palette_terrain_id", palette_terrain ? json(palette_terrain->get_id()) : json()},
+        {"operation",   c_str(to_terrain_operation(config.operation))},
         {"radius",      config.radius},
         {"strength",    config.strength},
         {"falloff",     config.falloff},
+        {"entry",       config.entry},
+        {"spray_strength", config.spray_strength},
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
     };
     const std::optional<Terrain_stroke_button>          stroke_button    = tool.get_stroke_button();
-    const std::optional<erhe::terrain::Brush_operation> stroke_operation = tool.get_stroke_operation();
+    const std::optional<Terrain_operation>     stroke_operation = tool.get_stroke_operation();
     reply["stroke_button"]    = stroke_button.has_value()    ? json(c_str(stroke_button.value()))    : json();
     reply["stroke_operation"] = stroke_operation.has_value() ? json(c_str(stroke_operation.value())) : json();
     if (context.editor_settings != nullptr) {
@@ -501,7 +508,7 @@ auto Mcp_server::query_terrain_get_height(const json& args) -> std::string
     }
     const glm::vec3 n = normal.value();
     const std::optional<erhe::terrain::Surface_weights> weights = erhe::terrain::get_surface_weights_at(
-        terrain->get_data(), terrain->get_surface_rule(), terrain->get_snow_height(), terrain->get_local_position(world_position)
+        terrain->get_data(), terrain->get_surface_rule(), terrain->get_snow_height(), terrain->get_set_entries(), terrain->get_local_position(world_position)
     );
     json surface_weights = json();
     if (weights.has_value()) {
@@ -826,7 +833,7 @@ auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
 auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(
-        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step"}
+        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry"}
     );
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_stroke: unknown argument '{}'", unknown.value()));
@@ -851,20 +858,33 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     if (!read_string(args, "operation", "", operation_name, error)) {
         return make_error_content("terrain_stroke: " + error);
     }
-    const std::optional<erhe::terrain::Brush_operation> operation = find_brush_operation(operation_name);
+    const std::optional<Terrain_operation> operation = find_terrain_operation(operation_name);
     if (!operation.has_value()) {
-        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth or flatten", operation_name));
+        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, paint, spray or unpaint", operation_name));
     }
-    Terrain_brush_settings settings{.operation = operation.value()};
+    const Terrain_layer layer = get_layer(operation.value());
+    Terrain_brush_settings settings{
+        .operation = operation.value(),
+        .strength  = (layer == Terrain_layer::heights) ? Terrain_brush_settings{}.strength : default_spray_strength
+    };
     float time_step = 1.0f / 60.0f;
+    int   entry     = 0;
     if (
         !read_float(args, "radius",    settings.radius,   settings.radius,   error) ||
         !read_float(args, "strength",  settings.strength, settings.strength, error) ||
         !read_float(args, "falloff",   settings.falloff,  settings.falloff,  error) ||
-        !read_float(args, "time_step", time_step,         time_step,         error)
+        !read_float(args, "time_step", time_step,         time_step,         error) ||
+        !read_int  (args, "entry",     entry,             entry,             error)
     ) {
         return make_error_content("terrain_stroke: " + error);
     }
+    if (uses_palette_entry(settings.operation) && !args.contains("entry")) {
+        return make_error_content(fmt::format("terrain_stroke: {} takes the palette 'entry' 0 .. {}", c_str(settings.operation), erhe::terrain::surface_entry_count - 1));
+    }
+    if ((entry < 0) || (entry >= erhe::terrain::surface_entry_count)) {
+        return make_error_content(fmt::format("terrain_stroke: entry {} is not a palette entry 0 .. {}", entry, erhe::terrain::surface_entry_count - 1));
+    }
+    settings.entry = static_cast<std::uint8_t>(entry);
     std::optional<std::string> refusal = terrain_brush_refusal(*terrain, settings);
     if (!refusal.has_value()) {
         refusal = brush_time_step_refusal(time_step);
@@ -886,15 +906,31 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
             return make_error_content(fmt::format("terrain_stroke: points[{}] must be an array of 2 finite numbers [x, z]", i));
         }
         const glm::vec3 world_position{point[0].get<float>(), 0.0f, point[1].get<float>()};
-        const erhe::terrain::Brush_dab dab{
-            .operation = settings.operation,
-            .center    = terrain->get_local_position(world_position),
-            .radius    = settings.radius,
-            .strength  = settings.strength,
-            .falloff   = settings.falloff,
-            .time_step = time_step
-        };
-        if (!std::isfinite(world_position.x) || !std::isfinite(world_position.z) || !erhe::terrain::is_valid_brush_dab(terrain->get_data(), dab)) {
+        const glm::vec2 center = terrain->get_local_position(world_position);
+        bool valid = std::isfinite(world_position.x) && std::isfinite(world_position.z);
+        if (valid && (layer == Terrain_layer::heights)) {
+            valid = erhe::terrain::is_valid_brush_dab(terrain->get_data(), erhe::terrain::Brush_dab{
+                .operation = to_brush_operation(settings.operation),
+                .center    = center,
+                .radius    = settings.radius,
+                .strength  = settings.strength,
+                .falloff   = settings.falloff,
+                .time_step = time_step
+            });
+        } else if (valid) {
+            valid = erhe::terrain::is_valid_surface_dab(terrain->get_data(), erhe::terrain::Surface_dab{
+                .operation   = to_surface_operation(settings.operation),
+                .center      = center,
+                .radius      = settings.radius,
+                .strength    = settings.strength,
+                .falloff     = settings.falloff,
+                .time_step   = time_step,
+                .entry       = settings.entry,
+                .rule        = terrain->get_surface_rule(),
+                .snow_height = terrain->get_snow_height()
+            });
+        }
+        if (!valid) {
             return make_error_content(fmt::format("terrain_stroke: points[{}] gives a dab outside the brush limits", i));
         }
         points.push_back(world_position);
@@ -925,6 +961,7 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     reply["dab_count"]      = points.size();
     reply["recorded"]       = (end == Terrain_stroke_end::recorded);
     reply["rebuilt_chunks"] = rebuilt_chunks;
+    reply["rebuilt_bodies"] = stroke.get_rebuilt_body_count();
     return make_json_content(reply).dump();
 }
 
@@ -942,7 +979,7 @@ auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::strin
 
 auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "radius", "strength", "falloff"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "radius", "strength", "falloff", "entry", "spray_strength"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_tool_settings: unknown argument '{}'", unknown.value()));
     }
@@ -952,25 +989,29 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
     Terrain_tool& tool = *m_context.terrain_tool;
     // Every argument is checked before any value changes.
     std::string error;
-    std::optional<erhe::terrain::Brush_operation> operation;
+    std::optional<Terrain_operation> operation;
     if (args.contains("operation")) {
         std::string name;
         if (!read_string(args, "operation", "", name, error)) {
             return make_error_content("terrain_set_tool_settings: " + error);
         }
-        operation = find_brush_operation(name);
+        operation = find_terrain_operation(name);
         if (!operation.has_value()) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: operation '{}' is not raise, lower, smooth or flatten", name));
+            return make_error_content(fmt::format("terrain_set_tool_settings: operation '{}' is not raise, lower, smooth, flatten, paint, spray or unpaint", name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();
-    float radius   = config.radius;
-    float strength = config.strength;
-    float falloff  = config.falloff;
+    float radius         = config.radius;
+    float strength       = config.strength;
+    float falloff        = config.falloff;
+    float spray_strength = config.spray_strength;
+    int   entry          = config.entry;
     if (
-        !read_float(args, "radius",   radius,   radius,   error) ||
-        !read_float(args, "strength", strength, strength, error) ||
-        !read_float(args, "falloff",  falloff,  falloff,  error)
+        !read_float(args, "radius",         radius,         radius,         error) ||
+        !read_float(args, "strength",       strength,       strength,       error) ||
+        !read_float(args, "falloff",        falloff,        falloff,        error) ||
+        !read_float(args, "spray_strength", spray_strength, spray_strength, error) ||
+        !read_int  (args, "entry",          entry,          entry,          error)
     ) {
         return make_error_content("terrain_set_tool_settings: " + error);
     }
@@ -983,12 +1024,20 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
     if ((falloff < 0.0f) || (falloff > 1.0f)) {
         return make_error_content(fmt::format("terrain_set_tool_settings: falloff {} is outside 0 .. 1", falloff));
     }
+    if ((spray_strength < min_spray_strength) || (spray_strength > max_spray_strength)) {
+        return make_error_content(fmt::format("terrain_set_tool_settings: spray_strength {} is outside {} .. {} per second", spray_strength, min_spray_strength, max_spray_strength));
+    }
+    if ((entry < 0) || (entry >= erhe::terrain::surface_entry_count)) {
+        return make_error_content(fmt::format("terrain_set_tool_settings: entry {} is not a palette entry 0 .. {}", entry, erhe::terrain::surface_entry_count - 1));
+    }
     tool.set_values(
         Terrain_tool_values{
-            .operation = operation.value_or(to_brush_operation(config.operation)),
-            .radius    = radius,
-            .strength  = strength,
-            .falloff   = falloff
+            .operation      = operation.value_or(to_terrain_operation(config.operation)),
+            .radius         = radius,
+            .strength       = strength,
+            .falloff        = falloff,
+            .entry          = static_cast<std::uint8_t>(entry),
+            .spray_strength = spray_strength
         }
     );
     return make_json_content(terrain_tool_to_json(m_context, tool)).dump();

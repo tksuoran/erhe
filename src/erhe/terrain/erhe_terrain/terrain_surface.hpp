@@ -37,19 +37,25 @@ public:
     std::optional<std::uint8_t> snow_entry {};
 };
 
+// Bit e set: palette entry e holds a material. A painted share naming an unset entry draws by the rule.
+using Surface_entry_mask = std::uint8_t;
+static constexpr Surface_entry_mask all_surface_entries = 0xffu;
+
 // Every set entry is below surface_entry_count.
 [[nodiscard]] auto is_valid_surface_rule(const Surface_rule& rule) -> bool;
 
 // The rule's mix: flat (1 - slope)(1 - snow), steep slope (1 - snow), snow snow.
 [[nodiscard]] auto get_rule_weights(const Surface_rule& rule, const Ramp_factors& ramp) -> Surface_weights;
 
-// A painted sample's base and overlay by its blend, an unpainted one the rule's mix at its normal and height.
+// A painted sample's base and overlay by its blend, an unpainted one the rule's mix at its normal and height; the
+// share of a base or overlay not in `set_entries` takes the rule's mix.
 [[nodiscard]] auto get_surface_weights(
     Surface_sample      sample,
     const Surface_rule& rule,
     glm::vec3           normal,
     float               height,
-    float               snow_height
+    float               snow_height,
+    Surface_entry_mask  set_entries
 ) -> Surface_weights;
 
 // Scaled to bytes summing to exactly 255 by largest remainder (ties to the lower entry); all zero weights give entry 0.
@@ -60,6 +66,7 @@ public:
     const Terrain_data& terrain,
     const Surface_rule& rule,
     float               snow_height,
+    Surface_entry_mask  set_entries,
     glm::vec2           position
 ) -> std::optional<Surface_weights>;
 

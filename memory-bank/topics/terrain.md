@@ -48,12 +48,15 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
 ## Verify script traps
 
 - `scripts/terrain_verify.py` groups: create, render, pick, query, collision, regions,
-  sculpt, undo, save, place, navigation, surface. The shared `Editor` launcher turns LOD selection
+  sculpt, undo, save, place, navigation, surface (palette, rule and painting). The shared `Editor` launcher turns LOD selection
   off; the render group turns it back on.
 - The first hover of a scene's viewport starts the Level Kit thumbnails,
   which log an unrelated "Background apply" warning; the script settles
   that work before a log scan.
 - Save timings measured under `/tmp` are tmpfs timings on Linux; measure
   on a disk directory.
+- After `set_active_tool` the Hotbar's rendertarget nodes outlive a scene
+  close (`doc/plans/open_items.md`): a group that drives a tool and closes
+  scenes filters those `scene-close leak` lines in its log check.
 - The Linux headless tree has no USD library, so the USD refusal of
   terrain creation has no check.

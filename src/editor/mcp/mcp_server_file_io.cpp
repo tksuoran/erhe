@@ -148,6 +148,7 @@ namespace {
             {"container",            report.terrain_store.container_name},
             {"terrain_count",        report.terrain_store.terrain_count},
             {"written_region_count", report.terrain_store.written_region_count},
+            {"written_surface_count", report.terrain_store.written_surface_count},
             {"removed_item_count",   report.terrain_store.removed_item_count},
             {"incomplete_terrains",  report.terrain_store.incomplete_terrains}
         }}

@@ -110,7 +110,8 @@ using erhe::terrain::Chunk_mesh_buffers;
     return erhe::terrain::Chunk_build_settings{
         .snow_height     = terrain.get_snow_height(),
         .surface_weights = has_palette_entry(terrain.get_palette()) ? erhe::terrain::Chunk_surface_weights::emit : erhe::terrain::Chunk_surface_weights::none,
-        .surface_rule    = terrain.get_surface_rule()
+        .surface_rule    = terrain.get_surface_rule(),
+        .set_entries     = terrain.get_set_entries()
     };
 }
 
@@ -252,7 +253,7 @@ auto Terrain_system::update_chunks(
     App_context&                                           context,
     Terrain&                                               terrain,
     const std::span<const erhe::terrain::Sample_rectangle> changed_samples,
-    const Terrain_height_change                            height_change
+    const Terrain_chunk_change                             change
 ) -> std::size_t
 {
     ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
@@ -260,7 +261,10 @@ auto Terrain_system::update_chunks(
 
     m_dirty_chunks.clear();
     for (const erhe::terrain::Sample_rectangle& changed : changed_samples) {
-        const erhe::terrain::Sample_rectangle chunks = erhe::terrain::get_dirty_chunk_rectangle(changed);
+        // Surface weights read no neighbour sample: the narrower rule.
+        const erhe::terrain::Sample_rectangle chunks = (change == Terrain_chunk_change::surface)
+            ? erhe::terrain::get_surface_dirty_chunk_rectangle(changed)
+            : erhe::terrain::get_dirty_chunk_rectangle(changed);
         for (int cz = chunks.min.y; cz < chunks.max.y; ++cz) {
             for (int cx = chunks.min.x; cx < chunks.max.x; ++cx) {
                 m_dirty_chunks.push_back(glm::ivec2{cx, cz});
@@ -314,7 +318,7 @@ auto Terrain_system::update_chunks(
             kept.height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height};
             kept.surface.soup = std::move(soup);
             take_collision_indices(terrain, kept);
-            if (height_change == Terrain_height_change::changed) {
+            if (change == Terrain_chunk_change::heights) {
                 kept.collision_dirty = true;
                 // A changed sample changes the triangles of the quads around it.
                 const erhe::terrain::Sample_rectangle chunk_samples = erhe::terrain::get_chunk_sample_rectangle(chunk);

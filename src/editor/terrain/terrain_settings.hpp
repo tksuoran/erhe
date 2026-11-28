@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -47,20 +48,62 @@ static constexpr float       max_tool_dab_time_step   = 0.05f;
 static constexpr std::size_t max_stroke_point_count   = 4096;
 static constexpr float       brush_radius_wheel_step  = 1.1f;
 
+// Spray strength: full blends per second (doc/editor/terrain.md "Terrain tool").
+static constexpr float       min_spray_strength       = 0.01f;
+static constexpr float       max_spray_strength       = 10.0f;
+static constexpr float       default_spray_strength   = 1.0f;
+
+// What a stroke does: the sculpt operations edit the heights, the surface operations the surface map.
+enum class Terrain_operation : unsigned int
+{
+    raise = 0,
+    lower,
+    smooth,
+    flatten,
+    paint,
+    spray,
+    unpaint
+};
+
+// The sample layer a stroke edits.
+enum class Terrain_layer : unsigned int
+{
+    heights = 0,
+    surface
+};
+
+[[nodiscard]] auto c_str                 (Terrain_operation operation) -> const char*;
+[[nodiscard]] auto find_terrain_operation(std::string_view name) -> std::optional<Terrain_operation>;
+[[nodiscard]] auto get_layer             (Terrain_operation operation) -> Terrain_layer;
+// The library operation of a sculpt or a surface operation; the operation is of that layer.
+[[nodiscard]] auto to_brush_operation    (Terrain_operation operation) -> erhe::terrain::Brush_operation;
+[[nodiscard]] auto to_surface_operation  (Terrain_operation operation) -> erhe::terrain::Surface_operation;
+// Paint and spray put a palette entry on the samples; unpaint and the sculpt operations take none.
+[[nodiscard]] auto uses_palette_entry    (Terrain_operation operation) -> bool;
+
 // One stroke's brush: what each of its dabs applies.
 class Terrain_brush_settings
 {
 public:
-    erhe::terrain::Brush_operation operation{erhe::terrain::Brush_operation::raise};
-    float                          radius   {20.0f};
-    float                          strength {5.0f};
-    float                          falloff  {0.5f};
+    Terrain_operation operation{Terrain_operation::raise};
+    float             radius   {20.0f};
+    float             strength {5.0f}; // sculpt: of the operation; spray: full blends per second; paint, unpaint: unused
+    float             falloff  {0.5f};
+    std::uint8_t      entry    {0};    // paint and spray: the palette entry
 };
 
-[[nodiscard]] auto c_str              (erhe::terrain::Brush_operation operation) -> const char*;
-[[nodiscard]] auto find_brush_operation(std::string_view name) -> std::optional<erhe::terrain::Brush_operation>;
+// Why a terrain takes no paint or spray stroke of a palette entry.
+enum class Surface_paint_problem : unsigned int
+{
+    none = 0,
+    no_palette,   // the palette is empty
+    entry_empty   // the entry holds no material
+};
+
+[[nodiscard]] auto get_surface_paint_problem(const Terrain& terrain, Terrain_operation operation, std::uint8_t entry) -> Surface_paint_problem;
 // The largest brush radius on the terrain: max_brush_radius, and at most get_max_dab_radius() of its spacing.
 [[nodiscard]] auto get_max_brush_radius(const Terrain& terrain) -> float;
+// The brush limits, the entry range and, for paint and spray, a palette entry that holds a material.
 [[nodiscard]] auto terrain_brush_refusal(const Terrain& terrain, const Terrain_brush_settings& settings) -> std::optional<std::string>;
 [[nodiscard]] auto brush_time_step_refusal(float time_step) -> std::optional<std::string>;
 
@@ -91,11 +134,13 @@ public:
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
 [[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;
 
-// Whether a chunk rebuild follows a change of the heights (collision follows) or of the look only.
-enum class Terrain_height_change : unsigned int
+// What a chunk rebuild follows: the heights (collision follows), the look, or the surface map (the chunks holding
+// the changed samples; no collision).
+enum class Terrain_chunk_change : unsigned int
 {
-    changed = 0,
-    unchanged
+    heights = 0,
+    look,
+    surface
 };
 
 // The surface look of a terrain, set together by Terrain_surface_operation.

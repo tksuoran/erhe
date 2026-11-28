@@ -36,9 +36,9 @@ class Tools;
 
 inline constexpr std::size_t terrain_brush_segment_count = 64;
 
-// The saved operation of Terrain_tool_config and the library's operation.
-[[nodiscard]] auto to_brush_operation (Terrain_brush_operation operation) -> erhe::terrain::Brush_operation;
-[[nodiscard]] auto to_config_operation(erhe::terrain::Brush_operation operation) -> Terrain_brush_operation;
+// The saved operation of Terrain_tool_config and the stroke's operation.
+[[nodiscard]] auto to_terrain_operation(Terrain_brush_operation operation) -> Terrain_operation;
+[[nodiscard]] auto to_config_operation (Terrain_operation operation) -> Terrain_brush_operation;
 
 // The button of a stroke: left applies the selected operation, right the opposite of raise or lower.
 enum class Terrain_stroke_button : unsigned int
@@ -49,8 +49,8 @@ enum class Terrain_stroke_button : unsigned int
 
 [[nodiscard]] auto c_str(Terrain_stroke_button button) -> const char*;
 
-// The opposite of raise or lower; smooth and flatten have none.
-[[nodiscard]] auto get_inverted_operation(erhe::terrain::Brush_operation operation) -> std::optional<erhe::terrain::Brush_operation>;
+// The opposite of raise or lower; smooth, flatten and the surface operations have none.
+[[nodiscard]] auto get_inverted_operation(Terrain_operation operation) -> std::optional<Terrain_operation>;
 
 // A drag of one button: the press begins a stroke, the release of that button ends it.
 class Terrain_tool_stroke_command : public erhe::commands::Command
@@ -121,10 +121,12 @@ public:
 class Terrain_tool_values
 {
 public:
-    erhe::terrain::Brush_operation operation{erhe::terrain::Brush_operation::raise};
-    float                          radius   {20.0f};
-    float                          strength {5.0f};
-    float                          falloff  {0.5f};
+    Terrain_operation operation     {Terrain_operation::raise};
+    float             radius        {20.0f};
+    float             strength      {5.0f};
+    float             falloff       {0.5f};
+    std::uint8_t      entry         {0};
+    float             spray_strength{default_spray_strength};
 };
 
 class Terrain_tool : public Tool
@@ -158,25 +160,30 @@ public:
     void               apply_dab      ();
 
     [[nodiscard]] auto get_brush     () const -> const std::optional<Terrain_brush>&;
+    // The terrain whose palette Tool Properties lists (the one the brush was last on); null when none.
+    [[nodiscard]] auto get_palette_terrain() const -> std::shared_ptr<Terrain>;
     [[nodiscard]] auto is_stroke_open() const -> bool;
     // The open stroke's button and operation; none without a stroke.
     [[nodiscard]] auto get_stroke_button   () const -> std::optional<Terrain_stroke_button>;
-    [[nodiscard]] auto get_stroke_operation() const -> std::optional<erhe::terrain::Brush_operation>;
+    [[nodiscard]] auto get_stroke_operation() const -> std::optional<Terrain_operation>;
     [[nodiscard]] auto get_config    () const -> const Terrain_tool_config&;
     // The distance of the brush circle's first point from the brush centre, in the horizontal plane.
     [[nodiscard]] auto get_circle_radius() const -> float;
 
     // The tool's values, as its Tool Properties widgets set them; each finite, clamped to its limits.
-    void set_operation(erhe::terrain::Brush_operation operation);
-    void set_radius   (float radius);
-    void set_strength (float strength);
-    void set_falloff  (float falloff);
-    // All four at once, one change notification (MCP terrain_set_tool_settings).
-    void set_values   (const Terrain_tool_values& values);
+    void set_operation     (Terrain_operation operation);
+    void set_radius        (float radius);
+    void set_strength      (float strength);
+    void set_falloff       (float falloff);
+    void set_entry         (std::uint8_t entry);
+    void set_spray_strength(float spray_strength);
+    // All at once, one change notification (MCP terrain_set_tool_settings).
+    void set_values        (const Terrain_tool_values& values);
 
 private:
     void on_hover_scene_view(Hover_scene_view_message& message);
     void on_close_scene     (const erhe::Item_host* closing_host);
+    void on_items_removed   (const Removed_items& removed);
     void on_stroke_abandoned();
     void update_brush       ();
     void update_brush_circles();
@@ -184,11 +191,13 @@ private:
     void finish_stroke      ();
     [[nodiscard]] auto is_pointer_in_view(const Scene_view& scene_view) const -> bool;
     [[nodiscard]] auto get_brush_settings(const Terrain& terrain) const -> Terrain_brush_settings;
+    void palette_entry_imgui();
 
     Terrain_tool_config&                                      m_config;
     erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;
     erhe::message_bus::Subscription<Hover_mesh_message>       m_hover_mesh_subscription;
     erhe::message_bus::Subscription<Close_scene_message>      m_close_scene_subscription;
+    erhe::message_bus::Subscription<Items_removed_message>    m_items_removed_subscription;
     Terrain_tool_stroke_command                               m_stroke_command;
     Terrain_tool_stroke_command                               m_inverted_stroke_command;
     Terrain_tool_radius_command                               m_radius_command;
@@ -197,6 +206,7 @@ private:
     Terrain_stroke                                            m_stroke;
     Terrain_stroke_button                                     m_stroke_button{Terrain_stroke_button::left}; // of the open stroke
     std::optional<Terrain_brush>                              m_brush;
+    std::weak_ptr<Terrain>                                    m_last_terrain; // of the last brush: Tool Properties lists its palette
     Terrain_brush_circle                                      m_outer_circle;
     Terrain_brush_circle                                      m_falloff_circle;
     std::string                                               m_last_stroke; // what the last stroke did, for Tool Properties

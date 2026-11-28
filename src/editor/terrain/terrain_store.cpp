@@ -70,6 +70,15 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         .finish();
 }
 
+[[nodiscard]] auto make_surface_key(const std::uint64_t storage_id, const glm::ivec2 region) -> Key
+{
+    return Key_builder{Item_kind::terrain_surface}
+        .add_uint_setting("terrain", storage_id)
+        .add_int_setting("i", region.x)
+        .add_int_setting("j", region.y)
+        .finish();
+}
+
 [[nodiscard]] auto format_storage_id(const std::uint64_t storage_id) -> std::string
 {
     return fmt::format("{:016x}", storage_id);
@@ -383,6 +392,7 @@ class Container_items
 public:
     std::vector<Item_info> terrains;
     std::vector<Item_info> regions;
+    std::vector<Item_info> surfaces;
 };
 
 [[nodiscard]] auto list_container_items(const Asset_store& store, Container_items& out) -> bool
@@ -393,6 +403,8 @@ public:
                 out.terrains.push_back(info);
             } else if (info.kind == Item_kind::terrain_region) {
                 out.regions.push_back(info);
+            } else if (info.kind == Item_kind::terrain_surface) {
+                out.surfaces.push_back(info);
             }
         }
     );
@@ -447,7 +459,7 @@ enum class Container_check : unsigned int
         return Container_check::failed;
     }
     const std::optional<std::string> stored_scene_id = store.get_record(scene_id_record_name);
-    if (stored_scene_id.has_value() ? (stored_scene_id.value() != snapshot.scene_id) : (!out_items.terrains.empty() || !out_items.regions.empty())) {
+    if (stored_scene_id.has_value() ? (stored_scene_id.value() != snapshot.scene_id) : (!out_items.terrains.empty() || !out_items.regions.empty() || !out_items.surfaces.empty())) {
         out_reason = stored_scene_id.has_value()
             ? fmt::format("'{}' holds the terrains of another scene (scene id '{}', this scene '{}') - it is left as it is", name, stored_scene_id.value(), snapshot.scene_id)
             : fmt::format("'{}' holds terrain items of no recorded scene - it is left as it is", name);
@@ -458,7 +470,7 @@ enum class Container_check : unsigned int
         current_ids.insert(entry.storage_id);
     }
     // Every terrain item is one this scene loaded or stored; a save removes only those it no longer holds.
-    for (const std::vector<Item_info>* list : {&out_items.terrains, &out_items.regions}) {
+    for (const std::vector<Item_info>* list : {&out_items.terrains, &out_items.regions, &out_items.surfaces}) {
         for (const Item_info& info : *list) {
             const std::optional<std::uint64_t> owner = read_meta_storage_id(info.meta);
             if (!owner.has_value() || (!current_ids.contains(owner.value()) && !snapshot.known_storage_ids.contains(owner.value()))) {
@@ -494,6 +506,47 @@ void roll_back_hot_journal(const std::filesystem::path& container)
     );
     // A failed open is logged by the asset store, and the open that follows reports the container.
     const std::unique_ptr<Asset_store> store = Asset_store::open(container, Open_mode::authoring_read_write);
+}
+
+// Reads a region's surface item into `region` when the container holds one; empty, else why it does not read.
+[[nodiscard]] auto read_surface_item(
+    const Asset_store&      store,
+    const Key&              surface_key,
+    const Loaded_terrain&   loaded,
+    const glm::ivec2        coordinate,
+    std::vector<std::byte>& bytes,
+    erhe::terrain::Region&  region
+) -> std::string
+{
+    const std::optional<Item_info> info = store.get_info(surface_key);
+    if (!info.has_value()) {
+        return {};
+    }
+    if (info->kind != Item_kind::terrain_surface) {
+        return "its surface item is of another kind";
+    }
+    std::string payload_hash;
+    const std::string meta_problem = check_region_meta(info->meta, loaded.storage_id, coordinate, payload_hash);
+    if (!meta_problem.empty()) {
+        return "its surface item: " + meta_problem;
+    }
+    const std::size_t expected_size = erhe::terrain::get_surface_byte_size(loaded.region_size);
+    erhe::terrain::Surface_read_result result = erhe::terrain::Surface_read_result::truncated;
+    if (info->payload_size == expected_size) {
+        bytes.resize(expected_size);
+        if (store.read_payload(surface_key, 0, std::span<std::byte>{bytes})) {
+            result = erhe::terrain::read_surface_bytes(std::span<const std::byte>{bytes}, loaded.region_size, region);
+        }
+    } else if (info->payload_size > expected_size) {
+        result = erhe::terrain::Surface_read_result::trailing_bytes;
+    }
+    if (result != erhe::terrain::Surface_read_result::ok) {
+        return fmt::format("its surface map: {}", erhe::terrain::c_str(result));
+    }
+    if (erhe::hash::Xxh3_128_hasher::hash(std::span<const std::byte>{bytes}).to_hex() != payload_hash) {
+        return "its surface payload does not match the hash in its meta";
+    }
+    return {};
 }
 
 void log_store_problem(const Terrain_store_result& result, const std::string_view scene_name)
@@ -556,12 +609,18 @@ auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& sc
         entry.container_state = (terrain->get_stored_container() == container) ? Terrain_container_state::last_stored : Terrain_container_state::other;
         entry.unread_regions  = terrain->get_unread_regions();
         entry.stored_changes  = terrain->get_dirty_regions();
+        entry.stored_surface_changes = terrain->get_dirty_surface_regions();
         for (const auto& [coordinate, region] : data.get_regions()) {
             std::unique_ptr<erhe::terrain::Region> copy = std::make_unique<erhe::terrain::Region>(region->get_size());
             const std::span<const float> heights = std::as_const(*region).get_heights();
             std::copy(heights.begin(), heights.end(), copy->get_heights().begin());
             entry.regions.push_back(coordinate);
             entry.heights.push_back(std::move(copy));
+            // An all-unpainted map is not stored: a save removes the item it may have had.
+            std::vector<std::byte>& surface = entry.surfaces.emplace_back();
+            if (!region->is_surface_unpainted()) {
+                erhe::terrain::write_surface_bytes(*region, surface);
+            }
         }
         snapshot->entries.push_back(std::move(entry));
     }
@@ -626,7 +685,7 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
     const std::optional<std::string> stored_token = store->get_record(save_token_record_name);
     const bool container_unchanged = stored_token.has_value() && !snapshot.expected_token.empty() && (stored_token.value() == snapshot.expected_token);
     std::set<Key> held;
-    for (const std::vector<Item_info>* list : {&items.terrains, &items.regions}) {
+    for (const std::vector<Item_info>* list : {&items.terrains, &items.regions, &items.surfaces}) {
         for (const Item_info& info : *list) {
             held.insert(info.key);
         }
@@ -634,8 +693,11 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
     std::set<Key> current;
     for (const Terrain_store_entry& entry : snapshot.entries) {
         current.insert(make_terrain_key(entry.storage_id));
-        for (const glm::ivec2 coordinate : entry.regions) {
-            current.insert(make_region_key(entry.storage_id, coordinate));
+        for (std::size_t i = 0, end = entry.regions.size(); i < end; ++i) {
+            current.insert(make_region_key(entry.storage_id, entry.regions[i]));
+            if (!entry.surfaces[i].empty()) {
+                current.insert(make_surface_key(entry.storage_id, entry.regions[i]));
+            }
         }
     }
     std::vector<Key> removals;
@@ -659,6 +721,7 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
     std::vector<std::byte> bytes;
     const std::string terrain_stamp = fmt::format("erhe_terrain={}", terrain_store_format_version);
     const std::string region_stamp  = fmt::format("erhe_terrain_region={}", erhe::terrain::region_bytes_version);
+    const std::string surface_stamp = fmt::format("erhe_terrain_surface={}", erhe::terrain::surface_bytes_version);
     for (const Terrain_store_entry& entry : snapshot.entries) {
         const Key terrain_key = make_terrain_key(entry.storage_id);
         terrain_keys.push_back(terrain_key.to_hex());
@@ -671,31 +734,52 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
         for (std::size_t i = 0, end = entry.regions.size(); i < end; ++i) {
             const glm::ivec2 coordinate = entry.regions[i];
             const Key        region_key = make_region_key(entry.storage_id, coordinate);
-            if (incremental && !entry.stored_changes.contains(coordinate)) {
-                if (!held.contains(region_key)) {
-                    fail(
-                        Terrain_store_outcome::failed,
-                        fmt::format("'{}' lacks unchanged region ({}, {}) of '{}' (changed outside the editor); the next save writes every region", name, coordinate.x, coordinate.y, entry.name)
-                    );
-                    return;
-                }
-                continue;
-            }
-            erhe::terrain::write_region_bytes(*entry.heights[i], bytes);
-            const std::string region_meta = make_region_meta(entry.storage_id, coordinate, std::span<const std::byte>{bytes});
-            const Item_data item{
-                .key     = region_key,
-                .kind    = Item_kind::terrain_region,
-                .stamp   = region_stamp,
-                .meta    = region_meta,
-                .info    = info,
-                .payload = std::span<const std::byte>{bytes}
-            };
-            if (!transaction.put(item)) {
-                fail(Terrain_store_outcome::failed, fmt::format("region ({}, {}) of '{}' was not written", coordinate.x, coordinate.y, entry.name));
+            const Key        surface_key = make_surface_key(entry.storage_id, coordinate);
+            const std::vector<std::byte>& surface = entry.surfaces[i];
+            // The heights and the surface map have dirty sets of their own: a stroke of one rewrites only its items.
+            const bool heights_clean = incremental && !entry.stored_changes.contains(coordinate);
+            const bool surface_clean = incremental && !entry.stored_surface_changes.contains(coordinate);
+            if ((heights_clean && !held.contains(region_key)) || (surface_clean && !surface.empty() && !held.contains(surface_key))) {
+                fail(
+                    Terrain_store_outcome::failed,
+                    fmt::format("'{}' lacks unchanged region ({}, {}) of '{}' (changed outside the editor); the next save writes every region", name, coordinate.x, coordinate.y, entry.name)
+                );
                 return;
             }
-            ++result.written_region_count;
+            if (!heights_clean) {
+                erhe::terrain::write_region_bytes(*entry.heights[i], bytes);
+                const std::string region_meta = make_region_meta(entry.storage_id, coordinate, std::span<const std::byte>{bytes});
+                const Item_data item{
+                    .key     = region_key,
+                    .kind    = Item_kind::terrain_region,
+                    .stamp   = region_stamp,
+                    .meta    = region_meta,
+                    .info    = info,
+                    .payload = std::span<const std::byte>{bytes}
+                };
+                if (!transaction.put(item)) {
+                    fail(Terrain_store_outcome::failed, fmt::format("region ({}, {}) of '{}' was not written", coordinate.x, coordinate.y, entry.name));
+                    return;
+                }
+                ++result.written_region_count;
+            }
+            // An unpainted map has no item; the removals below take one the container held.
+            if (!surface_clean && !surface.empty()) {
+                const std::string surface_meta = make_region_meta(entry.storage_id, coordinate, std::span<const std::byte>{surface});
+                const Item_data item{
+                    .key     = surface_key,
+                    .kind    = Item_kind::terrain_surface,
+                    .stamp   = surface_stamp,
+                    .meta    = surface_meta,
+                    .info    = info,
+                    .payload = std::span<const std::byte>{surface}
+                };
+                if (!transaction.put(item)) {
+                    fail(Terrain_store_outcome::failed, fmt::format("the surface map of region ({}, {}) of '{}' was not written", coordinate.x, coordinate.y, entry.name));
+                    return;
+                }
+                ++result.written_surface_count;
+            }
         }
         if (!entry.unread_regions.empty()) {
             result.incomplete_terrains.push_back(fmt::format("{}: {}", entry.name, format_regions(entry.unread_regions)));
@@ -734,7 +818,7 @@ auto finish_terrain_store(Scene_root& scene_root, const Terrain_store_snapshot& 
                 continue;
             }
             if (stored) {
-                terrain->set_stored(snapshot.container, entry.stored_changes);
+                terrain->set_stored(snapshot.container, entry.stored_changes, entry.stored_surface_changes);
             } else {
                 terrain->forget_stored();
             }
@@ -746,8 +830,8 @@ auto finish_terrain_store(Scene_root& scene_root, const Terrain_store_snapshot& 
             system.add_known_storage_id(snapshot.container, entry.storage_id);
         }
         log_terrain->info(
-            "Terrain store of scene '{}': {} terrains, {} regions written, {} items removed in '{}' (copy {:.1f} ms, write {:.1f} ms)",
-            snapshot.scene_name, result.terrain_count, result.written_region_count, result.removed_item_count,
+            "Terrain store of scene '{}': {} terrains, {} regions and {} surface maps written, {} items removed in '{}' (copy {:.1f} ms, write {:.1f} ms)",
+            snapshot.scene_name, result.terrain_count, result.written_region_count, result.written_surface_count, result.removed_item_count,
             result.container_name, snapshot.copy_ms, snapshot.write_ms
         );
         for (const std::string& incomplete : result.incomplete_terrains) {
@@ -800,7 +884,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             return;
         }
         const std::optional<std::string> stored_scene_id = store->get_record(scene_id_record_name);
-        if (!stored_scene_id.has_value() && items.terrains.empty() && items.regions.empty()) {
+        if (!stored_scene_id.has_value() && items.terrains.empty() && items.regions.empty() && items.surfaces.empty()) {
             return; // the schema alone, left by a first save that did not commit: no terrains
         }
         const std::string& scene_id = scene_root.get_scene_settings().scene_id;
@@ -892,10 +976,18 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
                         problem = "its payload does not match the hash in its meta";
                     }
                 }
+                // The surface map, read into the region before its chunks are built; no item is an unpainted map.
+                const Key surface_key = make_surface_key(loaded.storage_id, coordinate);
+                claimed.insert(surface_key);
+                const Key* problem_key = &region_key;
+                if (problem.empty()) {
+                    problem     = read_surface_item(*store, surface_key, loaded, coordinate, bytes, *region);
+                    problem_key = &surface_key;
+                }
                 if (!problem.empty()) {
                     log_terrain->error(
                         "Terrain container '{}': region ({}, {}) of '{}', item {}, does not read ({}); skipped",
-                        container_text, coordinate.x, coordinate.y, loaded.name, region_key.to_hex(), problem
+                        container_text, coordinate.x, coordinate.y, loaded.name, problem_key->to_hex(), problem
                     );
                     ++problem_count;
                     unread_regions.push_back(coordinate);
@@ -921,16 +1013,19 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             const std::chrono::steady_clock::time_point collision_start = std::chrono::steady_clock::now();
             static_cast<void>(terrain->update_collision(context));
             collision_ms += elapsed_ms(collision_start);
-            const Terrain_dirty_regions loaded_regions = terrain->get_dirty_regions();
-            terrain->set_stored(container, loaded_regions);
+            const Terrain_dirty_regions loaded_regions  = terrain->get_dirty_regions();
+            const Terrain_dirty_regions loaded_surfaces = terrain->get_dirty_surface_regions();
+            terrain->set_stored(container, loaded_regions, loaded_surfaces);
             system.add_known_storage_id(container, loaded.storage_id);
             ++terrain_count;
             region_count += terrain->get_data().get_region_count();
         }
-        for (const Item_info& info : items.regions) {
-            if (!claimed.contains(info.key)) {
-                log_terrain->error("Terrain container '{}': region item {} belongs to no terrain that loaded", container_text, info.key.to_hex());
-                ++problem_count;
+        for (const std::vector<Item_info>* list : {&items.regions, &items.surfaces}) {
+            for (const Item_info& info : *list) {
+                if (!claimed.contains(info.key)) {
+                    log_terrain->error("Terrain container '{}': {} item {} belongs to no terrain that loaded", container_text, erhe::asset_store::c_str(info.kind), info.key.to_hex());
+                    ++problem_count;
+                }
             }
         }
     }

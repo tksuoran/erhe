@@ -1536,7 +1536,7 @@
     "name": "terrain_create"
   },
   {
-    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, unread_regions ([i, j] that did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, dirty_surface_region_count, unread_regions ([i, j] whose heights or surface map did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), surface_hash (XXH3-128 of every region's coordinate and surface map samples), painted_sample_count, palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1560,7 +1560,7 @@
     "name": "terrain_get"
   },
   {
-    "description": "The terrain surface at a world position (doc/editor/terrain.md): height (world y), position [x, height, z] and normal (world), interpolated over the quad's two triangles exactly as level 0 of the chunk mesh draws them, so a ray straight down meets the same height; outside true (and no height) where no quad exists; surface_weights: the 8 palette entry weights there (summing to 1, interpolated as the chunk mesh draws them before quantization), under the rule, also with an empty palette.",
+    "description": "The terrain surface at a world position (doc/editor/terrain.md): height (world y), position [x, height, z] and normal (world), interpolated over the quad's two triangles exactly as level 0 of the chunk mesh draws them, so a ray straight down meets the same height; outside true (and no height) where no quad exists; surface_weights: the 8 palette entry weights there (summing to 1, interpolated as the chunk mesh draws them before quantization): painted samples by their entries, unpainted ones and the painted share of an entry that holds no material by the rule, also with an empty palette.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1840,7 +1840,7 @@
     "name": "terrain_set_surface"
   },
   {
-    "description": "Sculpt a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the heights from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100; falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made) and rebuilt_chunks (the chunks the stroke rebuilt).",
+    "description": "Sculpt or paint a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the samples from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). paint gives the samples whose weight passes one half the palette entry; unpaint returns them to the rule; spray blends the entry in by strength * weight * time_step full blends (doc/erhe/terrain.md \"Surface map\"). The surface operations edit the surface map only: no height and no collision body changes. The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten, paint, spray, unpaint; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100 (sculpt) or 0.01 .. 10 (spray; paint and unpaint ignore it); falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad; paint and spray need entry, a palette entry that holds a material. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made), rebuilt_chunks (the chunks the stroke rebuilt) and rebuilt_bodies (the collision bodies its end built; 0 for a surface stroke).",
     "inputSchema": {
       "properties": {
         "falloff": {
@@ -1848,12 +1848,15 @@
           "type": "number"
         },
         "operation": {
-          "description": "raise, lower, smooth or flatten",
+          "description": "raise, lower, smooth or flatten (the heights), paint, spray or unpaint (the surface map)",
           "enum": [
             "raise",
             "lower",
             "smooth",
-            "flatten"
+            "flatten",
+            "paint",
+            "spray",
+            "unpaint"
           ],
           "type": "string"
         },
@@ -1878,8 +1881,12 @@
           "description": "Name of the scene",
           "type": "string"
         },
+        "entry": {
+          "description": "Paint and spray: the palette entry 0 .. 7, which must hold a material",
+          "type": "integer"
+        },
         "strength": {
-          "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 .. 100, default 5)",
+          "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 .. 100, default 5); spray: full blends per second (0.01 .. 10, default 1); paint and unpaint ignore it",
           "type": "number"
         },
         "terrain_id": {
@@ -1906,7 +1913,7 @@
     "name": "terrain_stroke"
   },
   {
-    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (raise, lower, smooth, flatten), radius (metres, 0.5 - 200), strength (0.01 - 100), falloff (0 - 1), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (raise, lower, smooth, flatten, paint, spray, unpaint), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry (the palette entry of paint and spray, 0 - 7), spray_strength (full blends per second, 0.01 - 10), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -1922,18 +1929,29 @@
           "type": "number"
         },
         "operation": {
-          "description": "raise, lower, smooth or flatten",
+          "description": "raise, lower, smooth or flatten (the heights), paint, spray or unpaint (the surface map)",
           "enum": [
             "raise",
             "lower",
             "smooth",
-            "flatten"
+            "flatten",
+            "paint",
+            "spray",
+            "unpaint"
           ],
           "type": "string"
         },
         "radius": {
           "description": "Brush radius in metres, 0.5 - 200 (a terrain limits it to 256 of its sample spacings)",
           "type": "number"
+        },
+        "spray_strength": {
+          "description": "Spray: full blends per second at brush weight 1, 0.01 - 10",
+          "type": "number"
+        },
+        "entry": {
+          "description": "The palette entry paint and spray put on the surface, 0 - 7",
+          "type": "integer"
         },
         "strength": {
           "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 - 100)",
@@ -6516,7 +6534,7 @@
     "name": "prepare_scene"
   },
   {
-    "description": "Status of the asynchronous scene saves queued by save_scene, prepare_scene and save_scene_for_quest. With job_id: that job's object {job_id, tool, scene_name, path, format, state, saved, ...}; state is 'pending' (queued), 'running' (the save holds the main thread), 'done' (saved true, file_bytes, save_ms, export_ms, prepared{prepared_count, retained_count, skipped_count, skip_reasons, bvh_reused_count, bvh_rebuilt_count, bvh_stored_count, bvh_none_count, dropped_degenerate_triangles, preparation_ms, gpu_vertex_stream_count, gpu_vertex_stream_skipped, gpu_vertex_stream_ms}, terrain_store{outcome (nothing_to_store, stored, refused, failed), reason, container (file name), terrain_count, written_region_count, removed_item_count, incomplete_terrains} (a refused or failed terrain store leaves saved true: the scene file is written, its terrains are not; doc/editor/terrain.md \"Storage\"); a USD save reports file_bytes and save_ms only) or 'failed' (error). A prepare_scene or save_scene_for_quest job (format store) reports path (the prepared asset), file_bytes, save_ms and export{files[{source, editor_asset, role (prefab|material_container|scene), depth, location (record|default|fallback), counts}] (the source files in Ensure order, the scene last; made and present count the editor asset, written the items Copy wrote into the new prepared asset, which it writes anew every Export), target, editor_asset, prepared_asset, scene_key, counts{local_mesh|raytrace_bvh|scene: {made, present, written}}, inline_primitive_count, prepared_item_count, prepared_asset_bytes, ensure_ms, scene_ms, copy_ms}; while it runs it carries progress{stage ('computing mesh keys', 'making mesh items', 'writing scene item' or 'copying items'), done, total}. Without job_id: {jobs: [...]} of the most recent 64 jobs. Answered by the MCP server thread directly, so it replies also while a save is running and other tools wait for the main thread.",
+    "description": "Status of the asynchronous scene saves queued by save_scene, prepare_scene and save_scene_for_quest. With job_id: that job's object {job_id, tool, scene_name, path, format, state, saved, ...}; state is 'pending' (queued), 'running' (the save holds the main thread), 'done' (saved true, file_bytes, save_ms, export_ms, prepared{prepared_count, retained_count, skipped_count, skip_reasons, bvh_reused_count, bvh_rebuilt_count, bvh_stored_count, bvh_none_count, dropped_degenerate_triangles, preparation_ms, gpu_vertex_stream_count, gpu_vertex_stream_skipped, gpu_vertex_stream_ms}, terrain_store{outcome (nothing_to_store, stored, refused, failed), reason, container (file name), terrain_count, written_region_count, written_surface_count (surface map items), removed_item_count, incomplete_terrains} (a refused or failed terrain store leaves saved true: the scene file is written, its terrains are not; doc/editor/terrain.md \"Storage\"); a USD save reports file_bytes and save_ms only) or 'failed' (error). A prepare_scene or save_scene_for_quest job (format store) reports path (the prepared asset), file_bytes, save_ms and export{files[{source, editor_asset, role (prefab|material_container|scene), depth, location (record|default|fallback), counts}] (the source files in Ensure order, the scene last; made and present count the editor asset, written the items Copy wrote into the new prepared asset, which it writes anew every Export), target, editor_asset, prepared_asset, scene_key, counts{local_mesh|raytrace_bvh|scene: {made, present, written}}, inline_primitive_count, prepared_item_count, prepared_asset_bytes, ensure_ms, scene_ms, copy_ms}; while it runs it carries progress{stage ('computing mesh keys', 'making mesh items', 'writing scene item' or 'copying items'), done, total}. Without job_id: {jobs: [...]} of the most recent 64 jobs. Answered by the MCP server thread directly, so it replies also while a save is running and other tools wait for the main thread.",
     "inputSchema": {
       "properties": {
         "job_id": {

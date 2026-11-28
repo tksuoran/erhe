@@ -153,13 +153,19 @@ opening the file loads them ("Storage").
   the terrain material draws with `ERHE_USE_LAYER_MATERIALS`
   (`doc/erhe/shader_variants.md` "Layer materials"): each palette material's
   base color factor times its base color texture at the world (x, z) in its
-  own UV transform, roughness and metallic, mixed by the weights. An empty
-  entry whose weight is not 0 contributes the terrain material's own factors:
-  white, roughness 0.9, non-metal.
+  own UV transform, roughness and metallic, mixed by the weights. The build
+  passes the entries that hold a material (`Terrain::get_set_entries()`,
+  `Chunk_build_settings::set_entries`): the painted share of an entry that
+  holds none takes the rule's weights (`doc/erhe/terrain.md` "Surface map"),
+  so the samples painted with an entry removed from the palette draw by the
+  rule. A rule entry that names an empty entry contributes the terrain
+  material's own factors: white, roughness 0.9, non-metal.
 - What a change rebuilds: a palette turning empty or non-empty rebuilds every
   chunk (the vertex format changes) and no body; a change of an entry's
   material rebuilds none (the material record only); a rule change under a
-  palette rebuilds every chunk mesh (the weights are vertex data) and no body.
+  palette, and an entry gaining or losing its material while a sample is
+  painted, rebuild every chunk mesh (the weights are vertex data) and no
+  body.
 - `Terrain_palette_operation` (`terrain/terrain_region_operation.hpp`) is the
   one undoable edit of both: `Terrain_palette_change` holds the entries and
   the rule one edit changes (an empty field keeps the terrain's value);
@@ -433,8 +439,10 @@ before the library sees a value (the library aborts on invalid input):
   execute or undo. The Properties window records one per committed edit of
   either row, so a snow height change rebuilds every chunk once.
 - `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
-  one stroke's `Stroke_record`: execute writes its after side, undo its
-  before side, each followed by `update_chunks()` with the record's tiles.
+  one stroke's `Stroke_record` (heights) or `Surface_stroke_record` (surface
+  map): execute writes its after side, undo its before side, each followed by
+  `update_layer_chunks()` with the record's tiles and, for heights, by
+  `update_collision()`.
   Made by a stroke whose dabs already wrote the after side
   (`Terrain_stroke_application::applied_live`), its first execute changes
   nothing and rebuilds nothing; redo writes the after side. A later
@@ -470,13 +478,6 @@ A single selected terrain shows the Terrain group in the Properties window
   queues one `Terrain_surface_operation`.
 - Collision Level: a slider 0 .. 4 that edits a copy; its release queues
   one `Terrain_surface_operation`.
-- Palette: eight rows 0 .. 7, each an `item_reference_imgui()` field of
-  materials (drop a material, pick one of the library, clear); a change of a
-  row queues one `Terrain_palette_operation` of that entry; a newly set
-  material not in the scene's library is refused and logged at info.
-- Surface Rule: Flat, Steep and Snow combos listing "(unset: entry 0)" and the
-  eight entries by material name; a pick queues one `Terrain_palette_operation`
-  of the rule.
 - New Region Fill: the fill widgets of the Create form, for the regions the
   grid adds (default flat at 0 m).
 - Regions: a grid of the region layout's columns (i, to the right) and rows
@@ -492,11 +493,21 @@ A single selected terrain shows the Terrain group in the Properties window
   disarm it. A refusal (the last region, the sample limit) is logged at
   info and shown under the grid of that terrain until the selection
   changes. The cells are recorded for MCP as `region <i> <j>`.
+- Palette: eight rows 0 .. 7, each an `item_reference_imgui()` field of
+  materials (drop a material, pick one of the library, clear); a change of a
+  row queues one `Terrain_palette_operation` of that entry; a newly set
+  material not in the scene's library is refused and logged at info.
+- Surface Rule: Flat, Steep and Snow combos listing "(unset: entry 0)" and the
+  eight entries by material name; a pick queues one `Terrain_palette_operation`
+  of the rule.
 
 ## Strokes
 
 `Terrain_stroke` (`terrain/terrain_stroke.hpp`) is the one code path of a
-sculpt stroke, used by the Terrain tool and MCP `terrain_stroke`. A stroke
+stroke, used by the Terrain tool and MCP `terrain_stroke`. Its operation
+(`Terrain_operation`) names the layer it edits (`Terrain_layer`): raise,
+lower, smooth and flatten the heights, paint, spray and unpaint the surface
+map; a stroke edits one layer from its begin to its end. A stroke
 is a live edit of the operation stack (`doc/editor/operations.md` "Live
 edits") from its begin to its end, so undo, redo, saves and other parties'
 operations wait for it and the history's order stays the order of the
@@ -505,12 +516,17 @@ the heights change at every dab, before the operation exists, and the live
 edit keeps every other change of the stack out until the stroke is recorded.
 
 - `begin()` takes the terrain and a `Terrain_brush_settings` that passed
-  `terrain_brush_refusal()`, sets the flatten reference height from
+  `terrain_brush_refusal()` (for paint and spray a palette entry that holds a
+  material: `get_surface_paint_problem()` names an empty palette or an empty
+  entry), sets the flatten reference height from
   `get_height()` under the first point (a flatten stroke whose first point
   has no quad is refused), starts a fresh `Stroke_record` and opens the live
   edit; a block reason of the stack (a save, another live edit) refuses it.
 - `dab()` checks the dab with `is_valid_brush_dab()` and runs `apply_dab()`
-  with the record and the stroke's `Dab_scratch`. When the chunks are
+  with the record and the stroke's `Dab_scratch`; a surface dab is checked
+  with `is_valid_surface_dab()` and runs `apply_surface_dab()` with the
+  terrain's rule and snow height, the `Surface_stroke_record` and the
+  `Surface_dab_scratch`, its `sequence` the stroke's dab count. When the chunks are
   rebuilt is the begin's `Terrain_chunk_rebuild`: `per_dab` (the tool) calls
   `update_chunks()` with the dab's rectangle on the same call, so the drawn
   terrain, its raytrace and its kept height range follow on the frame of the
@@ -520,32 +536,41 @@ edit keeps every other change of the stack out until the stroke is recorded.
   `update_chunks()` rebuilds each dirty chunk once however many rectangles
   dirty it, and returns how many it built. A dab allocates nothing beyond
   the record's first capture of a tile and what `update_chunks()` does per
-  rebuilt chunk ("Chunks").
-- `end()` finishes the record. An empty record (no sample changed) ends the
+  rebuilt chunk ("Chunks"). A surface stroke rebuilds through
+  `update_surface_chunks()`: the chunk meshes of
+  `get_surface_dirty_chunk_rectangle()`, which marks no chunk collision dirty,
+  so its end builds no body and lifts or wakes nothing.
+- `end()` builds the collision of a height stroke (`get_rebuilt_body_count()`)
+  and finishes the record. An empty record (no sample changed) ends the
   live edit with nothing recorded. Otherwise the record moves into a
   `Terrain_stroke_operation` (`applied_live`) that runs in the live edit and
   is recorded as one undo entry (T4.5). The stack neither refuses it nor
   records anything else: the stroke's token names the open edit (an abandon
   closes the stroke) and the first execute changes nothing, which `end()`
   verifies.
-- `cancel()` writes the before side back, rebuilds the chunks and records
-  nothing. When the stack abandons the live edit (a scene close, the
+- `cancel()` writes the before side of the stroke's layer back, rebuilds the
+  chunks and records nothing. When the stack abandons the live edit (a scene close, the
   shutdown) the stroke does the same, then tells its owner.
 - The stroke reports its dab count and the most chunks one rebuild built.
 
 Brush limits (`terrain/terrain_settings.hpp`, one definition for the tool,
 its Tool Properties widgets and MCP): radius 0.5 .. 200 m and at most
 `get_max_dab_radius()` of the terrain's spacing (`get_max_brush_radius()`:
-256 sample spacings, 64 m at 0.25 m), strength 0.01 .. 100, falloff 0 .. 1,
-an MCP time step in (0, 1] s and at most 4096 points per MCP stroke.
+256 sample spacings, 64 m at 0.25 m), sculpt strength 0.01 .. 100, spray
+strength 0.01 .. 10 full blends per second (default 1: a full blend in one
+second at brush weight 1; paint and unpaint take no strength), falloff
+0 .. 1, a palette entry 0 .. 7, an MCP time step in (0, 1] s and at most 4096
+points per MCP stroke.
 
 ## Terrain tool
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
-the Foliage Paint tool (D8). Its values are `Terrain_tool_config`, the
-`terrain_tool` section of the editor settings: operation (raise, lower,
-smooth, flatten), radius (default 20 m), strength (default 5) and falloff
-(default 0.5). A settings file without the section reads the defaults.
+the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
+2), the `terrain_tool` section of the editor settings: operation (raise,
+lower, smooth, flatten, paint, spray, unpaint), radius (default 20 m),
+strength (default 5), falloff (default 0.5), entry (the palette entry of
+paint and spray, default 0) and spray strength (default 1). A settings file
+without the section, or without the version 2 fields, reads the defaults.
 
 - The brush is the content hover hit of the hovered viewport when its mesh is
   a part of a terrain (`find_part_terrain()`), updated on the hover messages:
@@ -564,9 +589,12 @@ smooth, flatten), radius (default 20 m), strength (default 5) and falloff
   `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
   Debug Visualizations style (Terrain Brush row).
 - A plain left press with a brush begins a stroke of the operation
-  (`Terrain_stroke`). A plain right press with a brush begins a stroke of
+  (`Terrain_stroke`); a paint or spray press on a terrain whose entry holds no
+  material begins none and shows why under Last Stroke (and logs it at info).
+  A plain right press with a brush begins a stroke of
   the opposite operation when the operation is raise or lower (raise gives
-  lower, lower gives raise) and none with smooth or flatten. With a brush
+  lower, lower gives raise) and none with smooth, flatten or a surface
+  operation. With a brush
   the plain right press is the tool's in either case, so a plain right drag
   does not turn the camera, while Alt + right drag tumbles it as without
   the tool (both drag bindings match their modifiers exactly). Without a
@@ -583,21 +611,27 @@ smooth, flatten), radius (default 20 m), strength (default 5) and falloff
   (`Time::get_frame_advance_ns()`; 1/60 s on the deterministic clock), at
   most `max_tool_dab_time_step` (50 ms): below 20 frames per second a
   stroke slows down instead of growing its dabs. The stroke rebuilds the
-  chunks per dab; then the tool sets the brush centre and circles to the
-  new heights. The release of the stroke's button ends the stroke (one
+  chunks per dab; after a height dab the tool sets the brush centre and
+  circles to the new heights. The release of the stroke's button ends the stroke (one
   undo entry, or none when nothing changed). Escape cancels it. Losing the
   tool's priority ends an open stroke as a release does.
 - Shift and the wheel scale the radius by 1.1 per step within 0.5 .. 200 m
   (T4.3). A change of a value, by the wheel or a Tool Properties widget,
   applies to the open stroke's next dab and to the brush at once; a right
-  stroke keeps the operation it began with.
-- `set_operation()`, `set_radius()`, `set_strength()` and `set_falloff()`
-  are the one change site of the values, used by the widgets, the wheel and
-  MCP `terrain_set_tool_settings`.
-- Tool Properties: Operation, Radius, Strength, Falloff, the radius the
-  hovered terrain allows when it is below the configured one, one line
-  naming the bindings, and what the last stroke did (dabs, the most chunks
-  one dab rebuilt).
+  stroke keeps the operation it began with, any stroke keeps its layer (an
+  operation of the other layer applies from the next stroke), and a newly
+  selected entry that holds no material leaves the open stroke on its entry.
+- `set_operation()`, `set_radius()`, `set_strength()`, `set_falloff()`,
+  `set_entry()` and `set_spray_strength()` are the one change site of the
+  values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
+- Tool Properties: Operation, Radius, Strength (sculpt operations) or Spray
+  Strength (spray), Falloff; for paint and spray a Palette Entry combo listing
+  the eight entries of the terrain the brush was last on by index and
+  material name (formatted into a stack buffer, no allocation per frame) and,
+  when that terrain's palette is empty or the entry holds no material, a line
+  saying so; the radius the hovered terrain allows when it is below the
+  configured one, one line naming the bindings, and what the last stroke did
+  (dabs, the most chunks one dab rebuilt).
 - The begin (with its button and operation), the release, the cancel and an
   abandoned stroke log at info.
 - Working size (T1.4), measured in the Release headless build on an
@@ -645,7 +679,18 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   - one `Item_kind::terrain_region` item per region, its payload the region
     byte form of `erhe::terrain` (`doc/erhe/terrain.md`), its `meta` the
     format version, the storage id, the coordinate and `payload_hash` (the
-    XXH3-128 of the payload, `erhe::hash::Xxh3_128_hasher`, 32 hex digits).
+    XXH3-128 of the payload, `erhe::hash::Xxh3_128_hasher`, 32 hex digits);
+  - one `Item_kind::terrain_surface` item per region whose surface map is
+    painted, keyed as its region item, its payload the surface byte form
+    (`doc/erhe/terrain.md` "Surface byte form"), its `meta` that of a region
+    item. A region without one is all unpainted, so a container written
+    before the surface map opens unpainted. A build without the `terrain_surface`
+    kind skips those rows when it lists the items (`Asset_store::for_each_item()`
+    logs each as a malformed row): it opens the terrain unpainted, and its
+    saves neither list nor remove the surface items, so they stay in the
+    container. When such a build removed a painted region, this build finds
+    that region's surface item claimed by no terrain at the open and marks the
+    container unreadable, so its saves are refused.
   Each item's `info` is `{"save": n}`, n the container's save serial (the
   record `terrain.save_serial`), so the items one save wrote are those of
   its serial. The record `terrain.scene_id` is the scene id of the scene
@@ -659,8 +704,11 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
 - The dirty state is on the terrain item. `Terrain::update_chunks()` (the
   height change site of strokes, their undo and redo, and region add and
   remove), `add_region()` and `insert_region()` mark the regions whose
-  heights changed with a change serial (`get_dirty_regions()`);
-  `remove_region()` drops the region's mark. `update_all_chunks()` (a new
+  heights changed with a change serial (`get_dirty_regions()`).
+  The surface map has its own set (`get_dirty_surface_regions()`), marked by
+  `update_surface_chunks()` (surface strokes, their undo and redo) and by
+  `add_region()` and `insert_region()`: a height stroke leaves it, a surface
+  stroke leaves the heights' set. `remove_region()` drops both marks. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
   itself (name, translation, visibility, snow height, checker cells,
   region list) is
@@ -682,14 +730,16 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     of the container (such a save neither creates nor changes it); refused
     when the container is marked unreadable (one error line carrying the
     reason). Otherwise it copies every terrain's item meta, its region list,
-    its dirty set and the heights of every region, since which regions the
+    its two dirty sets, the heights of every region and the surface byte form
+    of every painted region (an all-unpainted map has no copy), since which regions the
     write needs is known only inside its transaction. A background save
     starts only when the scene is quiescent (no operation queued, no live
     edit such as an open stroke), and the write reads only this copy, so a
     stroke started while the save runs cannot reach what is written. The
-    copy holds 4 bytes per sample for the save's duration: 4 MiB for 1024 x
-    1024 samples (64 MiB at the 4096 x 4096 sample limit); it takes under
-    1 ms for 1024 x 1024 samples.
+    copy holds 4 bytes per sample, and 4 more per sample of a painted region,
+    for the save's duration: 4 MiB for 1024 x 1024 unpainted samples (64 MiB
+    at the 4096 x 4096 sample limit); it takes under 1 ms for 1024 x 1024
+    samples.
   - `write_terrain_store()`, in the write phase after the scene file is
     written (the save worker of `Scene_save_service`, or the main thread for
     a synchronous save). A `-journal` beside the container is first rolled
@@ -708,17 +758,20 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     file until the commit, and the checks run again. Inside the transaction
     the container's `terrain.save_token` decides what is written: when it is
     the token this scene last wrote or loaded, the container is unchanged
-    since, and a terrain last stored to it gets its dirty regions only; when
+    since, and a terrain last stored to it gets the region items of its dirty
+    regions and the surface items of its surface-dirty regions only; when
     it differs (another scene or editor stored to the file, or the file was
     replaced, a backup restored or a `git checkout`) or the container is
     new, every region of every terrain is written. A terrain not last
     stored to this container (a Save As went elsewhere meanwhile, or the
     terrain left and re-entered the scene) is written whole too. The
-    transaction writes every terrain item, those regions, the removal of
-    the items of known storage ids the scene no longer holds (removed
-    terrains, removed regions) and the four records, and the container is
-    closed. A clean region the container lacks (the file was changed
-    outside the editor) fails the store. Measured in a Release build on a
+    transaction writes every terrain item, those regions and surface maps,
+    the removal of the items of known storage ids the scene no longer holds
+    (removed terrains, removed regions, the surface item of a region that is
+    now all unpainted) and the four records, and the container is closed. A
+    clean region, or the clean surface map of a painted region, the
+    container lacks (the file was changed outside the editor) fails the
+    store. Measured in a Release build on a
     1024 x 1024 sample terrain (16 regions of 256, 4 MB) on an NVMe ext4
     file system: the write takes 4.9 ms with every region and 1.8 ms with
     one region, on the worker; the whole Save Scene of that scene takes
@@ -733,7 +786,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   The outcome (`Terrain_store_result`: `nothing_to_store`, `stored`,
   `refused`, `failed`, the reason, the counts of terrains and regions
   written and items removed, and the terrains stored without regions that
-  did not read) is in `Gltf_scene_save_report::terrain_store` and the
+  did not read; `written_surface_count` the surface items) is in
+`Gltf_scene_save_report::terrain_store` and the
   `terrain_store` object of the `save_scene` job (`get_save_status`). A
   refused or failed store leaves the scene file saved (`saved: true`) and
   logs one error line, "Terrain store of scene '<scene>' <outcome>:
@@ -762,8 +816,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   its commit, since `authoring_read_write` makes the tables before the
   first transaction). Otherwise it opens the container read-only
   (`Open_mode::prepared_read_only`, which never creates or writes the file;
-  a WAL-mode file is read with its bytes unchanged), lists the `terrain`
-  and `terrain_region` items by kind, refuses the container when its
+  a WAL-mode file is read with its bytes unchanged), lists the `terrain`,
+  `terrain_region` and `terrain_surface` items by kind, refuses the container when its
   `terrain.scene_id` is missing or is not the scene's, takes its
   `terrain.save_token` as the scene's token of the container, checks every
   terrain item's meta against the limits of "Settings and limits" (format
@@ -775,12 +829,17 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   as 64-bit values before any narrowing), every region item's meta against
   its key and its terrain (format version, storage id, coordinate) and
   every region payload (`read_region_bytes()`: size, magic, version, finite
-  heights; then its XXH3-128 against the meta's `payload_hash`), makes the
+  heights; then its XXH3-128 against the meta's `payload_hash`) and the
+  region's surface item when it has one (its meta as a region item's,
+  `read_surface_bytes()` into the same region, then its hash), so the
+  surface maps are in the regions before the chunks are built; makes the
   terrain items under the scene root and builds their chunks, and closes
   the container. All regions load (G1). An item that does not read is
   logged as an error with its key and skipped; a region item no loaded
   terrain claims and a `terrain.items` record that does not list exactly
-  the terrain items are errors too. A terrain keeps the regions that did
+  the terrain items are errors too, and so is a surface item no loaded
+  terrain claims. A region whose heights or surface map does not read is
+  skipped: a terrain keeps the regions that did
   not read (`get_unread_regions()`): `terrain_get` lists them and the
   Properties window's Terrain group shows an Unread Regions line; a terrain
   left without a region is skipped. Opening the 1024 x 1024 terrain takes
@@ -841,9 +900,12 @@ not met in practice).
   `recorded` and `rebuilt_chunks`.
 - `terrain_get`: name, id, `storage_id` and `storage` (the container it was
   last stored to, by file name, the reason the scene's container is not
-  written, the dirty region count and the unread regions; "Storage"),
+  written, the dirty region and dirty surface region counts and the unread
+  regions; "Storage"),
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
+  `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
+  pass over the surface maps),
   `collision_body_count` (chunks with a body) and `collision_dirty_count`
   (chunks whose heights changed since their body was built), region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
@@ -854,8 +916,8 @@ not met in practice).
   (coordinate, node id, name).
 - `terrain_get_height`: the world height, position and normal at world
   (x, z) and `surface_weights`, the 8 palette entry weights there
-  (`erhe::terrain::get_surface_weights_at()` with the terrain's rule and snow
-  height, summing to 1), or `outside` where no quad exists.
+  (`erhe::terrain::get_surface_weights_at()` with the terrain's rule, snow
+  height and set entries, summing to 1), or `outside` where no quad exists.
 - `terrain_raycast`: world `origin` and `direction` (arrays of 3 finite
   numbers, the direction non-zero) and an optional `max_distance` (metres,
   not negative; no limit without it); replies `terrain_id` and `hit` false,
@@ -875,22 +937,26 @@ not met in practice).
   the `terrain_get` fields plus `recorded`, `rebuilt_chunks` (every chunk
   for a snow height change, none otherwise) and `rebuilt_bodies` (every
   chunk's body for a collision level change).
-- `terrain_stroke`: `operation` (raise, lower, smooth, flatten), `radius`,
-  `strength`, `falloff`, `points` (world [x, z], 1 .. 4096) and `time_step`
-  (default 1/60 s), each type-checked and checked against the brush limits,
-  and every dab with `is_valid_brush_dab()`, before the first dab: a refused
-  call changes nothing. Runs one `Terrain_stroke` (`at_end`) with one dab per
-  point and replies with the `terrain_get` fields plus `dab_count`,
-  `recorded` and `rebuilt_chunks`. Refused while a live edit is open (a
-  stroke of the tool).
+- `terrain_stroke`: `operation` (raise, lower, smooth, flatten, paint,
+  spray, unpaint), `radius`, `strength` (default 5, spray 1), `falloff`,
+  `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s) and, for
+  paint and spray, `entry` (0 .. 7), each type-checked and checked against
+  the brush limits and `terrain_brush_refusal()` (paint and spray with an
+  empty palette or an entry that holds no material are refused with the
+  reason), and every dab with `is_valid_brush_dab()` or
+  `is_valid_surface_dab()`, before the first dab: a refused call changes
+  nothing. Runs one `Terrain_stroke` (`at_end`) with one dab per point and
+  replies with the `terrain_get` fields plus `dab_count`, `recorded`,
+  `rebuilt_chunks` and `rebuilt_bodies` (0 for a surface stroke). Refused
+  while a live edit is open (a stroke of the tool).
 - `terrain_get_tool_settings`: the tool's values, whether it is active, its
   brush (terrain id, centre, radius on that terrain, the drawn circle's
   radius), whether a stroke is open, the open stroke's button
   (`stroke_button`: left, right) and operation (`stroke_operation`), null
   without one, and the brush colors of the style.
-  `terrain_set_tool_settings` sets operation, radius, strength and falloff
-  as the widgets do, each argument type-checked and range-checked before any
-  changes.
+  `terrain_set_tool_settings` sets operation, radius, strength, falloff,
+  `entry` and `spray_strength` as the widgets do, each argument type-checked
+  and range-checked before any changes; both replies carry the six values.
 - `terrain_get`, `terrain_get_height`, `terrain_raycast` and
   `terrain_get_tool_settings` are reads the MCP server serves
   while a live edit is open, so a check reads the heights during a held
@@ -1110,7 +1176,36 @@ material no mesh uses (a texture of the imported
 10 m of world x at UV scale 0.1 and every 4 m at 0.25 (Shader Debug 37 along
 a pixel row), also across a chunk border; no warning or error in the log
 besides the GPU timer pool warning of three open scenes,
-`doc/plans/open_items.md`). `--keep`
+`doc/plans/open_items.md`; then painting, on a flat terrain of two regions
+with a palette of four materials: `terrain_stroke` refuses paint with an
+empty palette and with an entry that holds no material, with the reason, a
+bad entry and a spray strength of 20, changing nothing; a paint stroke gives
+entry 3 weight 1 inside the brush and leaves entry 0 outside, in
+`terrain_get_height` and in the base color pixels, changes the surface hash
+and not the height hash, rebuilds no body and leaves no chunk collision
+dirty, and undo and redo restore the surface hashes; spray at 0.05 per second
+over 4 s blends the entry in to 0.2 (the mean over 5 x 5 samples, within
+0.02), a second stroke to 0.4, the pixel shows the mix, a weak spray of 240
+dabs of 1/60 s also reaches 0.2, and undo and redo restore the hashes;
+unpaint gives the rule's weights and color back, an unpaint over unpainted
+samples records nothing; the Terrain tool through the input drivers: a left
+drag with an empty entry begins no stroke and logs why, a right drag with
+paint strokes nothing, a held paint drag changes the surface with nothing
+recorded and Escape restores the hash, the release records one paint entry
+under the pointer with the heights unchanged, its undo restores the hash;
+clearing the painted entry from the palette draws its samples by the rule
+and rebuilds every chunk, its undo paints them again; removing the painted
+region and undoing keeps the painting; a height stroke keeps the surface
+hash; a paint stroke under a sleeping box rebuilds no body, logs no collision
+build and leaves the box asleep where it lay; the first save writes a
+surface item per painted region, a save after only a height stroke writes
+one region and no surface item, after only a paint stroke one surface item
+and no region, unpainting a region removes its surface item, save and reopen
+keep the surface hash, the painted count and the image; a surface block with
+an entry of 9 opens as an unread region with the reason logged, and the save
+is refused with the bytes kept; a container saved before painting holds no
+surface item and opens unpainted; no warning or error besides the cases'
+own and the known ones). `--keep`
 keeps the work directory with the images.
 
 ## Future work

@@ -319,6 +319,15 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   run end to end: it was written on 2026-11-15 while the user's editor was
   open, and only its read-only queries were checked against that editor. Run
   it at the next hand-off and fix what fails.
+- Every Save Scene after the Hotbar's rendertarget node entered the scene
+  (`set_active_tool`, a Hotbar slot key) logs "glTF export: reference
+  material 'Rendertarget Node' has no file-scope asset key - exporting full
+  data": the reference material pass of `parsers/gltf_extensions_export.cpp`
+  walks the scene's meshes and takes the node's `Rendertarget_mesh`, which
+  is not `session_only`, as a candidate. The written file holds neither the
+  node nor the material (checked on a saved `.glb` of
+  `scripts/terrain_verify.py --only-surface`), so only the warning is wrong;
+  the place and surface groups filter it.
 - The Hotbar's rendertarget node outlives its scene: after a Hotbar slot
   key is pressed with a scene active, "Hotbar imgui host RT node" and
   "Rendertarget Node" are still alive 60 frames after that scene closes

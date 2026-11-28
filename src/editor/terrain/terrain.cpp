@@ -171,18 +171,45 @@ auto Terrain::set_palette(App_context& context, const Terrain_palette& palette, 
     const bool has_palette  = has_palette_entry(palette);
     const bool rule_changed =
         (rule.flat_entry != m_surface_rule.flat_entry) || (rule.steep_entry != m_surface_rule.steep_entry) || (rule.snow_entry != m_surface_rule.snow_entry);
+    const erhe::terrain::Surface_entry_mask set_entries_before = get_set_entries();
     m_palette      = palette;
     m_surface_rule = rule;
     // The terrain's own write to its sealed part.
     m_material->set_lock_edit(false);
     m_material->set_layer_materials(m_palette);
     m_material->set_lock_edit(true);
-    // The weights are vertex data, and a palette turning empty or non-empty changes the vertex format.
-    const bool rebuild = (had_palette != has_palette) || (has_palette && rule_changed);
+    // The weights are vertex data, and a palette turning empty or non-empty changes the vertex format. A painted share
+    // of an entry without a material takes the rule's weights.
+    const bool set_entries_changed = (get_set_entries() != set_entries_before) && (get_painted_sample_count() > 0);
+    const bool rebuild = (had_palette != has_palette) || (has_palette && (rule_changed || set_entries_changed));
     if (!rebuild || m_chunks.empty()) {
         return 0;
     }
     return update_all_chunks(context);
+}
+
+auto Terrain::get_set_entries() const -> erhe::terrain::Surface_entry_mask
+{
+    erhe::terrain::Surface_entry_mask mask = 0;
+    for (std::size_t entry = 0; entry < m_palette.size(); ++entry) {
+        if (m_palette[entry]) {
+            mask = static_cast<erhe::terrain::Surface_entry_mask>(mask | (1u << entry));
+        }
+    }
+    return mask;
+}
+
+auto Terrain::get_painted_sample_count() const -> std::size_t
+{
+    std::size_t count = 0;
+    for (const auto& [coordinate, region] : m_data->get_regions()) {
+        for (const erhe::terrain::Surface_sample sample : region->get_surface()) {
+            if (sample.is_painted()) {
+                ++count;
+            }
+        }
+    }
+    return count;
 }
 
 auto Terrain::get_collision_level() const -> int
@@ -260,20 +287,29 @@ auto Terrain::get_dirty_regions() const -> const Terrain_dirty_regions&
     return m_dirty_regions;
 }
 
+auto Terrain::get_dirty_surface_regions() const -> const Terrain_dirty_regions&
+{
+    return m_dirty_surface_regions;
+}
+
 auto Terrain::get_stored_container() const -> const std::filesystem::path&
 {
     return m_stored_container;
 }
 
-void Terrain::set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored)
+void Terrain::set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored_heights, const Terrain_dirty_regions& stored_surfaces)
 {
     m_stored_container = container;
-    for (const auto& [region, serial] : stored) {
-        const Terrain_dirty_regions::iterator i = m_dirty_regions.find(region);
-        if ((i != m_dirty_regions.end()) && (i->second == serial)) {
-            m_dirty_regions.erase(i);
+    const auto clean = [](Terrain_dirty_regions& dirty, const Terrain_dirty_regions& stored) {
+        for (const auto& [region, serial] : stored) {
+            const Terrain_dirty_regions::iterator i = dirty.find(region);
+            if ((i != dirty.end()) && (i->second == serial)) {
+                dirty.erase(i);
+            }
         }
-    }
+    };
+    clean(m_dirty_regions,         stored_heights);
+    clean(m_dirty_surface_regions, stored_surfaces);
 }
 
 void Terrain::forget_stored()
@@ -296,6 +332,11 @@ void Terrain::mark_region_dirty(const glm::ivec2 region)
     m_dirty_regions[region] = ++m_change_serial;
 }
 
+void Terrain::mark_surface_dirty(const glm::ivec2 region)
+{
+    m_dirty_surface_regions[region] = ++m_change_serial;
+}
+
 auto Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
 {
     for (const erhe::terrain::Sample_rectangle& rectangle : changed_samples) {
@@ -304,18 +345,38 @@ auto Terrain::update_chunks(App_context& context, const std::span<const erhe::te
             mark_region_dirty(region);
         }
     }
-    return rebuild_chunks(context, changed_samples, Terrain_height_change::changed);
+    return rebuild_chunks(context, changed_samples, Terrain_chunk_change::heights);
+}
+
+auto Terrain::update_surface_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
+{
+    for (const erhe::terrain::Sample_rectangle& rectangle : changed_samples) {
+        m_data->get_overlapping_regions(rectangle, m_overlap_scratch);
+        for (const glm::ivec2 region : m_overlap_scratch) {
+            mark_surface_dirty(region);
+        }
+    }
+    return rebuild_chunks(context, changed_samples, Terrain_chunk_change::surface);
+}
+
+auto Terrain::update_layer_chunks(
+    App_context&                                           context,
+    const Terrain_layer                                    layer,
+    const std::span<const erhe::terrain::Sample_rectangle> changed_samples
+) -> std::size_t
+{
+    return (layer == Terrain_layer::heights) ? update_chunks(context, changed_samples) : update_surface_chunks(context, changed_samples);
 }
 
 auto Terrain::rebuild_chunks(
     App_context&                                           context,
     const std::span<const erhe::terrain::Sample_rectangle> changed_samples,
-    const Terrain_height_change                            height_change
+    const Terrain_chunk_change                             change
 ) -> std::size_t
 {
     Terrain_system* const system = find_terrain_system(*this);
     ERHE_VERIFY(system != nullptr);
-    const std::size_t built_count = system->update_chunks(context, *this, changed_samples, height_change);
+    const std::size_t built_count = system->update_chunks(context, *this, changed_samples, change);
     // Every allocated sample is on a drawn quad, so the chunks' surface extremes are the terrain's (one pass over the chunks).
     m_height_range.reset();
     for (const auto& [coordinate, chunk] : m_chunks) {
@@ -332,7 +393,9 @@ void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fi
 {
     static_cast<void>(m_data->add_region(region));
     erhe::terrain::fill_region(*m_data, region, fill);
+    // Unpainted: a save removes a surface item the container may still hold for that coordinate.
     mark_region_dirty(region);
+    mark_surface_dirty(region);
     update_region_layout();
 }
 
@@ -340,13 +403,16 @@ void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terra
 {
     static_cast<void>(m_data->insert_region(region, std::move(heights)));
     mark_region_dirty(region);
+    mark_surface_dirty(region);
     update_region_layout();
 }
 
 auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::terrain::Region>
 {
     std::unique_ptr<erhe::terrain::Region> heights = m_data->remove_region(region);
-    m_dirty_regions.erase(region); // a save deletes the item of a region the terrain does not hold
+    // A save deletes the items of a region the terrain does not hold.
+    m_dirty_regions.erase(region);
+    m_dirty_surface_regions.erase(region);
     update_region_layout();
     return heights;
 }
@@ -369,7 +435,7 @@ auto Terrain::update_all_chunks(App_context& context) -> std::size_t
         return 0;
     }
     // New chunks are collision dirty as made; the chunks a look change rebuilds keep their bodies.
-    return rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}, Terrain_height_change::unchanged);
+    return rebuild_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&bounds, 1}, Terrain_chunk_change::look);
 }
 
 auto Terrain::get_local_position(const glm::vec3 world_position) const -> glm::vec2

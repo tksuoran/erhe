@@ -8,6 +8,7 @@
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_terrain/terrain_raycast.hpp"
+#include "erhe_terrain/terrain_surface.hpp"
 
 #include <glm/glm.hpp>
 
@@ -125,7 +126,11 @@ public:
     // Sets the palette and the rule, which must pass surface_rule_refusal(); the edit sites check a newly set entry
     // with palette_material_refusal(). The terrain material's layer materials are the palette. Rebuilds every chunk
     // (no body) when the palette turns empty or non-empty, or when the rule changes under a palette; returns how many.
+    // A change of which entries hold a material rebuilds every chunk too when a sample is painted (the weights of a
+    // painted share of an empty entry are the rule's).
     auto set_palette(App_context& context, const Terrain_palette& palette, const erhe::terrain::Surface_rule& rule) -> std::size_t;
+    // Bit e set: palette entry e holds a material.
+    [[nodiscard]] auto get_set_entries() const -> erhe::terrain::Surface_entry_mask;
 
     // Builds the collision bodies of the chunks whose heights changed since their last build and lifts the bodies the
     // new surface buried; called by each height change site, never per dab. Returns the number of bodies built.
@@ -141,10 +146,12 @@ public:
     [[nodiscard]] auto get_storage_id() const -> std::uint64_t;
     void set_storage_id(std::uint64_t storage_id);
     [[nodiscard]] auto get_dirty_regions   () const -> const Terrain_dirty_regions&;
+    // The regions whose surface map changed since the last store, and the regions added or inserted since.
+    [[nodiscard]] auto get_dirty_surface_regions() const -> const Terrain_dirty_regions&;
     // The container the terrain was last stored to or loaded from; empty when it holds none of it.
     [[nodiscard]] auto get_stored_container() const -> const std::filesystem::path&;
     // After a store to (or a load from) `container`: the regions whose serial is still the stored one are clean.
-    void set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored);
+    void set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored_heights, const Terrain_dirty_regions& stored_surfaces);
     // The terrain left its scene: a save deletes its items, so the next store writes it whole.
     void forget_stored();
     // The regions the terrain container listed that did not read when the scene opened; empty for a complete terrain.
@@ -166,8 +173,15 @@ public:
     // The heights of the changed sample rectangles changed: marks their regions dirty and rebuilds the chunks they
     // dirty (D7), each once; called by the change site. Returns the number of chunks built.
     auto update_chunks    (App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
+    // The surface maps of the changed sample rectangles changed: marks their regions' surface dirty and rebuilds the
+    // chunk meshes that hold a changed sample, each once, and no collision body. Returns the number of chunks built.
+    auto update_surface_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
+    // update_chunks() or update_surface_chunks() by the layer that changed.
+    auto update_layer_chunks(App_context& context, Terrain_layer layer, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
     // Rebuilds every chunk with no height change (a new terrain, the snow height); returns the number built.
     auto update_all_chunks(App_context& context) -> std::size_t;
+    // Samples whose surface map is painted, over every region (a pass over the samples).
+    [[nodiscard]] auto get_painted_sample_count() const -> std::size_t;
 
     // World (x, z) to the terrain's local (x, z).
     [[nodiscard]] auto get_local_position(glm::vec3 world_position) const -> glm::vec2;
@@ -184,7 +198,8 @@ private:
 
     void update_region_layout();
     void mark_region_dirty(glm::ivec2 region);
-    auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples, Terrain_height_change height_change) -> std::size_t;
+    void mark_surface_dirty(glm::ivec2 region);
+    auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples, Terrain_chunk_change change) -> std::size_t;
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
     float                                        m_snow_height{default_snow_height};
@@ -199,6 +214,7 @@ private:
     Terrain_chunk_map                            m_chunks;
     std::uint64_t                                m_storage_id{0};
     Terrain_dirty_regions                        m_dirty_regions;
+    Terrain_dirty_regions                        m_dirty_surface_regions;
     std::uint64_t                                m_change_serial{0};
     std::filesystem::path                        m_stored_container;
     std::vector<glm::ivec2>                      m_unread_regions;

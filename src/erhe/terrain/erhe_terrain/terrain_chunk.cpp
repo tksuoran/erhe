@@ -483,7 +483,7 @@ auto build_chunk_mesh(
             out.normals  [v] = normal;
             if (emit_weights) {
                 const Surface_weight_bytes bytes = quantize_surface_weights(
-                    get_surface_weights(out.surface_samples[g], settings.surface_rule, normal, height, settings.snow_height)
+                    get_surface_weights(out.surface_samples[g], settings.surface_rule, normal, height, settings.snow_height, settings.set_entries)
                 );
                 out.colors              [v] = glm::vec4{1.0f};
                 out.surface_weights_low [v] = glm::u8vec4{bytes[0], bytes[1], bytes[2], bytes[3]};

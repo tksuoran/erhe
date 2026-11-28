@@ -61,7 +61,7 @@ public:
         App_context&                                 context,
         Terrain&                                     terrain,
         std::span<const erhe::terrain::Sample_rectangle> changed_samples,
-        Terrain_height_change                        height_change
+        Terrain_chunk_change                         change
     ) -> std::size_t;
 
     // Takes every chunk's surface indices of the terrain's collision level and marks its collision dirty.

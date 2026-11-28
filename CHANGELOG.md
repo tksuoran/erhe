@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: `Surface_entry_mask`, `all_surface_entries` and `Chunk_build_settings::set_entries`: a painted share
+  whose base or overlay entry holds no material takes the rule's weights (`doc/erhe/terrain.md` "Surface map").
+- `erhe::asset_store`: the item kind `Item_kind::terrain_surface` (12), a terrain region's surface map
+  (`doc/erhe/asset_store.md`).
 - `erhe::primitive`: layer materials (`doc/erhe/primitive.md` "Layer materials") - `max_layer_material_count`,
   `Layer_materials`, `Material::set_layer_materials()`, `get_layer_materials()`, `has_layer_materials()`; a layer
   list takes part in `operator==` of two materials.
@@ -402,6 +406,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_PRIMITIVE_INDEX` (doc/erhe/graphics.md "Draw records").
 
 ### Changed
+
+- `erhe::terrain`: `get_surface_weights()` and `get_surface_weights_at()` take the `Surface_entry_mask` of the set
+  palette entries.
 
 - `erhe::scene_renderer`: `Material_buffer::write_records()` takes the layer slots of each record (`slot_layers`).
 

@@ -122,11 +122,12 @@ auto get_rule_weights(const Surface_rule& rule, const Ramp_factors& ramp) -> Sur
 }
 
 auto get_surface_weights(
-    const Surface_sample sample,
-    const Surface_rule&  rule,
-    const glm::vec3      normal,
-    const float          height,
-    const float          snow_height
+    const Surface_sample     sample,
+    const Surface_rule&      rule,
+    const glm::vec3          normal,
+    const float              height,
+    const float              snow_height,
+    const Surface_entry_mask set_entries
 ) -> Surface_weights
 {
     if (!sample.is_painted()) {
@@ -135,8 +136,22 @@ auto get_surface_weights(
     ERHE_VERIFY((sample.base < surface_entry_count) && (sample.overlay < surface_entry_count));
     Surface_weights weights{};
     const float overlay_share = static_cast<float>(sample.blend) / 255.0f;
-    weights[sample.base]    += 1.0f - overlay_share;
-    weights[sample.overlay] += overlay_share;
+    float       rule_share    = 0.0f;
+    const auto add_share = [&](const std::uint8_t entry, const float share) {
+        if ((set_entries & (1u << entry)) != 0) {
+            weights[entry] += share;
+        } else {
+            rule_share += share;
+        }
+    };
+    add_share(sample.base,    1.0f - overlay_share);
+    add_share(sample.overlay, overlay_share);
+    if (rule_share > 0.0f) {
+        const Surface_weights rule_weights = get_rule_weights(rule, get_ramp_factors(normal, height, snow_height));
+        for (std::size_t i = 0; i < weights.size(); ++i) {
+            weights[i] += rule_share * rule_weights[i];
+        }
+    }
     return weights;
 }
 
@@ -176,10 +191,11 @@ auto quantize_surface_weights(const Surface_weights& weights) -> Surface_weight_
 }
 
 auto get_surface_weights_at(
-    const Terrain_data& terrain,
-    const Surface_rule& rule,
-    const float         snow_height,
-    const glm::vec2     position
+    const Terrain_data&      terrain,
+    const Surface_rule&      rule,
+    const float              snow_height,
+    const Surface_entry_mask set_entries,
+    const glm::vec2          position
 ) -> std::optional<Surface_weights>
 {
     const std::optional<Quad_location> located = terrain.locate_quad(position);
@@ -198,7 +214,8 @@ auto get_surface_weights_at(
             rule,
             terrain.get_sample_normal(sample),
             *terrain.find_sample(sample),
-            snow_height
+            snow_height,
+            set_entries
         );
         for (std::size_t i = 0; i < result.size(); ++i) {
             result[i] += weight * weights[i];

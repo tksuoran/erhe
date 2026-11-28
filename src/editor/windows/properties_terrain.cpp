@@ -186,21 +186,6 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         "The chunk level of detail the collision bodies are built from: 0 is the sample grid, 4 the coarsest"
     );
     add_entry(
-        Property_row_id::properties_terrain_palette, "Palette",
-        [this, terrain]() {
-            terrain_palette_rows(terrain);
-        },
-        "Surface materials of the scene's library, mixed by the rule (and later the surface map).\n"
-        "Drop a material, pick one, or clear an entry; an empty palette draws the height and slope color ramp."
-    );
-    add_entry(
-        Property_row_id::properties_terrain_surface_rule, "Surface Rule",
-        [this, terrain]() {
-            terrain_surface_rule_rows(terrain);
-        },
-        "The palette entries of flat ground, steep slopes (25 to 45 degrees) and snow; an unset entry draws as entry 0"
-    );
-    add_entry(
         Property_row_id::properties_terrain_region_fill, "New Region Fill",
         [this]() {
             ImGui::PushID("region_fill");
@@ -218,6 +203,22 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         },
         "Filled cells are allocated regions, + cells their unallocated neighbours.\n"
         "Click + to add a region with the New Region Fill; click a region, then click it again to remove it."
+    );
+    // After the region grid, which a taller group would push out of the pane.
+    add_entry(
+        Property_row_id::properties_terrain_palette, "Palette",
+        [this, terrain]() {
+            terrain_palette_rows(terrain);
+        },
+        "Surface materials of the scene's library, drawn by the rule and the painted surface map.\n"
+        "Drop a material, pick one, or clear an entry; an empty palette draws the height and slope color ramp."
+    );
+    add_entry(
+        Property_row_id::properties_terrain_surface_rule, "Surface Rule",
+        [this, terrain]() {
+            terrain_surface_rule_rows(terrain);
+        },
+        "The palette entries of flat ground, steep slopes (25 to 45 degrees) and snow; an unset entry draws as entry 0"
     );
 }
 

@@ -23,6 +23,7 @@ using erhe::terrain::Chunk_surface_weights;
 using erhe::terrain::Region;
 using erhe::terrain::Sample_rectangle;
 using erhe::terrain::Surface_dab;
+using erhe::terrain::Surface_entry_mask;
 using erhe::terrain::Surface_dab_scratch;
 using erhe::terrain::Surface_operation;
 using erhe::terrain::Surface_read_result;
@@ -32,6 +33,7 @@ using erhe::terrain::Surface_stroke_record;
 using erhe::terrain::Surface_weight_bytes;
 using erhe::terrain::Surface_weights;
 using erhe::terrain::Terrain_data;
+using erhe::terrain::all_surface_entries;
 using erhe::terrain::chunk_grid_vertex_count;
 using erhe::terrain::chunk_level_count;
 using erhe::terrain::chunk_vertex_count;
@@ -326,7 +328,7 @@ TEST(Terrain_surface, quantized_weights_sum_to_255)
         const Surface_sample sample = ((n % 2) == 0)
             ? Surface_sample{}
             : painted(static_cast<std::uint8_t>(entry(random)), static_cast<std::uint8_t>(entry(random)), static_cast<std::uint8_t>(byte(random)));
-        const Surface_weights weights = erhe::terrain::get_surface_weights(sample, rule, normal, height, 120.0f);
+        const Surface_weights weights = erhe::terrain::get_surface_weights(sample, rule, normal, height, 120.0f, all_surface_entries);
         float sum = 0.0f;
         for (const float w : weights) {
             EXPECT_GE(w, 0.0f);
@@ -341,7 +343,7 @@ TEST(Terrain_surface, quantized_weights_sum_to_255)
     }
     // A painted blend quantizes to exactly (255 - blend, blend).
     for (int blend = 0; blend < 256; ++blend) {
-        const Surface_weights weights = erhe::terrain::get_surface_weights(painted(2, 5, static_cast<std::uint8_t>(blend)), Surface_rule{}, glm::vec3{0.0f, 1.0f, 0.0f}, 0.0f, 120.0f);
+        const Surface_weights weights = erhe::terrain::get_surface_weights(painted(2, 5, static_cast<std::uint8_t>(blend)), Surface_rule{}, glm::vec3{0.0f, 1.0f, 0.0f}, 0.0f, 120.0f, all_surface_entries);
         const Surface_weight_bytes bytes = erhe::terrain::quantize_surface_weights(weights);
         EXPECT_EQ(bytes[2], 255 - blend);
         EXPECT_EQ(bytes[5], blend);
@@ -437,7 +439,7 @@ TEST(Terrain_surface, weights_option_keeps_geometry_and_colors_follow_the_ramp)
                     continue;
                 }
                 const Surface_weights expected = erhe::terrain::get_surface_weights(
-                    *std::as_const(terrain).find_surface_sample(sample), rule, plain.normals[v], plain.positions[v].y, 120.0f
+                    *std::as_const(terrain).find_surface_sample(sample), rule, plain.normals[v], plain.positions[v].y, 120.0f, all_surface_entries
                 );
                 EXPECT_EQ(bytes, erhe::terrain::quantize_surface_weights(expected)) << "vertex " << v;
             }
@@ -449,6 +451,62 @@ TEST(Terrain_surface, weights_option_keeps_geometry_and_colors_follow_the_ramp)
         terrain, glm::ivec2{0, 0}, Chunk_build_settings{.snow_height = 120.0f, .surface_weights = Chunk_surface_weights::emit, .surface_rule = rule}, weighted
     ));
     EXPECT_EQ(weight_bytes_of(weighted, (5 * chunk_vertex_side) + 5), (Surface_weight_bytes{0, 0, 0, 155, 100, 0, 0, 0}));
+}
+
+TEST(Terrain_surface, painted_shares_of_unset_entries_take_the_rule)
+{
+    // Flat ground below the snow: the rule gives everything to its flat entry 1.
+    const Surface_rule      rule{.flat_entry = 1, .steep_entry = 2, .snow_entry = 3};
+    const glm::vec3         up{0.0f, 1.0f, 0.0f};
+    const Surface_sample    sample      = painted(2, 5, 100);
+    const float             overlay     = 100.0f / 255.0f;
+    const Surface_entry_mask without_5  = static_cast<Surface_entry_mask>(all_surface_entries & ~(1u << 5));
+    const Surface_entry_mask without_25 = static_cast<Surface_entry_mask>(without_5 & ~(1u << 2));
+
+    const Surface_weights all = erhe::terrain::get_surface_weights(sample, rule, up, 0.0f, 120.0f, all_surface_entries);
+    EXPECT_FLOAT_EQ(all[2], 1.0f - overlay);
+    EXPECT_FLOAT_EQ(all[5], overlay);
+    EXPECT_FLOAT_EQ(all[1], 0.0f);
+
+    // The overlay's share goes to the rule's entry; the base keeps its own.
+    const Surface_weights no_overlay = erhe::terrain::get_surface_weights(sample, rule, up, 0.0f, 120.0f, without_5);
+    EXPECT_FLOAT_EQ(no_overlay[2], 1.0f - overlay);
+    EXPECT_FLOAT_EQ(no_overlay[5], 0.0f);
+    EXPECT_FLOAT_EQ(no_overlay[1], overlay);
+
+    // Both unset: the rule's look, the same as an unpainted sample.
+    const Surface_weights none     = erhe::terrain::get_surface_weights(sample, rule, up, 0.0f, 120.0f, without_25);
+    const Surface_weights unpainted = erhe::terrain::get_surface_weights(Surface_sample{}, rule, up, 0.0f, 120.0f, without_25);
+    for (std::size_t i = 0; i < none.size(); ++i) {
+        EXPECT_FLOAT_EQ(none[i], unpainted[i]) << "entry " << i;
+    }
+
+    // The chunk builder and the position query read the mask too.
+    Terrain_data terrain{1.0f, 64};
+    terrain.add_region(glm::ivec2{0, 0});
+    terrain.find_region(glm::ivec2{0, 0})->set_surface_sample(5, 5, sample);
+    for (const Surface_entry_mask mask : {all_surface_entries, without_5, without_25}) {
+        Chunk_mesh_buffers buffers;
+        ASSERT_TRUE(erhe::terrain::build_chunk_mesh(
+            terrain, glm::ivec2{0, 0},
+            Chunk_build_settings{.snow_height = 120.0f, .surface_weights = Chunk_surface_weights::emit, .surface_rule = rule, .set_entries = mask},
+            buffers
+        ));
+        const Surface_weights expected = erhe::terrain::get_surface_weights(sample, rule, up, 0.0f, 120.0f, mask);
+        EXPECT_EQ(weight_bytes_of(buffers, (5 * chunk_vertex_side) + 5), erhe::terrain::quantize_surface_weights(expected)) << "mask " << static_cast<int>(mask);
+        const std::optional<Surface_weights> at = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, mask, glm::vec2{5.0f, 5.0f});
+        ASSERT_TRUE(at.has_value());
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            EXPECT_NEAR(at.value()[i], expected[i], 1.0e-6f) << "mask " << static_cast<int>(mask) << " entry " << i;
+        }
+    }
+    Chunk_mesh_buffers unset;
+    ASSERT_TRUE(erhe::terrain::build_chunk_mesh(
+        terrain, glm::ivec2{0, 0},
+        Chunk_build_settings{.snow_height = 120.0f, .surface_weights = Chunk_surface_weights::emit, .surface_rule = rule, .set_entries = without_25},
+        unset
+    ));
+    EXPECT_EQ(weight_bytes_of(unset, (5 * chunk_vertex_side) + 5), weight_bytes_of(unset, (6 * chunk_vertex_side) + 6));
 }
 
 TEST(Terrain_surface, skirt_vertices_copy_their_border_weights)
@@ -639,18 +697,18 @@ TEST(Terrain_surface, weights_at_a_position_interpolate_as_the_height)
     region.set_surface_sample(11, 11, painted(4, 6, 51));
     const Surface_rule rule{.flat_entry = 5, .steep_entry = 7};
     // At a sample: that sample's weights.
-    const std::optional<Surface_weights> at_sample = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, glm::vec2{20.0f, 20.0f});
+    const std::optional<Surface_weights> at_sample = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, all_surface_entries, glm::vec2{20.0f, 20.0f});
     ASSERT_TRUE(at_sample.has_value());
     EXPECT_EQ(at_sample.value(), (Surface_weights{0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}));
     // Triangle 00, 01, 11 (v >= u) at (u, v) = (0.25, 0.75), and triangle 00, 11, 10 at (0.75, 0.25).
-    const std::optional<Surface_weights> upper = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, glm::vec2{20.5f, 21.5f});
+    const std::optional<Surface_weights> upper = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, all_surface_entries, glm::vec2{20.5f, 21.5f});
     ASSERT_TRUE(upper.has_value());
     EXPECT_NEAR(upper.value()[1], 0.25f, 1.0e-6f);
     EXPECT_NEAR(upper.value()[3], 0.5f,  1.0e-6f);
     EXPECT_NEAR(upper.value()[4], 0.25f * 0.8f, 1.0e-6f);
     EXPECT_NEAR(upper.value()[6], 0.25f * 0.2f, 1.0e-6f);
     EXPECT_EQ  (upper.value()[2], 0.0f);
-    const std::optional<Surface_weights> lower = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, glm::vec2{21.5f, 20.5f});
+    const std::optional<Surface_weights> lower = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, all_surface_entries, glm::vec2{21.5f, 20.5f});
     ASSERT_TRUE(lower.has_value());
     EXPECT_NEAR(lower.value()[1], 0.25f, 1.0e-6f);
     EXPECT_NEAR(lower.value()[2], 0.5f,  1.0e-6f);
@@ -660,13 +718,13 @@ TEST(Terrain_surface, weights_at_a_position_interpolate_as_the_height)
     const glm::vec2 position{71.3f, 33.9f};
     const std::optional<erhe::terrain::Quad_location> location = terrain.locate_quad(position);
     ASSERT_TRUE(location.has_value());
-    const std::optional<Surface_weights> mixed = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, position);
+    const std::optional<Surface_weights> mixed = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, all_surface_entries, position);
     ASSERT_TRUE(mixed.has_value());
     Surface_weights expected{};
     const glm::ivec2 corners[] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
     for (std::size_t c = 0; c < 4; ++c) {
         const glm::ivec2 sample = location->quad + corners[c];
-        const Surface_weights w = erhe::terrain::get_surface_weights(Surface_sample{}, rule, terrain.get_sample_normal(sample), *terrain.find_sample(sample), 120.0f);
+        const Surface_weights w = erhe::terrain::get_surface_weights(Surface_sample{}, rule, terrain.get_sample_normal(sample), *terrain.find_sample(sample), 120.0f, all_surface_entries);
         for (std::size_t i = 0; i < 8; ++i) {
             expected[i] += location->weights[static_cast<glm::length_t>(c)] * w[i];
         }
@@ -677,7 +735,7 @@ TEST(Terrain_surface, weights_at_a_position_interpolate_as_the_height)
         sum += mixed.value()[i];
     }
     EXPECT_NEAR(sum, 1.0f, 1.0e-5f);
-    EXPECT_FALSE(erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, glm::vec2{-1.0f, 5.0f}).has_value());
+    EXPECT_FALSE(erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, all_surface_entries, glm::vec2{-1.0f, 5.0f}).has_value());
 }
 
 TEST(Terrain_surface, repeated_dabs_keep_their_buffers)
@@ -828,7 +886,7 @@ TEST(Terrain_surface, spray_starts_from_the_rule_mix)
             ASSERT_TRUE(erhe::terrain::is_canonical_surface_sample(start));
             std::array<float, 3> shares{rule_weights[2], rule_weights[5], rule_weights[1]};
             std::sort(shares.begin(), shares.end());
-            const Surface_weights start_weights = erhe::terrain::get_surface_weights(start, rule, glm::vec3{0.0f, 1.0f, 0.0f}, 0.0f, 120.0f);
+            const Surface_weights start_weights = erhe::terrain::get_surface_weights(start, rule, glm::vec3{0.0f, 1.0f, 0.0f}, 0.0f, 120.0f, all_surface_entries);
             EXPECT_LE(max_weight_change(start_weights, rule_weights), shares[0] + (0.5f / 255.0f) + 1.0e-6f) << slope << ", " << snow;
         }
     }
@@ -843,7 +901,7 @@ TEST(Terrain_surface, spray_starts_from_the_rule_mix)
         }
     }
     const glm::vec2 position{30.0f, 30.0f};
-    const std::optional<Surface_weights> before = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, position);
+    const std::optional<Surface_weights> before = erhe::terrain::get_surface_weights_at(terrain, rule, 120.0f, all_surface_entries, position);
     ASSERT_TRUE(before.has_value());
     EXPECT_NEAR(before.value()[2], 0.5f, 1.0e-3f);
     EXPECT_NEAR(before.value()[5], 0.5f, 1.0e-3f);
@@ -856,7 +914,7 @@ TEST(Terrain_surface, spray_starts_from_the_rule_mix)
             .time_step = 1.0f / 255.0f, .entry = entry, .rule = rule
         };
         ASSERT_FALSE(erhe::terrain::apply_surface_dab(copy, dab, scratch, nullptr).is_empty());
-        const std::optional<Surface_weights> after = erhe::terrain::get_surface_weights_at(copy, rule, 120.0f, position);
+        const std::optional<Surface_weights> after = erhe::terrain::get_surface_weights_at(copy, rule, 120.0f, all_surface_entries, position);
         ASSERT_TRUE(after.has_value());
         EXPECT_LE(max_weight_change(before.value(), after.value()), 1.5f / 255.0f) << "entry " << static_cast<int>(entry);
     }

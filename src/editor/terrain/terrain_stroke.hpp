@@ -5,6 +5,7 @@
 
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
+#include "erhe_terrain/terrain_surface.hpp"
 
 #include <glm/glm.hpp>
 
@@ -35,8 +36,8 @@ enum class Terrain_chunk_rebuild : unsigned int
 
 [[nodiscard]] auto c_str(Terrain_stroke_end end) -> const char*;
 
-// One sculpt stroke of a terrain, shared by the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md
-// "Strokes"): a live edit of the operation stack from begin() to end() or cancel(); main thread.
+// One stroke of a terrain over its heights or its surface map, shared by the Terrain tool and MCP terrain_stroke
+// (doc/editor/terrain.md "Strokes"): a live edit of the operation stack from begin() to end() or cancel(); main thread.
 class Terrain_stroke
 {
 public:
@@ -45,23 +46,24 @@ public:
     Terrain_stroke(const Terrain_stroke&) = delete;
     auto operator=(const Terrain_stroke&) -> Terrain_stroke& = delete;
 
-    // Called after the stack abandoned the stroke (a scene close, the shutdown) and the heights were restored.
+    // Called after the stack abandoned the stroke (a scene close, the shutdown) and the samples were restored.
     void set_abandon_callback(std::function<void()> callback);
 
-    // The settings passed terrain_brush_refusal(); the flatten reference is the height under world_position.
-    // Empty when the stroke began, else the reason.
+    // The settings passed terrain_brush_refusal(); the flatten reference is the height under world_position. The
+    // stroke edits the layer of the settings' operation. Empty when the stroke began, else the reason.
     [[nodiscard]] auto begin(
         const std::shared_ptr<Terrain>& terrain,
         const Terrain_brush_settings&   settings,
         glm::vec3                       world_position,
         Terrain_chunk_rebuild           chunk_rebuild
     ) -> std::string;
-    // The settings of the next dabs (the flatten reference is kept); they passed terrain_brush_refusal().
+    // The settings of the next dabs (the flatten reference is kept); they passed terrain_brush_refusal() and keep the
+    // stroke's layer.
     void set_settings(const Terrain_brush_settings& settings);
     // One dab at world (x, z); empty, else why the dab was refused.
     [[nodiscard]] auto dab(glm::vec3 world_position, float time_step) -> std::string;
     [[nodiscard]] auto end   () -> Terrain_stroke_end;
-    // Writes the heights from before the stroke back; records nothing.
+    // Writes the samples from before the stroke back; records nothing.
     void               cancel();
 
     [[nodiscard]] auto is_open           () const -> bool;
@@ -70,10 +72,14 @@ public:
     [[nodiscard]] auto get_dab_count     () const -> std::size_t; // of the open or the last stroke
     // The most chunks one rebuild of the open or the last stroke built (per dab, or the one at the end).
     [[nodiscard]] auto get_max_rebuild_chunks() const -> std::size_t;
+    // The collision bodies the last end() built: none for a surface stroke.
+    [[nodiscard]] auto get_rebuilt_body_count() const -> std::size_t;
 
 private:
     void rebuild_pending();
     void restore_before();
+    void finish_record();
+    [[nodiscard]] auto is_record_empty() const -> bool;
     void close();
     void on_abandoned();
 
@@ -82,14 +88,18 @@ private:
     Terrain_brush_settings                       m_settings;
     float                                        m_reference_height{0.0f};
     Live_edit_token                              m_token;
+    Terrain_layer                                m_layer{Terrain_layer::heights};
     erhe::terrain::Dab_scratch                   m_scratch;
-    erhe::terrain::Stroke_record                 m_record;
+    erhe::terrain::Stroke_record                 m_record;         // heights
+    erhe::terrain::Surface_dab_scratch           m_surface_scratch;
+    erhe::terrain::Surface_stroke_record         m_surface_record; // surface map
     Terrain_chunk_rebuild                        m_chunk_rebuild{Terrain_chunk_rebuild::per_dab};
     std::vector<erhe::terrain::Sample_rectangle> m_rectangles; // the tiles a restore writes
     std::vector<erhe::terrain::Sample_rectangle> m_pending;    // at_end: the rectangles the dabs changed since the last rebuild
     std::function<void()>                        m_abandon_callback;
     std::size_t                                  m_dab_count{0};
     std::size_t                                  m_max_rebuild_chunks{0};
+    std::size_t                                  m_rebuilt_body_count{0};
 };
 
 } // namespace editor

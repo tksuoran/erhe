@@ -35,6 +35,7 @@ public:
     float                 snow_height    {120.0f}; // metres; snow is blended in over the 10 m below it
     Chunk_surface_weights surface_weights{Chunk_surface_weights::none};
     Surface_rule          surface_rule   {};       // must pass is_valid_surface_rule()
+    Surface_entry_mask    set_entries    {all_surface_entries}; // the palette entries that hold a material
 };
 
 // One level of detail: `indices` holds surface_index_count surface indices, then skirt_index_count skirt indices.

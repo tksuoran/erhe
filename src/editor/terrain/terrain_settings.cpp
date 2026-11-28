@@ -181,28 +181,84 @@ auto Terrain_palette_change::is_empty() const -> bool
     return !rule.has_value() && std::none_of(entries.begin(), entries.end(), [](const std::optional<std::shared_ptr<erhe::primitive::Material>>& entry) { return entry.has_value(); });
 }
 
-auto c_str(const erhe::terrain::Brush_operation operation) -> const char*
+auto c_str(const Terrain_operation operation) -> const char*
 {
     switch (operation) {
-        case erhe::terrain::Brush_operation::raise:   return "raise";
-        case erhe::terrain::Brush_operation::lower:   return "lower";
-        case erhe::terrain::Brush_operation::smooth:  return "smooth";
-        case erhe::terrain::Brush_operation::flatten: return "flatten";
+        case Terrain_operation::raise:   return "raise";
+        case Terrain_operation::lower:   return "lower";
+        case Terrain_operation::smooth:  return "smooth";
+        case Terrain_operation::flatten: return "flatten";
+        case Terrain_operation::paint:   return "paint";
+        case Terrain_operation::spray:   return "spray";
+        case Terrain_operation::unpaint: return "unpaint";
     }
     return "";
 }
 
-auto find_brush_operation(const std::string_view name) -> std::optional<erhe::terrain::Brush_operation>
+auto find_terrain_operation(const std::string_view name) -> std::optional<Terrain_operation>
 {
-    for (const erhe::terrain::Brush_operation operation : {
-        erhe::terrain::Brush_operation::raise, erhe::terrain::Brush_operation::lower,
-        erhe::terrain::Brush_operation::smooth, erhe::terrain::Brush_operation::flatten
+    for (const Terrain_operation operation : {
+        Terrain_operation::raise, Terrain_operation::lower, Terrain_operation::smooth, Terrain_operation::flatten,
+        Terrain_operation::paint, Terrain_operation::spray, Terrain_operation::unpaint
     }) {
         if (name == c_str(operation)) {
             return operation;
         }
     }
     return {};
+}
+
+auto get_layer(const Terrain_operation operation) -> Terrain_layer
+{
+    switch (operation) {
+        case Terrain_operation::paint:
+        case Terrain_operation::spray:
+        case Terrain_operation::unpaint: return Terrain_layer::surface;
+        default:                         return Terrain_layer::heights;
+    }
+}
+
+auto to_brush_operation(const Terrain_operation operation) -> erhe::terrain::Brush_operation
+{
+    switch (operation) {
+        case Terrain_operation::raise:   return erhe::terrain::Brush_operation::raise;
+        case Terrain_operation::lower:   return erhe::terrain::Brush_operation::lower;
+        case Terrain_operation::smooth:  return erhe::terrain::Brush_operation::smooth;
+        case Terrain_operation::flatten: return erhe::terrain::Brush_operation::flatten;
+        default: break;
+    }
+    ERHE_FATAL("%s is not a sculpt operation", c_str(operation));
+}
+
+auto to_surface_operation(const Terrain_operation operation) -> erhe::terrain::Surface_operation
+{
+    switch (operation) {
+        case Terrain_operation::paint:   return erhe::terrain::Surface_operation::paint;
+        case Terrain_operation::spray:   return erhe::terrain::Surface_operation::spray;
+        case Terrain_operation::unpaint: return erhe::terrain::Surface_operation::unpaint;
+        default: break;
+    }
+    ERHE_FATAL("%s is not a surface operation", c_str(operation));
+}
+
+auto uses_palette_entry(const Terrain_operation operation) -> bool
+{
+    return (operation == Terrain_operation::paint) || (operation == Terrain_operation::spray);
+}
+
+auto get_surface_paint_problem(const Terrain& terrain, const Terrain_operation operation, const std::uint8_t entry) -> Surface_paint_problem
+{
+    if (!uses_palette_entry(operation)) {
+        return Surface_paint_problem::none;
+    }
+    const Terrain_palette& palette = terrain.get_palette();
+    if (!has_palette_entry(palette)) {
+        return Surface_paint_problem::no_palette;
+    }
+    if ((entry >= palette.size()) || !palette[entry]) {
+        return Surface_paint_problem::entry_empty;
+    }
+    return Surface_paint_problem::none;
 }
 
 auto get_max_brush_radius(const Terrain& terrain) -> float
@@ -216,11 +272,25 @@ auto terrain_brush_refusal(const Terrain& terrain, const Terrain_brush_settings&
     if (!std::isfinite(settings.radius) || (settings.radius < min_brush_radius) || (settings.radius > max_radius)) {
         return fmt::format("radius {} is outside {} .. {} m (the most on terrain '{}')", settings.radius, min_brush_radius, max_radius, terrain.get_name());
     }
-    if (!std::isfinite(settings.strength) || (settings.strength < min_brush_strength) || (settings.strength > max_brush_strength)) {
-        return fmt::format("strength {} is outside {} .. {}", settings.strength, min_brush_strength, max_brush_strength);
+    if (get_layer(settings.operation) == Terrain_layer::heights) {
+        if (!std::isfinite(settings.strength) || (settings.strength < min_brush_strength) || (settings.strength > max_brush_strength)) {
+            return fmt::format("strength {} is outside {} .. {}", settings.strength, min_brush_strength, max_brush_strength);
+        }
+    } else if (settings.operation == Terrain_operation::spray) {
+        if (!std::isfinite(settings.strength) || (settings.strength < min_spray_strength) || (settings.strength > max_spray_strength)) {
+            return fmt::format("spray strength {} is outside {} .. {} per second", settings.strength, min_spray_strength, max_spray_strength);
+        }
     }
     if (!std::isfinite(settings.falloff) || (settings.falloff < 0.0f) || (settings.falloff > 1.0f)) {
         return fmt::format("falloff {} is outside 0 .. 1", settings.falloff);
+    }
+    if (settings.entry >= erhe::terrain::surface_entry_count) {
+        return fmt::format("palette entry {} is not 0 .. {}", settings.entry, erhe::terrain::surface_entry_count - 1);
+    }
+    switch (get_surface_paint_problem(terrain, settings.operation, settings.entry)) {
+        case Surface_paint_problem::none:        break;
+        case Surface_paint_problem::no_palette:  return fmt::format("terrain '{}' has an empty palette: set a palette entry in Properties first", terrain.get_name());
+        case Surface_paint_problem::entry_empty: return fmt::format("palette entry {} of terrain '{}' holds no material", settings.entry, terrain.get_name());
     }
     return {};
 }
