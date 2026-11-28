@@ -1,0 +1,471 @@
+#include "erhe_terrain/terrain_data.hpp"
+
+#include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <type_traits>
+
+namespace erhe::terrain {
+
+auto is_valid_region_size(const int region_size) -> bool
+{
+    return
+        (region_size == 64)  ||
+        (region_size == 128) ||
+        (region_size == 256) ||
+        (region_size == 512) ||
+        (region_size == 1024);
+}
+
+auto is_valid_sample_spacing(const float sample_spacing) -> bool
+{
+    return std::isfinite(sample_spacing) && (sample_spacing >= min_sample_spacing) && (sample_spacing <= max_sample_spacing);
+}
+
+Region::Region(const int region_size)
+    : m_size   {region_size}
+    , m_heights(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), 0.0f)
+{
+    ERHE_VERIFY(is_valid_region_size(region_size));
+}
+
+auto Region::get_size() const -> int
+{
+    return m_size;
+}
+
+auto Region::get_heights() -> std::span<float>
+{
+    return std::span<float>{m_heights};
+}
+
+auto Region::get_heights() const -> std::span<const float>
+{
+    return std::span<const float>{m_heights};
+}
+
+auto Region::get_height(const int i, const int j) const -> float
+{
+    return m_heights[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)];
+}
+
+void Region::set_height(const int i, const int j, const float height)
+{
+    m_heights[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)] = height;
+}
+
+auto make_sample_normal(
+    const float  center,
+    const float* x_minus,
+    const float* x_plus,
+    const float* z_minus,
+    const float* z_plus,
+    const float  sample_spacing
+) -> glm::vec3
+{
+    float dx = 0.0f;
+    if ((x_minus != nullptr) && (x_plus != nullptr)) {
+        dx = (*x_plus - *x_minus) / (2.0f * sample_spacing);
+    } else if (x_plus != nullptr) {
+        dx = (*x_plus - center) / sample_spacing;
+    } else if (x_minus != nullptr) {
+        dx = (center - *x_minus) / sample_spacing;
+    }
+    float dz = 0.0f;
+    if ((z_minus != nullptr) && (z_plus != nullptr)) {
+        dz = (*z_plus - *z_minus) / (2.0f * sample_spacing);
+    } else if (z_plus != nullptr) {
+        dz = (*z_plus - center) / sample_spacing;
+    } else if (z_minus != nullptr) {
+        dz = (center - *z_minus) / sample_spacing;
+    }
+    return glm::normalize(glm::vec3{-dx, 1.0f, -dz});
+}
+
+Terrain_data::Terrain_data(const float sample_spacing, const int region_size)
+    : m_sample_spacing{sample_spacing}
+    , m_region_size   {region_size}
+{
+    ERHE_VERIFY(is_valid_sample_spacing(sample_spacing));
+    ERHE_VERIFY(is_valid_region_size(region_size));
+}
+
+auto Terrain_data::get_sample_spacing() const -> float
+{
+    return m_sample_spacing;
+}
+
+auto Terrain_data::get_region_size() const -> int
+{
+    return m_region_size;
+}
+
+auto Terrain_data::get_region_of_sample(const glm::ivec2 sample) const -> glm::ivec2
+{
+    return glm::ivec2{floor_div(sample.x, m_region_size), floor_div(sample.y, m_region_size)};
+}
+
+auto Terrain_data::get_region_sample_rectangle(const glm::ivec2 region) const -> Sample_rectangle
+{
+    const glm::ivec2 first = region * m_region_size;
+    return Sample_rectangle{.min = first, .max = first + glm::ivec2{m_region_size, m_region_size}};
+}
+
+auto Terrain_data::get_regions() const -> const Region_map&
+{
+    return m_regions;
+}
+
+auto Terrain_data::get_region_count() const -> std::size_t
+{
+    return m_regions.size();
+}
+
+auto Terrain_data::get_sample_count() const -> std::size_t
+{
+    const std::size_t per_region = static_cast<std::size_t>(m_region_size) * static_cast<std::size_t>(m_region_size);
+    return m_regions.size() * per_region;
+}
+
+auto Terrain_data::find_region(const glm::ivec2 region) -> Region*
+{
+    const Region_map::iterator i = m_regions.find(region);
+    return (i != m_regions.end()) ? i->second.get() : nullptr;
+}
+
+auto Terrain_data::find_region(const glm::ivec2 region) const -> const Region*
+{
+    const Region_map::const_iterator i = m_regions.find(region);
+    return (i != m_regions.end()) ? i->second.get() : nullptr;
+}
+
+auto Terrain_data::add_region(const glm::ivec2 region) -> Region&
+{
+    return insert_region(region, std::make_unique<Region>(m_region_size));
+}
+
+auto Terrain_data::insert_region(const glm::ivec2 region, std::unique_ptr<Region> heights) -> Region&
+{
+    ERHE_VERIFY(heights);
+    ERHE_VERIFY(heights->get_size() == m_region_size);
+    ERHE_VERIFY(!m_regions.contains(region));
+    Region& result = *heights;
+    m_regions.emplace(region, std::move(heights));
+    return result;
+}
+
+auto Terrain_data::remove_region(const glm::ivec2 region) -> std::unique_ptr<Region>
+{
+    const Region_map::iterator i = m_regions.find(region);
+    if (i == m_regions.end()) {
+        return {};
+    }
+    std::unique_ptr<Region> result = std::move(i->second);
+    m_regions.erase(i);
+    return result;
+}
+
+template <typename Height, typename Self>
+auto Terrain_data::find_sample_in(Self& self, const glm::ivec2 sample) -> Height*
+{
+    using Region_pointer = std::conditional_t<std::is_const_v<Height>, const Region*, Region*>;
+    const glm::ivec2     region_coordinate = self.get_region_of_sample(sample);
+    const Region_pointer region            = self.find_region(region_coordinate);
+    if (region == nullptr) {
+        return nullptr;
+    }
+    const int         size  = self.m_region_size;
+    const glm::ivec2  local = sample - (region_coordinate * size);
+    const std::size_t index = (static_cast<std::size_t>(local.y) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(local.x);
+    return &region->get_heights()[index];
+}
+
+auto Terrain_data::find_sample(const glm::ivec2 sample) const -> const float*
+{
+    return find_sample_in<const float>(*this, sample);
+}
+
+auto Terrain_data::find_sample(const glm::ivec2 sample) -> float*
+{
+    return find_sample_in<float>(*this, sample);
+}
+
+auto Terrain_data::is_allocated(const glm::ivec2 sample) const -> bool
+{
+    return find_region(get_region_of_sample(sample)) != nullptr;
+}
+
+auto Terrain_data::has_quad(const glm::ivec2 quad) const -> bool
+{
+    return
+        is_allocated(quad) &&
+        is_allocated(quad + glm::ivec2{1, 0}) &&
+        is_allocated(quad + glm::ivec2{0, 1}) &&
+        is_allocated(quad + glm::ivec2{1, 1});
+}
+
+void Terrain_data::get_overlapping_regions(const Sample_rectangle& samples, std::vector<glm::ivec2>& out_regions) const
+{
+    out_regions.clear();
+    for_each_region_overlap(
+        samples,
+        [&](const glm::ivec2 region_coordinate, const Sample_rectangle&) {
+            out_regions.push_back(region_coordinate);
+        }
+    );
+}
+
+auto Terrain_data::get_allocated_bounds() const -> Sample_rectangle
+{
+    Sample_rectangle bounds{};
+    for (const Region_map::value_type& entry : m_regions) {
+        bounds.include(get_region_sample_rectangle(entry.first));
+    }
+    return bounds;
+}
+
+auto Terrain_data::get_sample_normal(const glm::ivec2 sample) const -> glm::vec3
+{
+    const float* const center = find_sample(sample);
+    ERHE_VERIFY(center != nullptr);
+    return make_sample_normal(
+        *center,
+        find_sample(sample + glm::ivec2{-1,  0}),
+        find_sample(sample + glm::ivec2{ 1,  0}),
+        find_sample(sample + glm::ivec2{ 0, -1}),
+        find_sample(sample + glm::ivec2{ 0,  1}),
+        m_sample_spacing
+    );
+}
+
+namespace {
+
+// The quad under a position and the barycentric weights of its corners 00, 10, 01, 11.
+class Quad_weights
+{
+public:
+    glm::ivec2 quad{0, 0};
+    glm::vec4  weights{0.0f};
+};
+
+auto locate_quad(const Terrain_data& terrain, const glm::vec2 position, Quad_weights& out) -> bool
+{
+    if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
+        return false;
+    }
+    const float spacing = terrain.get_sample_spacing();
+    const float fx      = position.x / spacing;
+    const float fz      = position.y / spacing;
+    const float fi      = std::floor(fx);
+    const float fj      = std::floor(fz);
+    if ((std::fabs(fi) > 1.0e9f) || (std::fabs(fj) > 1.0e9f)) {
+        return false;
+    }
+    const glm::ivec2 base{static_cast<int>(fi), static_cast<int>(fj)};
+    const float      u0 = fx - fi;
+    const float      v0 = fz - fj;
+
+    // A position on the far edge of the allocated area belongs to the quad before it.
+    const std::array<glm::ivec2, 4> offsets{glm::ivec2{0, 0}, glm::ivec2{-1, 0}, glm::ivec2{0, -1}, glm::ivec2{-1, -1}};
+    for (const glm::ivec2 offset : offsets) {
+        if ((offset.x != 0) && (u0 != 0.0f)) {
+            continue;
+        }
+        if ((offset.y != 0) && (v0 != 0.0f)) {
+            continue;
+        }
+        const glm::ivec2 quad = base + offset;
+        if (!terrain.has_quad(quad)) {
+            continue;
+        }
+        const float u = (offset.x != 0) ? 1.0f : u0;
+        const float v = (offset.y != 0) ? 1.0f : v0;
+        out.quad = quad;
+        if (v >= u) {
+            // Triangle 00, 01, 11
+            out.weights = glm::vec4{1.0f - v, 0.0f, v - u, u};
+        } else {
+            // Triangle 00, 11, 10
+            out.weights = glm::vec4{1.0f - u, u - v, 0.0f, v};
+        }
+        return true;
+    }
+    return false;
+}
+
+const std::array<glm::ivec2, 4> c_quad_corners{glm::ivec2{0, 0}, glm::ivec2{1, 0}, glm::ivec2{0, 1}, glm::ivec2{1, 1}};
+
+}
+
+auto Terrain_data::get_height(const glm::vec2 position) const -> std::optional<float>
+{
+    Quad_weights location{};
+    if (!locate_quad(*this, position, location)) {
+        return {};
+    }
+    float height = 0.0f;
+    for (std::size_t corner = 0; corner < 4; ++corner) {
+        const float weight = location.weights[static_cast<glm::length_t>(corner)];
+        if (weight == 0.0f) {
+            continue;
+        }
+        const float term = weight * *find_sample(location.quad + c_quad_corners[corner]);
+        height = height + term;
+    }
+    return height;
+}
+
+auto Terrain_data::get_normal(const glm::vec2 position) const -> std::optional<glm::vec3>
+{
+    Quad_weights location{};
+    if (!locate_quad(*this, position, location)) {
+        return {};
+    }
+    glm::vec3 normal{0.0f};
+    for (std::size_t corner = 0; corner < 4; ++corner) {
+        const float weight = location.weights[static_cast<glm::length_t>(corner)];
+        if (weight == 0.0f) {
+            continue;
+        }
+        normal += weight * get_sample_normal(location.quad + c_quad_corners[corner]);
+    }
+    return glm::normalize(normal);
+}
+
+auto Terrain_data::get_height_range(float& out_min, float& out_max) const -> bool
+{
+    if (m_regions.empty()) {
+        return false;
+    }
+    float lowest  = std::numeric_limits<float>::max();
+    float highest = std::numeric_limits<float>::lowest();
+    for (const Region_map::value_type& entry : m_regions) {
+        for (const float height : entry.second->get_heights()) {
+            lowest  = std::min(lowest, height);
+            highest = std::max(highest, height);
+        }
+    }
+    out_min = lowest;
+    out_max = highest;
+    return true;
+}
+
+auto Terrain_data::hash_heights() const -> erhe::hash::Content_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+    for (const Region_map::value_type& entry : m_regions) {
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.x)));
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.y)));
+        const std::span<const float> heights = entry.second->get_heights();
+        if constexpr (std::endian::native == std::endian::little) {
+            hasher.update(std::as_bytes(heights));
+        } else {
+            std::array<std::byte, 1024> block{};
+            std::size_t                 fill = 0;
+            for (const float height : heights) {
+                const std::uint32_t bits = std::bit_cast<std::uint32_t>(height);
+                for (std::size_t b = 0; b < 4; ++b) {
+                    block[fill + b] = static_cast<std::byte>((bits >> (8 * b)) & 0xffu);
+                }
+                fill += 4;
+                if (fill == block.size()) {
+                    hasher.update(std::span<const std::byte>{block.data(), fill});
+                    fill = 0;
+                }
+            }
+            hasher.update(std::span<const std::byte>{block.data(), fill});
+        }
+    }
+    return hasher.finish();
+}
+
+template <typename Visit>
+void Terrain_data::for_each_region_overlap(const Sample_rectangle& rectangle, Visit&& visit) const
+{
+    if (rectangle.is_empty()) {
+        return;
+    }
+    const glm::ivec2 first_region = get_region_of_sample(rectangle.min);
+    const glm::ivec2 last_region  = get_region_of_sample(rectangle.max - glm::ivec2{1, 1});
+    for (int ry = first_region.y; ry <= last_region.y; ++ry) {
+        for (int rx = first_region.x; rx <= last_region.x; ++rx) {
+            const glm::ivec2    region_coordinate{rx, ry};
+            const Region* const region = find_region(region_coordinate);
+            if (region == nullptr) {
+                continue;
+            }
+            visit(region_coordinate, rectangle.intersect(get_region_sample_rectangle(region_coordinate)));
+        }
+    }
+}
+
+namespace {
+
+auto row_index(const glm::ivec2 sample, const Sample_rectangle& layout) -> std::size_t
+{
+    return
+        (static_cast<std::size_t>(sample.y - layout.min.y) * static_cast<std::size_t>(layout.width())) +
+        static_cast<std::size_t>(sample.x - layout.min.x);
+}
+
+}
+
+void Terrain_data::gather_heights(
+    const Sample_rectangle&    rectangle,
+    std::vector<float>&        out_heights,
+    std::vector<std::uint8_t>& out_valid
+) const
+{
+    const std::size_t count = static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height());
+    out_heights.assign(count, 0.0f);
+    out_valid.assign(count, 0);
+    read_heights(rectangle, std::span<float>{out_heights});
+    for_each_region_overlap(
+        rectangle,
+        [&](const glm::ivec2, const Sample_rectangle& overlap) {
+            for (int j = overlap.min.y; j < overlap.max.y; ++j) {
+                std::memset(&out_valid[row_index(glm::ivec2{overlap.min.x, j}, rectangle)], 1, static_cast<std::size_t>(overlap.width()));
+            }
+        }
+    );
+}
+
+void Terrain_data::read_heights(const Sample_rectangle& rectangle, const std::span<float> out) const
+{
+    ERHE_VERIFY(out.size() >= (static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height())));
+    for_each_region_overlap(
+        rectangle,
+        [&](const glm::ivec2 region_coordinate, const Sample_rectangle& overlap) {
+            const Sample_rectangle       region_layout = get_region_sample_rectangle(region_coordinate);
+            const std::span<const float> heights       = find_region(region_coordinate)->get_heights();
+            for (int j = overlap.min.y; j < overlap.max.y; ++j) {
+                const glm::ivec2 row_first{overlap.min.x, j};
+                std::memcpy(&out[row_index(row_first, rectangle)], &heights[row_index(row_first, region_layout)], static_cast<std::size_t>(overlap.width()) * sizeof(float));
+            }
+        }
+    );
+}
+
+void Terrain_data::write_heights(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const float> source)
+{
+    ERHE_VERIFY(source.size() >= (static_cast<std::size_t>(source_rectangle.width()) * static_cast<std::size_t>(source_rectangle.height())));
+    const Sample_rectangle clipped = target.intersect(source_rectangle);
+    for_each_region_overlap(
+        clipped,
+        [&](const glm::ivec2 region_coordinate, const Sample_rectangle& overlap) {
+            const Sample_rectangle region_layout = get_region_sample_rectangle(region_coordinate);
+            const std::span<float> heights       = find_region(region_coordinate)->get_heights();
+            for (int j = overlap.min.y; j < overlap.max.y; ++j) {
+                const glm::ivec2 row_first{overlap.min.x, j};
+                std::memcpy(&heights[row_index(row_first, region_layout)], &source[row_index(row_first, source_rectangle)], static_cast<std::size_t>(overlap.width()) * sizeof(float));
+            }
+        }
+    );
+}
+
+}

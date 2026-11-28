@@ -14,8 +14,10 @@ D-labels are cited from the code and the briefs and keep their meaning.
 - `erhe::terrain` (`src/erhe/terrain/`, its document is `terrain.md` under `doc/erhe/`) is
   the terrain itself as data and arithmetic: the sample grid and its
   regions (D2), fills (D3), brush operations and the stroke record (D4),
-  height and normal queries, the chunk mesh builder (D5), the byte form of
-  a region (D9). It links `glm`, `erhe::log` and `erhe::verify` only, runs
+  height and normal queries (interpolated over the two triangles the chunk
+  mesh draws a quad with, so a query and a ray hit agree), the chunk mesh
+  builder (D5), the byte form of a region (D9). It links `glm`,
+  `erhe::hash`, `erhe::log` and `erhe::verify` only, runs
   on any thread that owns the data, and is covered by `erhe_terrain_tests`.
 - `src/editor/terrain/` (its document is `terrain.md` under `doc/editor/`) puts a terrain
   into a scene: the `Terrain` item (D6), the chunk meshes (D7), the
@@ -93,7 +95,7 @@ position, so regions filled with the same parameters join continuously.
   rule of `erhe::primitive::validate_stored_lod_chain`).
 - Cracks between neighbour chunks at different levels are covered by
   skirts: a second ring of vertices under the chunk's border samples,
-  lowered by the chunk's largest level error plus one sample spacing, and
+  lowered by twice the chunk's largest level error plus one sample spacing, and
   per level a strip of triangles from the border to the ring at the
   level's stride.
 - A changed sample rectangle dirties every chunk that holds one of its

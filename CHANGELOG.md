@@ -9,6 +9,13 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: new library (`doc/erhe/terrain.md`) - `Terrain_data`, `Region`, `Region_map`, `Sample_rectangle`,
+  `floor_div()`, `make_sample_normal()`, `Terrain_data::get_overlapping_regions()`, `Region_fill` / `Fill_kind` /
+  `Noise_parameters`, `is_valid_noise_parameters()`, `fill_region()`, `sample_noise()`, `Brush_dab` / `Brush_operation`,
+  `get_brush_weight()`, `max_dab_radius_samples`, `get_max_dab_radius()`, `is_valid_brush_dab()`, `Dab_scratch`, `apply_dab()`, `Stroke_record`,
+  `Chunk_mesh_buffers` / `Chunk_level` / `Chunk_build_settings`, `build_chunk_mesh()`, `chunk_has_quads()`,
+  `get_dirty_chunk_rectangle()`, `get_terrain_color()`, `write_region_bytes()`, `read_region_bytes()` /
+  `Region_read_result`, `initialize_logging()`.
 - `erhe::scene_renderer`: edge lines and the selection outline of a swaying mesh draw swayed (`doc/erhe/scene_renderer.md`
   "Wind edge lines") - `Content_wide_line_renderer::set_wind_parameters()`, `Content_wide_line_shader_set::single_view_wind`,
   `single_view_wind_stream`, `multiview_wind`, `multiview_wind_stream`, `Content_wide_line_interface::wind_block`,

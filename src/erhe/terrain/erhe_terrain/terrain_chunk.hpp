@@ -1,0 +1,80 @@
+#pragma once
+
+#include "erhe_terrain/sample_rectangle.hpp"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace erhe::terrain {
+
+class Terrain_data;
+
+// Chunk layout of doc/plans/terrain_design.md D5 (doc/erhe/terrain.md "Chunk meshes").
+static constexpr int         chunk_quad_count         = 64;
+static constexpr int         chunk_vertex_side        = chunk_quad_count + 1;
+static constexpr std::size_t chunk_grid_vertex_count  = static_cast<std::size_t>(chunk_vertex_side) * static_cast<std::size_t>(chunk_vertex_side);
+// Four skirt edges of 65 vertices, then one under sample (63, 63) for the notch of a missing corner quad.
+static constexpr std::size_t chunk_skirt_vertex_count = (4 * static_cast<std::size_t>(chunk_vertex_side)) + 1;
+static constexpr std::size_t chunk_vertex_count       = chunk_grid_vertex_count + chunk_skirt_vertex_count;
+static constexpr std::size_t chunk_level_count        = 5;
+
+class Chunk_build_settings
+{
+public:
+    float snow_height{120.0f}; // metres; snow is blended in over the 10 m below it
+};
+
+// One level of detail: `indices` holds surface_index_count surface indices, then skirt_index_count skirt indices.
+class Chunk_level
+{
+public:
+    std::vector<std::uint32_t> indices;
+    std::size_t                surface_index_count{0};
+    std::size_t                skirt_index_count  {0};
+    float                      error              {0.0f}; // metres; 0 for level 0, positive and increasing after it
+};
+
+// Caller-owned output and scratch of build_chunk_mesh(), cleared and refilled by each build.
+class Chunk_mesh_buffers
+{
+public:
+    glm::ivec2                                  chunk {0, 0};
+    glm::vec3                                   origin{0.0f}; // local position of the chunk's first sample; positions are relative to it
+    std::vector<glm::vec3>                      positions;
+    std::vector<glm::vec3>                      normals;
+    std::vector<glm::vec4>                      colors;
+    std::array<Chunk_level, chunk_level_count> levels;
+    float                                       skirt_depth{0.0f};
+    // Of the vertices the surface triangles use; placeholder and skirt vertices are left out.
+    float                                       surface_min_height{0.0f};
+    float                                       surface_max_height{0.0f};
+
+    // Scratch
+    std::vector<float>         heights;
+    std::vector<std::uint8_t>  valid;
+    std::vector<std::uint32_t> skirt_indices;
+};
+
+// The chunk that holds a quad.
+[[nodiscard]] auto get_chunk_of_quad          (glm::ivec2 quad) -> glm::ivec2;
+// The quads of a chunk and its 65 x 65 samples.
+[[nodiscard]] auto get_chunk_quad_rectangle   (glm::ivec2 chunk) -> Sample_rectangle;
+[[nodiscard]] auto get_chunk_sample_rectangle (glm::ivec2 chunk) -> Sample_rectangle;
+// The chunks over the quads of a region.
+[[nodiscard]] auto get_region_chunk_rectangle (const Terrain_data& terrain, glm::ivec2 region) -> Sample_rectangle;
+// A chunk exists while at least one of its quads exists.
+[[nodiscard]] auto chunk_has_quads            (const Terrain_data& terrain, glm::ivec2 chunk) -> bool;
+// The chunks a changed sample rectangle dirties: those that hold one of its samples or one of their neighbours.
+[[nodiscard]] auto get_dirty_chunk_rectangle  (const Sample_rectangle& changed_samples) -> Sample_rectangle;
+
+// The fixed color ramp: grass to rock by slope (25 to 45 degrees), snow by height.
+[[nodiscard]] auto get_terrain_color(glm::vec3 normal, float height, float snow_height) -> glm::vec4;
+
+// Fills `out` with the chunk's vertices and level index lists; false (and empty buffers) when the chunk has no quad.
+auto build_chunk_mesh(const Terrain_data& terrain, glm::ivec2 chunk, const Chunk_build_settings& settings, Chunk_mesh_buffers& out) -> bool;
+
+}

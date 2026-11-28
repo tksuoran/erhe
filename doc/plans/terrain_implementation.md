@@ -15,29 +15,7 @@ Builds and runs use the Linux headless Vulkan tree
 
 ## Steps
 
-### 1 The terrain library
-
-`erhe::terrain` of D1: `Terrain_data` and `Region` (D2), the fills (D3),
-the dab operations and `Stroke_record` (D4), `get_height()` and
-`get_normal()` at a local position (bilinear over the quad, "outside"
-where no quad exists), `build_chunk_mesh()` and the dirty chunk rule (D5),
-the region byte form with its reader and writer (D9), an XXH3 hash of all
-heights (D10 `terrain_get`).
-
-- New: `src/erhe/terrain/` with its `CMakeLists.txt`, logging category and
-  `test/`; its document (D1); its lines in `doc/README.md` (index and
-  dependency graph) and `CHANGELOG.md`.
-- Gate: `erhe_terrain_tests` passes. Cases: region lookup with negative
-  coordinates; quad existence at region borders; flat and noise fill, the
-  noise continuous across a region border; each operation's effect and
-  returned rectangle, a dab over a region border and over unallocated
-  samples; stroke record before / after round trip bit for bit; height and
-  normal on a plane; chunk build of a sloped plane (vertex and index
-  counts per level, normals, zero errors raised to the increasing floor),
-  of a chunk with missing quads, level errors of a known bump, skirt
-  triangles present per level; dirty chunk rule at chunk corners; region
-  byte form round trip bit for bit and rejection of a truncated or
-  mismatched payload.
+Step 1, the `erhe::terrain` library, is built (`doc/erhe/terrain.md`).
 
 ### 2 The terrain item and its chunks
 

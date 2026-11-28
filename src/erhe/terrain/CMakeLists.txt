@@ -1,0 +1,38 @@
+set(_target "erhe_terrain")
+add_library(${_target})
+add_library(erhe::terrain ALIAS ${_target})
+
+erhe_target_sources_grouped(
+    ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_terrain/region_bytes.cpp
+    erhe_terrain/region_bytes.hpp
+    erhe_terrain/sample_rectangle.hpp
+    erhe_terrain/terrain_brush.cpp
+    erhe_terrain/terrain_brush.hpp
+    erhe_terrain/terrain_chunk.cpp
+    erhe_terrain/terrain_chunk.hpp
+    erhe_terrain/terrain_data.cpp
+    erhe_terrain/terrain_data.hpp
+    erhe_terrain/terrain_fill.cpp
+    erhe_terrain/terrain_fill.hpp
+    erhe_terrain/terrain_log.cpp
+    erhe_terrain/terrain_log.hpp
+)
+
+target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(
+    ${_target}
+    PUBLIC
+        glm::glm-header-only
+        erhe::hash
+        erhe::log
+    PRIVATE
+        erhe::verify
+)
+
+erhe_target_settings(${_target} "erhe")
+
+if (${ERHE_BUILD_TESTS} STREQUAL "ON")
+    add_subdirectory(test)
+endif ()

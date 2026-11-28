@@ -194,6 +194,7 @@ flowchart TD
     scene_renderer --> message_bus
     scene_renderer --> renderer
     task --> graphics
+    terrain --> log
     texgen --> verify
     time --> log
     time --> profile
@@ -285,6 +286,7 @@ flowchart TD
 - [erhe/smoke.md](erhe/smoke.md) (stable): A standalone smoke test executable that stress-tests the `erhe::item` hierarchy system
 - [erhe/subdivision_crease_edges.md](erhe/subdivision_crease_edges.md) (stable): Catmull-Clark semi-sharp crease edges
 - [erhe/task.md](erhe/task.md) (stable): Spawn-site guards for Taskflow work: the GL worker-context blocking check at every schedule point
+- [erhe/terrain.md](erhe/terrain.md) (experimental): Height map terrain as data: sample grid of sparse regions, fills, brush dabs and the stroke record, height and normal queries, chunk meshes with levels of detail and skirts, the region byte form
 - [erhe/texgen.md](erhe/texgen.md) (experimental): Procedural texture shader-code composition core: the codegen layer under the editor's texture graph (`doc/editor/texture_graph.md`)
 - [erhe/time.md](erhe/time.md) (stable): Time-related utilities providing high-precision sleep, scoped timers for profiling initialization and frame phases, and timestamp string formatting
 - [erhe/ui.md](erhe/ui.md) (stable): Font rasterization and text layout utilities
