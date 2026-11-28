@@ -16,7 +16,9 @@ enum class Item_kind : std::uint32_t
     basis_texture = 6,
     pvs           = 7,
     editor_data     = 8,
-    navigation_mesh = 9 // a scene's navigation mesh; kept while the editor asset's record names it
+    navigation_mesh = 9, // a scene's navigation mesh; kept while the editor asset's record names it
+    terrain         = 10, // a terrain's settings and region list (meta JSON), in a scene's terrain container
+    terrain_region  = 11  // the heights of one terrain region (erhe::terrain region byte form)
 };
 
 [[nodiscard]] auto c_str(Item_kind kind) -> const char*;

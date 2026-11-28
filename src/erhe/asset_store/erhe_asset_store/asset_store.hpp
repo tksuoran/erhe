@@ -22,7 +22,8 @@ enum class Open_mode : unsigned int
 {
     editor_read_write,   // WAL; creates when absent, recreates on an unread format version
     prepared_create,     // rollback journal; creates a new container, fails when the path exists
-    prepared_read_only   // fails on a missing file or an unread format version
+    prepared_read_only,  // fails on a missing file or an unread format version
+    authoring_read_write // rollback journal; creates when absent, fails untouched on an unread version or a non-container file
 };
 
 [[nodiscard]] auto c_str(Open_mode mode) -> const char*;

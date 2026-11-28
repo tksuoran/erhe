@@ -5,8 +5,9 @@ Stability: experimental
 ## Purpose
 
 Content-addressed item store in one SQLite file: the container of editor
-assets (`<source stem>.erhe_editor`) and prepared assets
-(`<source stem>.<target>.erhe_prepared`) of
+assets (`<source stem>.erhe_editor`), of a scene's terrains
+(`<scene file name>.erhe_terrain`, `doc/editor/terrain.md` "Storage") and of prepared
+assets (`<source stem>.<target>.erhe_prepared`) of
 `doc/plans/prepared_assets.md` (design D2 of
 `doc/plans/prepared_assets_design.md`). It knows items, keys and the
 container; scenes, glTF and the item formats belong to its callers.
@@ -28,7 +29,8 @@ container; scenes, glTF and the item formats belong to its callers.
 - `Item_kind` -- `scene`, `local_mesh`, `world_mesh`, `raytrace_bvh`,
   `texture`, `basis_texture`, `pvs`, `editor_data` (R4.1),
   `navigation_mesh` (a scene's navigation mesh, `doc/editor/navigation.md`
-  "Saving"). The numeric values are stored in the container and never change.
+  "Saving"), `terrain` (10) and `terrain_region` (11) (a terrain's settings
+  and one region's heights, `doc/editor/terrain.md` "Storage"). The numeric values are stored in the container and never change.
 - `Item_data` -- what `put()` stores: key, kind, target, stamp, `meta`
   (JSON text that makes the item usable on its own), `info` (the node record
   of R4.8) and the payload bytes. Views; valid for the call.
@@ -60,7 +62,30 @@ container; scenes, glTF and the item formats belong to its callers.
     never opened for writing again.
   - `prepared_read_only` -- opens an existing file read-only; fails (logged
     error, "Asset '<path>' cannot be read: <reason>") on a missing file, a
-    file that is not an SQLite file, or an unread format version.
+    file that is not an SQLite file, or an unread format version. It never
+    creates or writes the file: a WAL-mode file reads with its bytes
+    unchanged (SQLite leaves an empty `-wal` and a `-shm` file beside it,
+    which a read-only connection cannot remove), so the terrain open reads
+    an authoring container with it too.
+  - `authoring_read_write` -- for authoring data the user keeps, copies and
+    versions (the terrain container): rollback journal (`DELETE`),
+    `synchronous = FULL`. Creates the file when it is absent or empty. A file
+    whose format version is not `Asset_store::format_version`, that is not
+    an SQLite file, or an SQLite file without the asset tables, fails to open
+    (logged error, "Asset '<path>' cannot be opened: <reason>", the reason
+    through `out_error`) and is left byte for byte as it is: nothing is
+    recreated. The journal makes the container one file at rest: a
+    `-journal` file exists only while a write transaction runs, so a copy of
+    the file between transactions is complete, where WAL would keep `-wal`
+    and `-shm` files beside it while it is open and hold committed
+    transactions in the `-wal` file until a checkpoint. The open switches a
+    WAL-mode file to the rollback journal before any write, so a caller that
+    must leave a file it may not own as it is checks the file with a
+    `prepared_read_only` open first and opens it with this mode only to
+    write (the terrain store does). A `-journal` left hot by a writer that
+    died inside a transaction is rolled back to the last commit by the
+    first read of this open; `prepared_read_only` cannot roll it back and
+    fails on such a file.
 - Reads, all thread-safe: `contains(key)`, `get_info(key)`,
   `read_meta(key)`, `read_payload(key, offset, out)` (reads exactly
   `out.size()` bytes at `offset`; false when the item is absent or the
@@ -265,7 +290,18 @@ resident set (VmHWM), so it is not used.
   reads after `close_payload_handles()`; `get_item_headers()` against
   `get_info()`; payload rows that follow their items through a replace, a
   remove and `VACUUM`; a container of the previous format version refused
-  read-only with the reason, and `prepared_create` refusing an existing path.
+  read-only with the reason, and `prepared_create` refusing an existing path;
+  `authoring_read_write` creating an absent file that is one file between
+  transactions and reads back, creating in a 0-byte file (which
+  `prepared_read_only` refuses), and refusing a file of another format
+  version, a non-container file, an SQLite file without the asset tables and
+  a directory with the reason, keeping their bytes and leaving no side
+  files; a WAL-mode file read by `prepared_read_only` with its bytes
+  unchanged and switched to the rollback journal by `authoring_read_write`;
+  a copy of a container and its hot journal (taken inside a transaction
+  whose pages spilled into the file) that `prepared_read_only` refuses and
+  `authoring_read_write` rolls back to the last commit, removing the
+  journal.
 - `test_read_throughput.cpp` -- the disabled benchmarks of "Reading
   payloads" and "Container".
 

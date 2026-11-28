@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::asset_store`: `Open_mode::authoring_read_write` (rollback journal, creates an absent file, refuses and keeps
+  a file of another format version or one that is not a container, switches a WAL-mode file to the rollback journal
+  at open, rolls back a hot journal that `prepared_read_only` fails on) and the item kinds `Item_kind::terrain` (10)
+  and `Item_kind::terrain_region` (11) (`doc/erhe/asset_store.md`).
 - `erhe::primitive`: `Primitive_shape::make_soup_raytrace()` and `Primitive::make_soup_raytrace()` build the real
   raytrace straight from the triangle soup, whatever the full build policy, without making a Geometry; called before
   the shape is in a mesh, they install nothing on a shape that has a raytrace or a pending one

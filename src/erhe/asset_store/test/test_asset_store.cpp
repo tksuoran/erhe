@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -655,6 +656,212 @@ TEST_F(Asset_store_test, previous_format_version)
     // prepared_create writes new containers only; an Export writes a new file and renames it over this one.
     EXPECT_FALSE(Asset_store::open(store_path, Open_mode::prepared_create, error));
     EXPECT_NE(error.find("the path exists"), std::string::npos) << error;
+}
+
+[[nodiscard]] auto read_file_bytes(const std::filesystem::path& file_path) -> std::string
+{
+    std::ifstream file{file_path, std::ios::binary};
+    return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+}
+
+TEST_F(Asset_store_test, authoring_read_write_creates_when_absent_and_is_one_file_at_rest)
+{
+    const std::filesystem::path store_path = path("scene.erhe_terrain");
+    {
+        std::string error;
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write, error);
+        ASSERT_TRUE(store) << error;
+        EXPECT_EQ(store->get_mode(), Open_mode::authoring_read_write);
+        EXPECT_EQ(store->get_stored_format_version(), Asset_store::format_version);
+        ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(1000, 1))));
+        // Rollback journal: nothing beside the file between transactions.
+        EXPECT_FALSE(std::filesystem::exists(path("scene.erhe_terrain-wal")));
+        EXPECT_FALSE(std::filesystem::exists(path("scene.erhe_terrain-journal")));
+    }
+    std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write);
+    ASSERT_TRUE(store);
+    EXPECT_EQ(read_all(*store, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(1000, 1)});
+}
+
+TEST_F(Asset_store_test, authoring_read_write_refuses_and_keeps_an_unread_file)
+{
+    // Another format version.
+    const std::filesystem::path other_version_path = path("other.erhe_terrain");
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(other_version_path, Open_mode::authoring_read_write);
+        ASSERT_TRUE(store);
+        ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(100, 1))));
+        Write_transaction transaction{*store};
+        ASSERT_TRUE(transaction.set_record("format_version", "999"));
+        ASSERT_TRUE(transaction.commit());
+    }
+    const std::string other_version_bytes = read_file_bytes(other_version_path);
+    ASSERT_FALSE(other_version_bytes.empty());
+    std::string error;
+    EXPECT_FALSE(Asset_store::open(other_version_path, Open_mode::authoring_read_write, error));
+    EXPECT_NE(error.find("format version 999"), std::string::npos) << error;
+    EXPECT_EQ(read_file_bytes(other_version_path), other_version_bytes);
+
+    // Not a container.
+    const std::filesystem::path garbage_path = path("garbage.erhe_terrain");
+    const std::string garbage_bytes = "this is not an SQLite database, only some text long enough to look like a header";
+    {
+        std::ofstream garbage{garbage_path, std::ios::binary};
+        garbage << garbage_bytes;
+    }
+    EXPECT_FALSE(Asset_store::open(garbage_path, Open_mode::authoring_read_write, error));
+    EXPECT_NE(error.find("not an SQLite file"), std::string::npos) << error;
+    EXPECT_EQ(read_file_bytes(garbage_path), garbage_bytes);
+
+    for (const char* suffix : {"-wal", "-shm", "-journal"}) {
+        EXPECT_FALSE(std::filesystem::exists(path((std::string{"other.erhe_terrain"} + suffix).c_str()))) << suffix;
+        EXPECT_FALSE(std::filesystem::exists(path((std::string{"garbage.erhe_terrain"} + suffix).c_str()))) << suffix;
+    }
+}
+
+// A valid SQLite file of one 4096 byte page whose schema is empty: an SQLite file without the asset tables.
+[[nodiscard]] auto make_sqlite_bytes_without_tables() -> std::string
+{
+    std::string page(4096, '\0');
+    const char magic[] = "SQLite format 3";
+    std::copy(std::begin(magic), std::end(magic), page.begin()); // 16 bytes with the terminating zero
+    page[16] = '\x10';   // page size 4096, big endian
+    page[18] = '\x01';   // file format write version (rollback journal)
+    page[19] = '\x01';   // file format read version
+    page[21] = '\x40';   // maximum embedded payload fraction
+    page[22] = '\x20';   // minimum embedded payload fraction
+    page[23] = '\x20';   // leaf payload fraction
+    page[27] = '\x01';   // file change counter
+    page[31] = '\x01';   // database size in pages
+    page[47] = '\x04';   // schema format number
+    page[59] = '\x01';   // UTF-8
+    page[95] = '\x01';   // version-valid-for, equal to the change counter
+    page[100] = '\x0d';  // page 1: an empty leaf table b-tree
+    page[105] = '\x10';  // cell content area at 4096
+    return page;
+}
+
+void expect_no_side_files(const std::filesystem::path& file_path)
+{
+    for (const char* suffix : {"-wal", "-shm", "-journal"}) {
+        std::filesystem::path side = file_path;
+        side += suffix;
+        EXPECT_FALSE(std::filesystem::exists(side)) << side.string();
+    }
+}
+
+TEST_F(Asset_store_test, authoring_read_write_refuses_sqlite_without_asset_tables)
+{
+    const std::filesystem::path store_path = path("tables.erhe_terrain");
+    const std::string bytes = make_sqlite_bytes_without_tables();
+    {
+        std::ofstream file{store_path, std::ios::binary};
+        file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    }
+    std::string error;
+    EXPECT_FALSE(Asset_store::open(store_path, Open_mode::authoring_read_write, error));
+    EXPECT_NE(error.find("no asset tables"), std::string::npos) << error;
+    EXPECT_FALSE(Asset_store::open(store_path, Open_mode::prepared_read_only, error));
+    EXPECT_EQ(read_file_bytes(store_path), bytes);
+    expect_no_side_files(store_path);
+}
+
+TEST_F(Asset_store_test, authoring_read_write_creates_in_an_empty_file)
+{
+    const std::filesystem::path store_path = path("empty.erhe_terrain");
+    {
+        std::ofstream file{store_path, std::ios::binary};
+    }
+    // Read-only, an empty file is no container.
+    EXPECT_FALSE(Asset_store::open(store_path, Open_mode::prepared_read_only));
+    EXPECT_EQ(std::filesystem::file_size(store_path), 0u);
+    std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write);
+    ASSERT_TRUE(store);
+    EXPECT_EQ(store->get_stored_format_version(), Asset_store::format_version);
+}
+
+TEST_F(Asset_store_test, authoring_read_write_refuses_a_directory)
+{
+    const std::filesystem::path directory_path = path("directory.erhe_terrain");
+    std::filesystem::create_directories(directory_path);
+    std::string error;
+    EXPECT_FALSE(Asset_store::open(directory_path, Open_mode::authoring_read_write, error));
+    EXPECT_NE(error.find("not a readable file"), std::string::npos) << error;
+    EXPECT_FALSE(Asset_store::open(directory_path, Open_mode::prepared_read_only, error));
+    EXPECT_TRUE(std::filesystem::is_directory(directory_path));
+    EXPECT_TRUE(std::filesystem::is_empty(directory_path));
+    expect_no_side_files(directory_path);
+}
+
+TEST_F(Asset_store_test, wal_mode_file_reads_read_only_and_authoring_converts_it)
+{
+    const std::filesystem::path store_path = path("wal.erhe_terrain");
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::editor_read_write);
+        ASSERT_TRUE(store);
+        ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(500, 1))));
+    }
+    const std::string wal_bytes = read_file_bytes(store_path);
+    ASSERT_GE(wal_bytes.size(), 20u);
+    EXPECT_EQ(wal_bytes[18], '\x02'); // WAL mode in the header
+    {
+        // A read-only open reads it and writes nothing to the file.
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::prepared_read_only);
+        ASSERT_TRUE(store);
+        EXPECT_EQ(read_all(*store, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(500, 1)});
+    }
+    EXPECT_EQ(read_file_bytes(store_path), wal_bytes);
+    {
+        // The authoring mode keeps the items and switches the file to the rollback journal.
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write);
+        ASSERT_TRUE(store);
+        EXPECT_EQ(read_all(*store, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(500, 1)});
+    }
+    const std::string converted = read_file_bytes(store_path);
+    ASSERT_GE(converted.size(), 20u);
+    EXPECT_EQ(converted[18], '\x01');
+    expect_no_side_files(store_path);
+}
+
+
+// A writer that died inside its transaction: a copy of the file and its journal taken after uncommitted pages spilled
+// into the file, which syncs the journal and makes it hot.
+TEST_F(Asset_store_test, authoring_read_write_rolls_back_a_hot_journal)
+{
+    const std::filesystem::path live_path = path("live.erhe_terrain");
+    const std::filesystem::path dead_path = path("dead.erhe_terrain");
+    std::filesystem::path live_journal = live_path;
+    live_journal += "-journal";
+    std::filesystem::path dead_journal = dead_path;
+    dead_journal += "-journal";
+    std::unique_ptr<Asset_store> store = Asset_store::open(live_path, Open_mode::authoring_read_write);
+    ASSERT_TRUE(store);
+    ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(200000, 1))));
+    const std::uintmax_t committed_size = std::filesystem::file_size(live_path);
+    {
+        Write_transaction transaction{*store};
+        ASSERT_TRUE(transaction.is_active());
+        ASSERT_TRUE(transaction.remove(make_key(1)));
+        ASSERT_TRUE(transaction.put(make_item(make_key(2), make_payload(64 * 1024 * 1024, 2))));
+        ASSERT_TRUE(std::filesystem::exists(live_journal));
+        ASSERT_GT(std::filesystem::file_size(live_path), committed_size); // the spill reached the file
+        std::filesystem::copy_file(live_path, dead_path);
+        std::filesystem::copy_file(live_journal, dead_journal);
+        transaction.rollback();
+    }
+    store.reset();
+    std::string error;
+    EXPECT_FALSE(Asset_store::open(dead_path, Open_mode::prepared_read_only, error));
+    {
+        std::unique_ptr<Asset_store> recovering = Asset_store::open(dead_path, Open_mode::authoring_read_write, error);
+        ASSERT_TRUE(recovering) << error;
+    }
+    EXPECT_FALSE(std::filesystem::exists(dead_journal));
+    EXPECT_EQ(std::filesystem::file_size(dead_path), committed_size);
+    std::unique_ptr<Asset_store> reader = Asset_store::open(dead_path, Open_mode::prepared_read_only, error);
+    ASSERT_TRUE(reader) << error;
+    EXPECT_EQ(read_all(*reader, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(200000, 1)});
+    EXPECT_FALSE(reader->contains(make_key(2)));
 }
 
 }

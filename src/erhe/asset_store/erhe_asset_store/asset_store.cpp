@@ -393,6 +393,7 @@ auto c_str(const Open_mode mode) -> const char*
         case Open_mode::editor_read_write:   return "editor_read_write";
         case Open_mode::prepared_create:     return "prepared_create";
         case Open_mode::prepared_read_only:  return "prepared_read_only";
+        case Open_mode::authoring_read_write: return "authoring_read_write";
         default:                             return "?";
     }
 }
@@ -480,6 +481,7 @@ public:
 
     std::filesystem::path                    path;
     Open_mode                                mode{Open_mode::prepared_read_only};
+    std::uintmax_t                           size_at_open{0}; // authoring_read_write: 0 for an absent or empty file
     std::unique_ptr<Connection>              writer;       // null in prepared_read_only
     std::mutex                               write_mutex;  // one Write_transaction at a time per store
     std::vector<std::unique_ptr<Connection>> readers;
@@ -534,6 +536,16 @@ auto open_writer(Asset_store_impl& impl, std::string& out_error) -> bool
 
         const Version_result version = check_format_version(*connection);
         const Version_check  check   = version.check;
+        if (impl.mode == Open_mode::authoring_read_write) {
+            // Authoring data is never recreated: anything but our container, or nothing, is refused untouched.
+            if ((check == Version_check::unread) || ((check == Version_check::empty) && (impl.size_at_open > 0))) {
+                out_error = (check == Version_check::empty)
+                    ? fmt::format("it holds no asset tables; this build reads format version {}", Asset_store::format_version)
+                    : version.reason;
+                log_asset_store->error("Asset '{}' cannot be opened: {}", erhe::file::to_string(impl.path), out_error);
+                return false;
+            }
+        }
         if (check == Version_check::unread) {
             if (attempt > 0) {
                 out_error = fmt::format("recreated, it is still unreadable: {}", version.reason);
@@ -653,6 +665,23 @@ auto Asset_store::open(const std::filesystem::path& path, const Open_mode mode, 
         if (std::filesystem::exists(path, error_code) || error_code) {
             out_error = "the path exists; prepared_create writes a new container only";
             log_asset_store->error("Prepared asset '{}' not created: {}", erhe::file::to_string(path), out_error);
+            return {};
+        }
+        if (!open_writer(*impl, out_error)) {
+            return {};
+        }
+    } else if (mode == Open_mode::authoring_read_write) {
+        std::error_code error_code;
+        const bool exists = std::filesystem::exists(path, error_code);
+        if (error_code || (exists && !std::filesystem::is_regular_file(path, error_code))) {
+            out_error = "it is not a readable file";
+            log_asset_store->error("Asset '{}' cannot be opened: {}", erhe::file::to_string(path), out_error);
+            return {};
+        }
+        impl->size_at_open = exists ? std::filesystem::file_size(path, error_code) : 0;
+        if (error_code) {
+            out_error = "it is not a readable file";
+            log_asset_store->error("Asset '{}' cannot be opened: {}", erhe::file::to_string(path), out_error);
             return {};
         }
         if (!open_writer(*impl, out_error)) {
