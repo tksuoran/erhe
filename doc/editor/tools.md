@@ -342,3 +342,4 @@ through the input MCP tools.
 ## Future work
 
 - [plans/detail_blend_weight.md](../plans/detail_blend_weight.md): brush painting of a per vertex weight channel.
+- [plans/terrain.md](../plans/terrain.md): terrain and its sculpting and painting tool.

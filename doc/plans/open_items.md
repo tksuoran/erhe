@@ -16,7 +16,7 @@ decision or hardware (Quest, the external 120 Hz display, an NVIDIA GPU):
 ask the user which to pick. Item 14 starts with writing its plan. Items 15,
 17, 18 and 20 wait for the user's review. Item 21 continues at its final pass. Item 22 waits
 for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
-the user's review.
+the user's review. Item 29 waits for the user's rulings.
 
 0. The user rulings on the D8 coder decisions ("Prepared assets" below,
    `doc/plans/prepared_assets_design.md` D8).
@@ -111,6 +111,9 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
+29. Terrain: the requirements are a first draft; the user's rulings
+    (`doc/plans/terrain.md` "For the user to rule on") and approval come
+    before the design and the build order are written.
 
 ## Quest session follow-ups
 
