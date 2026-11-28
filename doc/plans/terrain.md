@@ -1,6 +1,6 @@
 # Terrain: requirements
 
-Status: proposed
+Status: in progress
 
 Requirements for terrain in the erhe editor: a height map surface the user
 creates, sculpts, textures and builds a level on, drawn with level of detail
@@ -11,8 +11,11 @@ as `<Terrain3D>`, record your own clone location in `memory-bank/local/`).
 This revision is rough: it states the rulings, the terms, the high level
 requirements (T-numbers) and the increments they are delivered in. A
 statement that no ruling carries is the planner's proposal; "For the user
-to rule on" lists the open points. The design and the
-build order are written after the user approves the requirements. The
+to rule on" lists the open points, and the build follows their proposed
+choices until they are ruled. The design of increment 1 is
+`doc/plans/terrain_design.md` and its build order
+`doc/plans/terrain_implementation.md`; a later increment is designed when
+the user starts it. The
 document extends `doc/editor/scene.md` (scene content),
 `doc/editor/tools.md` (viewport tools) and `doc/editor/level_tools.md`
 (placing content on surfaces).
@@ -125,7 +128,8 @@ source file names (`src/`) to `<Terrain3D>`.
   platform of erhe has (Vulkan, Metal, OpenGL; desktop, Quest, Android),
   and draws in every viewport, the headset views included. Desktop Vulkan
   is the backend each increment is verified on (G2).
-- T3.4 Surface normals are derived from the height map at shading time.
+- T3.4 Surface normals are derived from the height map; a terrain stores
+  none.
 
 ### T4 Sculpting
 

@@ -540,7 +540,9 @@ flowchart TD
 - [plans/shadow_robustness.md](plans/shadow_robustness.md) (proposed): Shadow robustness future work (Metal verification, forward pass cost profiling and optimization)
 - [plans/shadows.md](plans/shadows.md) (proposed): Shadow follow-ups
 - [plans/transparent_shadows.md](plans/transparent_shadows.md) (in progress): Transparent shadows, remaining work: Metal and Windows verification, point cubes in the GPU tests, debug views, the preset default
-- [plans/terrain.md](plans/terrain.md) (proposed): Terrain: requirements (height map terrain with regions, level of detail through the draw list renderer, sculpting, surface materials, collision on Jolt and Box3D, storage in an asset container; rulings, increments from a minimum viable product; reference Terrain3D)
+- [plans/terrain.md](plans/terrain.md) (in progress): Terrain: requirements (height map terrain with regions, level of detail through the draw list renderer, sculpting, surface materials, collision on Jolt and Box3D, storage in an asset container; rulings, increments from a minimum viable product; reference Terrain3D)
+- [plans/terrain_design.md](plans/terrain_design.md) (in progress): Terrain: design of the minimum viable product (erhe::terrain data and brush arithmetic, chunk meshes with stored level of detail chains and skirts, the terrain item, the terrain tool, storage in an authoring asset container, MCP tools)
+- [plans/terrain_implementation.md](plans/terrain_implementation.md) (in progress): Terrain: build order of the minimum viable product (six steps with their gates, the user test)
 - [plans/texture_graph.md](plans/texture_graph.md) (proposed): Texture graph backlog
 - [plans/texture_memory.md](plans/texture_memory.md) (proposed): Per-scene texture memory cost
 - [plans/timeline_editor.md](plans/timeline_editor.md) (in progress): Animation window remaining work: dope sheet, tangent handles, interpolation editing
