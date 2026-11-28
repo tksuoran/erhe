@@ -191,9 +191,10 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-7. Final pass, after the user's test: the whole suites, the validation
-   run, collision and surface measurements at the working size of T1.4,
-   the Box3D build.
+7. Final pass: the whole suites, the validation run, collision and
+   surface measurements at the working size of T1.4, the Box3D build. It
+   runs after `doc/plans/terrain_height_blend.md` is built and tested by
+   the user, once for both (user, 2026-11-29).
 
 ## User test
 

@@ -1,18 +1,32 @@
 # Terrain: height blending at material boundaries
 
-Status: proposed
+Status: in progress
 
 The plan for Q11 of `doc/plans/terrain.md`: where two or more palette
 materials of a terrain meet, the boundary follows the materials' height
 detail (stones stand out of sand, grass fills the gaps between rocks) in
 place of the linear cross-fade of T5.4. It builds on the layer materials of
 `doc/plans/terrain_design_2_3.md` (E8) and on the detail blend of
-`doc/plans/detail_blend_weight.md` (B-numbers), whose height texture slot,
-surface noise and blend function it reuses.
+`doc/plans/detail_blend_weight.md` (B-numbers), whose height texture slot
+it reuses.
 
-This revision states the requirements (H-numbers) with the planner's
-proposals, the points for the user to rule on, and the build order. The
-build follows the proposed choices until they are ruled.
+This document states the rulings, the requirements (H-numbers) and the
+build order.
+
+## Rulings
+
+User, 2026-11-29:
+
+- R1 The height of a layer comes from the layer material's detail blend
+  height slot alone; the surface noise takes no part (H2).
+- R2 One transition width and one height influence per terrain (H3).
+- R3 A new terrain has height blending on (H3.3).
+- R4 A layer material's height counts whether or not its own detail blend
+  switch is on (H2.1).
+- R5 The steps are built without their editor-driven checks; the user
+  tests first, and the verify checks, the measurement and the whole
+  suites run in one final pass together with increments 2 and 3 (H6,
+  "Build order").
 
 ## Where the code stands
 
@@ -63,17 +77,14 @@ build follows the proposed choices until they are ruled.
 
 ### H2 The height of a layer
 
-- H2.1 Proposed: the height of a layer is read from the layer material's
-  own detail blend values, whether or not that material's detail blend
-  switch is on: its height texture slot and channel, sampled at the world
+- H2.1 The height of a layer is read from the layer material's own
+  detail blend height texture slot and channel, whether or not that
+  material's detail blend switch is on (R1, R4), sampled at the world
   (x, z) position the layer's base color uses, in the slot's own UV
-  transform; no texture reads as 0.5 (B2.2).
-- H2.2 The layer material's surface noise amount mixes its surface noise
-  into the height (B4.3), evaluated in world space at the noise scale, so
-  a material without a height texture still gives a broken, natural
-  boundary.
-- H2.3 An empty layer entry has height 0.5.
-- H2.4 A height stored in the alpha channel of the base color texture
+  transform; no texture reads as 0.5 (B2.2). The material's surface noise
+  values are not read.
+- H2.2 An empty layer entry has height 0.5.
+- H2.3 A height stored in the alpha channel of the base color texture
   (the packing Terrain3D uses) works by putting the same texture into the
   height slot with channel alpha. Sampling it once for both is an
   optimization for later.
@@ -81,14 +92,14 @@ build follows the proposed choices until they are ruled.
 ### H3 The switch and its values
 
 - H3.1 Height blending is a value of the layered material: on or off, the
-  transition width (default 0.2) and the height influence (default 1).
-  Proposed: these are the layered material's own detail blend transition
-  width and height influence, and a new layer height blend switch.
+  transition width (default 0.2) and the height influence (default 1):
+  the layered material's own detail blend transition width and height
+  influence, and a new layer height blend switch (R2).
 - H3.2 A terrain holds the three values as surface settings (Properties,
   Terrain group; `terrain_set_surface`; the terrain record, absent reads
   as off), each edit one undoable operation that rebuilds no chunk and no
   body.
-- H3.3 Proposed default for a new terrain: on. A terrain stored without
+- H3.3 A new terrain has height blending on (R3). A terrain stored without
   the values opens with height blending off, so a saved scene looks as it
   was saved.
 
@@ -103,8 +114,7 @@ build follows the proposed choices until they are ruled.
   the layer mix already takes in uniform control flow.
 - H4.3 A fragment with height blending on costs, beyond today's layer
   mix, one height sample per layer of non-zero weight that has a height
-  texture and one noise evaluation per such layer with a noise amount
-  above 0. A fragment covered by one layer alone skips both.
+  texture. A fragment covered by one layer alone skips it.
 - H4.4 The cost is measured before the feature is called done: frame time
   of the working size terrain of T1.4 with height blending off and on,
   written into `doc/editor/terrain.md`.
@@ -124,8 +134,7 @@ build follows the proposed choices until they are ruled.
 - H6.1 `terrain_set_surface` and `terrain_get` carry the values of H3.2.
 - H6.2 `scripts/terrain_verify.py --only-surface` gains checks: with
   height blending off a boundary row is the linear mix; with it on and
-  two layers of different constant height (noise amount 0, no texture is
-  not enough: a texture or a noise is needed) the boundary pixels are
+  a layer with a height texture the boundary pixels are
   sharper than the linear mix and their total coverage keeps each
   layer's share; a layer of weight 1 renders its own color exactly;
   height influence 0 renders as off; undo and redo; save and open.
@@ -141,32 +150,20 @@ only.
    test, and its GLSL twin in `res/shaders/erhe_detail_blend.glsl`.
 2. H2, H3.1, H4.1, H4.2 in the libraries: the layer height blend switch
    on `erhe::primitive::Material`, the shader variant axis, the height
-   and noise of each layer in `erhe_layer_material_mix()`; renderer unit
+   of each layer in `erhe_layer_material_mix()`; renderer unit
    tests; `doc/erhe/shader_variants.md`; `CHANGELOG.md`.
-3. H3.2, H3.3, H5, H6 in the editor: the terrain's surface settings,
-   Properties rows, MCP, the terrain record, the verify checks, the
-   measurement of H4.4; `doc/editor/terrain.md`.
-
-The whole suites and the validation run are those of the final pass of
-`doc/plans/terrain_design_2_3.md`, run once after these steps when the
-final pass has not run before them.
-
-## For the user to rule on
-
-1. The height source (H2.1): the layer material's Detail Blend height
-   slot and surface noise, as proposed, or the alpha channel of the base
-   color texture as the fixed convention.
-2. The blend values (H3): one transition width and one height influence
-   per terrain, as proposed, or per palette entry.
-3. The default for a new terrain (H3.3): on, as proposed, or off.
-4. Whether a layer material's own detail blend switch has to be on for
-   its height to count (H2.1 proposes no).
+3. H3.2, H3.3, H5, H6.1 in the editor: the terrain's surface settings,
+   Properties rows, MCP, the terrain record; `doc/editor/terrain.md`.
+4. After the user's test: the verify checks of H6.2, the measurement of
+   H4.4, and the final pass of `doc/plans/terrain_design_2_3.md` (whole
+   suites, validation run, measurements, the Box3D build), run once for
+   increments 2 and 3 and this plan together (R5).
 
 ## Later
 
 - Normal maps of layer materials, blended by the same weights.
 - One sample for a texture that holds base color and height.
-- A slope term in the height (B4.4) and triplanar sampling on steep
-  slopes.
+- The layer material's surface noise in its height (B4), a slope term
+  (B4.4) and triplanar sampling on steep slopes.
 - Height blending for layered materials outside terrain (a mesh with
   layer weight attributes).

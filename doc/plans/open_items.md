@@ -111,10 +111,10 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: increments 2 and 3 are built; the user's manual test comes
-    next (`doc/plans/terrain_design_2_3.md` "User test"), then its final
-    pass (whole suites, Vulkan validation run, measurements, the Box3D
-    build). The user's rulings on increment 1 are open
+29. Terrain: increments 2 and 3 are built and tested by the user; height
+    blending is being built (`doc/plans/terrain_height_blend.md` "Build
+    order"), then the user's test, then one final pass for all of it.
+    The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working
     notes: `memory-bank/topics/terrain.md`.
 
