@@ -259,8 +259,7 @@ after the user's rulings on it.
   terrain at the world origin.
 - Q11 Height blending at material boundaries
   (`doc/plans/detail_blend_weight.md` B3.2) is left out by G5 (T5.4).
-  Proposed: it is the first surface material improvement offered after
-  increment 3.
+  It is planned in `doc/plans/terrain_height_blend.md`.
 
 ## Later
 
