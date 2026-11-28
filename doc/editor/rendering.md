@@ -432,6 +432,8 @@ The output is the level 0 of the upsample texture (returned as a texture view if
 
 GPU readback uses a ring buffer of 4 transfer entries to handle pipeline latency. The result provides: mesh reference, primitive index within mesh, triangle ID, and depth value at the queried pixel.
 
+Pointer picking is hybrid. The CPU raytrace scene holds every mesh at its rest pose, so it picks the meshes whose drawn pose is the rest pose; a mesh whose vertices move relative to its node (`erhe::scene::is_static_shape()` false: a skin or a wind response) is picked by the ID pass, which draws it deformed. Such a mesh's raytrace instances carry `Raytrace_node_mask::deformed` in place of its role bits (`raytrace_mesh_mask()`, `scene/node_raytrace.hpp`), so a ray with role bits (the hover ray, `raycast`, the level tool, physics tool and transform tool rays, the PVS bake's free-point test) passes through it; the ID pass draws only such meshes (`Id_renderer::Mesh_filter::deformed_only`), and the viewport merges both hits per hover slot, the closer one winning. The mask is set where the mesh enters the raytrace scene and where its deformation changes: `Level_kits::update_piece_wind()` gives or takes the wind response and sets the mask in the same call. `id_renderer.enabled` in the config, a region selection scan and `Scene_id_capture` draw every mesh (`Mesh_filter::all`). GPU ray tracing (`doc/editor/raytrace.md`) traces a wind mesh at its rest pose.
+
 ## Key source files
 
 | File | Contents |

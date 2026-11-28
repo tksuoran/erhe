@@ -286,7 +286,7 @@ private:
 // glTF default.
 [[nodiscard]] auto is_double_sided(const Mesh& mesh, const Mesh_primitive& mesh_primitive) -> bool;
 
-// Static content for the PVS and lightmap bakes: no skin and no wind response, so its vertices stay
+// Static content for the bakes and the CPU raytrace pick: no skin and no wind response, so its vertices stay
 // put relative to its node (doc/erhe/scene.md "Static content").
 [[nodiscard]] auto is_static_shape(const Mesh& mesh) -> bool;
 

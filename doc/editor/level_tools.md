@@ -3513,18 +3513,21 @@ with the mesh as every authored flag is.
   (`Kit_piece_mesh_state::animation`).
 - Set, the piece has its wind response and is dynamic content: the PVS
   bake and the lightmap baker leave it out (`erhe::scene::is_static_shape()`,
-  `doc/editor/pvs.md`, `doc/editor/lightmap_baking.md`). Setting it on a
+  `doc/editor/pvs.md`, `doc/editor/lightmap_baking.md`), and the viewport
+  pointer picks it through the ID render at its swayed pose
+  (`doc/editor/rendering.md` "ID renderer"). Setting it on a
   baked piece takes the lightmap away at the change: its primitives sample
   no lightmap and a live partition releases it
   (`Lightmap_partitioner::release_dynamic_source()`).
 - Cleared, the piece has no wind response: it draws at its rest pose with
-  the shader it would have without wind, and both bakes include it as
-  static content, whatever vertex format its shape is built with.
+  the shader it would have without wind, both bakes include it as static
+  content, whatever vertex format its shape is built with, and the CPU
+  raytrace picks it.
 - The change site is the flag itself: `Scene_root::on_mesh_flags_changed()`
   queues a `Foliage_animation_changed_message` for every change of the bit,
   by any writer (the Properties row, either MCP tool, an undo or redo), and
   `Level_kits` calls `update_piece_wind()` for the mesh on delivery, at the
-  next message bus pump.
+  next message bus pump; it sets the mesh's raytrace mask in the same call.
 - A scene saved before the flag existed: `Kit_piece.version`
   (`c_kit_piece_version`, 1) is written with every piece record, and the
   load's refresh (`Level_kits::refresh_scene()`) gives a piece whose record

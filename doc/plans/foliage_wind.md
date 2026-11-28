@@ -167,8 +167,11 @@ editor integrates per scene (D3).
 - D6 Bounds. `Mesh::get_render_aabb_world()` is the world bounding box
   padded by the largest displacement the wind response gives under the
   configured wind; culling, shadow fitting and the draw lists use it, and a
-  change of the wind config refreshes it. `Mesh::get_aabb_world()`, ray
-  tracing, CPU picking and the level tools keep the rest pose.
+  change of the wind config refreshes it. `Mesh::get_aabb_world()`, CPU
+  and GPU ray tracing and the level tools keep the rest pose. The viewport
+  pointer picks a mesh with a wind response through the ID render, at its
+  drawn pose, as it picks a skinned mesh: the CPU raytrace leaves it out
+  (`doc/editor/rendering.md` "ID renderer"; user, 2026-11-28).
 - D7 Phase per piece. The level 0 phase and the gust sample are smooth
   functions of the node's world position (`world_from_node[3]`), so pieces
   that share one mesh move differently and a piece that is dragged keeps a
@@ -230,6 +233,9 @@ Step 9 starts on the user's word.
 
 ## Later
 
+- CPU and GPU ray tracing of the swayed pose, so picking rays, the level
+  tools and GPU ray traced shadows and lighting see the plant where it is
+  drawn (user, 2026-11-28: deferred, too expensive for now).
 - Selection outline and edge lines of a swaying mesh
   (`content_line_ribbon.vert`, `compute_before_line.comp`): they draw at
   the rest pose (user, 2026-11-27: deferred).

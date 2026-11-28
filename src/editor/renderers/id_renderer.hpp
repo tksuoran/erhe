@@ -66,7 +66,7 @@ class Id_renderer final
 {
 public:
     // id_renderer.enabled of the config, repurposed under the hybrid picker:
-    // true makes the ID pass cover every mesh, false only skinned meshes
+    // true makes the ID pass cover every mesh, false only deformed meshes
     // (App_rendering::prepare_id). Fixed at construction (forced true without
     // a raytrace backend), so the render phase reads it without a frame copy.
     [[nodiscard]] auto covers_all_meshes() const -> bool;
@@ -98,15 +98,12 @@ public:
 
     // Public API
 
-    // Which meshes the ID pass actually rasterizes. Skinned-only is the
-    // hybrid default: a separate raytrace pass covers static meshes (it
-    // does so correctly because the rest-pose BVH equals the displayed
-    // surface) and the ID pass only carries the meshes that GPU skinning
-    // posed away from rest. `all` is the legacy "ID renderer covers
-    // everything" mode used by the force-id config knob.
-    enum class Skinning_filter
+    // Which meshes the ID pass rasterizes: the deformed ones (skin or wind
+    // response, !erhe::scene::is_static_shape()) that the rest-pose raytrace
+    // cannot pick, or all of them (doc/editor/rendering.md "ID renderer").
+    enum class Mesh_filter
     {
-        skinned_only,
+        deformed_only,
         all
     };
 
@@ -134,7 +131,7 @@ public:
     };
 
     // What the id pass draws: the meshes of these spans that carry
-    // visible | active | id, all of them or only the skinned ones, with the
+    // visible | active | id, all of them or only the deformed ones, with the
     // scene's material set (Scene_root::get_material_set(), updated for the
     // frame): the records name its slots, and the alpha-tested buckets read
     // their material through it.
@@ -143,7 +140,7 @@ public:
     public:
         std::span<const std::span<const std::shared_ptr<erhe::scene::Mesh>>> mesh_spans;
         erhe::scene_renderer::Material_set*                                material_set{nullptr};
-        Skinning_filter                                                    skinning_filter{Skinning_filter::all};
+        Mesh_filter                                                        mesh_filter{Mesh_filter::all};
         std::optional<Id_scan_request>                                     scan{}; // the frame's region scan this pass carries (take_frame_scan())
     };
 
@@ -360,8 +357,8 @@ private:
         // Copy of the id-range table of the prepared pass this scan was
         // submitted with. Every frame's pass has its own table, built from
         // the meshes drawn that frame, and a scan frame forces
-        // Skinning_filter::all (different mesh set => different id_offsets) than the
-        // normal skinned_only frame on which the async result is resolved. Resolving
+        // Mesh_filter::all (different mesh set => different id_offsets) than the
+        // normal deformed_only frame on which the async result is resolved. Resolving
         // against this self-contained snapshot keeps each scan correct regardless of
         // intervening frames. Cleared-and-refilled (capacity kept) to avoid per-scan
         // allocation churn (AGENTS.md run-time allocation discipline).

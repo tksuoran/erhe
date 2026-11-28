@@ -249,7 +249,7 @@ void Scene_view::set_hover(const std::size_t slot, const Hover_entry& entry)
     // The slot's Hover_entry bit is stamped here, canonically, because the
     // two producers disagree: the raytrace path fills mask with
     // Raytrace_node_mask values (which match the Hover_entry bit only for
-    // content, both bit 0) and the ID-render path (skinned meshes) does not
+    // content, both bit 0) and the ID-render path (deformed meshes) does not
     // fill it at all. Consumers (Paint_tool / Weight_paint_tool try_ready,
     // Headset_view) all test Hover_entry bits.
     m_hover_entries[slot].mask = uint32_t{1} << slot;
@@ -664,7 +664,7 @@ void Scene_view::update_hover_with_raytrace(const uint32_t slot_bits)
 
     // Optimization: Check if there are any hits. This helps to avoid doing
     // multiple masked raycasts later in case there are no hits at all.
-    // Skips skinned meshes (mask bit Raytrace_node_mask::skinned) because
+    // Skips deformed meshes (mask bit Raytrace_node_mask::deformed) because
     // their BVH is rest-pose only -- they are picked by the ID renderer.
     // With some slots left out, only the traced slots' instances count.
     uint32_t any_hit_mask = Raytrace_node_mask::pickable_static;

@@ -58,6 +58,15 @@ auto raytrace_node_mask(erhe::Item_base& item) -> uint32_t
     return result;
 }
 
+auto raytrace_mesh_mask(erhe::scene::Mesh& mesh) -> uint32_t
+{
+    if (!erhe::scene::is_static_shape(mesh)) {
+        return Raytrace_node_mask::deformed;
+    }
+    // A Mesh is a prim (doc/erhe/usd_compatibility_design.md C5): its own flags
+    // carry the role bits (content, tool, brush, rendertarget, ...).
+    return raytrace_node_mask(mesh);
+}
 
 auto get_hit_node(const erhe::raytrace::Hit& hit) -> erhe::scene::Node*
 {

@@ -722,9 +722,10 @@ selection mode the bone slot replaces content, and a bone hit reports the
 `joint` a click would select).
 
 The id-render readback is asynchronous: the first call at a position returns
-raytrace hits only (which never include skinned meshes). The armed position
+raytrace hits only (which never include deformed meshes: skinned or with a
+wind response, `doc/editor/rendering.md` "ID renderer"). The armed position
 keeps the id pass rendering there for a few frames, so call again shortly
-after for the merged result that includes id-picked (e.g. skinned) meshes.
+after for the merged result that includes the id-picked meshes.
 
 ```bash
 py -3 scripts/mcp_call.py pick_at b64:eyJ4IjogNjU2LCAieSI6IDI4Mn0=   # {"x": 656, "y": 282}

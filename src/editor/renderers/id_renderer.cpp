@@ -102,7 +102,7 @@ Id_renderer::Id_renderer(
 #if defined(ERHE_RAYTRACE_LIBRARY_NONE)
     // With no raytrace backend the hybrid picker has no BVH to pick static
     // meshes with; the ID renderer is the only remaining picker. Force it to
-    // cover all meshes (Skinning_filter::all) regardless of the config knob so
+    // cover all meshes (Mesh_filter::all) regardless of the config knob so
     // hover / picking keeps working, and warn if the config had left it off.
     if (!m_covers_all_meshes) {
         log_id_render->warn(
@@ -279,7 +279,7 @@ void Id_renderer::prepare(const Prepare_parameters& parameters, Id_pass_prepared
     const erhe::primitive::Primitive_mode primitive_mode{erhe::primitive::Primitive_mode::polygon_fill};
 
     // Leaf-function scratch (AGENTS.md): the buckets hold raw Mesh pointers
-    // and the skinned-only filter owning references only while this call
+    // and the deformed-only filter owning references only while this call
     // runs; both are cleared before it returns (capacity kept), so a closed
     // scene's meshes are not retained (doc/editor/coding_rules.md).
     static thread_local Render_bucket_list                       s_buckets;
@@ -290,10 +290,10 @@ void Id_renderer::prepare(const Prepare_parameters& parameters, Id_pass_prepared
     uint32_t id_offset = Primitive_buffer::first_id_offset;
     for (const std::span<const std::shared_ptr<erhe::scene::Mesh>>& meshes : parameters.mesh_spans) {
         std::span<const std::shared_ptr<erhe::scene::Mesh>> meshes_to_render = meshes;
-        if (parameters.skinning_filter == Skinning_filter::skinned_only) {
+        if (parameters.mesh_filter == Mesh_filter::deformed_only) {
             s_filtered_meshes.clear();
             for (const std::shared_ptr<erhe::scene::Mesh>& mesh : meshes) {
-                if (mesh && mesh->skin) {
+                if (mesh && !erhe::scene::is_static_shape(*mesh)) {
                     s_filtered_meshes.push_back(mesh);
                 }
             }
@@ -1086,7 +1086,7 @@ void Id_renderer::render(const Render_parameters& parameters, const Id_pass_prep
         region.is_brush     = prepared.scan->is_brush;
 
         // The id-range table of the pass drawn above (this scan frame,
-        // Skinning_filter::all). take_scan_result() resolves against this
+        // Mesh_filter::all). take_scan_result() resolves against this
         // copy, not a later frame's pass with a different mesh set.
         // Clear-and-fill to keep the vector's capacity.
         region.id_ranges.clear();
@@ -1331,7 +1331,7 @@ auto Id_renderer::take_scan_result() -> const Scan_result&
 
     // Resolve each unique id to (mesh, primitive, triangle) via the id-range
     // snapshot captured when this scan was submitted (the scan frame, drawn with
-    // Skinning_filter::all). Resolving against the live table would be wrong
+    // Mesh_filter::all). Resolving against the live table would be wrong
     // because a later frame may have rebuilt it with a different mesh set and thus
     // different id_offsets.
     m_scan_result.hits.clear();

@@ -255,8 +255,9 @@ member evictions, not whole-BVH invalidations).
 ## Out of scope
 
 - The `embree` and `tinybvh` backends.
-- Skinned meshes: their BVH is rest-pose only and they are picked by the ID
-  renderer (`Raytrace_node_mask::skinned`).
+- Deformed meshes (skinned or with a wind response): their BVH is rest-pose
+  only and they are picked by the ID renderer (`doc/editor/rendering.md`
+  "ID renderer").
 - Refit (`bvh::v2::Bvh::refit()`) as an alternative to rebuilding: with the
   static / dynamic split, members are by definition not moving, so there is
   nothing to refit. Revisit only if the split's constants turn out not to hold.

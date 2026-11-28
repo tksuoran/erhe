@@ -3,7 +3,7 @@
 
     python3 scripts/foliage_wind_verify.py [--editor <path>] [--only-sway] [--only-spectrum] [--only-flag] [--only-branches]
                                            [--only-direction] [--only-gusts] [--only-flutter] [--only-bounds]
-                                           [--only-normals] [--only-continuity]
+                                           [--only-normals] [--only-continuity] [--only-picking]
 
 Group sway (doc/plans/foliage_wind.md step 2): a scene with a ground slab, a
 shadow-casting directional light and one piece of every vegetation kit shape
@@ -118,6 +118,16 @@ to 1 - with no time step between the renders changes the plants' pixels by less 
 motion changes (the mean color change per plant pixel): the gust and leaf patterns are carried by the accumulated
 wind (doc/erhe/scene_renderer.md "Gusts"), so an edit changes only amplitudes and the lean, in proportion to the
 edit. PNG renders before and after each edit go to logs/foliage_wind/.
+
+Group picking: a broadleaf tree in front of the scene's viewport camera, which looks along -Z at a height in the
+crown, in a strong steady +X wind (30 m/s, turbulence 0, gust strength 0: the lean alone). The viewport pointer
+picks a mesh with a wind response through the ID render at its drawn pose and the CPU raytrace leaves it out
+(doc/editor/rendering.md "ID renderer"). pick_at scans the center row of the viewport across the tree three times:
+flagged with wind off (the ID render at the rest pose), flagged in the wind (the swayed pose) and with the
+foliage animation flag cleared in the wind (the raytrace at the rest pose). The first and the last scan hover the
+tree at the same pixels; the swayed scan hovers it at pixels off the rest pose and does not hover it at pixels of
+the rest pose the swayed plant has left. A raycast (the hover ray's mask) through the trunk misses the flagged
+tree, hits it cleared, and misses it again once the flag is set again.
 
 Every group but gusts, bounds and continuity sets gust strength 0, so their motion comparisons see the steady wind of the earlier steps.
 
@@ -1198,6 +1208,89 @@ def run_continuity(s, pieces):
     s.set_wind(False)
 
 
+PICKING_PIECES = [("nature.tree", 0.0, {"species": "broadleaf", "derive": []})]
+PICKING_WIND   = {"direction_deg": 0.0, "speed": 30.0, "turbulence": 0.0, "gust_strength": 0.0}
+PICKING_EYE_Z  = 10.0
+PICKING_STEP   = 3     # scan step (viewport pixels)
+# Each difference set of the swayed and the rest scan holds at least this many samples; the two rest scans (ID render and
+# raytrace) differ by at most PICKING_EDGE samples (an edge rounding at each silhouette crossing).
+PICKING_MIN_SAMPLES = 3
+PICKING_EDGE        = 4
+
+
+def pick_row(s, viewport, x_range, name):
+    """The scan positions (viewport pixels on the center row) whose pick_at nearest hit is the named node. pick_at arms
+    the ID pass at the position; the ID readback lands frames later, so each position is read again after two frames."""
+    y = 0.5 * viewport["height"]
+    first = {"viewport": viewport["title"], "x": float(x_range[0]), "y": y}
+    s.e.call("pick_at", first)
+    s.e.wait_frames(8)  # the ID passes of the state before this scan leave the readback ring
+    hits = set()
+    for x in range(x_range[0], x_range[1] + 1, PICKING_STEP):
+        arguments = {"viewport": viewport["title"], "x": float(x), "y": y}
+        s.e.call("pick_at", arguments)
+        s.e.wait_frames(2)
+        pick = s.e.call("pick_at", arguments)
+        if (pick.get("nearest") or {}).get("node") == name:
+            hits.add(x)
+    return hits
+
+
+def trunk_hit(s, name):
+    """The raycast tool's mask is the hover ray's (pickable_static): does a ray through the trunk hit the named node."""
+    hit = s.e.call("raycast", {"scene_name": s.scene, "origin": [PICKING_PIECES[0][1], 0.5, PICKING_EYE_Z], "direction": [0.0, 0.0, -1.0]})
+    return hit.get("hit", False) and (hit.get("node_name") == name)
+
+
+def run_picking(s, pieces):
+    import curve_verify as cv  # noqa: E402 - the scene camera and viewport helpers
+    name = pieces[0]["name"]
+    tree_id = pieces[0]["id"]
+
+    def has_wind():
+        return pieces_by_name(s)[name]["wind"]
+
+    s.set_wind(True, PICKING_WIND)
+    piece = pieces_by_name(s)[name]
+    world, render = piece["world_aabb"], piece["render_aabb"]
+    height = 0.6 * world["max"][1]
+    x0 = PICKING_PIECES[0][1]
+    cv.set_camera(s.e, s.scene, [x0, height, PICKING_EYE_Z], [x0, height, 0.0])
+    viewport = cv.viewport_of(s.e, s.scene)
+    left, right = cv.ndc_of(viewport, [render["min"][0] - 0.5, height, 0.0]), cv.ndc_of(viewport, [render["max"][0] + 0.5, height, 0.0])
+    x_range = [max(1, int((0.5 + 0.5 * left[0]) * viewport["width"])), min(int(viewport["width"]) - 2, int((0.5 + 0.5 * right[0]) * viewport["width"]))]
+    print(f"  picking: viewport {viewport['title']} {viewport['width']}x{viewport['height']}, scan x {x_range} at crown height {height:.2f} m")
+
+    check("picking: the placed tree has a wind response", has_wind())
+    check("picking: the CPU raytrace leaves the flagged tree out (a raycast through the trunk misses it)", not trunk_hit(s, name))
+    s.set_wind(False, PICKING_WIND)
+    off = pick_row(s, viewport, x_range, name)
+    s.set_wind(True, PICKING_WIND)
+    swayed = pick_row(s, viewport, x_range, name)
+    s.e.call("set_item_flags", {"scene_name": s.scene, "ids": [tree_id], "flags": ["foliage_animation"], "enabled": False})
+    s.e.wait_idle()
+    wait_until(s, lambda: not has_wind(), "the tree has no wind response")
+    cleared_hit = trunk_hit(s, name)
+    rest = pick_row(s, viewport, x_range, name)
+    print(f"  picking: hovered samples flagged wind off {len(off)}, flagged in the wind {len(swayed)}, cleared in the wind {len(rest)}")
+
+    sway_only = sorted(swayed - rest)
+    rest_only = sorted(rest - swayed)
+    check("picking: wind off, the ID render hovers the flagged tree where the raytrace hovers it cleared",
+          (len(rest) > 0) and (len(off ^ rest) <= PICKING_EDGE), f"{len(off ^ rest)} samples differ of {len(rest)}")
+    check("picking: in the wind the pointer hovers the tree off its rest pose, where it sways to",
+          len(sway_only) >= PICKING_MIN_SAMPLES, f"{len(sway_only)} samples, x {sway_only[:3]}..{sway_only[-3:]}")
+    check("picking: in the wind a position on the rest pose that the swayed tree left does not hover it",
+          len(rest_only) >= PICKING_MIN_SAMPLES, f"{len(rest_only)} samples, x {rest_only[:3]}..{rest_only[-3:]}")
+    check("picking: clearing the foliage animation flag returns the tree to raytrace picking (a raycast through the trunk hits it)",
+          cleared_hit)
+    s.e.call("set_item_flags", {"scene_name": s.scene, "ids": [tree_id], "flags": ["foliage_animation"], "enabled": True})
+    s.e.wait_idle()
+    wait_until(s, has_wind, "the tree has a wind response")
+    check("picking: setting the flag again leaves the tree out of the raytrace again", not trunk_hit(s, name))
+    s.set_wind(False)
+
+
 def run_bounds(e):
     scene, _ = build_scene(e, BOUNDS_PIECES, 10.0)
     run_bounds_padding(Session(e, scene, 10.0, "bounds_"))
@@ -1218,9 +1311,10 @@ def main():
     parser.add_argument("--only-bounds", action="store_true", help="run only the render bounds group")
     parser.add_argument("--only-normals", action="store_true", help="run only the normals group")
     parser.add_argument("--only-continuity", action="store_true", help="run only the wind edit continuity group")
+    parser.add_argument("--only-picking", action="store_true", help="run only the pointer picking group")
     args = parser.parse_args()
     run_all = not (args.only_sway or args.only_spectrum or args.only_flag or args.only_branches or args.only_direction or args.only_gusts
-                   or args.only_flutter or args.only_bounds or args.only_normals or args.only_continuity)
+                   or args.only_flutter or args.only_bounds or args.only_normals or args.only_continuity or args.only_picking)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     editor = Editor(args.editor)
@@ -1267,6 +1361,10 @@ def main():
         if run_all or args.only_continuity:
             scene, pieces = build_scene(editor, CONTINUITY_PIECES, CONTINUITY_X, CONTINUITY_Z)
             run_continuity(Session(editor, scene, CONTINUITY_X, "continuity_", CONTINUITY_CAMERA, CONTINUITY_SIZE), pieces)
+            editor.call("advance_time", {"mode": "manual"})
+        if run_all or args.only_picking:
+            scene, pieces = build_scene(editor, PICKING_PIECES, 0.0)
+            run_picking(Session(editor, scene, 0.0, "picking_"), pieces)
         editor.call("advance_time", {"mode": "wall_clock"})
     finally:
         editor.stop()

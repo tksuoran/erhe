@@ -480,10 +480,10 @@ void Viewport_scene_view::execute_rendergraph_node(erhe::graphics::Command_buffe
     ERHE_VERIFY(do_render == (context.composer_prepared != nullptr));
 
     // The ID renderer always runs when the viewport is hovered -- it is
-    // the only source of correct picks for skinned meshes (the raytrace
+    // the only source of correct picks for deformed meshes (the raytrace
     // BVH is rest-pose only). The id_renderer.enabled config knob is
     // repurposed inside App_rendering::render_id to switch the ID pass
-    // between skinned-only (default) and skinned + static (force-id).
+    // between deformed-only (default) and all meshes (force-id).
     // It also runs when the prepared pass carries the frame's region
     // selection scan, so a programmatic (non-hovered) scan still renders the
     // ID pass it reads back.
@@ -1103,8 +1103,8 @@ void Viewport_scene_view::update_hover(bool ray_only)
 
     // Hybrid picker: raytrace handles static meshes (its BVH is correct
     // for the rest-pose surface which equals the displayed surface for
-    // non-skinned content), the ID renderer handles skinned meshes
-    // (rasterizing the posed surface that the user actually sees). Both
+    // static content), the ID renderer handles deformed meshes (skin or
+    // wind response; rasterizing the posed surface the user actually sees). Both
     // paths run every frame and the per-slot result is merged by ray-t
     // so the closer hit wins. With id_renderer.enabled set to true the
     // ID pass additionally covers static meshes; the merge then chooses

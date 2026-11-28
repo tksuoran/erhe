@@ -689,7 +689,7 @@ void Headset_view::scene_control_imgui(erhe::imgui::Imgui_host* const imgui_host
 
     ImGui::Checkbox("Controller Ray Scene Object Hits", &m_controller_scene_object_hits);
     ImGui::SetItemTooltip(
-        "The controller ray hit tests 3D scene objects (content raytrace and the skinned mesh ID pick pass). "
+        "The controller ray hit tests 3D scene objects (content raytrace and the deformed mesh ID pick pass). "
         "Off: it still hits the Hud, Hotbar, tool gizmos, brushes and the grid. "
         "While on, the hit testing time is logged every 10 s."
     );
@@ -1008,7 +1008,7 @@ void Headset_view::update_pointer_context_from_controller()
 
     // The Scene Control window's "Controller ray scene object hits" off: the ray
     // still hits rendertargets, tools, brushes and the grid, but no content
-    // (or bone proxy) mesh and no skinned mesh (the ID pick).
+    // (or bone proxy) mesh and no deformed mesh (the ID pick).
     const bool scene_object_hits = m_controller_scene_object_hits;
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
     this->Scene_view::update_hover_with_raytrace(
@@ -1017,7 +1017,7 @@ void Headset_view::update_pointer_context_from_controller()
             : (Hover_entry::all_bits & ~(Hover_entry::content_bit | Hover_entry::bone_bit))
     );
     // Hybrid picker: raytrace (above) owns static meshes; the ID renderer
-    // covers skinned meshes (its rest-pose BVH cannot). This reads the ID
+    // covers deformed meshes (its rest-pose BVH cannot). This reads the ID
     // buffer rendered from the controller-aligned pick camera in the
     // previous frame's update_id_render() and merges any closer hit.
     if (scene_object_hits) {
@@ -1128,11 +1128,11 @@ void Headset_view::update_id_render(erhe::graphics::Command_buffer& command_buff
             .mesh_spans      = mesh_spans,
             .material_set    = &scene_root->get_material_set(),
             // Same repurposing of id_renderer.enabled as the desktop path:
-            // false -> ID pass covers skinned meshes only (raytrace covers
+            // false -> ID pass covers deformed meshes only (raytrace covers
             // static), true -> ID pass covers everything.
-            .skinning_filter = m_context.id_renderer->covers_all_meshes()
-                ? Id_renderer::Skinning_filter::all
-                : Id_renderer::Skinning_filter::skinned_only
+            .mesh_filter     = m_context.id_renderer->covers_all_meshes()
+                ? Id_renderer::Mesh_filter::all
+                : Id_renderer::Mesh_filter::deformed_only
         },
         Id_renderer::Render_parameters{
             .command_buffer     = command_buffer,
@@ -1367,7 +1367,7 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
         m_request_renderdoc_capture = false;
     }
 
-    // Skinned-mesh pick. Rendered once per frame (NOT per view) from the
+    // Deformed-mesh pick. Rendered once per frame (NOT per view) from the
     // controller-aligned pick camera into the Id_renderer's own offscreen
     // 2D target, before the eye / multiview passes are recorded. The result
     // is read back next frame in update_hover_with_id_render(). Independent
@@ -2125,7 +2125,7 @@ void Headset_view::setup_root_camera()
 void Headset_view::setup_pointer_pick_camera()
 {
     // Dedicated single-view camera used only as a projection source for the
-    // Id_renderer skinned-mesh pick (see update_id_render). It is placed at
+    // Id_renderer deformed-mesh pick (see update_id_render). It is placed at
     // the controller aim pose each frame and looks down the control ray
     // (-Z). A narrow vertical fov concentrates angular resolution around the
     // ray so the centre texel samples the surface the controller points at.

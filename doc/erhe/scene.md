@@ -460,7 +460,9 @@ the PVS item) and already links this library.
   response). It is the one predicate of the bakes: the PVS bake gives such
   a mesh no column and the draw lists register it untracked
   (`doc/editor/pvs.md` D3), and the lightmap baker leaves it out
-  (`doc/editor/lightmap_baking.md`).
+  (`doc/editor/lightmap_baking.md`). The editor's pointer pick asks it too:
+  the CPU raytrace leaves such a mesh to the ID render
+  (`doc/editor/rendering.md` "ID renderer").
 - Cell index `x + dims.x * (y + dims.y * z)`; `find_cell(position)` gives
   the cell of a world position or nullopt outside the grid.
 - Pages: cells are grouped into pages of `page_size`^3 cells, the storage

@@ -14,8 +14,9 @@ of a mesh in the viewport and they are drawn as overlays.
 
 Implemented scope:
 
-- Non-skinned meshes only. Picking reuses the CPU-side raytrace hover, which
-  matches the rendered pose only for static (non-deformed) geometry.
+- Static meshes only (`erhe::scene::is_static_shape()`: no skin, no wind
+  response). Picking reuses the CPU-side raytrace hover, which matches the
+  rendered pose only for static geometry.
 - A Blender-style mode selector: **Object / Vertex / Edge / Face**. In a
   component mode a viewport left-click selects components; Object mode leaves
   object selection unchanged.

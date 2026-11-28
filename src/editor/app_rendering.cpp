@@ -2127,7 +2127,7 @@ void App_rendering::prepare_id(const Render_context& context, Id_pass_prepared& 
     }
 
     // id_renderer.enabled is repurposed under the hybrid picker: false
-    // (the default) means the ID pass covers only skinned meshes and the
+    // (the default) means the ID pass covers only deformed meshes and the
     // raytrace path covers static meshes; true means the ID pass covers
     // everything (legacy "all-id" behaviour) and the raytrace path's
     // contribution becomes whichever per-slot hit it returns sooner. The
@@ -2142,9 +2142,9 @@ void App_rendering::prepare_id(const Render_context& context, Id_pass_prepared& 
     // would select nothing on them. Force the all-meshes filter whenever this
     // pass carries a scan.
     std::optional<Id_renderer::Scan_request> scan = m_context.id_renderer->take_frame_scan();
-    const Id_renderer::Skinning_filter skinning_filter = (m_context.id_renderer->covers_all_meshes() || scan.has_value())
-        ? Id_renderer::Skinning_filter::all
-        : Id_renderer::Skinning_filter::skinned_only;
+    const Id_renderer::Mesh_filter mesh_filter = (m_context.id_renderer->covers_all_meshes() || scan.has_value())
+        ? Id_renderer::Mesh_filter::all
+        : Id_renderer::Mesh_filter::deformed_only;
 
     // Bone proxies only carry Item_flags::id while bone mode is active, so
     // outside it they are rasterized into no id at all.
@@ -2158,7 +2158,7 @@ void App_rendering::prepare_id(const Render_context& context, Id_pass_prepared& 
         Id_renderer::Prepare_parameters{
             .mesh_spans      = mesh_spans,
             .material_set    = &scene_root->get_material_set(),
-            .skinning_filter = skinning_filter,
+            .mesh_filter     = mesh_filter,
             .scan            = scan
         },
         out

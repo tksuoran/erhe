@@ -31,6 +31,10 @@ namespace editor {
 
 [[nodiscard]] auto raytrace_node_mask(erhe::Item_base& item) -> uint32_t;
 
+// The raytrace instance mask of a mesh: its role bits, or Raytrace_node_mask::deformed alone
+// when its drawn pose leaves the rest pose (!erhe::scene::is_static_shape()).
+[[nodiscard]] auto raytrace_mesh_mask(erhe::scene::Mesh& mesh) -> uint32_t;
+
 class Ray_hit_style
 {
 public:

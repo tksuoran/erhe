@@ -365,7 +365,7 @@ protected:
     // than what is already there, or when there is no valid hit yet.
     // Invalid / position-less candidates never override. Used by the
     // hybrid picker that runs both raytrace (static meshes) and the
-    // ID renderer (skinned meshes by default; everything when the
+    // ID renderer (deformed meshes by default; everything when the
     // id_renderer.enabled config is true) per frame and keeps whichever
     // result is closest to the camera along the picking ray.
     void merge_hover(std::size_t slot, const Hover_entry& candidate);

@@ -34,6 +34,7 @@
 #include "renderers/lightmap_partitioner.hpp"
 #include "scene/collision_shape_from_mesh.hpp"
 #include "scene/node_physics.hpp"
+#include "scene/node_raytrace.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_view.hpp"
@@ -463,6 +464,7 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
     const Kit_shape_definition* const   shape  = record.has_value() ? m_library.find(record.value().shape) : nullptr;
     if ((shape == nullptr) || !shape->wind.has_value() || ((mesh.get_flag_bits() & Editor_item_flags::foliage_animation) == 0)) {
         mesh.set_wind_response(std::nullopt);
+        mesh.set_rt_mask(raytrace_mesh_mask(mesh)); // back to the raytrace pointer pick
         return;
     }
     const Kit_wind& wind     = shape->wind.value();
@@ -514,6 +516,8 @@ void Level_kits::update_piece_wind(erhe::scene::Mesh& mesh) const
             .leaf_offset        = leaf_offset
         }
     );
+    // The CPU raytrace holds the rest pose: the ID render picks the swaying mesh.
+    mesh.set_rt_mask(raytrace_mesh_mask(mesh));
 }
 
 Level_kits::~Level_kits() noexcept = default;
