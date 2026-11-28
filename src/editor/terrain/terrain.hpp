@@ -7,6 +7,7 @@
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
+#include "erhe_terrain/terrain_raycast.hpp"
 
 #include <glm/glm.hpp>
 
@@ -124,6 +125,9 @@ public:
     // World height and world normal at world (x, z); empty where no quad exists.
     [[nodiscard]] auto get_world_height  (glm::vec3 world_position) const -> std::optional<float>;
     [[nodiscard]] auto get_world_normal  (glm::vec3 world_position) const -> std::optional<glm::vec3>;
+    // erhe::terrain::intersect_ray() of a world ray, the hit in world space; the terrain keeps unit scale, so the
+    // distance is in world metres.
+    [[nodiscard]] auto intersect_world_ray(glm::vec3 world_origin, glm::vec3 world_direction, float max_distance) const -> std::optional<erhe::terrain::Ray_hit>;
 
 private:
     friend class Terrain_system;

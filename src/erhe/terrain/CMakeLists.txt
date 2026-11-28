@@ -17,6 +17,8 @@ erhe_target_sources_grouped(
     erhe_terrain/terrain_fill.hpp
     erhe_terrain/terrain_log.cpp
     erhe_terrain/terrain_log.hpp
+    erhe_terrain/terrain_raycast.cpp
+    erhe_terrain/terrain_raycast.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

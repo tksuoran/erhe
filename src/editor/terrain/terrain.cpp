@@ -286,6 +286,23 @@ auto Terrain::get_world_normal(const glm::vec3 world_position) const -> std::opt
     return glm::normalize(transform_direction_from_local_to_world(normal.value()));
 }
 
+auto Terrain::intersect_world_ray(const glm::vec3 world_origin, const glm::vec3 world_direction, const float max_distance) const -> std::optional<erhe::terrain::Ray_hit>
+{
+    const std::optional<erhe::terrain::Ray_hit> local_hit = erhe::terrain::intersect_ray(
+        *m_data,
+        transform_point_from_world_to_local(world_origin),
+        transform_direction_from_world_to_local(world_direction),
+        max_distance
+    );
+    if (!local_hit.has_value()) {
+        return {};
+    }
+    erhe::terrain::Ray_hit hit = local_hit.value();
+    hit.position = transform_point_from_local_to_world(hit.position);
+    hit.normal   = glm::normalize(transform_direction_from_local_to_world(hit.normal));
+    return hit;
+}
+
 auto make_terrain(const std::string_view name, const float sample_spacing, const int region_size) -> std::shared_ptr<Terrain>
 {
     std::shared_ptr<Terrain> terrain = std::make_shared<Terrain>(name, sample_spacing, region_size);

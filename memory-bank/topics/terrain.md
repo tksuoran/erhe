@@ -47,7 +47,7 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
 
 ## Verify script traps
 
-- `scripts/terrain_verify.py` groups: create, render, pick, regions,
+- `scripts/terrain_verify.py` groups: create, render, pick, query, regions,
   sculpt, undo, save, place. The shared `Editor` launcher turns LOD selection
   off; the render group turns it back on.
 - The first hover of a scene's viewport starts the Level Kit thumbnails,

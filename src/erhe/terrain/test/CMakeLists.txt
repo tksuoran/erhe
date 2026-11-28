@@ -3,6 +3,7 @@ add_executable(${_target}
     main.cpp
     test_brush.cpp
     test_chunk.cpp
+    test_raycast.cpp
     test_region_bytes.cpp
     test_terrain_data.cpp
 )

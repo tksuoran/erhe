@@ -1,4 +1,4 @@
-// Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_add_region,
+// Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_raycast, terrain_add_region,
 // terrain_remove_region, terrain_set_surface, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
 
 #include "mcp/mcp_server.hpp"
@@ -26,12 +26,14 @@
 #include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
+#include "erhe_terrain/terrain_raycast.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -477,6 +479,63 @@ auto Mcp_server::query_terrain_get_height(const json& args) -> std::string
         {"height",     height.value()},
         {"position",   json::array({x, height.value(), z})},
         {"normal",     json::array({n.x, n.y, n.z})}
+    }).dump();
+}
+
+auto Mcp_server::query_terrain_raycast(const json& args) -> std::string
+{
+    const std::optional<std::string> unknown = find_unknown_key(
+        args, {"scene_name", "terrain_id", "terrain_name", "origin", "direction", "max_distance"}
+    );
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("terrain_raycast: unknown argument '{}'", unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_raycast: " + error);
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    const Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content("terrain_raycast: " + error);
+    }
+    if (!args.contains("origin") || !args.contains("direction")) {
+        return make_error_content("terrain_raycast: give the world ray as 'origin' and 'direction'");
+    }
+    glm::vec3 origin{0.0f};
+    glm::vec3 direction{0.0f};
+    if (!read_number_array(args, "origin", &origin.x, 3, error) || !read_number_array(args, "direction", &direction.x, 3, error)) {
+        return make_error_content("terrain_raycast: " + error);
+    }
+    if (direction == glm::vec3{0.0f}) {
+        return make_error_content("terrain_raycast: 'direction' must be a non-zero vector");
+    }
+    float max_distance = std::numeric_limits<float>::infinity();
+    if (args.contains("max_distance")) {
+        if (!read_float(args, "max_distance", 0.0f, max_distance, error)) {
+            return make_error_content("terrain_raycast: " + error);
+        }
+        if (max_distance < 0.0f) {
+            return make_error_content("terrain_raycast: 'max_distance' must not be negative");
+        }
+    }
+    const std::optional<erhe::terrain::Ray_hit> hit = terrain->intersect_world_ray(origin, direction, max_distance);
+    if (!hit.has_value()) {
+        return make_json_content({{"terrain_id", terrain->get_id()}, {"hit", false}}).dump();
+    }
+    const glm::vec3 p = hit->position;
+    const glm::vec3 n = hit->normal;
+    return make_json_content({
+        {"terrain_id", terrain->get_id()},
+        {"hit",        true},
+        {"distance",   hit->distance},
+        {"position",   json::array({p.x, p.y, p.z})},
+        {"normal",     json::array({n.x, n.y, n.z})},
+        {"face",       erhe::terrain::c_str(hit->face)}
     }).dump();
 }
 

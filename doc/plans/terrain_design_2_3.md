@@ -157,7 +157,6 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-1. E1: the ray query, `terrain_raycast`, verify group `--only-query`.
 2. E2: collision, verify group `--only-collision` (a body dropped on a
    sculpted terrain rests on its surface, before and after a stroke and
    an undo).
@@ -181,6 +180,14 @@ and `doc/editor/terrain.md`.
 ## User test
 
 Filled in as the steps are built.
+
+- E1, the ray query (no user interface): with a terrain in the scene, MCP
+  `terrain_raycast` (`scripts/mcp_call.py`) with a ray straight down meets
+  the surface at the height `terrain_get_height` reports and where the
+  Terrain tool's brush circle lies; a ray from below reports `face` back; a
+  ray beside the terrain, or over a region removed in the Properties grid,
+  reports no hit; after the terrain is moved with the transform tool, the
+  same world ray follows it.
 
 ## For the user to rule on
 

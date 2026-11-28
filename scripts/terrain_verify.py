@@ -27,6 +27,12 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 - pick: raycast straight down at three positions hits a chunk of the terrain at the height
   terrain_get_height reports, within 1 mm; outside the terrain terrain_get_height reports outside;
   a click on a chunk in the scene's viewport selects the terrain item;
+- query: terrain_raycast on a flat terrain hits straight down and obliquely at the known world positions and distances,
+  from below on the back face; it misses beside the terrain, beyond its far edge, pointing away, from below pointing down
+  and beyond max_distance; 40 rays at points of a noise terrain (10 from below) hit at the terrain_get_height height
+  within 1 mm, those from above at the distance of raycast on the chunk meshes; a removed region takes its quads out
+  of the ray and undo brings them back; a moved terrain is hit at its new place and not at the old one; the tool
+  refuses invalid arguments; the group logs no warning or error;
 - regions: terrain_add_region beside the noise terrain raises the sample and chunk counts and draws the quads across
   the border (raycast and terrain_get_height); its heights and hash equal those of a reference terrain made at once
   over the same region set with the same fill; a flat region changes the hash and the kept height range, which equals
@@ -81,8 +87,8 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   the plateau with a surface found and its position within the block's size of the terrain; the release places one block at the shown pose as one undo entry;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
-Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-regions]
-       [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--keep]
+Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
+       [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -890,6 +896,154 @@ def run_pick(editor, scene, created):
     check("pick: a click on a chunk in the viewport selects the terrain item", selected_ids == [created["id"]], str(selection)[:300])
 
 
+# --- query --------------------------------------------------------------------------------------
+
+QUERY_FLAT_NAME     = "Query Flat"
+QUERY_FLAT_ORIGIN   = [100.0, 3.5, 200.0]
+QUERY_FLAT_HEIGHT   = 2.0  # the fill; the world surface is QUERY_FLAT_ORIGIN[1] above it
+QUERY_FLAT_ARGS     = {"name": QUERY_FLAT_NAME, "position": QUERY_FLAT_ORIGIN, "sample_spacing": 1.0, "region_size": 64,
+                       "region_min": [0, 0], "region_count": [2, 2], "fill": {"kind": "flat", "height": QUERY_FLAT_HEIGHT}}
+QUERY_NOISE_NAME    = "Query Noise"
+QUERY_NOISE_ORIGIN  = [-300.0, 1.0, 50.0]
+# Short features on a 0.5 m grid: the two diagonals of a quad give heights far apart, so the split is seen.
+QUERY_NOISE_ARGS    = {"name": QUERY_NOISE_NAME, "position": QUERY_NOISE_ORIGIN, "sample_spacing": 0.5, "region_size": 64,
+                       "region_min": [0, 0], "region_count": [2, 1],
+                       "fill": {"kind": "noise", "height": 0.0, "amplitude": 8.0, "feature_size": 4.0, "octave_count": 3, "seed": 11}}
+
+
+def terrain_ray(editor, scene, name, origin, direction, max_distance=None):
+    arguments = {"scene_name": scene, "terrain_name": name, "origin": origin, "direction": direction}
+    if max_distance is not None:
+        arguments["max_distance"] = max_distance
+    return editor.call("terrain_raycast", arguments)
+
+
+def near(a, b, tolerance=1.0e-3):
+    return (a is not None) and (b is not None) and (len(a) == len(b)) and all(abs(x - y) <= tolerance for x, y in zip(a, b))
+
+
+def check_ray(label, reply, distance, position, normal, face):
+    ok = (reply.get("hit") is True) and (abs(reply.get("distance", -1.0) - distance) <= 1.0e-3) and near(reply.get("position"), position) \
+        and near(reply.get("normal"), normal, 1.0e-4) and (reply.get("face") == face)
+    check(f"query: {label}", ok, f"{reply} (expected distance {distance}, position {position}, normal {normal}, {face})")
+
+
+def run_query(editor):
+    """terrain_raycast (doc/editor/terrain.md "MCP"): hits at known positions on a flat terrain, agreement with
+    terrain_get_height and the chunk meshes' raycast on a noise terrain, back faces, misses, a removed region and a
+    moved terrain."""
+    import random
+    scene = create_scene(editor)
+    for arguments in (QUERY_FLAT_ARGS, QUERY_NOISE_ARGS):
+        editor.call("terrain_create", dict(arguments, scene_name=scene))
+        editor.wait_idle()
+    ox, oy, oz = QUERY_FLAT_ORIGIN
+    surface = oy + QUERY_FLAT_HEIGHT
+    up = [0.0, 1.0, 0.0]
+
+    # Known hits on the flat terrain, its translation applied.
+    check_ray("a ray straight down on the flat terrain hits its surface at the known world position",
+              terrain_ray(editor, scene, QUERY_FLAT_NAME, [ox + 10.25, 50.0, oz + 20.5], [0.0, -2.0, 0.0]),
+              50.0 - surface, [ox + 10.25, surface, oz + 20.5], up, "front")
+    check_ray("an oblique ray (1, -1, 0.5) hits the flat terrain at its distance in metres along the ray",
+              terrain_ray(editor, scene, QUERY_FLAT_NAME, [ox, surface + 14.5, oz + 64.0], [1.0, -1.0, 0.5]),
+              14.5 * 1.5, [ox + 14.5, surface, oz + 64.0 + 7.25], up, "front")
+    check_ray("a ray from below hits the back face",
+              terrain_ray(editor, scene, QUERY_FLAT_NAME, [ox + 30.5, surface - 7.0, oz + 90.0], [0.0, 1.0, 0.0]),
+              7.0, [ox + 30.5, surface, oz + 90.0], up, "back")
+    # Each miss has a control ray beside it that hits, so the miss is the terrain's edge or the ray's direction.
+    down = [0.0, -1.0, 0.0]
+    misses = (
+        # Local (20, -80): beside the terrain, and on it if the translation were dropped.
+        ("beside the terrain",              ([ox + 20.0, 50.0, oz - 80.0], down, None),             ([ox + 20.0, 50.0, oz + 0.5], down, None)),
+        ("beyond the far edge",             ([ox + 127.5, 50.0, oz + 20.5], down, None),            ([ox + 126.5, 50.0, oz + 20.5], down, None)),
+        ("pointing away from the surface",  ([ox + 10.25, 50.0, oz + 20.5], up, None),              ([ox + 10.25, 50.0, oz + 20.5], down, None)),
+        ("from below pointing down",        ([ox + 10.25, surface - 1.0, oz + 20.5], down, None),   ([ox + 10.25, surface - 1.0, oz + 20.5], up, None)),
+        ("whose surface lies beyond max_distance",
+         ([ox + 10.25, 50.0, oz + 20.5], down, 50.0 - surface - 0.5), ([ox + 10.25, 50.0, oz + 20.5], down, 50.0 - surface + 0.5))
+    )
+    for label, miss, control in misses:
+        miss_reply = terrain_ray(editor, scene, QUERY_FLAT_NAME, *miss)
+        control_reply = terrain_ray(editor, scene, QUERY_FLAT_NAME, *control)
+        check(f"query: a ray {label} misses, its control ray hits", (miss_reply.get("hit") is False) and (control_reply.get("hit") is True),
+              f"miss {miss_reply}, control {control_reply}")
+
+    # The noise terrain: rays at surface points from above and below hit where terrain_get_height and the chunk mesh say.
+    generator = random.Random(5)
+    agreements = []
+    for n in range(40):
+        lx, lz = generator.uniform(2.0, 61.0), generator.uniform(2.0, 29.5)
+        tx, tz = QUERY_NOISE_ORIGIN[0] + lx, QUERY_NOISE_ORIGIN[2] + lz
+        ty = named_height(editor, scene, QUERY_NOISE_NAME, tx, tz)
+        elevation = math.radians(generator.uniform(25.0, 80.0))
+        azimuth = generator.uniform(0.0, 2.0 * math.pi)
+        below = (n % 4) == 3
+        sign = -1.0 if below else 1.0
+        offset = [30.0 * math.cos(elevation) * math.cos(azimuth), sign * 30.0 * math.sin(elevation), 30.0 * math.cos(elevation) * math.sin(azimuth)]
+        origin = [tx + offset[0], ty + offset[1], tz + offset[2]]
+        direction = [-offset[0], -offset[1], -offset[2]]
+        reply = terrain_ray(editor, scene, QUERY_NOISE_NAME, origin, direction)
+        if not reply.get("hit"):
+            agreements.append((n, False, f"no hit toward the surface point ({tx:.3f}, {ty:.3f}, {tz:.3f})"))
+            continue
+        hx, hy, hz = reply["position"]
+        height = named_height(editor, scene, QUERY_NOISE_NAME, hx, hz)
+        good = (height is not None) and (abs(height - hy) <= 1.0e-3) and (reply.get("face") == ("back" if below else "front")) \
+            and (reply.get("distance") <= 30.0 * 1.0001)
+        detail = f"hit ({hx:.4f}, {hy:.4f}, {hz:.4f}) {reply.get('face')}, height there {height}"
+        if not below:
+            mesh_hit = editor.call("raycast", {"scene_name": scene, "origin": origin, "direction": direction, "max_distance": 100.0})
+            good = good and str(mesh_hit.get("mesh_name", "")).startswith("chunk ") and (abs(mesh_hit.get("distance", -1.0) - reply["distance"]) <= 1.0e-3)
+            detail += f", chunk mesh ray {mesh_hit.get('distance')} on {mesh_hit.get('mesh_name')}"
+        agreements.append((n, good, detail))
+    bad = [f"ray {n}: {detail}" for n, good, detail in agreements if not good]
+    check("query: 40 rays at noise surface points (10 from below, back faces) hit at the terrain_get_height height within 1 mm, "
+          "and those from above at the chunk mesh's raycast distance within 1 mm",
+          (len(agreements) == 40) and not bad, "; ".join(bad[:4])[:600])
+
+    # A removed region takes its quads out of the ray; undo brings them back.
+    removed_point = [ox + 100.25, 50.0, oz + 100.75]
+    kept_point = [ox + 100.25, 50.0, oz + 30.75]
+    before = terrain_ray(editor, scene, QUERY_FLAT_NAME, removed_point, [0.0, -1.0, 0.0])
+    editor.call("terrain_remove_region", {"scene_name": scene, "terrain_name": QUERY_FLAT_NAME, "region": [1, 1]})
+    editor.wait_idle()
+    after = terrain_ray(editor, scene, QUERY_FLAT_NAME, removed_point, [0.0, -1.0, 0.0])
+    kept = terrain_ray(editor, scene, QUERY_FLAT_NAME, kept_point, [0.0, -1.0, 0.0])
+    check("query: a ray over a region hits it, misses after the region is removed, while the region beside it still hits",
+          (before.get("hit") is True) and (after.get("hit") is False) and (kept.get("hit") is True), f"before {before}, after {after}, beside {kept}")
+    editor.call("undo")
+    editor.wait_idle()
+    restored = terrain_ray(editor, scene, QUERY_FLAT_NAME, removed_point, [0.0, -1.0, 0.0])
+    check("query: undo of the removal gives the ray its hit back", restored.get("hit") is True, str(restored))
+
+    # A moved terrain: the ray follows the new translation.
+    moved = [ox + 50.0, oy + 10.0, oz - 20.0]
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": QUERY_FLAT_NAME, "translation": moved})
+    editor.wait_idle()
+    position = terrain_get_named(editor, scene, QUERY_FLAT_NAME).get("position")
+    moved_surface = moved[1] + QUERY_FLAT_HEIGHT
+    check_ray("after the terrain moved by (50, 10, -20), a ray straight down hits at the moved surface",
+              terrain_ray(editor, scene, QUERY_FLAT_NAME, [moved[0] + 10.25, 50.0, moved[2] + 20.5], [0.0, -1.0, 0.0]),
+              50.0 - moved_surface, [moved[0] + 10.25, moved_surface, moved[2] + 20.5], up, "front")
+    old_place = terrain_ray(editor, scene, QUERY_FLAT_NAME, [ox + 2.0, 50.0, oz + 110.0], [0.0, -1.0, 0.0])
+    check("query: the moved terrain reports its translation and a ray at a point it left misses",
+          near(position, moved) and (old_place.get("hit") is False), f"position {position}, ray {old_place}")
+
+    for label, expected, arguments in (
+        ("a zero direction",        "non-zero",                 {"origin": [0.0, 10.0, 0.0], "direction": [0.0, 0.0, 0.0]}),
+        ("a missing direction",     "give the world ray",       {"origin": [0.0, 10.0, 0.0]}),
+        ("an origin of 2 numbers",  "'origin' must be an array of 3 numbers", {"origin": [0.0, 10.0], "direction": [0.0, -1.0, 0.0]}),
+        ("a direction of strings",  "'direction' must be an array of 3 finite numbers", {"origin": [0.0, 10.0, 0.0], "direction": ["0", "-1", "0"]}),
+        ("a negative max_distance", "must not be negative",     {"origin": [0.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0], "max_distance": -1.0}),
+        ("an unknown argument",     "unknown argument 'bogus'", {"origin": [0.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0], "bogus": 1}),
+        ("an unknown terrain",      "no terrain named",         {"origin": [0.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0], "terrain_name": "No Such Terrain"})
+    ):
+        merged = dict({"scene_name": scene, "terrain_name": QUERY_FLAT_NAME}, **arguments)
+        refusal = editor.refusal("terrain_raycast", merged)
+        check(f"query: terrain_raycast refuses {label} ('{expected}')", (refusal is not None) and (expected in refusal), str(refusal)[:200])
+    editor.close(scene)
+
+
 # --- regions ------------------------------------------------------------------------------------
 
 def region_call(editor, tool, scene, region, **extra):
@@ -1491,6 +1645,14 @@ def run_tool(editor, scene):
         held_state = editor.call("get_input_state")
         held_depth = len(undo_entries(editor))
         blocked = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": TERRAIN_NAME, "operation": "raise", "radius": 5.0, "points": [[x0, z0]]})
+        # The held stroke dabs every frame, so the ray's height lies between the heights read before and after it.
+        held_before = height_at(editor, scene, x0, z0).get("height")
+        held_ray = terrain_ray(editor, scene, TERRAIN_NAME, [x0, 1000.0, z0], [0.0, -1.0, 0.0])
+        held_after = height_at(editor, scene, x0, z0).get("height")
+        check("tool: terrain_raycast answers during the held stroke, at a raised height between the terrain_get_height reads around it",
+              (held_ray.get("hit") is True) and (held_before is not None) and (held_after is not None) and (held_before > h0)
+              and ((held_before - 1.0e-3) <= held_ray["position"][1] <= (held_after + 1.0e-3)),
+              f"ray {held_ray}, heights {h0} -> {held_before} -> {held_after}")
         check("tool: during a held left drag the heights have changed already, nothing is recorded yet and terrain_stroke is refused",
               (held != hash0) and (held_depth == depth) and (held_state.get("active_mouse_command") == "Terrain_tool.stroke") and tool_state(editor).get("stroke_open")
               and (blocked is not None) and ("terrain stroke is in progress" in blocked),
@@ -2651,6 +2813,7 @@ def main():
     parser.add_argument("--only-create", action="store_true", help="run only the create group")
     parser.add_argument("--only-render", action="store_true", help="run only the render group")
     parser.add_argument("--only-pick",   action="store_true", help="run only the pick group")
+    parser.add_argument("--only-query",  action="store_true", help="run only the query group (terrain_raycast)")
     parser.add_argument("--only-regions", action="store_true", help="run only the regions group")
     parser.add_argument("--only-sculpt", action="store_true", help="run only the sculpt group (MCP strokes and the Terrain tool)")
     parser.add_argument("--only-undo",   action="store_true", help="run only the undo group")
@@ -2658,7 +2821,7 @@ def main():
     parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags onto a terrain)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
-    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
+    run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
                    or args.only_place)
 
     start = time.monotonic()
@@ -2690,6 +2853,11 @@ def main():
             run_render(editor, scene, created, baseline_path)
         if run_all or args.only_pick:
             run_pick(editor, scene, created)
+        if run_all or args.only_query:
+            log_start = len(pav.read_log())
+            run_query(editor)
+            warnings = [line for line in pav.read_log()[log_start:].splitlines() if ("] [W] [" in line) or ("] [E] [" in line)]
+            check("query: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_regions:
             log_start = len(pav.read_log())
             run_regions(editor, scene)

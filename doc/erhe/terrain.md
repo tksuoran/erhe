@@ -51,6 +51,9 @@ into a scene. Every function runs on whichever thread owns the
   32 x 32 samples.
 - `Chunk_mesh_buffers` -- caller-owned output and scratch of
   `build_chunk_mesh()`.
+- `Ray_hit` -- the distance in metres along the ray, the local position, the
+  geometric normal of the triangle hit (its front side, +Y up) and the
+  `Ray_face` hit (`front` or `back`).
 
 ## Public API
 
@@ -68,6 +71,24 @@ into a scene. Every function runs on whichever thread owns the
   the sample normals with the same weights. Both are empty where no quad
   exists; a position on the far edge of the allocated area belongs to the
   quad before it.
+- `intersect_ray(terrain, origin, direction, max_distance)`: the nearest
+  hit of a ray, in local positions, on the triangles level 0 of the chunk
+  mesh draws (the quad split of "Coordinates", without skirts), from either
+  side, within `max_distance` metres (infinity for no limit). The direction
+  need not be unit length. It is empty without a hit, and for a non-finite
+  origin, a zero or non-finite direction, or a NaN or negative maximum
+  distance. Each allocated region in turn clips the ray to the (x, z) span
+  of its quads (its first sample to the first sample of the next region)
+  and walks the quads the ray crosses there in order, a 2D grid traversal,
+  testing the two triangles of each existing quad (Moller-Trumbore in
+  double precision, with a barycentric slack of 1e-9 so a ray through a
+  shared edge hits); the walk of a region stops at its first quad with a
+  hit. A ray running along a grid line also tests the quads on the line's
+  other side, so a ray on the far edge of the allocated area hits as
+  `get_height()` there answers. The cost is the allocated regions plus the
+  quads the ray crosses inside them, never the gaps between sparse regions;
+  the query allocates nothing. A hit's height equals `get_height()` at its
+  (x, z) up to rounding, also on a quad's diagonal.
 - `get_sample_normal()` / `make_sample_normal()`: central differences of
   the heights, read across region borders, one sided where a neighbour is
   not allocated.
@@ -232,7 +253,13 @@ normal on a plane, a pinned value of `hash_heights()`, the noise limits,
 the chunk build (counts per level, normals, region UV texcoords, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound
 the deviation, negative chunk coordinates, a known bump, skirts), the dirty
-chunk rule and the region byte form.
+chunk rule, the region byte form, and the ray query (flat hits, the back
+face, the maximum distance and invalid input, rays on grid lines and far
+edges, a ray entering from outside, unallocated quads and the corner quad,
+sparse regions, the quad diagonal, a plane at negative coordinates, and
+agreement with `get_height()` and a brute force over every triangle for
+some hundreds of rays on a noise terrain, from above, from below, parallel
+to the grid lines and vertical).
 
 ## Future work
 

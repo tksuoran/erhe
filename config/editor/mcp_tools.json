@@ -1594,6 +1594,54 @@
     "name": "terrain_get_height"
   },
   {
+    "description": "Cast a world ray at a terrain (doc/editor/terrain.md): the nearest hit on the triangles level 0 of the chunk mesh draws, without the skirts, from the front (above) or the back (below). Replies terrain_id and hit true with distance (metres along the ray), position (world), normal (world, the geometric normal of the triangle hit, pointing up) and face (front or back), or terrain_id and hit false.",
+    "inputSchema": {
+      "properties": {
+        "direction": {
+          "description": "Ray direction in world space [x, y, z], non-zero (normalized internally)",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "max_distance": {
+          "description": "Maximum hit distance in metres, non-negative (default: no limit)",
+          "type": "number"
+        },
+        "origin": {
+          "description": "Ray origin in world space [x, y, z]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name",
+        "origin",
+        "direction"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_raycast"
+  },
+  {
     "description": "Add one region to a terrain (doc/editor/terrain.md) as ONE undo entry, executed at once: the region is filled flat or from fractal noise (the fill of terrain_create; a noise fill with the parameters of a neighbour joins it continuously), and the chunks of the region and the neighbour chunks across its borders are rebuilt. Refused when the region is allocated, out of range (+-1048576) or the terrain would exceed 4096 x 4096 samples. Undo removes it, redo restores the same heights. The reply is the terrain_get reply plus scene_name.",
     "inputSchema": {
       "properties": {

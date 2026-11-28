@@ -19,6 +19,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (`doc/erhe/primitive.md` "Triangle soup to mesh").
 - `erhe::scene_renderer`: `Shader_debug::terrain_checker` (39), a checker of texcoord 0 (one cell per unit after the
   base color texture transform) shaded by V.N without scene lights (`doc/erhe/shader_variants.md` "Terrain checker").
+- `erhe::terrain`: `intersect_ray()`, `Ray_hit`, `Ray_face` and `c_str(Ray_face)`, the nearest hit of a ray on the
+  level 0 surface by a grid walk over the allocated regions (`doc/erhe/terrain.md` "Public API").
 - `erhe::terrain`: `Chunk_mesh_buffers::texcoords`, the region UV of each chunk vertex (`doc/erhe/terrain.md` "Chunk
   meshes").
 - `erhe::terrain`: new library (`doc/erhe/terrain.md`) - `Terrain_data`, `Region`, `Region_map`, `Sample_rectangle`,

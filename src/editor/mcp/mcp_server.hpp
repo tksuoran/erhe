@@ -298,6 +298,7 @@ private:
     auto action_terrain_create                (const nlohmann::json& args) -> std::string;
     auto query_terrain_get                    (const nlohmann::json& args) -> std::string;
     auto query_terrain_get_height             (const nlohmann::json& args) -> std::string;
+    auto query_terrain_raycast                (const nlohmann::json& args) -> std::string;
     auto action_terrain_add_region            (const nlohmann::json& args) -> std::string;
     auto action_terrain_remove_region         (const nlohmann::json& args) -> std::string;
     auto action_terrain_set_surface           (const nlohmann::json& args) -> std::string;

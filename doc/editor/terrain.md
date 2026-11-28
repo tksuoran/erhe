@@ -69,7 +69,11 @@ opening the file loads them ("Storage").
   `get_local_position()` maps world (x, z) into the terrain's local (x, z),
   and `get_world_height()` / `get_world_normal()` answer the height and the
   normal of `Terrain_data::get_height()` / `get_normal()` in world space,
-  empty where no quad exists.
+  empty where no quad exists. `intersect_world_ray()` is
+  `erhe::terrain::intersect_ray()` of a world ray: the origin and the
+  direction go into the local frame, the hit's position and normal come
+  back to world space, and its distance is in world metres since the
+  terrain keeps unit scale.
 
 ## Chunks
 
@@ -624,6 +628,11 @@ not met in practice).
   chunks (coordinate, node id, name).
 - `terrain_get_height`: the world height, position and normal at world
   (x, z), or `outside` where no quad exists.
+- `terrain_raycast`: world `origin` and `direction` (arrays of 3 finite
+  numbers, the direction non-zero) and an optional `max_distance` (metres,
+  not negative; no limit without it); replies `terrain_id` and `hit` false,
+  or `terrain_id`, `hit` true, `distance`, the world `position`, the world `normal` of the triangle
+  hit and `face` (`front` or `back`), from `intersect_world_ray()`.
 - `terrain_add_region`: `region` [i, j] and `fill` (that of
   `terrain_create`); refused with an MCP error by
   `terrain_region_add_refusal()`. Executes a `Terrain_region_operation` at
@@ -652,8 +661,8 @@ not met in practice).
   `terrain_set_tool_settings` sets operation, radius, strength and falloff
   as the widgets do, each argument type-checked and range-checked before any
   changes.
-- `terrain_get`, `terrain_get_height` and `terrain_get_tool_settings` are
-  reads the MCP server serves
+- `terrain_get`, `terrain_get_height`, `terrain_raycast` and
+  `terrain_get_tool_settings` are reads the MCP server serves
   while a live edit is open, so a check reads the heights during a held
   stroke.
 - `set_active_tool` and `get_input_state` name the tool `terrain`.
@@ -696,7 +705,18 @@ reddens it, and a box above it darkens terrain pixels, at least as many as
 the box covers, while the rest keeps its color)
 and `--only-pick`
 (`raycast` straight down meets `terrain_get_height` within 1 mm, a viewport
-click on a chunk selects the terrain) and `--only-regions` (a noise region
+click on a chunk selects the terrain) and `--only-query` (`terrain_raycast`
+on a flat terrain hits straight down and obliquely at the known world
+positions and distances, from below on the back face; a ray beside the
+terrain, beyond its far edge, pointing away, from below pointing down and
+beyond `max_distance` misses while a control ray beside each hits; 40 rays
+at points of a noise terrain of short features on a 0.5 m grid, 10 of them
+from below, hit at the `terrain_get_height` height within 1 mm with the
+expected face, and those from above at the distance of `raycast` on the
+chunk meshes within 1 mm; a removed region takes its quads out of the ray
+and undo brings them back; a terrain moved by `set_node_transform` is hit
+at its new place and not at a point it left; the argument refusals; no
+warning or error in the log) and `--only-regions` (a noise region
 added beside the terrain raises the counts and draws the quads across the
 border in `raycast` and `terrain_get_height`; its heights equal those of a
 reference terrain made at once over the same region set with the same fill,
