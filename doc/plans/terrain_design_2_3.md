@@ -157,8 +157,6 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-3. E3 and E4: brush shapes and foliage on the terrain, navigation input;
-   verify groups `--only-place` (extended) and `--only-navigation`.
 4. E6 and E7 in `erhe::terrain`: the surface map, its brush operations
    and stroke record, the rule's weights, the chunk builder's weight
    attributes, the surface byte form; `erhe_terrain_tests`.
@@ -193,6 +191,20 @@ Filled in as the steps are built.
   falls. Move the terrain with the transform tool: dropped boxes land on
   it where it is. Change Collision Level in Properties: bodies on the
   terrain keep resting (within the coarser level's error on slopes).
+- E3, content on the terrain: with a palette brush chosen in the Brush tool
+  (not kit mode), hover the flat terrain, a sculpted plateau's top and its
+  slope: the preview sits on the surface under the pointer, tilted onto the
+  slope; a click places it there, under the scene root. Paint foliage with
+  the Foliage Paint tool on the terrain: the items stand on the surface and
+  are listed at the scene root in the Scene Hierarchy, not under the
+  terrain; a sculpt stroke beside them leaves them in place; the erase
+  stroke removes them and undo brings them back; Save Scene, close and open
+  the file: the foliage is there.
+- E4, navigation: mark a node standing on the terrain as the navigation
+  seed and build the navigation mesh (Mesh > Build Navigation Mesh): the
+  visualization covers the terrain; sculpt a steep plateau, build again:
+  its wall has no polygons, its top is drawn unreachable (magenta) and the
+  ground around it reachable (green).
 
 ## For the user to rule on
 
@@ -207,3 +219,7 @@ Filled in as the steps are built.
   stroke bodies rest on the surface of the stroke's start.
 - Foliage painted on a terrain is not parented to it and does not move
   with a terrain that is moved.
+- A stored navigation mesh over a terrain opens stale: the saved item names
+  its input meshes by uid, and the chunks are new meshes at the open. Naming
+  a chunk input by the terrain's storage id and the chunk coordinate would
+  keep it current.

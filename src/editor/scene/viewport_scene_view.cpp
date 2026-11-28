@@ -1194,6 +1194,10 @@ void Viewport_scene_view::update_hover_with_id_render()
                 }
             }
         }
+        if (!entry.normal.has_value()) {
+            // No facet to read (a raytrace without Geometry, such as a terrain chunk): the normal of the mesh's raytrace hit.
+            entry.normal = get_raytrace_normal(*scene_mesh);
+        }
     }
 
     using namespace erhe::utility;

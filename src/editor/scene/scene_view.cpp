@@ -623,6 +623,36 @@ void Scene_view::update_grid_hover()
     set_hover(Hover_entry::grid_slot, entry);
 }
 
+auto Scene_view::get_raytrace_normal(const erhe::scene::Mesh& mesh) const -> std::optional<glm::vec3>
+{
+    const std::shared_ptr<Scene_root> scene_root = get_scene_root();
+    const std::optional<glm::vec3> ray_origin    = get_control_ray_origin_in_world();
+    const std::optional<glm::vec3> ray_direction = get_control_ray_direction_in_world();
+    if (!scene_root || !ray_origin.has_value() || !ray_direction.has_value() || m_hover_gated_by_load) {
+        return {};
+    }
+    erhe::raytrace::Ray ray{
+        .origin    = ray_origin.value(),
+        .t_near    = 0.0f,
+        .direction = ray_direction.value(),
+        .time      = 0.0f,
+        .t_far     = 9999.0f,
+        .mask      = Hover_entry::raytrace_slot_masks[Hover_entry::content_slot],
+        .id        = 0,
+        .flags     = 0
+    };
+    erhe::raytrace::Hit hit;
+    scene_root->get_raytrace_scene().intersect(ray, hit);
+    if (hit.instance == nullptr) {
+        return {};
+    }
+    const erhe::scene::Raytrace_primitive* const raytrace_primitive = static_cast<const erhe::scene::Raytrace_primitive*>(hit.instance->get_user_data());
+    if ((raytrace_primitive == nullptr) || (raytrace_primitive->mesh != &mesh) || !(glm::length(hit.normal) > 0.0f)) {
+        return {};
+    }
+    return glm::normalize(hit.normal);
+}
+
 void Scene_view::update_hover_with_raytrace(const uint32_t slot_bits)
 {
     const auto& scene_root = get_scene_root();

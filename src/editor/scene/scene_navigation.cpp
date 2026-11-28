@@ -5,6 +5,7 @@
 #include "navigation/make_navigation_build_settings.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/static_mesh_set.hpp"
+#include "terrain/terrain.hpp"
 #include "config/generated/navigation_settings.hpp"
 #include "config/generated/scene_export_settings.hpp"
 
@@ -28,7 +29,7 @@ namespace {
 // A mesh that would be navigation input if it entered after the build (the job also tests bounds, physics and animation).
 [[nodiscard]] auto is_input_candidate(const erhe::scene::Mesh& mesh) -> bool
 {
-    return is_navigation_input_flag_admitted(mesh.get_flag_bits()) && !mesh.skin;
+    return is_navigation_input_admitted(mesh, mesh.get_flag_bits()) && !mesh.skin;
 }
 
 [[nodiscard]] auto shapes_equal(const erhe::scene::Mesh& mesh, const std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>>& shapes) -> bool
@@ -59,11 +60,29 @@ auto is_navigation_input_flag_admitted(const uint64_t flag_bits) -> bool
         ((flag_bits & Editor_item_flags::pass_through)      == 0);
 }
 
+auto is_navigation_input_despite_session_only(const erhe::scene::Mesh& mesh) -> bool
+{
+    return find_chunk_terrain(mesh) != nullptr;
+}
+
+auto is_navigation_input_admitted(const erhe::scene::Mesh& mesh, const uint64_t flag_bits) -> bool
+{
+    if (is_navigation_input_flag_admitted(flag_bits)) {
+        return true;
+    }
+    // The flags first: only a session_only content mesh that is no render proxy reaches the hierarchy read (a terrain's
+    // chunks, draw-mode cards), and an async load's worker registers none of those.
+    return
+        ((flag_bits & erhe::Item_flags::session_only) != 0) &&
+        is_navigation_input_flag_admitted(flag_bits & ~erhe::Item_flags::session_only) &&
+        is_navigation_input_despite_session_only(mesh);
+}
+
 auto is_navigation_input_mesh(const erhe::scene::Mesh& mesh, const std::unordered_set<const erhe::scene::Node*>& animated_nodes) -> bool
 {
     // The PVS static set (doc/editor/pvs.md D3) with translucent meshes.
     return
-        is_navigation_input_flag_admitted(mesh.get_flag_bits()) &&
+        is_navigation_input_admitted(mesh, mesh.get_flag_bits()) &&
         !mesh.skin &&
         mesh.get_aabb_world().is_valid_3d() &&
         !is_moved_by_physics(mesh) &&
@@ -237,7 +256,7 @@ void Scene_navigation::install_loaded(
             Input_state state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .shapes_known = entry.shapes_known};
             state.transform_matches = (root_relative(*scene_mesh) == state.root_from_node);
             state.shapes_match      = state.shapes_known && shapes_equal(*scene_mesh, state.shapes);
-            state.admitted          = is_navigation_input_flag_admitted(scene_mesh->get_flag_bits());
+            state.admitted          = is_navigation_input_admitted(*scene_mesh, scene_mesh->get_flag_bits());
             if (!state.is_valid()) {
                 ++m_invalid_count;
             }
@@ -424,7 +443,7 @@ void Scene_navigation::on_mesh_registered(const erhe::scene::Mesh& mesh)
         state.registered        = true;
         state.transform_matches = (root_relative(mesh) == state.root_from_node);
         state.shapes_match      = state.shapes_known && shapes_equal(mesh, state.shapes);
-        state.admitted          = is_navigation_input_flag_admitted(mesh.get_flag_bits());
+        state.admitted          = is_navigation_input_admitted(mesh, mesh.get_flag_bits());
     });
 }
 
@@ -446,8 +465,8 @@ void Scene_navigation::on_mesh_unregistered(const erhe::scene::Mesh& mesh)
 void Scene_navigation::on_mesh_flags_changed(const erhe::scene::Mesh& mesh, const uint64_t old_flag_bits, const uint64_t new_flag_bits)
 {
     // Hover and selection bits change often: only an admission change is followed.
-    const bool was_admitted = is_navigation_input_flag_admitted(old_flag_bits);
-    const bool is_admitted  = is_navigation_input_flag_admitted(new_flag_bits);
+    const bool was_admitted = is_navigation_input_admitted(mesh, old_flag_bits);
+    const bool is_admitted  = is_navigation_input_admitted(mesh, new_flag_bits);
     if (was_admitted == is_admitted) {
         return;
     }

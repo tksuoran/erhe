@@ -18,14 +18,14 @@ Implements the brush system for placing parametric mesh shapes onto surfaces.
 
 - **`Brush_tool`** -- A `Tool` for placing brushes on hovered surfaces. Handles:
   - Preview mesh display (translucent ghost of the brush at the placement position)
-  - Snapping to hovered polygon face or grid
+  - Snapping to hovered polygon face or grid ("Placement frame")
   - Scale-to-match (match face size of target)
   - Insert operation (creates an `Item_insert_remove_operation` via `Operation_stack`), on a right press with no modifier key held - a right press with a modifier belongs to the camera (Alt + right drag tumbles)
   - Brush rotation (cycle through face offsets)
   - Brush picking (select brush from hovered mesh)
   - Drag-and-drop brush placement from content library
 
-- **`Reference_frame`** -- Computes a coordinate frame for a specific polygon face, used to align a brush to a surface. Defined by a facet index and corner offset.
+- **`Reference_frame`** -- Computes a coordinate frame for a specific polygon face, used to align a brush to a surface. Defined by a facet index and corner offset, by a grid point, or by a surface point and normal ("Placement frame").
 
 - **`Brush_placement`** -- The value group of the placed node that records how a brush was placed (which brush, which face, which corner offset), keyed on `Brush_placement.brush` and read with `read_brush_placement(node)` (`doc/erhe/property_system.md` section 4.11). Session values: no file carries them.
 
@@ -135,6 +135,36 @@ something needs it.
   caller places the square itself rather than at the ImGui cursor - and act on
   the `Brush_thumbnail_result` it returns: draw the site's own icon for `icon`,
   and nothing further for `thumbnail` or `spinner`.
+
+## Placement frame
+
+Outside kit mode the Brush tool aligns a face of the brush with a frame of the
+hovered surface (`Brush_tool::update_preview_mesh_node_transform()`); the
+preview and the insert take the same transform.
+
+- A mesh whose raytrace shape has a Geometry, with a facet under the pointer:
+  the facet's frame (`Reference_frame` of the facet, outward), in the mesh's
+  node space: the facet normal, a tangent from the facet centroid toward its
+  first edge's midpoint, and the centroid as origin with Snap to Polygon
+  (default) or the hit point without it. Use Matching Face takes the brush
+  face of the hovered facet's corner count, and Scale to Match scales the
+  brush so that face's size matches the facet's.
+- The grid: the grid's frame at the grid-snapped point, at the grid scale.
+- A surface with no facet to read (a raytrace built from a soup without a
+  Geometry, such as a terrain chunk, or a proxy raytrace whose Geometry is
+  not built yet): the frame of the hit (`Frame_source::surface_point`), in
+  the mesh's node space: the hit point as origin, the hit normal turned
+  toward the viewer (for a hover of the ID pass, which reads no facet there,
+  the normal of the mesh's raytrace hit along the pointer ray,
+  `Scene_view::get_raytrace_normal()`), and world X made orthogonal to the normal as tangent
+  (world Z where the normal lies within about 26 degrees of X). It has no
+  corners and no size: the brush face is the one of the selected corner
+  count, and the brush keeps the tool's scale.
+
+The insert goes under the scene root by default; with Parent to Hovered it
+goes under the hovered mesh unless that mesh takes no child
+(`refuses_instance_child()`: a terrain part, a reference instance's
+interior, a child of a locked kit layout node), and then under the root.
 
 ## Parts
 

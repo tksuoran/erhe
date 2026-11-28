@@ -18,6 +18,7 @@
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/node_transform_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_view.hpp"
@@ -914,7 +915,7 @@ void Brush_tool::on_motion()
         erhe::scene::Node* hover_node = hover_scene_mesh.get();
         if (hover_node != nullptr) {
             if (m_hover.position.has_value()) {
-                m_hover.position = hover_node->transform_direction_from_world_to_local(m_hover.position.value());
+                m_hover.position = hover_node->transform_point_from_world_to_local(m_hover.position.value());
             }
         }
     }
@@ -979,17 +980,17 @@ auto Brush_tool::get_placement_corner0() const -> GEO::index_t
 auto Brush_tool::update_hover_frame_from_mesh() -> bool
 {
     std::shared_ptr<erhe::scene::Mesh> hover_scene_mesh = m_hover.scene_mesh_weak.lock();
-    if (
-        !hover_scene_mesh ||
-        (m_hover.scene_mesh_primitive_index == std::numeric_limits<std::size_t>::max()) ||
-        (!m_hover.geometry)
-    ) {
+    if (!hover_scene_mesh) {
         return false;
     }
 
     const erhe::scene::Node* node = hover_scene_mesh.get();
-    if (node == nullptr) {
-        return false;
+    if (
+        (m_hover.scene_mesh_primitive_index == std::numeric_limits<std::size_t>::max()) ||
+        !m_hover.geometry ||
+        (m_hover.facet == GEO::NO_INDEX)
+    ) {
+        return update_hover_frame_from_surface_point(*node);
     }
 
     auto* geometry = m_hover.geometry.get();
@@ -1006,6 +1007,30 @@ auto Brush_tool::update_hover_frame_from_mesh() -> bool
     m_world_from_hover         = node->world_from_node();
     m_hover_frame              = hover_frame;
     m_hover_facet_corner_count = geo_mesh.facets.nb_corners(m_hover.facet);
+    return true;
+}
+
+auto Brush_tool::update_hover_frame_from_surface_point(const erhe::scene::Node& node) -> bool
+{
+    if (!m_hover.position.has_value() || !m_hover.normal.has_value() || !(glm::length(m_hover.normal.value()) > 0.0f)) {
+        return false;
+    }
+    glm::vec3 world_normal = glm::normalize(m_hover.normal.value());
+    // A back face faces the viewer, as in on_motion().
+    Scene_view* const scene_view = get_hover_scene_view();
+    const std::optional<glm::vec3> ray_direction = (scene_view != nullptr) ? scene_view->get_control_ray_direction_in_world() : std::optional<glm::vec3>{};
+    if (ray_direction.has_value() && (glm::dot(world_normal, ray_direction.value()) > 0.0f)) {
+        world_normal = -world_normal;
+    }
+    // No polygon edge to align to: the tangent is world X in the surface plane, world Z where the normal is near X.
+    const glm::vec3 axis          = (std::abs(world_normal.x) < 0.9f) ? glm::vec3{1.0f, 0.0f, 0.0f} : glm::vec3{0.0f, 0.0f, 1.0f};
+    const glm::mat4 world_from_node = node.world_from_node();
+    const glm::mat3 linear          = glm::mat3{world_from_node};
+    const glm::vec3 local_tangent   = glm::inverse(linear) * axis;
+    const glm::vec3 local_normal    = glm::transpose(linear) * world_normal;
+
+    m_world_from_hover = world_from_node;
+    m_hover_frame      = Reference_frame{to_geo_vec3f(m_hover.position.value()), to_geo_vec3f(local_normal), to_geo_vec3f(local_tangent)};
     return true;
 }
 
@@ -1048,6 +1073,9 @@ auto Brush_tool::update_brush_frame(Brush& brush) -> bool
     if (m_scale_to_match) {
         if (m_hover.slot == Hover_entry::grid_slot) {
             m_transform_scale = m_grid_scale;
+        } else if (hover_frame.m_frame_source == Frame_source::surface_point) {
+            // No hovered polygon whose size to match.
+            m_transform_scale = m_scale;
         } else {
             const float hover_scale = hover_frame.scale();
             const float brush_scale = brush_frame.scale();
@@ -1553,7 +1581,8 @@ void Brush_tool::do_insert_operation(Brush& brush)
         }
     }
     if (!parent && m_parent_to_hovered) {
-        if (hover_node) {
+        // A sealed part (a terrain chunk, an instance's interior) takes no child: the shape goes under the root.
+        if ((hover_node != nullptr) && !refuses_instance_child(*hover_node)) {
             parent = std::static_pointer_cast<erhe::scene::Node>(hover_node->shared_from_this());
         } else if (root_node) {
             parent = root_node;

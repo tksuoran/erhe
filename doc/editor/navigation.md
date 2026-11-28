@@ -202,11 +202,22 @@ shape without a body, the water, carries that flag
 admission (`is_navigation_input_flag_admitted()`), so setting or clearing it
 on a mesh changes the input as hiding or showing it does.
 
+The chunk meshes of terrains are input although they are session-only:
+`is_navigation_input_despite_session_only()` holds for a mesh whose parent is
+a terrain's chunk root (`find_chunk_terrain()`, `doc/editor/terrain.md`
+"Navigation"), and `is_navigation_input_admitted()` (the flag admission with
+`session_only` waived for such a mesh) is the admission the job, the
+staleness hooks and the opened scene's input check use. A chunk is read from
+the soup its terrain keeps resident for collision (`Terrain_chunk::surface`),
+up to level 0's surface index count, so its skirt triangles are not input.
+
 The job's main-thread start lists the meshes with their root-relative
 transforms (`inverse(root.world_from_node) * world_from_node`, the
 world-space bake's space) and the render shapes of their primitives, and
-holds each distinct shape. On the worker each shape is read once, however
-many nodes share it: its triangle soup (`Primitive_shape::get_triangle_soup()`,
+holds each distinct shape, and for a terrain chunk the chunk's resident
+soup with its level 0 surface index count (`Terrain::find_chunk()`). On the
+worker each shape is read once, however
+many nodes share it: a chunk's held soup up to that count, its triangle soup (`Primitive_shape::get_triangle_soup()`,
 resident or read back from its file) or, for a geometry-normative shape, the
 triangles `erhe::primitive::derive_triangle_soup()` derives from its Geometry
 (one derive per Geometry at a time) - the two sources an Export reads for the
@@ -328,13 +339,14 @@ a new mesh or shape never compares as the built one.
   follows, `doc/editor/world_space_bake.md` "Validity"): an input mesh whose
   root-relative transform (bit for bit) or render shapes differ from the
   built ones, an input mesh that left the scene, or a candidate mesh (content,
-  visible, not a proxy, not session-only, not skinned) that entered it:
+  visible, not a proxy, not session-only unless a terrain chunk, not skinned)
+  that entered it:
   "geometry changed". The undo of the move, edit, removal or addition ends it.
 - `on_mesh_flags_changed` (old and new flag bits): the input admission reads
   `content`, `visible` (the effective visibility, which an ancestor's hide
   mirrors into the mesh's flag word, so the hook fires for it too),
   `render_proxy`, `session_only` and `world_space_form`
-  (`is_navigation_input_flag_admitted()`). An input mesh that stops being
+  (`is_navigation_input_admitted()`). An input mesh that stops being
   admitted (hidden) leaves the input, and a mesh the build did not read that
   becomes admitted (shown) enters it: "geometry changed", ended when the bits
   are back (the undo, or hiding / showing again). Changes of other bits
@@ -559,6 +571,9 @@ unreferenced and of all items keep the item; that Clear removes the item and
 the record and a reopen installs nothing; and that `get_scene_materials` lists
 no navigation material. It prints one line per check and exits non-zero on a
 failure.
+
+A terrain as input is checked by `scripts/terrain_verify.py --only-navigation`
+(`doc/editor/terrain.md` "Verification").
 
 The Export stage ("Export") is checked by the navigation section of
 `scripts/prepared_asset_verify.py` (`--only-navigation`), on a 20 m floor

@@ -15,7 +15,8 @@ enum class Frame_source : unsigned int
 {
     invalid,
     derived_from_surface_points,
-    direct_tangent_frame
+    direct_tangent_frame,
+    surface_point // a point and a normal on a surface without polygons: no corners, no size
 };
 
 class Grid;
@@ -30,6 +31,9 @@ public:
         Frame_orientation frame_orientation);
 
     Reference_frame(const Grid& grid, const Grid_frame& grid_frame, const GEO::vec3f& position);
+
+    // The tangent is the hint made orthogonal to the normal.
+    Reference_frame(const GEO::vec3f& position, const GEO::vec3f& normal, const GEO::vec3f& tangent_hint);
 
     void transform_by(const GEO::mat4f& m);
 

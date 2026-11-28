@@ -128,12 +128,8 @@ opening the file loads them ("Storage").
   by `raycast`
   and a surface of the placement rays like any mesh, and the skirt walls on
   the outer edge of the allocated area are such surfaces too (a raytrace of
-  the surface triangles alone would need a second soup). A Level Kit shape
-  dragged over the terrain, or placed by the Brush tool's kit mode, takes its
-  pose from that ray hit alone (`doc/editor/level_tools.md` "Placing in the
-  viewport"): it previews and lands on the surface under the pointer, module
-  snap and the surface options applied as on any mesh, whether the surface
-  is sculpted or lies in the editor grid's plane.
+  the surface triangles alone would need a second soup). What is placed on
+  the terrain through these hits is "Content on the terrain".
 
 ## Collision
 
@@ -223,6 +219,59 @@ opening the file loads them ("Storage").
   that rebuilt 4 chunks 7.6 ms; 256 chunks (1024 x 1024 samples) 0.46 s
   at the create and at the open, whose whole open then takes 2.2 s (1.7 s
   of it the chunk build).
+
+## Content on the terrain
+
+- Kit pieces: a Level Kit shape dragged over the terrain, or placed by the
+  Brush tool's kit mode, takes its pose from the placement ray hit alone
+  (`doc/editor/level_tools.md` "Placing in the viewport"): it previews and
+  lands on the surface under the pointer, module snap and the surface
+  options applied as on any mesh, whether the surface is sculpted or lies
+  in the editor grid's plane.
+- Brush shapes outside kit mode: a chunk's raytrace has no Geometry, so the
+  hover has no facet, and the Brush tool aligns the brush with the frame of
+  the hit point and the triangle's normal (`doc/editor/brushes.md`
+  "Placement frame"): the shape previews and lands on the surface under the
+  pointer, turned onto the normal, with the brush face of the selected
+  corner count and the tool's scale (no facet to snap to, match or scale
+  to). The new node goes under the scene root; Parent to Hovered does not
+  put it under a chunk, which takes no child.
+- Foliage: the Foliage Paint tool and MCP `level_foliage_paint` paint on the
+  terrain as on any mesh, but a chunk is `session_only`, so the foliage
+  sampler gives an item painted on it no support and the item goes under the
+  scene root, in world space (`doc/editor/level_tools.md` "Foliage paint"):
+  scene content of the scene's own file, never a child of a terrain part. A
+  chunk rebuild leaves it where it is, the erase stroke and the foliage index
+  find it like any foliage item at the root, and undo, redo, save and open
+  treat it as any other node. The item does not follow the heights: sculpting
+  under foliage leaves it at its height, a moved terrain leaves it where
+  it was, and deleting the terrain leaves it in the scene (future work,
+  `doc/plans/terrain.md` "Later").
+
+## Navigation
+
+The navigation mesh build takes the chunk meshes of a visible terrain as
+walkable input although they are `session_only`
+(`is_navigation_input_despite_session_only()`, `doc/editor/navigation.md`
+"Input"): a mesh whose parent is a terrain's chunk root
+(`find_chunk_terrain()`, which reads the mesh's parent and that one's
+parent). The staleness hooks run on the main thread, and `register_mesh`
+also on executor workers for the meshes an async load registers;
+`is_navigation_input_admitted()` tests the flags first, so only a
+`session_only` content mesh that is no render proxy reaches that read
+(the chunks, parented under `item_host_mutex`, and draw-mode cards), and
+an async load registers none of those. The job's main-thread start takes the
+chunk's resident collision soup (`Terrain_chunk::surface.soup`, shared, never
+rebuilt on the worker) and `Terrain_chunk::level0_surface_index_count`, level
+0's surface index count, which every chunk build stores whatever the
+collision level; the worker reads that many indices, so no skirt triangle is
+input. A chunk rebuild swaps the chunk's primitive, which makes the installed
+navigation mesh stale ("geometry changed"), also when the rebuilt heights
+equal the built ones (the undo of a stroke or of a region add); a new or
+removed chunk is a mesh entering or leaving the input, and moving, hiding
+or deleting the terrain is "geometry changed" that its undo ends. The saved navigation item names its
+input meshes by glTF uid; the chunks made at the open are new meshes, so a
+stored navigation mesh over a terrain opens stale until the next build.
 
 ## Structure
 
@@ -928,7 +977,35 @@ within 1 mm and x and z the pointer's rounded to the module, and the
 release places one block at the shown pose as one undo entry; the same
 holds on a slope of the plateau's falloff band, where the preview shows
 with a surface found and its position within the block's size of the
-pointer's surface point). `--keep`
+pointer's surface point; the cube palette brush outside kit mode over the
+flat terrain, the plateau's top and a slope of it previews with the hover
+point at `terrain_raycast`'s height within 1 mm and the brush's centre
+along that triangle's normal from it, and a click places one cube at the
+preview under the scene root as one undo entry; on a translated box with
+Snap to Polygon off the cube previews straight above the hovered point and
+with it on away from it; foliage strokes on the flat
+terrain and on the slope place grass at `terrain_get_height` within 1 mm,
+each a child of the scene root, an erase stroke smaller than the flat stroke
+removes exactly the grass inside its radius and its undo brings it back, undo and redo of the slope
+stroke, a terrain stroke elsewhere that rebuilds the chunk leaves every item
+where it was, and the saved glTF file holds the grass and no chunk, the
+reopened scene every item at its position at the root; no warning or error
+in the log after the Level Kit window's thumbnails besides a kit item drag's
+preview material warning and the Hotbar quad material's glTF export warning) and `--only-navigation` (a
+navigation mesh over a flat 64 x 64 sample terrain reads its chunk as one
+input mesh of 7938 triangles, the surface without the 504 skirt triangles,
+covers the terrain to within 1 m of its edges at the surface's height and
+not beyond them, within 5 % of the expected area; a stroke makes it stale;
+after a steep 6 m plateau and a gentle mound are sculpted no polygon lies
+at the plateau wall's middle heights while its top and the mound's sides
+have polygons, the top is found but not reachable from the seed and the
+ground is, a path across the terrain is found and complete and one onto the
+top is not (different islands); moving, hiding and deleting the terrain
+make it stale and their undo current, a region add makes it stale, and a
+build after a 1 m move lays the ground 1 m higher; a stored navigation mesh
+reopens stale; a
+control scene without the terrain has no polygon over its area; no warning
+or error in the log). `--keep`
 keeps the work directory with the images.
 
 ## Future work

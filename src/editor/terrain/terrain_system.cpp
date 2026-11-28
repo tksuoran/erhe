@@ -213,7 +213,8 @@ auto Terrain_system::make_chunk_primitive(
 void Terrain_system::take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const
 {
     const erhe::terrain::Chunk_level& level = m_chunk_buffers.levels[static_cast<std::size_t>(terrain.get_collision_level())];
-    chunk.surface.index_count = level.surface_index_count;
+    chunk.level0_surface_index_count = m_chunk_buffers.levels[0].surface_index_count;
+    chunk.surface.index_count        = level.surface_index_count;
     if (terrain.get_collision_level() == 0) {
         chunk.surface.indices.reset(); // level 0 reads the soup's own index list
         return;

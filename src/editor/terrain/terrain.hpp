@@ -61,6 +61,8 @@ public:
     bool                               collision_dirty{true};
     // The samples whose triangles changed since the body was built, in grid coordinates; the build wakes over them.
     erhe::terrain::Sample_rectangle    collision_changed{};
+    // Level 0's surface indices: the first of surface.soup's index list, the skirts after them.
+    std::size_t                        level0_surface_index_count{0};
 };
 
 
@@ -148,6 +150,8 @@ public:
     [[nodiscard]] auto get_region_layout() const -> const Terrain_region_layout&;
     [[nodiscard]] auto get_material   () const -> const std::shared_ptr<erhe::primitive::Material>&;
     [[nodiscard]] auto get_chunks     () const -> const Terrain_chunk_map&;
+    // The chunk whose mesh `mesh` is, or nullptr; main thread.
+    [[nodiscard]] auto find_chunk     (const erhe::scene::Mesh& mesh) const -> const Terrain_chunk*;
     // The child that holds the chunk meshes, so the terrain itself has no mesh child.
     [[nodiscard]] auto get_chunk_root () const -> const std::shared_ptr<erhe::scene::Node>&;
 
@@ -199,6 +203,8 @@ void seal_terrain_part(erhe::Item_base& part);
 
 // The terrain whose part `item` is, or nullptr: a part is any descendant of a terrain item.
 [[nodiscard]] auto find_part_terrain(const erhe::Item_base& item) -> Terrain*;
+// The terrain whose chunk mesh `mesh` is (a child of its chunk root), or nullptr; reads the mesh's parent and its parent.
+[[nodiscard]] auto find_chunk_terrain(const erhe::scene::Mesh& mesh) -> Terrain*;
 // The structure rule of a terrain (doc/editor/terrain.md "Structure"): a part is neither removed nor moved on its own,
 // and nothing is added under a terrain or a part.
 [[nodiscard]] auto terrain_part_refusal (const erhe::Item_base& item) -> std::optional<std::string>;

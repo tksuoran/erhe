@@ -78,6 +78,16 @@ Reference_frame::Reference_frame(const Grid& grid, const Grid_frame& grid_frame,
     m_N        = to_geo_vec3f(grid_normal);
 }
 
+Reference_frame::Reference_frame(const GEO::vec3f& position, const GEO::vec3f& normal, const GEO::vec3f& tangent_hint)
+    : m_frame_orientation{Frame_orientation::out}
+    , m_frame_source     {Frame_source::surface_point}
+    , m_centroid         {position}
+{
+    m_N = GEO::normalize(normal);
+    m_T = GEO::normalize(tangent_hint - GEO::dot(tangent_hint, m_N) * m_N);
+    m_B = GEO::normalize(GEO::cross(m_N, m_T));
+}
+
 void Reference_frame::transform_by(const GEO::mat4f& transform)
 {
     switch (m_frame_source) {

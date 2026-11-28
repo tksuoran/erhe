@@ -7,12 +7,14 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/xform.hpp"
+#include "erhe_terrain/terrain_chunk.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <random>
 #include <string>
@@ -91,6 +93,19 @@ auto Terrain::get_material() const -> const std::shared_ptr<erhe::primitive::Mat
 auto Terrain::get_chunks() const -> const Terrain_chunk_map&
 {
     return m_chunks;
+}
+
+auto Terrain::find_chunk(const erhe::scene::Mesh& mesh) const -> const Terrain_chunk*
+{
+    // A chunk mesh stands at the local position of its first sample, a whole number of chunk lengths.
+    const glm::vec3  origin       = mesh.parent_from_node_transform().get_translation();
+    const float      chunk_length = m_data->get_sample_spacing() * static_cast<float>(erhe::terrain::chunk_quad_count);
+    const glm::ivec2 coordinate{
+        static_cast<int>(std::lround(origin.x / chunk_length)),
+        static_cast<int>(std::lround(origin.z / chunk_length))
+    };
+    const Terrain_chunk_map::const_iterator i = m_chunks.find(coordinate);
+    return ((i != m_chunks.end()) && (i->second.mesh.get() == &mesh)) ? &i->second : nullptr;
 }
 
 auto Terrain::get_chunk_root() const -> const std::shared_ptr<erhe::scene::Node>&
@@ -427,6 +442,18 @@ auto find_part_terrain(const erhe::Item_base& item) -> Terrain*
         }
     }
     return nullptr;
+}
+
+auto find_chunk_terrain(const erhe::scene::Mesh& mesh) -> Terrain*
+{
+    // Two parent reads: the chunk root, then the terrain.
+    const std::shared_ptr<erhe::scene::Node> chunk_root = mesh.get_parent_node();
+    if (!chunk_root) {
+        return nullptr;
+    }
+    const std::shared_ptr<erhe::scene::Node> owner   = chunk_root->get_parent_node();
+    Terrain* const                           terrain = dynamic_cast<Terrain*>(owner.get());
+    return ((terrain != nullptr) && (terrain->get_chunk_root() == chunk_root)) ? terrain : nullptr;
 }
 
 auto terrain_part_refusal(const erhe::Item_base& item) -> std::optional<std::string>

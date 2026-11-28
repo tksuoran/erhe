@@ -12,6 +12,7 @@
 #include "scene/scene_navigation.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/static_mesh_set.hpp"
+#include "terrain/terrain.hpp"
 #include "config/generated/navigation_settings.hpp"
 #include "config/generated/scene_export_settings.hpp"
 
@@ -67,6 +68,9 @@ public:
     std::shared_ptr<erhe::primitive::Primitive> primitive; // keeps the shape alive
     erhe::primitive::Primitive_render_shape*    shape{nullptr};
     erhe::geometry::Geometry*                   geometry{nullptr}; // geometry-normative: its derived triangles
+    // A terrain chunk: the resident soup its terrain keeps, read up to the end of level 0's surface (no skirt).
+    std::shared_ptr<erhe::primitive::Triangle_soup> terrain_soup;
+    std::size_t                                 terrain_surface_index_count{0};
     std::vector<glm::vec3>                      positions;
     std::vector<uint32_t>                       indices;
     Navigation_shape_hash                       content_hash; // of the soup read, or of the derived triangles
@@ -204,7 +208,13 @@ auto Navigation_build_job::begin(Scene_root& scene_root) -> std::string
                     Input_shape input_shape{};
                     input_shape.primitive = mesh_primitive.primitive;
                     input_shape.shape     = shape;
-                    if (!shape->has_triangle_soup()) {
+                    const Terrain* const       terrain = find_chunk_terrain(*mesh);
+                    const Terrain_chunk* const chunk   = (terrain != nullptr) ? terrain->find_chunk(*mesh) : nullptr;
+                    ERHE_VERIFY((terrain == nullptr) || (chunk != nullptr)); // the generic path would read the skirts
+                    if (chunk != nullptr) {
+                        input_shape.terrain_soup                = chunk->surface.soup;
+                        input_shape.terrain_surface_index_count = chunk->level0_surface_index_count;
+                    } else if (!shape->has_triangle_soup()) {
                         input_shape.geometry = shape->get_geometry_const().get();
                         if (input_shape.geometry != nullptr) {
                             m_geometry_mutexes.try_emplace(input_shape.geometry, std::make_unique<std::mutex>());
@@ -247,7 +257,9 @@ auto Navigation_build_job::read_triangles() -> bool
     run_parallel(m_executor, m_shapes.size(), [this](const std::size_t i) {
         Input_shape& input_shape = m_shapes[i];
         std::shared_ptr<erhe::primitive::Triangle_soup> soup;
-        if (input_shape.shape->has_triangle_soup()) {
+        if (input_shape.terrain_soup) {
+            soup = input_shape.terrain_soup;
+        } else if (input_shape.shape->has_triangle_soup()) {
             // Resident, or read back from its file.
             soup = input_shape.shape->get_triangle_soup();
             if (!soup) {
@@ -282,7 +294,12 @@ auto Navigation_build_job::read_triangles() -> bool
                 } else {
                     input_shape.positions.resize(positions.size() / 3);
                     std::memcpy(input_shape.positions.data(), positions.data(), input_shape.positions.size() * sizeof(glm::vec3));
-                    input_shape.indices = soup->index_data; // level 0: the stored LOD levels are in lod_index_data
+                    if (input_shape.terrain_soup) {
+                        ERHE_VERIFY(input_shape.terrain_surface_index_count <= soup->index_data.size());
+                        input_shape.indices.assign(soup->index_data.begin(), soup->index_data.begin() + static_cast<std::ptrdiff_t>(input_shape.terrain_surface_index_count));
+                    } else {
+                        input_shape.indices = soup->index_data; // level 0: the stored LOD levels are in lod_index_data
+                    }
                 }
             }
         }

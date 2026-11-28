@@ -248,6 +248,8 @@ private:
     [[nodiscard]] auto get_grid_point(const Hover_placement_hit& placement) const -> glm::vec3;
 
     [[nodiscard]] auto update_hover_frame_from_mesh() -> bool;
+    // A hovered surface without a facet (a raytrace without Geometry): the frame of the hit point and normal.
+    [[nodiscard]] auto update_hover_frame_from_surface_point(const erhe::scene::Node& node) -> bool;
     // The placement hit of the view (Level_kits::get_placement_hover()) as a hover entry; empty when there is none.
     [[nodiscard]] auto make_placement_hover_entry(const Scene_view& scene_view, const std::optional<Hover_placement_hit>& placement) const -> Hover_entry;
     [[nodiscard]] auto update_hover_frame_from_grid() -> bool;

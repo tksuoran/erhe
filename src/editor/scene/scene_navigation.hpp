@@ -104,6 +104,10 @@ public:
 
 // The flag bits of a mesh admit it as navigation input: content, visible (the effective visibility), no proxy, not session-only, not pass_through.
 [[nodiscard]] auto is_navigation_input_flag_admitted(uint64_t flag_bits) -> bool;
+// A session_only mesh that is navigation input all the same: a terrain's chunk (doc/editor/navigation.md "Input").
+[[nodiscard]] auto is_navigation_input_despite_session_only(const erhe::scene::Mesh& mesh) -> bool;
+// is_navigation_input_flag_admitted() of the mesh's flag bits, session_only waived where the predicate above holds.
+[[nodiscard]] auto is_navigation_input_admitted(const erhe::scene::Mesh& mesh, uint64_t flag_bits) -> bool;
 // The mesh is navigation input (doc/editor/navigation.md "Input"); animated_nodes from collect_animated_nodes().
 [[nodiscard]] auto is_navigation_input_mesh(const erhe::scene::Mesh& mesh, const std::unordered_set<const erhe::scene::Node*>& animated_nodes) -> bool;
 // The build settings without the seed search extents, which a flood alone reads.

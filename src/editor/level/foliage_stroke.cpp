@@ -12,6 +12,7 @@
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 
+#include "erhe_item/item_flags.hpp"
 #include "erhe_raytrace/iscene.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
@@ -30,6 +31,21 @@
 namespace editor {
 
 namespace {
+
+// A mesh whose children would not reach the scene file (it or an ancestor is session_only, as a terrain chunk) hosts
+// no foliage: what is painted on it goes under the scene root.
+[[nodiscard]] auto hosts_foliage(const erhe::scene::Mesh& mesh) -> bool
+{
+    if ((mesh.get_flag_bits() & erhe::Item_flags::session_only) != 0) {
+        return false;
+    }
+    for (std::shared_ptr<erhe::scene::Node> node = mesh.get_parent_node(); node; node = node->get_parent_node()) {
+        if ((node->get_flag_bits() & erhe::Item_flags::session_only) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // FD9.4: the candidate rays of a stamp against the scene's surface meshes; the token is the hit mesh's address,
 // read back within the stamp.
@@ -53,7 +69,7 @@ public:
         }
         out_hit.point   = hit.position;
         out_hit.normal  = hit.normal;
-        out_hit.support = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(hit.mesh));
+        out_hit.support = hosts_foliage(*hit.mesh) ? static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(hit.mesh)) : 0;
         return Foliage_ray_outcome::surface;
     }
 

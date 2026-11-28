@@ -95,10 +95,21 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   editor grid, over a sculpted plateau and, after the drag crossed the grid, over both and over a terrain at height 0
   previews with its base at terrain_get_height under it and x / z the pointer's rounded to the module, on a slope of
   the plateau with a surface found and its position within the block's size of the terrain; the release places one block at the shown pose as one undo entry;
+  the cube palette brush outside kit mode over the flat terrain, the plateau's top and its slope previews with the hover
+  point on the terrain and the brush's centre along the triangle's normal, and a click places it there under the scene
+  root; with Snap to Polygon off a cube on a translated box previews above the hovered point; foliage strokes on the
+  terrain place grass on its surface at the scene root, an erase stroke removes what lies inside its radius and undo
+  brings it back, undo and redo of a stroke, a chunk rebuild keeps it, and a save and reopen keeps it (in the scene file,
+  no chunk there);
+- navigation: a navigation mesh over a flat terrain reads its chunk's surface triangles without the skirts and covers
+  it; after sculpting, a steep plateau wall is not walkable while its top and a gentle mound are, the top is another
+  island, a path across the terrain is found; moving, hiding, deleting the terrain and a region add make the mesh stale
+  (the first three undone current), a build after a move follows it; a stored mesh reopens stale; a control scene without the terrain has no
+  polygon over its area;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -2960,6 +2971,15 @@ def run_save_integrity(editor, path_c, path_other):
 
 # --- undo ---------------------------------------------------------------------------------------
 
+def wait_kit_thumbnails(editor):
+    deadline = time.monotonic() + 300.0
+    while time.monotonic() < deadline:
+        editor.wait_frames(5)
+        if editor.call("get_executor_status").get("background_idle") and (sum(editor.call("level_get_kit_thumbnails").get(key, 0) for key in ("queued_count", "building_count")) == 0):
+            return
+    raise RuntimeError("the Level Kit thumbnails did not finish")
+
+
 def settle_viewport_hover(editor, scene):
     """The first hover of a scene's viewport starts the Level Kit window's thumbnails for that scene; they are built
     before a group's log scan starts, so the scan reads the group's own lines."""
@@ -3058,6 +3078,9 @@ def run_place(editor):
                                [[x, 0.0, z] for x in (-16.0, 64.0) for z in (-14.0, 14.0)])
     ltv.hover(editor, viewport, [0.0, PLACE_HEIGHT, 0.0])  # the Level Kit window acts on the last hovered viewport
     check("place setup: the Level Kit window is open", ltv.open_window(editor, ltv.WINDOW), "")
+    # Opening the window builds its row thumbnails, whose apply can log a frame-time warning: the scan starts after them.
+    wait_kit_thumbnails(editor)
+    log_start = len(pav.read_log())
     saved_checks = {label: ltv.is_checked(editor, label) for label in ("Snap To Module", "Snap To Surface", "Orient To Surface", "Place As Layout")}
     saved_distance = editor.call("get_surface_snap_settings", {}).get("connector_snap_distance", 0.0)
     try:
@@ -3137,7 +3160,419 @@ def run_place(editor):
         editor.call("set_surface_snap_settings", {"connector_snap_distance": saved_distance})
         for label, value in saved_checks.items():
             ltv.set_checkbox(editor, label, value)
+    run_place_brush(editor, scene, viewport)
+    run_place_snap_off(editor, scene, viewport)
+    run_place_foliage(editor, scene)  # closes the scene
+    # Two warnings of other subsystems: a kit item drag's preview material (R5.2b) and the hovered view's Hotbar quad
+    # material in the glTF export.
+    unrelated = ("Material 'Kit Stone' on mesh 'brush-Block' entered scene", "glTF export: reference material 'Rendertarget Node' has no file-scope asset key")
+    warnings = [line for line in group_warnings(log_start) if not any(text in line for text in unrelated)]
+    check("place: the group logs no warning or error besides the two unrelated ones", warnings == [], "; ".join(warnings[:3])[:400])
+
+
+def terrain_ray_down(editor, scene, name, x, z):
+    reply = editor.call("terrain_raycast", {"scene_name": scene, "terrain_name": name, "origin": [x, 500.0, z], "direction": [0.0, -1.0, 0.0]})
+    return reply if reply.get("hit") else None
+
+
+def root_child_ids(editor, scene):
+    nodes = editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]
+    return nodes, {n["id"] for n in nodes if n.get("parent") == "root"}
+
+
+def run_place_brush(editor, scene, viewport):
+    """A palette brush (the Brush tool outside kit mode) over a terrain previews and lands on the surface under the pointer,
+    turned by the surface normal: the hovered point is on the terrain and the brush's centre lies along the triangle's
+    normal from it (doc/editor/terrain.md "Content on the terrain", doc/editor/brushes.md)."""
+    import level_tools_verify as ltv  # noqa: E402
+    editor.call("set_active_tool", {"tool": "brush"})
+    brushes = editor.call("get_scene_brushes", {"scene_name": scene}).get("brushes", [])
+    cube = next((b for b in brushes if b.get("name", "").lower() == "cube"), None)
+    check("place brush setup: the scene's content library has the cube brush", cube is not None, json.dumps([b.get("name") for b in brushes])[:200])
+    if cube is None:
+        return
+    editor.call("set_tool_asset", {"tool": "brush", "scene_name": scene, "name": cube["name"]})
+    editor.wait_idle()
+    insert_button = ltv.binding_input(editor, "Brush_tool.insert", "mouse_button")
+    slope_x, slope_z = PLATEAU[0] + math.sqrt(10.3 * 10.3 - 3.6 * 3.6), PLATEAU[1] + 3.6
+    slope_y = named_height(editor, scene, PLACE_NAME, slope_x, slope_z)
+    aims = (("the flat terrain", [27.0, PLACE_HEIGHT, -4.0], False),
+            ("the plateau's top", [7.2, PLACE_HEIGHT + PLATEAU_RISE, 7.1], False),
+            ("a slope of the plateau", [slope_x, slope_y if slope_y is not None else PLACE_HEIGHT, slope_z], True))
+    for label, aim, sloped in aims:
+        ltv.hover(editor, viewport, [aim[0] + 0.4, aim[1], aim[2] + 0.4])
+        ltv.hover(editor, viewport, aim)
+        state = ltv.wait_preview(editor, lambda r: (r.get("preview_position") is not None) and ltv.close(r.get("hover_position") or [99, 99, 99], aim, 0.2))
+        hover_point = state.get("hover_position") or [99.0, 99.0, 99.0]
+        shown = state.get("preview_position")
+        ray = terrain_ray_down(editor, scene, PLACE_NAME, hover_point[0], hover_point[2])
+        normal = ray["normal"] if ray else [0.0, 0.0, 0.0]
+        offset = [(shown[i] - hover_point[i]) for i in range(3)] if shown else [0.0, 0.0, 0.0]
+        length = math.sqrt(sum(c * c for c in offset))
+        along = (sum(offset[i] * normal[i] for i in range(3)) / length) if length > 0.0 else 0.0
+        check(f"place brush: a Cube over {label} previews on the terrain surface under the pointer, turned by its normal: the hover "
+              f"point at terrain_raycast's height within 1 mm and the brush's centre along that triangle's normal from it",
+              (shown is not None) and (ray is not None) and (abs(hover_point[1] - ray["position"][1]) <= 1.0e-3)
+              and (0.05 < length < 2.0) and (along > 0.9999) and ((normal[1] < 0.95) == sloped),
+              f"hover {hover_point}, preview {shown}, ray {ray and ray.get('position')} normal {normal}, offset {offset}")
+        nodes, before_ids = root_child_ids(editor, scene)
+        known = {n["id"] for n in nodes}
+        depth = undo_depth(editor)
+        x, y = ltv.window_point(viewport, aim)
+        editor.call("mouse_click", {"x": x, "y": y, "button": insert_button})
+        editor.wait_idle()
+        nodes, root_ids = root_child_ids(editor, scene)
+        added = [n for n in nodes if (n["id"] not in known) and n.get("content") and not n.get("name", "").startswith("brush-")]
+        placed = editor.call("get_node_details", {"scene_name": scene, "node_id": added[0]["id"]}).get("world_position") if len(added) == 1 else None
+        check(f"place brush: the click over {label} places one Cube at the preview's position under the scene root, one undo entry",
+              (placed is not None) and (shown is not None) and ltv.close(placed, shown, 1.0e-3) and (added[0]["id"] in root_ids)
+              and (undo_depth(editor) == depth + 1),
+              f"added {[(n.get('name'), n.get('parent')) for n in added]}, placed {placed}, preview {shown}, depth {depth} -> {undo_depth(editor)}")
+        if added:
+            editor.call("undo")
+            editor.wait_idle()
+    editor.call("set_active_tool", {"tool": None})
+    editor.wait_idle()
+
+
+def run_place_snap_off(editor, scene, viewport):
+    """Snap to Polygon off on a mesh with Geometry, translated: the preview stands on the hovered point of the face, not
+    on the face's centroid (the hover point in the mesh's node space, doc/editor/brushes.md "Placement frame")."""
+    import level_tools_verify as ltv  # noqa: E402
+    center = [26.0, PLACE_HEIGHT + 0.5, 8.0]
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "snap off box", "size": [3.0, 1.0, 3.0], "position": center, "motion_mode": "none"})
+    editor.wait_idle()
+    box = [n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n.get("name") == "snap off box"]
+    editor.call("set_active_tool", {"tool": "brush"})
+    cube = next((b for b in editor.call("get_scene_brushes", {"scene_name": scene}).get("brushes", []) if b.get("name", "").lower() == "cube"), None)
+    def tool_window_shown():
+        return any((w.get("display_name") == "Tool Properties") and w.get("active") and not w.get("hidden")
+                   for w in editor.call("get_imgui_windows").get("windows", []))
+
+    was_shown = tool_window_shown()
+    # Docked as a tab: focused to the front, so its checkbox takes a click.
+    editor.call("set_window_visibility", {"title": "Tool Properties", "visible": True, "focus": True})
+    editor.wait_frames(3)
+    window_shown = tool_window_shown()
+    if (cube is None) or not box or not window_shown:
+        check("place snap off setup: the box, the cube brush and the Tool Properties window", False, f"box {box}, cube {cube is not None}, window {window_shown}")
+        return
+    editor.call("set_tool_asset", {"tool": "brush", "scene_name": scene, "name": cube["name"]})
+    editor.wait_idle()
+    top = center[1] + 0.5
+    aim = [center[0] + 0.7, top, center[2] + 0.6]
+
+    def snapped():
+        return ltv.is_checked_in(editor, "Tool Properties", "Snap to Polygon")
+
+    def shown_at():
+        ltv.hover(editor, viewport, [aim[0] - 0.3, aim[1], aim[2] - 0.3])
+        ltv.hover(editor, viewport, aim)
+        return ltv.wait_preview(editor, lambda r: (r.get("preview_position") is not None) and ltv.close(r.get("hover_position") or [99, 99, 99], aim, 0.2))
+
+    was_snapped = snapped()
+    if not was_snapped:
+        editor.call("imgui_click", {"window": "Tool Properties", "label": "Snap to Polygon"})
+    on = shown_at()
+    editor.call("imgui_click", {"window": "Tool Properties", "label": "Snap to Polygon"})
+    off_ok = not snapped()
+    off = shown_at()
+    if snapped() != was_snapped:
+        editor.call("imgui_click", {"window": "Tool Properties", "label": "Snap to Polygon"})
+    p_on, p_off, h_off = on.get("preview_position"), off.get("preview_position"), off.get("hover_position") or [99.0, 99.0, 99.0]
+    h_on = on.get("hover_position") or [99.0, 99.0, 99.0]
+    check("place snap off: on a translated box with Snap to Polygon on the cube previews over the hovered facet's centre, away from "
+          "the hovered point; with it off over the hovered point, its centre straight above it on the face's normal",
+          off_ok and (p_on is not None) and (p_off is not None) and (math.dist([p_on[0], p_on[2]], [h_on[0], h_on[2]]) > 0.05)
+          and ltv.close([p_off[0], p_off[2]], [h_off[0], h_off[2]], 1.0e-3) and (abs(h_off[1] - top) < 1.0e-3) and (p_off[1] > top + 0.05),
+          f"snap on {p_on}, snap off {p_off} at hover {h_off}, box centre {center}")
+    if not was_shown:
+        editor.call("set_window_visibility", {"title": "Tool Properties", "visible": False})
+    editor.call("delete_nodes", {"scene_name": scene, "ids": box})
+    editor.wait_idle()
+    editor.call("set_active_tool", {"tool": None})
+    editor.wait_idle()
+
+
+def run_place_foliage(editor, scene):
+    """Foliage painted on a terrain (doc/editor/terrain.md "Content on the terrain"): on the surface, at the scene root (never
+    under a terrain part), found by erase, undone and redone, kept by a chunk rebuild and by a save and reopen."""
+    import level_tools_verify as ltv  # noqa: E402
+    grass = [{"shape": "nature.grass_tuft"}]
+    flat_center = [-18.0, PLACE_HEIGHT, -2.0]
+    slope_x = PLATEAU[0] - 10.5
+    slope_center = [slope_x, named_height(editor, scene, PLACE_NAME, slope_x, PLATEAU[1]) or PLACE_HEIGHT, PLATEAU[1]]
+
+    def paint(center, radius, seed):
+        reply = editor.call("level_foliage_paint", {"scene_name": scene, "stamps": [{"center": center, "normal": [0.0, 1.0, 0.0]}],
+                                                    "palette": grass, "radius": radius, "density": 2.0, "seed": seed})
+        editor.wait_idle()
+        return reply
+
+    def on_terrain_problems(reference, ids):
+        problems = []
+        for node_id in ids:
+            item = reference.get(node_id)
+            if item is None:
+                problems.append(f"{node_id} is no foliage piece")
+                continue
+            p = item["position"]
+            ground = named_height(editor, scene, PLACE_NAME, p[0], p[2])
+            if (ground is None) or (abs(p[1] - ground) > 1.0e-3):
+                problems.append(f"{node_id} at {fmt_point(p)}, terrain height {ground}")
+            if item["parent"] is not None:
+                problems.append(f"{node_id} parent {item['parent']}, not the scene root")
+        return problems
+
+    depth = undo_depth(editor)
+    flat = paint(flat_center, 2.5, 3)
+    slope = paint(slope_center, 1.2, 4)
+    ids = [i["id"] for i in flat.get("items", [])] + [i["id"] for i in slope.get("items", [])]
+    reference = ltv.foliage_reference(editor, scene)
+    slope_heights = [reference[i["id"]]["position"][1] for i in slope.get("items", []) if i["id"] in reference]
+    problems = on_terrain_problems(reference, ids)
+    check("place foliage: strokes on the flat terrain and on a slope of the plateau place grass on the terrain surface "
+          "(terrain_get_height within 1 mm), each a child of the scene root, two undo entries",
+          (flat.get("placed", 0) > 0) and (slope.get("placed", 0) > 0) and (len(ids) == flat["placed"] + slope["placed"]) and not problems
+          and (max(slope_heights or [0.0]) - min(slope_heights or [0.0]) > 0.1) and (undo_depth(editor) == depth + 2),
+          f"placed {flat.get('placed')} + {slope.get('placed')}, slope heights {fmt_point(slope_heights[:4])}, depth {depth} -> {undo_depth(editor)}; "
+          + "; ".join(problems[:4]) + json.dumps(flat)[:200])
+    if not ids:
+        editor.close(scene)
+        return
+    poses = {node_id: reference[node_id]["position"] for node_id in ids if node_id in reference}
+
+    # The erase brush is smaller than the painted disc: what lies inside it goes, what lies beyond it stays.
+    erase_radius = 1.2
+    flat_ids = {i["id"] for i in flat["items"]}
+    inside = {i for i in flat_ids if (i in poses) and (math.dist(poses[i], flat_center) <= erase_radius)}
+    removed = editor.call("level_foliage_remove", {"scene_name": scene, "stamps": [{"center": flat_center}], "radius": erase_radius, "density": 1.0, "seed": 1})
+    editor.wait_idle()
+    after_remove = ltv.foliage_reference(editor, scene)
+    check("place foliage: an erase stroke smaller than the flat stroke finds and removes the grass inside its radius and keeps the "
+          "grass beyond it and on the slope",
+          removed.get("recorded") and bool(inside) and (len(inside) < len(flat_ids)) and (set(removed.get("removed_ids", [])) == inside)
+          and not (inside & set(after_remove)) and ((flat_ids - inside) <= set(after_remove)) and all(i["id"] in after_remove for i in slope["items"]),
+          f"removed {sorted(removed.get('removed_ids', []))[:6]}, inside {sorted(inside)[:6]} ({len(inside)} of {len(flat_ids)})")
+    editor.call("undo")
+    editor.wait_idle()
+    back = ltv.foliage_reference(editor, scene)
+    check("place foliage: the erase's undo brings the grass back at its positions", bool(inside) and all((i in back) and ltv.close(back[i]["position"], poses.get(i, [99, 99, 99]), 1.0e-5) for i in flat_ids), "")
+    editor.call("undo")
+    editor.wait_idle()
+    undone = ltv.foliage_reference(editor, scene)
+    editor.call("redo")
+    editor.wait_idle()
+    redone = ltv.foliage_reference(editor, scene)
+    slope_ids = {i["id"] for i in slope["items"]}
+    check("place foliage: undo of the slope stroke removes its grass, redo puts it back at its positions",
+          not (slope_ids & set(undone)) and all((i in redone) and ltv.close(redone[i]["position"], poses.get(i, [99, 99, 99]), 1.0e-5) for i in slope_ids), "")
+
+    # The terrain is one region of 64 samples: one chunk, which a stroke elsewhere rebuilds.
+    rebuilt = stroke(editor, scene, PLACE_NAME, "raise", [[-25.0, 20.0]], radius=3.0, strength=1.0, time_step=1.0)
+    kept = ltv.foliage_reference(editor, scene)
+    check("place foliage: a stroke elsewhere in the same chunk rebuilds it and leaves every grass item where it was, at the scene root",
+          (rebuilt.get("rebuilt_chunks", 0) >= 1) and all((i in kept) and ltv.close(kept[i]["position"], poses.get(i, [99, 99, 99]), 1.0e-6) and (kept[i]["parent"] is None) for i in ids)
+          and not ltv.foliage_index_problems(editor, scene, kept),
+          f"rebuilt {rebuilt.get('rebuilt_chunks')}")
+
+    grass_names = {n["name"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["id"] in set(ids)}
+    path = os.path.join(OUTPUT_DIR, "place_foliage.gltf")
+    save_scene(editor, scene, path)
+    with open(path, "r", encoding="utf-8") as handle:
+        document = json.load(handle)
+    names = [n.get("name", "") for n in document.get("nodes", [])]
+    grass_in_file = sum(1 for name in names if name in grass_names)
     editor.close(scene)
+    reopened = editor.load(path)
+    loaded = ltv.foliage_reference(editor, reopened)
+    loaded_positions = sorted(tuple(round(c, 4) for c in item["position"]) for item in loaded.values())
+    saved_positions = sorted(tuple(round(c, 4) for c in kept[i]["position"]) for i in ids if i in kept)
+    check("place foliage: the scene file holds the grass and no chunk; the reopened scene has every grass item at its position at the scene root",
+          (not any(name.startswith("chunk ") for name in names)) and (grass_in_file == len(ids)) and (len(loaded) == len(ids))
+          and (loaded_positions == saved_positions)
+          and all(item["parent"] is None for item in loaded.values()) and not ltv.foliage_index_problems(editor, reopened, loaded),
+          f"{len(loaded)} loaded of {len(ids)}, {grass_in_file} grass nodes ({sorted(grass_names)}) of {len(names)} in the file")
+    editor.close(reopened)
+
+
+# --- navigation ---------------------------------------------------------------------------------
+
+NAV_NAME   = "Nav Terrain"
+# One region of 64 x 64 samples at 1 m, flat at 2 m: x and z -32 .. 31 m, one chunk of 63 x 63 quads.
+NAV_ORIGIN = [-32.0, 0.0, -32.0]
+NAV_HEIGHT = 2.0
+NAV_ARGS   = {"name": NAV_NAME, "position": NAV_ORIGIN, "sample_spacing": 1.0, "region_size": 64, "region_min": [0, 0],
+              "region_count": [1, 1], "fill": {"kind": "flat", "height": NAV_HEIGHT}}
+NAV_SURFACE_TRIANGLES = 2 * 63 * 63
+NAV_SKIRT_TRIANGLES   = 2 * 4 * 63
+# A plateau 6 m high with a wall about one sample wide, and a gentle mound beside it.
+NAV_PLATEAU = [10.0, 10.0]
+NAV_RISE    = 6.0
+NAV_MOUND   = [-14.0, 12.0]
+NAV_SEED    = [-20.0, NAV_HEIGHT, -20.0]
+# A terrain move within the seed's search height of the seed.
+NAV_LIFT    = 1.0
+
+
+def navigation_build(editor, scene, timeout=600.0):
+    job_id = editor.call("navigation_build", {"scene_name": scene})["job_id"]
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        job = editor.call("get_save_status", {"job_id": job_id})
+        if job.get("state") in ("done", "failed"):
+            editor.wait_idle()
+            return job
+        editor.wait_frames()
+    raise RuntimeError(f"navigation_build job {job_id} did not finish")
+
+
+def navigation_vertices(editor, scene):
+    mesh = editor.call("get_navigation_mesh", {"scene_name": scene, "max_polygons": 100000})
+    return mesh, [v for polygon in mesh.get("polygons", []) for v in polygon["vertices"]]
+
+
+def navigation_scene(editor, with_terrain):
+    """A scene with export settings and a seed node at NAV_SEED; with the terrain, or with a 10 m box floor at x 100 alone."""
+    scene = create_scene(editor)
+    if with_terrain:
+        editor.call("terrain_create", dict(NAV_ARGS, scene_name=scene))
+        seed = NAV_SEED
+    else:
+        editor.call("create_shape", {"scene_name": scene, "shape": "box", "name": "nav control floor", "size": [10.0, 0.2, 10.0],
+                                     "position": [100.0, -0.1, 0.0], "motion_mode": "none"})
+        seed = [100.0, 0.0, 0.0]
+    editor.wait_idle()
+    editor.set_export_settings(scene, {})
+    editor.call("create_node", {"scene_name": scene, "name": "nav seed", "position": seed})
+    editor.wait_idle()
+    editor.call("navigation_set_seed", {"scene_name": scene, "node": "nav seed"})
+    editor.wait_idle()
+    return scene
+
+
+def run_navigation(editor):
+    """The navigation mesh build reads a terrain's chunks as walkable input, their level 0 surface without the skirts
+    (doc/editor/terrain.md "Navigation", doc/editor/navigation.md "Input")."""
+    scene = navigation_scene(editor, with_terrain=True)
+    lo, hi = NAV_ORIGIN[0], NAV_ORIGIN[0] + 63.0
+    job = navigation_build(editor, scene)
+    status = editor.call("get_navigation_status", {"scene_name": scene})
+    mesh, vertices = navigation_vertices(editor, scene)
+    xs, ys, zs = [v[0] for v in vertices], [v[1] for v in vertices], [v[2] for v in vertices]
+    check("navigation: a build over the flat terrain reads its chunk as one input mesh of the surface's triangles alone (no skirt), current",
+          (job.get("state") == "done") and (status.get("input_mesh_count") == 1) and (status.get("input_triangle_count") == NAV_SURFACE_TRIANGLES)
+          and (status.get("skipped_mesh_count") == 0) and not status.get("stale"),
+          f"job {job.get('state')} {job.get('error', '')[:200]}, meshes {status.get('input_mesh_count')}, triangles {status.get('input_triangle_count')} "
+          f"(surface {NAV_SURFACE_TRIANGLES}, skirts would add {NAV_SKIRT_TRIANGLES}), stale {status.get('stale_reasons')}")
+    covered = bool(vertices) and (min(xs) < lo + 1.0) and (max(xs) > hi - 1.0) and (min(zs) < lo + 1.0) and (max(zs) > hi - 1.0)
+    check("navigation: the walkable area covers the terrain: polygons reach within 1 m of all four edges, the area within 5 % of the "
+          "terrain's 63 x 63 m less the agent's border, every polygon at the surface's height and none beyond the edge or below the surface",
+          covered and (min(xs) >= lo) and (max(xs) <= hi) and (min(zs) >= lo) and (max(zs) <= hi) and all(abs(y - NAV_HEIGHT) < 0.25 for y in ys)
+          and (abs(status.get("total_area", 0.0) - (63.0 - 0.9) ** 2) <= 0.05 * (63.0 - 0.9) ** 2),
+          f"{len(mesh.get('polygons', []))} polygons, x {min(xs or [0]):.2f} .. {max(xs or [0]):.2f}, z {min(zs or [0]):.2f} .. {max(zs or [0]):.2f}, "
+          f"y {min(ys or [0]):.2f} .. {max(ys or [0]):.2f}, area {status.get('total_area')}")
+
+    plateau = stroke(editor, scene, NAV_NAME, "raise", [NAV_PLATEAU], radius=10.0, strength=NAV_RISE, falloff=0.1, time_step=1.0)
+    mound = stroke(editor, scene, NAV_NAME, "raise", [NAV_MOUND], radius=8.0, strength=2.5, falloff=1.0, time_step=1.0)
+    stale = editor.call("get_navigation_status", {"scene_name": scene})
+    check("navigation: sculpting the terrain makes the navigation mesh stale (geometry changed)",
+          plateau.get("recorded") and mound.get("recorded") and stale.get("stale") and ("geometry changed" in (stale.get("stale_reasons") or [])),
+          json.dumps(stale.get("stale_reasons")))
+    top = NAV_HEIGHT + NAV_RISE
+    job = navigation_build(editor, scene)
+    _, vertices = navigation_vertices(editor, scene)
+
+    def in_band(v, center, inner, outer):
+        d = math.dist([v[0], v[2]], center)
+        return inner <= d <= outer
+
+    wall = [v for v in vertices if in_band(v, NAV_PLATEAU, 7.0, 12.0) and (NAV_HEIGHT + 0.5 < v[1] < top - 0.5)]
+    on_top = [v for v in vertices if in_band(v, NAV_PLATEAU, 0.0, 7.0) and (abs(v[1] - top) < 0.25)]
+    mound_side = [v for v in vertices if in_band(v, NAV_MOUND, 2.0, 7.0) and (NAV_HEIGHT + 0.5 < v[1] < NAV_HEIGHT + 2.0)]
+    check("navigation: on the sculpted terrain the plateau's steep wall is not walkable (no polygon vertex at its middle heights) while "
+          "its top and the gentle mound's sides are",
+          (job.get("state") == "done") and not wall and bool(on_top) and bool(mound_side),
+          f"wall vertices {wall[:3]}, top vertices {len(on_top)}, mound side vertices {len(mound_side)}")
+    top_point = editor.call("navigation_find_point", {"scene_name": scene, "position": [NAV_PLATEAU[0], top + 0.5, NAV_PLATEAU[1]]})
+    ground_point = editor.call("navigation_find_point", {"scene_name": scene, "position": [-25.0, NAV_HEIGHT + 0.5, 25.0]})
+    check("navigation: navigation_find_point finds the plateau's top (not reachable from the seed) and the ground (reachable)",
+          top_point.get("found") and (abs(top_point.get("point", [0, 0, 0])[1] - top) < 0.25) and (top_point.get("reachable") is False)
+          and ground_point.get("found") and (abs(ground_point.get("point", [0, 0, 0])[1] - NAV_HEIGHT) < 0.25) and ground_point.get("reachable"),
+          f"top {json.dumps(top_point)[:200]}, ground {json.dumps(ground_point)[:200]}")
+    start, end = [-25.0, NAV_HEIGHT, -25.0], [25.0, NAV_HEIGHT, 25.0]
+    path = editor.call("navigation_find_path", {"scene_name": scene, "start": start, "end": end})
+    up = editor.call("navigation_find_path", {"scene_name": scene, "start": start, "end": [NAV_PLATEAU[0], top, NAV_PLATEAU[1]]})
+    check("navigation: a path across the terrain past the plateau is found and complete, longer than the straight line; a path onto "
+          "the plateau's top is not (different islands)",
+          path.get("found") and path.get("complete") and (path.get("length", 0.0) >= math.dist(start, end) - 0.5)
+          and (not up.get("found")) and (up.get("reason") == "different islands"),
+          f"path {path.get('found')} {path.get('complete')} {path.get('length')}, up {up.get('found')} {up.get('reason')}")
+    def reasons():
+        return editor.call("get_navigation_status", {"scene_name": scene}).get("stale_reasons") or []
+
+    def staleness(label, edit, undo_current):
+        before = reasons()
+        edit()
+        editor.wait_idle()
+        raised = reasons()
+        editor.call("undo")
+        editor.wait_idle()
+        ended = reasons()
+        check(f"navigation: {label} makes the navigation mesh stale (geometry changed)"
+              + (" and its undo makes it current again" if undo_current else ""),
+              (before == []) and (raised == ["geometry changed"]) and ((ended == []) if undo_current else True),
+              f"before {before}, after the edit {raised}, after the undo {ended}")
+        return ended
+
+    terrain_id = editor.call("terrain_get", {"scene_name": scene, "terrain_name": NAV_NAME})["id"]
+    staleness("moving the terrain", lambda: editor.call("set_node_transform", {"scene_name": scene, "node_id": terrain_id, "translation": [NAV_ORIGIN[0], NAV_LIFT, NAV_ORIGIN[2]]}), True)
+    staleness("hiding the terrain", lambda: editor.call("set_item_property", {"scene_name": scene, "item_id": terrain_id, "property": "visible", "value": False}), True)
+    staleness("deleting the terrain", lambda: editor.call("delete_nodes", {"scene_name": scene, "ids": [terrain_id]}), True)
+    # The undo of a region add rebuilds the border chunk: a new primitive, so the mesh stays stale until a build.
+    staleness("adding a region", lambda: editor.call("terrain_add_region", {"scene_name": scene, "terrain_name": NAV_NAME, "region": [1, 0],
+                                                                              "fill": {"kind": "flat", "height": NAV_HEIGHT}}), False)
+    navigation_build(editor, scene)
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": terrain_id, "translation": [NAV_ORIGIN[0], NAV_LIFT, NAV_ORIGIN[2]]})
+    editor.wait_idle()
+    moved = navigation_build(editor, scene)
+    _, vertices = navigation_vertices(editor, scene)
+    lifted = editor.call("navigation_find_point", {"scene_name": scene, "position": [-25.0, NAV_HEIGHT + NAV_LIFT + 0.5, 25.0]})
+    lowest = min((v[1] for v in vertices), default=0.0)
+    check(f"navigation: a build after the terrain moved {NAV_LIFT} m up lays the ground's polygons that much higher",
+          (moved.get("state") == "done") and lifted.get("found") and (abs(lifted.get("point", [0, 0, 0])[1] - (NAV_HEIGHT + NAV_LIFT)) < 0.25)
+          and (abs(lowest - (NAV_HEIGHT + NAV_LIFT)) < 0.25),
+          f"ground point {lifted.get('point')}, lowest vertex {lowest:.3f}")
+    editor.call("undo")
+    editor.wait_idle()
+    navigation_build(editor, scene)
+
+    # The saved item names its input meshes by uid; the chunks are made anew, with new uids, when the scene opens.
+    saved_path = os.path.join(OUTPUT_DIR, "navigation_terrain.glb")
+    save_scene(editor, scene, saved_path)
+    stored = navigation_build(editor, scene)
+    editor.close(scene)
+    reopened = editor.load(saved_path)
+    reopened_status = editor.call("get_navigation_status", {"scene_name": reopened})
+    check("navigation: a stored navigation mesh over a terrain reopens available and stale (geometry changed): the opened chunks are new meshes",
+          (stored.get("state") == "done") and reopened_status.get("available") and reopened_status.get("stale")
+          and ("geometry changed" in (reopened_status.get("stale_reasons") or [])),
+          json.dumps({k: reopened_status.get(k) for k in ("available", "stale", "stale_reasons", "polygon_count")}))
+    editor.close(reopened)
+
+    control = navigation_scene(editor, with_terrain=False)
+    job = navigation_build(editor, control)
+    status = editor.call("get_navigation_status", {"scene_name": control})
+    _, vertices = navigation_vertices(editor, control)
+    on_terrain_area = [v for v in vertices if (lo <= v[0] <= hi) and (lo <= v[2] <= hi)]
+    check("navigation: a control scene without the terrain (a box floor at x 100) builds polygons there and none over the terrain's area",
+          (job.get("state") == "done") and bool(vertices) and not on_terrain_area and (status.get("input_mesh_count") == 1),
+          f"{len(vertices)} vertices, {len(on_terrain_area)} over the terrain area, meshes {status.get('input_mesh_count')}")
+    editor.close(control)
+
+
+def fmt_point(values):
+    return "[" + ", ".join(f"{v:.4f}" for v in values) + "]"
 
 
 def check_kept_range_named(editor, scene, name, label):
@@ -3174,11 +3609,12 @@ def main():
     parser.add_argument("--only-sculpt", action="store_true", help="run only the sculpt group (MCP strokes and the Terrain tool)")
     parser.add_argument("--only-undo",   action="store_true", help="run only the undo group")
     parser.add_argument("--only-save",   action="store_true", help="run only the save group (the terrain container)")
-    parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags onto a terrain)")
+    parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags, the Brush tool and foliage on a terrain)")
+    parser.add_argument("--only-navigation", action="store_true", help="run only the navigation group (chunks as navigation input)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place)
+                   or args.only_place or args.only_navigation)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -3233,6 +3669,11 @@ def main():
                 check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_place:
             run_place(editor)
+        if run_all or args.only_navigation:
+            log_start = len(pav.read_log())
+            run_navigation(editor)
+            warnings = group_warnings(log_start)
+            check("navigation: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         if run_all or args.only_save:
             run_save(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check

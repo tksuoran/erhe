@@ -3024,7 +3024,10 @@ scene's foliage index; a foliage shape gives its items their default radius.
   `Operation_stack::execute_in_live_edit()`. Each item stands at its
   point with its origin (a kit shape's base) there, upright along world
   +Y or turned onto the hit normal, turned by its yaw about that up axis,
-  as a child of the hit mesh's node; on a mesh `find_surface_support()`
+  as a child of the hit mesh's node, or of the scene root, in world space,
+  when the hit mesh or an ancestor of it is `session_only` (its children
+  would not reach the scene file: a terrain chunk, `doc/editor/terrain.md`
+  "Content on the terrain"); on a mesh `find_surface_support()`
   accepts (a kit piece, a kit layout's generated mesh) it also gets its
   surface attachment record ("Surface attachments": direction against the
   hit normal, `orient` off and rest `anchor`, with Align To Surface too),
