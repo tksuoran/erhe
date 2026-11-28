@@ -117,6 +117,15 @@ public:
     // Rebuilds every collision body from the level's triangles, no chunk mesh, and returns how many; must pass
     // collision_level_refusal().
     auto set_collision_level(App_context& context, int collision_level) -> std::size_t;
+    [[nodiscard]] auto get_height_blend    () const -> Terrain_height_blend;
+    [[nodiscard]] auto get_blend_width     () const -> float;
+    [[nodiscard]] auto get_height_influence() const -> float;
+    // Writes the material's layer height blend, transition width and height influence; rebuilds nothing. The values
+    // must pass blend_width_refusal() and height_influence_refusal(); the switch acts once the palette has an entry.
+    void set_height_blend(Terrain_height_blend height_blend, float blend_width, float height_influence);
+    // Writes the material's transition width and height influence only, the settings unchanged (a Properties drag's
+    // preview); the values must pass the refusals. set_height_blend() or this call with the settings restores it.
+    void preview_height_blend(float blend_width, float height_influence);
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
 
@@ -205,6 +214,9 @@ private:
     float                                        m_snow_height{default_snow_height};
     int                                          m_checker_cells{default_checker_cells};
     int                                          m_collision_level{default_collision_level};
+    Terrain_height_blend                         m_height_blend{default_height_blend};
+    float                                        m_blend_width{default_blend_width};
+    float                                        m_height_influence{default_height_influence};
     Terrain_palette                              m_palette{};
     erhe::terrain::Surface_rule                  m_surface_rule{};
     std::optional<glm::vec2>                     m_height_range;

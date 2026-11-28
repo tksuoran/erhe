@@ -141,6 +141,9 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         {"snow_height",    terrain.get_snow_height()},
         {"checker_cells",  terrain.get_checker_cells()},
         {"collision_level", terrain.get_collision_level()},
+        {"height_blend",   terrain.get_height_blend() == Terrain_height_blend::on},
+        {"blend_width",    terrain.get_blend_width()},
+        {"height_influence", terrain.get_height_influence()},
         {"regions",        regions}
     }.dump();
 }
@@ -191,6 +194,10 @@ public:
     float                   snow_height{default_snow_height};
     int                     checker_cells{default_checker_cells};
     int                     collision_level{default_collision_level};
+    // A terrain stored before the height blend fields opens without it, so it looks as it was saved.
+    Terrain_height_blend    height_blend{Terrain_height_blend::off};
+    float                   blend_width{default_blend_width};
+    float                   height_influence{default_height_influence};
     std::array<std::optional<std::string>, erhe::terrain::surface_entry_count> palette_names{};
     erhe::terrain::Surface_rule surface_rule{};
     std::vector<glm::ivec2> regions;
@@ -296,6 +303,21 @@ public:
             return "the collision level does not read or is outside its limits";
         }
         out.collision_level = static_cast<int>(collision_level_value);
+    }
+    const nlohmann::json::const_iterator height_blend = meta.find("height_blend");
+    if (height_blend != meta.end()) {
+        if (!height_blend->is_boolean()) {
+            return "the height blend does not read";
+        }
+        out.height_blend = height_blend->get<bool>() ? Terrain_height_blend::on : Terrain_height_blend::off;
+    }
+    const nlohmann::json::const_iterator blend_width = meta.find("blend_width");
+    if ((blend_width != meta.end()) && (!read_finite(*blend_width, out.blend_width) || blend_width_refusal(out.blend_width).has_value())) {
+        return "the blend width does not read or is outside its limits";
+    }
+    const nlohmann::json::const_iterator height_influence = meta.find("height_influence");
+    if ((height_influence != meta.end()) && (!read_finite(*height_influence, out.height_influence) || height_influence_refusal(out.height_influence).has_value())) {
+        return "the height influence does not read or is outside its limits";
     }
     const nlohmann::json::const_iterator palette = meta.find("palette");
     if (palette != meta.end()) {
@@ -1005,6 +1027,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             terrain->set_parent(root_node);
             const std::chrono::steady_clock::time_point build_start = std::chrono::steady_clock::now();
             terrain->set_checker_cells(loaded.checker_cells);
+            terrain->set_height_blend(loaded.height_blend, loaded.blend_width, loaded.height_influence);
             terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
             // Before the chunks, which take its vertex format: the scene file's materials are in the library by now.
             static_cast<void>(terrain->set_palette(context, find_palette_materials(scene_root, loaded, container_text), loaded.surface_rule));

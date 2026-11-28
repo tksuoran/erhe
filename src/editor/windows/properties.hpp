@@ -66,6 +66,12 @@ enum class Kit_detach_row : unsigned int {
     shown
 };
 
+// The Terrain group's previewed sliders: the drag writes the terrain, the release records one operation.
+enum class Terrain_blend_slider : unsigned int {
+    blend_width = 0,
+    height_influence
+};
+
 class Properties : public erhe::imgui::Imgui_window, public Property_editor
 {
 public:
@@ -148,6 +154,11 @@ private:
     void terrain_region_grid          (const std::shared_ptr<Terrain>& terrain);
     void terrain_palette_rows         (const std::shared_ptr<Terrain>& terrain);
     void terrain_surface_rule_rows    (const std::shared_ptr<Terrain>& terrain);
+    void terrain_blend_slider         (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
+    // Writes the pre-drag value back when a previewed drag ends without its release.
+    void cancel_terrain_blend_preview ();
+    // After the rows are drawn: a drag whose row was not drawn this frame is given up (ImGui reports no deactivation).
+    void end_lost_terrain_blend_edit  ();
 
     void animation_properties         (const std::shared_ptr<erhe::scene::Animation>& animation);
     void light_properties             (erhe::scene::Light& light);
@@ -251,6 +262,11 @@ private:
     int                        m_terrain_checker_exponent{0};
     std::size_t                m_terrain_collision_edit_id{0};
     int                        m_terrain_collision_level{0};
+    std::size_t                m_terrain_blend_edit_id{0}; // terrain id while a previewed drag is active
+    Terrain_blend_slider       m_terrain_blend_edit_slider{Terrain_blend_slider::blend_width};
+    float                      m_terrain_blend_edit_value{0.0f};
+    int                        m_terrain_blend_seen_frame{0};
+    std::weak_ptr<Terrain>     m_terrain_blend_target;
     std::vector<std::shared_ptr<erhe::Item_base>> m_terrain_palette_candidates; // scratch of the palette rows
 
     // Reused scratch for the mesh-primitive material picker (cleared + refilled each use).

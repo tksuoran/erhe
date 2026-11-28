@@ -119,6 +119,15 @@ auto format_surface_change(const Terrain_surface_change& change) -> std::string
     if (change.collision_level.has_value()) {
         text += fmt::format("{}collision level {}", text.empty() ? "" : ", ", change.collision_level.value());
     }
+    if (change.height_blend.has_value()) {
+        text += fmt::format("{}height blend {}", text.empty() ? "" : ", ", (change.height_blend.value() == Terrain_height_blend::on) ? "on" : "off");
+    }
+    if (change.blend_width.has_value()) {
+        text += fmt::format("{}blend width {}", text.empty() ? "" : ", ", change.blend_width.value());
+    }
+    if (change.height_influence.has_value()) {
+        text += fmt::format("{}height influence {}", text.empty() ? "" : ", ", change.height_influence.value());
+    }
     return text;
 }
 
@@ -134,6 +143,15 @@ auto apply_surface_change(Terrain_surface surface, const Terrain_surface_change&
     if (change.collision_level.has_value()) {
         surface.collision_level = change.collision_level.value();
     }
+    if (change.height_blend.has_value()) {
+        surface.height_blend = change.height_blend.value();
+    }
+    if (change.blend_width.has_value()) {
+        surface.blend_width = change.blend_width.value();
+    }
+    if (change.height_influence.has_value()) {
+        surface.height_influence = change.height_influence.value();
+    }
     return surface;
 }
 
@@ -143,7 +161,7 @@ Terrain_surface_operation::Terrain_surface_operation(const std::shared_ptr<Terra
     : m_terrain{terrain}
     , m_change {change}
 {
-    ERHE_VERIFY(change.snow_height.has_value() || change.checker_cells.has_value() || change.collision_level.has_value());
+    ERHE_VERIFY(!change.is_empty());
     set_description(fmt::format("[{}] Terrain surface ({}) of {}", get_serial(), format_surface_change(change), terrain->get_name()));
 }
 
@@ -155,9 +173,12 @@ void Terrain_surface_operation::execute(App_context& context)
     }
     const Terrain_surface current = m_terrain->get_surface();
     m_replaced = Terrain_surface_change{
-        .snow_height   = m_change.snow_height  .has_value() ? std::optional<float>{current.snow_height}  : std::optional<float>{},
-        .checker_cells = m_change.checker_cells.has_value() ? std::optional<int>  {current.checker_cells} : std::optional<int>{},
-        .collision_level = m_change.collision_level.has_value() ? std::optional<int>{current.collision_level} : std::optional<int>{}
+        .snow_height      = m_change.snow_height     .has_value() ? std::optional<float>{current.snow_height}     : std::optional<float>{},
+        .checker_cells    = m_change.checker_cells   .has_value() ? std::optional<int>  {current.checker_cells}   : std::optional<int>{},
+        .collision_level  = m_change.collision_level .has_value() ? std::optional<int>  {current.collision_level} : std::optional<int>{},
+        .height_blend     = m_change.height_blend    .has_value() ? std::optional<Terrain_height_blend>{current.height_blend} : std::optional<Terrain_height_blend>{},
+        .blend_width      = m_change.blend_width     .has_value() ? std::optional<float>{current.blend_width}      : std::optional<float>{},
+        .height_influence = m_change.height_influence.has_value() ? std::optional<float>{current.height_influence} : std::optional<float>{}
     };
     m_rebuild = m_terrain->set_surface(context, apply_surface_change(current, m_change));
 }

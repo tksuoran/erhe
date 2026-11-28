@@ -149,6 +149,29 @@ auto collision_level_refusal(const int collision_level) -> std::optional<std::st
     return {};
 }
 
+auto blend_width_refusal(const float blend_width) -> std::optional<std::string>
+{
+    if (!std::isfinite(blend_width) || (blend_width < 0.0f) || (blend_width > 1.0f)) {
+        return fmt::format("blend width {} is not 0 .. 1", blend_width);
+    }
+    return {};
+}
+
+auto height_influence_refusal(const float height_influence) -> std::optional<std::string>
+{
+    if (!std::isfinite(height_influence) || (height_influence < 0.0f) || (height_influence > 1.0f)) {
+        return fmt::format("height influence {} is not 0 .. 1", height_influence);
+    }
+    return {};
+}
+
+auto Terrain_surface_change::is_empty() const -> bool
+{
+    return
+        !snow_height.has_value() && !checker_cells.has_value() && !collision_level.has_value() &&
+        !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value();
+}
+
 auto has_palette_entry(const Terrain_palette& palette) -> bool
 {
     return std::any_of(palette.begin(), palette.end(), [](const std::shared_ptr<erhe::primitive::Material>& entry) { return entry != nullptr; });

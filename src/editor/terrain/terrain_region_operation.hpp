@@ -58,7 +58,7 @@ private:
 class Terrain_surface_operation : public Operation
 {
 public:
-    // The change holds at least one field; the caller checked snow_height_refusal() / checker_cells_refusal().
+    // The change holds at least one field; the caller checked each field's refusal function.
     Terrain_surface_operation(const std::shared_ptr<Terrain>& terrain, const Terrain_surface_change& change);
 
     // Implements Operation

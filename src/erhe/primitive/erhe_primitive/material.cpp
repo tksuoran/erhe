@@ -83,7 +83,7 @@ auto is_alpha_test(const erhe::property::Dependency_object& object) -> bool
 }
 
 // Detail blend rows (doc/plans/detail_blend_weight.md B2.5): the "Detail
-// Blend" group, the values shown while the switch is on.
+// Blend" group. The height texture and its channel always show: a layer reads them with the switch off.
 constexpr std::string_view c_detail_blend_group{"Detail Blend"};
 
 auto is_detail_blend(const erhe::property::Dependency_object& object) -> bool
@@ -262,7 +262,7 @@ const Property<Texture_channel> Material::detail_blend_weight_channel_property =
 );
 const Property<Texture_channel> Material::detail_blend_height_channel_property = Property<Texture_channel>::register_property(
     "detail_blend_height_channel", c_owner, c_texture_channel_enum_info,
-    Property_metadata{.default_value = erhe::property::make_value(Texture_channel::r), .inherits = true, .flags = c_native, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Channel of the height texture read as the height", .label = "Height Channel", .visible_when = is_detail_blend}},
+    Property_metadata{.default_value = erhe::property::make_value(Texture_channel::r), .inherits = true, .flags = c_native, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Channel of the height texture read as the height", .label = "Height Channel"}},
     is_rgba_channel
 );
 const Property<float> Material::detail_blend_height_influence_property = Property<float>::register_property(
@@ -331,7 +331,7 @@ const Property<Object_reference> Material::emissive_texture_property = Property<
 // "Detail Blend" group.
 const Property<Object_reference> Material::detail_blend_texture_property = Property<Object_reference>::register_property(
     "detail_blend_texture", c_owner,
-    Property_metadata{.inherits = true, .flags = c_variant_native, .ui = Property_ui{.group = c_detail_blend_group, .label = "Height Texture", .visible_when = is_detail_blend, .reference_item_types = c_texture_types}},
+    Property_metadata{.inherits = true, .flags = c_variant_native, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Height of the detail blend, and of this material as a layer of a layered material", .label = "Height Texture", .reference_item_types = c_texture_types}},
     Slot_traits::validate
 );
 

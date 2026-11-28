@@ -35,6 +35,9 @@ static constexpr int         min_checker_cells        = 2;
 // The chunk level of detail the collision bodies are built from: 0 (the sample grid) to 4.
 static constexpr int         default_collision_level  = 0;
 static constexpr int         max_collision_level      = 4;
+// The layer height blend of the palette materials (doc/editor/terrain.md "Surface materials").
+static constexpr float       default_blend_width      = 0.2f;
+static constexpr float       default_height_influence = 1.0f;
 
 // The brush limits of the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md "Terrain tool").
 static constexpr float       min_brush_radius         = 0.5f;
@@ -133,6 +136,18 @@ public:
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
 [[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;
+[[nodiscard]] auto blend_width_refusal          (float blend_width) -> std::optional<std::string>;
+[[nodiscard]] auto height_influence_refusal     (float height_influence) -> std::optional<std::string>;
+
+// Whether the palette materials meet by their heights or by the linear cross-fade.
+enum class Terrain_height_blend : unsigned int
+{
+    off = 0,
+    on
+};
+
+// A new terrain has it on; a stored terrain without the field opens with it off.
+static constexpr Terrain_height_blend default_height_blend = Terrain_height_blend::on;
 
 // What a chunk rebuild follows: the heights (collision follows), the look, or the surface map (the chunks holding
 // the changed samples; no collision).
@@ -150,6 +165,9 @@ public:
     float snow_height    {default_snow_height};
     int   checker_cells  {default_checker_cells};
     int   collision_level{default_collision_level};
+    Terrain_height_blend height_blend    {default_height_blend};
+    float                blend_width     {default_blend_width};
+    float                height_influence{default_height_influence};
 };
 
 // What one surface change rebuilt.
@@ -167,6 +185,11 @@ public:
     std::optional<float> snow_height;
     std::optional<int>   checker_cells;
     std::optional<int>   collision_level;
+    std::optional<Terrain_height_blend> height_blend;
+    std::optional<float>                blend_width;
+    std::optional<float>                height_influence;
+
+    [[nodiscard]] auto is_empty() const -> bool;
 };
 
 // The surface materials of a terrain (doc/editor/terrain.md "Surface materials"): materials of the scene's library,

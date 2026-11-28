@@ -138,13 +138,61 @@ void Terrain::set_checker_cells(const int checker_cells)
 
 auto Terrain::get_surface() const -> Terrain_surface
 {
-    return Terrain_surface{.snow_height = m_snow_height, .checker_cells = m_checker_cells, .collision_level = m_collision_level};
+    return Terrain_surface{
+        .snow_height      = m_snow_height,
+        .checker_cells    = m_checker_cells,
+        .collision_level  = m_collision_level,
+        .height_blend     = m_height_blend,
+        .blend_width      = m_blend_width,
+        .height_influence = m_height_influence
+    };
+}
+
+auto Terrain::get_height_blend() const -> Terrain_height_blend
+{
+    return m_height_blend;
+}
+
+auto Terrain::get_blend_width() const -> float
+{
+    return m_blend_width;
+}
+
+auto Terrain::get_height_influence() const -> float
+{
+    return m_height_influence;
+}
+
+void Terrain::set_height_blend(const Terrain_height_blend height_blend, const float blend_width, const float height_influence)
+{
+    ERHE_VERIFY(!blend_width_refusal(blend_width).has_value());
+    ERHE_VERIFY(!height_influence_refusal(height_influence).has_value());
+    m_height_blend     = height_blend;
+    m_blend_width      = blend_width;
+    m_height_influence = height_influence;
+    // The terrain's own write to its sealed part; the layered material's detail blend values are the blend's.
+    m_material->set_lock_edit(false);
+    m_material->set_layer_height_blend(height_blend == Terrain_height_blend::on);
+    m_material->set_detail_blend_transition_width(blend_width);
+    m_material->set_detail_blend_height_influence(height_influence);
+    m_material->set_lock_edit(true);
+}
+
+void Terrain::preview_height_blend(const float blend_width, const float height_influence)
+{
+    ERHE_VERIFY(!blend_width_refusal(blend_width).has_value());
+    ERHE_VERIFY(!height_influence_refusal(height_influence).has_value());
+    m_material->set_lock_edit(false);
+    m_material->set_detail_blend_transition_width(blend_width);
+    m_material->set_detail_blend_height_influence(height_influence);
+    m_material->set_lock_edit(true);
 }
 
 auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild
 {
     Terrain_surface_rebuild rebuild{};
     set_checker_cells(surface.checker_cells);
+    set_height_blend(surface.height_blend, surface.blend_width, surface.height_influence);
     if (surface.collision_level != m_collision_level) {
         rebuild.bodies = set_collision_level(context, surface.collision_level);
     }
@@ -510,6 +558,7 @@ auto make_terrain(const std::string_view name, const float sample_spacing, const
     seal_terrain_part(*material);
     terrain->m_material = material;
     terrain->set_checker_cells(default_checker_cells);
+    terrain->set_height_blend(default_height_blend, default_blend_width, default_height_influence);
     // Node to mesh resolution (erhe::scene::get_mesh()) looks at direct children: the terrain has no mesh child.
     std::shared_ptr<erhe::scene::Node> chunk_root = std::make_shared<erhe::scene::Xform>("chunks");
     chunk_root->enable_flag_bits(erhe::Item_flags::session_only);

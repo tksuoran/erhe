@@ -322,6 +322,9 @@ namespace {
         {"checker_cells",  terrain.get_checker_cells()},
         {"checker_cell_size", (static_cast<float>(data.get_region_size()) * data.get_sample_spacing()) / static_cast<float>(terrain.get_checker_cells())},
         {"collision_level",      terrain.get_collision_level()},
+        {"height_blend",         terrain.get_height_blend() == Terrain_height_blend::on},
+        {"blend_width",          terrain.get_blend_width()},
+        {"height_influence",     terrain.get_height_influence()},
         {"collision_body_count", terrain.get_collision_body_count()},
         {"collision_dirty_count", terrain.get_collision_dirty_count()},
         {"region_count",   data.get_region_count()},
@@ -637,7 +640,7 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
 
 auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
     }
@@ -659,9 +662,18 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (
         !read_float(args, "snow_height",   after.snow_height,   after.snow_height,   error) ||
         !read_int  (args, "checker_cells", after.checker_cells, after.checker_cells, error) ||
-        !read_int  (args, "collision_level", after.collision_level, after.collision_level, error)
+        !read_int  (args, "collision_level", after.collision_level, after.collision_level, error) ||
+        !read_float(args, "blend_width",     after.blend_width,     after.blend_width,     error) ||
+        !read_float(args, "height_influence", after.height_influence, after.height_influence, error)
     ) {
         return make_error_content("terrain_set_surface: " + error);
+    }
+    if (args.contains("height_blend")) {
+        const json& height_blend = args.at("height_blend");
+        if (!height_blend.is_boolean()) {
+            return make_error_content("terrain_set_surface: 'height_blend' must be a boolean");
+        }
+        after.height_blend = height_blend.get<bool>() ? Terrain_height_blend::on : Terrain_height_blend::off;
     }
     std::optional<std::string> refusal = snow_height_refusal(after.snow_height);
     if (!refusal.has_value()) {
@@ -669,6 +681,12 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     }
     if (!refusal.has_value()) {
         refusal = collision_level_refusal(after.collision_level);
+    }
+    if (!refusal.has_value()) {
+        refusal = blend_width_refusal(after.blend_width);
+    }
+    if (!refusal.has_value()) {
+        refusal = height_influence_refusal(after.height_influence);
     }
     if (refusal.has_value()) {
         return make_error_content("terrain_set_surface: " + refusal.value());
@@ -683,7 +701,16 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (after.collision_level != before.collision_level) {
         change.collision_level = after.collision_level;
     }
-    const bool changed = change.snow_height.has_value() || change.checker_cells.has_value() || change.collision_level.has_value();
+    if (after.height_blend != before.height_blend) {
+        change.height_blend = after.height_blend;
+    }
+    if (after.blend_width != before.blend_width) {
+        change.blend_width = after.blend_width;
+    }
+    if (after.height_influence != before.height_influence) {
+        change.height_influence = after.height_influence;
+    }
+    const bool changed = !change.is_empty();
     Terrain_surface_rebuild rebuild{};
     if (changed) {
         const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());

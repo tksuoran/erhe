@@ -160,6 +160,24 @@ opening the file loads them ("Storage").
   so the samples painted with an entry removed from the palette draw by the
   rule. A rule entry that names an empty entry contributes the terrain
   material's own factors: white, roughness 0.9, non-metal.
+- Height blending: where palette materials meet, the boundary follows their
+  heights (stones stand out of sand) in place of the linear cross-fade. The
+  terrain's three surface settings Height Blend (on or off), Blend Width
+  (0 .. 1, default 0.2) and Height Influence (0 .. 1, default 1)
+  (`Terrain::set_height_blend()`) are written to the terrain material as its
+  `layer_height_blend` switch and its detail blend transition width and
+  height influence (`doc/erhe/primitive.md` "Layer materials"; the shading is
+  `doc/erhe/shader_variants.md` "Layer materials"). The height of a palette
+  material is the texture in its own Detail Blend Height Texture slot, read
+  in its Height Channel at the world (x, z) of its base color, whether or not
+  that material's Detail Blend switch is on; a material without a height
+  texture blends linearly, and a palette without height textures draws the
+  linear mix. A Blend Width near 0 gives a hard boundary, 1 a soft one; a
+  Height Influence of 0 draws as Height Blend off. The settings act only
+  with a palette entry set (the variant needs the layer materials); with an
+  empty palette they are kept on the material and act once an entry is set.
+  A new terrain has Height Blend on; an edit of the three rebuilds no chunk
+  and no body.
 - What a change rebuilds: a palette turning empty or non-empty rebuilds every
   chunk (the vertex format changes) and no body; a change of an entry's
   material rebuilds none (the material record only); a rule change under a
@@ -405,6 +423,9 @@ before the library sees a value (the library aborts on invalid input):
 - `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
   to the terrain's region size.
 - `collision_level_refusal()`: 0 .. `max_collision_level` (4).
+- `blend_width_refusal()` and `height_influence_refusal()`: finite, 0 .. 1.
+  The defaults are `default_height_blend` (on), `default_blend_width` (0.2)
+  and `default_height_influence` (1).
 - `make_filled_terrain()` makes the item from valid settings: the regions
   filled and the world translation set.
 
@@ -427,17 +448,18 @@ before the library sees a value (the library aborts on invalid input):
   the refusals again and refuses when the terrain left its scene, since an
   operation the Properties window queues runs on a later frame.
 - `Terrain_surface_operation` sets the fields of the surface look
-  (`Terrain_surface`: snow height, checker cells and collision level) that
-  one edit changes
+  (`Terrain_surface`: snow height, checker cells, collision level, height
+  blend, blend width and height influence) that one edit changes
   (`Terrain_surface_change`). Execute reads the terrain's surface, keeps the
   changed fields' values it replaces and writes the change over the rest;
-  undo writes those values back and leaves the other field as it is, so two
+  undo writes those values back and leaves the other fields as they are, so two
   edits queued before either runs keep both changes. A snow height change
   rebuilds every chunk, since the ramp's colors are vertex data; a checker
-  cells change rebuilds none; a collision level change rebuilds every body
+  cells change and a change of the three height blend fields rebuild none
+  (the material record only); a collision level change rebuilds every body
   and no chunk; `get_rebuild()` holds the chunk and body counts of the last
   execute or undo. The Properties window records one per committed edit of
-  either row, so a snow height change rebuilds every chunk once.
+  a row, so a snow height change rebuilds every chunk once.
 - `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
   one stroke's `Stroke_record` (heights) or `Surface_stroke_record` (surface
   map): execute writes its after side, undo its before side, each followed by
@@ -500,6 +522,23 @@ A single selected terrain shows the Terrain group in the Properties window
 - Surface Rule: Flat, Steep and Snow combos listing "(unset: entry 0)" and the
   eight entries by material name; a pick queues one `Terrain_palette_operation`
   of the rule.
+- Height Blend: a checkbox; a click queues one `Terrain_surface_operation`.
+  Its tooltip says that it follows the palette materials' Detail Blend height
+  textures and that a material without one blends linearly.
+- Blend Width and Height Influence: sliders 0 .. 1 whose drag writes the
+  terrain material only (`Terrain::preview_height_blend()`, deferred to the
+  next frame's start; the values rebuild nothing), so the look follows it
+  while the terrain's settings, which a save stores, keep the committed
+  value. The release queues one `Terrain_surface_operation`, so undo returns
+  to the pre-drag value. A drag that ends without a release (its row not
+  drawn in a frame, a selection or target change, the window hidden), without
+  a change or with a refused value writes the committed settings back to the
+  material and records nothing.
+
+A palette material gets its height texture in its own Properties, "Detail
+Blend" group: the Height Texture and Height Channel rows always show, and
+the terrain reads them whether or not the material's Detail Blend switch is
+on.
 
 ## Strokes
 
@@ -660,11 +699,14 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     `format_version` (`terrain_store_format_version`, 1), `storage_id` (16
     hex digits), `name`, `translation`, `visible`, `sample_spacing`,
     `region_size`, `snow_height`, `checker_cells`, `collision_level`,
+    `height_blend` (a boolean), `blend_width`, `height_influence`,
     `palette` (8 material names or null), `surface_rule` (`flat`, `steep`,
     `snow`: a palette entry or null) and `regions` (the coordinate list).
-    `checker_cells`, `collision_level`, `palette` and `surface_rule` are
-    optional: a meta without them reads as 16, 0, an empty palette and an
-    unset rule, so a container written before the fields opens, and a build
+    `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
+    `height_influence`, `palette` and `surface_rule` are optional: a meta
+    without them reads as 16, 0, height blend off, 0.2, 1, an empty palette
+    and an unset rule, so a container written before the fields opens, and a
+    build
     that does not know them ignores them, which is why the format version
     stays 1. A palette material is named by its material name, the identity a
     material keeps across Save Scene and open (its glTF material name, as the
@@ -710,8 +752,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   `add_region()` and `insert_region()`: a height stroke leaves it, a surface
   stroke leaves the heights' set. `remove_region()` drops both marks. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
-  itself (name, translation, visibility, snow height, checker cells,
-  region list) is
+  itself (name, translation, visibility, the surface settings, palette,
+  rule, region list) is
   rewritten at every save. The terrain also keeps the container it was last
   stored to or loaded from (`get_stored_container()`); leaving its scene
   (delete, and the undo of its create) clears it, since a save meanwhile
@@ -824,7 +866,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   version, storage id,
   a name `terrain_name_refusal()` accepts, a translation finite in float, an
   allowed sample spacing and region size, the snow height rule, the
-  checker cells rule when the field is present, region
+  checker cells, blend width and height influence rules when the field is
+  present, a boolean height blend, region
   coordinates within the limit and listed once; integers are range-checked
   as 64-bit values before any narrowing), every region item's meta against
   its key and its terrain (format version, storage id, coordinate) and
@@ -904,6 +947,7 @@ not met in practice).
   regions; "Storage"),
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
+  `height_blend` (boolean), `blend_width`, `height_influence`,
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
   pass over the surface maps),
   `collision_body_count` (chunks with a body) and `collision_dirty_count`
@@ -930,13 +974,16 @@ not met in practice).
 - `terrain_remove_region`: `region` [i, j]; refused by
   `terrain_region_remove_refusal()` (not allocated, or the last region).
   Executes at once and replies with the `terrain_get` fields.
-- `terrain_set_surface`: `snow_height`, `checker_cells` and
-  `collision_level`, each optional, checked by `snow_height_refusal()`,
-  `checker_cells_refusal()` and `collision_level_refusal()`; executes one
+- `terrain_set_surface`: `snow_height`, `checker_cells`,
+  `collision_level`, `height_blend` (boolean), `blend_width` and
+  `height_influence`, each optional, type-checked and checked by
+  `snow_height_refusal()`, `checker_cells_refusal()`,
+  `collision_level_refusal()`, `blend_width_refusal()` and
+  `height_influence_refusal()` before anything changes; executes one
   `Terrain_surface_operation` of the values that change and replies with
   the `terrain_get` fields plus `recorded`, `rebuilt_chunks` (every chunk
   for a snow height change, none otherwise) and `rebuilt_bodies` (every
-  chunk's body for a collision level change).
+  chunk's body for a collision level change, none otherwise).
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, paint,
   spray, unpaint), `radius`, `strength` (default 5, spray 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s) and, for

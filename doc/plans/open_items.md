@@ -112,8 +112,9 @@ the user's review.
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
 29. Terrain: increments 2 and 3 are built and tested by the user; height
-    blending is being built (`doc/plans/terrain_height_blend.md` "Build
-    order"), then the user's test, then one final pass for all of it.
+    blending is built and the user's test is next
+    (`doc/plans/terrain_height_blend.md` "User test"), then one final pass
+    for increments 2, 3 and height blending.
     The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working
     notes: `memory-bank/topics/terrain.md`.

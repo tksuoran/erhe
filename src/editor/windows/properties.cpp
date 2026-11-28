@@ -2031,6 +2031,7 @@ void Properties::hidden()
 {
     m_dependency_rows.abandon_edit();
     m_kit_layout_editor.abandon_edit();
+    cancel_terrain_blend_preview();
 }
 
 void Properties::imgui()
@@ -2111,6 +2112,7 @@ void Properties::imgui()
 
     show_entries();
     m_dependency_rows.end_lost_edit();
+    end_lost_terrain_blend_edit();
     m_kit_layout_editor.end_lost_edit();
 
     material_properties(items);

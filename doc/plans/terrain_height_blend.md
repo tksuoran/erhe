@@ -44,8 +44,17 @@ User, 2026-11-29:
 - `erhe_detail_blend()` (GLSL) and `erhe::math::detail_blend()` (its CPU
   twin, unit tested) blend one weight against one height;
   `erhe_surface_noise()` is one value noise evaluation without a texture.
-- A fragment of a layered material today costs one base color sample per
-  layer of non-zero weight.
+- A fragment of a layered material without height blending costs one base
+  color sample per layer of non-zero weight.
+- The libraries hold H1, H2, H3.1, H4.1 and H4.2: `layer_height_blend()`
+  and its GLSL twin (`doc/erhe/math.md` "Layer height blend"), the
+  material's `layer_height_blend` switch and the
+  `ERHE_USE_LAYER_HEIGHT_BLEND` variant (`doc/erhe/shader_variants.md`
+  "Layer materials").
+- The editor holds H3.2, H3.3, H5 and H6.1: the terrain's Height Blend,
+  Blend Width and Height Influence surface settings, their Properties rows,
+  `terrain_set_surface` / `terrain_get` and the terrain record
+  (`doc/editor/terrain.md` "Surface materials").
 
 ## Requirements
 
@@ -57,15 +66,24 @@ User, 2026-11-29:
 - H1.2 The output is one blend weight `b_i` per layer, summing to 1, that
   replaces `w_i` in the layer mix of E8 for base color, roughness and
   metallic alike.
-- H1.3 Proposed form (the design may choose another with the properties
-  of H1.4): `m = max_j(h_j + w_j)` over the layers of non-zero weight,
-  `d_i = w_i * max(h_i + w_i - m + s', 0)`, `b_i = mix(w_i, d_i / sum_j
-  d_j, k)`, with `s'` the transition width after the filter of H4.2.
+- H1.3 The form: with `w_max = max_j w_j`, the score `x_i = h_i + w_i /
+  w_max`, `m = max_j x_j` over the layers of non-zero weight,
+  `d_i = w_i * max(x_i - m + s', 0)`, `b_i = mix(w_i, d_i / sum_j d_j,
+  k * t)`, with `s'` the transition width after the filter of H4.2 and `t`
+  the height share of H1.6. The score
+  `h_i + w_i` breaks the continuity of H1.4 where `w_i` reaches 0: a
+  vanishing layer of height 1 among layers of weight 1/3 outscores them all
+  and takes the fragment. Dividing by `w_max` keeps a vanishing layer's
+  score at most 1, the least score of the layer of the greatest weight
+  (`doc/erhe/math.md` "Layer height blend").
 - H1.4 The properties that hold for every parameter value:
   - a layer of weight 0 gets 0, and a layer of weight 1 gets 1, whatever
     the heights;
-  - `b_i` is continuous in every weight and height, and never falls when
-    `w_i` or `h_i` rises with the others fixed;
+  - `b_i` is continuous in every weight and height; it never falls when
+    `h_i` rises with the others fixed, and, when every layer has a height,
+    never falls when `w_i` rises with the other weights keeping their
+    ratios (with some layers lacking a height the share of H1.6 moves too,
+    and `b_i` may dip, by about 0.05 at the default width);
   - where two layers meet at equal weight, the one with the greater
     height shows: the boundary follows the height pattern;
   - a height influence of 0 gives `b_i = w_i`, the look of T5.4;
@@ -73,7 +91,14 @@ User, 2026-11-29:
     one.
 - H1.5 The function exists once in GLSL and once as a CPU reference in
   `erhe::math` beside `detail_blend()`, and a unit test holds the CPU
-  reference to H1.4.
+  reference to H1.4 and H1.6.
+- H1.6 The heights act only as far as they carry information: the height
+  share `t` of a fragment is the summed weight of its layers of non-zero
+  weight whose material has a height texture, and the influence is `k * t`.
+  A palette without height textures draws exactly the linear mix, and the
+  result stays continuous since `t` is continuous in the weights. At equal
+  heights and the default width two layers meet nearly hard (the first
+  draws 0 up to the weight 4/9 and 1 from 5/9).
 
 ### H2 The height of a layer
 
@@ -142,22 +167,37 @@ User, 2026-11-29:
 
 ## Build order
 
-One step is one commit and one coder brief, each diff reviewed before the
-commit (`doc/agents/orchestration_harness.md`); a step runs its own checks
-only.
+The remaining step is one commit and one coder brief, its diff reviewed
+before the commit (`doc/agents/orchestration_harness.md`).
 
-1. H1 in `erhe::math`: the N-layer blend as a CPU reference with its unit
-   test, and its GLSL twin in `res/shaders/erhe_detail_blend.glsl`.
-2. H2, H3.1, H4.1, H4.2 in the libraries: the layer height blend switch
-   on `erhe::primitive::Material`, the shader variant axis, the height
-   of each layer in `erhe_layer_material_mix()`; renderer unit
-   tests; `doc/erhe/shader_variants.md`; `CHANGELOG.md`.
-3. H3.2, H3.3, H5, H6.1 in the editor: the terrain's surface settings,
-   Properties rows, MCP, the terrain record; `doc/editor/terrain.md`.
 4. After the user's test: the verify checks of H6.2, the measurement of
    H4.4, and the final pass of `doc/plans/terrain_design_2_3.md` (whole
    suites, validation run, measurements, the Box3D build), run once for
    increments 2 and 3 and this plan together (R5).
+
+## User test
+
+Windowed, before step 4:
+
+- Make a terrain (Create window, Terrain) and two materials with a base
+  color texture each. On each material, in its Properties "Detail Blend"
+  group, drop or pick a height texture into Height Texture and set its
+  Height Channel (alpha for a texture that holds the height in alpha); the
+  material's own Detail Blend switch stays off.
+- Set the two materials as palette entries 0 and 1 (Terrain group,
+  Palette) and paint entry 1 into an area of entry 0 with the Terrain tool.
+  Height Blend is on: the boundary between the painted areas follows the
+  height pattern, not a straight cross-fade.
+- Drag Blend Width from 0 (hard boundary) to 1 (soft); drag Height
+  Influence to 0: the look equals Height Blend off. Turn Height Blend off:
+  the linear cross-fade of before.
+- Clear the height texture of one material: where it meets the other the
+  boundary blends linearly.
+- Undo and redo each of these edits: one entry per committed edit, the look
+  follows.
+- Save Scene and open it again: the three settings are kept. A scene with a
+  terrain saved before this feature opens with Height Blend off and looks
+  as it was saved.
 
 ## Later
 
