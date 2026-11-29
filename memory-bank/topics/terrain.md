@@ -109,6 +109,18 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   step control: ask for the stage that first shows the defect before
   asking for a guard.
 
+- A worktree moved to a new head (`git checkout -B`) still holds the
+  editor built at the old one: a brief for a verify or validation run
+  names the rebuild as its first step (a stale binary gave a false save
+  failure in the final pass of 2026-11-29).
+- Two coders that both run the whole of a group fix the same wrong check
+  twice (the checker tone): give a shared check to one brief only, and
+  drop the second commit at the cherry-pick.
+- A coder that waits only for the other worktree's editor still overlaps
+  its builds, and a loaded machine times out MCP calls: the wait pattern
+  covers the other worktree's build tree and sources
+  (`<worktree>/(build_|src/)` with a bracketed character).
+
 ## Verify script traps
 
 - `scripts/terrain_verify.py` groups: create, render, pick, query, collision, regions,
