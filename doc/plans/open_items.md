@@ -111,12 +111,11 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: everything asked for up to 2026-11-29 is built and unpushed;
-    the user tests windowed and reports in a fresh session, then one final
-    pass. What is built, what the user has and has not tested, the open
-    rulings and what the final pass has to run:
-    `doc/plans/terrain_design_2_3.md` "State on 2026-11-29". Working notes:
-    `memory-bank/topics/terrain.md`.
+29. Terrain: everything asked for up to 2026-11-29 is built, tested
+    windowed and accepted by the user, and unpushed; the final pass is
+    running, then the push. What it has to run:
+    `doc/plans/terrain_design_2_3.md` "Build order" and "State on
+    2026-11-29". Working notes: `memory-bank/topics/terrain.md`.
 
 ## Quest session follow-ups
 

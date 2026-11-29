@@ -245,8 +245,8 @@ Tested windowed by the user and accepted:
 - The crease shadow lines: a preset combination removes them
   (`doc/plans/open_items.md` "Rendering features").
 
-Built, each diff reviewed by the orchestrator or a reviewer and run in a
-worktree at its own checks; the user's windowed test is open:
+Built after those; the user tested them windowed and accepted them ("1
+pass", user, 2026-11-29):
 
 - The edge line depth bias and ribbon depth, every mesh
   (`doc/erhe/scene_renderer.md` "Edge line depth").
@@ -270,8 +270,7 @@ editor compiles (the merged `main` was built once in the headless tree),
 unit tests ran where the change has them, no editor run, no verify group,
 and the commits were cherry-picked without a review of the diff. Their
 verify groups pass in a worktree (below), and the orchestrator has read
-the diffs of the save, the per button settings and the method;
-the user's windowed test of all four is open:
+the diffs of the save, the per button settings and the method:
 
 - Three shader debug modes: Terrain Height Map, Terrain Layer Weights,
   Terrain Layer Blend Weights (`doc/erhe/shader_variants.md` "Terrain
@@ -284,7 +283,8 @@ the user's windowed test of all four is open:
 - The isotropic map as a method of Generate Texture Coordinates, the
   default (`doc/plans/terrain_area_preserving_uv.md` increment 2 step 2).
 
-Choices the orchestrator made that the user has not ruled on:
+Choices the orchestrator made, accepted by the user ("all ok", user,
+2026-11-29):
 
 - Height blend order: a later palette entry shows first where the height
   map is low (`doc/plans/terrain_height_blend.md`); the polarity is one
@@ -395,7 +395,9 @@ final pass.
   grid and undo: the paint is back; Save Scene, close and open: the painting
   is there.
 
-## For the user to rule on
+## Rulings on increments 2 and 3
+
+Accepted as built ("all ok", user, 2026-11-29):
 
 - The palette holds 8 entries (T5.1 proposes 32). More entries need the
   surface map as a texture read in the fragment shader in place of vertex
