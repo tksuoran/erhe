@@ -50,7 +50,9 @@ no divergent fields gets no extension at all. `unlit` rides the standard
   when it is not a UV set. One of `world_xy`, `world_xz`, `world_yz`
   (world position plane), `node_xy`, `node_xz`, `node_yz` (untransformed
   node-space position plane), `tangent` (world position projected onto
-  the tangent frame's T/B plane). The UV modes `uv0`, `uv1`, `uv2` are
+  the tangent frame's T/B plane), `terrain_uv` (UV set 0 times the
+  material's terrain UV scale, which a loaded material has at 1, so it
+  reads as UV set 0; `doc/erhe/primitive.md` "Texgen modes"). The UV modes `uv0`, `uv1`, `uv2` are
   never emitted here - they ride the core `texCoord` index (which stays 0
   when a non-UV mode is emitted). `circular_brushed_metal_texgen_mode`
   accepts the same names, UV modes included.

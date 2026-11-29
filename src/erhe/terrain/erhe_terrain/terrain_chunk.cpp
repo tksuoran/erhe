@@ -467,8 +467,7 @@ auto build_chunk_mesh(
         out.surface_weights_low .resize(chunk_vertex_count);
         out.surface_weights_high.resize(chunk_vertex_count);
     }
-    // A chunk lies in the region of its first sample; its far border samples get UV 1.
-    const glm::ivec2 region_min    = terrain.get_region_sample_rectangle(terrain.get_region_of_sample(samples.min)).min;
+    // The terrain UV: the local (x, z) in region sizes, continuous over region borders.
     const float      region_extent = static_cast<float>(terrain.get_region_size());
     const bool       displaced     = terrain.has_texture_displacements();
     if (displaced) {
@@ -507,11 +506,11 @@ auto build_chunk_mesh(
                 out.colors[v] = get_terrain_color(normal, height, settings.snow_height);
             }
             out.texcoords[v] = glm::vec2{
-                static_cast<float>(samples.min.x + a - region_min.x) / region_extent,
-                static_cast<float>(samples.min.y + b - region_min.y) / region_extent
+                static_cast<float>(samples.min.x + a) / region_extent,
+                static_cast<float>(samples.min.y + b) / region_extent
             };
             if (displaced) {
-                // The sample's own displacement, wherever it is stored: a shared sample differs by the region offset.
+                // The sample's own displacement, wherever it is stored.
                 out.texcoords[v] += out.texture_displacements[g];
             }
         }

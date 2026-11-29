@@ -429,6 +429,50 @@ TEST(Shader_key_layer_materials, axis_follows_the_material_and_the_format)
     EXPECT_FALSE(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
 }
 
+// A layered material's base color texgen mode is the layers' texture coordinate (doc/erhe/shader_variants.md "Layer
+// materials"): an axis of the key without a bound base color texture; terrain_uv and uv0 bring texcoord 0 in.
+TEST(Shader_key_layer_materials, base_color_texgen_mode_is_the_layer_coordinate)
+{
+    Vertex_format layer_format = make_format(true);
+    layer_format.streams.push_back(Vertex_stream{2, {{Format::format_32_vec2_float, Vertex_attribute_usage::tex_coord, 0}}});
+    layer_format.streams.push_back(
+        Vertex_stream{
+            3,
+            {
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+            }
+        }
+    );
+    const std::shared_ptr<Material> layered = make_material(Bxdf_model::isotropic_brdf);
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = make_material(Bxdf_model::isotropic_brdf);
+    layered->set_layer_materials(layers);
+    const erhe::primitive::Material_texture_sampler& slot = layered->get_data().texture_samplers.base_color;
+
+    layered->set_slot_texgen_mode(slot, erhe::primitive::Texgen_mode::world_xz);
+    const Shader_key world = Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE (world.get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(world.get(Shader_bool::USE_BASE_COLOR_TEXTURE));
+    EXPECT_EQ   (world.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(erhe::primitive::Texgen_mode::world_xz));
+    EXPECT_FALSE(world.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
+
+    layered->set_slot_texgen_mode(slot, erhe::primitive::Texgen_mode::terrain_uv);
+    const Shader_key terrain = Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_EQ  (terrain.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(erhe::primitive::Texgen_mode::terrain_uv));
+    EXPECT_TRUE(terrain.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
+
+    layered->set_slot_texgen_mode(slot, erhe::primitive::Texgen_mode::node_xz);
+    EXPECT_TRUE(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_VERTEX_VARYING_NODE_POSITION));
+
+    // Without the layer axis the unbound slot's mode is no axis.
+    const std::shared_ptr<Material> plain = make_material(Bxdf_model::isotropic_brdf);
+    plain->set_slot_texgen_mode(plain->get_data().texture_samplers.base_color, erhe::primitive::Texgen_mode::terrain_uv);
+    const Shader_key plain_key = Shader_key{}.derive(plain.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_EQ   (plain_key.get(Shader_int::BASE_COLOR_TEXGEN_MODE), 0u);
+    EXPECT_FALSE(plain_key.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
+}
+
 // USE_LAYER_HEIGHT_BLEND is the layered material's switch under USE_LAYER_MATERIALS (doc/erhe/shader_variants.md
 // "Layer materials"); with the switch off the key is the one without the feature.
 TEST(Shader_key_layer_materials, height_blend_axis_follows_the_switch_under_the_layer_axis)

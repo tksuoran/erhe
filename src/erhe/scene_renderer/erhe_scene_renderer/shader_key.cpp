@@ -189,7 +189,8 @@ namespace {
                 {"ERHE_TEXGEN_MODE_NODE_XY",  to_uint32(Texgen_mode::node_xy)},
                 {"ERHE_TEXGEN_MODE_NODE_XZ",  to_uint32(Texgen_mode::node_xz)},
                 {"ERHE_TEXGEN_MODE_NODE_YZ",  to_uint32(Texgen_mode::node_yz)},
-                {"ERHE_TEXGEN_MODE_TANGENT",  to_uint32(Texgen_mode::tangent)}
+                {"ERHE_TEXGEN_MODE_TANGENT",  to_uint32(Texgen_mode::tangent)},
+                {"ERHE_TEXGEN_MODE_TERRAIN_UV", to_uint32(Texgen_mode::terrain_uv)}
             });
         }
         case Shader_int::NORMAL_TEXTURE_ENCODING: {
@@ -517,6 +518,11 @@ auto Shader_key::derive(
         if (sampler_is_bound(samplers.normal))            { key.set(Shader_int::NORMAL_TEXGEN_MODE,             to_uint32(samplers.normal.texgen_mode));             }
         if (sampler_is_bound(samplers.occlusion))         { key.set(Shader_int::OCCLUSION_TEXGEN_MODE,          to_uint32(samplers.occlusion.texgen_mode));          }
         if (sampler_is_bound(samplers.emissive))          { key.set(Shader_int::EMISSIVE_TEXGEN_MODE,           to_uint32(samplers.emissive.texgen_mode));           }
+        // A layered material's base color texgen mode is the layers' texture coordinate, bound or not.
+        const bool use_layer_materials = has_layer_weights && (material != nullptr) && material->has_layer_materials();
+        if (use_layer_materials) {
+            key.set(Shader_int::BASE_COLOR_TEXGEN_MODE, to_uint32(samplers.base_color.texgen_mode));
+        }
 
         if (data.use_circular_brushed_metal) {
             key.set(Shader_bool::USE_CIRCULAR_BRUSHED_METAL, true);
@@ -543,6 +549,7 @@ auto Shader_key::derive(
             return
                 any_sampler_uses_texgen(samplers, texgen_mode) ||
                 (use_detail_blend_texture && (samplers.detail_blend.texgen_mode == texgen_mode)) ||
+                (use_layer_materials && (samplers.base_color.texgen_mode == texgen_mode)) ||
                 (
                     data.use_circular_brushed_metal &&
                     (data.circular_brushed_metal_texgen_mode == texgen_mode)
@@ -569,7 +576,8 @@ auto Shader_key::derive(
             key.set(Shader_bool::USE_VERTEX_VARYING_TANGENT,   true);
             key.set(Shader_bool::USE_VERTEX_VARYING_BITANGENT, true);
         }
-        if (has_texcoord_0 && needs_texgen(erhe::primitive::Texgen_mode::uv0)) {
+        // terrain_uv reads texcoord 0 scaled by the record's terrain_uv_scale.
+        if (has_texcoord_0 && (needs_texgen(erhe::primitive::Texgen_mode::uv0) || needs_texgen(erhe::primitive::Texgen_mode::terrain_uv))) {
             key.set(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0, true);
         }
         if (has_texcoord_1 && needs_texgen(erhe::primitive::Texgen_mode::uv1)) {
@@ -596,7 +604,7 @@ auto Shader_key::derive(
         }
 
         // Layer materials mixed by the mesh's weights (doc/erhe/shader_variants.md "Layer materials").
-        if (has_layer_weights && (material != nullptr) && material->has_layer_materials()) {
+        if (use_layer_materials) {
             key.set(Shader_bool::USE_LAYER_MATERIALS, true);
             if (material->get_layer_height_blend()) {
                 key.set(Shader_bool::USE_LAYER_HEIGHT_BLEND, true);

@@ -163,36 +163,14 @@ public:
     return std::nullopt;
 }
 
-[[nodiscard]] auto texgen_mode_to_c_str(erhe::primitive::Texgen_mode mode) -> const char*
+[[nodiscard]] auto texgen_mode_to_c_str(const erhe::primitive::Texgen_mode mode) -> const char*
 {
-    switch (mode) {
-        case erhe::primitive::Texgen_mode::uv0      : return "uv0";
-        case erhe::primitive::Texgen_mode::uv1      : return "uv1";
-        case erhe::primitive::Texgen_mode::uv2      : return "uv2";
-        case erhe::primitive::Texgen_mode::world_xy : return "world_xy";
-        case erhe::primitive::Texgen_mode::world_xz : return "world_xz";
-        case erhe::primitive::Texgen_mode::world_yz : return "world_yz";
-        case erhe::primitive::Texgen_mode::node_xy  : return "node_xy";
-        case erhe::primitive::Texgen_mode::node_xz  : return "node_xz";
-        case erhe::primitive::Texgen_mode::node_yz  : return "node_yz";
-        case erhe::primitive::Texgen_mode::tangent  : return "tangent";
-    }
-    return "uv0";
+    return erhe::primitive::get_identifier(mode);
 }
 
-[[nodiscard]] auto texgen_mode_from_string(std::string_view s) -> std::optional<erhe::primitive::Texgen_mode>
+[[nodiscard]] auto texgen_mode_from_string(const std::string_view s) -> std::optional<erhe::primitive::Texgen_mode>
 {
-    if (s == "uv0")      return erhe::primitive::Texgen_mode::uv0     ;
-    if (s == "uv1")      return erhe::primitive::Texgen_mode::uv1     ;
-    if (s == "uv2")      return erhe::primitive::Texgen_mode::uv2     ;
-    if (s == "world_xy") return erhe::primitive::Texgen_mode::world_xy;
-    if (s == "world_xz") return erhe::primitive::Texgen_mode::world_xz;
-    if (s == "world_yz") return erhe::primitive::Texgen_mode::world_yz;
-    if (s == "node_xy")  return erhe::primitive::Texgen_mode::node_xy ;
-    if (s == "node_xz")  return erhe::primitive::Texgen_mode::node_xz ;
-    if (s == "node_yz")  return erhe::primitive::Texgen_mode::node_yz ;
-    if (s == "tangent")  return erhe::primitive::Texgen_mode::tangent ;
-    return std::nullopt;
+    return erhe::primitive::parse_texgen_mode(s);
 }
 
 [[nodiscard]] auto texture_channel_to_c_str(const erhe::primitive::Texture_channel channel) -> const char*

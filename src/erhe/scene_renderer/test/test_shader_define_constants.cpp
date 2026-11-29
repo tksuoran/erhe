@@ -63,6 +63,7 @@ TEST(Shader_define_constants, key_names_every_enum_axis_value)
     key.set(Shader_int::BXDF_MODEL,              static_cast<uint32_t>(erhe::primitive::Bxdf_model::anisotropic_brdf));
     key.set(Shader_int::NORMAL_TEXTURE_ENCODING, erhe::primitive::to_uint32(erhe::primitive::Normalmap_encoding::left_handed_two_channel_rg));
     key.set(Shader_int::BASE_COLOR_TEXGEN_MODE,  erhe::primitive::to_uint32(erhe::primitive::Texgen_mode::tangent));
+    key.set(Shader_int::EMISSIVE_TEXGEN_MODE,    erhe::primitive::to_uint32(erhe::primitive::Texgen_mode::terrain_uv));
     key.set(Shader_int::SHADOW_FILTER,           4u);
     key.set(Shader_int::FP16_PATHS,              0x1fu);
 
@@ -82,6 +83,7 @@ TEST(Shader_define_constants, key_names_every_enum_axis_value)
     EXPECT_EQ(expression("ERHE_BXDF_MODEL"),              "ERHE_BXDF_MODEL_ANISOTROPIC_BRDF");
     EXPECT_EQ(expression("ERHE_NORMAL_TEXTURE_ENCODING"), "ERHE_NORMALMAP_ENCODING_LEFT_HANDED_TWO_CHANNEL_RG");
     EXPECT_EQ(expression("ERHE_BASE_COLOR_TEXGEN_MODE"),  "ERHE_TEXGEN_MODE_TANGENT");
+    EXPECT_EQ(expression("ERHE_EMISSIVE_TEXGEN_MODE"),    "ERHE_TEXGEN_MODE_TERRAIN_UV");
     EXPECT_EQ(expression("ERHE_SHADOW_FILTER"),           "ERHE_SHADOW_FILTER_PCF_4X4");
     EXPECT_EQ(expression("ERHE_SHADER_DEBUG"),            "ERHE_SHADER_DEBUG_NONE");
     EXPECT_EQ(expression("ERHE_FP16_PATHS"),              "(ERHE_FP16_PATH_MATERIAL | ERHE_FP16_PATH_BRDF | ERHE_FP16_PATH_ACCUMULATE | ERHE_FP16_PATH_ATTENUATION | ERHE_FP16_PATH_VISIBILITY)");

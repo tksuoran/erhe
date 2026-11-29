@@ -164,16 +164,15 @@ TEST(Terrain_texture_map, chunk_texcoords_add_the_displacement)
             const glm::vec2 expected     = planar[static_cast<std::size_t>((b * erhe::terrain::chunk_vertex_side) + a)] + displacement;
             ASSERT_EQ(grid_uv(low, a, b), expected) << a << ", " << b;
         }
-        // Column 64 of chunk 0 is column 0 of chunk 1: the same displacement, the region offset 1 apart.
+        // Column 64 of chunk 0 is column 0 of chunk 1: the same coordinate on both sides of the region border.
         const glm::vec2 border = grid_uv(low, 64, b);
         const glm::vec2 inner  = grid_uv(high, 0, b);
         const glm::vec2 displacement = displacement_at(*terrain, glm::ivec2{64, b});
         EXPECT_EQ(border.x, 1.0f + displacement.x);
-        EXPECT_EQ(inner.x,  0.0f + displacement.x);
-        EXPECT_EQ(border.y, inner.y);
+        EXPECT_EQ(border, inner);
     }
     // Column 64 of chunk 1 lies in unallocated region (2, 0): placeholder vertices keep the planar UV.
-    EXPECT_EQ(grid_uv(high, 64, 10), (glm::vec2{1.0f, 10.0f / c_region_size}));
+    EXPECT_EQ(grid_uv(high, 64, 10), (glm::vec2{2.0f, 10.0f / c_region_size}));
     // A skirt vertex has its edge vertex's UV.
     for (std::size_t skirt = erhe::terrain::chunk_grid_vertex_count; skirt < erhe::terrain::chunk_vertex_count; ++skirt) {
         const glm::vec3  above = low.positions[skirt] + glm::vec3{0.0f, low.skirt_depth, 0.0f};

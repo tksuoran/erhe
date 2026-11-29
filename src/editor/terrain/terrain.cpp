@@ -145,8 +145,30 @@ auto Terrain::get_surface() const -> Terrain_surface
         .collision_level  = m_collision_level,
         .height_blend     = m_height_blend,
         .blend_width      = m_blend_width,
-        .height_influence = m_height_influence
+        .height_influence = m_height_influence,
+        .texture_source   = m_texture_source
     };
+}
+
+auto Terrain::get_texture_source() const -> erhe::primitive::Texgen_mode
+{
+    return m_texture_source;
+}
+
+void Terrain::set_texture_source(const erhe::primitive::Texgen_mode texture_source)
+{
+    m_texture_source = texture_source;
+    // The terrain's own write to its sealed part; the layer mix samples at the base color slot's texgen mode.
+    m_material->set_lock_edit(false);
+    m_material->set_slot_texgen_mode(m_material->get_data().texture_samplers.base_color, texture_source);
+    m_material->set_lock_edit(true);
+}
+
+void Terrain::write_terrain_uv_scale()
+{
+    m_material->set_lock_edit(false);
+    m_material->set_terrain_uv_scale(static_cast<float>(m_data->get_region_size()) * m_data->get_sample_spacing());
+    m_material->set_lock_edit(true);
 }
 
 auto Terrain::get_height_blend() const -> Terrain_height_blend
@@ -194,6 +216,7 @@ auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) 
     Terrain_surface_rebuild rebuild{};
     set_checker_cells(surface.checker_cells);
     set_height_blend(surface.height_blend, surface.blend_width, surface.height_influence);
+    set_texture_source(surface.texture_source);
     if (surface.collision_level != m_collision_level) {
         rebuild.bodies = set_collision_level(context, surface.collision_level);
     }
@@ -551,6 +574,7 @@ auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Ter
         mark_texcoord_dirty(coordinate);
     }
     update_region_layout();
+    write_terrain_uv_scale();
     Terrain_surface_rebuild rebuild{};
     rebuild.chunks = update_all_chunks(context);
     rebuild.bodies = system->update_swapped_collision(context, *this, previous_chunks, previous_spacing);
@@ -651,6 +675,8 @@ auto make_terrain(const std::string_view name, const float sample_spacing, const
     terrain->m_material = material;
     terrain->set_checker_cells(default_checker_cells);
     terrain->set_height_blend(default_height_blend, default_blend_width, default_height_influence);
+    terrain->set_texture_source(default_texture_source);
+    terrain->write_terrain_uv_scale();
     // Node to mesh resolution (erhe::scene::get_mesh()) looks at direct children: the terrain has no mesh child.
     std::shared_ptr<erhe::scene::Node> chunk_root = std::make_shared<erhe::scene::Xform>("chunks");
     chunk_root->enable_flag_bits(erhe::Item_flags::session_only);

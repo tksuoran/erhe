@@ -19,9 +19,11 @@
 #include <meshoptimizer.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace erhe::primitive {
@@ -114,6 +116,7 @@ constexpr erhe::property::Enum_entry c_texgen_mode_entries[] = {
     {"Node XZ",  static_cast<int32_t>(Texgen_mode::node_xz)},
     {"Node YZ",  static_cast<int32_t>(Texgen_mode::node_yz)},
     {"Tangent",  static_cast<int32_t>(Texgen_mode::tangent)},
+    {"Terrain UV", static_cast<int32_t>(Texgen_mode::terrain_uv)},
 };
 constexpr erhe::property::Enum_entry c_normalmap_encoding_entries[] = {
     {"Right Handed RGB",      static_cast<int32_t>(Normalmap_encoding::right_handed_three_channel)},
@@ -247,6 +250,7 @@ auto c_str(const Texgen_mode texgen_mode) -> const char*
         case Texgen_mode::node_xz : return "Node XZ";
         case Texgen_mode::node_yz : return "Node YZ";
         case Texgen_mode::tangent : return "Tangent";
+        case Texgen_mode::terrain_uv: return "Terrain UV";
         default: { 
             ERHE_FATAL("Bad Texgen_mode");
         }
@@ -353,10 +357,49 @@ auto to_uint32(const Texgen_mode texgen_mode) -> uint32_t
         case Texgen_mode::node_xz : return ERHE_TEXGEN_MODE_NODE_XZ;
         case Texgen_mode::node_yz : return ERHE_TEXGEN_MODE_NODE_YZ;
         case Texgen_mode::tangent : return ERHE_TEXGEN_MODE_TANGENT;
+        case Texgen_mode::terrain_uv: return ERHE_TEXGEN_MODE_TERRAIN_UV;
         default: { 
             ERHE_FATAL("Bad Texgen_mode");
         }
     }
+}
+
+namespace {
+
+constexpr std::array<std::pair<Texgen_mode, std::string_view>, 11> c_texgen_mode_identifiers{{
+    {Texgen_mode::uv0,        "uv0"},
+    {Texgen_mode::uv1,        "uv1"},
+    {Texgen_mode::uv2,        "uv2"},
+    {Texgen_mode::world_xy,   "world_xy"},
+    {Texgen_mode::world_xz,   "world_xz"},
+    {Texgen_mode::world_yz,   "world_yz"},
+    {Texgen_mode::node_xy,    "node_xy"},
+    {Texgen_mode::node_xz,    "node_xz"},
+    {Texgen_mode::node_yz,    "node_yz"},
+    {Texgen_mode::tangent,    "tangent"},
+    {Texgen_mode::terrain_uv, "terrain_uv"}
+}};
+
+} // anonymous namespace
+
+auto get_identifier(const Texgen_mode texgen_mode) -> const char*
+{
+    for (const std::pair<Texgen_mode, std::string_view>& entry : c_texgen_mode_identifiers) {
+        if (entry.first == texgen_mode) {
+            return entry.second.data();
+        }
+    }
+    ERHE_FATAL("Bad Texgen_mode");
+}
+
+auto parse_texgen_mode(const std::string_view identifier) -> std::optional<Texgen_mode>
+{
+    for (const std::pair<Texgen_mode, std::string_view>& entry : c_texgen_mode_identifiers) {
+        if (entry.second == identifier) {
+            return entry.first;
+        }
+    }
+    return {};
 }
 
 auto to_uint32(const Normalmap_encoding normalmap_encoding) -> uint32_t

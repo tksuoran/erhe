@@ -175,6 +175,7 @@
 #define ERHE_TEXGEN_MODE_NODE_XZ  7
 #define ERHE_TEXGEN_MODE_NODE_YZ  8
 #define ERHE_TEXGEN_MODE_TANGENT  9
+#define ERHE_TEXGEN_MODE_TERRAIN_UV 10
 
 // ERHE_USE_TANGENT_TEXGEN is a derived gate: set when any of the per-slot
 // texgen axes selects ERHE_TEXGEN_MODE_TANGENT. That mode must not follow the
@@ -194,6 +195,18 @@
     (ERHE_DETAIL_BLEND_TEXGEN_MODE           == ERHE_TEXGEN_MODE_TANGENT) || \
     (ERHE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE == ERHE_TEXGEN_MODE_TANGENT)
 #  define ERHE_USE_TANGENT_TEXGEN 1
+#endif
+
+// ERHE_USE_TERRAIN_UV_TEXGEN: some texgen axis selects ERHE_TEXGEN_MODE_TERRAIN_UV, which scales v_texcoord_0 by the
+// material record's terrain_uv_scale (standard.frag reads it once, doc/erhe/shader_variants.md "Texgen modes").
+#if (ERHE_BASE_COLOR_TEXGEN_MODE             == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
+    (ERHE_METALLIC_ROUGHNESS_TEXGEN_MODE     == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
+    (ERHE_NORMAL_TEXGEN_MODE                 == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
+    (ERHE_OCCLUSION_TEXGEN_MODE              == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
+    (ERHE_EMISSIVE_TEXGEN_MODE               == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
+    (ERHE_DETAIL_BLEND_TEXGEN_MODE           == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
+    (ERHE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE == ERHE_TEXGEN_MODE_TERRAIN_UV)
+#  define ERHE_USE_TERRAIN_UV_TEXGEN 1
 #endif
 
 // Normalmap_encoding enum values. Keep in sync with

@@ -5,6 +5,7 @@
 #include "erhe_primitive/primitive_log.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <cmath>
 #include <glm/gtc/constants.hpp>
 
 namespace erhe::primitive {
@@ -718,6 +719,7 @@ Material::Material(const Material& other)
     : Item{other}
     , m_data{other.m_data}
     , m_layer_materials{other.m_layer_materials}
+    , m_terrain_uv_scale{other.m_terrain_uv_scale}
 {
     register_slot_texture_users();
 }
@@ -731,6 +733,7 @@ Material& Material::operator=(const Material& other)
     Item::operator=(other);
     m_data            = other.m_data;
     m_layer_materials = other.m_layer_materials;
+    m_terrain_uv_scale = other.m_terrain_uv_scale;
     register_slot_texture_users();
     ++m_change_serial;
     return *this;
@@ -777,6 +780,21 @@ void Material::set_layer_materials(const Layer_materials& layer_materials)
 auto Material::get_layer_materials() const -> const Layer_materials&
 {
     return m_layer_materials;
+}
+
+void Material::set_terrain_uv_scale(const float scale)
+{
+    ERHE_VERIFY(std::isfinite(scale) && (scale > 0.0f));
+    if (scale == m_terrain_uv_scale) {
+        return;
+    }
+    m_terrain_uv_scale = scale;
+    ++m_change_serial;
+}
+
+auto Material::get_terrain_uv_scale() const -> float
+{
+    return m_terrain_uv_scale;
 }
 
 auto Material::has_layer_materials() const -> bool

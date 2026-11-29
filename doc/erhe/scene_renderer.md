@@ -223,6 +223,13 @@ holds the same fields (`detail_blend_channels`, `detail_blend_parameters`,
 switch and the noise space are no record fields: they are shader variant
 axes.
 
+### Terrain UV scale of a material record
+
+`terrain_uv_scale` (float or half, after `thickness`, in the padding before
+the layer material fields) is `Material::get_terrain_uv_scale()`, the metres
+per texcoord 0 unit that the `terrain_uv` texgen mode multiplies texcoord 0
+by (`doc/erhe/shader_variants.md` "Texgen modes"); the default records hold 1.
+
 ### Layer material fields of a material record
 
 The record ends with `uvec4 layer_materials_low` and `uvec4
@@ -230,7 +237,7 @@ layer_materials_high`, 32-bit in both layouts: the record indices, in the
 same buffer, of the material's layer materials 0 .. 3 and 4 .. 7
 (`doc/erhe/primitive.md` "Layer materials"), 0xffffffff for an empty entry
 and for every entry of a material without layers. The first starts at the
-16-byte boundary after `thickness`. `Material_record_inputs` holds the same
+16-byte boundary after `terrain_uv_scale`. `Material_record_inputs` holds the same
 two fields, which `Material_buffer::write_records()` fills from the set's
 layer slots (`slot_layers`, beside `slot_materials`): they are a property of
 the set, not of the material.

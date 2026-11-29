@@ -439,6 +439,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"height_blend",         terrain.get_height_blend() == Terrain_height_blend::on},
         {"blend_width",          terrain.get_blend_width()},
         {"height_influence",     terrain.get_height_influence()},
+        {"texture_source",       erhe::primitive::get_identifier(terrain.get_texture_source())},
         {"collision_body_count", terrain.get_collision_body_count()},
         {"collision_dirty_count", terrain.get_collision_dirty_count()},
         {"region_count",   data.get_region_count()},
@@ -757,7 +758,7 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
 
 auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
     }
@@ -791,6 +792,19 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
             return make_error_content("terrain_set_surface: 'height_blend' must be a boolean");
         }
         after.height_blend = height_blend.get<bool>() ? Terrain_height_blend::on : Terrain_height_blend::off;
+    }
+    if (args.contains("texture_source")) {
+        const json& texture_source = args.at("texture_source");
+        const std::optional<erhe::primitive::Texgen_mode> mode = texture_source.is_string()
+            ? erhe::primitive::parse_texgen_mode(texture_source.get<std::string>())
+            : std::optional<erhe::primitive::Texgen_mode>{};
+        if (!mode.has_value()) {
+            return make_error_content(
+                "terrain_set_surface: 'texture_source' must be one of \"uv0\", \"uv1\", \"uv2\", \"world_xy\", \"world_xz\", \"world_yz\", "
+                "\"node_xy\", \"node_xz\", \"node_yz\", \"tangent\", \"terrain_uv\""
+            );
+        }
+        after.texture_source = mode.value();
     }
     std::optional<std::string> refusal = snow_height_refusal(after.snow_height);
     if (!refusal.has_value()) {
@@ -826,6 +840,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     }
     if (after.height_influence != before.height_influence) {
         change.height_influence = after.height_influence;
+    }
+    if (after.texture_source != before.texture_source) {
+        change.texture_source = after.texture_source;
     }
     const bool changed = !change.is_empty();
     Terrain_surface_rebuild rebuild{};

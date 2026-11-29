@@ -6,7 +6,7 @@
     "$defs": {
         "texgen_mode": {
             "type": "string",
-            "enum": ["uv0", "uv1", "uv2", "world_xy", "world_xz", "world_yz", "node_xy", "node_xz", "node_yz", "tangent"]
+            "enum": ["uv0", "uv1", "uv2", "world_xy", "world_xz", "world_yz", "node_xy", "node_xz", "node_yz", "tangent", "terrain_uv"]
         }
     },
     "properties": {

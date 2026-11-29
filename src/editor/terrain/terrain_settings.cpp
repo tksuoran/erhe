@@ -285,7 +285,7 @@ auto Terrain_surface_change::is_empty() const -> bool
 {
     return
         !snow_height.has_value() && !checker_cells.has_value() && !collision_level.has_value() &&
-        !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value();
+        !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value() && !texture_source.has_value();
 }
 
 auto has_palette_entry(const Terrain_palette& palette) -> bool

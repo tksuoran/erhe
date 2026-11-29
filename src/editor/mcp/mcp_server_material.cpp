@@ -301,9 +301,9 @@ public:
             return false;
         }
         // erhe::primitive::Texgen_mode values: 0..2 = uv0..uv2, then
-        // world_xy/xz/yz, node_xy/xz/yz, tangent. Reject out-of-range
-        // values instead of wrapping the enum silently.
-        constexpr std::int64_t k_max_texgen_mode = static_cast<std::int64_t>(erhe::primitive::Texgen_mode::tangent);
+        // world_xy/xz/yz, node_xy/xz/yz, tangent, terrain_uv. Reject
+        // out-of-range values instead of wrapping the enum silently.
+        constexpr std::int64_t k_max_texgen_mode = static_cast<std::int64_t>(erhe::primitive::Texgen_mode::terrain_uv);
         const std::int64_t raw = tc_it->get<std::int64_t>();
         if (raw < 0 || raw > k_max_texgen_mode) {
             out_error = "texgen_mode must be in [0, " + std::to_string(k_max_texgen_mode) + "]";

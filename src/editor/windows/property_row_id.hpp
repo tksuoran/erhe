@@ -77,6 +77,7 @@ enum class Property_row_id : uint32_t
     properties_terrain_height_blend,
     properties_terrain_blend_width,
     properties_terrain_height_influence,
+    properties_terrain_texture_source,
     properties_terrain_region_fill,
     properties_terrain_regions,
     properties_ngon,

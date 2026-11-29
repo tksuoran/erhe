@@ -132,6 +132,9 @@ auto format_surface_change(const Terrain_surface_change& change) -> std::string
     if (change.height_influence.has_value()) {
         text += fmt::format("{}height influence {}", text.empty() ? "" : ", ", change.height_influence.value());
     }
+    if (change.texture_source.has_value()) {
+        text += fmt::format("{}texture source {}", text.empty() ? "" : ", ", erhe::primitive::c_str(change.texture_source.value()));
+    }
     return text;
 }
 
@@ -155,6 +158,9 @@ auto apply_surface_change(Terrain_surface surface, const Terrain_surface_change&
     }
     if (change.height_influence.has_value()) {
         surface.height_influence = change.height_influence.value();
+    }
+    if (change.texture_source.has_value()) {
+        surface.texture_source = change.texture_source.value();
     }
     return surface;
 }
@@ -182,7 +188,8 @@ void Terrain_surface_operation::execute(App_context& context)
         .collision_level  = m_change.collision_level .has_value() ? std::optional<int>  {current.collision_level} : std::optional<int>{},
         .height_blend     = m_change.height_blend    .has_value() ? std::optional<Terrain_height_blend>{current.height_blend} : std::optional<Terrain_height_blend>{},
         .blend_width      = m_change.blend_width     .has_value() ? std::optional<float>{current.blend_width}      : std::optional<float>{},
-        .height_influence = m_change.height_influence.has_value() ? std::optional<float>{current.height_influence} : std::optional<float>{}
+        .height_influence = m_change.height_influence.has_value() ? std::optional<float>{current.height_influence} : std::optional<float>{},
+        .texture_source   = m_change.texture_source  .has_value() ? std::optional<erhe::primitive::Texgen_mode>{current.texture_source} : std::optional<erhe::primitive::Texgen_mode>{}
     };
     m_rebuild = m_terrain->set_surface(context, apply_surface_change(current, m_change));
 }

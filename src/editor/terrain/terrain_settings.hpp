@@ -172,6 +172,10 @@ enum class Terrain_height_blend : unsigned int
 // A new terrain has it on; a stored terrain without the field opens with it off.
 static constexpr Terrain_height_blend default_height_blend = Terrain_height_blend::on;
 
+// The texture coordinate source of the palette materials (the terrain material's base color texgen mode); a new
+// terrain and a stored terrain without the field have World XZ.
+static constexpr erhe::primitive::Texgen_mode default_texture_source = erhe::primitive::Texgen_mode::world_xz;
+
 // What a chunk rebuild follows: the heights (collision follows), the look, or the surface map (the chunks holding
 // the changed samples; no collision).
 enum class Terrain_chunk_change : unsigned int
@@ -191,6 +195,7 @@ public:
     Terrain_height_blend height_blend    {default_height_blend};
     float                blend_width     {default_blend_width};
     float                height_influence{default_height_influence};
+    erhe::primitive::Texgen_mode texture_source{default_texture_source};
 };
 
 // What one surface change rebuilt.
@@ -211,6 +216,7 @@ public:
     std::optional<Terrain_height_blend> height_blend;
     std::optional<float>                blend_width;
     std::optional<float>                height_influence;
+    std::optional<erhe::primitive::Texgen_mode> texture_source;
 
     [[nodiscard]] auto is_empty() const -> bool;
 };

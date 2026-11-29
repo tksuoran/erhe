@@ -127,6 +127,9 @@ public:
     // Writes the material's transition width and height influence only, the settings unchanged (a Properties drag's
     // preview); the values must pass the refusals. set_height_blend() or this call with the settings restores it.
     void preview_height_blend(float blend_width, float height_influence);
+    [[nodiscard]] auto get_texture_source() const -> erhe::primitive::Texgen_mode;
+    // Writes the material's base color texgen mode, which the palette materials sample with; rebuilds nothing.
+    void set_texture_source(erhe::primitive::Texgen_mode texture_source);
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
 
@@ -233,6 +236,8 @@ private:
     friend auto make_terrain(std::string_view name, float sample_spacing, int region_size) -> std::shared_ptr<Terrain>;
 
     void update_region_layout();
+    // The material's terrain UV scale: metres per region, which a resample keeps.
+    void write_terrain_uv_scale();
     void mark_region_dirty(glm::ivec2 region);
     void mark_surface_dirty(glm::ivec2 region);
     void mark_texcoord_dirty(glm::ivec2 region);
@@ -245,6 +250,7 @@ private:
     Terrain_height_blend                         m_height_blend{default_height_blend};
     float                                        m_blend_width{default_blend_width};
     float                                        m_height_influence{default_height_influence};
+    erhe::primitive::Texgen_mode                 m_texture_source{default_texture_source};
     Terrain_palette                              m_palette{};
     erhe::terrain::Surface_rule                  m_surface_rule{};
     std::optional<glm::vec2>                     m_height_range;

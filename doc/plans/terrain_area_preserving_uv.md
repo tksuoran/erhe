@@ -14,7 +14,9 @@ requirements (U-numbers) and the build order. Step 1, the solver, is built
 (`doc/erhe/terrain.md` "Texture displacements", `doc/editor/terrain.md`
 "Texture coordinates"); step 3, the background operation with Properties
 and MCP, is built (`doc/editor/terrain.md` "Texture coordinates",
-"Properties", "MCP"); its review and the user test are next.
+"Properties", "MCP"); step 4, the texture source of the palette materials,
+is built (`doc/editor/terrain.md` "Surface materials", "Properties");
+their review and the user test are next.
 
 ## Rulings
 
@@ -32,8 +34,7 @@ User, 2026-11-29, on the questions of the first version of this plan:
 - R2 A region that is not allocated inside the bounding rectangle counts
   as flat (density 1).
 - R3 The Terrain Checker reads the coordinates, as today. "Later we will
-  use it for terrain material texture sampling": the layer materials keep
-  the world (x, z) in this plan ("Later").
+  use it for terrain material texture sampling": step 4 below.
 - R4 "We start with 2 x float per sample (future work: see if we can use
   scaled unorm16 - depends on content)": two 32-bit floats of displacement
   per sample in the region, present only after the operation ran.
@@ -47,17 +48,23 @@ User, 2026-11-29, on the questions of the first version of this plan:
   editable meanwhile and a height change before completion discards the
   result.
 
+User, 2026-11-29, step 4:
+
+- R7 "Wire the terrain texcoord into the terrain shader so that we can
+  sample textures using it as texcoord source - as a new option for UV0,
+  UV1, World XZ etc."
+
 ## Where the code stands
 
-- Texcoord 0 of a chunk vertex is the region UV of its sample: (0, 0) at
-  the region's first sample, 1 one region size further along local x and z
-  (`doc/erhe/terrain.md` "Chunk meshes"). It is a planar projection: a
-  slope of angle a gets 1 / cos(a) times the surface area per texture area
-  of flat ground.
+- Texcoord 0 of a chunk vertex is the terrain UV of its sample, the local
+  (x, z) in region sizes, continuous over region borders
+  (`doc/erhe/terrain.md` "Chunk meshes"). Without generated coordinates it
+  is a planar projection: a slope of angle a gets 1 / cos(a) times the
+  surface area per texture area of flat ground.
 - The Terrain Checker debug view reads texcoord 0. The palette's layer
-  materials do not: each samples its textures at the world (x, z)
-  (`doc/editor/terrain.md` "Surface materials"), the same planar
-  projection.
+  materials sample at the terrain's texture source: World XZ (the world
+  position, the same planar projection) by default, or Terrain UV,
+  texcoord 0 in metres (`doc/editor/terrain.md` "Surface materials").
 - A region holds heights and surface samples, 4 bytes each per sample.
 - `doc/plans/terrain_resample.md` adds the half resolution copy of a
   terrain's data.
@@ -168,6 +175,8 @@ User, 2026-11-29, on the questions of the first version of this plan:
    (`scripts/terrain_verify.py --only-uv`); "State of step 2".
 3. U3 with U4.3: the operation, Properties and MCP. Built; "State of
    step 3".
+4. R7: the texture source of the palette materials. Built; "State of
+   step 4".
 
 Each step: an Opus coder and a review of the diff; a step runs its own
 checks only.
@@ -227,6 +236,26 @@ coordinates":
   recorded items); the verify script drives the buttons by label and keeps
   a screenshot of the rows.
 
+## State of step 4
+
+- A new texgen mode `terrain_uv` ("Terrain UV"): texcoord 0 times the
+  material's terrain UV scale, which the terrain sets to its region size in
+  metres (`doc/erhe/primitive.md` "Texgen modes"). The layer mix samples
+  each layer at the layered material's own base color texgen mode
+  (`doc/erhe/shader_variants.md` "Layer materials"); World XZ draws as
+  before.
+- The chunk texcoords became continuous over region borders (region (i, j)
+  spans i .. i + 1): with the region UV restarting at 0 in each region, a
+  texture whose tile does not divide the region size would draw a seam
+  along every region border under the terrain UV. The checker draws as
+  before (n even).
+- The terrain owns the choice: the Texture Source field of its surface look
+  (`Terrain_surface_operation`, the Properties row, the terrain meta,
+  `terrain_get` and `terrain_set_surface`).
+- `scripts/terrain_verify.py --only-uv` draws a textured palette at World
+  XZ, at the terrain UV without and with generated coordinates, and checks
+  equality, the absence of seams, undo, redo, storage and an old container.
+
 ## User test
 
 Windowed build, a new scene (File > New Scene or the Create window).
@@ -234,7 +263,7 @@ Windowed build, a new scene (File > New Scene or the Create window).
 1. Create window > Nodes > Terrain: Fill Noise, Amplitude 16 m, Feature
    Size 80 m, Region Count 2 x 2, Region Size 128; Create Terrain.
 2. Select the terrain; in Properties open the Terrain group. The Texture
-   Coordinates row reads "none: the planar region UV", Generate is
+   Coordinates row reads "none: the planar terrain UV", Generate is
    enabled, Clear disabled with "Clear: no generated texture coordinates".
 3. Turn on the Terrain Checker shader debug view of the viewport (the
    shader debug combo of the viewport toolbar, which reads None) and look down
@@ -262,6 +291,15 @@ Windowed build, a new scene (File > New Scene or the Create window).
 9. Start a Generate on the large terrain of step 6 and close the scene, and
    again and exit the editor while the bar shows: no crash, no error in
    `logs/log.txt`.
+10. On a terrain with generated coordinates, give the palette a material
+    with a base color texture (Material properties: a texture, Wrap Repeat,
+    UV Scale 0.1) and turn the Shader Debug back to None. The Terrain
+    group's Texture Source row reads World XZ: the texture tiles evenly in
+    the plan view, stretched on slopes. Pick Terrain UV: on slopes the
+    texture keeps its size along the surface, on flat ground it grows; no
+    line follows a region or chunk border. Edit > Undo returns World XZ.
+    On a terrain without generated coordinates the two sources draw the
+    same texture at the same size, shifted by the terrain's position. Save, close and open the scene: the row keeps Terrain UV.
 
 ## Increment 2: isotropy where the surface is not curved (proposed)
 
@@ -326,9 +364,6 @@ Questions for the user, each with a recommendation:
 
 ## Later
 
-- The palette's layer materials sample at texcoord 0 scaled to metres in
-  place of the world (x, z) (R3); a terrain without displacements draws as
-  before.
 - Displacements as scaled unorm16 (R4; depends on the content's range), a
   stored grid coarser than the samples.
 - An update of the map near a stroke only.

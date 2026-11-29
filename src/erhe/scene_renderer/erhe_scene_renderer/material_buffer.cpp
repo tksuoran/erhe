@@ -112,6 +112,7 @@ Material_interface::Material_interface(erhe::graphics::Device& graphics_device, 
         .back_base_color_roughness   = add_f4("back_base_color_roughness"  )->get_offset_in_parent(),
         .diffuse_transmission        = add_f4("diffuse_transmission"       )->get_offset_in_parent(),
         .thickness                   = add_f1("thickness"                  )->get_offset_in_parent(),
+        .terrain_uv_scale            = add_f1("terrain_uv_scale"           )->get_offset_in_parent(),
 
         // The layer materials' record indices; 32-bit in both layouts, each uvec4 vec4-aligned.
         .layer_materials_low         = material_struct.add_uvec4("layer_materials_low"        )->get_offset_in_parent(),
@@ -210,6 +211,7 @@ auto gather_material_record_inputs(
     inputs.back_base_color_roughness = glm::vec4{data.back_base_color, data.back_roughness};
     inputs.diffuse_transmission      = glm::vec4{data.diffuse_transmission_color, data.diffuse_transmission};
     inputs.thickness                 = data.thickness;
+    inputs.terrain_uv_scale          = material.get_terrain_uv_scale();
 
     const auto gather_texture = [&sampler_cache](
         const erhe::primitive::Material_texture_sampler& texture_sampler
@@ -291,6 +293,7 @@ auto get_default_material_record_inputs() -> Material_record_inputs
     inputs.back_base_color_roughness = glm::vec4{defaults.back_base_color, defaults.back_roughness};
     inputs.diffuse_transmission      = glm::vec4{defaults.diffuse_transmission_color, defaults.diffuse_transmission};
     inputs.thickness                 = defaults.thickness;
+    inputs.terrain_uv_scale          = 1.0f;
     // Every texture slot stays empty, so the handles resolve to
     // invalid_texture_handle and no heap allocation is made.
     return inputs;
@@ -406,6 +409,7 @@ void Material_buffer::write_record(
     write_floats(offsets.back_base_color_roughness,   &inputs.back_base_color_roughness.x,        4);
     write_floats(offsets.diffuse_transmission,        &inputs.diffuse_transmission.x,             4);
     write_floats(offsets.thickness,                   &inputs.thickness,                          1);
+    write_floats(offsets.terrain_uv_scale,            &inputs.terrain_uv_scale,                   1);
     write(gpu_data, write_offset + offsets.layer_materials_low,               as_span(inputs.layer_materials_low));
     write(gpu_data, write_offset + offsets.layer_materials_high,              as_span(inputs.layer_materials_high));
 }

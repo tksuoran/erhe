@@ -120,7 +120,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}})
                     );
                 }
             }
@@ -157,7 +157,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Checker cells edit refused: {}", refusal.value());
                 } else if (after != terrain->get_checker_cells()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}})
                     );
                 }
             }
@@ -185,7 +185,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Collision level edit refused: {}", refusal.value());
                 } else if (after != terrain->get_collision_level()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}})
                     );
                 }
             }
@@ -256,6 +256,31 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
             terrain_blend_slider(terrain, Terrain_blend_slider::height_influence);
         },
         "How far the heights move the boundary: 0 is the linear blend, as with Height Blend off"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_texture_source, "Texture Source",
+        [this, terrain]() {
+            const erhe::primitive::Texgen_mode current = terrain->get_texture_source();
+            if (ImGui::BeginCombo("##", erhe::primitive::c_str(current))) {
+                for (const erhe::property::Enum_entry& entry : erhe::primitive::c_texgen_mode_enum_info.get_entries()) {
+                    const erhe::primitive::Texgen_mode mode     = static_cast<erhe::primitive::Texgen_mode>(entry.value);
+                    const bool                         selected = (mode == current);
+                    // The change site: one operation per pick.
+                    if (ImGui::Selectable(erhe::primitive::c_str(mode), selected) && !selected) {
+                        Terrain_surface_change change{};
+                        change.texture_source = mode;
+                        m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
+                    }
+                    if (selected) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+        },
+        "The texture coordinate of the palette materials' textures, each in its own UV transform.\n"
+        "World XZ: the world position in metres. Terrain UV: the terrain's texture coordinates in metres,\n"
+        "area preserving once generated."
     );
     // Last, below the region grid, which rows above it push out of the pane.
     add_entry(
@@ -530,7 +555,7 @@ void Properties::terrain_texture_coordinate_buttons(const std::shared_ptr<Terrai
     char text[192];
     char reason[256];
     if (!record.has_value()) {
-        ImGui::TextUnformatted("none: the planar region UV");
+        ImGui::TextUnformatted("none: the planar terrain UV");
     } else {
         const bool out_of_date = (record->freshness == erhe::terrain::Texture_map_freshness::out_of_date);
         const fmt::format_to_n_result<char*> end = fmt::format_to_n(

@@ -76,15 +76,21 @@ weight attributes (`a_custom_8`, `a_custom_9`) as `v_layer_weights_low` /
 interpolated weight:
 
 - the base color: the layer record's base color factor times its base color
-  texture sampled at the world (x, z) position in metres, transformed by the
+  texture sampled at the layers' texture coordinate, transformed by the
   layer's own base color rotation / scale and offset;
 - the roughness and the metallic factor of the layer record.
 
-The layer records are those the record's `layer_materials_low` / `_high`
-name. An empty entry contributes the layered material's own base color
+The layers' texture coordinate is `ERHE_SELECT_TEXCOORD` of the layered
+material's own base color texgen mode ("Texgen modes" below): under the axis
+`derive()` sets `ERHE_BASE_COLOR_TEXGEN_MODE` from the layered material's base
+color slot whether a texture is bound to it or not, and the slot's mode feeds
+the texcoord and node position varying rules. With `world_xz` the layers
+sample at the world (x, z) in metres; the editor's terrain chooses the mode
+(`doc/editor/terrain.md` "Properties"). The layer records are those the
+record's `layer_materials_low` / `_high` name. An empty entry contributes the layered material's own base color
 factor, roughness and metallic; a layer whose weight is 0 is skipped. The
 texture fetch takes explicit gradients (`sample_texture_grad()`,
-`erhe_texture.glsl`) of the world (x, z) taken before the loop in uniform
+`erhe_texture.glsl`) of the texture coordinate taken before the loop in uniform
 control flow, so the skip is correct with implicit derivatives unavailable
 in the branch. The mix replaces the layered material's own base color factor
 and texture, roughness and metallic; the vertex color still multiplies the
@@ -95,7 +101,8 @@ reads the layered material's own texture transform and tints with the mixed
 base color. Position passes (depth, shadow, ID) do not carry the axis, and the
 ray tracer reads the layered material's own record. The draw lists' material
 identity hash folds `has_layer_materials()` and, with it, the height blend
-switch in, since `derive(material, nullptr)` cannot see the weight attributes.
+switch and the base color texgen mode in, since `derive(material, nullptr)`
+cannot see the weight attributes.
 
 `ERHE_USE_LAYER_HEIGHT_BLEND` (variant code `LyH`) adds the layer height blend
 (`doc/plans/terrain_height_blend.md`) to the mix: the layers meet by height in
@@ -106,11 +113,11 @@ interpolated weights by the blend weights of `erhe_layer_height_blend()`
 
 - The height of a layer of non-zero weight is its record's detail blend height
   texel (`detail_blend_texture`, its rotation / scale and offset, channel
-  `detail_blend_channels.y`) sampled at the same world (x, z) as its base color,
-  with the same gradients; a layer without a height texture and an empty entry
-  have height 0.5 and fetch nothing. The layer's own detail blend switch, its
-  surface noise and the slot's texgen mode are not read: every layer samples at
-  world (x, z), as its base color does.
+  `detail_blend_channels.y`) sampled at the same texture coordinate as its base
+  color, with the same gradients; a layer without a height texture and an empty
+  entry have height 0.5 and fetch nothing. The layer's own detail blend switch,
+  its surface noise and its slots' texgen modes are not read: every layer
+  samples at the layered material's coordinate.
 - The transition width and the height influence are the layered material's own
   `detail_blend_parameters` (y and x). The influence is scaled by the height
   share, the summed weight of the active layers that have a height texture
@@ -128,6 +135,25 @@ interpolated weights by the blend weights of `erhe_layer_height_blend()`
   layer's score is the one left out there.
 
 With the switch off the generated source is that of the layer mix alone.
+
+### Texgen modes
+
+Each texture slot's texgen mode (`erhe::primitive::Texgen_mode`,
+`doc/erhe/primitive.md` "Texgen modes") is an integer axis of the key,
+`ERHE_BASE_COLOR_TEXGEN_MODE`, `_METALLIC_ROUGHNESS_`, `_NORMAL_`,
+`_OCCLUSION_`, `_EMISSIVE_` and `_DETAIL_BLEND_TEXGEN_MODE`, set for a bound
+slot (and the layered base color slot above), and
+`ERHE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE` for the brushed metal block. The
+values are the `ERHE_TEXGEN_MODE_*` constants of `erhe_standard_variant.glsl`.
+`ERHE_SELECT_TEXCOORD(mode)` in `standard.frag` maps a value to its source:
+`v_texcoord_0` / `_1` / `_2` for the UV sets, `v_position` for `world_*`,
+`v_node_position` for `node_*`, the scale-only tangent projection for
+`tangent`, and `v_texcoord_0` times `erhe_terrain_uv_scale` for
+`terrain_uv`. Two gates derive from the axes in `erhe_standard_variant.glsl`:
+`ERHE_USE_TANGENT_TEXGEN` (an axis selects `tangent`: `standard.vert` emits
+the scale-only frame and position) and `ERHE_USE_TERRAIN_UV_TEXGEN` (an axis
+selects `terrain_uv`: `main()` reads the record's `terrain_uv_scale` once into
+`erhe_terrain_uv_scale`, which is the constant 1 in every other variant).
 
 ### Terrain checker
 
@@ -178,12 +204,12 @@ mesh lacks tangents, the normal-mapping path drops out.
 | `ERHE_USE_VERTEX_VARYING_NORMAL` | vertex format has `normal` AND the BxDF is not `unlit` |
 | `ERHE_USE_VERTEX_VARYING_TANGENT` | vertex format has `tangent` AND `normal` AND (any texgen source is `tangent` OR (BxDF not `unlit` AND (material has a `normal` sampler OR the BxDF is anisotropic OR `material.use_circular_brushed_metal`))) |
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |
-| `ERHE_USE_VERTEX_VARYING_TEXCOORD0` | vertex format has `tex_coord,0` AND (any bound material sampler's `texgen_mode` is `uv0` OR the circular-brushed-metal block sources `uv0` OR the BxDF is `terrain_checker`); `TEXCOORD1` / `TEXCOORD2` likewise for `uv1` / `uv2`. The `detail_blend` sampler counts under `ERHE_USE_DETAIL_BLEND_TEXTURE` only |
+| `ERHE_USE_VERTEX_VARYING_TEXCOORD0` | vertex format has `tex_coord,0` AND (any bound material sampler's `texgen_mode` is `uv0` or `terrain_uv` OR the circular-brushed-metal block sources one of them OR a layered material's base color slot does under `ERHE_USE_LAYER_MATERIALS`); `TEXCOORD1` / `TEXCOORD2` likewise for `uv1` / `uv2`. The `detail_blend` sampler counts under `ERHE_USE_DETAIL_BLEND_TEXTURE` only. The Terrain Checker brings it in through `apply_shader_debug_varyings()` |
 | `ERHE_USE_LIGHTMAP` | scene-level environment axis: a lightmap atlas is bound (`Scene_pass_resources::get_lightmap_texture()` non-null). With the vertex format carrying `tex_coord,2` it derives `ERHE_USE_LIGHTMAP_SAMPLING` (`erhe_standard_variant.glsl`), which compiles in `v_texcoord_2`, `v_lightmap_scale_offset` and the atlas sampling; per-primitive `lightmap_scale_offset` then decides which draws sample. Without a bound atlas no variant carries the lightmap path, and binding the first atlas compiles the lightmap variants |
 | `ERHE_FLAT_DRAW_COLOR` | environment axis of the color passes, a fragment cost measurement mode (`Color_environment::flat_draw_color`, `Forward_renderer::Draw_parameters::flat_draw_color`; the editor's graphics preset `flat_draw_color`): `standard.vert` passes the draw's primitive record index (`ERHE_PRIMITIVE_INDEX`, location 19) and `standard.frag` writes one of 16 palette colors picked by it and returns before any material, texture, light or shadow map read (an alpha-tested material draws solid). On a color variant it derives `ERHE_VARIANT_FLAT_DRAW_COLOR`, a position pass (`erhe_standard_variant.glsl`): no lit or debug varying is declared or written, the draw index is the only one. Unlike `ERHE_SHADER_DEBUG` it keeps the draw-list path (reads no pass-dependent record field), so GPU culling and occlusion stay on |
 | `ERHE_USE_SHADOW_TINT` | environment axis of the color passes: the pass's `Light_projections` carry shadow tint maps (`Light_projections::has_shadow_tint()`, `Color_environment::shadow_tint_enabled`). The receivers then multiply each shadow-mapped light by `sample_light_transmission()`, a color (doc/erhe/shadows.md "Transparent shadows") |
 | `ERHE_VARIANT_SHADOW_TINT` | the tint caster of the shadow passes, forced by `Shadow_sub_variant::tint_*` (alone, or with `ERHE_VARIANT_SHADOW_DISTANCE` / `ERHE_VARIANT_SHADOW_CUBE` for that technique's depth-like value). Not a position pass: the material inputs run up to the color pass's discard, then the fragment writes its transmittance and depth-like value (`out_tint_color`, `out_tint_depth`) |
-| `ERHE_USE_VERTEX_VARYING_NODE_POSITION` | any bound material sampler (or the circular-brushed-metal block) uses a `node_*` texgen mode, or `ERHE_USE_DETAIL_BLEND_NOISE` with `ERHE_DETAIL_BLEND_NOISE_SPACE` node; forwards the untransformed node-space position for `ERHE_SELECT_TEXCOORD` and the node space surface noise (`world_*` modes and the world space noise reuse `v_position`) |
+| `ERHE_USE_VERTEX_VARYING_NODE_POSITION` | any bound material sampler (or the circular-brushed-metal block, or a layered material's base color slot under `ERHE_USE_LAYER_MATERIALS`) uses a `node_*` texgen mode, or `ERHE_USE_DETAIL_BLEND_NOISE` with `ERHE_DETAIL_BLEND_NOISE_SPACE` node; forwards the untransformed node-space position for `ERHE_SELECT_TEXCOORD` and the node space surface noise (`world_*` modes and the world space noise reuse `v_position`) |
 | `ERHE_USE_VERTEX_VARYING_COLOR` | vertex format has `color,0` (always pass through; gating left for later) |
 | `ERHE_USE_VERTEX_VARYING_ANISO_CONTROL` | vertex format has `custom,custom_attribute_aniso_control` AND `material.use_aniso_control` |
 

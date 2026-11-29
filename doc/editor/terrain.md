@@ -49,7 +49,7 @@ opening the file loads them ("Storage").
 - The viewport's Shader Debug mode Terrain Checker
   (`Shader_debug::terrain_checker`, `doc/erhe/shader_variants.md` "Terrain
   checker") is the terrain's debug view: a chunk draws a sharp two-tone gray
-  checkerboard of n x n cells per region, in region UV (texcoord 0), shaded
+  checkerboard of n x n cells per region, in terrain UV (texcoord 0), shaded
   by V.N alone, the same whatever lights the scene has. The pattern is continuous over region
   borders, its edges are antialiased, and far away it fades to its mean tone.
   The chunks' vertex colors (the height and slope ramp with the snow height)
@@ -66,13 +66,11 @@ opening the file loads them ("Storage").
   The optimized vertex format stores texcoord 0 as unorm16 over the
   chunk's own UV range (the bounds of its vertices' coordinates, any
   values: `Texcoord_range` of `erhe::primitive`), which moves a coordinate
-  by at most 1/131070 of that range: with region UV alone the range is one
+  by at most 1/131070 of that range: with the planar terrain UV the range is one
   chunk, under 0.001 of a quad at any n. Generated coordinates ("Texture
   coordinates") widen a chunk's range by the spread of its displacements;
   the bound stays under 0.002 of a quad while that spread is under one
-  chunk. The checker reads the coordinates modulo 1 per cell with n even,
-  so the integer region offset between two chunks of one shared sample
-  draws no seam.
+  chunk.
 - World positions reach the data through the item's transform:
   `get_local_position()` maps world (x, z) into the terrain's local (x, z),
   and `get_world_height()` / `get_world_normal()` answer the height and the
@@ -97,7 +95,7 @@ opening the file loads them ("Storage").
   `Terrain material`. Neither name holds the terrain's name, so a rename of
   the terrain leaves them current.
 - Its one primitive is a triangle soup of the `build_chunk_mesh()` vertices
-  (position, normal, color and texcoord 0, the region UV plus the
+  (position, normal, color and texcoord 0, the terrain UV plus the
   generated displacement, as 32-bit floats;
   with a palette also the two layer weight attributes of "Surface materials",
   unorm8 x 4 each) whose index list is level 0, the
@@ -143,7 +141,7 @@ opening the file loads them ("Storage").
   surface and 1 536 skirt indices) and levels 1 .. 4 once (about a third of
   level 0 more), all 16-bit. Both vertex formats always hold texcoord 0
   (32-bit floats, and unorm16 over the chunk's own UV range in the optimized
-  one), so the region UV adds no GPU memory. The CPU keeps the soup (4486
+  one), so the terrain UV adds no GPU memory. The CPU keeps the soup (4486
   vertices of 48 bytes, 56 with a palette, and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
   runs `build_chunk_mesh()`, fills a new soup and a new stored chain
   (reserved to size; the build takes the chain by move and frees it, so it is
@@ -181,8 +179,9 @@ opening the file loads them ("Storage").
   `make_layer_weights_primitive_buffer_info()`, the vertex color is white, and
   the terrain material draws with `ERHE_USE_LAYER_MATERIALS`
   (`doc/erhe/shader_variants.md` "Layer materials"): each palette material's
-  base color factor times its base color texture at the world (x, z) in its
-  own UV transform, roughness and metallic, mixed by the weights. The build
+  base color factor times its base color texture at the terrain's texture
+  source in its own UV transform, roughness and metallic, mixed by the
+  weights. The build
   passes the entries that hold a material (`Terrain::get_set_entries()`,
   `Chunk_build_settings::set_entries`): the painted share of an entry that
   holds none takes the rule's weights (`doc/erhe/terrain.md` "Surface map"),
@@ -198,7 +197,7 @@ opening the file loads them ("Storage").
   height influence (`doc/erhe/primitive.md` "Layer materials"; the shading is
   `doc/erhe/shader_variants.md` "Layer materials"). The height of a palette
   material is the texture in its own Detail Blend Height Texture slot, read
-  in its Height Channel at the world (x, z) of its base color, whether or not
+  in its Height Channel at the texture coordinate of its base color, whether or not
   that material's Detail Blend switch is on; a material without a height
   texture blends linearly, and a palette without height textures draws the
   linear mix. A Blend Width near 0 gives a hard boundary, 1 a soft one; a
@@ -207,6 +206,20 @@ opening the file loads them ("Storage").
   empty palette they are kept on the material and act once an entry is set.
   A new terrain has Height Blend on; an edit of the three rebuilds no chunk
   and no body.
+- Texture source: the texture coordinate the palette materials sample at,
+  a texgen mode (`erhe::primitive::Texgen_mode`, `doc/erhe/primitive.md`
+  "Texgen modes") that `Terrain::set_texture_source()` writes as the terrain
+  material's base color slot texgen mode, which the layer mix reads. World
+  XZ (`default_texture_source`, a new terrain's) is the world position in
+  metres; Terrain UV is texcoord 0 in metres: the terrain writes its region
+  size in metres as the material's terrain UV scale (`make_terrain()` and
+  `swap_data()`; a resample keeps it), so without generated coordinates it
+  is the terrain-local (x, z), the World XZ coordinate less the terrain's
+  translation, and with them the area preserving map ("Texture
+  coordinates"), continuous over chunk and region borders. A change rebuilds
+  no chunk and no body. The other modes are offered as for any material
+  slot (UV 1 and UV 2 read the constant (0.5, 0.5) on a chunk, the node
+  modes the chunk's own position).
 - What a change rebuilds: a palette turning empty or non-empty rebuilds every
   chunk (the vertex format changes) and no body; a change of an entry's
   material rebuilds none (the material record only); a rule change under a
@@ -475,7 +488,8 @@ before the library sees a value (the library aborts on invalid input):
 - `collision_level_refusal()`: 0 .. `max_collision_level` (4).
 - `blend_width_refusal()` and `height_influence_refusal()`: finite, 0 .. 1.
   The defaults are `default_height_blend` (on), `default_blend_width` (0.2)
-  and `default_height_influence` (1).
+  and `default_height_influence` (1). Every texgen mode is a valid texture
+  source; `default_texture_source` is World XZ.
 - `make_filled_terrain()` makes the item from valid settings: the regions
   filled and the world translation set.
 
@@ -499,13 +513,14 @@ before the library sees a value (the library aborts on invalid input):
   operation the Properties window queues runs on a later frame.
 - `Terrain_surface_operation` sets the fields of the surface look
   (`Terrain_surface`: snow height, checker cells, collision level, height
-  blend, blend width and height influence) that one edit changes
+  blend, blend width, height influence and texture source) that one edit changes
   (`Terrain_surface_change`). Execute reads the terrain's surface, keeps the
   changed fields' values it replaces and writes the change over the rest;
   undo writes those values back and leaves the other fields as they are, so two
   edits queued before either runs keep both changes. A snow height change
   rebuilds every chunk, since the ramp's colors are vertex data; a checker
-  cells change and a change of the three height blend fields rebuild none
+  cells change, a change of the three height blend fields and a texture
+  source change rebuild none
   (the material record only); a collision level change rebuilds every body
   and no chunk; `get_rebuild()` holds the chunk and body counts of the last
   execute or undo. The Properties window records one per committed edit of
@@ -562,7 +577,7 @@ before the library sees a value (the library aborts on invalid input):
 
 A terrain may hold generated texture coordinates
 (`doc/plans/terrain_area_preserving_uv.md`): a displacement per sample that
-texcoord 0 of every chunk adds to the region UV (`doc/erhe/terrain.md`
+texcoord 0 of every chunk adds to the terrain UV (`doc/erhe/terrain.md`
 "Texture displacements"), with the record of their freshness and of the
 area error the solver reported. The record lives in the terrain's
 `Terrain_data`, so it travels with the data a resample swaps.
@@ -707,6 +722,9 @@ A single selected terrain shows the Terrain group in the Properties window
   drawn in a frame, a selection or target change, the window hidden), without
   a change or with a refused value writes the committed settings back to the
   material and records nothing.
+- Texture Source: a combo of the texgen modes ("World XZ", "Terrain UV",
+  ...), below the region grid; a pick queues one
+  `Terrain_surface_operation`.
 - Texture Coordinates, last in the group so the rows above the region grid
   keep it in the pane: the stored state (none, current or out of date, with
   the area error largest and rms), a Generate button that starts a job with
@@ -888,14 +906,16 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     hex digits), `name`, `translation`, `visible`, `sample_spacing`,
     `region_size`, `snow_height`, `checker_cells`, `collision_level`,
     `height_blend` (a boolean), `blend_width`, `height_influence`,
+    `texture_source` (a texgen mode identifier, `get_identifier()`),
     `palette` (8 material names or null), `surface_rule` (`flat`, `steep`,
     `snow`: a palette entry or null), `texture_coordinates` (null, or the
     record of "Texture coordinates": `out_of_date`, `max_abs_log`,
     `rms_log`) and `regions` (the coordinate list).
     `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
-    `height_influence`, `palette`, `surface_rule` and `texture_coordinates`
-    are optional: a meta without them reads as 16, 0, height blend off, 0.2,
-    1, an empty palette, an unset rule and no texture coordinates, so a
+    `height_influence`, `texture_source`, `palette`, `surface_rule` and
+    `texture_coordinates` are optional: a meta without them reads as 16, 0,
+    height blend off, 0.2, 1, World XZ, an empty palette, an unset rule and
+    no texture coordinates, so a
     container written before the fields opens, and a build
     that does not know them ignores them, which is why the format version
     stays 1. A palette material is named by its material name, the identity a
@@ -1172,6 +1192,7 @@ not met in practice).
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
   `height_blend` (boolean), `blend_width`, `height_influence`,
+  `texture_source` (the texgen mode identifier),
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
   pass over the surface maps),
   `collision_body_count` (chunks with a body) and `collision_dirty_count`
@@ -1202,11 +1223,13 @@ not met in practice).
   `terrain_region_remove_refusal()` (not allocated, or the last region).
   Executes at once and replies with the `terrain_get` fields.
 - `terrain_set_surface`: `snow_height`, `checker_cells`,
-  `collision_level`, `height_blend` (boolean), `blend_width` and
-  `height_influence`, each optional, type-checked and checked by
+  `collision_level`, `height_blend` (boolean), `blend_width`,
+  `height_influence` and `texture_source` (a texgen mode identifier,
+  `parse_texgen_mode()`), each optional, type-checked and checked by
   `snow_height_refusal()`, `checker_cells_refusal()`,
   `collision_level_refusal()`, `blend_width_refusal()` and
-  `height_influence_refusal()` before anything changes; executes one
+  `height_influence_refusal()` (an unknown `texture_source` is refused with
+  the list of names) before anything changes; executes one
   `Terrain_surface_operation` of the values that change and replies with
   the `terrain_get` fields plus `recorded`, `rebuilt_chunks` (every chunk
   for a snow height change, none otherwise) and `rebuilt_bodies` (every
@@ -1281,7 +1304,7 @@ shader's constants give, level 0 under the camera and a higher level far
 away from `lod_nodes`, a hidden terrain leaves the image; on a flat terrain
 seen straight down, two adjacent cells across a region border and every
 cell of a 6 x 4 block around the corner of four regions have the tone of
-their region UV parity, each tone (luminance over the V.N shade) within a
+their terrain UV parity, each tone (luminance over the V.N shade) within a
 quarter of the tone gap of the shader's 0.75 and 0.65, the tone changes
 across the region border as inside a region; at 64 checker cells two
 points of one 16-cell cell show the two tones as one undo entry that
@@ -1573,10 +1596,28 @@ the stroke only; the Properties window, driven by item label: Generate
 enabled and Clear disabled without coordinates, a click on Generate
 applies one undo entry, Cancel shown and Generate disabled while a held
 job runs and a click on Cancel finishes it cancelled by the user with the
-coordinates kept, a click on Clear one undo entry (the row texts are read
+coordinates kept, a click on Clear one undo entry, a pick of Terrain UV in
+the Texture Source combo one undo entry (the row texts are read
 from the kept `uv_properties.png`, since text runs are not recorded items);
 a scene closed with a held job logs it cancelled ("the scene closed") and
-the background work ends; no warning or error besides the GPU timer pool
+the background work ends; the texture source on a terrain at -120 m with a
+palette material whose base color texture tiles every 10 m: a new terrain
+reports World XZ, the switch to Terrain UV is one undo entry rebuilding
+nothing and its straight-down base color render equals the World XZ one
+within two steps of the 8-bit texture (float rounding of the coordinate), the same source
+records nothing and an unknown name or a number is refused; with generated
+coordinates the image differs, and the mean luminance step between
+neighbouring pixels across the chunk and region borders is under 1.5 times
+that across other lines at both sources and with both maps (the control: a
+texture shift of 8 m, which a seam at the region border at local 128 m
+would be, steps over 3 times as far); two undos give World XZ and its image
+byte for byte, two redos the generated one; the container stores the
+source, the reopened terrain keeps it and draws the generated image with a
+mean difference under a quarter of a source change's (the reopened texture
+filters differently near its texel edges), and a meta without the field
+opens at World XZ (the scene is the textured file opened, its cubes moved
+out of the view, so its textures save; their LOD chain warnings at the
+reopen are the only ones allowed besides the GPU timer pool's); no warning or error besides the GPU timer pool
 warning; last, `request_exit` with a held job: the job is cancelled at the
 shutdown, the process ends with 0 and logs no warning or error). `--keep`
 keeps the work directory with the images.

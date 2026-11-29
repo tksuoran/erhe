@@ -570,6 +570,33 @@ own positions (the terrain chunks, `doc/plans/terrain_edge_lines.md`).
   not change it. `Content_wide_line_renderer` reads the indexed form
   (`doc/erhe/scene_renderer.md` "Indexed edge lines").
 
+## Texgen modes
+
+A texture slot's texgen mode (`Texgen_mode`, `enums.hpp`) is the texture
+coordinate it samples at: `uv0`, `uv1`, `uv2` (the vertex texture coordinate
+sets), `world_xy`, `world_xz`, `world_yz` (the world position on an axis
+plane), `node_xy`, `node_xz`, `node_yz` (the untransformed node-space
+position), `tangent` (the scale-only node position on the normal's tangent
+plane) and `terrain_uv` (texture coordinate 0 times the material's terrain UV
+scale). `Material::set_terrain_uv_scale()` / `get_terrain_uv_scale()` hold
+that scale, metres per texture coordinate 0 unit: runtime state like the layer
+materials (not serialized, styled or shown, carried by a copy, finite and
+above 0, default 1, a change advances the change serial), so `terrain_uv`
+reads as `uv0` on a material nothing sets it on. The editor's terrain sets its
+material's scale to its region size in metres, which makes its chunks'
+texture coordinate 0 the terrain-local (x, z) in metres
+(`doc/erhe/terrain.md` "Chunk meshes").
+
+The modes are listed in these tables, kept in sync: the `ERHE_TEXGEN_MODE_*`
+defines of `enums.hpp` and of `res/shaders/erhe_standard_variant.glsl`, the
+enumerators, `c_texgen_mode_names`, the Properties combo entries
+`c_texgen_mode_enum_info`, `c_str()`, `to_uint32()`, the identifiers of
+`get_identifier()` / `parse_texgen_mode()` ("uv0" .. "terrain_uv", which glTF
+`ERHE_material` and the terrain's MCP tools spell), the define constants of
+`Shader_key` (`shader_key.cpp`) and `ERHE_SELECT_TEXCOORD` in
+`standard.frag`. The shader side is `doc/erhe/shader_variants.md` "Texgen
+modes".
+
 ## Layer materials
 
 A material can mix up to `max_layer_material_count` (8) other materials, its
@@ -596,9 +623,11 @@ in the Properties window's "Detail Blend" group while the material has a layer
 material): with it on, the layers meet by the heights of their own detail blend
 height texture slots, and the layered material's own detail blend transition
 width and height influence (shown while either switch is on) are the blend's.
-It is an `affects_shader_variant` property. The editor's terrain lists its
-palette as its material's layer materials (`doc/editor/terrain.md` "Surface
-materials").
+It is an `affects_shader_variant` property. The layers sample their
+textures at the layered material's own base color slot texgen mode, bound
+texture or not (`doc/erhe/shader_variants.md` "Layer materials"). The editor's
+terrain lists its palette as its material's layer materials and chooses that
+mode (`doc/editor/terrain.md` "Surface materials").
 
 ## Dependencies
 - `erhe::geometry` -- source `Geometry` type

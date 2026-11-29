@@ -105,10 +105,12 @@ public:
     std::size_t back_base_color_roughness;         // vec4
     std::size_t diffuse_transmission;              // vec4
     std::size_t thickness;                         // float
+    // Metres per texcoord 0 unit of the terrain_uv texgen mode; in the padding after thickness.
+    std::size_t terrain_uv_scale;                  // float
 
     // The record indices of the layer materials 0 .. 3 and 4 .. 7 in the same buffer, 0xffffffff for an empty
     // entry (doc/erhe/scene_renderer.md "Material records"); the first starts at the 16-byte boundary after
-    // thickness.
+    // terrain_uv_scale.
     std::size_t layer_materials_low;               // uvec4
     std::size_t layer_materials_high;              // uvec4
 };
@@ -162,6 +164,7 @@ public:
     // (diffuse transmission color, diffuse transmission)
     glm::vec4  diffuse_transmission      {0.0f, 0.0f, 0.0f, 0.0f};
     float      thickness                 {0.0f};
+    float      terrain_uv_scale          {1.0f};
     // The layer materials' slots in the set the record is written for; not gathered from the material.
     glm::uvec4 layer_materials_low       {0xffffffffu};
     glm::uvec4 layer_materials_high      {0xffffffffu};

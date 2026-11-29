@@ -257,8 +257,14 @@ const  vec3 v_position_scale_only = vec3(0.0);
 // than the authored tangent, and both it and the position see only the scale
 // part of world_from_node - so the tangent mode uses neither the world
 // v_position nor the shading frame's v_T / v_B, and its texcoords do not
-// change as the node is translated or rotated. Every referenced varying has a
-// const fallback, so the dead branches always compile.
+// change as the node is translated or rotated. terrain_uv scales texcoord 0 by
+// the record's terrain_uv_scale, read once in main(). Every referenced varying
+// has a const fallback, so the dead branches always compile.
+#if defined(ERHE_USE_TERRAIN_UV_TEXGEN) && !defined(ERHE_VARIANT_POSITION_PASS)
+float erhe_terrain_uv_scale = 1.0;
+#elif !defined(ERHE_VARIANT_POSITION_PASS)
+const float erhe_terrain_uv_scale = 1.0;
+#endif
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 #define ERHE_SELECT_TEXCOORD(mode) ( \
     ((mode) == ERHE_TEXGEN_MODE_UV1)      ? v_texcoord_1 : \
@@ -270,6 +276,7 @@ const  vec3 v_position_scale_only = vec3(0.0);
     ((mode) == ERHE_TEXGEN_MODE_NODE_XZ)  ? v_node_position.xz : \
     ((mode) == ERHE_TEXGEN_MODE_NODE_YZ)  ? v_node_position.yz : \
     ((mode) == ERHE_TEXGEN_MODE_TANGENT)  ? vec2(dot(v_position_scale_only, v_T_scale_only), dot(v_position_scale_only, v_B_scale_only)) : \
+    ((mode) == ERHE_TEXGEN_MODE_TERRAIN_UV) ? (v_texcoord_0 * erhe_terrain_uv_scale) : \
     v_texcoord_0)
 #endif
 
@@ -721,6 +728,9 @@ void main()
 // variant does not pull them in.
 #if !defined(ERHE_VARIANT_POSITION_PASS)
     Material material = material.materials[v_material_index];
+#if defined(ERHE_USE_TERRAIN_UV_TEXGEN)
+    erhe_terrain_uv_scale = float(material.terrain_uv_scale);
+#endif
 
     // A material texture fetch. Under IDENTITY_TEXTURE_TRANSFORM (every bound
     // sampler of the material has rotation 0, scale 1, offset 0) the
@@ -752,7 +762,8 @@ void main()
     vec3  layer_base_color;
     vec2  layer_roughness;
     float layer_metallic;
-    erhe_layer_material_mix(v_material_index, v_position.xz, layer_base_color, layer_roughness, layer_metallic);
+    // The layered material's own base color texgen mode selects the layers' texture coordinate.
+    erhe_layer_material_mix(v_material_index, ERHE_SELECT_TEXCOORD(ERHE_BASE_COLOR_TEXGEN_MODE), layer_base_color, layer_roughness, layer_metallic);
 #endif
     mat_vec3 base_color;
     if (material.input_sources.x == ERHE_MATERIAL_INPUT_SOURCE_VERTEX_COLOR) {

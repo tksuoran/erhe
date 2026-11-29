@@ -12,7 +12,10 @@
 
 #include <gtest/gtest.h>
 
+#include <iterator>
 #include <optional>
+#include <span>
+#include <string_view>
 #include <vector>
 
 #include <memory>
@@ -464,4 +467,45 @@ TEST(Material_leaf, values_round_trip_through_the_snapshot)
     // The transmission fraction stays in [0, 1].
     material->set_value(Material::diffuse_transmission_property, 1.5f);
     EXPECT_EQ(material->get_diffuse_transmission(), 0.5f);
+}
+
+// Every table of the texgen modes lists each mode (doc/erhe/primitive.md "Texgen modes"): the name, the combo entry,
+// the shader value and the identifier, which reads back as the mode.
+TEST(Material_textures, texgen_mode_tables_list_every_mode)
+{
+    using erhe::primitive::Texgen_mode;
+    const std::span<const erhe::property::Enum_entry> entries = erhe::primitive::c_texgen_mode_enum_info.get_entries();
+    constexpr std::size_t mode_count = static_cast<std::size_t>(Texgen_mode::terrain_uv) + 1;
+    ASSERT_EQ(entries.size(), mode_count);
+    ASSERT_EQ(std::size(erhe::primitive::c_texgen_mode_names), mode_count);
+    for (std::size_t i = 0; i < mode_count; ++i) {
+        const Texgen_mode mode = static_cast<Texgen_mode>(i);
+        EXPECT_EQ(erhe::primitive::to_uint32(mode), static_cast<uint32_t>(i));
+        EXPECT_EQ(entries[i].value, static_cast<int32_t>(i));
+        EXPECT_EQ(entries[i].label, std::string_view{erhe::primitive::c_str(mode)});
+        EXPECT_EQ(std::string_view{erhe::primitive::c_texgen_mode_names[i]}, std::string_view{erhe::primitive::c_str(mode)});
+        const std::optional<Texgen_mode> parsed = erhe::primitive::parse_texgen_mode(erhe::primitive::get_identifier(mode));
+        ASSERT_TRUE(parsed.has_value()) << i;
+        EXPECT_EQ(parsed.value(), mode);
+    }
+    EXPECT_EQ(erhe::primitive::to_uint32(Texgen_mode::terrain_uv), static_cast<uint32_t>(ERHE_TEXGEN_MODE_TERRAIN_UV));
+    EXPECT_EQ(std::string_view{erhe::primitive::c_str(Texgen_mode::terrain_uv)}, std::string_view{"Terrain UV"});
+    EXPECT_EQ(std::string_view{erhe::primitive::get_identifier(Texgen_mode::terrain_uv)}, std::string_view{"terrain_uv"});
+    EXPECT_FALSE(erhe::primitive::parse_texgen_mode("terrain").has_value());
+}
+
+// The terrain UV scale is runtime state: default 1, copied with the material, a change advances the change serial.
+TEST(Material_textures, terrain_uv_scale_advances_the_serial)
+{
+    Material material{"terrain"};
+    EXPECT_EQ(material.get_terrain_uv_scale(), 1.0f);
+    const uint64_t serial = material.get_change_serial();
+    material.set_terrain_uv_scale(128.0f);
+    EXPECT_EQ(material.get_terrain_uv_scale(), 128.0f);
+    EXPECT_GT(material.get_change_serial(), serial);
+    const uint64_t changed = material.get_change_serial();
+    material.set_terrain_uv_scale(128.0f);
+    EXPECT_EQ(material.get_change_serial(), changed);
+    const Material copy{material};
+    EXPECT_EQ(copy.get_terrain_uv_scale(), 128.0f);
 }

@@ -493,6 +493,11 @@ public:
     // True when an entry is set.
     [[nodiscard]] auto has_layer_materials() const -> bool;
 
+    // Metres per texcoord 0 unit of the terrain_uv texgen mode (doc/erhe/primitive.md "Texgen modes"): runtime
+    // state like the layer materials, default 1; finite and above 0. A change advances the change serial.
+    void               set_terrain_uv_scale(float scale);
+    [[nodiscard]] auto get_terrain_uv_scale() const -> float;
+
     // Implements erhe::graphics::Texture_reference_user: a slot's reference
     // resolves to a different texture now, so the record and the shader
     // variant this material feeds are stale.
@@ -514,6 +519,7 @@ private:
 
     Material_data   m_data           {};
     Layer_materials m_layer_materials{};
+    float           m_terrain_uv_scale{1.0f};
     uint64_t        m_change_serial  {0};
 };
 

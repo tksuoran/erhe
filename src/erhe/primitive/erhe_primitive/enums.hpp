@@ -6,6 +6,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace erhe::primitive {
 
@@ -136,6 +138,7 @@ inline constexpr std::array<Blending_class, 3> blending_class_draw_order{
 #define ERHE_TEXGEN_MODE_NODE_XZ  7
 #define ERHE_TEXGEN_MODE_NODE_YZ  8
 #define ERHE_TEXGEN_MODE_TANGENT  9
+#define ERHE_TEXGEN_MODE_TERRAIN_UV 10
 
 enum class Texgen_mode : uint16_t {
     uv0      = ERHE_TEXGEN_MODE_UV0     ,
@@ -147,7 +150,9 @@ enum class Texgen_mode : uint16_t {
     node_xy  = ERHE_TEXGEN_MODE_NODE_XY ,
     node_xz  = ERHE_TEXGEN_MODE_NODE_XZ ,
     node_yz  = ERHE_TEXGEN_MODE_NODE_YZ ,
-    tangent  = ERHE_TEXGEN_MODE_TANGENT 
+    tangent  = ERHE_TEXGEN_MODE_TANGENT ,
+    // Texcoord 0 times the material's terrain UV scale (doc/erhe/primitive.md "Texgen modes"); uv0 at scale 1.
+    terrain_uv = ERHE_TEXGEN_MODE_TERRAIN_UV
 };
 
 // Which channel of a bound texture a scalar material input reads. USD's
@@ -248,7 +253,8 @@ static const char* const c_texgen_mode_names[] = {
     "Node XY",
     "Node XZ",
     "Node YZ",
-    "Tangent"
+    "Tangent",
+    "Terrain UV"
 };
 
 static const char* const c_material_input_source_names[] = {
@@ -291,6 +297,9 @@ extern const erhe::property::Enum_info c_sampler_mipmap_mode_enum_info;
 [[nodiscard]] auto c_str(Material_input_source input_source) -> const char*;
 [[nodiscard]] auto c_str(Detail_blend_noise_space noise_space) -> const char*;
 [[nodiscard]] auto to_uint32(Texgen_mode texgen_mode) -> uint32_t;
+// The snake_case name of a texgen mode ("uv0", "world_xz", "terrain_uv"), as glTF ERHE_material and MCP spell it.
+[[nodiscard]] auto get_identifier(Texgen_mode texgen_mode) -> const char*;
+[[nodiscard]] auto parse_texgen_mode(std::string_view identifier) -> std::optional<Texgen_mode>;
 [[nodiscard]] auto to_uint32(Normalmap_encoding normalmap_encoding) -> uint32_t;
 [[nodiscard]] auto to_uint32(Texture_channel texture_channel) -> uint32_t;
 [[nodiscard]] auto to_uint32(Material_input_source input_source) -> uint32_t;

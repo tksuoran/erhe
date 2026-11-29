@@ -1,6 +1,7 @@
 // The layer height blend variant of standard.vert / standard.frag (doc/erhe/shader_variants.md "Layer materials")
-// compiles and links for a layered material on the layer weight vertex format, with the shader debug modes that
-// read the mix and with the fp16 paths where the device has them.
+// compiles and links for a layered material on the layer weight vertex format, with the layers sampled at World XZ
+// and at the terrain UV, with the shader debug modes that read the mix and with the fp16 paths where the device has
+// them.
 
 #include "gpu_test_fixture.hpp"
 #include "scene_renderer_test_logging.hpp"
@@ -71,19 +72,26 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
         fp16_masks.push_back(fp16_paths_all);
     }
     const erhe::dataformat::Vertex_format& format = m_mesh_memory->vertex_format_layer_weights;
-    for (const bool height_blend : {false, true}) {
-        layered->set_layer_height_blend(height_blend);
-        for (const Shader_debug debug_mode : debug_modes) {
-            for (const uint32_t fp16_mask : fp16_masks) {
-                Shader_key environment{};
-                environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(debug_mode));
-                environment.set(Shader_int::FP16_PATHS,   fp16_mask);
-                const Shader_key key = environment.derive(layered.get(), &format, Vertex_space::node, Vertex_motion::rest);
-                ASSERT_TRUE(key.get(Shader_bool::USE_LAYER_MATERIALS));
-                EXPECT_EQ(key.get(Shader_bool::USE_LAYER_HEIGHT_BLEND), height_blend);
-                const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache->get(key, &format);
-                EXPECT_NE(stages, nullptr)
-                    << "height blend " << height_blend << " debug " << static_cast<uint32_t>(debug_mode) << " fp16 " << fp16_mask;
+    // The layers' texture coordinate source: the terrain's default World XZ and the terrain UV.
+    const erhe::primitive::Texgen_mode texgen_modes[] = {erhe::primitive::Texgen_mode::world_xz, erhe::primitive::Texgen_mode::terrain_uv};
+    for (const erhe::primitive::Texgen_mode texgen_mode : texgen_modes) {
+        layered->set_slot_texgen_mode(layered->get_data().texture_samplers.base_color, texgen_mode);
+        for (const bool height_blend : {false, true}) {
+            layered->set_layer_height_blend(height_blend);
+            for (const Shader_debug debug_mode : debug_modes) {
+                for (const uint32_t fp16_mask : fp16_masks) {
+                    Shader_key environment{};
+                    environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(debug_mode));
+                    environment.set(Shader_int::FP16_PATHS,   fp16_mask);
+                    const Shader_key key = environment.derive(layered.get(), &format, Vertex_space::node, Vertex_motion::rest);
+                    ASSERT_TRUE(key.get(Shader_bool::USE_LAYER_MATERIALS));
+                    EXPECT_EQ(key.get(Shader_bool::USE_LAYER_HEIGHT_BLEND), height_blend);
+                    EXPECT_EQ(key.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(texgen_mode));
+                    const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache->get(key, &format);
+                    EXPECT_NE(stages, nullptr)
+                        << "texgen " << erhe::primitive::c_str(texgen_mode) << " height blend " << height_blend
+                        << " debug " << static_cast<uint32_t>(debug_mode) << " fp16 " << fp16_mask;
+                }
             }
         }
     }

@@ -9,6 +9,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: the texgen mode `Texgen_mode::terrain_uv` (`ERHE_TEXGEN_MODE_TERRAIN_UV`, "Terrain UV"),
+  texcoord 0 times `Material::set_terrain_uv_scale()` / `get_terrain_uv_scale()`; `get_identifier(Texgen_mode)` and
+  `parse_texgen_mode()`, the snake_case names of the modes (`doc/erhe/primitive.md` "Texgen modes").
+- `erhe::scene_renderer`: the material record field `terrain_uv_scale` (`Material_struct::terrain_uv_scale`,
+  `Material_record_inputs::terrain_uv_scale`, `doc/erhe/scene_renderer.md` "Terrain UV scale of a material record").
 - `erhe::primitive`: indexed edge lines (`doc/erhe/primitive.md` "Indexed edge lines") - `Indexed_edge`,
   `indexed_edge_no_vertex`, `indexed_edge_byte_size`, `Indexed_edge_range`, `Indexed_edge_lines`,
   `make_indexed_edge_lines()`, `Buffer_info::indexed_edge_line_stream`, `Buffer_mesh::indexed_edge_lines` and
@@ -446,6 +451,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene_renderer`: a layered material's base color texgen mode is the layers' texture coordinate under
+  `USE_LAYER_MATERIALS` (an axis of the key whether its base color slot is bound or not; World XZ draws as the fixed
+  world (x, z) did), `doc/erhe/shader_variants.md` "Layer materials".
+- `erhe::terrain`: `build_chunk_mesh()` texcoords are the terrain UV, the local (x, z) in region sizes, continuous over
+  region borders, in place of the region UV restarting at 0 in each region (`doc/erhe/terrain.md` "Chunk meshes").
 - `erhe::scene_renderer`: `Content_wide_line_renderer::set_view_params()` takes the line bias margin
   (`line_bias_margin`, before `conventions`), which the view block carries with `window_to_ndc_scale`
   (`Content_wide_line_view_offsets`, `Dispatch_per_frame_params`); edge lines take the depth bias of

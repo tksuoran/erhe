@@ -5196,10 +5196,222 @@ def run_uv(editor):
     editor.close(reopened)
     run_uv_properties(editor)
     run_uv_close(editor)
+    run_uv_texture_source(editor)
 
-    warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
-    check("uv: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+    # The texture source check reopens the textured file's cubes, whose LOD chains warn (erhe.primitive, not the terrain).
+    warnings = [line for line in group_warnings(log_start) if ("GPU timer slot pool exhausted" not in line) and ("[erhe.primitive.primitive] LOD chain:" not in line)]
+    check("uv: the group logs no warning or error besides the GPU timer pool warning and the cubes' LOD chain warnings", warnings == [], "; ".join(warnings[:3])[:400])
     run_uv_exit(editor)
+
+
+# The texture source: a palette material with a texture of 10 m period on a terrain at -120 m, a whole number of
+# periods, so World XZ and the terrain UV give the same coordinate; the region border at local 128 m is not a whole
+# number of periods, so a texcoord that restarted at a region border would draw a seam there.
+UV_SOURCE_NAME    = "UV Source Terrain"
+UV_SOURCE_ORIGIN  = [-120.0, 0.0, -120.0]
+UV_SOURCE_ARGS    = dict(UV_ARGS, name=UV_SOURCE_NAME, position=UV_SOURCE_ORIGIN)
+UV_SOURCE_SCALE   = 0.1
+# World x (and z) of the chunk borders (local 64, 192) and the region border (local 128), and of lines between them.
+UV_SOURCE_BORDERS = [-56.0, 8.0, 72.0]
+UV_SOURCE_LINES   = [-100.3, -84.7, -31.9, -17.3, 31.1, 47.7, 101.3, 117.9]
+# World XZ and the terrain UV differ by float rounding of the coordinate only (the translation is 12 periods): a
+# filtered fetch moves by at most a step or two of the 8-bit texture.
+UV_SOURCE_EQUAL   = 2.0 / 255.0
+
+
+def uv_source_state(editor, scene):
+    return terrain_get_named(editor, scene, UV_SOURCE_NAME)
+
+
+def uv_source_image(editor, scene, name):
+    return uv_render(editor, scene, name, SHADER_DEBUG_BASE_COLOR)
+
+
+def uv_line_difference(image, positions, axis, value):
+    """Mean luminance difference of the neighbouring pixel pairs straddling world `axis` = value (0: x, 2: z) inside
+    the terrain, and the pair count."""
+    width, height, pixels = image
+    _w, _h, world = positions
+    other = 2 if axis == 0 else 0
+    total, pairs = 0.0, 0
+    for line in range(height if axis == 0 else width):
+        for step in range((width if axis == 0 else height) - 1):
+            a = (line * width + step) if axis == 0 else (step * width + line)
+            b = (a + 1) if axis == 0 else (a + width)
+            wa = world[4 * a:4 * a + 3]
+            wb = world[4 * b:4 * b + 3]
+            if any(math.isnan(c) for c in wa + wb):
+                continue
+            if not ((wa[axis] < value) and (wb[axis] >= value)):
+                continue
+            if not (UV_SOURCE_ORIGIN[0] + 6.0 < wa[other] < UV_SOURCE_ORIGIN[0] + 250.0):
+                break
+            total += abs(luminance(pixels[4 * a:4 * a + 3]) - luminance(pixels[4 * b:4 * b + 3]))
+            pairs += 1
+            break
+    return (total / pairs) if pairs else math.inf, pairs
+
+
+def uv_seam_ratio(image, positions):
+    """(the mean neighbour difference across the borders over that across the other lines, border pairs, line mean)."""
+    borders = [uv_line_difference(image, positions, axis, value) for axis in (0, 2) for value in UV_SOURCE_BORDERS]
+    lines = [uv_line_difference(image, positions, axis, value) for axis in (0, 2) for value in UV_SOURCE_LINES]
+    border = sum(d for d, _ in borders) / len(borders)
+    line = sum(d for d, _ in lines) / len(lines)
+    return border / max(line, 1.0e-9), min(n for _, n in borders), line
+
+
+def uv_jump_difference(image, positions, jump):
+    """Mean luminance difference of pixel pairs `jump` metres apart along world x on the middle row: what a seam that
+    moves the texture by that much would put between two neighbours."""
+    width, height, pixels = image
+    _w, _h, world = positions
+    y = height // 2
+    xs = [world[4 * (y * width + x)] for x in range(width)]
+    total, count = 0.0, 0
+    for x in range(width):
+        if math.isnan(xs[x]) or not (UV_SOURCE_ORIGIN[0] + 6.0 < xs[x] < UV_SOURCE_ORIGIN[0] + 240.0):
+            continue
+        other = min(range(x, width), key=lambda i: abs(xs[i] - (xs[x] + jump)) if not math.isnan(xs[i]) else math.inf)
+        a = pixels[4 * (y * width + x):4 * (y * width + x) + 3]
+        b = pixels[4 * (y * width + other):4 * (y * width + other) + 3]
+        total += abs(luminance(a) - luminance(b))
+        count += 1
+    return (total / count) if count else 0.0
+
+
+def run_uv_texture_source(editor):
+    """The texture source (doc/editor/terrain.md "Properties"): a textured palette drawn at World XZ, at the terrain
+    UV without and with generated coordinates, undo and redo, save and reopen, a container without the field."""
+    # The scene opened from the textured file keeps the textures' source bytes, so a Save Scene writes them.
+    textured = os.path.join(OUTPUT_DIR, "uv_source_textured.glb")
+    shutil.copyfile(TEXTURE_SOURCE, textured)
+    scene = editor.open_foreign(textured)
+    nodes, _roots = root_child_ids(editor, scene)
+    imported = [n["id"] for n in nodes if (n.get("parent") == "root") and (n.get("type") == "Xform")]
+    add_sun(editor, scene)
+    textures = editor.call("get_scene_textures", {"scene_name": scene}).get("textures", [])
+    check("uv source: the textured file gives library textures", len(textures) > 0, f"{len(textures)} textures")
+    if not textures:
+        editor.close(scene)
+        return
+    editor.call("terrain_create", dict(UV_SOURCE_ARGS, scene_name=scene))
+    editor.wait_idle()
+    editor.call("create_material", {"scene_name": scene, "name": "UV Source Textured", "base_color": [1.0, 1.0, 1.0],
+                                    "texture_samplers": {"base_color": {"texture": textures[0].get("name"), "wrap": "repeat",
+                                                                        "scale": [UV_SOURCE_SCALE, UV_SOURCE_SCALE]}}})
+    editor.wait_idle()
+    # The file's meshes move far out of the view (a delete would drop the file's library): the images show the terrain.
+    for node_id in sorted(imported):
+        editor.call("set_node_transform", {"scene_name": scene, "node_id": node_id, "translation": [5000.0, 0.0, 5000.0]})
+    editor.wait_idle()
+    editor.call("terrain_set_palette", {"scene_name": scene, "terrain_name": UV_SOURCE_NAME, "entries": ["UV Source Textured"]})
+    editor.wait_idle()
+    created = uv_source_state(editor, scene)
+    check("uv source: a new terrain samples its palette at World XZ", created.get("texture_source") == "world_xz", str(created.get("texture_source")))
+    _p, positions = uv_render(editor, scene, "uv_source_positions.pfm", SHADER_DEBUG_WORLD_POSITION)
+    world_path, world = uv_source_image(editor, scene, "uv_source_world.pfm")
+    world_png = uv_png_debug(editor, scene, "uv_source_world.png")
+
+    # World XZ to the terrain UV: one undo entry, no chunk rebuilt, the same image within float rounding.
+    depth = undo_depth(editor)
+    switched = editor.call("terrain_set_surface", {"scene_name": scene, "terrain_name": UV_SOURCE_NAME, "texture_source": "terrain_uv"})
+    editor.wait_idle()
+    check("uv source: terrain_set_surface texture_source terrain_uv is one undo entry that rebuilds nothing",
+          (switched.get("texture_source") == "terrain_uv") and (switched.get("recorded") is True) and (switched.get("rebuilt_chunks") == 0)
+          and (switched.get("rebuilt_bodies") == 0) and (undo_depth(editor) == depth + 1),
+          f"{switched.get('texture_source')} recorded {switched.get('recorded')} chunks {switched.get('rebuilt_chunks')} depth {undo_depth(editor)} after {depth}")
+    planar_path, planar = uv_source_image(editor, scene, "uv_source_planar.pfm")
+    planar_png = uv_png_debug(editor, scene, "uv_source_planar.png")
+    finite = [i for i in range(len(world[2])) if not (math.isnan(world[2][i]) or math.isnan(planar[2][i]))]
+    largest = max(abs(world[2][i] - planar[2][i]) for i in finite)
+    mean = sum(abs(world[2][i] - planar[2][i]) for i in finite) / max(len(finite), 1)
+    textured = max(world[2][i] for i in finite) - min(world[2][i] for i in finite)
+    check(f"uv source: without generated coordinates the terrain UV draws the World XZ image within {UV_SOURCE_EQUAL:.4f} (float rounding of the coordinate), the mean under 1e-4",
+          (largest <= UV_SOURCE_EQUAL) and (mean < 1.0e-4) and (textured > 0.1) and (len(finite) > 100000),
+          f"largest difference {largest:.3g}, mean {mean:.3g}, value range {textured:.3f}, {len(finite)} values")
+    same = editor.call("terrain_set_surface", {"scene_name": scene, "terrain_name": UV_SOURCE_NAME, "texture_source": "terrain_uv"})
+    editor.wait_idle()
+    refusals = {
+        "name":   editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": UV_SOURCE_NAME, "texture_source": "terrain"}),
+        "type":   editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": UV_SOURCE_NAME, "texture_source": 10}),
+    }
+    check("uv source: setting the same source records nothing; an unknown name or a number is refused with the names and changes nothing",
+          (same.get("recorded") is False) and all(refusals.values()) and all("must be one of" in reason for reason in refusals.values())
+          and (undo_depth(editor) == depth + 1) and (uv_source_state(editor, scene).get("texture_source") == "terrain_uv"),
+          json.dumps({k: (v or "")[:120] for k, v in refusals.items()}))
+
+    # Generated coordinates: the image changes and keeps no seam along the chunk and region borders.
+    _started, generated = uv_generate(editor, scene, name=UV_SOURCE_NAME)
+    check("uv source: the generate applies", uv_job(generated).get("outcome") == "applied", json.dumps(uv_job(generated))[:200])
+    mapped_path, mapped = uv_source_image(editor, scene, "uv_source_mapped.pfm")
+    mapped_png = uv_png_debug(editor, scene, "uv_source_mapped.png")
+    print(f"uv source images: {world_png} {planar_png} {mapped_png}", flush=True)
+    changed = sum(abs(planar[2][i] - mapped[2][i]) for i in finite) / max(len(finite), 1)
+    check("uv source: with generated coordinates the terrain UV image differs from the planar one", changed > 0.01, f"mean difference {changed:.4f}")
+    world_ratio, world_pairs, world_line = uv_seam_ratio(world, positions)
+    planar_ratio, _n, _l = uv_seam_ratio(planar, positions)
+    mapped_ratio, mapped_pairs, mapped_line = uv_seam_ratio(mapped, positions)
+    jump = uv_jump_difference(world, positions, 8.0)
+    check("uv source: (control) a seam that moved the texture by 8 m would put neighbours far further apart than neighbours across a line differ",
+          jump > 3.0 * world_line, f"jump difference {jump:.4f}, neighbour difference {world_line:.4f}")
+    check("uv source: neighbours across the chunk and region borders differ as across other lines, at World XZ, at the planar and at the generated terrain UV (no seam)",
+          (world_ratio < 1.5) and (planar_ratio < 1.5) and (mapped_ratio < 1.5) and (world_pairs > 100) and (mapped_pairs > 100),
+          f"ratios world {world_ratio:.3f}, planar {planar_ratio:.3f}, generated {mapped_ratio:.3f} (line mean {mapped_line:.4f}), pairs {mapped_pairs}")
+
+    # Undo the generate and the source change: World XZ bit for bit; redo both: the generated image bit for bit.
+    editor.call("undo")
+    editor.call("undo")
+    editor.wait_idle()
+    undone = uv_source_state(editor, scene)
+    undone_path, _i = uv_source_image(editor, scene, "uv_source_undone.pfm")
+    editor.call("redo")
+    editor.call("redo")
+    editor.wait_idle()
+    redone = uv_source_state(editor, scene)
+    redone_path, _i = uv_source_image(editor, scene, "uv_source_redone.pfm")
+    check("uv source: undo restores World XZ and its image bit for bit; redo gives the terrain UV and the generated image back bit for bit",
+          (undone.get("texture_source") == "world_xz") and (uv_texture(undone) is None) and (file_bytes(undone_path) == file_bytes(world_path))
+          and (redone.get("texture_source") == "terrain_uv") and (uv_texture(redone) is not None) and (file_bytes(redone_path) == file_bytes(mapped_path)),
+          f"undone {undone.get('texture_source')}, redone {redone.get('texture_source')}")
+
+    # Save and reopen keeps the source; a container whose meta lacks the field opens at World XZ.
+    path = os.path.join(OUTPUT_DIR, "uv_source.glb")
+    save_scene(editor, scene, path)
+    stored = read_container(container_of(path))[0].get(UV_SOURCE_NAME, (None, {}, None))[1]
+    editor.close(scene)
+    reopened = editor.load(path)
+    loaded = uv_source_state(editor, reopened)
+    loaded_path, loaded_image = uv_source_image(editor, reopened, "uv_source_reopened.pfm")
+    print(f"uv source reopened image: {uv_png_debug(editor, reopened, 'uv_source_reopened.png')}", flush=True)
+    pairs = [(a, b) for a, b in zip(loaded_image[2], mapped[2]) if not (math.isnan(a) or math.isnan(b))]
+    reopened_mean = sum(abs(a - b) for a, b in pairs) / max(len(pairs), 1)
+    reopened_largest = max(abs(a - b) for a, b in pairs)
+    # The texture reopens from the saved file with its filtering changed near the texel edges (largest difference
+    # about 0.4 there); the mean stays far below that of a change of the texture source (changed above).
+    check("uv source: the container stores the source; the reopened terrain samples at the terrain UV and draws the generated image (mean difference under a quarter of a source change)",
+          (stored.get("texture_source") == "terrain_uv") and (loaded.get("texture_source") == "terrain_uv") and (reopened_mean < 0.25 * changed),
+          f"stored {stored.get('texture_source')}, reopened {loaded.get('texture_source')}, mean difference {reopened_mean:.4g} (a source change {changed:.4g}), largest {reopened_largest:.3g}")
+    editor.close(reopened)
+    path_legacy = os.path.join(OUTPUT_DIR, "uv_source_legacy.glb")
+    shutil.copyfile(path, path_legacy)
+    edit_terrain_meta(container_of(path), container_of(path_legacy), UV_SOURCE_NAME, lambda meta: {k: v for k, v in meta.items() if k != "texture_source"})
+    legacy_meta = read_container(container_of(path_legacy))[0][UV_SOURCE_NAME][1]
+    legacy = editor.load(path_legacy)
+    legacy_state = uv_source_state(editor, legacy)
+    check("uv source: a container whose terrain meta lacks texture_source opens at World XZ",
+          ("texture_source" not in legacy_meta) and (legacy_state.get("texture_source") == "world_xz") and (uv_texture(legacy_state) is not None),
+          str(legacy_state.get("texture_source")))
+    editor.close(legacy)
+
+
+def uv_png_debug(editor, scene, name):
+    """The post-processed base color image of the down camera, for a reader."""
+    path = os.path.join(OUTPUT_DIR, name)
+    camera = dict(down_camera(UV_EYE), fov_y_degrees=60.0, near=0.1, far=2000.0)
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": UV_IMAGE, "height": UV_IMAGE, "output": "png",
+                                       "msaa_samples": 0, "path": path, "shader_debug": SHADER_DEBUG_BASE_COLOR})
+    return path
 
 
 def run_uv_jobs(editor, scene):
@@ -5311,6 +5523,30 @@ def run_uv_properties(editor):
     editor.wait_idle()
     check("uv: a click on Clear removes the coordinates as one undo entry",
           (uv_texture(uv_state(editor, scene)) is None) and (undo_depth(editor) == depth + 1), str(undo_depth(editor)))
+
+    # The Texture Source combo: a pick of Terrain UV in its popup is one undo entry.
+    depth = undo_depth(editor)
+    source = uv_properties_item(editor, "Texture Source")
+    picked = None
+    if source is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": source["id"], "align": "center"})
+        editor.wait_frames(2)
+        source = uv_properties_item(editor, "Texture Source")
+    if source is not None:
+        editor.call("imgui_click", {"window": properties, "id": source["id"]})
+        editor.wait_frames(2)
+        popups = [w.get("name") for w in editor.call("get_imgui_windows").get("windows", []) if w.get("name", "").startswith("##Combo") and not w.get("hidden", True)]
+        if popups:
+            picked = item_by_label(editor, popups[0], "Terrain UV")
+            if picked is not None:
+                # The entry is the last of a list longer than the popup shows.
+                editor.call("imgui_scroll_to_item", {"window": popups[0], "id": picked["id"]})
+                editor.wait_frames(2)
+                editor.call("imgui_click", {"window": popups[0], "id": picked["id"]})
+                editor.wait_idle()
+    check("uv: the Properties Texture Source combo lists Terrain UV, and its pick sets the source as one undo entry",
+          (source is not None) and (picked is not None) and (uv_state(editor, scene).get("texture_source") == "terrain_uv") and (undo_depth(editor) == depth + 1),
+          f"combo {source is not None}, entry {picked is not None}, source {uv_state(editor, scene).get('texture_source')}, depth {undo_depth(editor)} after {depth}")
     editor.call("select_items", {"scene_name": scene, "ids": []})
     editor.wait_idle()
     editor.close(scene)

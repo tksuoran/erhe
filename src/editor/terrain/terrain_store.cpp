@@ -163,6 +163,7 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         {"height_blend",   terrain.get_height_blend() == Terrain_height_blend::on},
         {"blend_width",    terrain.get_blend_width()},
         {"height_influence", terrain.get_height_influence()},
+        {"texture_source", erhe::primitive::get_identifier(terrain.get_texture_source())},
         {"regions",        regions}
     }.dump();
 }
@@ -217,6 +218,7 @@ public:
     Terrain_height_blend    height_blend{Terrain_height_blend::off};
     float                   blend_width{default_blend_width};
     float                   height_influence{default_height_influence};
+    erhe::primitive::Texgen_mode texture_source{default_texture_source};
     std::array<std::optional<std::string>, erhe::terrain::surface_entry_count> palette_names{};
     erhe::terrain::Surface_rule surface_rule{};
     // Empty: the regions have no texture displacements (a container written before them included).
@@ -339,6 +341,16 @@ public:
     const nlohmann::json::const_iterator height_influence = meta.find("height_influence");
     if ((height_influence != meta.end()) && (!read_finite(*height_influence, out.height_influence) || height_influence_refusal(out.height_influence).has_value())) {
         return "the height influence does not read or is outside its limits";
+    }
+    const nlohmann::json::const_iterator texture_source = meta.find("texture_source");
+    if (texture_source != meta.end()) {
+        const std::optional<erhe::primitive::Texgen_mode> mode = texture_source->is_string()
+            ? erhe::primitive::parse_texgen_mode(texture_source->get<std::string>())
+            : std::optional<erhe::primitive::Texgen_mode>{};
+        if (!mode.has_value()) {
+            return "the texture source does not read";
+        }
+        out.texture_source = mode.value();
     }
     const nlohmann::json::const_iterator palette = meta.find("palette");
     if (palette != meta.end()) {
@@ -1172,6 +1184,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             const std::chrono::steady_clock::time_point build_start = std::chrono::steady_clock::now();
             terrain->set_checker_cells(loaded.checker_cells);
             terrain->set_height_blend(loaded.height_blend, loaded.blend_width, loaded.height_influence);
+            terrain->set_texture_source(loaded.texture_source);
             terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
             // Before the chunks, which take its vertex format: the scene file's materials are in the library by now.
             static_cast<void>(terrain->set_palette(context, find_palette_materials(scene_root, loaded, container_text), loaded.surface_rule));

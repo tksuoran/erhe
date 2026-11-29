@@ -216,14 +216,16 @@ into a scene. Every function runs on whichever thread owns the
     their placeholder normal and height. With `none` (the default) both
     buffers stay empty and the other buffers are those the builder writes
     without weights.
-  - Texcoords: the region UV of the sample, (0, 0) at the first sample of the
-    chunk's region (the region of its first sample) and 1 one region size
-    further along local x (u) and z (v); the samples of column or row 64 on
-    the region's far border get 1, where the next region's chunks start at 0.
-    With texture displacements the sample's displacement is added, read
-    from wherever the sample is stored, so two chunks that share a sample
-    give it coordinates the region offset apart (1 + d and 0 + d). A
-    terrain without displacements writes the region UV alone, bit for bit.
+  - Texcoords: the terrain UV of the sample, its local (x, z) in region
+    sizes: the sample coordinate divided by the region size, so (0, 0) at
+    sample (0, 0), region (i, j) spanning i .. i + 1 along local x (u) and
+    j .. j + 1 along local z (v), continuous over region borders (a sample on
+    a border has one coordinate in both chunks). Times the region size in
+    metres it is the local (x, z), which a material's `terrain_uv` texgen mode
+    samples at (`doc/erhe/primitive.md` "Texgen modes"). With texture
+    displacements the sample's displacement is added, read from wherever the
+    sample is stored. A terrain without displacements writes the terrain UV
+    alone, bit for bit.
     Placeholder vertices get the UV of their sample too, with zero
     displacement where no region is allocated.
   - Levels: level k (k = 0 .. 4) has stride s = 2^k. Its cells span
@@ -566,7 +568,7 @@ first.
 ## Texture displacements
 
 The coordinates of `doc/plans/terrain_area_preserving_uv.md` are stored as
-the displacement of each sample's texture coordinate from its region UV, in
+the displacement of each sample's texture coordinate from its terrain UV, in
 region units (a displacement of 1 moves the coordinate one region size).
 Region units keep the value through a resample and make the chunk build an
 addition.
@@ -669,7 +671,7 @@ surface byte form and its rejections, `hash_surface()`, the painted shares
 of unset entries taking the rule in the weights, the chunk build and the
 position query, the weights query
 on both triangles, and scratch buffers kept over repeated dabs), the chunk
-build (counts per level, normals, region UV texcoords, error floor, clamped cells and
+build (counts per level, normals, terrain UV texcoords continuous over region borders, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound
 the deviation, negative chunk coordinates, a known bump, skirts, the
 surface indices ending where the skirt begins, the edge list of every
@@ -690,8 +692,8 @@ equal bit for bit, the cliff unfolded and below its planar error, and
 cancel), texture displacements (written in region units from a grid field
 over an L of regions, cleared and swapped back bit for bit, the freshness,
 zero displacements for a region added to a terrain that has them and a
-region taken out and inserted back, chunk texcoords as the region UV plus
-the sample's displacement with a shared border sample one region apart,
+region taken out and inserted back, chunk texcoords as the terrain UV plus
+the sample's displacement with a shared border sample equal in both chunks,
 placeholder vertices planar and skirts as their edge vertex, zero
 displacements drawing as none bit for bit, the solver's result keeping the
 corners and the sides, the upsample's mean rule and partner rule, a
