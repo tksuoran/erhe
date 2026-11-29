@@ -459,7 +459,7 @@ TEST(Terrain_surface, weights_option_keeps_geometry_and_colors_follow_the_ramp)
         ASSERT_EQ(plain.colors.size(), chunk_vertex_count);
         for (std::size_t v = 0; v < chunk_grid_vertex_count; ++v) {
             EXPECT_EQ(plain.colors[v], reference_terrain_color(plain.normals[v], plain.positions[v].y, 120.0f)) << "vertex " << v;
-            EXPECT_EQ(weighted.colors[v], glm::vec4{1.0f});
+            EXPECT_EQ(weighted.colors[v], (glm::vec4{1.0f, 1.0f, 1.0f, 0.0f})); // white, dry: wetness 0 in the alpha
         }
         // Everything but the colors and the weights is the same bit for bit.
         EXPECT_TRUE(same_bits(plain.positions, weighted.positions));
@@ -583,7 +583,7 @@ TEST(Terrain_surface, skirt_vertices_copy_their_border_weights)
         const glm::ivec2 g{static_cast<int>(std::lround(above.x)), static_cast<int>(std::lround(above.z))};
         const std::size_t source = static_cast<std::size_t>((g.y * chunk_vertex_side) + g.x);
         EXPECT_EQ(weight_bytes_of(buffers, skirt), weight_bytes_of(buffers, source)) << "skirt vertex " << skirt;
-        EXPECT_EQ(buffers.colors[skirt], glm::vec4{1.0f});
+        EXPECT_EQ(buffers.colors[skirt], (glm::vec4{1.0f, 1.0f, 1.0f, 0.0f}));
     }
 }
 

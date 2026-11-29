@@ -44,6 +44,10 @@ static constexpr int         max_collision_level      = 4;
 // The layer height blend of the palette materials (doc/editor/terrain.md "Surface materials").
 static constexpr float       default_blend_width      = 0.2f;
 static constexpr float       default_height_influence = 1.0f;
+// The painted wetness under a palette (doc/editor/terrain.md "Color layer"): the roughness of full wetness and the
+// share of the base color it removes.
+static constexpr float       default_wet_roughness    = 0.15f;
+static constexpr float       default_wet_darkening    = 0.4f;
 // The shared height map's UV scale: texture repeats per metre of the texture source (one repeat per 10 m).
 static constexpr float       default_height_map_scale = 0.1f;
 static constexpr float       max_height_map_scale     = 1.0e4f;
@@ -67,7 +71,7 @@ static constexpr float       max_spray_strength       = 10.0f;
 static constexpr float       default_spray_strength   = 1.0f;
 
 // What a stroke does: the sculpt operations edit the heights, the surface operations the surface map, the walkability
-// operations the walkability layer, tint the color layer.
+// operations the walkability layer, tint, wet and dry the color layer.
 enum class Terrain_operation : unsigned int
 {
     raise = 0,
@@ -83,7 +87,9 @@ enum class Terrain_operation : unsigned int
     mark_walkable,
     mark_blocked,
     clear_walkability,
-    tint
+    tint,
+    wet,
+    dry
 };
 
 // The sample layer a stroke edits.
@@ -211,6 +217,18 @@ static constexpr std::size_t max_texture_map_solve_bytes        = std::size_t{2}
 [[nodiscard]] auto blend_width_refusal          (float blend_width) -> std::optional<std::string>;
 [[nodiscard]] auto height_influence_refusal     (float height_influence) -> std::optional<std::string>;
 
+// The wetness settings of a terrain (doc/editor/terrain.md "Color layer"): Wet Roughness and Wet Darkening, each 0 .. 1.
+class Terrain_wetness
+{
+public:
+    float roughness{default_wet_roughness};
+    float darkening{default_wet_darkening};
+
+    [[nodiscard]] auto operator==(const Terrain_wetness& other) const -> bool = default;
+};
+
+[[nodiscard]] auto wetness_refusal(const Terrain_wetness& wetness) -> std::optional<std::string>;
+
 // The height map the palette materials meet by (doc/editor/terrain.md "Surface materials"): a texture of the scene's
 // library, the channel read as the height, and its own UV transform over the terrain's texture source.
 class Terrain_height_map
@@ -267,6 +285,7 @@ public:
     float                height_influence{default_height_influence};
     erhe::primitive::Texgen_mode texture_source{default_texture_source};
     Terrain_height_map           height_map{};
+    Terrain_wetness              wetness{};
 };
 
 // What one surface change rebuilt.
@@ -289,6 +308,8 @@ public:
     std::optional<float>                height_influence;
     std::optional<erhe::primitive::Texgen_mode> texture_source;
     std::optional<Terrain_height_map>           height_map;
+    std::optional<float>                        wet_roughness;
+    std::optional<float>                        wet_darkening;
 
     [[nodiscard]] auto is_empty() const -> bool;
 };

@@ -754,6 +754,13 @@ void main()
     float layer_metallic;
     // The layered material's own base color texgen mode selects the layers' texture coordinate.
     erhe_layer_material_mix(v_material_index, ERHE_SELECT_TEXCOORD(ERHE_BASE_COLOR_TEXGEN_MODE), layer_base_color, layer_roughness, layer_metallic);
+#  if defined(ERHE_USE_LAYER_WETNESS)
+    // The vertex color alpha is the wetness: the base color loses the share wet_darkening, the roughness goes toward
+    // wet_roughness and never up; a dry fragment keeps both exactly.
+    float layer_wetness = v_color.a;
+    layer_base_color *= 1.0 - (layer_wetness * float(material.wet_darkening));
+    layer_roughness   = mix(layer_roughness, min(layer_roughness, vec2(float(material.wet_roughness))), layer_wetness);
+#  endif
 #endif
     mat_vec3 base_color;
     if (material.input_sources.x == ERHE_MATERIAL_INPUT_SOURCE_VERTEX_COLOR) {
@@ -787,7 +794,8 @@ void main()
         sampled_alpha = v_color.a;
     } else {
         sampled_alpha = float(material.opacity);
-#if defined(ERHE_USE_VERTEX_VARYING_COLOR) && !defined(ERHE_USE_DETAIL_BLEND)
+        // A wet layered material's vertex color alpha is its wetness, not a coverage.
+#if defined(ERHE_USE_VERTEX_VARYING_COLOR) && !defined(ERHE_USE_DETAIL_BLEND) && !defined(ERHE_USE_LAYER_WETNESS)
         sampled_alpha *= v_color.a;
 #endif
 #ifdef ERHE_USE_BASE_COLOR_TEXTURE

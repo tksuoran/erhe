@@ -121,7 +121,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}})
                     );
                 }
             }
@@ -158,7 +158,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Checker cells edit refused: {}", refusal.value());
                 } else if (after != terrain->get_checker_cells()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}})
                     );
                 }
             }
@@ -186,7 +186,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Collision level edit refused: {}", refusal.value());
                 } else if (after != terrain->get_collision_level()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}})
                     );
                 }
             }
@@ -339,13 +339,69 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
             "The running or the last texture coordinate job of this terrain"
         );
     }
+    // Below the region grid, which rows above it push out of the pane.
+    add_entry(
+        Property_row_id::properties_terrain_wet_roughness, "Wet Roughness",
+        [this, terrain]() {
+            terrain_blend_slider(terrain, Terrain_blend_slider::wet_roughness);
+        },
+        "The roughness of fully wet ground: the painted wetness moves the roughness toward it, never up.\n"
+        "Drawn under a palette only."
+    );
+    add_entry(
+        Property_row_id::properties_terrain_wet_darkening, "Wet Darkening",
+        [this, terrain]() {
+            terrain_blend_slider(terrain, Terrain_blend_slider::wet_darkening);
+        },
+        "The share of the base color fully wet ground removes. Drawn under a palette only."
+    );
 }
 
 namespace {
 
 [[nodiscard]] auto get_blend_value(const Terrain& terrain, const Terrain_blend_slider slider) -> float
 {
-    return (slider == Terrain_blend_slider::blend_width) ? terrain.get_blend_width() : terrain.get_height_influence();
+    switch (slider) {
+        case Terrain_blend_slider::blend_width:   return terrain.get_blend_width();
+        case Terrain_blend_slider::wet_roughness: return terrain.get_wetness().roughness;
+        case Terrain_blend_slider::wet_darkening: return terrain.get_wetness().darkening;
+        default:                                  return terrain.get_height_influence();
+    }
+}
+
+[[nodiscard]] auto get_blend_label(const Terrain_blend_slider slider) -> const char*
+{
+    switch (slider) {
+        case Terrain_blend_slider::blend_width:   return "Blend width";
+        case Terrain_blend_slider::wet_roughness: return "Wet roughness";
+        case Terrain_blend_slider::wet_darkening: return "Wet darkening";
+        default:                                  return "Height influence";
+    }
+}
+
+[[nodiscard]] auto is_wetness_slider(const Terrain_blend_slider slider) -> bool
+{
+    return (slider == Terrain_blend_slider::wet_roughness) || (slider == Terrain_blend_slider::wet_darkening);
+}
+
+// The terrain's wetness settings with the slider's value in place of its field.
+[[nodiscard]] auto with_wetness_value(const Terrain& terrain, const Terrain_blend_slider slider, const float value) -> Terrain_wetness
+{
+    Terrain_wetness wetness = terrain.get_wetness();
+    if (slider == Terrain_blend_slider::wet_roughness) {
+        wetness.roughness = value;
+    } else {
+        wetness.darkening = value;
+    }
+    return wetness;
+}
+
+[[nodiscard]] auto blend_value_refusal(const Terrain& terrain, const Terrain_blend_slider slider, const float value) -> std::optional<std::string>
+{
+    if (is_wetness_slider(slider)) {
+        return wetness_refusal(with_wetness_value(terrain, slider, value));
+    }
+    return (slider == Terrain_blend_slider::blend_width) ? blend_width_refusal(value) : height_influence_refusal(value);
 }
 
 // Deferred out of the ImGui iteration, which does not write the material the render phase reads. Writes the material
@@ -356,6 +412,10 @@ void queue_blend_preview(App_context& context, const std::shared_ptr<Terrain>& t
         [weak_terrain = std::weak_ptr<Terrain>{terrain}, slider, value]() {
             const std::shared_ptr<Terrain> locked = weak_terrain.lock();
             if (!locked) {
+                return;
+            }
+            if (is_wetness_slider(slider)) {
+                locked->preview_wetness(with_wetness_value(*locked, slider, value));
                 return;
             }
             locked->preview_height_blend(
@@ -375,6 +435,7 @@ void queue_blend_restore(App_context& context, const std::shared_ptr<Terrain>& t
             if (locked) {
                 locked->preview_height_blend(locked->get_blend_width(), locked->get_height_influence());
                 locked->preview_height_map(locked->get_height_map());
+                locked->preview_wetness(locked->get_wetness());
             }
         }
     );
@@ -435,19 +496,20 @@ void Properties::terrain_blend_slider(const std::shared_ptr<Terrain>& terrain, c
     const bool  commit = ImGui::IsItemDeactivatedAfterEdit() && (after != get_blend_value(*terrain, slider));
     m_terrain_blend_edit_id = 0;
     m_terrain_blend_target.reset();
-    const std::optional<std::string> refusal = (slider == Terrain_blend_slider::blend_width) ? blend_width_refusal(after) : height_influence_refusal(after);
+    const std::optional<std::string> refusal = blend_value_refusal(*terrain, slider, after);
     if (!commit || refusal.has_value()) {
         if (refusal.has_value()) {
-            log_terrain->info("{} edit refused: {}", (slider == Terrain_blend_slider::blend_width) ? "Blend width" : "Height influence", refusal.value());
+            log_terrain->info("{} edit refused: {}", get_blend_label(slider), refusal.value());
         }
         queue_blend_restore(m_context, terrain);
         return;
     }
     Terrain_surface_change change{};
-    if (slider == Terrain_blend_slider::blend_width) {
-        change.blend_width = after;
-    } else {
-        change.height_influence = after;
+    switch (slider) {
+        case Terrain_blend_slider::blend_width:   change.blend_width      = after; break;
+        case Terrain_blend_slider::wet_roughness: change.wet_roughness    = after; break;
+        case Terrain_blend_slider::wet_darkening: change.wet_darkening    = after; break;
+        default:                                  change.height_influence = after; break;
     }
     m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
 }

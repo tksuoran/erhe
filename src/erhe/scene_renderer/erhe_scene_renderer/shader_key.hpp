@@ -168,7 +168,8 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(USE_SHADOW_TINT)                  \
     X(USE_LAYER_MATERIALS)              \
     X(USE_LAYER_HEIGHT_BLEND)           \
-    X(USE_LAYER_WEIGHT_STREAM)
+    X(USE_LAYER_WEIGHT_STREAM)          \
+    X(USE_LAYER_WETNESS)
 
 #define ERHE_SHADER_INT(X) \
     X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)     \

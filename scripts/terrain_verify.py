@@ -208,7 +208,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--only-tint] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--only-tint] [--only-wetness] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -8264,6 +8264,315 @@ def run_tint_storage(editor, scene, plain_path, bytes_b):
     editor.close(plain)
 
 
+# --- wetness (doc/editor/terrain.md "Color layer", doc/plans/terrain_materials.md step 3) ---------
+WET_NAME   = "Wet Terrain"
+# The tint group's two flat regions of 64 samples at 1 m: world x -64 .. 63, z -32 .. 31.
+WET_ARGS   = dict(WALK_ARGS, name=WET_NAME)
+WET_EYE    = [0.0, 60.0, 0.0]
+WET_A      = [-30.0, -10.0]  # region 0: a full wetness stroke
+WET_B      = [30.0, 10.0]    # region 1: a weak wetness stroke
+WET_C      = [-40.0, 15.0]   # region 0: never wetted
+WET_TOOL   = [10.0, -12.0]   # region 1: the tool's drag on the plain terrain
+WET_RADIUS = 6.0
+WET_ROUGHNESS = 0.7          # the palette materials' roughness
+SHADER_DEBUG_VERTEX_COLOR_ALPHA = 11
+SHADER_DEBUG_ROUGHNESS          = 25
+# A pixel inside a fully wet disk reads the interpolation of equal unorm8 alphas of 1 and the material record's fp32
+# values; 1e-3 covers the barycentric rounding of the alpha and the base color factor's product.
+WET_TOLERANCE = 1.0e-3
+
+
+def wet_call(editor, scene, tool, name=WET_NAME, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": name}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def wet_stroke(editor, scene, operation, points, name=WET_NAME, radius=WET_RADIUS, **extra):
+    """A wet or dry stroke, by default strong enough (10 full ranges per second, one second per dab) to saturate at once."""
+    arguments = dict({"operation": operation, "points": points, "radius": radius, "falloff": 0.0, "shape": "circle",
+                      "strength": 10.0, "time_step": 1.0}, **extra)
+    return wet_call(editor, scene, "terrain_stroke", name=name, **arguments)
+
+
+def wet_at(editor, scene, point, name=WET_NAME):
+    reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": name, "x": point[0], "z": point[1]})
+    color = reply.get("color")
+    return None if not color else (color["tint"], color["wetness"])
+
+
+def wet_images(editor, scene, label, eye=WET_EYE):
+    """The base color, roughness and vertex color alpha captures of the down camera."""
+    return {
+        mode: render_down(editor, scene, f"wet_{label}_{mode}.pfm", eye, shader_debug=debug)[1]
+        for mode, debug in (("base", SHADER_DEBUG_BASE_COLOR), ("rough", SHADER_DEBUG_ROUGHNESS), ("alpha", SHADER_DEBUG_VERTEX_COLOR_ALPHA))
+    }
+
+
+def wet_pixel(image, point, eye=WET_EYE):
+    return pixel_rgb(image, *project_down(eye, [point[0], 0.0, point[1]]))
+
+
+def wet_expected(dry_base, dry_roughness, wetness, wet_roughness, wet_darkening):
+    """The base color and roughness of D4: base * (1 - w * darkening), mix(r, min(r, wet roughness), w)."""
+    base = tuple(c * (1.0 - wetness * wet_darkening) for c in dry_base)
+    roughness = dry_roughness + (min(dry_roughness, wet_roughness) - dry_roughness) * wetness
+    return base, roughness
+
+
+def wet_matches(images, point, dry_base, dry_roughness, wet_roughness, wet_darkening, tolerance=WET_TOLERANCE):
+    """(ok, detail): the base color and roughness at a point follow D4 at the wetness the alpha capture reads there."""
+    wetness = wet_pixel(images["alpha"], point)[0]
+    base, roughness = wet_expected(dry_base, dry_roughness, wetness, wet_roughness, wet_darkening)
+    got_base, got_rough = wet_pixel(images["base"], point), wet_pixel(images["rough"], point)[0]
+    ok = tint_close(got_base, base, tolerance) and (abs(got_rough - roughness) <= tolerance)
+    return ok, f"w {wetness:.4f}, base {fmt_point(got_base)} / {fmt_point(base)}, roughness {got_rough:.4f} / {roughness:.4f}"
+
+
+def wet_setting_is(reply, key, value):
+    """A setting of a terrain_get reply equals a value as the float32 the terrain holds."""
+    got = reply.get(key)
+    return (got is not None) and (struct.unpack("<f", struct.pack("<f", got))[0] == struct.unpack("<f", struct.pack("<f", value))[0])
+
+
+def move_content_y(editor):
+    """The Move Content checkbox's centre y in Tool Properties, read a few frames after a change; None when absent."""
+    editor.wait_frames(3)
+    items = editor.call("get_imgui_items", {"window": "Tool Properties", "limit": 1000, "visible_only": False}).get("items", [])
+    found = [item for item in items if item.get("display_label") == "Move Content"]
+    return found[0]["center_y"] if found else None
+
+
+def images_identical(first, second):
+    return all(terrain_image_difference(first[key], second[key]) == 0.0 for key in first)
+
+
+def run_wetness(editor):
+    """The color layer's wetness in the editor (doc/editor/terrain.md "Color layer", doc/plans/terrain_materials.md step 3):
+    Wet and Dry strokes, the drawn wetness under a palette (base color and roughness by the two settings), the settings'
+    undo and storage, the opaque wet ground, and the wetness stored and not drawn without a palette."""
+    scene = create_scene(editor)
+    created = editor.call("terrain_create", dict(WET_ARGS, scene_name=scene))
+    editor.wait_idle()
+    neutral_hash = created["color_hash"]
+    check("wetness settings: a new terrain has Wet Roughness 0.15 and Wet Darkening 0.4",
+          wet_setting_is(created, "wet_roughness", 0.15) and wet_setting_is(created, "wet_darkening", 0.4),
+          f"{created.get('wet_roughness')}, {created.get('wet_darkening')}")
+
+    names = ["Wet Flat", "Wet Steep", "Wet Snow"]
+    for name, color in zip(names, (TINT_FLAT, (0.1, 0.8, 0.1), (0.1, 0.1, 0.8))):
+        editor.call("create_material", {"scene_name": scene, "name": name, "base_color": list(color), "roughness": [WET_ROUGHNESS, WET_ROUGHNESS], "metallic": 0.0})
+        editor.wait_idle()
+    wet_call(editor, scene, "terrain_set_palette", entries=names, rule={"flat": 0, "steep": 1, "snow": 2})
+
+    # The refusals: wet and dry take no color, entry or patch anchor; the settings stay within 0 .. 1.
+    depth = len(undo_entries(editor))
+    stroke_base = {"scene_name": scene, "terrain_name": WET_NAME, "operation": "wet", "radius": WET_RADIUS, "points": [WET_A]}
+    refusals = {label: editor.refusal("terrain_stroke", dict(stroke_base, **change)) for label, change in (
+        ("wet with a color", {"color": [1.0, 0.0, 0.0]}),
+        ("dry with an entry", {"operation": "dry", "entry": 0}),
+        ("wet with a patch anchor", {"patch_anchor": "sample_grid"}),
+        ("wet strength 20", {"strength": 20.0}),
+    )}
+    for label, value in (("wet roughness 1.5", {"wet_roughness": 1.5}), ("wet darkening -0.1", {"wet_darkening": -0.1}),
+                         ("wet roughness text", {"wet_roughness": "wet"})):
+        refusals[label] = editor.refusal("terrain_set_surface", dict({"scene_name": scene, "terrain_name": WET_NAME}, **value))
+    unchanged = wet_call(editor, scene, "terrain_get")
+    check("wetness: terrain_stroke refuses wet and dry with a color, an entry, a patch anchor or strength 20, and terrain_set_surface a "
+          "wet roughness or darkening outside 0 .. 1 or not a number; nothing changes",
+          all(value is not None for value in refusals.values()) and (unchanged["color_hash"] == neutral_hash)
+          and wet_setting_is(unchanged, "wet_roughness", 0.15) and (len(undo_entries(editor)) == depth),
+          json.dumps({k: (v or "")[:70] for k, v in refusals.items()}))
+
+    dry = wet_images(editor, scene, "dry")
+    dry_base_a, dry_rough_a = wet_pixel(dry["base"], WET_A), wet_pixel(dry["rough"], WET_A)[0]
+    check("wetness render: under a palette the dry ground's vertex color alpha is 0, its base color the flat entry's and its roughness 0.7",
+          (wet_pixel(dry["alpha"], WET_A) == (0.0, 0.0, 0.0)) and tint_close(dry_base_a, TINT_FLAT, 0.02) and (abs(dry_rough_a - WET_ROUGHNESS) < 1.0e-6),
+          f"alpha {fmt_point(wet_pixel(dry['alpha'], WET_A))}, base {fmt_point(dry_base_a)}, roughness {dry_rough_a}")
+
+    # A full wet stroke at A: wetness 255 under the brush, 0 beyond, the tint kept; one undo entry, no body.
+    depth = len(undo_entries(editor))
+    wet_a = wet_stroke(editor, scene, "wet", [WET_A])
+    entries = undo_entries(editor)
+    inside, beyond = wet_at(editor, scene, WET_A), wet_at(editor, scene, [WET_A[0] + 8.0, WET_A[1]])
+    check("wetness: a wet stroke gives the samples under the brush wetness 255 and leaves the tint white and the sample beyond the radius dry; "
+          "it is one 'wet' undo entry and rebuilds the chunk of its samples and no collision body",
+          wet_a.get("recorded") and (inside == ([255, 255, 255], 255)) and (beyond == ([255, 255, 255], 0))
+          and (wet_a["color_hash"] != neutral_hash) and (wet_a["hash"] == created["hash"]) and (wet_a["surface_hash"] == created["surface_hash"])
+          and (wet_a.get("rebuilt_chunks") == 1) and (wet_a.get("rebuilt_bodies") == 0)
+          and (len(entries) == depth + 1) and ("Terrain stroke wet" in entries[-1].get("description", "")),
+          f"inside {inside}, beyond {beyond}, chunks {wet_a.get('rebuilt_chunks')}, bodies {wet_a.get('rebuilt_bodies')}, "
+          f"entries {len(entries)} / {depth + 1} {entries[-1].get('description', '')[:50] if entries else ''}")
+
+    wet = wet_images(editor, scene, "wet")
+    ok_a, detail_a = wet_matches(wet, WET_A, dry_base_a, dry_rough_a, 0.15, 0.4)
+    check("wetness render: under the full wet stroke the alpha is 1, the base color the dry one times 0.6 (Wet Darkening 0.4) and the "
+          "roughness 0.15 (Wet Roughness), not the dry values; the ground beyond the brush is unchanged bit for bit",
+          ok_a and (abs(wet_pixel(wet["alpha"], WET_A)[0] - 1.0) <= WET_TOLERANCE) and (wet_pixel(wet["rough"], WET_A)[0] < 0.2)
+          and all(wet_pixel(wet[key], WET_C) == wet_pixel(dry[key], WET_C) for key in wet),
+          detail_a)
+
+    # A weak wet stroke at B: a partial wetness; the base color and roughness follow D4 at the alpha read there.
+    weak = wet_stroke(editor, scene, "wet", [WET_B], strength=0.5, time_step=0.25)
+    weak_value = wet_at(editor, scene, WET_B)
+    weak_images = wet_images(editor, scene, "weak")
+    dry_base_b, dry_rough_b = wet_pixel(dry["base"], WET_B), wet_pixel(dry["rough"], WET_B)[0]
+    ok_b, detail_b = wet_matches(weak_images, WET_B, dry_base_b, dry_rough_b, 0.15, 0.4)
+    alpha_b = wet_pixel(weak_images["alpha"], WET_B)[0]
+    check("wetness render: a weak wet stroke gives a partial wetness (0.125 full ranges, about 32), drawn as the alpha wetness / 255; the "
+          "base color and roughness there are D4 at that wetness",
+          weak.get("recorded") and (20 <= weak_value[1] <= 44) and (abs(alpha_b - (weak_value[1] / 255.0)) <= WET_TOLERANCE) and ok_b,
+          f"wetness {weak_value}, alpha {alpha_b:.4f}, {detail_b}")
+
+    # The two settings: each edit changes the image by D4, is one undo entry, and its undo restores the image bit for bit.
+    for key, value, darkening, roughness in (("wet_roughness", 0.4, 0.4, 0.4), ("wet_darkening", 0.8, 0.8, 0.15)):
+        depth = len(undo_entries(editor))
+        before = wet_images(editor, scene, f"{key}_before")
+        changed = wet_call(editor, scene, "terrain_set_surface", **{key: value})
+        after = wet_images(editor, scene, f"{key}_after")
+        entries = undo_entries(editor)
+        wet_call(editor, scene, "undo")
+        undone = wet_images(editor, scene, f"{key}_undone")
+        reverted = wet_call(editor, scene, "terrain_get")
+        ok, detail = wet_matches(after, WET_A, dry_base_a, dry_rough_a, roughness, darkening)
+        check(f"wetness settings: terrain_set_surface {key} {value} records one entry, changes the wet ground by D4 (not the dry ground) and its "
+              "undo restores the setting and the images bit for bit",
+              changed.get("recorded") and wet_setting_is(changed, key, value) and (changed.get("rebuilt_chunks") == 0) and (len(entries) == depth + 1)
+              and ok and not images_identical(after, before) and all(wet_pixel(after[k], WET_C) == wet_pixel(before[k], WET_C) for k in after)
+              and images_identical(undone, before) and not wet_setting_is(reverted, key, value),
+              f"{detail}; entries {len(entries)} / {depth + 1}, undone {images_identical(undone, before)}")
+
+    # Opaque: a box under the fully wet ground does not show through it.
+    box = follow_box(editor, scene, "wet box", WET_A[0], -3.0, WET_A[1], size=2.0)
+    boxed = wet_images(editor, scene, "boxed")
+    lit_box = render_down(editor, scene, "wet_boxed_lit.pfm", WET_EYE, shader_debug=SHADER_DEBUG_NONE)[1]
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [box]})
+    editor.wait_idle()
+    lit = render_down(editor, scene, "wet_lit.pfm", WET_EYE, shader_debug=SHADER_DEBUG_NONE)[1]
+    check("wetness render: wet ground is opaque: a box below the fully wet disk changes neither the debug captures nor the lit capture",
+          images_identical(boxed, weak_images) and (terrain_image_difference(lit_box, lit) == 0.0),
+          f"debug {images_identical(boxed, weak_images)}, lit {terrain_image_difference(lit_box, lit)}")
+
+    # Dry over both strokes: the neutral hash and the images from before the first wet stroke, bit for bit.
+    dried = wet_stroke(editor, scene, "dry", [WET_A, WET_B], radius=WET_RADIUS + 1.0)
+    dried_images = wet_images(editor, scene, "dried")
+    check("wetness: a dry stroke over both wet disks gives the neutral color hash and the captures from before the wet strokes bit for bit",
+          dried.get("recorded") and (dried["color_hash"] == neutral_hash) and images_identical(dried_images, dry)
+          and (wet_at(editor, scene, WET_A) == ([255, 255, 255], 0)),
+          f"hash {dried['color_hash'] == neutral_hash}, images {[terrain_image_difference(dried_images[k], dry[k]) for k in dry]}")
+    wet_call(editor, scene, "undo")
+
+    run_wetness_storage(editor, scene)
+    run_wetness_plain(editor)
+
+
+def run_wetness_storage(editor, scene):
+    """Save, close and open keep the wetness and the two settings."""
+    wet_call(editor, scene, "terrain_set_surface", wet_roughness=0.25, wet_darkening=0.6)
+    stored = wet_call(editor, scene, "terrain_get")
+    stored_a, stored_b = wet_at(editor, scene, WET_A), wet_at(editor, scene, WET_B)
+    images = wet_images(editor, scene, "stored")
+    path = os.path.join(OUTPUT_DIR, "wetness.glb")
+    saved = store_reply(save_scene(editor, scene, path))
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": WET_NAME})
+    opened_images = wet_images(editor, reopened, "opened")
+    check("wetness storage: save, close and open keep the color hash, the wetness under A and B and Wet Roughness 0.25 and Wet Darkening 0.6, "
+          "and the captures bit for bit",
+          (saved.get("outcome") == "stored") and (opened["color_hash"] == stored["color_hash"]) and (stored_a[1] == 255) and (stored_b[1] > 0)
+          and (wet_at(editor, reopened, WET_A) == stored_a) and (wet_at(editor, reopened, WET_B) == stored_b)
+          and wet_setting_is(opened, "wet_roughness", 0.25) and wet_setting_is(opened, "wet_darkening", 0.6) and images_identical(opened_images, images),
+          f"save {saved.get('outcome')}, hash {opened['color_hash'] == stored['color_hash']}, A {stored_a}, B {stored_b}, "
+          f"settings {opened.get('wet_roughness')} {opened.get('wet_darkening')}, images {images_identical(opened_images, images)}")
+    editor.close(reopened)
+
+
+def run_wetness_plain(editor):
+    """Without a palette a wet stroke changes the color layer and not the image; the tool says so in Tool Properties."""
+    scene = create_scene(editor)
+    created = editor.call("terrain_create", dict(WET_ARGS, scene_name=scene))
+    editor.wait_idle()
+    before = wet_images(editor, scene, "plain_before")
+    lit_before = render_down(editor, scene, "wet_plain_lit_before.pfm", WET_EYE, shader_debug=SHADER_DEBUG_NONE)[1]
+    stroke = wet_stroke(editor, scene, "wet", [WET_A])
+    after = wet_images(editor, scene, "plain_after")
+    lit_after = render_down(editor, scene, "wet_plain_lit_after.pfm", WET_EYE, shader_debug=SHADER_DEBUG_NONE)[1]
+    check("wetness without a palette: a wet stroke stores wetness 255 and changes the color hash, while the alpha stays 1 and the base color, "
+          "roughness and lit captures are unchanged bit for bit",
+          stroke.get("recorded") and (wet_at(editor, scene, WET_A)[1] == 255) and (stroke["color_hash"] != created["color_hash"])
+          and (wet_pixel(after["alpha"], WET_A) == (1.0, 1.0, 1.0)) and images_identical(after, before) and (terrain_image_difference(lit_after, lit_before) == 0.0),
+          f"wetness {wet_at(editor, scene, WET_A)}, alpha {fmt_point(wet_pixel(after['alpha'], WET_A))}, same {images_identical(after, before)}, "
+          f"lit {terrain_image_difference(lit_after, lit_before)}")
+    run_wetness_tool(editor, scene)
+    editor.close(scene)
+
+
+def run_wetness_tool(editor, scene):
+    """The Terrain tool's Wet and Dry: terrain_set_tool_settings, the empty palette line, a drag of one undo entry."""
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    title, camera_name = viewport.get("title"), viewport.get("camera")
+    half = math.radians(-90.0) * 0.5
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": camera_name, "translation": [WET_TOOL[0], 60.0, WET_TOOL[1]],
+                                       "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
+    editor.wait_idle()
+    viewport = next(v for v in editor.call("get_viewports")["viewports"] if v.get("title") == title)
+    cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+    saved = tool_state(editor)
+    editor.call("set_active_tool", {"tool": "terrain"})
+    editor.call("set_window_visibility", {"title": "Tool Properties", "visible": True, "focus": True})
+    try:
+        accepted = editor.call("terrain_set_tool_settings", {"operation": "wet", "right_operation": "dry", "radius": 4.0, "shape": "circle",
+                                                             "falloff": 0.0, "spray_strength": 10.0})
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
+        wait_tool(editor, lambda r: r.get("brush") is not None)
+        wet_labels, _ = wt_tool_labels(editor)
+        # The empty palette line sits above Move Content: it moves the checkbox down by one line per wetting button.
+        editor.call("terrain_set_tool_settings", {"operation": "wet", "right_operation": "raise"})
+        y_line = move_content_y(editor)
+        names = ["Wet Plain Flat"]
+        editor.call("create_material", {"scene_name": scene, "name": names[0], "base_color": [0.5, 0.5, 0.5], "roughness": [0.7, 0.7], "metallic": 0.0})
+        editor.wait_idle()
+        wet_call(editor, scene, "terrain_set_palette", entries=names, rule={"flat": 0, "steep": 0, "snow": 0})
+        editor.call("terrain_set_tool_settings", {"operation": "wet", "right_operation": "raise"})
+        y_palette = move_content_y(editor)
+        wet_call(editor, scene, "undo")
+        editor.call("terrain_set_tool_settings", {"operation": "wet", "right_operation": "dry"})
+        check("wetness tool: terrain_set_tool_settings takes wet and dry with Spray Strength and Falloff shown; on the terrain without a palette "
+              "Wet adds the empty palette line above Move Content, which the same rows with a palette set lack (the checkbox one line higher)",
+              (accepted.get("operation") == "wet") and (accepted.get("right_operation") == "dry")
+              and all(label in wet_labels for label in ("Spray Strength", "Falloff"))
+              and (None not in (y_line, y_palette)) and (y_line > y_palette + 5.0),
+              f"{accepted.get('operation')} {accepted.get('right_operation')}, Move Content y without a palette {y_line}, "
+              f"with palette {y_palette}, labels {sorted(wet_labels)}")
+
+        depth = len(undo_entries(editor))
+        before = tint_state_named(editor, scene, WET_NAME)
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 20, "hold": True})
+        held = tool_state(editor)
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        entries = undo_entries(editor)
+        value = wet_at(editor, scene, WET_TOOL)
+        check("wetness tool: a left drag with Wet opens a wet stroke, wets the sample under the pointer to 255 and records one wet entry",
+              held.get("stroke_open") and (held.get("stroke_operation") == "wet") and (value == ([255, 255, 255], 255))
+              and (len(entries) == depth + 1) and ("Terrain stroke wet" in entries[-1].get("description", ""))
+              and (tint_state_named(editor, scene, WET_NAME)["color_hash"] != before["color_hash"]),
+              f"stroke {held.get('stroke_operation')}, value {value}, depth {len(entries)} / {depth + 1}")
+    finally:
+        for button in editor.call("get_input_state").get("buttons", []):
+            editor.call("mouse_release", {"button": button})
+        editor.call("set_active_tool", {"tool": None})
+        editor.call("set_window_visibility", {"title": "Tool Properties", "visible": False})
+        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "right_operation", "radius", "strength", "falloff", "shape",
+                                                                              "spray_strength")})
+        editor.wait_idle()
+
+
+def tint_state_named(editor, scene, name):
+    return terrain_get_named(editor, scene, name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -8286,11 +8595,13 @@ def main():
     parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations and the overlay)")
     parser.add_argument("--only-follow", action="store_true", help="run only the follow group (content following a height stroke)")
     parser.add_argument("--only-tint", action="store_true", help="run only the tint group (the color layer's tint)")
+    parser.add_argument("--only-wetness", action="store_true", help="run only the wetness group (the color layer's wetness and its settings)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
                    or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv
-                   or args.only_walkability or args.only_walkability_tool or args.only_follow or args.only_tint)
+                   or args.only_walkability or args.only_walkability_tool or args.only_follow or args.only_tint
+                   or args.only_wetness)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -8382,6 +8693,11 @@ def main():
             run_tint(editor)
             warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
             check("tint: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_wetness:
+            log_start = len(pav.read_log())
+            run_wetness(editor)
+            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
+            check("wetness: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
         # Last: its exit check stops the shared editor.
         if run_all or args.only_uv:
             run_uv(editor)

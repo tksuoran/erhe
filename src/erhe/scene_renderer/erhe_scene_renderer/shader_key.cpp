@@ -618,6 +618,10 @@ auto Shader_key::derive(
             if (material->get_layer_height_blend() && sampler_is_bound(samplers.detail_blend)) {
                 key.set(Shader_bool::USE_LAYER_HEIGHT_BLEND, true);
             }
+            // The vertex color alpha is the wetness (doc/erhe/shader_variants.md "Layer materials").
+            if (has_color_0 && (material->get_layer_wetness().source == erhe::primitive::Layer_wetness_source::vertex_alpha)) {
+                key.set(Shader_bool::USE_LAYER_WETNESS, true);
+            }
         }
     }
 

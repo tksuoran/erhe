@@ -720,6 +720,7 @@ Material::Material(const Material& other)
     , m_data{other.m_data}
     , m_layer_materials{other.m_layer_materials}
     , m_terrain_uv_scale{other.m_terrain_uv_scale}
+    , m_layer_wetness{other.m_layer_wetness}
 {
     register_slot_texture_users();
 }
@@ -734,6 +735,7 @@ Material& Material::operator=(const Material& other)
     m_data            = other.m_data;
     m_layer_materials = other.m_layer_materials;
     m_terrain_uv_scale = other.m_terrain_uv_scale;
+    m_layer_wetness    = other.m_layer_wetness;
     register_slot_texture_users();
     ++m_change_serial;
     return *this;
@@ -795,6 +797,32 @@ void Material::set_terrain_uv_scale(const float scale)
 auto Material::get_terrain_uv_scale() const -> float
 {
     return m_terrain_uv_scale;
+}
+
+void Material::set_layer_wetness(const Layer_wetness& wetness)
+{
+    const auto is_unit = [](const float value) -> bool { return std::isfinite(value) && (value >= 0.0f) && (value <= 1.0f); };
+    ERHE_VERIFY(is_unit(wetness.roughness) && is_unit(wetness.darkening));
+    if (wetness == m_layer_wetness) {
+        return;
+    }
+    m_layer_wetness = wetness;
+    ++m_change_serial;
+}
+
+auto Material::get_layer_wetness() const -> const Layer_wetness&
+{
+    return m_layer_wetness;
+}
+
+auto operator==(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool
+{
+    return (lhs.source == rhs.source) && (lhs.roughness == rhs.roughness) && (lhs.darkening == rhs.darkening);
+}
+
+auto operator!=(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool
+{
+    return !(lhs == rhs);
 }
 
 auto Material::has_layer_materials() const -> bool
@@ -1192,6 +1220,7 @@ auto Material::to_property_set(const Material_values& values) -> erhe::property:
         (lhs.get_name() == rhs.get_name()) &&
         (lhs.get_data() == rhs.get_data()) &&
         (lhs.get_layer_materials() == rhs.get_layer_materials()) &&
+        (lhs.get_layer_wetness() == rhs.get_layer_wetness()) &&
         (lhs.get_style() == rhs.get_style()) && // D25: the same shared style, or none
         (erhe::property::Property_set::read_local_values(lhs) == erhe::property::Property_set::read_local_values(rhs));
 }

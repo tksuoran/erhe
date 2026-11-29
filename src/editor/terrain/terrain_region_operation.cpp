@@ -143,6 +143,12 @@ auto format_surface_change(const Terrain_surface_change& change) -> std::string
         const Terrain_height_map& height_map = change.height_map.value();
         text += fmt::format("{}height map {}", text.empty() ? "" : ", ", height_map.texture ? height_map.texture->get_name() : std::string{"none"});
     }
+    if (change.wet_roughness.has_value()) {
+        text += fmt::format("{}wet roughness {}", text.empty() ? "" : ", ", change.wet_roughness.value());
+    }
+    if (change.wet_darkening.has_value()) {
+        text += fmt::format("{}wet darkening {}", text.empty() ? "" : ", ", change.wet_darkening.value());
+    }
     return text;
 }
 
@@ -173,6 +179,12 @@ auto apply_surface_change(Terrain_surface surface, const Terrain_surface_change&
     if (change.height_map.has_value()) {
         surface.height_map = change.height_map.value();
     }
+    if (change.wet_roughness.has_value()) {
+        surface.wetness.roughness = change.wet_roughness.value();
+    }
+    if (change.wet_darkening.has_value()) {
+        surface.wetness.darkening = change.wet_darkening.value();
+    }
     return surface;
 }
 
@@ -201,7 +213,9 @@ void Terrain_surface_operation::execute(App_context& context)
         .blend_width      = m_change.blend_width     .has_value() ? std::optional<float>{current.blend_width}      : std::optional<float>{},
         .height_influence = m_change.height_influence.has_value() ? std::optional<float>{current.height_influence} : std::optional<float>{},
         .texture_source   = m_change.texture_source  .has_value() ? std::optional<erhe::primitive::Texgen_mode>{current.texture_source} : std::optional<erhe::primitive::Texgen_mode>{},
-        .height_map       = m_change.height_map      .has_value() ? std::optional<Terrain_height_map>{current.height_map} : std::optional<Terrain_height_map>{}
+        .height_map       = m_change.height_map      .has_value() ? std::optional<Terrain_height_map>{current.height_map} : std::optional<Terrain_height_map>{},
+        .wet_roughness    = m_change.wet_roughness   .has_value() ? std::optional<float>{current.wetness.roughness} : std::optional<float>{},
+        .wet_darkening    = m_change.wet_darkening   .has_value() ? std::optional<float>{current.wetness.darkening} : std::optional<float>{}
     };
     m_rebuild = m_terrain->set_surface(context, apply_surface_change(current, m_change));
 }

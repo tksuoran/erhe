@@ -215,6 +215,8 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         {"blend_width",    terrain.get_blend_width()},
         {"height_influence", terrain.get_height_influence()},
         {"texture_source", erhe::primitive::get_identifier(terrain.get_texture_source())},
+        {"wet_roughness",  terrain.get_wetness().roughness},
+        {"wet_darkening",  terrain.get_wetness().darkening},
         {"regions",        regions}
     }.dump();
 }
@@ -273,6 +275,8 @@ public:
     // A terrain stored before the height map opens without one; the texture is found by name.
     Terrain_height_map          height_map{};
     std::optional<std::string>  height_map_texture_name;
+    // A terrain stored before the wetness settings opens with the defaults (nothing could paint wetness then).
+    Terrain_wetness             wetness{};
     std::array<std::optional<std::string>, erhe::terrain::surface_entry_count> palette_names{};
     erhe::terrain::Surface_rule surface_rule{};
     // Empty: the regions have no texture displacements (a container written before them included).
@@ -490,6 +494,15 @@ public:
         if (height_map_refusal(out.height_map).has_value()) {
             return "the height map is outside its limits";
         }
+    }
+    for (const std::pair<const char*, float*> field : {std::pair<const char*, float*>{"wet_roughness", &out.wetness.roughness}, std::pair<const char*, float*>{"wet_darkening", &out.wetness.darkening}}) {
+        const nlohmann::json::const_iterator value = meta.find(field.first);
+        if ((value != meta.end()) && !read_finite(*value, *field.second)) {
+            return fmt::format("the {} does not read", field.first);
+        }
+    }
+    if (wetness_refusal(out.wetness).has_value()) {
+        return "the wetness settings are outside their limits";
     }
     const nlohmann::json::const_iterator palette = meta.find("palette");
     if (palette != meta.end()) {
@@ -1547,6 +1560,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             terrain->set_checker_cells(loaded.checker_cells);
             terrain->set_height_blend(loaded.height_blend, loaded.blend_width, loaded.height_influence);
             terrain->set_texture_source(loaded.texture_source);
+            terrain->set_wetness(loaded.wetness);
             terrain->set_height_map(find_height_map(scene_root, loaded, container_text));
             terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
             // Before the chunks, which take its vertex format: the scene file's materials are in the library by now.

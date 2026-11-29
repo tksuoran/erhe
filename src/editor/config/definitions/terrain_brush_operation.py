@@ -16,5 +16,7 @@ enum("Terrain_brush_operation",
     value("mark_blocked",      11, short_desc="Mark Blocked: the samples under the brush have no navigation mesh"),
     value("clear_walkability", 12, short_desc="Clear Walkability: the samples under the brush go back to the slope test"),
     value("tint",              13, short_desc="Tint: the ground color under the brush toward the Tint Color at the spray strength"),
+    value("wet",               14, short_desc="Wet: the wetness under the brush up at the spray strength"),
+    value("dry",               15, short_desc="Dry: the wetness under the brush down at the spray strength"),
     underlying_type=UInt,
 )

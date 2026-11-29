@@ -149,8 +149,35 @@ auto Terrain::get_surface() const -> Terrain_surface
         .blend_width      = m_blend_width,
         .height_influence = m_height_influence,
         .texture_source   = m_texture_source,
-        .height_map       = m_height_map
+        .height_map       = m_height_map,
+        .wetness          = m_wetness
     };
+}
+
+auto Terrain::get_wetness() const -> const Terrain_wetness&
+{
+    return m_wetness;
+}
+
+void Terrain::set_wetness(const Terrain_wetness& wetness)
+{
+    m_wetness = wetness;
+    preview_wetness(wetness);
+}
+
+void Terrain::preview_wetness(const Terrain_wetness& wetness)
+{
+    ERHE_VERIFY(!wetness_refusal(wetness).has_value());
+    // The terrain's own write to its sealed part; the chunk vertex color alpha is the wetness under a palette.
+    m_material->set_lock_edit(false);
+    m_material->set_layer_wetness(
+        erhe::primitive::Layer_wetness{
+            .source    = erhe::primitive::Layer_wetness_source::vertex_alpha,
+            .roughness = wetness.roughness,
+            .darkening = wetness.darkening
+        }
+    );
+    m_material->set_lock_edit(true);
 }
 
 auto Terrain::get_height_map() const -> const Terrain_height_map&
@@ -244,6 +271,7 @@ auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) 
     set_height_blend(surface.height_blend, surface.blend_width, surface.height_influence);
     set_texture_source(surface.texture_source);
     set_height_map(surface.height_map);
+    set_wetness(surface.wetness);
     if (surface.collision_level != m_collision_level) {
         rebuild.bodies = set_collision_level(context, surface.collision_level);
     }
@@ -790,6 +818,7 @@ auto make_terrain(const std::string_view name, const float sample_spacing, const
     terrain->set_height_blend(default_height_blend, default_blend_width, default_height_influence);
     terrain->set_texture_source(default_texture_source);
     terrain->set_height_map(Terrain_height_map{});
+    terrain->set_wetness(Terrain_wetness{});
     terrain->write_terrain_uv_scale();
     // Node to mesh resolution (erhe::scene::get_mesh()) looks at direct children: the terrain has no mesh child.
     std::shared_ptr<erhe::scene::Node> chunk_root = std::make_shared<erhe::scene::Xform>("chunks");

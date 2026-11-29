@@ -107,10 +107,14 @@ public:
     std::size_t thickness;                         // float
     // Metres per texcoord 0 unit of the terrain_uv texgen mode; in the padding after thickness.
     std::size_t terrain_uv_scale;                  // float
+    // A layered material's wet roughness and wet darkening (erhe::primitive::Layer_wetness), in the padding after
+    // terrain_uv_scale.
+    std::size_t wet_roughness;                     // float
+    std::size_t wet_darkening;                     // float
 
     // The record indices of the layer materials 0 .. 3 and 4 .. 7 in the same buffer, 0xffffffff for an empty
     // entry (doc/erhe/scene_renderer.md "Material records"); the first starts at the 16-byte boundary after
-    // terrain_uv_scale.
+    // wet_darkening.
     std::size_t layer_materials_low;               // uvec4
     std::size_t layer_materials_high;              // uvec4
 };
@@ -165,6 +169,8 @@ public:
     glm::vec4  diffuse_transmission      {0.0f, 0.0f, 0.0f, 0.0f};
     float      thickness                 {0.0f};
     float      terrain_uv_scale          {1.0f};
+    float      wet_roughness             {0.0f};
+    float      wet_darkening             {0.0f};
     // The layer materials' slots in the set the record is written for; not gathered from the material.
     glm::uvec4 layer_materials_low       {0xffffffffu};
     glm::uvec4 layer_materials_high      {0xffffffffu};

@@ -76,7 +76,9 @@ enum class Terrain_blend_slider : unsigned int {
     height_influence,
     height_map_rotation,
     height_map_scale,
-    height_map_offset
+    height_map_offset,
+    wet_roughness,
+    wet_darkening
 };
 
 class Properties : public erhe::imgui::Imgui_window, public Property_editor

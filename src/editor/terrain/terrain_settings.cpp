@@ -307,6 +307,17 @@ auto height_influence_refusal(const float height_influence) -> std::optional<std
     return {};
 }
 
+auto wetness_refusal(const Terrain_wetness& wetness) -> std::optional<std::string>
+{
+    if (!std::isfinite(wetness.roughness) || (wetness.roughness < 0.0f) || (wetness.roughness > 1.0f)) {
+        return fmt::format("wet roughness {} is not 0 .. 1", wetness.roughness);
+    }
+    if (!std::isfinite(wetness.darkening) || (wetness.darkening < 0.0f) || (wetness.darkening > 1.0f)) {
+        return fmt::format("wet darkening {} is not 0 .. 1", wetness.darkening);
+    }
+    return {};
+}
+
 auto height_map_refusal(const Terrain_height_map& height_map) -> std::optional<std::string>
 {
     if (height_map.channel == erhe::primitive::Texture_channel::none) {
@@ -354,7 +365,7 @@ auto Terrain_surface_change::is_empty() const -> bool
     return
         !snow_height.has_value() && !checker_cells.has_value() && !collision_level.has_value() &&
         !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value() && !texture_source.has_value() &&
-        !height_map.has_value();
+        !height_map.has_value() && !wet_roughness.has_value() && !wet_darkening.has_value();
 }
 
 auto has_palette_entry(const Terrain_palette& palette) -> bool
@@ -406,6 +417,8 @@ auto c_str(const Terrain_operation operation) -> const char*
         case Terrain_operation::mark_blocked:      return "mark_blocked";
         case Terrain_operation::clear_walkability: return "clear_walkability";
         case Terrain_operation::tint:              return "tint";
+        case Terrain_operation::wet:               return "wet";
+        case Terrain_operation::dry:               return "dry";
     }
     return "";
 }
@@ -416,7 +429,8 @@ auto find_terrain_operation(const std::string_view name) -> std::optional<Terrai
         Terrain_operation::raise, Terrain_operation::lower, Terrain_operation::smooth, Terrain_operation::flatten,
         Terrain_operation::paint, Terrain_operation::spray, Terrain_operation::unpaint, Terrain_operation::smudge,
         Terrain_operation::material_smooth, Terrain_operation::material_smudge, Terrain_operation::mark_walkable,
-        Terrain_operation::mark_blocked, Terrain_operation::clear_walkability, Terrain_operation::tint
+        Terrain_operation::mark_blocked, Terrain_operation::clear_walkability, Terrain_operation::tint,
+        Terrain_operation::wet, Terrain_operation::dry
     }) {
         if (name == c_str(operation)) {
             return operation;
@@ -436,7 +450,9 @@ auto get_layer(const Terrain_operation operation) -> Terrain_layer
         case Terrain_operation::mark_walkable:
         case Terrain_operation::mark_blocked:
         case Terrain_operation::clear_walkability: return Terrain_layer::walkability;
-        case Terrain_operation::tint:              return Terrain_layer::color;
+        case Terrain_operation::tint:
+        case Terrain_operation::wet:
+        case Terrain_operation::dry:               return Terrain_layer::color;
         default:                                 return Terrain_layer::heights;
     }
 }
@@ -482,6 +498,8 @@ auto to_color_operation(const Terrain_operation operation) -> erhe::terrain::Col
 {
     switch (operation) {
         case Terrain_operation::tint: return erhe::terrain::Color_operation::tint;
+        case Terrain_operation::wet:  return erhe::terrain::Color_operation::wet;
+        case Terrain_operation::dry:  return erhe::terrain::Color_operation::dry;
         default: break;
     }
     ERHE_FATAL("%s is not a color layer operation", c_str(operation));

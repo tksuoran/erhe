@@ -83,6 +83,8 @@ enum class Property_row_id : uint32_t
     properties_terrain_height_map_scale,
     properties_terrain_height_map_offset,
     properties_terrain_texture_source,
+    properties_terrain_wet_roughness,
+    properties_terrain_wet_darkening,
     properties_terrain_region_fill,
     properties_terrain_regions,
     properties_ngon,

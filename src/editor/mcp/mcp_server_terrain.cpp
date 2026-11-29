@@ -581,6 +581,8 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"blend_width",          terrain.get_blend_width()},
         {"height_influence",     terrain.get_height_influence()},
         {"texture_source",       erhe::primitive::get_identifier(terrain.get_texture_source())},
+        {"wet_roughness",        terrain.get_wetness().roughness},
+        {"wet_darkening",        terrain.get_wetness().darkening},
         {"height_map",           height_map_to_json(terrain.get_height_map())},
         {"collision_body_count", terrain.get_collision_body_count()},
         {"collision_dirty_count", terrain.get_collision_dirty_count()},
@@ -930,7 +932,7 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
 
 auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source", "height_map", "height_channel", "height_map_rotation", "height_map_scale", "height_map_offset"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source", "height_map", "height_channel", "height_map_rotation", "height_map_scale", "height_map_offset", "wet_roughness", "wet_darkening"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
     }
@@ -954,7 +956,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
         !read_int  (args, "checker_cells", after.checker_cells, after.checker_cells, error) ||
         !read_int  (args, "collision_level", after.collision_level, after.collision_level, error) ||
         !read_float(args, "blend_width",     after.blend_width,     after.blend_width,     error) ||
-        !read_float(args, "height_influence", after.height_influence, after.height_influence, error)
+        !read_float(args, "height_influence", after.height_influence, after.height_influence, error) ||
+        !read_float(args, "wet_roughness",    after.wetness.roughness, after.wetness.roughness, error) ||
+        !read_float(args, "wet_darkening",    after.wetness.darkening, after.wetness.darkening, error)
     ) {
         return make_error_content("terrain_set_surface: " + error);
     }
@@ -1041,6 +1045,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (!refusal.has_value()) {
         refusal = height_map_refusal(after.height_map);
     }
+    if (!refusal.has_value()) {
+        refusal = wetness_refusal(after.wetness);
+    }
     if (refusal.has_value()) {
         return make_error_content("terrain_set_surface: " + refusal.value());
     }
@@ -1068,6 +1075,12 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     }
     if (after.height_map != before.height_map) {
         change.height_map = after.height_map;
+    }
+    if (after.wetness.roughness != before.wetness.roughness) {
+        change.wet_roughness = after.wetness.roughness;
+    }
+    if (after.wetness.darkening != before.wetness.darkening) {
+        change.wet_darkening = after.wetness.darkening;
     }
     const bool changed = !change.is_empty();
     Terrain_surface_rebuild rebuild{};
@@ -1488,7 +1501,7 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     }
     const std::optional<Terrain_operation> operation = find_terrain_operation(operation_name);
     if (!operation.has_value()) {
-        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability or tint", operation_name));
+        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability, tint, wet or dry", operation_name));
     }
     const Terrain_layer layer = get_layer(operation.value());
     if (layer == Terrain_layer::color) {
@@ -1785,7 +1798,7 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
         }
         *argument.second = find_terrain_operation(name);
         if (!argument.second->has_value()) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability or tint", argument.first, name));
+            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability, tint, wet or dry", argument.first, name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();

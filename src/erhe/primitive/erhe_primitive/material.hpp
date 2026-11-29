@@ -182,6 +182,26 @@ class Material;
 static constexpr std::size_t max_layer_material_count = 8;
 using Layer_materials = std::array<std::shared_ptr<Material>, max_layer_material_count>;
 
+// Where a layered material's wetness comes from (doc/erhe/primitive.md "Layer materials").
+enum class Layer_wetness_source : unsigned int
+{
+    none = 0,    // no wetness; the vertex color alpha is opacity as for any material
+    vertex_alpha // the vertex color alpha is the wetness, the opacity ignores it
+};
+
+// The wetness of a layered material: roughness goes toward `roughness` (never up) and the base color loses the share
+// `darkening`, both by the wetness. Each value is finite and in 0 .. 1.
+class Layer_wetness
+{
+public:
+    Layer_wetness_source source   {Layer_wetness_source::none};
+    float                roughness{0.15f};
+    float                darkening{0.4f};
+};
+
+[[nodiscard]] auto operator==(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool;
+[[nodiscard]] auto operator!=(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool;
+
 class Material_create_info
 {
 public:
@@ -497,6 +517,9 @@ public:
     // state like the layer materials, default 1; finite and above 0. A change advances the change serial.
     void               set_terrain_uv_scale(float scale);
     [[nodiscard]] auto get_terrain_uv_scale() const -> float;
+    // The wetness of a layered material: runtime state like the layer materials; a change advances the change serial.
+    void               set_layer_wetness(const Layer_wetness& wetness);
+    [[nodiscard]] auto get_layer_wetness() const -> const Layer_wetness&;
 
     // Implements erhe::graphics::Texture_reference_user: a slot's reference
     // resolves to a different texture now, so the record and the shader
@@ -520,6 +543,7 @@ private:
     Material_data   m_data           {};
     Layer_materials m_layer_materials{};
     float           m_terrain_uv_scale{1.0f};
+    Layer_wetness   m_layer_wetness  {};
     uint64_t        m_change_serial  {0};
 };
 

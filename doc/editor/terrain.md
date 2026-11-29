@@ -906,7 +906,10 @@ A single selected terrain shows the Terrain group in the Properties window
   operation is queued; then the last outcome, with the rebuilt chunk count
   when applied and the reason otherwise. The bar reads the job's progress
   under its mutex, which the worker holds only for a progress write.
-
+- Wet Roughness and Wet Darkening ("Color layer"), last in the group: sliders
+  0 .. 1 that preview on the terrain material while dragged
+  (`Terrain::preview_wetness()`) and record one `Terrain_surface_operation`
+  at the release, as Blend Width does.
 
 ## Strokes
 
@@ -915,12 +918,12 @@ stroke, used by the Terrain tool and MCP `terrain_stroke`. Its operation
 (`Terrain_operation`) names the layer it edits (`Terrain_layer`): raise,
 lower, smooth, flatten and smudge the heights, paint, spray, unpaint,
 material smooth and material smudge the surface map, mark walkable, mark
-blocked and clear walkability the walkability layer ("Walkability"), tint
-the color layer ("Color layer"); a
+blocked and clear walkability the walkability layer ("Walkability"), tint,
+wet and dry the color layer ("Color layer"); a
 stroke edits one layer from its begin to its end, and rebuilds as its layer
 does (a smudge as a height stroke, the material operations as a surface
 stroke, the walkability operations the chunk meshes of their samples and no
-body, tint as a surface stroke). A stroke
+body, tint, wet and dry as a surface stroke). A stroke
 is a live edit of the operation stack (`doc/editor/operations.md` "Live
 edits") from its begin to its end, so undo, redo, saves and other parties'
 operations wait for it and the history's order stays the order of the
@@ -1091,7 +1094,8 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
 
 The color layer of `erhe::terrain` (`doc/erhe/terrain.md` "Color layer") is a
 painted tint and wetness per sample (`doc/plans/terrain_materials.md` D1 -
-D3, D6). The tint is drawn; the wetness is stored, carried and not drawn.
+D4, D6). The tint is drawn with and without a palette; the wetness is drawn
+under a palette, and without one it is stored and carried but not drawn.
 
 - `tint` (`Terrain_operation`, layer `Terrain_layer::color`) is an
   `erhe::terrain::Color_dab` of `Color_operation::tint`
@@ -1101,6 +1105,34 @@ D3, D6). The tint is drawn; the wetness is stored, carried and not drawn.
   the stroke's dab count (as spray's) and its color
   `Terrain_brush_settings::tint_color`, run by `apply_color_dab()` with the
   stroke's `Color_stroke_record`. Painting white takes a tint off.
+- `wet` and `dry` are `Color_dab`s of `Color_operation::wet` and `dry`
+  with the same radius, shape, falloff, spray strength, centre height and
+  sequence as tint, and no color: they raise and lower the wetness byte by
+  the dab's units, saturating at 255 and 0 (`doc/erhe/terrain.md` "Color
+  layer"), and leave the tint. Their stroke records, undoes, stores and
+  rebuilds as a tint stroke.
+- Drawing the wetness: under a palette the chunk build writes wetness / 255
+  as the vertex color alpha (`doc/erhe/terrain.md` "Chunk meshes"); without
+  one the alpha is 1. The terrain material's layer wetness
+  (`erhe::primitive::Layer_wetness`, source `vertex_alpha`, set by the
+  terrain at creation) selects `ERHE_USE_LAYER_WETNESS` under the layer mix
+  (`doc/erhe/shader_variants.md` "Layer materials"), which reads the alpha as
+  the wetness w, not as opacity: the layer mix's roughness r becomes
+  `mix(r, min(r, wet_roughness), w)` and its base color is multiplied by
+  `1 - w * wet_darkening`, so a dry fragment keeps both exactly and the
+  wet roughness never makes a layer rougher. The terrain material stays
+  opaque in every pass: its blending mode is opaque, the color pass writes
+  alpha 1, and the depth, shadow and ID passes read no alpha.
+- Wet Roughness (default 0.15) and Wet Darkening (default 0.4, the share of
+  the base color full wetness removes) are surface settings of the terrain
+  (`Terrain_wetness`, `Terrain::set_wetness()`, each 0 .. 1 by
+  `wetness_refusal()`), written to the terrain material's layer wetness and
+  from there to its material record (`wet_roughness`, `wet_darkening`); an
+  edit rebuilds no chunk and no body. `Terrain_surface_operation` edits them
+  (`wet_roughness`, `wet_darkening` of `Terrain_surface_change`), the store
+  keeps them in the terrain record (a record without them opens with the
+  defaults), the Properties rows "Wet Roughness" and "Wet Darkening" and
+  `terrain_set_surface` set them, and `terrain_get` reports them.
 - The Tint Color is a linear factor per channel, 0 .. 1, as every color edit
   of the editor (a material's base color, the Paint tool's vertex color);
   `to_tint_bytes()` rounds it to the unorm8 tint the dab moves toward, and no
@@ -1121,17 +1153,17 @@ D3, D6). The tint is drawn; the wetness is stored, carried and not drawn.
   operation keeps while it is out of the terrain keeps its layer, and a
   resample carries it by the library's rule (an Upsample makes each sample a
   2 x 2 block, a Downsample keeps the even samples).
-- The Terrain tool takes Tint on either button ("Terrain tool"); MCP
-  `terrain_stroke` and `terrain_set_tool_settings` take it.
+- The Terrain tool takes Tint, Wet and Dry on either button ("Terrain
+  tool"); MCP `terrain_stroke` and `terrain_set_tool_settings` take them.
 
 ## Terrain tool
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
 the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
-6), the `terrain_tool` section of the editor settings: the left button's
+8), the `terrain_tool` section of the editor settings: the left button's
 operation (raise, lower, smooth, flatten, paint, spray, unpaint, smudge,
 material smooth, material smudge, mark walkable, mark blocked, clear
-walkability, tint, in this order of `Terrain_brush_operation`, so saved values
+walkability, tint, wet, dry, in this order of `Terrain_brush_operation`, so saved values
 keep their meaning; default raise) and the right button's
 (`right_operation`, default lower), radius
 (default 20 m), strength (default 5), falloff (default 0.5), the palette
@@ -1224,9 +1256,10 @@ the section, or without the fields of a later version, reads the defaults.
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
-  Smudge, Mark Walkable, Mark Blocked, Clear Walkability, Tint), Radius, Strength
-  (when either button sculpts), Spray Strength (when either button sprays,
-  material smooths, material smudges or tints), Falloff (when either button's
+  Smudge, Mark Walkable, Mark Blocked, Clear Walkability, Tint, Wet, Dry),
+  Radius, Strength (when either button sculpts), Spray Strength (when either
+  button sprays, material smooths, material smudges, tints, wets or dries),
+  Falloff (when either button's
   operation is not a walkability one), Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
   to Samples (when either button smudges or material smudges: checked is
   sample_grid); for each button that paints or sprays a Left or Right Palette
@@ -1235,7 +1268,9 @@ the section, or without the fields of a later version, reads the defaults.
   material name (formatted into a stack buffer, no allocation per frame);
   for each button whose operation reads the palette, when that terrain's
   palette is empty or the entry holds no material, a line saying so; Tint
-  Color (a `ColorEdit3` of the linear values, when either button tints); the
+  Color (a `ColorEdit3` of the linear values, when either button tints);
+  for each button that wets or dries, when the terrain the brush was last on
+  has an empty palette, a line saying its wetness is not drawn; the
   checkbox Move Content (when either button sculpts the heights); the radius the hovered terrain allows when it is below the
   configured one, one line naming the bindings, and what the last stroke did
   (dabs, the most chunks one dab rebuilt, the content nodes moved).
@@ -1284,9 +1319,10 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     area error is the transport solver's own.
     `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
     `height_influence`, `texture_source`, `height_map` (and each of its
-    fields), `palette`, `surface_rule` and `texture_coordinates` are
-    optional: a meta without them reads as 16, 0, height blend off, 0.2, 1,
-    World XZ, no height map, an empty palette, an unset rule and no texture
+    fields), `wet_roughness`, `wet_darkening`, `palette`, `surface_rule` and
+    `texture_coordinates` are optional: a meta without them reads as 16, 0,
+    height blend off, 0.2, 1, World XZ, no height map, wet roughness 0.15,
+    wet darkening 0.4, an empty palette, an unset rule and no texture
     coordinates, so a
     container written before the fields opens, and a build
     that does not know them ignores them, which is why the format version
@@ -1624,6 +1660,7 @@ not met in practice).
   `height_blend` (boolean), `blend_width`, `height_influence`,
   `texture_source` (the texgen mode identifier), `height_map` (`texture`
   name or null, `channel`, `rotation`, `scale`, `offset`),
+  `wet_roughness`, `wet_darkening`,
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
   pass over the surface maps), `walkability_hash`
   (`Terrain_data::hash_walkability()`), `walkable_sample_count` and
@@ -1670,10 +1707,11 @@ not met in practice).
   `parse_texgen_mode()`), `height_map` (a texture name of the scene's
   library, null or "" for none), `height_channel` ("r" .. "a"),
   `height_map_rotation` (radians), `height_map_scale` and
-  `height_map_offset` ([x, y]), each optional, type-checked and checked by
-  `snow_height_refusal()`, `checker_cells_refusal()`,
-  `collision_level_refusal()`, `blend_width_refusal()`,
-  `height_influence_refusal()` and `height_map_refusal()` (an unknown
+  `height_map_offset` ([x, y]), `wet_roughness` and `wet_darkening`, each
+  optional, type-checked and checked by `snow_height_refusal()`,
+  `checker_cells_refusal()`, `collision_level_refusal()`,
+  `blend_width_refusal()`, `height_influence_refusal()`,
+  `height_map_refusal()` and `wetness_refusal()` (an unknown
   `texture_source` is refused with the list of names, a texture name the
   library lacks with that name) before anything changes; executes one
   `Terrain_surface_operation` of the values that change and replies with
@@ -1713,7 +1751,7 @@ not met in practice).
   replies with the `terrain_get` fields plus `rebuilt_chunks`.
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, smudge,
   paint, spray, unpaint, material_smooth, material_smudge, mark_walkable,
-  mark_blocked, clear_walkability, tint), `radius`,
+  mark_blocked, clear_walkability, tint, wet, dry), `radius`,
   `strength` (default 5, the operations of the spray strength 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s),
   `shape` (sphere, the default, or circle), `patch_anchor` (sample_grid,
@@ -1735,7 +1773,8 @@ not met in practice).
   1; required for tint and refused for every other operation) and its
   strength is the spray strength (default 1); `entry` and `patch_anchor`
   are refused, and each dab is checked with `is_valid_color_dab()` ("Color
-  layer"). Refused while a live edit is open (a stroke of the tool).
+  layer"). `wet` and `dry` take no `color`, and otherwise as tint. Refused
+  while a live edit is open (a stroke of the tool).
 - `terrain_get_walkability`: world `position` [x, z], optional
   `slope_limit_degrees` (in (0, 90), default 45) and `smoothing_radius`
   (metres, 0 .. 64 sample spacings, default 0.3), the defaults of the
@@ -2270,7 +2309,29 @@ save writes one color item per tinted region (ERCL, 64 x 64 x 4 bytes), a
 save after a stroke in one region writes that item alone, a region painted
 white loses its item, save, close and open keep the hash, the count and the
 tint, and the never tinted container opens neutral; no warning or error
-besides the known ones). `--keep` keeps the work directory with the images.
+besides the known ones) and `--only-wetness` (the tint group's flat terrain
+under a palette of roughness 0.7: a new terrain has Wet Roughness 0.15 and
+Wet Darkening 0.4; wet and dry with a color, an entry, a patch anchor or
+strength 20 and the settings outside 0 .. 1 are refused and change nothing;
+Shader Debug Base Color, Roughness and Vertex Color Alpha captures of a
+straight-down camera: the dry ground reads alpha 0, the flat entry's color
+and roughness 0.7; a full wet stroke is one wet undo entry, wetness 255
+inside and 0 beyond, one chunk and no body rebuilt, and draws alpha 1, the
+dry base color times 0.6 and roughness 0.15 within 1e-3 with the ground
+beyond unchanged bit for bit; a weak stroke's partial wetness reads as its
+byte / 255 in the alpha capture, and the base color and roughness there
+follow D4 at that wetness; each setting edit is one entry that changes the
+wet ground by D4 and not the dry, and its undo restores the captures bit
+for bit; a box below the wet disk changes neither the debug nor the lit
+captures; a dry stroke over both disks gives the neutral hash and the
+captures from before bit for bit; save, close and open keep the hash, the
+wetness bytes, both settings and the captures; without a palette a wet
+stroke stores wetness 255 while the alpha stays 1 and every capture,
+the lit one included, stays bit for bit; the Terrain tool takes wet and dry,
+shows one empty palette line per wetting button on that terrain, and a
+drag records one wet entry with wetness 255 under the pointer; no warning or
+error besides the known ones). `--keep` keeps the work directory with the
+images.
 
 ## Future work
 

@@ -55,6 +55,7 @@ and flags:
 | `ERHE_USE_DETAIL_BLEND_NOISE` | `ERHE_USE_DETAIL_BLEND` and `material.detail_blend_noise_amount > 0` |
 | `ERHE_USE_LAYER_MATERIALS` | the material has a layer material (`has_layer_materials()`) AND the vertex format has both layer weight attributes ("Layer materials" below) |
 | `ERHE_USE_LAYER_HEIGHT_BLEND` | `ERHE_USE_LAYER_MATERIALS` AND `material.layer_height_blend` AND the material's detail blend slot bound ("Layer materials" below) |
+| `ERHE_USE_LAYER_WETNESS` | `ERHE_USE_LAYER_MATERIALS` AND the material's layer wetness source is `vertex_alpha` AND the vertex format has a color ("Layer materials" below) |
 
 The bool axes are bits of a `Shader_bool_mask` (`uint64_t`): the force
 enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
@@ -135,6 +136,23 @@ most 9 texture fetches with 8 active layers (8 base color fetches and the
 height).
 
 With the switch off the generated source is that of the layer mix alone.
+
+`ERHE_USE_LAYER_WETNESS` (variant code `LyWt`) reads the vertex color alpha
+as the wetness `w` of the layer mix (`doc/plans/terrain_materials.md` D4):
+after `erhe_layer_material_mix()` the mixed roughness `r` becomes
+`mix(r, min(r, wet_roughness), w)` and the mixed base color is multiplied by
+`1 - w * wet_darkening`, both record fields of the layered material
+(`doc/erhe/scene_renderer.md` "Wetness of a material record"). At `w` = 0
+both are kept exactly. The fragment's opacity does not take the vertex
+color alpha under the axis, so a wet layered material keeps the opacity of
+its own record; the color pass of an opaque material writes alpha 1, and the
+position passes read no alpha. `derive()` sets the axis under
+`ERHE_USE_LAYER_MATERIALS` for a material whose wetness source is
+`vertex_alpha` on a format with a vertex color; the draw lists' material
+identity hash folds the source in. It costs a multiply, a min and a mix per
+fragment, no fetch. `Layer_height_blend_gpu_test` compiles the layered
+variants with and without the axis, also in the depth, ID and shadow
+distance passes.
 
 ### Texgen modes
 

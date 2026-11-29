@@ -331,13 +331,15 @@ samples from dab to dab, so a drag moves the terrain's shape with the brush.
     ("Color layer"), each byte over 255 as a linear factor, with and without
     surface weights; a placeholder vertex reads the neutral sample, and a
     white tint multiplies by exactly 1, so an untinted chunk is the same bit
-    for bit. The alpha stays 1: the wetness is not drawn.
+    for bit. Without surface weights the alpha is 1.
   - Surface weights: with `Chunk_build_settings::surface_weights` at
     `Chunk_surface_weights::emit`, each vertex gets
     `quantize_surface_weights()` of `get_surface_weights()` of its sample
     (with the vertex normal and height, `surface_rule` and `set_entries`), entries 0 .. 3 in
     `surface_weights_low` and 4 .. 7 in `surface_weights_high`, and the
-    vertex color is white times the tint. Placeholder vertices get the rule's weights at
+    vertex color is white times the tint, its alpha the sample's wetness / 255
+    (0 for a dry sample), which a layered material with the vertex alpha
+    wetness reads (`doc/erhe/primitive.md` "Layer materials"). Placeholder vertices get the rule's weights at
     their placeholder normal and height. With `none` (the default) both
     buffers stay empty and the other buffers are those the builder writes
     without weights.

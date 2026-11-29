@@ -9,6 +9,15 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: a layered material's wetness (`doc/erhe/primitive.md` "Layer materials") - `Layer_wetness_source`
+  (`none`, `vertex_alpha`), `Layer_wetness` with `operator==`, `Material::set_layer_wetness()` and
+  `get_layer_wetness()`.
+- `erhe::scene_renderer`: `Shader_bool::USE_LAYER_WETNESS`; the material record fields `wet_roughness` and
+  `wet_darkening` (`Material_struct`, `Material_record_inputs`; `doc/erhe/scene_renderer.md` "Wetness of a material
+  record").
+- `erhe::terrain`: under surface weights `build_chunk_mesh()` writes each sample's wetness / 255 as the vertex color
+  alpha (`doc/erhe/terrain.md` "Chunk meshes").
+
 - `erhe::terrain`: the height before a stroke (`doc/erhe/terrain.md` "Brush dabs") - `Tile_record::find_before()` and
   `get_before_height()`.
 - `erhe::asset_store`: `Item_kind::terrain_color` (15), the color layer of one terrain region

@@ -480,7 +480,7 @@ auto build_chunk_mesh(
     if (displaced) {
         terrain.gather_texture_displacements(samples.expand(1), out.texture_displacements);
     }
-    // The tint multiplies the vertex color; a white sample multiplies by exactly 1.
+    // A white sample multiplies the vertex color by exactly 1.
     terrain.gather_color(samples.expand(1), out.color_samples);
     for (int b = 0; b < chunk_vertex_side; ++b) {
         for (int a = 0; a < chunk_vertex_side; ++a) {
@@ -514,8 +514,11 @@ auto build_chunk_mesh(
             } else {
                 out.colors[v] = get_terrain_color(normal, height, settings.snow_height);
             }
-            const glm::u8vec3 tint = out.color_samples[g].tint;
-            out.colors[v] *= glm::vec4{glm::vec3{tint} / 255.0f, 1.0f};
+            // The tint multiplies the vertex color; under a palette the alpha is the wetness, else 1.
+            const Color_sample& color_sample = out.color_samples[g];
+            const float         alpha        = emit_weights ? (static_cast<float>(color_sample.wetness) / 255.0f) : 1.0f;
+            out.colors[v] *= glm::vec4{glm::vec3{color_sample.tint} / 255.0f, 1.0f};
+            out.colors[v].a = alpha;
             out.texcoords[v] = glm::vec2{
                 static_cast<float>(samples.min.x + a) / region_extent,
                 static_cast<float>(samples.min.y + b) / region_extent

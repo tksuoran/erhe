@@ -609,6 +609,16 @@ shown in the Properties window, and a copy of the material carries it. A
 change advances the change serial, so the material set rewrites the records
 and the draw lists re-derive the material's variant identity.
 
+A layered material's wetness (`Layer_wetness`, `set_layer_wetness()`,
+`get_layer_wetness()`) is runtime state of the same kind: a source
+(`Layer_wetness_source::none`, the default, or `vertex_alpha`: the vertex
+color alpha is the wetness, not opacity), a wet roughness (default 0.15) and
+a wet darkening (default 0.4), each finite in 0 .. 1. The source selects the
+shader variant (`doc/erhe/shader_variants.md` "Layer materials"), the two
+values are record fields (`doc/erhe/scene_renderer.md` "Wetness of a
+material record"). The editor's terrain sets the source on its material
+(`doc/editor/terrain.md` "Color layer").
+
 A mesh drawn with a layered material carries the weights in two custom
 attributes, `custom_attribute_layer_weights_low` (layers 0 .. 3) and
 `custom_attribute_layer_weights_high` (layers 4 .. 7), unorm8 x 4 each, that

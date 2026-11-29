@@ -1,7 +1,7 @@
 // The layer height blend variant of standard.vert / standard.frag (doc/erhe/shader_variants.md "Layer materials")
 // compiles and links for a layered material with a shared height map on the layer weight vertex format, with the
-// layers sampled at World XZ and at the terrain UV, with the shader debug modes that read the mix and with the fp16
-// paths where the device has them.
+// layers sampled at World XZ and at the terrain UV, with and without the vertex alpha wetness (also in the position
+// passes), with the shader debug modes that read the mix and with the fp16 paths where the device has them.
 
 #include "gpu_test_fixture.hpp"
 #include "scene_renderer_test_logging.hpp"
@@ -88,7 +88,7 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
     std::vector<Shader_debug> debug_modes{
         Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color,
         Shader_debug::terrain_height_map, Shader_debug::terrain_layer_weights, Shader_debug::terrain_layer_blend_weights,
-        Shader_debug::terrain_walkability
+        Shader_debug::terrain_walkability, Shader_debug::roughness, Shader_debug::vertex_color_alpha
     };
     std::vector<uint32_t>     fp16_masks{0u};
     if (device().get_info().shader_float16) {
@@ -101,19 +101,32 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
         layered->set_slot_texgen_mode(layered->get_data().texture_samplers.base_color, texgen_mode);
         for (const bool height_blend : {false, true}) {
             layered->set_layer_height_blend(height_blend);
-            for (const Shader_debug debug_mode : debug_modes) {
-                for (const uint32_t fp16_mask : fp16_masks) {
-                    Shader_key environment{};
-                    environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(debug_mode));
-                    environment.set(Shader_int::FP16_PATHS,   fp16_mask);
-                    const Shader_key key = environment.derive(layered.get(), &format, Vertex_space::node, Vertex_motion::rest);
-                    ASSERT_TRUE(key.get(Shader_bool::USE_LAYER_MATERIALS));
-                    EXPECT_EQ(key.get(Shader_bool::USE_LAYER_HEIGHT_BLEND), height_blend);
-                    EXPECT_EQ(key.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(texgen_mode));
-                    const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache->get(key, &format);
-                    EXPECT_NE(stages, nullptr)
-                        << "texgen " << erhe::primitive::c_str(texgen_mode) << " height blend " << height_blend
-                        << " debug " << static_cast<uint32_t>(debug_mode) << " fp16 " << fp16_mask;
+            for (const erhe::primitive::Layer_wetness_source wetness : {erhe::primitive::Layer_wetness_source::none, erhe::primitive::Layer_wetness_source::vertex_alpha}) {
+                layered->set_layer_wetness(erhe::primitive::Layer_wetness{.source = wetness});
+                const bool wet = (wetness == erhe::primitive::Layer_wetness_source::vertex_alpha);
+                for (const Shader_debug debug_mode : debug_modes) {
+                    for (const uint32_t fp16_mask : fp16_masks) {
+                        Shader_key environment{};
+                        environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(debug_mode));
+                        environment.set(Shader_int::FP16_PATHS,   fp16_mask);
+                        const Shader_key key = environment.derive(layered.get(), &format, Vertex_space::node, Vertex_motion::rest);
+                        ASSERT_TRUE(key.get(Shader_bool::USE_LAYER_MATERIALS));
+                        EXPECT_EQ(key.get(Shader_bool::USE_LAYER_HEIGHT_BLEND), height_blend);
+                        EXPECT_EQ(key.get(Shader_bool::USE_LAYER_WETNESS), wet);
+                        EXPECT_EQ(key.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(texgen_mode));
+                        const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache->get(key, &format);
+                        EXPECT_NE(stages, nullptr)
+                            << "texgen " << erhe::primitive::c_str(texgen_mode) << " height blend " << height_blend << " wet " << wet
+                            << " debug " << static_cast<uint32_t>(debug_mode) << " fp16 " << fp16_mask;
+                    }
+                }
+                // The position passes of a wet terrain chunk: depth, ID and shadow read no wetness.
+                for (const Shader_bool pass : {Shader_bool::VARIANT_DEPTH_ONLY, Shader_bool::VARIANT_ID_RENDER, Shader_bool::VARIANT_SHADOW_DISTANCE}) {
+                    Shader_key key = Shader_key{}.derive(layered.get(), &format, Vertex_space::node, Vertex_motion::rest);
+                    key.set(pass, true);
+                    EXPECT_NE(m_shader_variant_cache->get(key, &format), nullptr)
+                        << "texgen " << erhe::primitive::c_str(texgen_mode) << " height blend " << height_blend << " wet " << wet
+                        << " pass " << static_cast<uint32_t>(pass);
                 }
             }
         }

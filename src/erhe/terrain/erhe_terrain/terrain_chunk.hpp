@@ -44,7 +44,7 @@ public:
 enum class Chunk_surface_weights : unsigned int
 {
     none = 0, // the vertex color carries the ramp times the sample's tint
-    emit      // two unorm8 x 4 weights per vertex, the vertex color is the sample's tint
+    emit      // two unorm8 x 4 weights per vertex, the vertex color is the sample's tint, its alpha the wetness
 };
 
 // Whether build_chunk_mesh() writes the per vertex walkability overlay class.

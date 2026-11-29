@@ -212,6 +212,7 @@ private:
     [[nodiscard]] auto get_operation     (Terrain_stroke_button button) const -> Terrain_operation;
     [[nodiscard]] auto get_entry         (Terrain_stroke_button button) const -> int;
     [[nodiscard]] auto get_brush_settings(const Terrain& terrain, Terrain_stroke_button button) const -> Terrain_brush_settings;
+    void wetness_problem_imgui();
     void palette_entry_imgui();
 
     Terrain_tool_config&                                      m_config;

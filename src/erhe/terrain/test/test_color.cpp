@@ -514,17 +514,19 @@ TEST(Terrain_color, chunk_vertex_color_multiplies_the_tint)
         const std::size_t red_vertex  = (5 * 65) + 5;
         const std::size_t blue_vertex = (10 * 65) + 64;
         const std::size_t blue_skirt  = erhe::terrain::chunk_grid_vertex_count + 65 + 10; // edge 1, under a = 64
+        const bool weights = (settings.surface_weights == erhe::terrain::Chunk_surface_weights::emit);
         for (std::size_t v = 0; v < built.colors.size(); ++v) {
             glm::vec4 expected = neutral.colors[v];
             if (v == red_vertex) {
                 expected *= glm::vec4{glm::vec3{red_tint} / 255.0f, 1.0f};
+                expected.a = weights ? (90.0f / 255.0f) : 1.0f;
             } else if ((v == blue_vertex) || (v == blue_skirt)) {
                 expected *= glm::vec4{glm::vec3{blue_tint} / 255.0f, 1.0f};
             }
             EXPECT_EQ(built.colors[v], expected) << "vertex " << v;
         }
-        // The alpha stays 1: the wetness is not drawn.
-        EXPECT_EQ(built.colors[red_vertex].a, 1.0f);
+        // Under surface weights the alpha is the wetness (0 dry), without them 1.
+        EXPECT_EQ(neutral.colors[red_vertex].a, weights ? 0.0f : 1.0f);
         EXPECT_NE(built.colors[red_vertex], neutral.colors[red_vertex]);
         EXPECT_EQ(built.positions, neutral.positions);
         EXPECT_EQ(built.surface_weights_low, neutral.surface_weights_low);

@@ -230,6 +230,14 @@ the layer material fields) is `Material::get_terrain_uv_scale()`, the metres
 per texcoord 0 unit that the `terrain_uv` texgen mode multiplies texcoord 0
 by (`doc/erhe/shader_variants.md` "Texgen modes"); the default records hold 1.
 
+### Wetness of a material record
+
+`wet_roughness` and `wet_darkening` (float or half each, after
+`terrain_uv_scale`, in the padding before the layer material fields, so the
+32-bit record stays 464 bytes) are the material's `Layer_wetness` values
+(`doc/erhe/primitive.md` "Layer materials"), read under
+`ERHE_USE_LAYER_WETNESS`; the default records hold 0.15 and 0.4.
+
 ### Layer material fields of a material record
 
 The record ends with `uvec4 layer_materials_low` and `uvec4
@@ -237,7 +245,7 @@ layer_materials_high`, 32-bit in both layouts: the record indices, in the
 same buffer, of the material's layer materials 0 .. 3 and 4 .. 7
 (`doc/erhe/primitive.md` "Layer materials"), 0xffffffff for an empty entry
 and for every entry of a material without layers. The first starts at the
-16-byte boundary after `terrain_uv_scale`. `Material_record_inputs` holds the same
+16-byte boundary after `wet_darkening`. `Material_record_inputs` holds the same
 two fields, which `Material_buffer::write_records()` fills from the set's
 layer slots (`slot_layers`, beside `slot_materials`): they are a property of
 the set, not of the material.

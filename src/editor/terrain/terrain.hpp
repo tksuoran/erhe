@@ -138,6 +138,13 @@ public:
     // Writes the material's slot only, the setting unchanged (a Properties drag's preview); must pass
     // height_map_refusal(). set_height_map() or this call with the setting restores it.
     void preview_height_map(const Terrain_height_map& height_map);
+    // The wetness settings (doc/editor/terrain.md "Color layer"), written to the material; rebuilds nothing; must pass
+    // wetness_refusal(). They act under a palette, where the chunk vertex color alpha is the wetness.
+    [[nodiscard]] auto get_wetness() const -> const Terrain_wetness&;
+    void set_wetness(const Terrain_wetness& wetness);
+    // Writes the material only, the settings unchanged (a Properties drag's preview); set_wetness() or this call with
+    // the settings restores it.
+    void preview_wetness(const Terrain_wetness& wetness);
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
 
@@ -279,6 +286,7 @@ private:
     float                                        m_height_influence{default_height_influence};
     erhe::primitive::Texgen_mode                 m_texture_source{default_texture_source};
     Terrain_height_map                           m_height_map{};
+    Terrain_wetness                              m_wetness{};
     Terrain_palette                              m_palette{};
     erhe::terrain::Surface_rule                  m_surface_rule{};
     std::optional<glm::vec2>                     m_height_range;

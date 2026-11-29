@@ -555,3 +555,57 @@ TEST(Shader_key_layer_materials, height_blend_axis_follows_the_switch_and_the_he
     plain->set_layer_height_blend(true);
     EXPECT_EQ(Shader_key{}.derive(plain.get(), &layer_format, Vertex_space::node, Vertex_motion::rest), plain_off);
 }
+
+// USE_LAYER_WETNESS is the layered material's wetness source under USE_LAYER_MATERIALS and needs the vertex color
+// (doc/erhe/shader_variants.md "Layer materials"); without the source the key is the one without the feature.
+TEST(Shader_key_layer_materials, wetness_axis_follows_the_source_under_the_layer_axis)
+{
+    const Vertex_stream weight_stream{
+        3,
+        {
+            {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
+            {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+        }
+    };
+    Vertex_format colored_format{
+        Vertex_stream{
+            0,
+            {
+                {Format::format_32_vec3_float, Vertex_attribute_usage::position, 0},
+                {Format::format_32_vec3_float, Vertex_attribute_usage::normal,   erhe::dataformat::normal_attribute},
+                {Format::format_32_vec4_float, Vertex_attribute_usage::tangent,  0},
+                {Format::format_32_vec4_float, Vertex_attribute_usage::color,    0}
+            }
+        }
+    };
+    colored_format.streams.push_back(weight_stream);
+    Vertex_format uncolored_format = make_format(true);
+    uncolored_format.streams.push_back(weight_stream);
+
+    const std::shared_ptr<Material> layered = make_material(Bxdf_model::isotropic_brdf);
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = make_material(Bxdf_model::isotropic_brdf);
+    layered->set_layer_materials(layers);
+
+    const Shader_key dry = Shader_key{}.derive(layered.get(), &colored_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE (dry.get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(dry.get(Shader_bool::USE_LAYER_WETNESS));
+
+    const uint64_t serial = layered->get_change_serial();
+    layered->set_layer_wetness(erhe::primitive::Layer_wetness{.source = erhe::primitive::Layer_wetness_source::vertex_alpha, .roughness = 0.2f, .darkening = 0.5f});
+    EXPECT_NE(layered->get_change_serial(), serial);
+    const Shader_key wet = Shader_key{}.derive(layered.get(), &colored_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE(wet.get(Shader_bool::USE_LAYER_WETNESS));
+    Shader_key wet_without_axis = wet;
+    wet_without_axis.set(Shader_bool::USE_LAYER_WETNESS, false);
+    EXPECT_EQ(wet_without_axis, dry);
+
+    // The values alone reach the record, not the key.
+    layered->set_layer_wetness(erhe::primitive::Layer_wetness{.source = erhe::primitive::Layer_wetness_source::vertex_alpha, .roughness = 0.6f, .darkening = 0.1f});
+    EXPECT_EQ(Shader_key{}.derive(layered.get(), &colored_format, Vertex_space::node, Vertex_motion::rest), wet);
+
+    // Not without the vertex color, nor without a layer.
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &uncolored_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_WETNESS));
+    layered->set_layer_materials(erhe::primitive::Layer_materials{});
+    EXPECT_FALSE(Shader_key{}.derive(layered.get(), &colored_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_WETNESS));
+}

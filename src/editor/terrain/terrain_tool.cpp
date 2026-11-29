@@ -42,7 +42,7 @@ constexpr float brush_line_width = -2.0f; // pixels
 // Tool Properties labels in Terrain_brush_operation order.
 constexpr const char* c_operation_labels[] = {
     "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge",
-    "Mark Walkable", "Mark Blocked", "Clear Walkability", "Tint"
+    "Mark Walkable", "Mark Blocked", "Clear Walkability", "Tint", "Wet", "Dry"
 };
 
 // Tool Properties labels in Terrain_brush_shape order.
@@ -58,7 +58,7 @@ constexpr int sphere_outline_bisection_steps = 12;
 
 [[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
 {
-    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::tint);
+    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::dry);
 }
 
 void fill_circle(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
@@ -195,6 +195,8 @@ auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_op
         case Terrain_brush_operation::mark_blocked:      return Terrain_operation::mark_blocked;
         case Terrain_brush_operation::clear_walkability: return Terrain_operation::clear_walkability;
         case Terrain_brush_operation::tint:              return Terrain_operation::tint;
+        case Terrain_brush_operation::wet:               return Terrain_operation::wet;
+        case Terrain_brush_operation::dry:               return Terrain_operation::dry;
     }
     return Terrain_operation::raise;
 }
@@ -216,6 +218,8 @@ auto to_config_operation(const Terrain_operation operation) -> Terrain_brush_ope
         case Terrain_operation::mark_blocked:      return Terrain_brush_operation::mark_blocked;
         case Terrain_operation::clear_walkability: return Terrain_brush_operation::clear_walkability;
         case Terrain_operation::tint:              return Terrain_brush_operation::tint;
+        case Terrain_operation::wet:               return Terrain_brush_operation::wet;
+        case Terrain_operation::dry:               return Terrain_brush_operation::dry;
     }
     return Terrain_brush_operation::raise;
 }
@@ -939,13 +943,31 @@ void Terrain_tool::palette_entry_imgui()
     }
 }
 
+void Terrain_tool::wetness_problem_imgui()
+{
+    // Wet and dry change the color layer with or without a palette; only a palette draws the wetness.
+    const std::shared_ptr<Terrain> terrain = m_last_terrain.lock();
+    if (!terrain || has_palette_entry(terrain->get_palette())) {
+        return;
+    }
+    for (const Terrain_stroke_button button : {Terrain_stroke_button::left, Terrain_stroke_button::right}) {
+        const Terrain_operation operation = get_operation(button);
+        if ((operation == Terrain_operation::wet) || (operation == Terrain_operation::dry)) {
+            ImGui::TextWrapped(
+                "The %s stroke's wetness is not drawn: terrain '%s' has an empty palette. Set a palette entry in Properties.",
+                c_str(button), terrain->get_name().c_str()
+            );
+        }
+    }
+}
+
 void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
 {
     ERHE_PROFILE_FUNCTION();
 
     // The widgets are the change site: each edit updates the open stroke and the brush once.
-    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::tint) + 1));
-    const int last_operation = static_cast<int>(Terrain_brush_operation::tint);
+    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::dry) + 1));
+    const int last_operation = static_cast<int>(Terrain_brush_operation::dry);
     int left_operation = static_cast<int>(m_config.operation);
     if (ImGui::Combo("Left Operation", &left_operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
         m_config.operation = static_cast<Terrain_brush_operation>(std::clamp(left_operation, 0, last_operation));
@@ -1001,6 +1023,7 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
             set_tint_color(tint_color);
         }
     }
+    wetness_problem_imgui();
     if ((get_layer(left) == Terrain_layer::heights) || (get_layer(right) == Terrain_layer::heights)) {
         bool move_content = m_config.move_content;
         if (ImGui::Checkbox("Move Content", &move_content)) {
