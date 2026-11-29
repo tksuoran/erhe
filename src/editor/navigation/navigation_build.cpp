@@ -341,7 +341,8 @@ auto make_recast_config(const Navigation_build_settings& settings) -> rcConfig
     config.borderSize             = config.walkableRadius + 3;
     config.width                  = config.tileSize + (2 * config.borderSize);
     config.height                 = config.tileSize + (2 * config.borderSize);
-    config.detailSampleDist       = ((static_cast<double>(settings.detail_sample_distance) / cs) < 0.9) ? 0.0f : settings.detail_sample_distance;
+    // At least one cell, never 0: Recast's detail build at 0 leaves each polygon's hull empty and never ends.
+    config.detailSampleDist       = std::max(settings.detail_sample_distance, settings.cell_size);
     config.detailSampleMaxError   = settings.detail_sample_max_error;
     return config;
 }

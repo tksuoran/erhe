@@ -181,7 +181,7 @@ of an earlier version read them.
 | `edge_max_length` | Float | 12 | Longest polygon border edge, meters |
 | `edge_max_error` | Float | 1.3 | Contour simplification error, in cells |
 | `verts_per_poly` | Int | 6 | 3 to 6 |
-| `detail_sample_distance` | Float | 0.9 | Detail mesh sample spacing, meters |
+| `detail_sample_distance` | Float | 0.9 | Detail mesh sample spacing, meters; a value under `cell_size` samples at `cell_size`. Recast's spacing 0 (no samples) is never passed: its `rcBuildPolyMeshDetail` then leaves each polygon's hull empty and `triangulateHull` appends triangles without end, which ran a 1024 x 1024 m terrain at 1 m cells out of memory in seconds |
 | `detail_sample_max_error` | Float | 0.1 | Detail mesh height error, meters |
 | `tile_size` | Float | 19.2 | Tile edge, meters (128 cells at the default cell size) |
 | `region_min`, `region_max` | Vec3 | 0 | Build bounds in the input's space; both zero: the union of the input bounds |

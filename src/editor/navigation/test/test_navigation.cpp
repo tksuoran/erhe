@@ -164,6 +164,20 @@ TEST(Navigation, recast_config_converts_meters_to_cells)
     EXPECT_EQ(config.borderSize,      5);
 }
 
+TEST(Navigation, recast_config_detail_sample_distance_is_at_least_one_cell)
+{
+    // Recast's detail build never ends at a sample distance of 0 (doc/editor/navigation.md "Settings").
+    Navigation_build_settings settings{};
+    settings.cell_size              = 1.0f;
+    settings.detail_sample_distance = 0.9f;
+    EXPECT_EQ(editor::make_recast_config(settings).detailSampleDist, 1.0f);
+    settings.detail_sample_distance = 0.0f;
+    EXPECT_EQ(editor::make_recast_config(settings).detailSampleDist, 1.0f);
+    settings.detail_sample_distance = 6.0f;
+    EXPECT_EQ(editor::make_recast_config(settings).detailSampleDist, 6.0f);
+    EXPECT_EQ(editor::make_recast_config(Navigation_build_settings{}).detailSampleDist, Navigation_build_settings{}.detail_sample_distance);
+}
+
 TEST(Navigation, floor_20m_is_one_region_minus_erosion_band)
 {
     Test_geometry geometry;
