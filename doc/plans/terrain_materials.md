@@ -295,17 +295,30 @@ M11 a, M12 a. The first round is F1, F2 and F3.
 One step is one commit and one coder brief; a step runs its own test
 cases and verify group only.
 
-Steps 1 and 2 are built: the color layer in `erhe::terrain`
-(`doc/erhe/terrain.md` "Color layer", "Color byte form") and the tint in
-the editor (`doc/editor/terrain.md` "Color layer": the store item kind
-`terrain_color`, undo, the chunk vertex color, the tool's Tint with its
-Tint Color, MCP; `scripts/terrain_verify.py --only-tint`). The Tint Color
-is a linear 0 .. 1 factor stored as unorm8, with no sRGB conversion, as
-the editor's other color edits and the terrain's ramp colors are.
+Steps 1 to 4 are built:
 
-3. Wetness: the alpha, the shader axis, the two settings, the Wet and Dry
-   operations (D3, D4, D6). The variant compile test and the group.
-4. Macro variation (D5). The variant compile test and the group.
+- The color layer in `erhe::terrain` (`doc/erhe/terrain.md` "Color layer",
+  "Color byte form") and the tint in the editor (`doc/editor/terrain.md`
+  "Color layer": the store item kind `terrain_color`, undo, the chunk
+  vertex color, the tool's Tint with its Tint Color, MCP;
+  `scripts/terrain_verify.py --only-tint`). The Tint Color is a linear
+  0 .. 1 factor stored as unorm8, with no sRGB conversion, as the editor's
+  other color edits and the terrain's ramp colors are.
+- Wetness under a palette (`--only-wetness`): the tool's Wet and Dry, the
+  axis `USE_LAYER_WETNESS`, Wet Roughness and Wet Darkening. Wet roughness
+  never raises a layer's roughness. The settings are runtime state of
+  `erhe::primitive::Material` (`Layer_wetness`) and fill padding of the
+  material record.
+- Macro variation with and without a palette (`doc/editor/terrain.md`
+  "Macro variation", `--only-macro`): the pattern stays in the world when
+  the terrain moves; defaults are the colors (0.80, 0.75, 0.65) and
+  (0.75, 0.85, 0.75), the scales 20 m and 120 m and strength 1, off. The
+  material record grows by 32 bytes for every material (464 to 496).
+
+For the user to review besides the rulings: the default macro colors and
+scales; the macro color rows have no picker popup; the half precision
+record layout and Metal, OpenGL and the Quest are not exercised.
+
 5. The user's windowed test, then the final pass.
 
 ## Later

@@ -120,12 +120,12 @@ being built and wait for the user's review of their rulings.
     user's windowed test is next, then the final pass
     (`doc/plans/navigation_walkable_paint.md` "Build order").
 31. Terrain surface materials, first round (tint and wetness painting,
-    macro variation): being built on the planner's recommendations (user,
+    macro variation): built on the planner's recommendations (user,
     2026-11-30: "Work independently, i'll review later"); the user reviews
-    the answers M1 - M12 and tests windowed
+    the answers M1 - M12 and tests windowed, then the final pass
     (`doc/plans/terrain_materials.md` "Build order of the first round").
-32. Content placed on a terrain follows the sculpted height: being built
-    on the planner's recommendations, as item 31; the user reviews the
+32. Content placed on a terrain follows the sculpted height: built on
+    the planner's recommendations, as item 31; the user reviews the
     answers F1 - F10 and tests windowed
     (`doc/plans/terrain_content_follow.md` "Build order").
 
