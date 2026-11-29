@@ -203,18 +203,13 @@ terrain's staleness as its navigation content hash, so the undo of a
 sculpt, walkability or region change ends it and a stored navigation mesh
 over a terrain opens current (`doc/editor/navigation.md` "Staleness").
 
-Before the user's test:
-
-- The overlay's walkability class is a per vertex value every chunk
-  carries, kept current always. Measured on 1024 x 1024 samples against
-  the commit before it: dab and open times within noise, GPU vertex
-  memory of a terrain without a palette 160.8 to 188.3 MB (+17%), and an
-  `agent_max_slope` edit rebuilds every chunk mesh (1.9 s) also with the
-  overlay off. The class is to be built only while a view shows mode 43
-  (a per scene count kept at the views' debug mode change sites); the
-  alternative, the automatic class derived in the fragment shader from
-  the normal, differs from the build's class when `terrain_slope_radius`
-  smooths the slope.
+The overlay's class is built only while a view of the scene shows mode 43
+(a per scene view count in `Terrain_system`, kept at the views' debug mode
+and scene change sites; a mode 43 capture counts for its lifetime).
+Measured on 1024 x 1024 samples without a palette: GPU vertex memory
+161.8 MB off and 189.4 MB on, turning it on 1.74 s, an `agent_max_slope`
+edit with it off 4 ms and no rebuild. Not exercised: the headset view's
+path. A hidden viewport window in mode 43 keeps the class built.
 
 5. The user's windowed test, then the final pass (the whole suites; the
    validation run with the overlay on showed no error).
