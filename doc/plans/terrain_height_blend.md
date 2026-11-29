@@ -28,6 +28,35 @@ User, 2026-11-29:
   suites run in one final pass together with increments 2 and 3 (H6,
   "Build order").
 
+User, 2026-11-29, after the test of the per material heights: "We want
+to drop the per material height map and share a single height map per
+terrain, and we blend using the height map with texture texcoord source,
+with optional texcoord transforms (rotate, scale, bias) - the height map
+texture and detail blending properties shall be added to Terrain, and
+terrain shader should use those from terrain, not from materials."
+
+- R6 One height map per terrain replaces the layer materials' height
+  textures: R1 and R4 no longer hold, and a layer material's Detail Blend
+  slot is not read by a terrain.
+- R7 The height map is sampled at the terrain's texture coordinate source
+  (`doc/plans/terrain_area_preserving_uv.md`), through a texture
+  coordinate transform of its own: rotation, scale and offset.
+- R8 The height map texture, its channel, its transform and the blend
+  settings (Height Blend, Blend Width, Height Influence) are settings of
+  the terrain; the terrain's shading reads them from the terrain.
+
+What one shared height implies, the orchestrator's choice for the user to
+overrule: a height that every layer shares cannot favour one of two layers
+unless the layers are ordered, so the palette order is the order. A
+palette entry lies over the entries before it and shows first where the
+height map is low, filling the gaps as its weight grows; swapping two
+entries in the palette inverts which of the two fills the gaps. At
+Height Influence 0 the mix is the linear one, whatever the order.
+
+The requirements H1 - H6 below are those of the per material heights;
+they are rewritten to R6 - R8 by the step that builds them ("Build
+order").
+
 ## Where the code stands
 
 - A layered material lists up to 8 layer materials; the chunk vertices
