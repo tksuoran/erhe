@@ -660,30 +660,22 @@ carrying 1,000 items.
 - `erhe.raytrace.geometry` logs one info line per mesh at load ("BVH
   build ... in 0 ms"): one line per foliage item.
 
-## Terrain
-
-- The collision lift rule on redo of a raise: a dynamic box already lifted
-  at the stroke's end is lifted by the full rise a second time. It had
-  settled about 0.004 m into the contact, so its underside starts below
-  the new surface (seen in `scripts/terrain_verify.py --only-follow`, box
-  y 5.496 to 7.496).
-
 ## Verify scripts
 
 - `erhe::scene::Physics_node_geometry::node` and the node-keyed path of
   `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
   port (its collider geometry has no node): remove them or keep them for
   a later format.
-- `Transform_tool::update_target_nodes()` throws `std::out_of_range`
-  (`shared.entries.at(i)` with `entries` empty and `m_target_nodes` not,
-  `transform_tool.cpp`): the cached transform targets are not rebuilt
-  after the active scene changes. Reached from MCP `set_node_transform`
-  through `Node_touched_message`; repro: a full run of
-  `scripts/ik_interactive_pass_verify.py --launch` (after section 7 closed
-  its scenes). The fix belongs where the active scene changes.
 - `scripts/ik_interactive_pass_verify.py` section 8: checks 8.4 and 8.5
   fail on Linux ("Previous Step back-at-start difference=0.00 deg; undo
-  steps 0 / 0"); not investigated. The section never ran on Linux before.
+  steps 0 / 0"), the same in a `--section 7 --section 8` run and in a full
+  run (69 pass, 2 fail); not investigated. The section never ran on Linux
+  before.
+- With nothing explicitly active and several scenes open, the hovered
+  view's scene becomes the active scene without an
+  `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
+  `doc/editor/selection.md` "The active scene"); no defect is known from
+  it.
 - `scripts/joint_constraint_assets_verify.py` is verified on Jolt only
   (179 checks, 2026-11-30); a Box3D run is open.
 - `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
