@@ -4,8 +4,8 @@
 On res/editor/assets/RiggedFigure/RiggedFigure.glb (its bones carry the side
 before a trailing index: arm_joint_L_1 .. arm_joint_R_3, leg_joint_L_1 ..
 leg_joint_R_5), every verb runs from the Hierarchy context menu of a bone: the
-row is revealed by typing the bone's name into the Hierarchy filter, then
-right-clicked, then the menu entry is clicked. Explicit-argument MCP tools
+row is revealed by typing the bone's name into the Hierarchy filter and
+opening the rows on its path by their arrows, then right-clicked, then the menu entry is clicked. Explicit-argument MCP tools
 only set up the selection and the pose, and read the results back. Flip
 Names, Clear Rotation / Location and Paste Pose Flipped are each checked for
 exactly one undo step, and Ctrl+Z over the viewport restoring what they
@@ -63,7 +63,8 @@ import tempfile
 from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
 from ik_interactive_pass_verify import (DEFAULT_EDITOR, ROW_PROPERTIES, USD_PATH, Editor, Rig, ensure_group_open,
                                        ensure_row_visible, have_pil, launch_editor, load_rgb, load_scene_file, log_since,
-                                       log_size, select_for_properties, ui_checkbox, ui_type_field, undo_viewport)
+                                       log_size, select_for_properties, ui_checkbox, ui_type_field, undo_viewport,
+                                       usd_supported)
 
 ASSET_PATH = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
 BONE_ENTRIES = ["Select Parent", "Select Children", "Select Children (All)", "Select Chain", "Select Mirror", "Flip Names"]
@@ -82,6 +83,21 @@ def hierarchy_window(editor: Editor, scene: str) -> str:
     return hierarchy[-1]
 
 
+def reveal_rows(editor: Editor, window: str, label: str) -> bool:
+    """Open the rows the filter shows, by their arrows, until the row `label` shows: the
+    filter never opens a row (doc/editor/windows.md), as a user opens them."""
+    for _ in range(32):
+        items = editor.items(window=window)
+        if any(Editor.label_matches(item, label) for item in items):
+            return True
+        closed = [item for item in items if item["status"].get("openable") and not item["status"].get("opened")]
+        if not closed:
+            return False
+        editor.call("mouse_click", {"x": closed[0]["x"] + 8.0, "y": closed[0]["center_y"]})
+        editor.advance(2)
+    return False
+
+
 class Figure:
     """RiggedFigure imported into its own scene, driven through the Hierarchy window."""
 
@@ -94,13 +110,18 @@ class Figure:
         self.ids = {n["name"]: n["id"] for n in nodes if n.get("content", False)}
 
     def set_filter(self, text):
-        """Type into the Hierarchy filter: the rows on the way to every match open."""
+        """Type into the Hierarchy filter, then open the rows on the way to the match."""
         self.e.click(self.hierarchy, "##Filter")
         self.e.key("a", ["ctrl"])
         self.e.key("backspace")
         if text:
             self.e.call("type_text", {"text": text})
+        # Enter ends the text edit and keeps the text: an active text field keeps the keyboard
+        # (doc/erhe/imgui.md "Input routing"), so a Ctrl+Z over the viewport would edit it.
+        self.e.key("enter")
         self.e.advance(4)
+        if text:
+            reveal_rows(self.e, self.hierarchy, text)
 
     def open_menu(self, bone):
         """Reveal the bone's row and right-click it."""
@@ -364,6 +385,9 @@ def posing_checks(figure: Figure):
 
 def usd_warning_check(e: Editor, opened):
     """Local Rig.* values are counted by the USD save's 'not written' warning, as Ik.* values are."""
+    if not usd_supported(e):
+        print("  [SKIP] C.10 USD save warning (the editor is built without USD)")
+        return
     usd_scene = load_scene_file(e, USD_PATH)
     opened.append(usd_scene)
     formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
@@ -553,7 +577,12 @@ class Skeleton:
         self.e.key("backspace")
         if text:
             self.e.call("type_text", {"text": text})
+        # Enter ends the text edit and keeps the text: an active text field keeps the keyboard
+        # (doc/erhe/imgui.md "Input routing"), so a Ctrl+Z over the viewport would edit it.
+        self.e.key("enter")
         self.e.advance(4)
+        if text:
+            reveal_rows(self.e, self.hierarchy, text)
 
     def run(self, node, *entries):
         """Right-click the node's row, then click the menu entries in turn (a submenu, then its item)."""
