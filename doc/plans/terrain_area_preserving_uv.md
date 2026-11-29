@@ -1,6 +1,6 @@
 # Terrain: area preserving texture coordinates
 
-Status: proposed
+Status: in progress
 
 The plan for an operation that generates texture coordinates for a terrain
 in which every part of the surface gets texture area in proportion to its
@@ -8,17 +8,39 @@ surface area, by optimal transport (the Monge-Ampere equation), solved from
 a low resolution version of the height field toward the full resolution. It
 extends `doc/editor/terrain.md` and `doc/erhe/terrain.md`.
 
-This document states the ruling, where the code stands, the method, the
-questions for the user (Q-numbers, each with a recommendation), the
-requirements as they follow from the recommendations (U-numbers) and the
-build order. Nothing is built.
+This document states the rulings, where the code stands, the method, the
+requirements (U-numbers) and the build order. Nothing is built.
 
-## Ruling
+## Rulings
 
 User, 2026-11-29: "make a plan to add operation which generates of area
 preserving texture coordinates for terrain regions, based ons Optimal
 transport / Monge-Ampere - start with low resolution version of
 heighfield, iterate, move towards full resolution."
+
+User, 2026-11-29, on the questions of the first version of this plan:
+
+- R1 One map for the whole terrain, over its bounding rectangle of
+  regions and in units of regions: texture coordinates are continuous over
+  region borders and texture density is the same everywhere; a region with
+  much relief covers more than one unit and a flat one less.
+- R2 A region that is not allocated inside the bounding rectangle counts
+  as flat (density 1).
+- R3 The Terrain Checker reads the coordinates, as today. "Later we will
+  use it for terrain material texture sampling": the layer materials keep
+  the world (x, z) in this plan ("Later").
+- R4 "We start with 2 x float per sample (future work: see if we can use
+  scaled unorm16 - depends on content)": two 32-bit floats of displacement
+  per sample in the region, present only after the operation ran.
+- R5 After the heights change, the coordinates stay as generated (still a
+  valid map, no longer area preserving where the heights changed), the
+  Properties row says they are out of date, and the user runs the
+  operation again. Upsample and Downsample resample the displacements with
+  the heights.
+- R6 The operation runs as a background task with progress and cancel and
+  is applied as one undo step when it completes; the terrain stays
+  editable meanwhile and a height change before completion discards the
+  result.
 
 ## Where the code stands
 
@@ -75,39 +97,6 @@ heighfield, iterate, move towards full resolution."
   as its displacement from the planar coordinate, so a terrain without the
   data is one with zero displacement.
 
-## Questions for the user
-
-- Q1 One map for the whole terrain, or one per region? Recommended: one
-  map over the terrain's bounding rectangle of regions, in units of
-  regions, so texture coordinates are continuous over region borders and
-  texture density is the same everywhere; a region with much relief then
-  covers more than one unit and a flat one less. One map per region keeps
-  each region on its own unit square, but two neighbour regions disagree
-  along their shared border (each slides points along its sides on its
-  own), and regions of different relief get different texture densities.
-  A per region map with matching borders is not a gradient map and needs
-  a different method.
-- Q2 Regions that are not allocated inside the bounding rectangle.
-  Recommended: they count as flat (density 1); nothing draws there.
-- Q3 Who reads the coordinates? Recommended: the Terrain Checker as today,
-  and the palette's layer materials, which change from the world (x, z) to
-  texcoord 0 scaled to metres, so a terrain without generated coordinates
-  draws as today. Without this the operation changes the debug view only.
-- Q4 Storage per sample. Recommended: two 32-bit floats of displacement
-  per sample in the region, present only after the operation ran (a
-  region grows from 8 to 16 bytes per sample). A coarser stored grid
-  (the map is smooth) or 16-bit values are later optimizations.
-- Q5 After the heights change (a stroke, a region added or removed).
-  Recommended: the coordinates stay as generated (still a valid map,
-  no longer area preserving where the heights changed), the Properties
-  row says they are out of date, and the user runs the operation again.
-  Upsample and Downsample resample the displacements with the heights.
-- Q6 Where it runs. Recommended: a background task with progress and
-  cancel (a 4096 x 4096 terrain is 16 million unknowns on the finest
-  level), applied as one undo step when it completes; the terrain stays
-  editable meanwhile and a height change before completion discards the
-  result.
-
 ## Requirements
 
 ### U1 The solver (`erhe::terrain`)
@@ -135,29 +124,24 @@ heighfield, iterate, move towards full resolution."
 ### U3 The operation
 
 - U3.1 Generate Texture Coordinates: computes the density from the
-  heights, runs the solver (Q6), and applies the result as one undo step
+  heights, runs the solver (R6), and applies the result as one undo step
   that rebuilds every chunk; Clear Texture Coordinates removes the
   displacements, one undo step.
 - U3.2 Properties: the two buttons, progress and cancel, the area error of
-  the stored coordinates, and the out of date state (Q5). MCP: a tool for
+  the stored coordinates, and the out of date state (R5). MCP: a tool for
   each, and `terrain_get` reports the state and the area error.
 
-### U4 Drawing
+### U4 Verification
 
-- U4.1 The layer materials sample at texcoord 0 scaled to metres (Q3);
-  a terrain without displacements draws as before, image for image.
-
-### U5 Verification
-
-- U5.1 `erhe_terrain_tests`: a flat and a uniformly tilted field give zero
+- U4.1 `erhe_terrain_tests`: a flat and a uniformly tilted field give zero
   displacement; a field that varies along one axis only gives the closed
   form (the normalized arc length along that axis); a noise field reaches
   the tolerance, without a folded triangle, corners and sides kept; each
   finer level starts under a stated multiple of the tolerance; the result
   is the same for the same input.
-- U5.2 The time and iteration counts for 256, 1024 and 4096 samples per
+- U4.2 The time and iteration counts for 256, 1024 and 4096 samples per
   side, written into `doc/erhe/terrain.md`.
-- U5.3 `scripts/terrain_verify.py --only-uv`: generate on a noise terrain
+- U4.3 `scripts/terrain_verify.py --only-uv`: generate on a noise terrain
   over MCP, the reported area error under the tolerance where the planar
   one is far above it, checker images before and after (cells on slopes
   shrink in the plan view), undo, redo, clear, save and reload, cancel,
@@ -165,16 +149,20 @@ heighfield, iterate, move towards full resolution."
 
 ## Build order
 
-1. U1 with U5.1 and U5.2: the solver alone, and the choice of iteration.
-2. U2: the data, the chunk build, storage, resample.
-3. U3 with U5.3: the operation, Properties and MCP.
-4. U4: the layer materials.
+1. U1 with U4.1 and U4.2: the solver alone, and the choice of iteration.
+2. U2: the data, the chunk build, storage, resample
+   (after `doc/plans/terrain_resample.md` is built).
+3. U3 with U4.3: the operation, Properties and MCP.
 
 Each step: an Opus coder and a review of the diff; a step runs its own
 checks only.
 
 ## Later
 
+- The palette's layer materials sample at texcoord 0 scaled to metres in
+  place of the world (x, z) (R3); a terrain without displacements draws as
+  before.
+- Displacements as scaled unorm16 (R4; depends on the content's range), a
+  stored grid coarser than the samples.
 - An update of the map near a stroke only.
-- A stored grid coarser than the samples, 16-bit displacements.
 - A weight on the density (more texture area where the camera goes).
