@@ -501,10 +501,12 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"tool_active", (context.tools != nullptr) && (context.tools->get_priority_tool() == &tool)},
         {"palette_terrain_id", palette_terrain ? json(palette_terrain->get_id()) : json()},
         {"operation",   c_str(to_terrain_operation(config.operation))},
+        {"right_operation", c_str(to_terrain_operation(config.right_operation))},
         {"radius",      config.radius},
         {"strength",    config.strength},
         {"falloff",     config.falloff},
         {"entry",       config.entry},
+        {"right_entry", config.right_entry},
         {"spray_strength", config.spray_strength},
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
@@ -1410,7 +1412,7 @@ auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::strin
 
 auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "radius", "strength", "falloff", "entry", "spray_strength"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_tool_settings: unknown argument '{}'", unknown.value()));
     }
@@ -1421,14 +1423,19 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
     // Every argument is checked before any value changes.
     std::string error;
     std::optional<Terrain_operation> operation;
-    if (args.contains("operation")) {
+    std::optional<Terrain_operation> right_operation;
+    const std::pair<const char*, std::optional<Terrain_operation>*> operation_arguments[] = {{"operation", &operation}, {"right_operation", &right_operation}};
+    for (const std::pair<const char*, std::optional<Terrain_operation>*>& argument : operation_arguments) {
+        if (!args.contains(argument.first)) {
+            continue;
+        }
         std::string name;
-        if (!read_string(args, "operation", "", name, error)) {
+        if (!read_string(args, argument.first, "", name, error)) {
             return make_error_content("terrain_set_tool_settings: " + error);
         }
-        operation = find_terrain_operation(name);
-        if (!operation.has_value()) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: operation '{}' is not raise, lower, smooth, flatten, paint, spray or unpaint", name));
+        *argument.second = find_terrain_operation(name);
+        if (!argument.second->has_value()) {
+            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, paint, spray or unpaint", argument.first, name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();
@@ -1437,12 +1444,14 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
     float falloff        = config.falloff;
     float spray_strength = config.spray_strength;
     int   entry          = config.entry;
+    int   right_entry    = config.right_entry;
     if (
         !read_float(args, "radius",         radius,         radius,         error) ||
         !read_float(args, "strength",       strength,       strength,       error) ||
         !read_float(args, "falloff",        falloff,        falloff,        error) ||
         !read_float(args, "spray_strength", spray_strength, spray_strength, error) ||
-        !read_int  (args, "entry",          entry,          entry,          error)
+        !read_int  (args, "entry",          entry,          entry,          error) ||
+        !read_int  (args, "right_entry",    right_entry,    right_entry,    error)
     ) {
         return make_error_content("terrain_set_tool_settings: " + error);
     }
@@ -1461,13 +1470,18 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
     if ((entry < 0) || (entry >= erhe::terrain::surface_entry_count)) {
         return make_error_content(fmt::format("terrain_set_tool_settings: entry {} is not a palette entry 0 .. {}", entry, erhe::terrain::surface_entry_count - 1));
     }
+    if ((right_entry < 0) || (right_entry >= erhe::terrain::surface_entry_count)) {
+        return make_error_content(fmt::format("terrain_set_tool_settings: right_entry {} is not a palette entry 0 .. {}", right_entry, erhe::terrain::surface_entry_count - 1));
+    }
     tool.set_values(
         Terrain_tool_values{
-            .operation      = operation.value_or(to_terrain_operation(config.operation)),
+            .operation       = operation.value_or(to_terrain_operation(config.operation)),
+            .right_operation = right_operation.value_or(to_terrain_operation(config.right_operation)),
             .radius         = radius,
             .strength       = strength,
             .falloff        = falloff,
             .entry          = static_cast<std::uint8_t>(entry),
+            .right_entry    = static_cast<std::uint8_t>(right_entry),
             .spray_strength = spray_strength
         }
     );

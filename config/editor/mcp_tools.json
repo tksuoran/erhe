@@ -2099,7 +2099,7 @@
     "name": "terrain_stroke"
   },
   {
-    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (raise, lower, smooth, flatten, paint, spray, unpaint), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry (the palette entry of paint and spray, 0 - 7), spray_strength (full blends per second, 0.01 - 10), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, paint, spray, unpaint), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (full blends per second, 0.01 - 10), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -2114,8 +2114,21 @@
           "description": "Share of the radius over which the weight falls to 0, 0 - 1",
           "type": "number"
         },
+        "right_operation": {
+          "description": "The right button's operation: one of the operation values",
+          "enum": [
+            "raise",
+            "lower",
+            "smooth",
+            "flatten",
+            "paint",
+            "spray",
+            "unpaint"
+          ],
+          "type": "string"
+        },
         "operation": {
-          "description": "raise, lower, smooth or flatten (the heights), paint, spray or unpaint (the surface map)",
+          "description": "The left button's operation: raise, lower, smooth or flatten (the heights), paint, spray or unpaint (the surface map)",
           "enum": [
             "raise",
             "lower",
@@ -2136,7 +2149,11 @@
           "type": "number"
         },
         "entry": {
-          "description": "The palette entry paint and spray put on the surface, 0 - 7",
+          "description": "The palette entry the left button's paint and spray put on the surface, 0 - 7",
+          "type": "integer"
+        },
+        "right_entry": {
+          "description": "The palette entry the right button's paint and spray put on the surface, 0 - 7",
           "type": "integer"
         },
         "strength": {

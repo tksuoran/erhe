@@ -61,9 +61,9 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   chunks; terrain_stroke refuses invalid arguments (types included) and changes nothing; a stroke beside the terrain
   records nothing; the Terrain tool: set_active_tool terrain, a held left drag over the terrain changes the heights
   while held (terrain_get answers during the live edit, terrain_stroke is refused), the release records one undo
-  entry, Escape during a drag restores the heights and records nothing, a held right drag with raise selected lowers
-  the height while held and records one lower entry at the release with the camera unmoved, a right drag with smooth
-  selected changes nothing, a left press while that right button is held begins nothing, Escape before the first
+  entry, Escape during a drag restores the heights and records nothing, a held right drag with the right operation lower lowers
+  the height while held and records one lower entry at the release with the camera unmoved, a right drag whose
+  operation the terrain refuses changes nothing, a left press while that right button is held begins nothing, Escape before the first
   motion of a left press cancels its stroke, Alt + right drag moves the camera, a right drag beside the terrain turns the camera and
   begins no stroke, a capture_screenshot with the tool active shows the brush circle in the brush color, after the
   cancelled strokes no chunk is collision dirty and a dropped box stays on the surface; the group logs no warning or
@@ -2080,7 +2080,8 @@ def run_tool(editor, scene):
         editor.wait_idle()
         check("tool: undo of the tool's stroke restores the hash from before it", terrain_get(editor, scene).get("hash") == hash0)
 
-        # The right drag: the opposite of raise or lower, nothing with smooth; the camera stays, Alt + right still moves it.
+        # The right drag: the right button's own operation; the camera stays, Alt + right still moves it.
+        editor.call("terrain_set_tool_settings", {"right_operation": "lower"})
         camera0 = camera_transform()
         depth = len(undo_entries(editor))
         editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "hold": True, "button": "right"})
@@ -2088,8 +2089,8 @@ def run_tool(editor, scene):
         held_state = editor.call("get_input_state")
         held_tool = tool_state(editor)
         held_depth = len(undo_entries(editor))
-        check("tool: during a held right drag with raise selected a lower stroke is open, the height under the pointer has sunk and nothing is recorded yet",
-              (held_height < h0 - 0.1) and (held_depth == depth) and (held_state.get("active_mouse_command") == "Terrain_tool.inverted_stroke")
+        check("tool: during a held right drag with the right operation lower a lower stroke is open, the height under the pointer has sunk and nothing is recorded yet",
+              (held_height < h0 - 0.1) and (held_depth == depth) and (held_state.get("active_mouse_command") == "Terrain_tool.right_stroke")
               and held_tool.get("stroke_open") and (held_tool.get("stroke_button") == "right") and (held_tool.get("stroke_operation") == "lower"),
               f"height {h0} -> {held_height}, depth {held_depth} / {depth}, command {held_state.get('active_mouse_command')}, "
               f"stroke {held_tool.get('stroke_button')} {held_tool.get('stroke_operation')}")
@@ -2106,14 +2107,15 @@ def run_tool(editor, scene):
         editor.call("undo")
         editor.wait_idle()
 
-        editor.call("terrain_set_tool_settings", {"operation": "smooth"})
+        # A right operation the terrain refuses (paint without a palette) begins no stroke.
+        editor.call("terrain_set_tool_settings", {"operation": "smooth", "right_operation": "paint"})
         depth = len(undo_entries(editor))
         editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "button": "right", "hold": True})
         held_open = tool_state(editor).get("stroke_open")
         editor.call("mouse_release", {"button": "right"})
         editor.wait_idle()
         camera1 = camera_transform()
-        check("tool: a right drag with smooth selected begins no stroke, changes no height, records nothing and leaves the camera",
+        check("tool: a right drag whose operation the terrain refuses (paint, no palette) begins no stroke, changes no height, records nothing and leaves the camera",
               (held_open is False) and (len(undo_entries(editor)) == depth) and (terrain_get(editor, scene).get("hash") == hash0) and (camera1 == camera0),
               f"stroke open while held {held_open}, depth {len(undo_entries(editor))} / {depth}, camera {camera0} -> {camera1}")
 
@@ -2132,7 +2134,7 @@ def run_tool(editor, scene):
             {"type": "mouse_button", "frame": 1, "button": "right", "pressed": False}]})
         editor.wait_idle()
         camera1 = camera_transform()
-        check("tool: with smooth selected and the right button held, a left press begins no stroke, the motion records nothing "
+        check("tool: with the right button held without a stroke, a left press begins no stroke, the motion records nothing "
               "and the releases record nothing, the camera unmoved",
               (after_press.get("stroke_open") is False) and (after_motion.get("stroke_open") is False) and (motion_depth == depth)
               and (len(undo_entries(editor)) == depth) and (terrain_get(editor, scene).get("hash") == hash0) and (camera1 == camera0),
@@ -4761,12 +4763,13 @@ def run_paint_tool(editor, scene):
               (refused_line is not None) and ("palette entry 5" in refused_line) and (len(undo_entries(editor)) == depth)
               and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0), str(refused_line))
 
-        editor.call("terrain_set_tool_settings", {"entry": 3})
+        # The right button has its own entry: one that holds no material begins no stroke.
+        editor.call("terrain_set_tool_settings", {"entry": 3, "right_operation": "paint", "right_entry": 5})
         editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "button": "right", "hold": True})
         held_open = tool_state(editor).get("stroke_open")
         editor.call("mouse_release", {"button": "right"})
         editor.wait_idle()
-        check("paint tool: a right drag with paint selected strokes nothing",
+        check("paint tool: a right drag whose own entry holds no material strokes nothing",
               (held_open is False) and (len(undo_entries(editor)) == depth) and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0),
               f"open while held {held_open}")
 

@@ -841,11 +841,14 @@ points per MCP stroke.
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
 the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
-2), the `terrain_tool` section of the editor settings: operation (raise,
-lower, smooth, flatten, paint, spray, unpaint), radius (default 20 m),
-strength (default 5), falloff (default 0.5), entry (the palette entry of
-paint and spray, default 0) and spray strength (default 1). A settings file
-without the section, or without the version 2 fields, reads the defaults.
+3), the `terrain_tool` section of the editor settings: the left button's
+operation (raise, lower, smooth, flatten, paint, spray, unpaint; default
+raise) and the right button's (`right_operation`, default lower), radius
+(default 20 m), strength (default 5), falloff (default 0.5), the palette
+entry of each button's paint and spray (`entry`, default 0, and
+`right_entry`, default 1) and spray strength (default 1). The two buttons
+share the radius, the strengths and the falloff. A settings file without
+the section, or without the fields of a later version, reads the defaults.
 
 - The brush is the content hover hit of the hovered viewport when its mesh is
   a part of a terrain (`find_part_terrain()`), updated on the hover messages:
@@ -865,19 +868,17 @@ without the section, or without the version 2 fields, reads the defaults.
   - falloff), and a short vertical line at the centre. The colors are
   `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
   Debug Visualizations style (Terrain Brush row).
-- A plain left press with a brush begins a stroke of the operation
-  (`Terrain_stroke`); a paint or spray press on a terrain whose entry holds no
-  material begins none and shows why under Last Stroke (and logs it at info).
-  A plain right press with a brush begins a stroke of
-  the opposite operation when the operation is raise or lower (raise gives
-  lower, lower gives raise) and none with smooth, flatten or a surface
-  operation. With a brush
-  the plain right press is the tool's in either case, so a plain right drag
+- A plain left press with a brush begins a stroke of the left button's
+  operation (`Terrain_stroke`) and a plain right press one of the right
+  button's, each with its own palette entry; a paint or spray press on a
+  terrain whose entry holds no material begins none and shows why under Last
+  Stroke (and logs it at info). With a brush
+  the plain right press is the tool's whether or not its stroke begins, so a plain right drag
   does not turn the camera, while Alt + right drag tumbles it as without
   the tool (both drag bindings match their modifiers exactly). Without a
   brush a right press reaches the camera and the viewport context menu.
   The two commands are `Terrain_tool.stroke` and
-  `Terrain_tool.inverted_stroke`.
+  `Terrain_tool.right_stroke`.
 - The press makes its command the active mouse command at once, with or
   without a stroke: while that button is held, no mouse command accepts
   the other button's press (it begins nothing, and the camera does not see
@@ -894,15 +895,18 @@ without the section, or without the version 2 fields, reads the defaults.
   tool's priority ends an open stroke as a release does.
 - Shift and the wheel scale the radius by 1.1 per step within 0.5 .. 200 m
   (T4.3). A change of a value, by the wheel or a Tool Properties widget,
-  applies to the open stroke's next dab and to the brush at once; a right
-  stroke keeps the operation it began with, any stroke keeps its layer (an
+  applies to the open stroke's next dab and to the brush at once; a stroke
+  follows its own button's operation and entry and keeps its layer (an
   operation of the other layer applies from the next stroke), and a newly
   selected entry that holds no material leaves the open stroke on its entry.
-- `set_operation()`, `set_radius()`, `set_strength()`, `set_falloff()`,
-  `set_entry()` and `set_spray_strength()` are the one change site of the
+- `set_operation()` and `set_entry()` (each takes the button),
+  `set_radius()`, `set_strength()`, `set_falloff()` and
+  `set_spray_strength()` are the one change site of the
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
-- Tool Properties: Operation, Radius, Strength (sculpt operations) or Spray
-  Strength (spray), Falloff; for paint and spray a Palette Entry combo listing
+- Tool Properties: Left Operation and Right Operation, Radius, Strength
+  (when either button sculpts), Spray Strength (when either sprays),
+  Falloff; for each button that paints or sprays a Left or Right Palette
+  Entry combo listing
   the eight entries of the terrain the brush was last on by index and
   material name (formatted into a stack buffer, no allocation per frame) and,
   when that terrain's palette is empty or the entry holds no material, a line
@@ -1319,9 +1323,10 @@ not met in practice).
   radius), whether a stroke is open, the open stroke's button
   (`stroke_button`: left, right) and operation (`stroke_operation`), null
   without one, and the brush colors of the style.
-  `terrain_set_tool_settings` sets operation, radius, strength, falloff,
-  `entry` and `spray_strength` as the widgets do, each argument type-checked
-  and range-checked before any changes; both replies carry the six values.
+  `terrain_set_tool_settings` sets `operation` and `entry` (the left
+  button's), `right_operation` and `right_entry`, radius, strength, falloff
+  and `spray_strength` as the widgets do, each argument type-checked and
+  range-checked before any changes; both replies carry the eight values.
 - `terrain_get`, `terrain_get_height`, `terrain_raycast`,
   `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
