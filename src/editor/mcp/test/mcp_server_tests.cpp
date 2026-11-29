@@ -990,6 +990,67 @@ TEST_F(Mcp_test, close_scene_with_selected_mesh_and_lod_window_open)
     EXPECT_TRUE(selection.payload["items"].empty()) << selection.text;
 }
 
+// Closing the active scene and then a second scene leaves one scene open: it becomes the active scene with an
+// announcement, so the gizmo's targets follow its selection and a transform of the selected node moves it.
+TEST_F(Mcp_test, closing_scenes_rebinds_the_gizmo_to_the_remaining_scene)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string scene  = env.scene_name();
+
+    Mcp_client::Tool_result shape = client.call_tool("create_shape", json{
+        {"scene_name",  scene},
+        {"shape",       "box"},
+        {"name",        "rebind test box"},
+        {"motion_mode", "none"}
+    });
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    advance_frames(client, 2);
+    Mcp_client::Tool_result select = client.call_tool("select_items", json{
+        {"scene_name", scene},
+        {"paths",      json::array({"rebind test box"})}
+    });
+    ASSERT_FALSE(select.is_error) << select.text;
+
+    // Two more scenes; the last one created is active.
+    std::vector<std::string> others;
+    for (int i = 0; i < 2; ++i) {
+        const std::vector<std::string> before = scene_names(client);
+        client.call_tool("create_scene", json::object());
+        advance_frames(client, 6);
+        for (const std::string& name : scene_names(client)) {
+            if (std::find(before.begin(), before.end(), name) == before.end()) {
+                others.push_back(name);
+            }
+        }
+    }
+    ASSERT_EQ(others.size(), 2u);
+    // The active scene first (two scenes stay open, so no single scene to fall back to), then the other one.
+    for (std::vector<std::string>::reverse_iterator i = others.rbegin(); i != others.rend(); ++i) {
+        Mcp_client::Tool_result close = client.call_tool("close_scene", json{{"scene_name", *i}});
+        ASSERT_FALSE(close.is_error) << close.text;
+        advance_frames(client, 6);
+    }
+    Mcp_client::Tool_result active = client.call_tool("get_active_scene", json::object());
+    ASSERT_FALSE(active.is_error) << active.text;
+    EXPECT_EQ(active.payload.value("active_scene", ""), scene);
+
+    Mcp_client::Tool_result moved = client.call_tool("set_node_transform", json{
+        {"scene_name",  scene},
+        {"node_name",   "rebind test box"},
+        {"translation", {1.5, 2.5, -3.5}}
+    });
+    ASSERT_FALSE(moved.is_error) << moved.text;
+    advance_frames(client, 2);
+    Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "rebind test box"}});
+    ASSERT_FALSE(details.is_error) << details.text;
+    const json position = details.payload.value("world_position", json::array());
+    ASSERT_EQ(position.size(), 3u) << details.text;
+    EXPECT_NEAR(position[0].get<double>(),  1.5, 1.0e-5);
+    EXPECT_NEAR(position[1].get<double>(),  2.5, 1.0e-5);
+    EXPECT_NEAR(position[2].get<double>(), -3.5, 1.0e-5);
+}
+
 // A scene closed while its viewport is hidden (rendergraph nodes inactive)
 // is released; the verdict is the scene-close watchdog's log line
 // (doc/erhe/rendergraph.md "Post-execute hook").

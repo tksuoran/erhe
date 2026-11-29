@@ -281,6 +281,8 @@ public:
     // open scene, when nothing is explicitly active.
     [[nodiscard]] auto get_active_scene_root() -> std::shared_ptr<Scene_root>;
     void set_active_scene_root(const std::shared_ptr<Scene_root>& scene_root);
+    // Runs after the closed scene left the open scenes and its views: the fallback's pick becomes active, announced.
+    void on_scene_closed(const Scene_root& closed_scene_root);
 
     template <typename T>
     [[nodiscard]] auto get_last_selected() const -> std::shared_ptr<T>;

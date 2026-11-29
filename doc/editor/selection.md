@@ -81,7 +81,14 @@ flicker as the pointer crosses a viewport on its way elsewhere:
 - a selection change in a scene makes that scene active;
 - focusing a scene's viewport or hierarchy window makes that scene active;
 - with nothing explicitly active the getter falls back to the last hovered
-  scene view's scene, then to the single open scene.
+  scene view's scene, then to the single open scene;
+- closing the active scene, or any scene while nothing is explicitly
+  active, makes the fallback's pick among the scenes that stay open the
+  active scene (none when it picks none) and announces it
+  (`Selection::on_scene_closed()`, called by `Editor::on_close_scene()`
+  after the scene has left the open scenes and its views). Without the
+  announcement the fallback would switch scenes silently as the open scenes
+  change, and the gizmo would keep the targets of the previous scene.
 
 Commands that target scene-hosted items - delete, cut, duplicate, merge,
 booleans, mesh operations, deselect-all - take
@@ -105,7 +112,10 @@ order.
 
 `Transform_tool::update_target_nodes()` builds the entries and the anchor from
 the active scene's items and rebinds on `Active_scene_changed_message` as well
-as on selection changes. `update_for_view()` runs once per rendered view and
+as on selection changes. Its targets and `shared.entries` are index-aligned:
+the `Node_touched_message` refresh walks the targets of the current active
+scene against the entries of the last rebuild, so every change of the active
+scene - including one made by a scene close - must be announced. `update_for_view()` runs once per rendered view and
 tells `Handle_visualizations` whether that view shows the active scene, so the
 handle meshes - which live in the shared Tools scene root and would otherwise
 appear in every viewport at the same world position - are shown only there.

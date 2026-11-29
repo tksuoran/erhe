@@ -574,6 +574,24 @@ void Selection::set_active_scene_root(const std::shared_ptr<Scene_root>& scene_r
     );
 }
 
+void Selection::on_scene_closed(const Scene_root& closed_scene_root)
+{
+    const std::shared_ptr<Scene_root> active_scene_root = m_active_scene_root.lock();
+    if (active_scene_root && (active_scene_root.get() != &closed_scene_root)) {
+        return;
+    }
+    // The fallback would otherwise switch scenes unannounced as the open scenes change (doc/editor/selection.md).
+    m_active_scene_root.reset();
+    const std::shared_ptr<Scene_root> successor = get_active_scene_root();
+    ERHE_VERIFY(successor.get() != &closed_scene_root);
+    m_active_scene_root = successor;
+    m_context.app_message_bus->active_scene.send_message(
+        Active_scene_changed_message{
+            .scene_root = successor
+        }
+    );
+}
+
 auto Selection::is_command_reference_host(const erhe::Item_base& item) -> bool
 {
     erhe::Item_host* const host = item.get_item_host();

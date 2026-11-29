@@ -5121,13 +5121,6 @@ public:
             m_pvs_baker->on_scene_closed(scene_root.get());
         }
 
-        // Stop tracking this scene as the active scene; consumers fall back
-        // via Selection::get_active_scene_root() until another scene is
-        // activated by selection or window focus.
-        if (m_selection->get_active_scene_root() == scene_root) {
-            m_selection->set_active_scene_root({});
-        }
-
         // Detach the global tools when they are homed in this scene; they
         // re-home to another scene below (or to the next created scene).
         if (is_tools_scene) {
@@ -5186,6 +5179,8 @@ public:
         // until another scene binds into them.
         m_viewport_scene_views->unbind_views_from_scene(scene_root);
         scene_root->remove_browser_window();
+        // After the scene left the open scenes and its views, so the successor is one of the scenes that stay.
+        m_selection->on_scene_closed(*scene_root);
 
         if (m_default_scene == scene_root) {
             m_default_scene_browser.reset();
