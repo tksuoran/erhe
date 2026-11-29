@@ -1,5 +1,6 @@
 // Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_raycast, terrain_add_region,
-// terrain_remove_region, terrain_set_surface, terrain_set_palette, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
+// terrain_remove_region, terrain_set_surface, terrain_set_palette, terrain_resample, terrain_generate_texture_coordinates,
+// terrain_clear_texture_coordinates, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -23,11 +24,14 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/trs_transform.hpp"
+#include "erhe_terrain/area_transport.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_terrain/terrain_raycast.hpp"
+#include "erhe_terrain/terrain_density.hpp"
 #include "erhe_terrain/terrain_surface.hpp"
+#include "erhe_terrain/terrain_texture_map.hpp"
 #include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -37,6 +41,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -341,10 +346,22 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"container_unreadable", (unreadable != nullptr) ? json(*unreadable) : json()},
         {"dirty_region_count",   terrain.get_dirty_regions().size()},
         {"dirty_surface_region_count", terrain.get_dirty_surface_regions().size()},
+        {"dirty_texcoord_region_count", terrain.get_dirty_texcoord_regions().size()},
         {"unread_regions",       unread_regions}
     };
+    // The generated texture coordinates (doc/editor/terrain.md "Texture coordinates"); null without them.
+    const std::optional<erhe::terrain::Texture_map_record>& texture_map = data.get_texture_map_record();
+    const json texture_coordinates = texture_map.has_value()
+        ? json{
+            {"out_of_date", texture_map->freshness == erhe::terrain::Texture_map_freshness::out_of_date},
+            {"max_abs_log", texture_map->max_abs_log},
+            {"rms_log",     texture_map->rms_log},
+            {"hash",        data.hash_texture_displacements().to_hex()}
+        }
+        : json();
     return json{
         {"storage",        storage},
+        {"texture_coordinates", texture_coordinates},
         {"name",           terrain.get_name()},
         {"id",             terrain.get_id()},
         {"storage_id",     fmt::format("{:016x}", terrain.get_storage_id())},
@@ -815,6 +832,154 @@ auto Mcp_server::action_terrain_resample(const json& args) -> std::string
     json reply = terrain_to_json(*terrain);
     reply["rebuilt_chunks"] = operation->get_rebuild().chunks;
     reply["rebuilt_bodies"] = operation->get_rebuild().bodies;
+    reply["scene_name"]     = scene_name;
+    return make_json_content(reply).dump();
+}
+
+namespace {
+
+[[nodiscard]] auto area_error_to_json(const erhe::terrain::Area_error& error) -> json
+{
+    const auto finite_or_null = [](const double value) -> json {
+        return std::isfinite(value) ? json(value) : json();
+    };
+    return json{
+        {"max_abs_log",           finite_or_null(error.max_abs_log)},
+        {"rms_log",               finite_or_null(error.rms_log)},
+        {"folded_triangle_count", error.folded_triangle_count}
+    };
+}
+
+} // anonymous namespace
+
+auto Mcp_server::action_terrain_generate_texture_coordinates(const json& args) -> std::string
+{
+    constexpr std::string_view tool = "terrain_generate_texture_coordinates";
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "tolerance", "max_iterations_per_level"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("{}: unknown argument '{}'", tool, unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    // A part id (a chunk, the material) names no terrain and is refused here.
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    erhe::terrain::Transport_parameters parameters{};
+    float tolerance = static_cast<float>(parameters.tolerance);
+    if (
+        !read_float(args, "tolerance", tolerance, tolerance, error) ||
+        !read_int  (args, "max_iterations_per_level", parameters.max_iterations_per_level, parameters.max_iterations_per_level, error)
+    ) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    parameters.tolerance = static_cast<double>(tolerance);
+    const std::optional<std::string> refusal = texture_map_parameters_refusal(parameters.tolerance, parameters.max_iterations_per_level);
+    if (refusal.has_value()) {
+        return make_error_content(fmt::format("{}: {}", tool, refusal.value()));
+    }
+
+    // Synchronous on this frame: the density of the current heights, then the solve.
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const erhe::terrain::Terrain_data& data = terrain->get_data();
+    erhe::terrain::Terrain_density density;
+    erhe::terrain::make_terrain_density(data, density);
+    const erhe::terrain::Transport_result result = erhe::terrain::solve_area_transport(density.densities, density.cells_x, density.cells_z, parameters);
+    const double solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if ((result.error.folded_triangle_count > 0) || !std::isfinite(result.error.max_abs_log) || !std::isfinite(result.error.rms_log)) {
+        return make_error_content(fmt::format("{}: the solved map folds {} triangles; nothing is applied", tool, result.error.folded_triangle_count));
+    }
+    const erhe::terrain::Texture_map_record record{
+        .freshness   = erhe::terrain::Texture_map_freshness::current,
+        .max_abs_log = result.error.max_abs_log,
+        .rms_log     = result.error.rms_log
+    };
+    erhe::terrain::Texture_displacements displacements = erhe::terrain::make_texture_displacements(data, result.displacements, record);
+    log_terrain->info(
+        "{} '{}': {} x {} cells, error {} / {} (planar {} / {}), {} levels, {:.3f} s",
+        tool, terrain->get_name(), density.cells_x, density.cells_z, result.error.max_abs_log, result.error.rms_log,
+        result.planar_error.max_abs_log, result.planar_error.rms_log, result.levels.size(), solve_seconds
+    );
+
+    const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
+    const std::shared_ptr<Terrain_texture_coordinates_operation> operation = std::make_shared<Terrain_texture_coordinates_operation>(
+        terrain_shared, std::move(displacements)
+    );
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content(fmt::format("{}: {}", tool, operation->get_error()));
+    }
+    if (outcome == Operation_outcome::deferred) {
+        return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
+    }
+    json levels = json::array();
+    for (const erhe::terrain::Transport_level_report& level : result.levels) {
+        levels.push_back({
+            {"cells",             json::array({level.cells_x, level.cells_z})},
+            {"iterations",        level.iterations},
+            {"tolerance_reached", level.tolerance_reached},
+            {"end_error",         area_error_to_json(level.end_error)}
+        });
+    }
+    json reply = terrain_to_json(*terrain);
+    reply["rebuilt_chunks"] = operation->get_rebuilt_chunks();
+    reply["solver"] = json{
+        {"planar_error",      area_error_to_json(result.planar_error)},
+        {"error",             area_error_to_json(result.error)},
+        {"tolerance",         parameters.tolerance},
+        {"tolerance_reached", result.tolerance_reached},
+        {"levels",            levels},
+        {"seconds",           solve_seconds}
+    };
+    reply["scene_name"] = scene_name;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_terrain_clear_texture_coordinates(const json& args) -> std::string
+{
+    constexpr std::string_view tool = "terrain_clear_texture_coordinates";
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("{}: unknown argument '{}'", tool, unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    const std::optional<std::string> refusal = terrain_texture_coordinates_clear_refusal(*terrain);
+    if (refusal.has_value()) {
+        return make_error_content(fmt::format("{}: {}", tool, refusal.value()));
+    }
+    const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
+    const std::shared_ptr<Terrain_texture_coordinates_operation> operation = std::make_shared<Terrain_texture_coordinates_operation>(
+        terrain_shared, erhe::terrain::Texture_displacements{}
+    );
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content(fmt::format("{}: {}", tool, operation->get_error()));
+    }
+    if (outcome == Operation_outcome::deferred) {
+        return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
+    }
+    json reply = terrain_to_json(*terrain);
+    reply["rebuilt_chunks"] = operation->get_rebuilt_chunks();
     reply["scene_name"]     = scene_name;
     return make_json_content(reply).dump();
 }

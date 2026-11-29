@@ -74,7 +74,8 @@ public:
     std::vector<glm::vec3>                      positions;
     std::vector<glm::vec3>                      normals;
     std::vector<glm::vec4>                      colors;
-    std::vector<glm::vec2>                      texcoords; // region UV: (0, 0) .. (1, 1) over the chunk's region along local x and z
+    // Region UV, (0, 0) .. (1, 1) over the chunk's region along local x and z, plus the sample's texture displacement.
+    std::vector<glm::vec2>                      texcoords;
     // With Chunk_surface_weights::emit: the weights of entries 0 .. 3 and 4 .. 7, the 8 bytes summing to 255.
     std::vector<glm::u8vec4>                    surface_weights_low;
     std::vector<glm::u8vec4>                    surface_weights_high;
@@ -89,6 +90,7 @@ public:
     std::vector<float>          heights;
     std::vector<std::uint8_t>   valid;
     std::vector<Surface_sample> surface_samples;
+    std::vector<glm::vec2>      texture_displacements;
     std::vector<std::uint32_t>  skirt_indices;
 };
 

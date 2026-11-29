@@ -54,11 +54,19 @@ static_assert(std::is_trivially_copyable_v<Surface_sample>);
 // the overlay equal to the base exactly when the blend is 0.
 [[nodiscard]] auto is_canonical_surface_sample(Surface_sample sample) -> bool;
 
-// The heights and surface map of one region: region size squared samples each, row major with j as the row.
+// Whether a region holds texture displacements (doc/erhe/terrain.md "Texture displacements").
+enum class Region_displacements : unsigned int
+{
+    absent = 0,
+    present
+};
+
+// The heights and surface map of one region: region size squared samples each, row major with j as the row; with
+// Region_displacements::present also as many texture displacements.
 class Region
 {
 public:
-    explicit Region(int region_size);
+    explicit Region(int region_size, Region_displacements displacements = Region_displacements::absent);
 
     [[nodiscard]] auto get_size   () const -> int;
     [[nodiscard]] auto get_heights() -> std::span<float>;
@@ -73,14 +81,22 @@ public:
     void set_surface_sample(int i, int j, Surface_sample sample);
     [[nodiscard]] auto is_surface_unpainted() const -> bool;
 
+    // In region units; empty when the region holds none. Presence is fixed at construction, values are writable.
+    [[nodiscard]] auto has_texture_displacements() const -> bool;
+    [[nodiscard]] auto get_texture_displacements() const -> std::span<const glm::vec2>;
+    [[nodiscard]] auto get_texture_displacements() -> std::span<glm::vec2>;
+    [[nodiscard]] auto get_texture_displacement (int i, int j) const -> glm::vec2;
+    void set_texture_displacement(int i, int j, glm::vec2 displacement);
+
 private:
-    // Terrain_data writes rows of canonical samples it has checked.
+    // Terrain_data writes rows of canonical samples it has checked, and swaps the displacements of its regions.
     friend class Terrain_data;
     [[nodiscard]] auto get_surface_storage() -> std::span<Surface_sample>;
 
     int                         m_size{0};
     std::vector<float>          m_heights;
     std::vector<Surface_sample> m_surface;
+    std::vector<glm::vec2>      m_texture_displacements;
 };
 
 // Orders region coordinates row major: by j (y), then by i (x).
@@ -94,6 +110,35 @@ public:
 };
 
 using Region_map = std::map<glm::ivec2, std::unique_ptr<Region>, Region_coordinate_less>;
+
+// Whether generated texture coordinates still belong to the heights (doc/erhe/terrain.md "Texture displacements").
+enum class Texture_map_freshness : unsigned int
+{
+    current = 0,
+    out_of_date // the heights changed since the coordinates were generated
+};
+
+// What a terrain with texture displacements records of them.
+class Texture_map_record
+{
+public:
+    Texture_map_freshness freshness  {Texture_map_freshness::current};
+    double                max_abs_log{0.0}; // the area error the solver reported for them
+    double                rms_log    {0.0};
+
+    auto operator==(const Texture_map_record& other) const -> bool = default;
+};
+
+using Texture_displacement_map = std::map<glm::ivec2, std::vector<glm::vec2>, Region_coordinate_less>;
+
+// The texture displacements of a whole terrain outside it: what Terrain_data::swap_texture_displacements() exchanges.
+class Texture_displacements
+{
+public:
+    std::optional<Texture_map_record> record; // empty: no displacements, and `regions` is empty
+    // Per region, region size squared values in region units, row major with j as the row.
+    Texture_displacement_map          regions;
+};
 
 // The normal of a sample from its neighbour heights; a missing neighbour (nullptr) makes the difference one sided.
 [[nodiscard]] auto make_sample_normal(
@@ -131,9 +176,10 @@ public:
     [[nodiscard]] auto find_region     (glm::ivec2 region) -> Region*;
     [[nodiscard]] auto find_region     (glm::ivec2 region) const -> const Region*;
 
-    // A new region of zero heights; the region must not exist.
+    // A new region of zero heights (and zero displacements when the terrain has them); the region must not exist.
     auto add_region   (glm::ivec2 region) -> Region&;
-    // Takes a region of this terrain's region size; the region must not exist.
+    // Takes a region of this terrain's region size that holds texture displacements exactly when the terrain has
+    // them (ERHE_VERIFY); the region must not exist.
     auto insert_region(glm::ivec2 region, std::unique_ptr<Region> heights) -> Region&;
     // Empty when the region does not exist.
     auto remove_region(glm::ivec2 region) -> std::unique_ptr<Region>;
@@ -171,6 +217,22 @@ public:
     // XXH3-128 over every region in Region_map order: its coordinate, then its surface samples as 4 bytes each.
     [[nodiscard]] auto hash_surface() const -> erhe::hash::Content_hash;
 
+    // Texture displacements: every region holds them exactly when the terrain has a record.
+    [[nodiscard]] auto has_texture_displacements() const -> bool;
+    [[nodiscard]] auto get_texture_map_record   () const -> const std::optional<Texture_map_record>&;
+    // The terrain has texture displacements (ERHE_VERIFY).
+    void set_texture_map_freshness(Texture_map_freshness freshness);
+    // Exchanges displacements and record with `other`, which holds exactly the terrain's regions with a record and
+    // none without one (ERHE_VERIFY); an empty `other` clears them.
+    void swap_texture_displacements(Texture_displacements& other);
+    // nullptr when the sample is not allocated or the terrain has no displacements.
+    [[nodiscard]] auto find_texture_displacement(glm::ivec2 sample) const -> const glm::vec2*;
+    // Fills `out` row major over `rectangle`; zero where no region is allocated or the terrain has no displacements.
+    void gather_texture_displacements(const Sample_rectangle& rectangle, std::vector<glm::vec2>& out) const;
+    // XXH3-128 over every region in Region_map order: its coordinate, then its displacements as little endian float
+    // pairs (u, v); over the coordinates alone without displacements.
+    [[nodiscard]] auto hash_texture_displacements() const -> erhe::hash::Content_hash;
+
     // Fills `out_heights` and `out_valid` (row major over `rectangle`) with the heights and allocation of its samples.
     void gather_heights(const Sample_rectangle& rectangle, std::vector<float>& out_heights, std::vector<std::uint8_t>& out_valid) const;
     // Copies the allocated samples of `rectangle` into `out` (row major over `rectangle`); others are left as they are.
@@ -194,9 +256,10 @@ private:
     template <typename Visit>
     void for_each_region_overlap(const Sample_rectangle& rectangle, Visit&& visit) const;
 
-    float      m_sample_spacing{default_sample_spacing};
-    int        m_region_size   {default_region_size};
-    Region_map m_regions;
+    float                             m_sample_spacing{default_sample_spacing};
+    int                               m_region_size   {default_region_size};
+    Region_map                        m_regions;
+    std::optional<Texture_map_record> m_texture_map;
 };
 
 }

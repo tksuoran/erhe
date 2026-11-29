@@ -9,6 +9,7 @@ add_executable(${_target}
     test_resample.cpp
     test_surface.cpp
     test_terrain_data.cpp
+    test_texture_map.cpp
 )
 
 target_link_libraries(${_target}

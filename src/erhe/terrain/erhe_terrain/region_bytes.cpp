@@ -200,4 +200,76 @@ auto read_surface_bytes(const std::span<const std::byte> bytes, const int expect
     return result;
 }
 
+auto c_str(const Displacement_read_result result) -> const char*
+{
+    switch (result) {
+        case Displacement_read_result::ok:                      return "ok";
+        case Displacement_read_result::truncated:               return "truncated";
+        case Displacement_read_result::bad_magic:               return "bad magic";
+        case Displacement_read_result::unsupported_version:     return "unsupported version";
+        case Displacement_read_result::size_mismatch:           return "region size mismatch";
+        case Displacement_read_result::trailing_bytes:          return "trailing bytes";
+        case Displacement_read_result::non_finite_displacement: return "non-finite displacement";
+    }
+    return "?";
+}
+
+auto get_displacement_byte_size(const int region_size) -> std::size_t
+{
+    const std::size_t sample_count = static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size);
+    return displacement_bytes_header_size + (sample_count * 2 * sizeof(float));
+}
+
+void write_displacement_bytes(const Region& region, std::vector<std::byte>& out)
+{
+    ERHE_VERIFY(region.has_texture_displacements());
+    out.clear();
+    out.reserve(get_displacement_byte_size(region.get_size()));
+    put_u32(out, displacement_bytes_magic);
+    put_u32(out, displacement_bytes_version);
+    put_u32(out, static_cast<std::uint32_t>(region.get_size()));
+    for (const glm::vec2 displacement : region.get_texture_displacements()) {
+        put_u32(out, std::bit_cast<std::uint32_t>(displacement.x));
+        put_u32(out, std::bit_cast<std::uint32_t>(displacement.y));
+    }
+}
+
+auto read_displacement_bytes(const std::span<const std::byte> bytes, const int expected_region_size, Region& out) -> Displacement_read_result
+{
+    ERHE_VERIFY(out.get_size() == expected_region_size);
+    ERHE_VERIFY(out.has_texture_displacements());
+    const std::size_t value_count = 2 * out.get_texture_displacements().size();
+    Displacement_read_result result = Displacement_read_result::ok;
+    if (bytes.size() < displacement_bytes_header_size) {
+        result = Displacement_read_result::truncated;
+    } else if (get_u32(bytes, 0) != displacement_bytes_magic) {
+        result = Displacement_read_result::bad_magic;
+    } else if (get_u32(bytes, 4) != displacement_bytes_version) {
+        result = Displacement_read_result::unsupported_version;
+    } else if (get_u32(bytes, 8) != static_cast<std::uint32_t>(expected_region_size)) {
+        result = Displacement_read_result::size_mismatch;
+    } else if (bytes.size() < get_displacement_byte_size(expected_region_size)) {
+        result = Displacement_read_result::truncated;
+    } else if (bytes.size() > get_displacement_byte_size(expected_region_size)) {
+        result = Displacement_read_result::trailing_bytes;
+    } else {
+        for (std::size_t i = 0; i < value_count; ++i) {
+            if (!std::isfinite(std::bit_cast<float>(get_u32(bytes, displacement_bytes_header_size + (4 * i))))) {
+                result = Displacement_read_result::non_finite_displacement;
+                break;
+            }
+        }
+    }
+    if (result != Displacement_read_result::ok) {
+        log_terrain->debug("displacement bytes rejected: {} ({} bytes)", c_str(result), bytes.size());
+        return result;
+    }
+    const std::span<glm::vec2> displacements = out.get_texture_displacements();
+    for (std::size_t i = 0; i < displacements.size(); ++i) {
+        const std::size_t offset = displacement_bytes_header_size + (8 * i);
+        displacements[i] = glm::vec2{std::bit_cast<float>(get_u32(bytes, offset)), std::bit_cast<float>(get_u32(bytes, offset + 4))};
+    }
+    return result;
+}
+
 }

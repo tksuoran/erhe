@@ -303,6 +303,8 @@ private:
     auto action_terrain_remove_region         (const nlohmann::json& args) -> std::string;
     auto action_terrain_set_surface           (const nlohmann::json& args) -> std::string;
     auto action_terrain_resample              (const nlohmann::json& args) -> std::string;
+    auto action_terrain_generate_texture_coordinates(const nlohmann::json& args) -> std::string;
+    auto action_terrain_clear_texture_coordinates   (const nlohmann::json& args) -> std::string;
     auto action_terrain_set_palette           (const nlohmann::json& args) -> std::string;
     auto action_terrain_stroke                (const nlohmann::json& args) -> std::string;
     auto query_terrain_get_tool_settings      (const nlohmann::json& args) -> std::string;

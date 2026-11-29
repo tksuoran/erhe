@@ -1885,6 +1885,62 @@
     "name": "terrain_resample"
   },
   {
+    "description": "Generate area preserving texture coordinates for a terrain (doc/editor/terrain.md \"Texture coordinates\") as ONE undo entry, executed at once: the density of the current heights, the area transport solve (doc/erhe/terrain.md \"Area transport\") run synchronously on this frame, and its displacements stored per sample, which every chunk's texcoord 0 adds to the region UV; every chunk is rebuilt. Generating again replaces the coordinates. Refused with an MCP error for a tolerance outside 0.001 .. 10, an iteration limit outside 1 .. 1000, a terrain_id that names no terrain (a chunk's id among them), an unknown argument, or a solved map that folds a triangle. Undo restores the previous coordinates (or none) bit for bit. The reply is the terrain_get reply plus scene_name, rebuilt_chunks and solver (planar_error and error, each max_abs_log, rms_log and folded_triangle_count; tolerance, tolerance_reached, levels coarsest first with cells, iterations, tolerance_reached and end_error, and seconds).",
+    "inputSchema": {
+      "properties": {
+        "max_iterations_per_level": {
+          "description": "Iteration limit of each solver level, 1 .. 1000 (default 50)",
+          "type": "integer"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        },
+        "tolerance": {
+          "description": "Largest |log(texture area share / surface area share)| over the triangles a level aims for, 0.001 .. 10 (default 0.1)",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_generate_texture_coordinates"
+  },
+  {
+    "description": "Remove a terrain's generated texture coordinates (doc/editor/terrain.md \"Texture coordinates\") as ONE undo entry, executed at once: texcoord 0 returns to the region UV and every chunk is rebuilt. Refused with an MCP error when the terrain has none, for a terrain_id that names no terrain (a chunk's id among them) and an unknown argument. Undo restores them bit for bit. The reply is the terrain_get reply plus scene_name and rebuilt_chunks.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_clear_texture_coordinates"
+  },
+  {
     "description": "Sculpt or paint a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the samples from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). paint gives the samples whose weight passes one half the palette entry; unpaint returns them to the rule; spray blends the entry in by strength * weight * time_step full blends (doc/erhe/terrain.md \"Surface map\"). The surface operations edit the surface map only: no height and no collision body changes. The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten, paint, spray, unpaint; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100 (sculpt) or 0.01 .. 10 (spray; paint and unpaint ignore it); falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad; paint and spray need entry, a palette entry that holds a material. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made), rebuilt_chunks (the chunks the stroke rebuilt) and rebuilt_bodies (the collision bodies its end built; 0 for a surface stroke).",
     "inputSchema": {
       "properties": {

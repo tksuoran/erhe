@@ -89,6 +89,8 @@ void Terrain_region_operation::execute(App_context& context)
     } else {
         remove(context);
     }
+    // Generated texture coordinates stay and no longer fit the changed quads; a new region's samples have zero.
+    m_replaced_freshness = m_terrain->mark_texture_map_out_of_date();
     log_terrain->info("{}: {} regions, {} chunks", describe(), m_terrain->get_data().get_region_count(), m_terrain->get_chunks().size());
 }
 
@@ -99,6 +101,7 @@ void Terrain_region_operation::undo(App_context& context)
     } else {
         insert(context);
     }
+    m_terrain->restore_texture_map_freshness(m_replaced_freshness);
 }
 
 void Terrain_region_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
@@ -255,6 +258,65 @@ auto Terrain_resample_operation::get_rebuild() const -> const Terrain_surface_re
 }
 
 void Terrain_resample_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
+{
+    out_items.insert(m_terrain.get());
+}
+
+Terrain_texture_coordinates_operation::Terrain_texture_coordinates_operation(
+    const std::shared_ptr<Terrain>&          terrain,
+    erhe::terrain::Texture_displacements&&   displacements
+)
+    : m_terrain      {terrain}
+    , m_displacements{std::move(displacements)}
+{
+    for (const auto& [coordinate, values] : m_displacements.regions) {
+        m_regions.push_back(coordinate);
+    }
+    set_description(
+        fmt::format(
+            "[{}] Terrain {} texture coordinates of {}",
+            get_serial(), m_displacements.record.has_value() ? "generate" : "clear", terrain->get_name()
+        )
+    );
+}
+
+void Terrain_texture_coordinates_operation::swap(App_context& context)
+{
+    m_rebuilt_chunks = m_terrain->swap_texture_displacements(context, m_displacements);
+}
+
+void Terrain_texture_coordinates_operation::execute(App_context& context)
+{
+    // A queued operation runs later than the request that made it: the terrain may have left its scene or changed.
+    if (find_terrain_system(*m_terrain) == nullptr) {
+        set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
+        return;
+    }
+    if (!m_executed) {
+        const std::optional<std::string> refusal = m_displacements.record.has_value()
+            ? terrain_texture_coordinates_apply_refusal(*m_terrain, m_regions)
+            : terrain_texture_coordinates_clear_refusal(*m_terrain);
+        if (refusal.has_value()) {
+            set_refused(refusal.value());
+            return;
+        }
+        m_executed = true;
+    }
+    swap(context);
+    log_terrain->info("{}: {} chunks rebuilt", describe(), m_rebuilt_chunks);
+}
+
+void Terrain_texture_coordinates_operation::undo(App_context& context)
+{
+    swap(context);
+}
+
+auto Terrain_texture_coordinates_operation::get_rebuilt_chunks() const -> std::size_t
+{
+    return m_rebuilt_chunks;
+}
+
+void Terrain_texture_coordinates_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
 {
     out_items.insert(m_terrain.get());
 }

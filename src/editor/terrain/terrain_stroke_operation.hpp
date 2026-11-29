@@ -7,6 +7,7 @@
 #include "erhe_terrain/terrain_brush.hpp"
 
 #include <memory>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -57,6 +58,8 @@ private:
     erhe::terrain::Surface_stroke_record          m_surface_record; // surface map
     Terrain_stroke_application                    m_application;
     std::vector<erhe::terrain::Sample_rectangle>  m_rectangles; // the tiles of the last side written
+    // The texture map freshness execute replaced (a height stroke on a terrain with coordinates).
+    std::optional<erhe::terrain::Texture_map_freshness> m_replaced_freshness;
 };
 
 } // namespace editor

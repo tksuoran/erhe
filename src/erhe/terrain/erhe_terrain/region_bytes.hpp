@@ -65,4 +65,32 @@ void write_surface_bytes(const Region& region, std::vector<std::byte>& out);
 // Reads a surface map of `expected_region_size` into `out` (of that size); written only when the result is ok.
 [[nodiscard]] auto read_surface_bytes(std::span<const std::byte> bytes, int expected_region_size, Region& out) -> Surface_read_result;
 
+// The byte form of a region's texture displacements (doc/erhe/terrain.md "Displacement byte form"): a 12 byte header,
+// then u and v of each sample.
+static constexpr std::uint32_t displacement_bytes_magic       = 0x56555245u; // "ERUV" little endian
+static constexpr std::uint32_t displacement_bytes_version     = 1;
+static constexpr std::size_t   displacement_bytes_header_size = 12;
+
+enum class Displacement_read_result : unsigned int
+{
+    ok = 0,
+    truncated,             // shorter than the header or the samples
+    bad_magic,
+    unsupported_version,
+    size_mismatch,         // the header's region size is not the expected one
+    trailing_bytes,
+    non_finite_displacement
+};
+
+[[nodiscard]] auto c_str(Displacement_read_result result) -> const char*;
+
+[[nodiscard]] auto get_displacement_byte_size(int region_size) -> std::size_t;
+
+// Clears `out` and writes the byte form of the region's texture displacements, which it holds (ERHE_VERIFY).
+void write_displacement_bytes(const Region& region, std::vector<std::byte>& out);
+
+// Reads displacements of `expected_region_size` into `out` (of that size, holding displacements); written only when
+// the result is ok.
+[[nodiscard]] auto read_displacement_bytes(std::span<const std::byte> bytes, int expected_region_size, Region& out) -> Displacement_read_result;
+
 }

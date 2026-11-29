@@ -64,8 +64,15 @@ opening the file loads them ("Storage").
   edit changes the material record only and rebuilds no chunk. The
   material is a sealed part, so the terrain unseals it for that write.
   The optimized vertex format stores texcoord 0 as unorm16 over the
-  chunk's UV range, which puts a cell edge at most 1/131070 of a chunk
-  (under 0.001 of a quad) off its sample line at any n.
+  chunk's own UV range (the bounds of its vertices' coordinates, any
+  values: `Texcoord_range` of `erhe::primitive`), which moves a coordinate
+  by at most 1/131070 of that range: with region UV alone the range is one
+  chunk, under 0.001 of a quad at any n. Generated coordinates ("Texture
+  coordinates") widen a chunk's range by the spread of its displacements;
+  the bound stays under 0.002 of a quad while that spread is under one
+  chunk. The checker reads the coordinates modulo 1 per cell with n even,
+  so the integer region offset between two chunks of one shared sample
+  draws no seam.
 - World positions reach the data through the item's transform:
   `get_local_position()` maps world (x, z) into the terrain's local (x, z),
   and `get_world_height()` / `get_world_normal()` answer the height and the
@@ -90,7 +97,8 @@ opening the file loads them ("Storage").
   `Terrain material`. Neither name holds the terrain's name, so a rename of
   the terrain leaves them current.
 - Its one primitive is a triangle soup of the `build_chunk_mesh()` vertices
-  (position, normal, color and region UV as texcoord 0, as 32-bit floats;
+  (position, normal, color and texcoord 0, the region UV plus the
+  generated displacement, as 32-bit floats;
   with a palette also the two layer weight attributes of "Surface materials",
   unorm8 x 4 each) whose index list is level 0, the
   surface and then the skirt triangles. The original variant is the soup
@@ -450,6 +458,10 @@ before the library sees a value (the library aborts on invalid input):
   within 4096 x 4096 samples; `write_terrain_resample_refusal()` writes the
   same reason into a caller's buffer without allocating (the Properties
   row formats it every frame).
+- `texture_map_parameters_refusal()`: the solver's tolerance finite in
+  0.001 .. 10 and its iteration limit per level 1 .. 1000;
+  `terrain_texture_coordinates_apply_refusal()` and
+  `terrain_texture_coordinates_clear_refusal()` ("Operations").
 - `snow_height_refusal()`: finite, within +-1e5 m.
 - `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
   to the terrain's region size.
@@ -522,9 +534,54 @@ before the library sees a value (the library aborts on invalid input):
   Release headless build about 10 ms per chunk with its body (the verify
   script's 5 regions of 128 samples: 80 chunks in 0.8 s for the upsample,
   20 in 0.2 s for its undo).
+- `Terrain_texture_coordinates_operation` (`terrain/terrain_region_operation.hpp`)
+  applies an already computed `erhe::terrain::Texture_displacements` (or an
+  empty one, which clears) as one undo step: each side swaps the kept
+  displacements with the terrain's (`Terrain::swap_texture_displacements()`)
+  and rebuilds every chunk, so undo puts the previous coordinates (or none)
+  back bit for bit. Its first execute refuses when the terrain left its
+  scene, when a generated result's regions are no longer the terrain's
+  (`terrain_texture_coordinates_apply_refusal()`) and when a clear finds no
+  coordinates (`terrain_texture_coordinates_clear_refusal()`).
+  `get_rebuilt_chunks()` holds the chunks the last side built.
 - A `Terrain_region_operation` execute, undo or redo sends
   `Terrain_regions_changed_message` (the terrain's id) on the
   `App_message_bus`.
+
+## Texture coordinates
+
+A terrain may hold generated texture coordinates
+(`doc/plans/terrain_area_preserving_uv.md`): a displacement per sample that
+texcoord 0 of every chunk adds to the region UV (`doc/erhe/terrain.md`
+"Texture displacements"), with the record of their freshness and of the
+area error the solver reported. The record lives in the terrain's
+`Terrain_data`, so it travels with the data a resample swaps.
+
+- Generate: the density of the current heights, `solve_area_transport()`
+  and `make_texture_displacements()` give a `Texture_displacements`, which
+  `Terrain_texture_coordinates_operation` applies ("Operations"); a clear
+  applies an empty one. MCP `terrain_generate_texture_coordinates` runs the
+  density and the solve synchronously on the calling frame (about 0.1 s for
+  256 x 256 samples of smooth noise).
+- Out of date: the change sites of the heights call
+  `Terrain::mark_texture_map_out_of_date()`, which sets the record's
+  freshness and returns the one it replaced, empty for a terrain without
+  coordinates: `Terrain_stroke_operation` of the heights at each execute
+  (the first one of a tool stroke included) and `Terrain_region_operation`
+  at each execute. Their undo hands the replaced value to
+  `Terrain::restore_texture_map_freshness()`, so the undo of the change
+  that made the coordinates out of date makes them current again; the stack
+  undoes in order, so the terrain has coordinates at the undo exactly when
+  it had them at the execute (`ERHE_VERIFY`). A resample makes the new data
+  out of date (`doc/erhe/terrain.md` "Resampling") and its undo swaps the
+  previous data back with its record. A surface stroke leaves the state.
+- The coordinates stay as they are after a change of the heights: a stroke
+  changes heights only, a region removed and inserted back keeps its
+  displacements bit for bit, and a region added to a terrain with
+  coordinates gets zero displacements.
+- A change of the displacements rebuilds every chunk (`update_all_chunks()`:
+  the look, no body) and marks every region in the texture coordinate
+  dirty set of "Storage".
 
 ## Creating a terrain
 
@@ -762,12 +819,14 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     `region_size`, `snow_height`, `checker_cells`, `collision_level`,
     `height_blend` (a boolean), `blend_width`, `height_influence`,
     `palette` (8 material names or null), `surface_rule` (`flat`, `steep`,
-    `snow`: a palette entry or null) and `regions` (the coordinate list).
+    `snow`: a palette entry or null), `texture_coordinates` (null, or the
+    record of "Texture coordinates": `out_of_date`, `max_abs_log`,
+    `rms_log`) and `regions` (the coordinate list).
     `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
-    `height_influence`, `palette` and `surface_rule` are optional: a meta
-    without them reads as 16, 0, height blend off, 0.2, 1, an empty palette
-    and an unset rule, so a container written before the fields opens, and a
-    build
+    `height_influence`, `palette`, `surface_rule` and `texture_coordinates`
+    are optional: a meta without them reads as 16, 0, height blend off, 0.2,
+    1, an empty palette, an unset rule and no texture coordinates, so a
+    container written before the fields opens, and a build
     that does not know them ignores them, which is why the format version
     stays 1. A palette material is named by its material name, the identity a
     material keeps across Save Scene and open (its glTF material name, as the
@@ -794,6 +853,15 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     container. When such a build removed a painted region, this build finds
     that region's surface item claimed by no terrain at the open and marks the
     container unreadable, so its saves are refused.
+  - one `Item_kind::terrain_texcoord` item per region of a terrain with
+    texture coordinates, keyed as its region item, its payload the
+    displacement byte form (`doc/erhe/terrain.md` "Displacement byte form"),
+    its `meta` that of a region item. When the terrain meta has the record,
+    a region without its item, or whose item does not read, is an unread
+    region. When it has none, the region's item is not read: a build without
+    the kind rewrote the meta without the record and kept the items, so the
+    open logs one warning per terrain, the terrain opens without coordinates
+    and the next save removes the items.
   Each item's `info` is `{"save": n}`, n the container's save serial (the
   record `terrain.save_serial`), so the items one save wrote are those of
   its serial. The record `terrain.scene_id` is the scene id of the scene
@@ -811,11 +879,16 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   The surface map has its own set (`get_dirty_surface_regions()`), marked by
   `update_surface_chunks()` (surface strokes, their undo and redo) and by
   `add_region()` and `insert_region()`: a height stroke leaves it, a surface
-  stroke leaves the heights' set. `remove_region()` drops both marks. `swap_data()` (a resample and its
-  undo) marks every region in both sets, since the container holds them at
-  the other resolution: the next save rewrites every region and surface map
-  and removes the surface items of unpainted regions, and a save, an undo
-  and a save rewrite them again. `update_all_chunks()` (a new
+  stroke leaves the heights' set. The texture displacements have a third set
+  (`get_dirty_texcoord_regions()`), marked for every region by
+  `swap_texture_displacements()` (a generate, a clear and their undo) and by
+  `add_region()` and `insert_region()`. `remove_region()` drops the three
+  marks. `swap_data()` (a resample and its undo) marks every region in the
+  three sets, since the container holds them at the other resolution: the
+  next save rewrites every region, surface map and displacement map and
+  removes the surface items of unpainted regions, and a save, an undo and a
+  save rewrite them again. A save of a terrain without coordinates removes
+  the texcoord items the container holds for it. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
   itself (name, translation, visibility, the surface settings, palette,
   rule, region list) is
@@ -837,8 +910,9 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     of the container (such a save neither creates nor changes it); refused
     when the container is marked unreadable (one error line carrying the
     reason). Otherwise it copies every terrain's item meta, its region list,
-    its two dirty sets, the heights of every region and the surface byte form
-    of every painted region (an all-unpainted map has no copy), since which regions the
+    its three dirty sets, the heights of every region, the surface byte form
+    of every painted region (an all-unpainted map has no copy) and the
+    displacement byte form of every region of a terrain with coordinates, since which regions the
     write needs is known only inside its transaction. A background save
     starts only when the scene is quiescent (no operation queued, no live
     edit such as an open stroke), and the write reads only this copy, so a
@@ -866,7 +940,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     the container's `terrain.save_token` decides what is written: when it is
     the token this scene last wrote or loaded, the container is unchanged
     since, and a terrain last stored to it gets the region items of its dirty
-    regions and the surface items of its surface-dirty regions only; when
+    regions, the surface items of its surface-dirty regions and the texcoord
+    items of its texcoord-dirty regions only; when
     it differs (another scene or editor stored to the file, or the file was
     replaced, a backup restored or a `git checkout`) or the container is
     new, every region of every terrain is written. A terrain not last
@@ -875,7 +950,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     transaction writes every terrain item, those regions and surface maps,
     the removal of the items of known storage ids the scene no longer holds
     (removed terrains, removed regions, the surface item of a region that is
-    now all unpainted) and the four records, and the container is closed. A
+    now all unpainted, the texcoord items of a terrain without coordinates)
+    and the four records, and the container is closed. A
     clean region, or the clean surface map of a painted region, the
     container lacks (the file was changed outside the editor) fails the
     store. Measured in a Release build on a
@@ -893,7 +969,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   The outcome (`Terrain_store_result`: `nothing_to_store`, `stored`,
   `refused`, `failed`, the reason, the counts of terrains and regions
   written and items removed, and the terrains stored without regions that
-  did not read; `written_surface_count` the surface items) is in
+  did not read; `written_surface_count` the surface items,
+  `written_texcoord_count` the texcoord items) is in
 `Gltf_scene_save_report::terrain_store` and the
   `terrain_store` object of the `save_scene` job (`get_save_status`). A
   refused or failed store leaves the scene file saved (`saved: true`) and
@@ -924,7 +1001,7 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   first transaction). Otherwise it opens the container read-only
   (`Open_mode::prepared_read_only`, which never creates or writes the file;
   a WAL-mode file is read with its bytes unchanged), lists the `terrain`,
-  `terrain_region` and `terrain_surface` items by kind, refuses the container when its
+  `terrain_region`, `terrain_surface` and `terrain_texcoord` items by kind, refuses the container when its
   `terrain.scene_id` is missing or is not the scene's, takes its
   `terrain.save_token` as the scene's token of the container, checks every
   terrain item's meta against the limits of "Settings and limits" (format
@@ -977,7 +1054,8 @@ addresses a terrain takes `terrain_id` (a non-negative integer) or
 `terrain_name`, or none when the scene has exactly one terrain. Every
 argument is checked for its type and range and refused with an MCP error.
 The editing tools (`terrain_create`, `terrain_add_region`,
-`terrain_remove_region`, `terrain_set_surface`, `terrain_set_palette`, `terrain_resample`) run their operation through
+`terrain_remove_region`, `terrain_set_surface`, `terrain_set_palette`, `terrain_resample`,
+`terrain_generate_texture_coordinates`, `terrain_clear_texture_coordinates`) run their operation through
 `Operation_stack::execute_now()`: during a live edit (a drag held open) the
 operation is refused and the reply is the reason; behind a scene save hold
 it is queued and the reply is the scene name, the terrain's id and `queued:
@@ -1008,8 +1086,10 @@ not met in practice).
   `recorded` and `rebuilt_chunks`.
 - `terrain_get`: name, id, `storage_id` and `storage` (the container it was
   last stored to, by file name, the reason the scene's container is not
-  written, the dirty region and dirty surface region counts and the unread
-  regions; "Storage"),
+  written, the dirty region, dirty surface region and dirty texcoord region
+  counts and the unread regions; "Storage"), `texture_coordinates` (null,
+  or `out_of_date`, `max_abs_log`, `rms_log` and `hash`, the
+  `hash_texture_displacements()` as 32 hex digits; "Texture coordinates"),
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
   `height_blend` (boolean), `blend_width`, `height_influence`,
@@ -1058,6 +1138,21 @@ not met in practice).
   chunk's id among them) is refused with an MCP error. Executes one
   `Terrain_resample_operation` and replies with the `terrain_get` fields
   plus `rebuilt_chunks` and `rebuilt_bodies`.
+- `terrain_generate_texture_coordinates`: optional `tolerance` (default
+  0.1) and `max_iterations_per_level` (default 50), checked by
+  `texture_map_parameters_refusal()`; a missing terrain (a chunk's id among
+  them) and an unknown argument are refused with an MCP error, and so is a
+  solved map that folds a triangle. Runs the density and the solver on the
+  calling frame ("Texture coordinates"), executes one
+  `Terrain_texture_coordinates_operation` and replies with the
+  `terrain_get` fields plus `rebuilt_chunks` and `solver` (`planar_error`
+  and `error`, each `max_abs_log`, `rms_log` and `folded_triangle_count`;
+  `tolerance`, `tolerance_reached`, `levels` coarsest first with `cells`,
+  `iterations`, `tolerance_reached` and `end_error`, and `seconds`).
+- `terrain_clear_texture_coordinates`: refused by
+  `terrain_texture_coordinates_clear_refusal()` and for a missing terrain;
+  executes one `Terrain_texture_coordinates_operation` that clears and
+  replies with the `terrain_get` fields plus `rebuilt_chunks`.
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, paint,
   spray, unpaint), `radius`, `strength` (default 5, spray 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s) and, for
@@ -1364,7 +1459,28 @@ refused terrain and a click upsamples; a save after the upsample rewrites
 every region at 256 over those of 128, its undo marks every region dirty,
 the next save rewrites them at 128 and reopens as the original, and the
 upsampled terrain saved elsewhere reopens as it was; no warning or error
-besides the GPU timer pool warning). `--keep`
+besides the GPU timer pool warning) and `--only-uv` (texture coordinates
+on a noise terrain of 2 x 2 regions of 128 at 1 m: a new terrain has none
+and a clear is refused; generate is one undo entry rebuilding the 16 chunks
+with the solver's area error recorded and under half the planar one; in a
+straight-down Terrain Checker render the image differs from the planar one,
+and the pixel pairs across the chunk and region borders straddle a cell edge
+as often as those across the planar cell edges inside the chunks, within
+0.1 and under one half (the control: on the planar map nearly every pair
+across a border does, and almost none between cell edges); undo removes the
+coordinates and renders the planar image byte for byte, redo the generated
+one; a raise stroke sets out of date with the coordinates kept and its undo
+clears it; a region add and a region remove set out of date and their undos
+restore the coordinates' hash and clear it; Upsample carries them out of
+date and Downsample after it gives them back bit for bit; a save writes a
+texcoord item per region, a save after the generate's undo removes them and
+writes no region, a save after its redo writes them again; the reopened
+terrain has the hash, the freshness and the area error and renders the
+generated image byte for byte, a save of it writes nothing and the next
+reopen has the same hash; clear is one undo entry rebuilding every chunk;
+the refusals (a second clear, a tolerance of 0, an iteration limit of 0, an
+unknown argument, a chunk id) change nothing; no warning or error besides
+the GPU timer pool warning). `--keep`
 keeps the work directory with the images.
 
 ## Future work

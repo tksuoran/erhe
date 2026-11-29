@@ -5,6 +5,8 @@
 
 #include <glm/glm.hpp>
 
+#include <optional>
+
 namespace erhe::terrain {
 
 auto c_str(const Resample_direction direction) -> const char*
@@ -51,6 +53,26 @@ namespace {
     return (a + b) * 0.5f;
 }
 
+// The mean rule of the heights per component, with the same partners (doc/erhe/terrain.md "Resampling").
+void upsample_displacements(const Terrain_data& source, const glm::ivec2 coordinate, Region& target)
+{
+    const int        size  = source.get_region_size();
+    const glm::ivec2 first = source.get_region_sample_rectangle(coordinate).min;
+    const auto between = [](const glm::vec2 d00, const glm::vec2* const partner) -> glm::vec2 {
+        return (partner != nullptr) ? glm::vec2{mean(d00.x, partner->x), mean(d00.y, partner->y)} : d00;
+    };
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            const glm::ivec2 sample = first + glm::ivec2{i, j};
+            const glm::vec2  d00    = *source.find_texture_displacement(sample);
+            target.set_texture_displacement((2 * i),     (2 * j),     d00);
+            target.set_texture_displacement((2 * i) + 1, (2 * j),     between(d00, source.find_texture_displacement(sample + glm::ivec2{1, 0})));
+            target.set_texture_displacement((2 * i),     (2 * j) + 1, between(d00, source.find_texture_displacement(sample + glm::ivec2{0, 1})));
+            target.set_texture_displacement((2 * i) + 1, (2 * j) + 1, between(d00, source.find_texture_displacement(sample + glm::ivec2{1, 1})));
+        }
+    }
+}
+
 void upsample_region(const Terrain_data& source, const glm::ivec2 coordinate, Region& target)
 {
     const int           size   = source.get_region_size();
@@ -95,6 +117,9 @@ void downsample_region(const Region& source, Region& target)
         for (int i = 0; i < size; ++i) {
             target.set_height        (i, j, source.get_height        (2 * i, 2 * j));
             target.set_surface_sample(i, j, source.get_surface_sample(2 * i, 2 * j));
+            if (source.has_texture_displacements()) {
+                target.set_texture_displacement(i, j, source.get_texture_displacement(2 * i, 2 * j));
+            }
         }
     }
 }
@@ -109,10 +134,21 @@ auto make_resampled_terrain(const Terrain_data& terrain, const Resample_directio
         get_resampled_sample_spacing(terrain.get_sample_spacing(), direction),
         region_size
     );
+    // The displacements are in region units, which a resample keeps; the record follows, out of date.
+    const std::optional<Texture_map_record>& record = terrain.get_texture_map_record();
+    if (record.has_value()) {
+        Texture_displacements empty_map{.record = record.value(), .regions = {}};
+        empty_map.record->freshness = Texture_map_freshness::out_of_date;
+        result->swap_texture_displacements(empty_map);
+    }
+    const Region_displacements displacements = record.has_value() ? Region_displacements::present : Region_displacements::absent;
     for (const Region_map::value_type& entry : terrain.get_regions()) {
-        std::unique_ptr<Region> region = std::make_unique<Region>(region_size);
+        std::unique_ptr<Region> region = std::make_unique<Region>(region_size, displacements);
         if (direction == Resample_direction::upsample) {
             upsample_region(terrain, entry.first, *region);
+            if (record.has_value()) {
+                upsample_displacements(terrain, entry.first, *region);
+            }
         } else {
             downsample_region(*entry.second, *region);
         }

@@ -27,12 +27,42 @@ auto is_valid_sample_spacing(const float sample_spacing) -> bool
     return std::isfinite(sample_spacing) && (sample_spacing >= min_sample_spacing) && (sample_spacing <= max_sample_spacing);
 }
 
-Region::Region(const int region_size)
+Region::Region(const int region_size, const Region_displacements displacements)
     : m_size   {region_size}
     , m_heights(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), 0.0f)
     , m_surface(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Surface_sample{})
 {
     ERHE_VERIFY(is_valid_region_size(region_size));
+    if (displacements == Region_displacements::present) {
+        m_texture_displacements.assign(m_heights.size(), glm::vec2{0.0f, 0.0f});
+    }
+}
+
+auto Region::has_texture_displacements() const -> bool
+{
+    return !m_texture_displacements.empty();
+}
+
+auto Region::get_texture_displacements() const -> std::span<const glm::vec2>
+{
+    return std::span<const glm::vec2>{m_texture_displacements};
+}
+
+auto Region::get_texture_displacements() -> std::span<glm::vec2>
+{
+    return std::span<glm::vec2>{m_texture_displacements};
+}
+
+auto Region::get_texture_displacement(const int i, const int j) const -> glm::vec2
+{
+    ERHE_VERIFY(has_texture_displacements());
+    return m_texture_displacements[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)];
+}
+
+void Region::set_texture_displacement(const int i, const int j, const glm::vec2 displacement)
+{
+    ERHE_VERIFY(has_texture_displacements());
+    m_texture_displacements[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)] = displacement;
 }
 
 auto Region::get_size() const -> int
@@ -186,13 +216,15 @@ auto Terrain_data::find_region(const glm::ivec2 region) const -> const Region*
 
 auto Terrain_data::add_region(const glm::ivec2 region) -> Region&
 {
-    return insert_region(region, std::make_unique<Region>(m_region_size));
+    const Region_displacements displacements = has_texture_displacements() ? Region_displacements::present : Region_displacements::absent;
+    return insert_region(region, std::make_unique<Region>(m_region_size, displacements));
 }
 
 auto Terrain_data::insert_region(const glm::ivec2 region, std::unique_ptr<Region> heights) -> Region&
 {
     ERHE_VERIFY(heights);
     ERHE_VERIFY(heights->get_size() == m_region_size);
+    ERHE_VERIFY(heights->has_texture_displacements() == has_texture_displacements());
     ERHE_VERIFY(!m_regions.contains(region));
     Region& result = *heights;
     m_regions.emplace(region, std::move(heights));
@@ -563,6 +595,95 @@ void Terrain_data::write_surface(const Sample_rectangle& target, const Sample_re
         }
     }
     write_samples<Surface_sample>(target, source_rectangle, source, [](Region& region) { return region.get_surface_storage(); });
+}
+
+auto Terrain_data::has_texture_displacements() const -> bool
+{
+    return m_texture_map.has_value();
+}
+
+auto Terrain_data::get_texture_map_record() const -> const std::optional<Texture_map_record>&
+{
+    return m_texture_map;
+}
+
+void Terrain_data::set_texture_map_freshness(const Texture_map_freshness freshness)
+{
+    ERHE_VERIFY(m_texture_map.has_value());
+    m_texture_map->freshness = freshness;
+}
+
+void Terrain_data::swap_texture_displacements(Texture_displacements& other)
+{
+    const std::size_t sample_count = static_cast<std::size_t>(m_region_size) * static_cast<std::size_t>(m_region_size);
+    if (other.record.has_value()) {
+        ERHE_VERIFY(other.regions.size() == m_regions.size());
+        for (const Region_map::value_type& entry : m_regions) {
+            const Texture_displacement_map::const_iterator i = other.regions.find(entry.first);
+            ERHE_VERIFY(i != other.regions.end());
+            ERHE_VERIFY(i->second.size() == sample_count);
+        }
+    } else {
+        ERHE_VERIFY(other.regions.empty());
+    }
+    const bool had_displacements = m_texture_map.has_value();
+    std::swap(m_texture_map, other.record);
+    for (Region_map::value_type& entry : m_regions) {
+        // operator[] makes the entry when `other` held none, and the swap leaves it empty then.
+        std::swap(entry.second->m_texture_displacements, other.regions[entry.first]);
+    }
+    if (!had_displacements) {
+        other.regions.clear();
+    }
+}
+
+auto Terrain_data::find_texture_displacement(const glm::ivec2 sample) const -> const glm::vec2*
+{
+    if (!has_texture_displacements()) {
+        return nullptr;
+    }
+    return find_sample_in<const glm::vec2>(*this, sample, [](const Region& region) { return region.get_texture_displacements(); });
+}
+
+void Terrain_data::gather_texture_displacements(const Sample_rectangle& rectangle, std::vector<glm::vec2>& out) const
+{
+    const std::size_t count = static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height());
+    out.assign(count, glm::vec2{0.0f, 0.0f});
+    if (!has_texture_displacements()) {
+        return;
+    }
+    read_samples<glm::vec2>(rectangle, std::span<glm::vec2>{out}, [](const Region& region) { return region.get_texture_displacements(); });
+}
+
+auto Terrain_data::hash_texture_displacements() const -> erhe::hash::Content_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+    for (const Region_map::value_type& entry : m_regions) {
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.x)));
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.y)));
+        const std::span<const glm::vec2> displacements = entry.second->get_texture_displacements();
+        if constexpr (std::endian::native == std::endian::little) {
+            hasher.update(std::as_bytes(displacements));
+        } else {
+            std::array<std::byte, 1024> block{};
+            std::size_t                 fill = 0;
+            for (const glm::vec2 displacement : displacements) {
+                for (const float component : {displacement.x, displacement.y}) {
+                    const std::uint32_t bits = std::bit_cast<std::uint32_t>(component);
+                    for (std::size_t b = 0; b < 4; ++b) {
+                        block[fill + b] = static_cast<std::byte>((bits >> (8 * b)) & 0xffu);
+                    }
+                    fill += 4;
+                }
+                if (fill == block.size()) {
+                    hasher.update(std::span<const std::byte>{block.data(), fill});
+                    fill = 0;
+                }
+            }
+            hasher.update(std::span<const std::byte>{block.data(), fill});
+        }
+    }
+    return hasher.finish();
 }
 
 }

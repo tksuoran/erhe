@@ -157,10 +157,17 @@ public:
     [[nodiscard]] auto get_dirty_regions   () const -> const Terrain_dirty_regions&;
     // The regions whose surface map changed since the last store, and the regions added or inserted since.
     [[nodiscard]] auto get_dirty_surface_regions() const -> const Terrain_dirty_regions&;
+    // The regions whose texture displacements changed since the last store (all of them at a generate or clear).
+    [[nodiscard]] auto get_dirty_texcoord_regions() const -> const Terrain_dirty_regions&;
     // The container the terrain was last stored to or loaded from; empty when it holds none of it.
     [[nodiscard]] auto get_stored_container() const -> const std::filesystem::path&;
     // After a store to (or a load from) `container`: the regions whose serial is still the stored one are clean.
-    void set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored_heights, const Terrain_dirty_regions& stored_surfaces);
+    void set_stored(
+        const std::filesystem::path& container,
+        const Terrain_dirty_regions& stored_heights,
+        const Terrain_dirty_regions& stored_surfaces,
+        const Terrain_dirty_regions& stored_texcoords
+    );
     // The terrain left its scene: a save deletes its items, so the next store writes it whole.
     void forget_stored();
     // The regions the terrain container listed that did not read when the scene opened; empty for a complete terrain.
@@ -171,6 +178,14 @@ public:
     // anew as for a terrain made with the new data, the bodies the new surface buried rise, and every region is marked
     // dirty in both stored sets. Returns the chunks and bodies built.
     auto swap_data(App_context& context, std::unique_ptr<erhe::terrain::Terrain_data>& data) -> Terrain_surface_rebuild;
+
+    // Exchanges the texture displacements with `displacements` (erhe::terrain::Terrain_data::swap_texture_displacements()),
+    // marks every region's texture coordinates dirty and rebuilds every chunk; returns the chunks built.
+    auto swap_texture_displacements(App_context& context, erhe::terrain::Texture_displacements& displacements) -> std::size_t;
+    // A height change site: coordinates the terrain has become out of date. Returns the freshness replaced, empty
+    // without coordinates; the change's undo hands it to restore_texture_map_freshness().
+    [[nodiscard]] auto mark_texture_map_out_of_date() -> std::optional<erhe::terrain::Texture_map_freshness>;
+    void restore_texture_map_freshness(std::optional<erhe::terrain::Texture_map_freshness> freshness);
 
     // Adds or removes a region of the data and updates the region layout; the caller then calls update_chunks().
     void add_region   (glm::ivec2 region, const erhe::terrain::Region_fill& fill);
@@ -213,6 +228,7 @@ private:
     void update_region_layout();
     void mark_region_dirty(glm::ivec2 region);
     void mark_surface_dirty(glm::ivec2 region);
+    void mark_texcoord_dirty(glm::ivec2 region);
     auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples, Terrain_chunk_change change) -> std::size_t;
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
@@ -232,6 +248,7 @@ private:
     std::uint64_t                                m_storage_id{0};
     Terrain_dirty_regions                        m_dirty_regions;
     Terrain_dirty_regions                        m_dirty_surface_regions;
+    Terrain_dirty_regions                        m_dirty_texcoord_regions;
     std::uint64_t                                m_change_serial{0};
     std::filesystem::path                        m_stored_container;
     std::vector<glm::ivec2>                      m_unread_regions;

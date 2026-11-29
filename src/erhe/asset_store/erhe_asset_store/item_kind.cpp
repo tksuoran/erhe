@@ -17,13 +17,14 @@ auto c_str(const Item_kind kind) -> const char*
         case Item_kind::terrain:         return "terrain";
         case Item_kind::terrain_region:  return "terrain_region";
         case Item_kind::terrain_surface: return "terrain_surface";
+        case Item_kind::terrain_texcoord: return "terrain_texcoord";
         default:                       return "?";
     }
 }
 
 auto item_kind_from_value(const std::uint32_t value) -> std::optional<Item_kind>
 {
-    if ((value >= static_cast<std::uint32_t>(Item_kind::scene)) && (value <= static_cast<std::uint32_t>(Item_kind::terrain_surface))) {
+    if ((value >= static_cast<std::uint32_t>(Item_kind::scene)) && (value <= static_cast<std::uint32_t>(Item_kind::terrain_texcoord))) {
         return static_cast<Item_kind>(value);
     }
     return {};

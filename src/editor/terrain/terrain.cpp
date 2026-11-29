@@ -340,12 +340,22 @@ auto Terrain::get_dirty_surface_regions() const -> const Terrain_dirty_regions&
     return m_dirty_surface_regions;
 }
 
+auto Terrain::get_dirty_texcoord_regions() const -> const Terrain_dirty_regions&
+{
+    return m_dirty_texcoord_regions;
+}
+
 auto Terrain::get_stored_container() const -> const std::filesystem::path&
 {
     return m_stored_container;
 }
 
-void Terrain::set_stored(const std::filesystem::path& container, const Terrain_dirty_regions& stored_heights, const Terrain_dirty_regions& stored_surfaces)
+void Terrain::set_stored(
+    const std::filesystem::path& container,
+    const Terrain_dirty_regions& stored_heights,
+    const Terrain_dirty_regions& stored_surfaces,
+    const Terrain_dirty_regions& stored_texcoords
+)
 {
     m_stored_container = container;
     const auto clean = [](Terrain_dirty_regions& dirty, const Terrain_dirty_regions& stored) {
@@ -358,6 +368,7 @@ void Terrain::set_stored(const std::filesystem::path& container, const Terrain_d
     };
     clean(m_dirty_regions,         stored_heights);
     clean(m_dirty_surface_regions, stored_surfaces);
+    clean(m_dirty_texcoord_regions, stored_texcoords);
 }
 
 void Terrain::forget_stored()
@@ -383,6 +394,41 @@ void Terrain::mark_region_dirty(const glm::ivec2 region)
 void Terrain::mark_surface_dirty(const glm::ivec2 region)
 {
     m_dirty_surface_regions[region] = ++m_change_serial;
+}
+
+void Terrain::mark_texcoord_dirty(const glm::ivec2 region)
+{
+    m_dirty_texcoord_regions[region] = ++m_change_serial;
+}
+
+auto Terrain::swap_texture_displacements(App_context& context, erhe::terrain::Texture_displacements& displacements) -> std::size_t
+{
+    m_data->swap_texture_displacements(displacements);
+    // A save writes or removes every region's item.
+    for (const auto& [coordinate, region] : m_data->get_regions()) {
+        mark_texcoord_dirty(coordinate);
+    }
+    return update_all_chunks(context);
+}
+
+auto Terrain::mark_texture_map_out_of_date() -> std::optional<erhe::terrain::Texture_map_freshness>
+{
+    const std::optional<erhe::terrain::Texture_map_record>& record = m_data->get_texture_map_record();
+    if (!record.has_value()) {
+        return {};
+    }
+    const erhe::terrain::Texture_map_freshness replaced = record->freshness;
+    m_data->set_texture_map_freshness(erhe::terrain::Texture_map_freshness::out_of_date);
+    return replaced;
+}
+
+void Terrain::restore_texture_map_freshness(const std::optional<erhe::terrain::Texture_map_freshness> freshness)
+{
+    // The undo order of the stack puts back the data the change was made on: coordinates exactly when it saw them.
+    ERHE_VERIFY(freshness.has_value() == m_data->has_texture_displacements());
+    if (freshness.has_value()) {
+        m_data->set_texture_map_freshness(freshness.value());
+    }
 }
 
 auto Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
@@ -444,6 +490,7 @@ void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fi
     // Unpainted: a save removes a surface item the container may still hold for that coordinate.
     mark_region_dirty(region);
     mark_surface_dirty(region);
+    mark_texcoord_dirty(region);
     update_region_layout();
 }
 
@@ -452,6 +499,7 @@ void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terra
     static_cast<void>(m_data->insert_region(region, std::move(heights)));
     mark_region_dirty(region);
     mark_surface_dirty(region);
+    mark_texcoord_dirty(region);
     update_region_layout();
 }
 
@@ -461,6 +509,7 @@ auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::te
     // A save deletes the items of a region the terrain does not hold.
     m_dirty_regions.erase(region);
     m_dirty_surface_regions.erase(region);
+    m_dirty_texcoord_regions.erase(region);
     update_region_layout();
     return heights;
 }
@@ -478,6 +527,7 @@ auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Ter
     for (const auto& [coordinate, region] : m_data->get_regions()) {
         mark_region_dirty(coordinate);
         mark_surface_dirty(coordinate);
+        mark_texcoord_dirty(coordinate);
     }
     update_region_layout();
     Terrain_surface_rebuild rebuild{};

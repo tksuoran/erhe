@@ -146,10 +146,17 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   nothing; the Properties buttons are disabled where refused and a click upsamples; a save after the upsample rewrites
   every region at 256 and reopens as the upsampled terrain, and save, undo, save at 128 reopens as the original; the log
   has no warning or error;
+- uv: on a noise terrain of 2 x 2 regions of 128, terrain_generate_texture_coordinates stores coordinates as one undo
+  entry with an area error far below the planar one; the checker image changes and has no discontinuity line along
+  chunk or region borders (the planar image, the control, has a cell edge on every border); undo draws the planar
+  image bit for bit and redo the generated one; a stroke and a region add or remove set out of date and their undos
+  clear it with the coordinates bit for bit; Upsample then Downsample keeps them bit for bit; save, undo, save, redo,
+  save writes, removes and writes the items; the reopened terrain has them bit for bit and draws the same image, and a
+  save of it writes nothing; clear and the refusals; the log has no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -2867,7 +2874,7 @@ def run_save(editor):
     editor.load(path_t)
     loaded = last_log_match(log_start, r"Terrain store of scene '[^']*': loaded [^\n]*")
     print(f"timing: save all {first.get('save_ms')} ms ({first_store}); save one region {second_save.get('save_ms')} ms ({second_store}); open: {loaded}", flush=True)
-    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions and 0 surface maps written" in first_store) and (second_store is not None) and ("1 regions and 0 surface maps written" in second_store),
+    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps and 0 texture displacement maps written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps and 0 texture displacement maps written" in second_store),
           f"{first_store}; {second_store}")
     check("save: the timing saves and open log no warning or error", log_problems(timing_log_start) == [], "; ".join(log_problems(timing_log_start)[:3])[:400])
 
@@ -4892,6 +4899,262 @@ def run_resample(editor):
     print(f"resample timings (chunks, bodies, ms): {timings}", flush=True)
 
 
+# --- uv (texture coordinates) --------------------------------------------------------------------
+
+UV_NAME   = "UV Terrain"
+UV_ORIGIN = [-128.0, 0.0, -128.0]
+# 2 x 2 regions of 128 at 1 m (local 0 .. 255 m) of smooth noise; chunk borders at local 64 and 192, region borders at 128.
+UV_ARGS   = {"name": UV_NAME, "position": UV_ORIGIN, "sample_spacing": 1.0, "region_size": 128, "region_min": [0, 0], "region_count": [2, 2],
+             "fill": {"kind": "noise", "height": 0.0, "amplitude": 16.0, "feature_size": 80.0, "octave_count": 2, "seed": 11}}
+UV_IMAGE  = 512
+UV_EYE    = [0.0, 245.0, 0.0]
+# World x (and z) of the chunk and region borders inside the terrain; lines between the cell edges of the planar map
+# (cells of 8 m), and planar cell edges inside the chunks.
+UV_BORDERS = [-64.0, 0.0, 64.0]
+UV_GAP_OFFSETS = [-5.5, -3.5, -2.5, 2.5, 3.5, 5.5]
+UV_CELL_EDGE_OFFSETS = [-24.0, -16.0, -8.0, 8.0, 16.0, 24.0]
+UV_EDGE_CONTRAST = 0.06
+
+
+def uv_render(editor, scene, name, shader_debug):
+    path = os.path.join(OUTPUT_DIR, name)
+    camera = dict(down_camera(UV_EYE), fov_y_degrees=60.0, near=0.1, far=2000.0)
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": UV_IMAGE, "height": UV_IMAGE, "output": "linear",
+                                       "color_format": "rgba32f", "msaa_samples": 0, "path": path, "shader_debug": shader_debug})
+    return path, read_linear(path)
+
+
+def uv_png(editor, scene, name):
+    """The post-processed checker image of the down camera, for a reader."""
+    path = os.path.join(OUTPUT_DIR, name)
+    camera = dict(down_camera(UV_EYE), fov_y_degrees=60.0, near=0.1, far=2000.0)
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": UV_IMAGE, "height": UV_IMAGE, "output": "png",
+                                       "msaa_samples": 0, "path": path, "shader_debug": SHADER_DEBUG_TERRAIN_CHECKER})
+    return path
+
+
+def uv_state(editor, scene):
+    return terrain_get_named(editor, scene, UV_NAME)
+
+
+def uv_texture(state):
+    return state.get("texture_coordinates")
+
+
+def uv_line_rate(checker, positions, axis, value):
+    """The share of the pixel pairs straddling world `axis` = value (0: x, columns; 2: z, rows) whose checker luminance
+    differs by more than UV_EDGE_CONTRAST: a checker cell edge between them."""
+    width, height, pixels = checker
+    _w, _h, world = positions
+    other = 2 if axis == 0 else 0
+    pairs = 0
+    edges = 0
+    for line in range(height if axis == 0 else width):
+        for step in range((width if axis == 0 else height) - 1):
+            a = (line * width + step) if axis == 0 else (step * width + line)
+            b = (a + 1) if axis == 0 else (a + width)
+            wa = world[4 * a:4 * a + 3]
+            wb = world[4 * b:4 * b + 3]
+            if any(math.isnan(c) for c in wa + wb):
+                continue
+            if not ((wa[axis] < value) and (wb[axis] >= value)):
+                continue
+            # Inside the terrain along the line, away from its outer edge.
+            if abs(wa[other]) > 124.0:
+                break
+            la = luminance(pixels[4 * a:4 * a + 3])
+            lb = luminance(pixels[4 * b:4 * b + 3])
+            pairs += 1
+            if abs(la - lb) > UV_EDGE_CONTRAST * max(la, lb, 1.0e-6):
+                edges += 1
+            break
+    return edges / max(pairs, 1), pairs
+
+
+def uv_border_rates(checker, positions):
+    """(border, gap, cell edge, border pair count): the edge share of the pixel pairs across the chunk and region
+    borders, across lines between the planar map's cell edges, and across planar cell edges inside the chunks."""
+    def mean_rate(offsets):
+        rates = [uv_line_rate(checker, positions, axis, value + offset) for axis in (0, 2) for value in UV_BORDERS for offset in offsets]
+        return sum(r for r, _ in rates) / len(rates), min(n for _, n in rates)
+    border, pairs = mean_rate([0.0])
+    gap, _ = mean_rate(UV_GAP_OFFSETS)
+    cell_edge, _ = mean_rate(UV_CELL_EDGE_OFFSETS)
+    return border, gap, cell_edge, pairs
+
+
+def uv_texcoord_items(path):
+    items, _records = pav.read_store(container_of(path))
+    return sorted(json.loads(meta)["region"] for (kind, _target, _stamp, meta, _payload, _info) in items.values() if kind == 13)
+
+
+def run_uv(editor):
+    """Texture coordinates (doc/editor/terrain.md "Texture coordinates"): generate over MCP, the checker image, undo and
+    redo, out of date after a stroke and a region change, Upsample then Downsample, save and reopen, clear, refusals."""
+    log_start = len(pav.read_log())
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    editor.call("terrain_create", dict(UV_ARGS, scene_name=scene))
+    editor.wait_idle()
+    planar = uv_state(editor, scene)
+    check("uv: a new terrain has no texture coordinates", (uv_texture(planar) is None) and (planar.get("chunk_count") == 16), str(uv_texture(planar)))
+    before_path, before = uv_render(editor, scene, "uv_before.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
+    before_png = uv_png(editor, scene, "uv_before.png")
+    _p, positions = uv_render(editor, scene, "uv_positions.pfm", SHADER_DEBUG_WORLD_POSITION)
+    border_before, gap_before, edge_before, pairs_before = uv_border_rates(before, positions)
+    check("uv: (control) on the planar map the pixel pairs across a chunk or region border and across a cell edge inside a chunk straddle a cell edge, those between cell edges do not",
+          (border_before > 0.8) and (edge_before > 0.8) and (gap_before < 0.1) and (pairs_before > 100),
+          f"border {border_before:.3f}, cell edges {edge_before:.3f}, gaps {gap_before:.3f}, pairs {pairs_before}")
+    clear_none = editor.refusal("terrain_clear_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
+    check("uv: clearing a terrain without texture coordinates is refused with the reason", (clear_none is not None) and ("no generated texture coordinates" in clear_none), str(clear_none))
+
+    # Generate.
+    depth = undo_depth(editor)
+    generated = editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
+    editor.wait_idle()
+    solver = generated.get("solver", {})
+    texture = uv_texture(generated) or {}
+    print(f"uv solver: {json.dumps(solver)[:600]}", flush=True)
+    check("uv: generate stores coordinates as one undo entry that rebuilds every chunk, current, with the solver's area error far below the planar one",
+          (texture.get("out_of_date") is False) and (undo_depth(editor) == depth + 1) and (generated.get("rebuilt_chunks") == 16)
+          and (texture.get("max_abs_log") == solver.get("error", {}).get("max_abs_log")) and (texture.get("rms_log") == solver.get("error", {}).get("rms_log"))
+          and (solver["error"]["max_abs_log"] < 0.5 * solver["planar_error"]["max_abs_log"]) and (solver["error"]["rms_log"] < 0.5 * solver["planar_error"]["rms_log"])
+          and (solver["error"]["folded_triangle_count"] == 0) and (generated["storage"]["dirty_texcoord_region_count"] == 4)
+          and (generated.get("hash") == planar.get("hash")),
+          f"texture {texture}, rebuilt {generated.get('rebuilt_chunks')}, depth {undo_depth(editor)} after {depth}")
+    generated_hash = texture.get("hash")
+    after_path, after = uv_render(editor, scene, "uv_after.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
+    after_png = uv_png(editor, scene, "uv_after.png")
+    print(f"uv images: {before_path} {before_png} {after_path} {after_png}", flush=True)
+    mean_difference, _largest = image_difference([0.0 if math.isnan(v) else v for v in before[2]], [0.0 if math.isnan(v) else v for v in after[2]])
+    border_after, gap_after, edge_after, pairs_after = uv_border_rates(after, positions)
+    check("uv: the checker image differs from the planar one", mean_difference > 0.01, f"mean difference {mean_difference:.4f}")
+    # A seam along a border would put a cell edge on about half of its pairs or more; a continuous map treats the
+    # borders as the planar cell edges inside the chunks, which the map moved off the lines alike.
+    check("uv: the generated checker moves the cell edges off the borders as off the cell edges inside the chunks (no discontinuity line along a border)",
+          (abs(border_after - edge_after) <= 0.1) and (border_after < 0.5) and (gap_after > gap_before) and (pairs_after > 100),
+          f"border {border_after:.3f}, cell edges {edge_after:.3f}, gaps {gap_after:.3f}, pairs {pairs_after}")
+
+    # Undo draws the planar map bit for bit; redo the generated one.
+    editor.call("undo")
+    editor.wait_idle()
+    undone = uv_state(editor, scene)
+    undone_image, _i = uv_render(editor, scene, "uv_undone.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
+    editor.call("redo")
+    editor.wait_idle()
+    redone = uv_state(editor, scene)
+    redone_image, _i = uv_render(editor, scene, "uv_redone.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
+    check("uv: undo removes the coordinates and the checker is the planar image bit for bit; redo gives the generated coordinates and image back",
+          (uv_texture(undone) is None) and (file_bytes(undone_image) == file_bytes(before_path)) and ((uv_texture(redone) or {}).get("hash") == generated_hash)
+          and (file_bytes(redone_image) == file_bytes(after_path)),
+          f"undone {uv_texture(undone)}, redone {uv_texture(redone)}")
+
+    # A height stroke makes them out of date and leaves them; its undo makes them current again.
+    stroke_reply = stroke(editor, scene, UV_NAME, "raise", [[10.0, 10.0]], radius=12.0, strength=4.0, time_step=0.5)
+    stroked = uv_texture(stroke_reply) or {}
+    editor.call("undo")
+    editor.wait_idle()
+    unstroked = uv_texture(uv_state(editor, scene)) or {}
+    check("uv: a height stroke sets out of date and keeps the coordinates; its undo clears out of date",
+          (stroke_reply.get("recorded") is True) and (stroked.get("out_of_date") is True) and (stroked.get("hash") == generated_hash)
+          and (unstroked.get("out_of_date") is False) and (unstroked.get("hash") == generated_hash), f"stroked {stroked}, undone {unstroked}")
+
+    # Region add and remove.
+    added = region_call(editor, "terrain_add_region", scene, [2, 0], fill={"kind": "flat", "height": 0.0}, terrain_name=UV_NAME)
+    added_texture = uv_texture(added) or {}
+    editor.call("undo")
+    editor.wait_idle()
+    unadded = uv_texture(uv_state(editor, scene)) or {}
+    removed = region_call(editor, "terrain_remove_region", scene, [1, 1], terrain_name=UV_NAME)
+    removed_texture = uv_texture(removed) or {}
+    editor.call("undo")
+    editor.wait_idle()
+    unremoved = uv_texture(uv_state(editor, scene)) or {}
+    check("uv: a region add and a region remove set out of date; their undos restore the coordinates bit for bit and clear it",
+          (added_texture.get("out_of_date") is True) and (added_texture.get("hash") not in (None, generated_hash)) and (unadded.get("out_of_date") is False)
+          and (unadded.get("hash") == generated_hash) and (removed_texture.get("out_of_date") is True) and (removed_texture.get("hash") != generated_hash)
+          and (unremoved.get("out_of_date") is False) and (unremoved.get("hash") == generated_hash),
+          f"added {added_texture}, undone {unadded}, removed {removed_texture}, undone {unremoved}")
+
+    # Upsample then Downsample keeps them bit for bit, out of date; two undos make them current again.
+    up = resample(editor, scene, "upsample", name=UV_NAME)
+    down = resample(editor, scene, "downsample", name=UV_NAME)
+    editor.call("undo")
+    editor.call("undo")
+    editor.wait_idle()
+    unsampled = uv_texture(uv_state(editor, scene)) or {}
+    up_texture = uv_texture(up) or {}
+    down_texture = uv_texture(down) or {}
+    check("uv: an upsample carries the coordinates (out of date), the downsample after it gives them back bit for bit, the undos current again",
+          (up.get("sample_spacing") == 0.5) and (up_texture.get("out_of_date") is True) and (up_texture.get("hash") not in (None, generated_hash))
+          and (up_texture.get("max_abs_log") == texture.get("max_abs_log")) and (down_texture.get("hash") == generated_hash) and (down_texture.get("out_of_date") is True)
+          and (down.get("hash") == planar.get("hash")) and (unsampled.get("hash") == generated_hash) and (unsampled.get("out_of_date") is False),
+          f"up {up_texture}, down {down_texture}, undone {unsampled}")
+
+    # Storage: save, undo, save, redo, save; reopen; save, reopen.
+    path = os.path.join(OUTPUT_DIR, "uv.glb")
+    first = store_reply(save_scene(editor, scene, path))
+    first_items = uv_texcoord_items(path)
+    editor.call("undo")  # the generate
+    editor.wait_idle()
+    cleared_save = store_reply(save_scene(editor, scene, path))
+    cleared_items = uv_texcoord_items(path)
+    editor.call("redo")
+    editor.wait_idle()
+    third = store_reply(save_scene(editor, scene, path))
+    third_items = uv_texcoord_items(path)
+    regions_all = [[0, 0], [0, 1], [1, 0], [1, 1]]
+    check("uv: a save writes a texture coordinate item per region; after the generate's undo a save removes them, after its redo a save writes them again",
+          (first.get("written_texcoord_count") == 4) and (first_items == regions_all) and (cleared_save.get("written_texcoord_count") == 0)
+          and (cleared_items == []) and (cleared_save.get("written_region_count") == 0) and (third.get("written_texcoord_count") == 4)
+          and (third_items == regions_all) and (third.get("written_region_count") == 0),
+          f"first {first}, cleared {cleared_save} {cleared_items}, third {third} {third_items}")
+    editor.close(scene)
+    reopened = editor.load(path)
+    loaded = uv_state(editor, reopened)
+    loaded_texture = uv_texture(loaded) or {}
+    loaded_image, _i = uv_render(editor, reopened, "uv_reopened.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
+    resaved = store_reply(save_scene(editor, reopened, path))
+    resaved_items = uv_texcoord_items(path)
+    editor.close(reopened)
+    reopened = editor.load(path)
+    reloaded_texture = uv_texture(uv_state(editor, reopened)) or {}
+    check("uv: the reopened terrain has the coordinates bit for bit, current, with the stored area error, and draws the generated image",
+          (loaded_texture.get("hash") == generated_hash) and (loaded_texture.get("out_of_date") is False)
+          and (loaded_texture.get("max_abs_log") == texture.get("max_abs_log")) and (loaded_texture.get("rms_log") == texture.get("rms_log"))
+          and (loaded.get("storage", {}).get("unread_regions") == []) and (file_bytes(loaded_image) == file_bytes(after_path)),
+          f"reopened {loaded_texture}")
+    check("uv: a save of the reopened scene writes nothing and keeps the items; the next reopen has the same coordinates",
+          (resaved.get("written_texcoord_count") == 0) and (resaved.get("written_region_count") == 0) and (resaved_items == regions_all)
+          and (reloaded_texture.get("hash") == generated_hash), f"resaved {resaved}, reopened {reloaded_texture}")
+
+    # Clear, and the refusals.
+    depth = undo_depth(editor)
+    cleared = editor.call("terrain_clear_texture_coordinates", {"scene_name": reopened, "terrain_name": UV_NAME})
+    editor.wait_idle()
+    check("uv: clear removes the coordinates as one undo entry that rebuilds every chunk",
+          (uv_texture(cleared) is None) and (cleared.get("rebuilt_chunks") == 16) and (undo_depth(editor) == depth + 1), str(cleared.get("rebuilt_chunks")))
+    chunk_id = loaded["chunks"][0]["id"] if loaded.get("chunks") else None
+    depth = undo_depth(editor)
+    refusals = {
+        "clear again": editor.refusal("terrain_clear_texture_coordinates", {"scene_name": reopened, "terrain_name": UV_NAME}),
+        "tolerance":   editor.refusal("terrain_generate_texture_coordinates", {"scene_name": reopened, "terrain_name": UV_NAME, "tolerance": 0.0}),
+        "iterations":  editor.refusal("terrain_generate_texture_coordinates", {"scene_name": reopened, "terrain_name": UV_NAME, "max_iterations_per_level": 0}),
+        "unknown":     editor.refusal("terrain_generate_texture_coordinates", {"scene_name": reopened, "terrain_name": UV_NAME, "levels": 3}),
+        "chunk id":    editor.refusal("terrain_generate_texture_coordinates", {"scene_name": reopened, "terrain_id": chunk_id}),
+        "clear chunk id": editor.refusal("terrain_clear_texture_coordinates", {"scene_name": reopened, "terrain_id": chunk_id}),
+    }
+    check("uv: the refusals (clear without coordinates, tolerance, iteration limit, unknown argument, a chunk id) give the reason and change nothing",
+          all(refusals.values()) and ("tolerance" in refusals["tolerance"]) and ("iteration" in refusals["iterations"]) and ("unknown argument" in refusals["unknown"])
+          and ("no terrain with id" in refusals["chunk id"]) and ("no terrain with id" in refusals["clear chunk id"]) and (undo_depth(editor) == depth)
+          and (uv_texture(uv_state(editor, reopened)) is None),
+          json.dumps({k: (v or "")[:100] for k, v in refusals.items()}))
+    editor.close(reopened)
+
+    warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
+    check("uv: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -4909,10 +5172,11 @@ def main():
     parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette, rule and painting)")
     parser.add_argument("--only-edges",  action="store_true", help="run only the edges group (edge lines on the chunks)")
     parser.add_argument("--only-resample", action="store_true", help="run only the resample group (upsample and downsample)")
+    parser.add_argument("--only-uv", action="store_true", help="run only the uv group (generated texture coordinates)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample)
+                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -4983,6 +5247,8 @@ def main():
             run_surface(editor)
         if run_all or args.only_resample:
             run_resample(editor)
+        if run_all or args.only_uv:
+            run_uv(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

@@ -29,6 +29,8 @@ erhe_target_sources_grouped(
     erhe_terrain/terrain_resample.hpp
     erhe_terrain/terrain_surface.cpp
     erhe_terrain/terrain_surface.hpp
+    erhe_terrain/terrain_texture_map.cpp
+    erhe_terrain/terrain_texture_map.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

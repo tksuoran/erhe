@@ -32,8 +32,8 @@ enum class Terrain_container_state : unsigned int
     last_stored
 };
 
-// One terrain as a save begins: its item's meta, its region list, a copy of every region's heights and the surface
-// map of every painted region.
+// One terrain as a save begins: its item's meta, its region list, a copy of every region's heights, the surface map of
+// every painted region and the texture displacements of every region when the terrain has them.
 class Terrain_store_entry
 {
 public:
@@ -43,10 +43,12 @@ public:
     std::vector<glm::ivec2>                             regions;
     std::vector<std::unique_ptr<erhe::terrain::Region>> heights;         // one per regions entry
     std::vector<std::vector<std::byte>>                 surfaces;        // one per regions entry: its surface byte form, empty when unpainted
+    std::vector<std::vector<std::byte>>                 texcoords;       // one per regions entry: its displacement byte form, empty without
     Terrain_container_state                             container_state{Terrain_container_state::other};
     std::vector<glm::ivec2>                             unread_regions;
     Terrain_dirty_regions                               stored_changes;          // the dirty sets the copies were taken at
     Terrain_dirty_regions                               stored_surface_changes;
+    Terrain_dirty_regions                               stored_texcoord_changes;
 };
 
 class Terrain_store_snapshot

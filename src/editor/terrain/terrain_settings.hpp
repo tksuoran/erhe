@@ -139,6 +139,14 @@ public:
 // fills `buffer` (truncated to it) and returns the reason, empty when the terrain resamples; it allocates nothing.
 [[nodiscard]] auto write_terrain_resample_refusal(const Terrain& terrain, erhe::terrain::Resample_direction direction, std::span<char> buffer) -> std::string_view;
 [[nodiscard]] auto terrain_resample_refusal     (const Terrain& terrain, erhe::terrain::Resample_direction direction) -> std::optional<std::string>;
+// Texture coordinates (doc/editor/terrain.md "Texture coordinates"): the solver's tolerance and iteration limit; a
+// computed result applies only while the terrain has the regions it was computed for; a clear needs coordinates.
+static constexpr double      min_texture_map_tolerance      = 0.001;
+static constexpr double      max_texture_map_tolerance      = 10.0;
+static constexpr int         max_texture_map_iterations     = 1000;
+[[nodiscard]] auto texture_map_parameters_refusal         (double tolerance, int max_iterations_per_level) -> std::optional<std::string>;
+[[nodiscard]] auto terrain_texture_coordinates_apply_refusal(const Terrain& terrain, std::span<const glm::ivec2> regions) -> std::optional<std::string>;
+[[nodiscard]] auto terrain_texture_coordinates_clear_refusal(const Terrain& terrain) -> std::optional<std::string>;
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
 [[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;

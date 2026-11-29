@@ -470,6 +470,10 @@ auto build_chunk_mesh(
     // A chunk lies in the region of its first sample; its far border samples get UV 1.
     const glm::ivec2 region_min    = terrain.get_region_sample_rectangle(terrain.get_region_of_sample(samples.min)).min;
     const float      region_extent = static_cast<float>(terrain.get_region_size());
+    const bool       displaced     = terrain.has_texture_displacements();
+    if (displaced) {
+        terrain.gather_texture_displacements(samples.expand(1), out.texture_displacements);
+    }
     for (int b = 0; b < chunk_vertex_side; ++b) {
         for (int a = 0; a < chunk_vertex_side; ++a) {
             const std::size_t g      = gather_index(a, b);
@@ -506,6 +510,10 @@ auto build_chunk_mesh(
                 static_cast<float>(samples.min.x + a - region_min.x) / region_extent,
                 static_cast<float>(samples.min.y + b - region_min.y) / region_extent
             };
+            if (displaced) {
+                // The sample's own displacement, wherever it is stored: a shared sample differs by the region offset.
+                out.texcoords[v] += out.texture_displacements[g];
+            }
         }
     }
 

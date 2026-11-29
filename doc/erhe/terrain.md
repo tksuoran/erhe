@@ -7,7 +7,8 @@ Stability: experimental
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
 and normal queries, the surface map with its brush and rule, the chunk mesh
-builder, resampling, the area preserving texture map solver and the byte forms of a region. It
+builder, resampling, the area preserving texture map solver, the texture
+displacements and the byte forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
 into a scene. Every function runs on whichever thread owns the
 `Terrain_data`; the library holds no global state besides its logger.
@@ -33,7 +34,9 @@ into a scene. Every function runs on whichever thread owns the
 ## Key Types
 
 - `Region` -- region size squared `float` heights in metres and as many
-  `Surface_sample`s, both row major with j as the row.
+  `Surface_sample`s, both row major with j as the row; with
+  `Region_displacements::present` (fixed at construction) also as many
+  texture displacements ("Texture displacements").
 - `Surface_sample` -- 4 bytes: base entry, overlay entry, blend, flags
   ("Surface map").
 - `Terrain_data` -- sample spacing (0.25 to 16 m, default 1) and region size
@@ -66,6 +69,12 @@ into a scene. Every function runs on whichever thread owns the
   `corner_missing`, `split_low_z`, `split_low_x`; comparable and ordered.
 - `Chunk_edge_list` -- the surface triangle edges of each level of a chunk
   shape, `make_chunk_edge_list()`.
+- `Texture_map_record` -- what a terrain records of its texture
+  displacements: `freshness` (`Texture_map_freshness::current` or
+  `out_of_date`) and the area error the solver reported for them
+  (`max_abs_log`, `rms_log`). `Texture_displacements` -- a whole terrain's
+  displacements outside it: an optional record and a map from region
+  coordinate to its values.
 - `Ray_hit` -- the distance in metres along the ray, the local position, the
   geometric normal of the triangle hit (its front side, +Y up) and the
   `Ray_face` hit (`front` or `back`).
@@ -211,7 +220,12 @@ into a scene. Every function runs on whichever thread owns the
     chunk's region (the region of its first sample) and 1 one region size
     further along local x (u) and z (v); the samples of column or row 64 on
     the region's far border get 1, where the next region's chunks start at 0.
-    Placeholder vertices get the UV of their sample too.
+    With texture displacements the sample's displacement is added, read
+    from wherever the sample is stored, so two chunks that share a sample
+    give it coordinates the region offset apart (1 + d and 0 + d). A
+    terrain without displacements writes the region UV alone, bit for bit.
+    Placeholder vertices get the UV of their sample too, with zero
+    displacement where no region is allocated.
   - Levels: level k (k = 0 .. 4) has stride s = 2^k. Its cells span
     multiples of s along each axis, the last cell of a row or column
     clamped to `x_end` / `z_end` (cells 48 .. 63 at stride 16), so every
@@ -403,6 +417,15 @@ its own sample limit.
 - The surface map follows the heights: upsample gives new samples (2i + a,
   2j + b), a and b in {0, 1}, the surface sample of old (i, j); downsample
   keeps that of old (2i, 2j).
+- Texture displacements follow the heights in region units, which a
+  resample keeps (the region keeps its extent): upsample gives new sample
+  (2i, 2j) old (i, j)'s displacement and the three others the mean of each
+  component with the height rule's partner, `(a + b) * 0.5f`, or old (i, j)'s
+  without one; downsample keeps old (2i, 2j)'s. The even samples are
+  copies, so a downsample after an upsample gives the displacements back
+  bit for bit whatever the rounding of the means. The new data's record is
+  the old one with `out_of_date` freshness: the heights the map was solved
+  for are gone.
 - The new data is built once, region by region; it holds 8 bytes per new
   sample (128 MiB at 4096 x 4096 samples) beside the source.
 
@@ -540,6 +563,41 @@ first.
 - The same input gives the same result bit for bit on one machine: one
   thread and a fixed order of every sum.
 
+## Texture displacements
+
+The coordinates of `doc/plans/terrain_area_preserving_uv.md` are stored as
+the displacement of each sample's texture coordinate from its region UV, in
+region units (a displacement of 1 moves the coordinate one region size).
+Region units keep the value through a resample and make the chunk build an
+addition.
+
+- Presence is per terrain: `Terrain_data::has_texture_displacements()` is
+  true while the terrain holds a `Texture_map_record`, and then every region
+  holds region size squared displacements; without one no region holds
+  any. `insert_region()` takes only a region whose presence matches
+  (`ERHE_VERIFY`); `add_region()` makes the new region with zero
+  displacements when the terrain has them.
+- `make_texture_displacements(terrain, grid_displacements, record)`
+  (`terrain_texture_map.hpp`): the solver's result, one value per sample of
+  `get_allocated_bounds()` in sample spacings, divided by the region size
+  into a `Texture_displacements` of every allocated region; samples of
+  unallocated regions inside the rectangle are dropped.
+- `swap_texture_displacements(other)` exchanges the terrain's record and
+  values with `other`, which holds a record with exactly the terrain's
+  region coordinates and region size squared values each, or no record and
+  no region (`ERHE_VERIFY`); `other` then holds what the terrain held in the
+  same form. An empty `Texture_displacements` clears; a record with no
+  region applied to a terrain without regions gives a terrain whose
+  inserted regions carry displacements (the load and the resample use it).
+- `set_texture_map_freshness()` changes the record's freshness;
+  `find_texture_displacement()` and `gather_texture_displacements()` read
+  them (nullptr, or zero, where no region is allocated or the terrain has
+  none); `hash_texture_displacements()` is XXH3-128 over every region in
+  `Region_map` order, its coordinate (two 64-bit little endian integers)
+  and its displacements as little endian float pairs (u, v).
+- Every chunk reads the displacements, so a change of them dirties every
+  chunk.
+
 ## Region byte form
 
 `write_region_bytes()` writes, all little endian: the magic `ERTR` (u32
@@ -568,6 +626,19 @@ raises the version), an `unpainted_not_zero` sample or a `non_canonical`
 one (a painted sample with blend 255, or with blend 0 and another overlay,
 or with the base as overlay and a blend: "Surface map"), and logs the
 reason at debug level.
+
+## Displacement byte form
+
+The texture displacements of a region are a block of their own beside the
+height and surface blocks. `write_displacement_bytes()` writes, all little
+endian: the magic `ERUV` (u32 0x56555245), the version (u32, 1), the region
+size (u32), then per sample in row order u and v as IEEE-754 floats.
+`read_displacement_bytes(bytes, expected_region_size, region)` writes into a
+region that holds displacements only when the result is
+`Displacement_read_result::ok`; it rejects a payload that is `truncated`,
+has a `bad_magic`, an `unsupported_version`, a `size_mismatch`,
+`trailing_bytes` or a `non_finite_displacement`, and logs the reason at
+debug level.
 
 ## Dependencies
 
@@ -616,7 +687,16 @@ the normalized arc length of a field varying along x, smooth noise on 3 x 5
 regions of 64 reaching the tolerance without a fold with the sides kept,
 each finer level starting under 5 times the tolerance and a second solve
 equal bit for bit, the cliff unfolded and below its planar error, and
-cancel), and the ray query (flat hits, the back
+cancel), texture displacements (written in region units from a grid field
+over an L of regions, cleared and swapped back bit for bit, the freshness,
+zero displacements for a region added to a terrain that has them and a
+region taken out and inserted back, chunk texcoords as the region UV plus
+the sample's displacement with a shared border sample one region apart,
+placeholder vertices planar and skirts as their edge vertex, zero
+displacements drawing as none bit for bit, the solver's result keeping the
+corners and the sides, the upsample's mean rule and partner rule, a
+downsample of the upsample bit for bit and the record out of date, the
+displacement byte form and its rejections), and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,
 sparse regions, the quad diagonal, a plane at negative coordinates, and

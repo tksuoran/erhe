@@ -10,7 +10,9 @@ extends `doc/editor/terrain.md` and `doc/erhe/terrain.md`.
 
 This document states the rulings, where the code stands, the method, the
 requirements (U-numbers) and the build order. Step 1, the solver, is built
-(`doc/erhe/terrain.md` "Area transport"); steps 2 and 3 are not.
+(`doc/erhe/terrain.md` "Area transport"); step 2, the data, is built
+(`doc/erhe/terrain.md` "Texture displacements", `doc/editor/terrain.md`
+"Texture coordinates"); step 3 is not.
 
 ## Rulings
 
@@ -159,11 +161,41 @@ User, 2026-11-29, on the questions of the first version of this plan:
    The default tolerance is 0.1: the triangle error has a floor of 0.2 to
    0.4 where the density varies at the sample scale.
 2. U2: the data, the chunk build, storage, resample
-   (after `doc/plans/terrain_resample.md` is built).
+   (after `doc/plans/terrain_resample.md` is built). Built, with a
+   synchronous MCP generate and clear for its checks
+   (`scripts/terrain_verify.py --only-uv`); "State of step 2".
 3. U3 with U4.3: the operation, Properties and MCP.
 
 Each step: an Opus coder and a review of the diff; a step runs its own
 checks only.
+
+## State of step 2
+
+Built; the review is next. Where the requirements were silent the coder
+chose, each written into the document that holds the behavior:
+
+- Presence is per terrain (the record in `Terrain_data`), every region
+  holding displacements exactly then; a region's presence is fixed at
+  construction and `insert_region()` verifies it; an added region gets zero
+  displacements.
+- The stored unit is region units, which a resample keeps and the chunk
+  build adds as is; the solver's sample spacings are divided by the region
+  size once, in `make_texture_displacements()`.
+- Applying and clearing are one swap (`swap_texture_displacements()`), the
+  operation keeping the other side, so undo is bit for bit with no copy.
+- The record (freshness, the solver's largest and rms error) lives in
+  `Terrain_data`, so a resample's swap carries it; the height change sites
+  (stroke and region operations) mark it out of date at each execute and
+  their undo restores the replaced freshness; a resample sets it out of
+  date in the new data.
+- Storage: a `terrain_texcoord` item per region (asset store kind 13) and
+  the record in the terrain meta; a third dirty set; the meta without the
+  record and items present (a build without the kind) opens without
+  coordinates with a warning, and the next save removes the items.
+- The MCP tools `terrain_generate_texture_coordinates` and
+  `terrain_clear_texture_coordinates` run the solve synchronously; step 3
+  moves it to a background task and adds Properties, keeping the tool names
+  and `Terrain_texture_coordinates_operation`.
 
 ## Later
 

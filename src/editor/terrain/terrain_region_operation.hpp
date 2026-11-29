@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <unordered_set>
+#include <vector>
 
 namespace editor {
 
@@ -54,6 +55,8 @@ private:
     // The region's heights while it is out of the terrain; empty before an add's first execute.
     std::unique_ptr<erhe::terrain::Region>  m_heights;
     bool                                    m_executed{false};
+    // The texture map freshness execute replaced.
+    std::optional<erhe::terrain::Texture_map_freshness> m_replaced_freshness;
 };
 
 // Sets the changed fields of a terrain's surface look (doc/editor/terrain.md "Operations").
@@ -104,6 +107,35 @@ private:
     // The checker cells execute clamped to the new region size.
     std::optional<int>                           m_replaced_checker_cells;
     Terrain_surface_rebuild                      m_rebuild{};
+};
+
+// Generates or clears a terrain's texture coordinates as one undo step (doc/editor/terrain.md "Operations"): each
+// side swaps the kept displacements in and rebuilds every chunk.
+class Terrain_texture_coordinates_operation : public Operation
+{
+public:
+    // An already computed result (erhe::terrain::make_texture_displacements() of the terrain's current regions), or
+    // an empty Texture_displacements to clear.
+    Terrain_texture_coordinates_operation(const std::shared_ptr<Terrain>& terrain, erhe::terrain::Texture_displacements&& displacements);
+
+    // Implements Operation
+    void execute(App_context& context) override;
+    void undo   (App_context& context) override;
+    void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
+
+    // The chunks the last execute or undo rebuilt.
+    [[nodiscard]] auto get_rebuilt_chunks() const -> std::size_t;
+
+private:
+    void swap(App_context& context);
+
+    std::shared_ptr<Terrain>             m_terrain;
+    // The displacements the terrain does not hold: the new ones before execute, the replaced ones after it.
+    erhe::terrain::Texture_displacements m_displacements;
+    // The region coordinates the result was made for; a terrain whose regions changed since refuses it.
+    std::vector<glm::ivec2>              m_regions;
+    bool                                 m_executed{false};
+    std::size_t                          m_rebuilt_chunks{0};
 };
 
 // Sets the changed palette entries and the rule of a terrain (doc/editor/terrain.md "Surface materials").

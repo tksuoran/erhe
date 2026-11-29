@@ -126,6 +126,37 @@ auto terrain_region_remove_refusal(const Terrain& terrain, const glm::ivec2 regi
     return {};
 }
 
+auto texture_map_parameters_refusal(const double tolerance, const int max_iterations_per_level) -> std::optional<std::string>
+{
+    if (!std::isfinite(tolerance) || (tolerance < min_texture_map_tolerance) || (tolerance > max_texture_map_tolerance)) {
+        return fmt::format("the tolerance {} is outside {} .. {}", tolerance, min_texture_map_tolerance, max_texture_map_tolerance);
+    }
+    if ((max_iterations_per_level < 1) || (max_iterations_per_level > max_texture_map_iterations)) {
+        return fmt::format("the iteration limit per level {} is outside 1 .. {}", max_iterations_per_level, max_texture_map_iterations);
+    }
+    return {};
+}
+
+auto terrain_texture_coordinates_apply_refusal(const Terrain& terrain, const std::span<const glm::ivec2> regions) -> std::optional<std::string>
+{
+    const erhe::terrain::Region_map& current = terrain.get_data().get_regions();
+    const bool same = (current.size() == regions.size()) && std::all_of(
+        regions.begin(), regions.end(), [&current](const glm::ivec2 region) { return current.contains(region); }
+    );
+    if (!same) {
+        return fmt::format("the regions of terrain '{}' changed since its texture coordinates were computed", terrain.get_name());
+    }
+    return {};
+}
+
+auto terrain_texture_coordinates_clear_refusal(const Terrain& terrain) -> std::optional<std::string>
+{
+    if (!terrain.get_data().has_texture_displacements()) {
+        return fmt::format("terrain '{}' has no generated texture coordinates to clear", terrain.get_name());
+    }
+    return {};
+}
+
 auto write_terrain_resample_refusal(const Terrain& terrain, const erhe::terrain::Resample_direction direction, const std::span<char> buffer) -> std::string_view
 {
     ERHE_VERIFY(!buffer.empty());

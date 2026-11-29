@@ -72,18 +72,25 @@ void Terrain_stroke_operation::execute(App_context& context)
 {
     if (m_application == Terrain_stroke_application::applied_live) {
         m_application = Terrain_stroke_application::not_applied;
-        return;
+    } else {
+        if (find_terrain_system(*m_terrain) == nullptr) {
+            set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
+            return;
+        }
+        apply(context, Side::after);
     }
-    if (find_terrain_system(*m_terrain) == nullptr) {
-        set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
-        return;
+    // Generated texture coordinates stay as they are and no longer fit the heights.
+    if (m_layer == Terrain_layer::heights) {
+        m_replaced_freshness = m_terrain->mark_texture_map_out_of_date();
     }
-    apply(context, Side::after);
 }
 
 void Terrain_stroke_operation::undo(App_context& context)
 {
     apply(context, Side::before);
+    if (m_layer == Terrain_layer::heights) {
+        m_terrain->restore_texture_map_freshness(m_replaced_freshness);
+    }
 }
 
 void Terrain_stroke_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

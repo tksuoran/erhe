@@ -27,6 +27,17 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `get_layer_height_blend()`, `set_layer_height_blend()`, `Material_values::layer_height_blend`
   (`doc/erhe/primitive.md` "Layer materials").
 - `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND` (`doc/erhe/shader_variants.md` "Layer materials").
+- `erhe::terrain`: texture displacements (`doc/erhe/terrain.md` "Texture displacements", "Displacement byte form") -
+  `Region_displacements`, `Region::has_texture_displacements()`, `get_texture_displacements()`,
+  `get_texture_displacement()`, `set_texture_displacement()`, `Texture_map_freshness`, `Texture_map_record`,
+  `Texture_displacement_map`, `Texture_displacements`, `Terrain_data::has_texture_displacements()`,
+  `get_texture_map_record()`, `set_texture_map_freshness()`, `swap_texture_displacements()`,
+  `find_texture_displacement()`, `gather_texture_displacements()`, `hash_texture_displacements()`,
+  `make_texture_displacements()`, `Chunk_mesh_buffers::texture_displacements`, `displacement_bytes_magic`,
+  `displacement_bytes_version`, `displacement_bytes_header_size`, `Displacement_read_result`,
+  `c_str(Displacement_read_result)`, `get_displacement_byte_size()`, `write_displacement_bytes()` and
+  `read_displacement_bytes()`.
+- `erhe::asset_store`: `Item_kind::terrain_texcoord` (13), the texture displacements of one terrain region.
 - `erhe::terrain`: area transport (`doc/erhe/terrain.md` "Area transport") - `Terrain_density`,
   `make_terrain_density()`, `Transport_iteration`, `c_str(Transport_iteration)`, `Transport_progress`,
   `Transport_parameters`, `Area_error`, `Transport_level_report`, `Transport_result`, `is_valid_density_grid()`,
@@ -442,6 +453,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::terrain`: `get_surface_weights()` and `get_surface_weights_at()` take the `Surface_entry_mask` of the set
   palette entries.
+- `erhe::terrain`: `Region` takes an optional `Region_displacements`; `build_chunk_mesh()` adds a terrain's texture
+  displacements to texcoord 0 and `make_resampled_terrain()` resamples them (`doc/erhe/terrain.md` "Chunk meshes",
+  "Resampling").
 
 - `erhe::scene_renderer`: `Material_buffer::write_records()` takes the layer slots of each record (`slot_layers`).
 
