@@ -51,8 +51,8 @@ constexpr uint32_t c_variant   = Property_flags::serialize | Property_flags::aff
 // whose carrier is conditional on something other than the value itself -
 // alpha_cutoff (written only in the MASK alpha mode), normal_texture_scale
 // and occlusion_texture_strength (only with that slot's texture bound),
-// circular_brushed_metal_texgen_mode (only with the brushed metal block on)
-// and reflectance (no glTF carrier at all) - are deliberately NOT flagged.
+// and circular_brushed_metal_texgen_mode (only with the brushed metal block
+// on) - are deliberately NOT flagged.
 constexpr uint32_t c_native                  = Property_flags::serialize | Property_flags::native_gltf;
 constexpr uint32_t c_partition_native        = c_partition | Property_flags::native_gltf;
 constexpr uint32_t c_variant_native          = c_variant   | Property_flags::native_gltf;
@@ -131,7 +131,7 @@ const Property<float> Material::metallic_property = Property<float>::register_pr
     "metallic", c_owner, Property_metadata{.default_value = 0.0f, .inherits = true, .flags = c_native, .ui = slider(0.0f, 1.0f, "Metallic", {}, is_lit)}, unit_range
 );
 const Property<float> Material::reflectance_property = Property<float>::register_property(
-    "reflectance", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .ui = slider(0.35f, 1.0f, "Reflectance", {}, is_lit)}
+    "reflectance", c_owner, Property_metadata{.default_value = 0.5f, .inherits = true, .flags = c_native, .ui = slider(0.35f, 1.0f, "Reflectance", {}, is_lit)}
 );
 const Property<glm::vec3> Material::emissive_property = Property<glm::vec3>::register_property(
     "emissive", c_owner, Property_metadata{.default_value = glm::vec3{0.0f, 0.0f, 0.0f}, .inherits = true, .flags = c_native, .ui = Property_ui{.presentation = Property_ui::Presentation::color, .label = "Emissive"}}

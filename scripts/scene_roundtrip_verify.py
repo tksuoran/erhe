@@ -592,6 +592,9 @@ def norm_animation(animation):
     }
 
 
+NATIVE_GLTF_FLAG = 1 << 5  # erhe::property::Property_flags::native_gltf
+
+
 def snapshot_scene(scene_name, material_names, detail_nodes):
     """Collect the diffable MCP-visible state of a scene."""
     snap = {}
@@ -620,14 +623,22 @@ def snapshot_scene(scene_name, material_names, detail_nodes):
     # and a round trip must not turn it into a local one. Only the default
     # set is compared: a value a material's STYLE supplies still imports as
     # local, because the native glTF fields carry the styled material's
-    # effective value (doc/plans/gltf_properties_extension.md).
+    # effective value (doc/plans/gltf_properties_extension.md). A local
+    # value equal to the default of a property a native field carries
+    # (Property_flags::native_gltf) is recorded apart: "the native field plus
+    # the default elision" reconstructs it as a default (property_metadata.hpp).
     snap["material_default_sources"] = {}
+    snap["material_authored_defaults"] = {}
     for material in materials:
         if material.get("name") not in material_names:
             continue
         properties = call("get_item_properties", {"item_id": material["id"]}).get("properties", [])
         snap["material_default_sources"][material["name"]] = sorted(
             p["name"] for p in properties if p.get("source") == "default"
+        )
+        snap["material_authored_defaults"][material["name"]] = sorted(
+            p["name"] for p in properties
+            if (p.get("source") == "local") and (p.get("local") == p.get("default")) and ((p.get("flags", 0) & NATIVE_GLTF_FLAG) != 0)
         )
 
     animations = call("get_scene_animations", {"scene_name": scene_name}).get("animations", [])
@@ -1278,6 +1289,11 @@ def section_reload_and_diff():
     check(S, "graph mesh re-baked on load", wait_for_mesh_child(loaded_scene, "P6 GM Node", tries=300))
 
     loaded = snapshot_scene(loaded_scene, exported_materials, detail_nodes)
+    # The authored values equal to their default load as defaults (D32).
+    original["material_default_sources"] = {
+        name: sorted(set(defaults) | set(original["material_authored_defaults"].get(name, [])))
+        for name, defaults in original["material_default_sources"].items()
+    }
     for key in ["nodes", "materials", "material_default_sources", "animations", "brushes", "graph_meshes", "graph_textures", "node_details"]:
         mismatches = []
         diff_json(loaded[key], original[key], key, mismatches)

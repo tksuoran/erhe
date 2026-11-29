@@ -51,8 +51,8 @@ behavior; these are the registrations that have it:
   outer_spot_angle, cast_shadow (temperature has no glTF carrier).
 - `Camera`: every projection field, infinite_z_far, exposure, shadow_range
   - `ERHE_camera` writes the complete projection on every export.
-- `Material`: base_color, opacity, roughness, metallic, emissive, ior,
-  transmission, normalmap_encoding, bxdf_model, blending_mode,
+- `Material`: base_color, opacity, roughness, metallic, reflectance,
+  emissive, ior, transmission, normalmap_encoding, bxdf_model, blending_mode,
   double_sided, use_circular_brushed_metal, use_aniso_control and the five
   texture slots. The fields whose carrier is conditional on something
   other than the value itself are deliberately absent: alpha_cutoff (only
@@ -60,7 +60,7 @@ behavior; these are the registrations that have it:
   occlusion_texture_strength (only with that slot's texture bound),
   circular_brushed_metal_texgen_mode (only with the brushed metal block
   on), the per-slot texgen / UV transform / sampler fields (only with the
-  slot bound), and reflectance (no glTF carrier at all).
+  slot bound).
 - `Mesh_primitive`: material (the glTF primitive's material index).
 - `Collision_filter`: collision_systems, collide_with_systems,
   not_collide_with_systems - the `KHR_physics_rigid_bodies`

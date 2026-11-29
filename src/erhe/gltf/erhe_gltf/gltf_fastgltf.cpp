@@ -8862,6 +8862,9 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
                         material->set_back_base_color(back_base_color);
                     }
                 }
+                if (read_float(extension_object, "reflectance", float_value)) {
+                    material->set_reflectance(float_value);
+                }
                 if (read_float(extension_object, "back_roughness", float_value)) {
                     material->set_back_roughness(float_value);
                 }
@@ -11708,7 +11711,8 @@ private:
             (data.detail_blend_noise_space      != detail_defaults.detail_blend_noise_space     ) ||
             detail_texture_index.has_value();
 
-        const bool emit_leaf_back = (data.bxdf_model == erhe::primitive::Bxdf_model::leaf);
+        const bool emit_leaf_back   = (data.bxdf_model == erhe::primitive::Bxdf_model::leaf);
+        const bool emit_reflectance = (data.reflectance != erhe::primitive::Material_values{}.reflectance);
 
         if (!emit_roughness_y &&
             !emit_bxdf_model &&
@@ -11719,7 +11723,8 @@ private:
             !data.use_aniso_control &&
             !emit_style &&
             !emit_detail_blend &&
-            !emit_leaf_back)
+            !emit_leaf_back &&
+            !emit_reflectance)
         {
             return;
         }
@@ -11757,6 +11762,10 @@ private:
         }
         if (emit_normalmap_encoding) {
             fields += fmt::format("{}\"normalmap_encoding\":\"{}\"", separator, normalmap_encoding_to_c_str(data.normalmap_encoding));
+            separator = ",";
+        }
+        if (emit_reflectance) {
+            fields += fmt::format("{}\"reflectance\":{}", separator, data.reflectance);
             separator = ",";
         }
         if (emit_leaf_back) {

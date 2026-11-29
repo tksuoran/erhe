@@ -109,8 +109,8 @@ double-sided material, leaf or not:
   extensions' textures are not read; a log line names the material.
 - Export: a leaf material with `diffuse_transmission > 0` writes the
   extension, and `KHR_materials_volume` when its thickness is above 0; the
-  back face rides `ERHE_material` (`back_base_color`,
-  `back_roughness`, `back_reflectance`;
+  front reflectance and the back face ride `ERHE_material`
+  (`reflectance`, `back_base_color`, `back_roughness`, `back_reflectance`;
   [../gltf_extensions/ERHE_material.md](../gltf_extensions/ERHE_material.md)).
 
 ## Content library

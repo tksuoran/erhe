@@ -34,6 +34,8 @@ no divergent fields gets no extension at all. `unlit` rides the standard
 - `bxdf_model`: one of `unlit`, `isotropic_brdf`, `anisotropic_brdf`,
   `anisotropic_slope`, `anisotropic_engine_ready`, `leaf` (emitted for values
   not covered by `KHR_materials_unlit` / the default `isotropic_brdf`).
+- `reflectance`: the dielectric specular reflectance of the (front) face,
+  which no core glTF field carries (emitted when != 0.5, the default).
 - `back_base_color` (`[r, g, b]`), `back_roughness`, `back_reflectance`: the
   back face of a `leaf` material (emitted for every `leaf` material). Its
   diffuse transmission rides the standard

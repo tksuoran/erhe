@@ -1852,7 +1852,7 @@ TEST(Gltf_roundtrip, mesh_lod_on_stored_vertex_streams)
 } // anonymous namespace
 
 // A leaf material (doc/plans/leaf_material.md) keeps its model, its back face
-// (ERHE_material) and its diffuse transmission
+// (ERHE_material), its front reflectance and its diffuse transmission
 // (KHR_materials_diffuse_transmission) through an export and a parse.
 TEST(Gltf_roundtrip, leaf_material_round_trips)
 {
@@ -1868,6 +1868,7 @@ TEST(Gltf_roundtrip, leaf_material_round_trips)
     values.bxdf_model                 = erhe::primitive::Bxdf_model::leaf;
     values.double_sided               = true;
     values.base_color                 = glm::vec3{0.0625f, 0.25f, 0.03125f};
+    values.reflectance                = 0.625f;
     values.back_base_color            = glm::vec3{0.125f, 0.25f, 0.0625f};
     values.back_roughness             = 0.75f;
     values.back_reflectance           = 0.375f;
@@ -1885,6 +1886,7 @@ TEST(Gltf_roundtrip, leaf_material_round_trips)
     EXPECT_EQ(loaded_values.bxdf_model,                 erhe::primitive::Bxdf_model::leaf);
     EXPECT_TRUE(loaded_values.double_sided);
     EXPECT_EQ(loaded_values.base_color,                 values.base_color);
+    EXPECT_EQ(loaded_values.reflectance,                values.reflectance);
     EXPECT_EQ(loaded_values.back_base_color,            values.back_base_color);
     EXPECT_EQ(loaded_values.back_roughness,             values.back_roughness);
     EXPECT_EQ(loaded_values.back_reflectance,           values.back_reflectance);
