@@ -4995,6 +4995,21 @@ def run_paint_tool(editor, scene):
         paint_call(editor, scene, "undo")
         check("paint tool: undo of the tool's paint stroke restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0)
 
+        # A right paint drag paints the right button's own entry (2), not the left one's (3).
+        editor.call("terrain_set_tool_settings", {"entry": 3, "right_operation": "paint", "right_entry": 2})
+        depth = len(undo_entries(editor))
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "button": "right"})
+        editor.wait_idle()
+        entries = undo_entries(editor)
+        brush = (tool_state(editor).get("brush") or {}).get("center", [PAINT_TOOL[0], 0.0, PAINT_TOOL[1]])
+        weights = paint_weights(editor, scene, [brush[0], brush[2]])
+        check("paint tool: a right paint drag records one paint entry; the samples under the pointer take the right button's entry 2, not the left's 3",
+              (len(entries) == depth + 1) and ("Terrain stroke paint" in entries[-1].get("description", "")) and (weights is not None) and (weights[2] > 0.99),
+              f"depth {len(entries)} / {depth + 1}, weights {weights}")
+        if len(entries) == depth + 1:
+            paint_call(editor, scene, "undo")
+        editor.call("terrain_set_tool_settings", {"right_entry": 5})
+
         # Material smudge on the left button and material smooth on the right, over a spot of entry 3 under the pointer.
         brush = (tool_state(editor).get("brush") or {}).get("center", [PAINT_TOOL[0], 0.0, PAINT_TOOL[1]])
         spot = paint_stroke(editor, scene, "paint", [[brush[0], brush[2]]], entry=3, radius=2.0)
