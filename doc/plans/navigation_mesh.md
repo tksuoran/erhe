@@ -78,6 +78,16 @@ What it reads from the landed subsystem:
 - A second Bistro build of the same input measured 0.39 s and 1.20 s;
   find what varies.
 
+- Recast's `rcBuildPolyMeshDetail` at a sample distance of 0 never ends
+  (`triangulateHull` on an empty hull, memory growing by about 1 GB per
+  second), so `make_recast_config()` passes at least one cell
+  (`doc/editor/navigation.md` "Settings"). A detail mesh without sampling
+  needs `buildPolyDetail` fixed in a fork; report it upstream.
+- With `agent_max_climb` under two cell heights the climb rounds down to
+  one cell or none, and ground of any real slope stops connecting on
+  coarse cells (cell size 1.0, cell height 0.25: about 14 degrees), which
+  leaves an almost empty mesh without a message. The status could say so.
+
 ## Not verified
 
 - The Clang and MSVC builds, the Android build (both options forced off

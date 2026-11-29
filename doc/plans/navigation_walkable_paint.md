@@ -215,9 +215,6 @@ Before the user's test:
   alternative, the automatic class derived in the fragment shader from
   the normal, differs from the build's class when `terrain_slope_radius`
   smooths the slope.
-- Build Navigation Mesh on a 1024 x 1024 sample noise terrain (cell size
-  1.0, cell height 0.25, tile size 128) was killed by the kernel for
-  memory about 20 s into the tile stage: the cause is to be located.
 
 5. The user's windowed test, then the final pass (the whole suites; the
    validation run with the overlay on showed no error).
