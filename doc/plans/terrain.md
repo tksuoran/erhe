@@ -50,8 +50,9 @@ User, 2026-11-28:
 
 User, 2026-11-28, on the first rendered terrain:
 
-- G10 Shadow acne on the terrain is acceptable in the minimum viable
-  product; removing it is future work ("Later").
+- G10 Shadow acne on the terrain is solved (user, 2026-11-29): the preset
+  combination of `doc/plans/open_items.md` "Rendering features" removes
+  it.
 - G11 Visible faceting of chunks at the coarser levels of detail at mid
   distance is acceptable in the minimum viable product; smoother level
   transitions are future work ("Later").
@@ -261,6 +262,17 @@ after the user's rulings on it.
   (`doc/plans/detail_blend_weight.md` B3.2) is left out by G5 (T5.4).
   It is planned in `doc/plans/terrain_height_blend.md`.
 
+## Ready to work on
+
+Promoted by the user (2026-11-29: "ready to work on, and queue"); each starts
+with its requirements (`doc/plans/open_items.md` "Work order"):
+
+- Surface materials beyond the palette and the height blend: color map
+  (tint) and wetness painting, macro variation, detiling, dual scaling,
+  projection on steep slopes, displacement and tessellation (G5).
+- Content placed on a terrain follows the terrain when the height under
+  it is sculpted (`doc/plans/level_kit_surface_attachment.md`).
+
 ## Later
 
 Taken up when the user promotes them into an increment:
@@ -274,12 +286,6 @@ Taken up when the user promotes them into an increment:
   the camera, view-relative precision (G1).
 - Procedural terrain beyond T1.5: a node graph feeding the height map,
   erosion, stamps, non-destructive layers (G8).
-- Height blended material boundaries, color map (tint) and wetness
-  painting, macro variation, detiling, dual scaling, projection on steep
-  slopes, displacement and tessellation (G5).
-- Content placed on a terrain follows the terrain when the height under
-  it is sculpted (`doc/plans/level_kit_surface_attachment.md`).
-- Shadow acne on lit terrain slopes (G10).
 - Level of detail without visible faceting or switches: geomorphing, a
   terrain specific error threshold, normals from a height texture (G11).
 - A world background outside the regions (flat or noise).

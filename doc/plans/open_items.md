@@ -16,7 +16,8 @@ decision or hardware (Quest, the external 120 Hz display, an NVIDIA GPU):
 ask the user which to pick. Item 14 starts with writing its plan. Items 15,
 17, 18 and 20 wait for the user's review. Item 21 continues at its final pass. Item 22 waits
 for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
-the user's review.
+the user's review. Item 30 waits for the user's test. Items 31 and 32 are
+promoted by the user and start with their requirements.
 
 0. The user rulings on the D8 coder decisions ("Prepared assets" below,
    `doc/plans/prepared_assets_design.md` D8).
@@ -118,6 +119,15 @@ the user's review.
     automatic border and painted walkability. Steps 1 to 4 are built; the
     user's windowed test is next, then the final pass
     (`doc/plans/navigation_walkable_paint.md` "Build order").
+31. Terrain surface materials beyond the palette and the height blend
+    (tint and wetness painting, macro variation, detiling, dual scaling,
+    steep slope projection, displacement and tessellation): requirements
+    first, as questions for the user (`doc/plans/terrain.md` "Ready to
+    work on").
+32. Content placed on a terrain follows the terrain when the height under
+    it is sculpted: requirements first, as questions for the user
+    (`doc/plans/terrain.md` "Ready to work on",
+    `doc/plans/level_kit_surface_attachment.md`).
 
 ## Quest session follow-ups
 
@@ -596,9 +606,9 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
   `normal_offset` and vanish with `shadow_cull_mode` `cull_front`. The
   receiver plane extrapolated across an edge is compared against the
   neighbour triangle's depth; the mode needs a crease term
-  (`doc/erhe/shadows.md`, the receiver plane taps). Accepted on terrain in
-  its first increment (`doc/plans/terrain.md` G10). A preset
-  combination that removes them on terrain (user, 2026-11-29):
+  (`doc/erhe/shadows.md`, the receiver plane taps). Solved on terrain
+  (`doc/plans/terrain.md` G10, user, 2026-11-29) by a preset
+  combination (user, 2026-11-29):
   `shadow_bias` `normal_offset` in place of slope scaled "hides most
   issues", and with it a shadow depth bias constant of 1 and slope of -1
   "removes remaining aliasing". The crease term stays open for the
