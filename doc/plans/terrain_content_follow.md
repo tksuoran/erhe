@@ -1,6 +1,6 @@
 # Terrain: content follows the sculpted height
 
-Status: proposed
+Status: in progress
 
 Requirements questions and a design proposal for content that stands on a
 terrain and follows it when the height under it is sculpted. The document
@@ -239,6 +239,31 @@ The first increment:
   - Recommended: a now and b next. A layout spans more ground than one
     rise describes, and b reuses the generation that already snaps each
     element.
+
+## Rulings
+
+User, 2026-11-30: "Work independently, i'll review later". The questions
+are therefore answered with the recommendations, each open to the user's
+review: F1 b, F2 a, F3 a, F4 a, F5 a, F6 a, F7 a, F8 a, F9 a, F10 a. The
+mechanism is option B.
+
+## Build order
+
+One step is one commit and one coder brief; a step runs its own test
+cases and verify group only.
+
+1. The follow at a height stroke's end: the before height of a stroke
+   record (`erhe::terrain`), the standing test (F3 a), the moves in the
+   stroke's undo entry, the connector rule (F9 a), the Move Content switch
+   and `terrain_stroke` `move_content` with the moved count, the per item
+   Y translation lock (F8 a). `scripts/terrain_verify.py`, a group
+   `follow`: a mesh resting on the ground, one sunk into it and a child of
+   a resting one follow a raise and a lower by the rise under the origin;
+   one hovering clear stays; one with the Y lock stays; undo and redo
+   restore poses and heights together; a cancelled stroke moves nothing;
+   with the switch off nothing moves; a dynamic body is moved by the lift
+   rule alone; the cost of the walk in a scene of 2,000 nodes is logged.
+2. The user's windowed test ("Recommendation"), then the final pass.
 
 ## Later
 

@@ -1,6 +1,6 @@
 # Terrain: surface materials beyond the palette
 
-Status: proposed
+Status: in progress
 
 Requirements questions for the surface material features of Terrain3D
 that the palette and the height blend leave out. The document extends
@@ -252,6 +252,58 @@ gain on small terrains (G1).
   - Recommended: a. An axis per feature lets a Quest preset turn a
     feature off without a redesign, and the measurement joins the G2
     verification.
+
+## Rulings
+
+User, 2026-11-30: "Work independently, i'll review later". The questions
+are therefore answered with the recommendations, each open to the user's
+review: M1 b, M2 a, M3 b, M4 a, M5 b, M6 b, M7 a, M8 b, M9 a, M10 a,
+M11 a, M12 a. The first round is F1, F2 and F3.
+
+## Design of the first round
+
+- D1 The color layer. One `Color_sample` of 4 bytes per sample beside the
+  surface map: `tint` (RGB, unorm8, white unpainted) and `wetness`
+  (unorm8, 0 unpainted). It follows the surface map everywhere: region add
+  and remove, Upsample (the nearest source sample) and Downsample, a byte
+  form of its own (absent while every sample is neutral), the store, the
+  stroke record and undo.
+- D2 Dabs. `tint` blends the tint toward the dab's color by strength and
+  falloff over time, as spray does for a palette entry; `wet` raises and
+  `dry` lowers the wetness the same way. Painting white is the way to
+  take a tint off.
+- D3 Drawing. The chunk build writes the tint into the vertex color, so
+  it multiplies the base color with and without a palette (without one it
+  multiplies the height and slope ramp). Under a palette the vertex color
+  alpha carries the wetness and the layered material reads it as wetness
+  (a shader key axis); without a palette the alpha stays 1 and wetness is
+  not drawn.
+- D4 Wetness in the shader: roughness is mixed toward a wet roughness and
+  the base color toward a darker one, by the wetness times two terrain
+  settings (Wet Roughness, default 0.15; Wet Darkening, default 0.4).
+- D5 Macro variation: terrain settings (on, two colors, two scales in
+  metres, a strength) in the terrain material's record; the base color is
+  multiplied by a mix of the two colors by `erhe_surface_noise()` of the
+  world position at the two scales; a shader key axis; off by default.
+- D6 Tool and MCP: the Terrain tool operations Tint, Wet and Dry on
+  either button, a Tint Color in Tool Properties shown while a button
+  holds Tint; `terrain_stroke` takes them with `color`; `terrain_get`
+  reports the layer's hash; a debug read of a sample's tint and wetness.
+
+## Build order of the first round
+
+One step is one commit and one coder brief; a step runs its own test
+cases and verify group only.
+
+1. `erhe::terrain`: the color layer, its dabs, byte form, resample and
+   region rules (D1, D2), with tests.
+2. The editor: the layer in the store and undo, the tint in the chunk
+   vertex color, the Tint operation in the tool and MCP (D3 first
+   sentence, D6). `scripts/terrain_verify.py`, a group `tint`.
+3. Wetness: the alpha, the shader axis, the two settings, the Wet and Dry
+   operations (D3, D4, D6). The variant compile test and the group.
+4. Macro variation (D5). The variant compile test and the group.
+5. The user's windowed test, then the final pass.
 
 ## Later
 

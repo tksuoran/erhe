@@ -17,7 +17,7 @@ ask the user which to pick. Item 14 starts with writing its plan. Items 15,
 17, 18 and 20 wait for the user's review. Item 21 continues at its final pass. Item 22 waits
 for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
-promoted by the user and start with their requirements.
+being built and wait for the user's review of their rulings.
 
 0. The user rulings on the D8 coder decisions ("Prepared assets" below,
    `doc/plans/prepared_assets_design.md` D8).
@@ -119,14 +119,15 @@ promoted by the user and start with their requirements.
     automatic border and painted walkability. Steps 1 to 4 are built; the
     user's windowed test is next, then the final pass
     (`doc/plans/navigation_walkable_paint.md` "Build order").
-31. Terrain surface materials beyond the palette and the height blend
-    (tint and wetness painting, macro variation, detiling, dual scaling,
-    steep slope projection, displacement and tessellation): the user
-    answers the questions M1 - M12 of `doc/plans/terrain_materials.md`,
-    then the design and the build order.
-32. Content placed on a terrain follows the terrain when the height under
-    it is sculpted: the user answers the questions F1 - F10 of
-    `doc/plans/terrain_content_follow.md`, then the build order.
+31. Terrain surface materials, first round (tint and wetness painting,
+    macro variation): being built on the planner's recommendations (user,
+    2026-11-30: "Work independently, i'll review later"); the user reviews
+    the answers M1 - M12 and tests windowed
+    (`doc/plans/terrain_materials.md` "Build order of the first round").
+32. Content placed on a terrain follows the sculpted height: being built
+    on the planner's recommendations, as item 31; the user reviews the
+    answers F1 - F10 and tests windowed
+    (`doc/plans/terrain_content_follow.md` "Build order").
 
 ## Quest session follow-ups
 
