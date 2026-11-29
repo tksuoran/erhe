@@ -53,7 +53,7 @@ public:
 };
 
 // The version of the byte form; read_navigation_mesh() refuses every other.
-inline constexpr uint32_t c_navigation_mesh_format_version = 2;
+inline constexpr uint32_t c_navigation_mesh_format_version = 3;
 
 // Byte form of the navigation mesh item: header, settings, Detour tiles, polygon arrays and the build record.
 [[nodiscard]] auto write_navigation_mesh(const Navigation_mesh& navigation_mesh, const Navigation_build_record& record) -> std::vector<uint8_t>;

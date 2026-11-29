@@ -34,21 +34,22 @@ and the editor log only, so `editor_navigation_tests`
   units: heights round up, the climb rounds down, the radius rounds up, the
   region sizes become cell areas.
 - `Navigation_input`: per input mesh, positions and triangle indices in one
-  common space, Y up.
+  common space, Y up, and optionally one `Navigation_triangle_area` per
+  triangle ("Areas").
 - `build_navigation_mesh()` (`navigation_build.hpp`, `ERHE_USE_RECAST`):
   a tiled build. The tile grid covers `region_min` / `region_max`, or the
   union of the input bounds when both are zero. Each tile is one executor
-  task running Recast's pipeline (heightfield, walkable triangles and
+  task running Recast's pipeline (heightfield, the triangle areas and
   rasterization, the span filters, compact heightfield, erosion by the agent
   radius, the region builder `partitioning` names, contours, polygon mesh,
-  detail mesh, Detour tile data). The tiles are added to the Detour
+  detail mesh, Detour tile data; "Areas" has what the areas change). The tiles are added to the Detour
   navigation mesh in tile grid order on the calling thread, so the result is
   a function of the input and the settings alone. Recast's log goes to the
   `editor.navigation` log category.
 - `Navigation_mesh` (`navigation_mesh.hpp`): owns the Detour navigation mesh
   and, filled from it in tile grid order, the vertices, polygons (vertex
   indices, neighbours across tiles, detail triangles, area in square meters,
-  island, `reachable` flag), the bounds, the totals, the islands and one
+  `area_type`, island, `reachable` flag), the bounds, the totals, the islands and one
   Detour query ("Islands and queries"). `fill_from_detour()` fills them; the
   build and the read of the byte form call it.
   `mark_reachable()` finds per seed the nearest polygon within the seed
@@ -60,16 +61,70 @@ and the editor log only, so `editor_navigation_tests`
   installed mesh on a worker; `set_reachable()` writes such an array.
 - `write_navigation_mesh()` / `read_navigation_mesh()`
   (`navigation_mesh_io.hpp`): the versioned byte form
-  (`c_navigation_mesh_format_version`, 2) - the settings the build ran with,
-  the Detour mesh parameters, each tile's Detour data, the polygon arrays and
-  the build record (`Navigation_build_record`, "Saving"). Floats are written
+  (`c_navigation_mesh_format_version`, 3) - the settings the build ran with,
+  the Detour mesh parameters, each tile's Detour data, the polygon arrays
+  (each polygon's `area_type` among them) and the build record (`Navigation_build_record`, "Saving"). Floats are written
   bit for bit; a read refuses any other version, a polygon array that does not
   match the tiles and trailing bytes, and returns the reason for its caller to
   log.
 
+## Areas
+
+Each span and polygon carries a Recast area id, `Navigation_area`
+(`navigation_build_settings.hpp`): `walkable` (63, `RC_WALKABLE_AREA`),
+`forced_walkable` (62) and `steep` (1); a span without an area
+(`RC_NULL_AREA`, 0) makes no polygon.
+
+- A mesh of `Navigation_input` without triangle areas is classified by
+  Recast's slope test (`rcMarkWalkableTriangles`): a triangle up to
+  `agent_max_slope` is `walkable`, a steeper one has no area. So a wall
+  gives no polygon. Every input mesh of the editor's build is such a mesh.
+- A mesh with triangle areas skips the slope test: each triangle has its
+  `Navigation_triangle_area`, `walkable`, `forced_walkable`, `steep` or
+  `blocked` (no area). A count that differs from the mesh's triangle count,
+  or a value outside the four, fails the build.
+- Where the rasterization merges the spans of several triangles in one voxel
+  column and their tops lie within `agent_max_climb`, the span takes the
+  largest id; otherwise it takes the area of the top surface. So within
+  the climb a walkable triangle beats a steep one in a column, and any
+  ground beats `blocked`.
+- The ledge filter (`rcFilterLedgeSpans`) removes a span beside a drop or on
+  a slope whose neighbours differ by more than the climb, which every steep
+  span is. The tile build reads the area of each `steep` and
+  `forced_walkable` span before it and writes it back after it, so those
+  spans keep their area; the low-hanging-obstacle filter before it and the
+  low-ceiling filter after it run as for any span.
+- In the compact height field `forced_walkable` becomes `walkable` before
+  the erosion, so the forced ground and the walkable ground around it are
+  one area. The erosion measures the distance to a span that lacks a
+  connected neighbour with an area, whatever the area: it erodes at walls,
+  at `blocked` ground and at ledges, and not at a border between walkable
+  and steep ground. The steep ground is eroded at its own outer border.
+- Two neighbouring spans connect when their tops differ by at most the climb
+  in cells: at the default 0.15 m cells and 0.4 m climb a slope up to
+  68 degrees along a cell axis (`atan(0.4 / 0.15)`, 69.4 degrees, less the
+  rounding of the span tops to cell heights). On steeper ground the spans
+  connect only along the slope's level lines, so a `forced_walkable` slope
+  does not join its ends, and a `steep` one gives strips of polygons or
+  none.
+- The region builders, the contours and the polygon mesh keep areas apart,
+  so a border between walkable and steep ground is a polygon border. The
+  minimum region size counts the spans of a region together with the
+  regions of other areas it touches, so a small steep patch beside a floor
+  stays.
+- A polygon's `area_type` is `walkable` or `steep`. Its Detour flag is
+  `c_navigation_flag_walkable` (1) or `c_navigation_flag_steep` (2).
+
 ## Islands and queries
 
-An island is a set of polygons joined by neighbour links: a walkable area
+The islands, the reachable flags, the flood and the queries read walkable
+polygons only. A steep polygon has no island (`c_navigation_no_island`), is
+never reachable (`set_reachable()` ignores its flag) and is not found by a
+query: the mesh's Detour query filter, and the one of `find_reachable()`,
+include `c_navigation_flag_walkable` only. `Navigation_totals` counts the
+walkable polygons.
+
+An island is a set of walkable polygons joined by neighbour links: a walkable area
 reaches every point of its island and no point of another. `fill_from_detour()`
 joins the polygons across their neighbour links (both directions, so a link
 only one side holds still joins) and numbers the islands in the order of their
@@ -411,8 +466,10 @@ build settings against the saved ones are "settings changed", and its seed
 nodes and points against the saved seeds (by uid) "seeds changed" - the
 reasons of "Staleness", which from then on follow the live edits (an undo of a
 move of a reopened mesh back to its saved transform ends it). A record naming
-a missing or unreadable item, or an item of another byte form version,
-installs nothing and logs one line. A build without `ERHE_USE_DETOUR` ignores
+a missing or unreadable item, or an item of another byte form version (an
+item stored by version 2: "is not read (unsupported version 2 (expected 3))"),
+installs nothing and logs one line; the scene opens without a navigation
+mesh until the next build. A build without `ERHE_USE_DETOUR` ignores
 the record and leaves the item alone.
 
 ## Visualization
@@ -433,7 +490,8 @@ about it runs per frame.
 - Two meshes in the navigation layer (`Mesh_layer_id::navigation`, a layer
   of its own): "Navigation Mesh Reachable" (also
   `Editor_item_flags::navigation_reachable`) and "Navigation Mesh
-  Unreachable", each built only when its class has polygons. Each has one
+  Unreachable" (steep polygons included), each built only when its class
+  has polygons. Each has one
   primitive, fill triangles and edge lines, from a Geometry whose facets are
   its polygons' detail triangles over bit-equal welded vertices and whose
   mesh edges are the polygon borders alone (an edge two triangles of one
@@ -496,7 +554,8 @@ about it runs per frame.
 - `get_navigation_mesh {scene_name, reachable_only, max_polygons}`
   (`ERHE_USE_DETOUR`): `available`, `bounds_min`, `bounds_max`,
   `polygon_count`, `matching_count`, `returned_count`, `truncated` and
-  `polygons` (`index`, `tile`, `vertices`, `area`, `reachable`).
+  `polygons` (`index`, `tile`, `vertices`, `area`, `reachable`); a steep
+  polygon is listed as not reachable, and this `polygon_count` counts it.
 - `get_navigation_summary {scene_name, max_islands}` (`ERHE_USE_DETOUR`):
   `available`, `stale`, `total_area`, `reachable_area`, `polygon_count`,
   `island_count`, `reachable_island_count`, the islands largest first, at most

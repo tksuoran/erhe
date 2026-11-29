@@ -17,18 +17,35 @@
 
 namespace {
 
+using editor::Navigation_area;
 using editor::Navigation_build_settings;
 using editor::Navigation_input;
 using editor::Navigation_input_mesh;
 using editor::Navigation_mesh;
 using editor::Navigation_polygon;
 using editor::Navigation_seed_result;
+using editor::Navigation_triangle_area;
 
 class Test_geometry
 {
 public:
-    std::vector<glm::vec3> positions;
-    std::vector<uint32_t>  indices;
+    std::vector<glm::vec3>                positions;
+    std::vector<uint32_t>                 indices;
+    std::vector<Navigation_triangle_area> areas; // empty: Recast's slope test
+
+    [[nodiscard]] auto get_triangle_count() const -> std::size_t
+    {
+        return indices.size() / 3;
+    }
+
+    // The triangles from first_triangle on get the area; earlier ones without an area get walkable.
+    void set_areas_from(const std::size_t first_triangle, const Navigation_triangle_area area)
+    {
+        areas.resize(get_triangle_count(), Navigation_triangle_area::walkable);
+        for (std::size_t i = first_triangle; i < areas.size(); ++i) {
+            areas[i] = area;
+        }
+    }
 
     // Corners in an order whose (a, b, c) normal points up for walkable faces.
     void add_quad(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec3& d)
@@ -59,7 +76,7 @@ public:
     [[nodiscard]] auto make_input() const -> Navigation_input
     {
         Navigation_input input;
-        input.meshes.push_back(Navigation_input_mesh{.positions = positions, .triangle_indices = indices});
+        input.meshes.push_back(Navigation_input_mesh{.positions = positions, .triangle_indices = indices, .triangle_areas = areas});
         return input;
     }
 };
@@ -408,7 +425,7 @@ TEST(Navigation, older_byte_form_version_is_refused)
     editor::Navigation_build_record record;
     std::string                     error;
     EXPECT_FALSE(editor::read_navigation_mesh(bytes, record, error));
-    EXPECT_NE(error.find("unsupported version 1"), std::string::npos) << error;
+    EXPECT_NE(error.find("unsupported version " + std::to_string(older_version)), std::string::npos) << error;
 }
 
 TEST(Navigation, floor_100m_spans_tiles_and_floods_across_them)
@@ -601,4 +618,237 @@ TEST(Navigation, read_back_mesh_keeps_islands_and_answers_queries)
     read_back->find_path({-5.0f, 0.0f, 0.0f}, {8.0f, Two_floors_and_platform::upper_y, 0.0f}, level.settings.get_seed_search_half_extents(), path);
     EXPECT_TRUE(path.found);
     EXPECT_TRUE(path.complete);
+}
+
+namespace {
+
+// Whether a polygon of the area whose detail triangles lie between y_min and y_max covers the xz point.
+[[nodiscard]] auto covered_by(const Navigation_mesh& mesh, const Navigation_area area_type, const glm::vec2& p, const float y_min, const float y_max) -> bool
+{
+    const std::span<const glm::vec3> vertices = mesh.get_detail_triangle_vertices();
+    for (const Navigation_polygon& polygon : mesh.get_polygons()) {
+        if (polygon.area_type != area_type) {
+            continue;
+        }
+        for (uint32_t t = 0; t < polygon.detail_triangle_count; ++t) {
+            const std::size_t first = 3 * static_cast<std::size_t>(polygon.first_detail_triangle + t);
+            const glm::vec3&  a     = vertices[first];
+            if ((a.y >= y_min) && (a.y <= y_max) && point_in_triangle_xz(p, a, vertices[first + 1], vertices[first + 2])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] auto area_of(const Navigation_mesh& mesh, const Navigation_area area_type) -> double
+{
+    double area = 0.0;
+    for (const Navigation_polygon& polygon : mesh.get_polygons()) {
+        if (polygon.area_type == area_type) {
+            area += static_cast<double>(polygon.area);
+        }
+    }
+    return area;
+}
+
+// A lower floor (x -10..0, y 0), a 60 degree ramp of 2 m rise along +x with the given area and an upper floor (y 2).
+class Ramp_between_floors
+{
+public:
+    static constexpr float height = 2.0f;
+
+    explicit Ramp_between_floors(const Navigation_triangle_area ramp_area)
+    {
+        run = height / std::tan(glm::radians(60.0f));
+        Test_geometry geometry;
+        geometry.add_floor(-10.0f, -3.0f, 0.0f, 3.0f, 0.0f);
+        const std::size_t ramp_triangle = geometry.get_triangle_count();
+        geometry.add_quad({0.0f, 0.0f, -3.0f}, {0.0f, 0.0f, 3.0f}, {run, height, 3.0f}, {run, height, -3.0f});
+        geometry.set_areas_from(ramp_triangle, ramp_area);
+        const std::size_t upper_triangle = geometry.get_triangle_count();
+        geometry.add_floor(run, -3.0f, run + 10.0f, 3.0f, height);
+        geometry.set_areas_from(upper_triangle, Navigation_triangle_area::walkable);
+        mesh = build(geometry, settings);
+        if (mesh) {
+            const std::vector<glm::vec3>        seeds{glm::vec3{-5.0f, 0.0f, 0.0f}};
+            std::vector<Navigation_seed_result> results;
+            EXPECT_TRUE(mesh->mark_reachable(seeds, settings.get_seed_search_half_extents(), results));
+        }
+    }
+
+    [[nodiscard]] auto is_on_ramp(const uint32_t polygon) const -> bool
+    {
+        const glm::vec3 centroid = mesh->get_polygon_centroid(polygon);
+        return (centroid.x > 0.0f) && (centroid.x < run) && (centroid.y > 0.3f) && (centroid.y < (height - 0.3f));
+    }
+
+    [[nodiscard]] auto is_on_upper_floor(const uint32_t polygon) const -> bool
+    {
+        const glm::vec3 centroid = mesh->get_polygon_centroid(polygon);
+        return (std::abs(centroid.y - height) < 0.3f) && (centroid.x > (run + 1.0f));
+    }
+
+    float                            run{0.0f};
+    Navigation_build_settings        settings{};
+    std::unique_ptr<Navigation_mesh> mesh;
+};
+
+// A 20 m floor whose 2 m square patch at x 2..4, z -1..1 has the given area.
+[[nodiscard]] auto build_floor_with_patch(const Navigation_triangle_area patch_area) -> std::unique_ptr<Navigation_mesh>
+{
+    Test_geometry geometry;
+    geometry.add_floor(-10.0f, -10.0f,  2.0f, 10.0f, 0.0f);
+    geometry.add_floor(  4.0f, -10.0f, 10.0f, 10.0f, 0.0f);
+    geometry.add_floor(  2.0f, -10.0f,  4.0f, -1.0f, 0.0f);
+    geometry.add_floor(  2.0f,   1.0f,  4.0f, 10.0f, 0.0f);
+    const std::size_t patch_triangle = geometry.get_triangle_count();
+    geometry.add_floor(  2.0f,  -1.0f,  4.0f,  1.0f, 0.0f);
+    geometry.set_areas_from(patch_triangle, patch_area);
+    std::unique_ptr<Navigation_mesh> mesh = build(geometry);
+    if (mesh) {
+        const std::vector<glm::vec3>        seeds{glm::vec3{-8.0f, 0.0f, -8.0f}};
+        std::vector<Navigation_seed_result> results;
+        EXPECT_TRUE(mesh->mark_reachable(seeds, Navigation_build_settings{}.get_seed_search_half_extents(), results));
+    }
+    return mesh;
+}
+
+} // anonymous namespace
+
+TEST(Navigation, steep_ramp_between_floors_joins_neither_island)
+{
+    Ramp_between_floors level{Navigation_triangle_area::steep};
+    ASSERT_TRUE(level.mesh);
+    std::size_t ramp_steep    = 0;
+    std::size_t ramp_walkable = 0;
+    std::size_t upper         = 0;
+    std::size_t upper_reached = 0;
+    const std::span<const Navigation_polygon> polygons = level.mesh->get_polygons();
+    for (uint32_t i = 0, end = static_cast<uint32_t>(polygons.size()); i < end; ++i) {
+        const Navigation_polygon& polygon = polygons[i];
+        if (polygon.area_type == Navigation_area::steep) {
+            EXPECT_EQ(polygon.island, editor::c_navigation_no_island);
+            EXPECT_FALSE(polygon.reachable);
+        } else {
+            ASSERT_LT(polygon.island, level.mesh->get_islands().size());
+        }
+        if (level.is_on_ramp(i)) {
+            ramp_steep    += (polygon.area_type == Navigation_area::steep)    ? 1 : 0;
+            ramp_walkable += (polygon.area_type == Navigation_area::walkable) ? 1 : 0;
+        }
+        if (level.is_on_upper_floor(i)) {
+            ++upper;
+            upper_reached += polygon.reachable ? 1 : 0;
+        }
+    }
+    EXPECT_GT(ramp_steep, 0u);
+    EXPECT_EQ(ramp_walkable, 0u);
+    EXPECT_GT(upper, 0u);
+    EXPECT_EQ(upper_reached, 0u);
+    EXPECT_EQ(level.mesh->get_islands().size(), 2u);
+    EXPECT_EQ(level.mesh->get_reachable_island_count(), 1u);
+    EXPECT_GT(area_of(*level.mesh, Navigation_area::steep), 0.5 * 6.0 * 2.0); // about 6 m by 2.3 m of slope
+    EXPECT_NEAR(level.mesh->get_totals().total_area, area_of(*level.mesh, Navigation_area::walkable), 1.0e-3);
+
+    // The queries see walkable polygons only.
+    const glm::vec3 ramp_middle{0.5f * level.run, 0.5f * Ramp_between_floors::height, 0.0f};
+    EXPECT_FALSE(level.mesh->find_nearest_point(ramp_middle, glm::vec3{0.2f, 0.3f, 0.2f}).found);
+    editor::Navigation_path_result path;
+    level.mesh->find_path({-5.0f, 0.0f, 0.0f}, {level.run + 5.0f, Ramp_between_floors::height, 0.0f}, level.settings.get_seed_search_half_extents(), path);
+    EXPECT_FALSE(path.found);
+    EXPECT_EQ(path.failure, editor::Navigation_path_failure::different_islands);
+}
+
+TEST(Navigation, forced_walkable_ramp_of_60_degrees_joins_the_floors)
+{
+    Ramp_between_floors level{Navigation_triangle_area::forced_walkable};
+    ASSERT_TRUE(level.mesh);
+    std::size_t upper         = 0;
+    std::size_t upper_reached = 0;
+    const std::span<const Navigation_polygon> polygons = level.mesh->get_polygons();
+    for (uint32_t i = 0, end = static_cast<uint32_t>(polygons.size()); i < end; ++i) {
+        EXPECT_EQ(polygons[i].area_type, Navigation_area::walkable);
+        if (level.is_on_upper_floor(i)) {
+            ++upper;
+            upper_reached += polygons[i].reachable ? 1 : 0;
+        }
+    }
+    // The ramp's polygons merge with the floors', so its middle is checked by cover.
+    EXPECT_TRUE(covered_by(*level.mesh, Navigation_area::walkable, {0.5f * level.run, 0.0f}, -0.5f, Ramp_between_floors::height + 0.5f));
+    EXPECT_GT(upper, 0u);
+    EXPECT_EQ(upper_reached, upper);
+    EXPECT_EQ(level.mesh->get_islands().size(), 1u);
+
+    editor::Navigation_path_result path;
+    level.mesh->find_path({-5.0f, 0.0f, 0.0f}, {level.run + 5.0f, Ramp_between_floors::height, 0.0f}, level.settings.get_seed_search_half_extents(), path);
+    EXPECT_TRUE(path.found);
+    EXPECT_TRUE(path.complete);
+}
+
+TEST(Navigation, blocked_patch_has_the_agent_radius_margin_and_steep_patch_none)
+{
+    std::unique_ptr<Navigation_mesh> blocked = build_floor_with_patch(Navigation_triangle_area::blocked);
+    std::unique_ptr<Navigation_mesh> steep   = build_floor_with_patch(Navigation_triangle_area::steep);
+    ASSERT_TRUE(blocked);
+    ASSERT_TRUE(steep);
+
+    // 0.1 m from the patch's edge, inside the 0.3 m agent radius; 0.6 m out both are walkable.
+    for (const glm::vec2 near_edge : {glm::vec2{1.9f, 0.0f}, glm::vec2{4.1f, 0.0f}, glm::vec2{3.0f, 1.1f}, glm::vec2{3.0f, -1.1f}}) {
+        EXPECT_FALSE(covered_by(*blocked, Navigation_area::walkable, near_edge, -0.5f, 0.5f)) << near_edge.x << ", " << near_edge.y;
+        EXPECT_TRUE (covered_by(*steep,   Navigation_area::walkable, near_edge, -0.5f, 0.5f)) << near_edge.x << ", " << near_edge.y;
+    }
+    EXPECT_TRUE(covered_by(*blocked, Navigation_area::walkable, {1.4f, 0.0f}, -0.5f, 0.5f));
+    EXPECT_TRUE(covered_by(*steep,   Navigation_area::steep,    {3.0f, 0.0f}, -0.5f, 0.5f));
+    EXPECT_FALSE(covered_by(*blocked, Navigation_area::steep,   {3.0f, 0.0f}, -0.5f, 0.5f));
+    EXPECT_FALSE(covered_by(*steep,   Navigation_area::walkable, {3.0f, 0.0f}, -0.5f, 0.5f));
+
+    // The steep patch is not eroded; the blocked one takes about its 8 m perimeter times the radius more.
+    EXPECT_NEAR(area_of(*steep, Navigation_area::steep), 4.0, 0.7);
+    EXPECT_EQ(area_of(*blocked, Navigation_area::steep), 0.0);
+    const double margin = area_of(*steep, Navigation_area::walkable) - area_of(*blocked, Navigation_area::walkable);
+    EXPECT_GT(margin, 1.5);
+    EXPECT_LT(margin, 4.0);
+    EXPECT_EQ(steep->get_totals().reachable_polygon_count, steep->get_totals().polygon_count);
+}
+
+TEST(Navigation, wall_without_triangle_areas_gives_no_steep_polygon)
+{
+    Test_geometry geometry;
+    geometry.add_floor(-10.0f, -10.0f, 10.0f, 10.0f, 0.0f);
+    geometry.add_box({-1.0f, 0.0f, -5.0f}, {1.0f, 3.0f, 5.0f});
+    const float run = 2.0f / std::tan(glm::radians(60.0f));
+    geometry.add_quad({4.0f, 0.0f, -3.0f}, {4.0f, 0.0f, 3.0f}, {4.0f + run, 2.0f, 3.0f}, {4.0f + run, 2.0f, -3.0f});
+    std::unique_ptr<Navigation_mesh> mesh = build(geometry);
+    ASSERT_TRUE(mesh);
+    EXPECT_GT(mesh->get_polygons().size(), 0u);
+    for (const Navigation_polygon& polygon : mesh->get_polygons()) {
+        EXPECT_EQ(polygon.area_type, Navigation_area::walkable);
+    }
+}
+
+TEST(Navigation, byte_form_round_trip_keeps_the_areas)
+{
+    Ramp_between_floors level{Navigation_triangle_area::steep};
+    ASSERT_TRUE(level.mesh);
+    const std::vector<uint8_t> bytes = editor::write_navigation_mesh(*level.mesh, editor::Navigation_build_record{});
+    editor::Navigation_build_record record;
+    std::string                     error;
+    std::unique_ptr<Navigation_mesh> read_back = editor::read_navigation_mesh(bytes, record, error);
+    ASSERT_TRUE(read_back) << error;
+    const std::span<const Navigation_polygon> expected = level.mesh->get_polygons();
+    const std::span<const Navigation_polygon> actual   = read_back->get_polygons();
+    ASSERT_EQ(actual.size(), expected.size());
+    std::size_t steep_count = 0;
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        EXPECT_EQ(actual[i].area_type, expected[i].area_type);
+        EXPECT_EQ(actual[i].island,    expected[i].island);
+        EXPECT_EQ(actual[i].reachable, expected[i].reachable);
+        steep_count += (actual[i].area_type == Navigation_area::steep) ? 1 : 0;
+    }
+    EXPECT_GT(steep_count, 0u);
+    EXPECT_EQ(read_back->get_islands().size(), 2u);
+    const glm::vec3 ramp_middle{0.5f * level.run, 0.5f * Ramp_between_floors::height, 0.0f};
+    EXPECT_FALSE(read_back->find_nearest_point(ramp_middle, glm::vec3{0.2f, 0.3f, 0.2f}).found);
+    EXPECT_EQ(editor::write_navigation_mesh(*read_back, record), bytes);
 }

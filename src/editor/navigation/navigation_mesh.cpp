@@ -17,7 +17,6 @@ static_assert(sizeof(dtPolyRef) <= sizeof(uint64_t));
 namespace {
 
 constexpr uint32_t c_no_polygon_base   = std::numeric_limits<uint32_t>::max();
-constexpr uint32_t c_no_island         = std::numeric_limits<uint32_t>::max();
 constexpr int      c_query_max_nodes   = 4096;
 constexpr int      c_max_path_polygons = 2048;
 constexpr int      c_max_path_corners  = 2048;
@@ -50,6 +49,7 @@ public:
     Navigation_query()
         : query{dtAllocNavMeshQuery()}
     {
+        filter.setIncludeFlags(c_navigation_flag_walkable);
         path        .resize(c_max_path_polygons);
         corners     .resize(3 * c_max_path_corners);
         corner_flags.resize(c_max_path_corners);
@@ -158,7 +158,8 @@ void Navigation_mesh::fill_from_detour()
             const dtPoly& poly = tile->polys[p];
             m_polygon_refs.push_back(static_cast<uint64_t>(ref_base | static_cast<dtPolyRef>(p)));
             Navigation_polygon polygon{};
-            polygon.tile = static_cast<uint32_t>(tile_index);
+            polygon.tile      = static_cast<uint32_t>(tile_index);
+            polygon.area_type = (poly.getArea() == static_cast<unsigned char>(Navigation_area::steep)) ? Navigation_area::steep : Navigation_area::walkable;
             if (poly.getType() != DT_POLYTYPE_GROUND) {
                 // Off-mesh connections are not built (doc/plans/navigation_mesh.md "Later").
                 polygon.first_vertex          = static_cast<uint32_t>(m_polygon_vertex_indices.size());
@@ -240,9 +241,16 @@ void Navigation_mesh::fill_islands()
     };
     for (uint32_t i = 0; i < polygon_count; ++i) {
         const Navigation_polygon& polygon = m_polygons[i];
+        if (polygon.area_type != Navigation_area::walkable) {
+            continue;
+        }
         for (uint32_t k = 0; k < polygon.neighbour_count; ++k) {
+            const uint32_t neighbour = m_neighbours[polygon.first_neighbour + k];
+            if (m_polygons[neighbour].area_type != Navigation_area::walkable) {
+                continue;
+            }
             const uint32_t a = find_root(i);
-            const uint32_t b = find_root(m_neighbours[polygon.first_neighbour + k]);
+            const uint32_t b = find_root(neighbour);
             if (a != b) {
                 parent[std::max(a, b)] = std::min(a, b);
             }
@@ -250,13 +258,17 @@ void Navigation_mesh::fill_islands()
     }
 
     // Island ids in the order of each island's first polygon.
-    std::vector<uint32_t> root_island(polygon_count, c_no_island);
+    std::vector<uint32_t> root_island(polygon_count, c_navigation_no_island);
     std::vector<float>    largest_area;
     const glm::vec3       far_away{std::numeric_limits<float>::max()};
     for (uint32_t i = 0; i < polygon_count; ++i) {
         Navigation_polygon& polygon = m_polygons[i];
-        const uint32_t      root    = find_root(i);
-        if (root_island[root] == c_no_island) {
+        if (polygon.area_type != Navigation_area::walkable) {
+            polygon.island = c_navigation_no_island;
+            continue;
+        }
+        const uint32_t root = find_root(i);
+        if (root_island[root] == c_navigation_no_island) {
             root_island[root] = static_cast<uint32_t>(m_islands.size());
             Navigation_island island{};
             island.bounds_min      = far_away;
@@ -326,7 +338,7 @@ auto Navigation_mesh::mark_reachable(
 void Navigation_mesh::set_reachable(const std::span<const uint8_t> reachable)
 {
     for (std::size_t i = 0, end = m_polygons.size(); i < end; ++i) {
-        m_polygons[i].reachable = (i < reachable.size()) && (reachable[i] != 0);
+        m_polygons[i].reachable = (i < reachable.size()) && (reachable[i] != 0) && (m_polygons[i].area_type == Navigation_area::walkable);
     }
     update_island_reachable();
 }
@@ -354,7 +366,8 @@ auto Navigation_mesh::find_reachable(
         return false;
     }
 
-    const dtQueryFilter   filter{};
+    dtQueryFilter filter{};
+    filter.setIncludeFlags(c_navigation_flag_walkable);
     std::vector<uint32_t> stack;
     std::size_t           found_count = 0;
     for (const glm::vec3& seed : seeds) {
@@ -393,7 +406,7 @@ auto Navigation_mesh::find_reachable(
         const Navigation_polygon& polygon = m_polygons[polygon_index];
         for (uint32_t i = 0; i < polygon.neighbour_count; ++i) {
             const uint32_t neighbour = m_neighbours[polygon.first_neighbour + i];
-            if (out_reachable[neighbour] == 0) {
+            if ((out_reachable[neighbour] == 0) && (m_polygons[neighbour].area_type == Navigation_area::walkable)) {
                 out_reachable[neighbour] = 1;
                 stack.push_back(neighbour);
             }
@@ -598,10 +611,13 @@ auto Navigation_mesh::get_reachable_island_count() const -> std::size_t
 auto Navigation_mesh::get_totals() const -> Navigation_totals
 {
     Navigation_totals totals{};
-    totals.polygon_count          = m_polygons.size();
     totals.island_count           = m_islands.size();
     totals.reachable_island_count = m_reachable_island_count;
     for (const Navigation_polygon& polygon : m_polygons) {
+        if (polygon.area_type != Navigation_area::walkable) {
+            continue;
+        }
+        ++totals.polygon_count;
         totals.total_area += static_cast<double>(polygon.area);
         if (polygon.reachable) {
             ++totals.reachable_polygon_count;

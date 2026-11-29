@@ -17,19 +17,23 @@ namespace editor {
 
 class Navigation_query;
 
+// The island of a polygon that is not walkable.
+inline constexpr uint32_t c_navigation_no_island = 0xffffffffu;
+
 class Navigation_polygon
 {
 public:
-    uint32_t tile                 {0}; // index in the order the tiles were added
-    uint32_t first_vertex         {0}; // into get_polygon_vertex_indices()
-    uint32_t vertex_count         {0};
-    uint32_t first_neighbour      {0}; // into get_neighbours()
-    uint32_t neighbour_count      {0};
-    uint32_t first_detail_triangle{0}; // into get_detail_triangle_vertices(), 3 vertices each
-    uint32_t detail_triangle_count{0};
-    float    area                 {0.0f}; // square meters
-    uint32_t island               {0};    // into get_islands()
-    bool     reachable            {false};
+    uint32_t        tile                 {0}; // index in the order the tiles were added
+    uint32_t        first_vertex         {0}; // into get_polygon_vertex_indices()
+    uint32_t        vertex_count         {0};
+    uint32_t        first_neighbour      {0}; // into get_neighbours(), walkable and steep
+    uint32_t        neighbour_count      {0};
+    uint32_t        first_detail_triangle{0}; // into get_detail_triangle_vertices(), 3 vertices each
+    uint32_t        detail_triangle_count{0};
+    float           area                 {0.0f}; // square meters
+    Navigation_area area_type            {Navigation_area::walkable};
+    uint32_t        island               {0};    // into get_islands(); c_navigation_no_island when steep
+    bool            reachable            {false};
 };
 
 // A set of polygons joined by neighbour links (doc/editor/navigation.md "Islands and queries").
@@ -86,6 +90,7 @@ public:
     std::string reason;        // set when not found
 };
 
+// Over the walkable polygons.
 class Navigation_totals
 {
 public:
@@ -136,6 +141,7 @@ public:
         std::vector<Navigation_seed_result>& out_results,
         std::vector<uint8_t>&                out_reachable
     ) const -> bool;
+    // A flag of a polygon that is not walkable is ignored.
     void set_reachable(std::span<const uint8_t> reachable);
 
     void clear_reachable();

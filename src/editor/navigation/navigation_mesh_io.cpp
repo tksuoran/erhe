@@ -320,6 +320,7 @@ auto write_navigation_mesh(const Navigation_mesh& navigation_mesh, const Navigat
         writer.write(polygon.first_detail_triangle);
         writer.write(polygon.detail_triangle_count);
         writer.write(polygon.area);
+        writer.write(static_cast<uint8_t>(polygon.area_type));
         writer.write(static_cast<uint8_t>(polygon.reachable ? 1 : 0));
     }
     write_record(writer, record);
@@ -432,6 +433,7 @@ auto read_navigation_mesh(
     std::vector<uint8_t> reachable_flags(count, uint8_t{0});
     for (uint32_t i = 0; i < count; ++i) {
         Navigation_polygon stored{};
+        uint8_t            area_type = 0;
         uint8_t            reachable = 0;
         const bool ok =
             reader.read(stored.tile) &&
@@ -442,6 +444,7 @@ auto read_navigation_mesh(
             reader.read(stored.first_detail_triangle) &&
             reader.read(stored.detail_triangle_count) &&
             reader.read(stored.area) &&
+            reader.read(area_type) &&
             reader.read(reachable);
         if (!ok) {
             return fail(out_error, "truncated polygons");
@@ -454,7 +457,8 @@ auto read_navigation_mesh(
             (stored.first_neighbour       != polygon.first_neighbour)       ||
             (stored.neighbour_count       != polygon.neighbour_count)       ||
             (stored.first_detail_triangle != polygon.first_detail_triangle) ||
-            (stored.detail_triangle_count != polygon.detail_triangle_count)
+            (stored.detail_triangle_count != polygon.detail_triangle_count) ||
+            (area_type                    != static_cast<uint8_t>(polygon.area_type))
         ) {
             return fail(out_error, fmt::format("polygon {} does not match the tiles", i));
         }

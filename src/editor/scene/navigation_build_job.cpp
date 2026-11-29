@@ -354,7 +354,7 @@ auto Navigation_build_job::read_triangles() -> bool
 
     Navigation_input navigation_input;
     for (std::size_t i = 0, end = positions.size(); i < end; ++i) {
-        navigation_input.meshes.push_back(Navigation_input_mesh{.positions = positions[i], .triangle_indices = indices[i]});
+        navigation_input.meshes.push_back(Navigation_input_mesh{.positions = positions[i], .triangle_indices = indices[i], .triangle_areas = {}});
     }
     if (navigation_input.meshes.empty()) {
         return fail("no input mesh yields triangles");

@@ -23,8 +23,9 @@ class Navigation_mesh;
 class Navigation_input_mesh
 {
 public:
-    std::span<const glm::vec3> positions;
-    std::span<const uint32_t>  triangle_indices; // 3 per triangle
+    std::span<const glm::vec3>                positions;
+    std::span<const uint32_t>                 triangle_indices; // 3 per triangle
+    std::span<const Navigation_triangle_area> triangle_areas;   // one per triangle; empty: Recast's slope test
 };
 
 // Input meshes in one common space, Y up (doc/plans/navigation_mesh.md N1).

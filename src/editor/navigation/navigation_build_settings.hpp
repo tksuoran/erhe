@@ -13,6 +13,25 @@ enum class Navigation_partitioning : uint32_t {
     layers    = 2
 };
 
+// Recast area ids of spans and polygons; a larger id wins where spans merge (doc/editor/navigation.md "Areas").
+enum class Navigation_area : uint8_t {
+    steep           = 1,
+    forced_walkable = 62, // between the rasterization and the region build only
+    walkable        = 63  // RC_WALKABLE_AREA
+};
+
+// The area of one input triangle; blocked makes no spans (RC_NULL_AREA).
+enum class Navigation_triangle_area : uint8_t {
+    blocked         = 0,
+    steep           = static_cast<uint8_t>(Navigation_area::steep),
+    forced_walkable = static_cast<uint8_t>(Navigation_area::forced_walkable),
+    walkable        = static_cast<uint8_t>(Navigation_area::walkable)
+};
+
+// Detour polygon flags; the query filter of Navigation_mesh includes walkable only.
+inline constexpr uint16_t c_navigation_flag_walkable = 1;
+inline constexpr uint16_t c_navigation_flag_steep    = 2;
+
 // Build values in meters and degrees unless named otherwise (doc/plans/navigation_mesh.md N2).
 class Navigation_build_settings
 {

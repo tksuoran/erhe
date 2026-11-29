@@ -19,6 +19,9 @@
 
 namespace editor {
 
+static_assert(static_cast<uint8_t>(Navigation_area::walkable) == RC_WALKABLE_AREA);
+static_assert(static_cast<uint8_t>(Navigation_triangle_area::blocked) == RC_NULL_AREA);
+
 namespace {
 
 // Tolerance for meter-to-cell rounding: 1.8 m / 0.1 m is 18 cells, not 19.
@@ -101,9 +104,34 @@ public:
 class Build_input
 {
 public:
-    std::vector<float> vertices;  // x, y, z
-    std::vector<int>   triangles; // 3 vertex indices each
+    std::vector<float>         vertices;  // x, y, z
+    std::vector<int>           triangles; // 3 vertex indices each
+    std::vector<unsigned char> areas;     // Recast area id per triangle
 };
+
+// A span the ledge filter must not take: steep ground is beside a drop by its nature, forced ground is walkable anyway.
+class Kept_span
+{
+public:
+    rcSpan*       span{nullptr};
+    unsigned char area{RC_NULL_AREA};
+};
+
+[[nodiscard]] auto is_kept_by_ledge_filter(const unsigned char area) -> bool
+{
+    return
+        (area == static_cast<unsigned char>(Navigation_area::steep)) ||
+        (area == static_cast<unsigned char>(Navigation_area::forced_walkable));
+}
+
+[[nodiscard]] auto get_polygon_flags(const unsigned char area) -> unsigned short
+{
+    switch (area) {
+        case static_cast<unsigned char>(Navigation_area::walkable): return c_navigation_flag_walkable;
+        case static_cast<unsigned char>(Navigation_area::steep):    return c_navigation_flag_steep;
+        default:                                                     return 0;
+    }
+}
 
 void build_tile(
     const Build_input& build_input,
@@ -139,23 +167,34 @@ void build_tile(
     std::vector<int>           tile_triangles;
     std::vector<unsigned char> areas;
     tile_triangles.reserve(job.triangles.size() * 3);
+    areas.reserve(job.triangles.size());
     for (const int triangle : job.triangles) {
         const int* t = &vertices_triangles[static_cast<std::size_t>(triangle) * 3];
         tile_triangles.push_back(t[0]);
         tile_triangles.push_back(t[1]);
         tile_triangles.push_back(t[2]);
+        areas.push_back(build_input.areas[static_cast<std::size_t>(triangle)]);
     }
     const int tile_triangle_count = static_cast<int>(job.triangles.size());
-    areas.resize(job.triangles.size(), RC_NULL_AREA);
-    rcMarkWalkableTriangles(&context, config.walkableSlopeAngle, build_input.vertices.data(), vertex_count, tile_triangles.data(), tile_triangle_count, areas.data());
     if (!rcRasterizeTriangles(&context, build_input.vertices.data(), vertex_count, tile_triangles.data(), areas.data(), tile_triangle_count, *heightfield, config.walkableClimb)) {
         result.error = fmt::format("{}: could not rasterize the triangles", tile_name);
         return;
     }
 
     rcFilterLowHangingWalkableObstacles(&context, config.walkableClimb, *heightfield);
-    rcFilterLedgeSpans                 (&context, config.walkableHeight, config.walkableClimb, *heightfield);
-    rcFilterWalkableLowHeightSpans     (&context, config.walkableHeight, *heightfield);
+    std::vector<Kept_span> kept_spans;
+    for (int column = 0, end = heightfield->width * heightfield->height; column < end; ++column) {
+        for (rcSpan* span = heightfield->spans[column]; span != nullptr; span = span->next) {
+            if (is_kept_by_ledge_filter(span->area)) {
+                kept_spans.push_back(Kept_span{.span = span, .area = span->area});
+            }
+        }
+    }
+    rcFilterLedgeSpans(&context, config.walkableHeight, config.walkableClimb, *heightfield);
+    for (const Kept_span& kept : kept_spans) {
+        kept.span->area = kept.area;
+    }
+    rcFilterWalkableLowHeightSpans(&context, config.walkableHeight, *heightfield);
 
     std::unique_ptr<rcCompactHeightfield, Compact_heightfield_deleter> compact{rcAllocCompactHeightfield()};
     if (!compact || !rcBuildCompactHeightfield(&context, config.walkableHeight, config.walkableClimb, *heightfield, *compact)) {
@@ -165,6 +204,12 @@ void build_tile(
     heightfield.reset();
     if (compact->spanCount == 0) {
         return;
+    }
+    // One area for the region build; the erosion then sees no border between forced and other walkable ground.
+    for (int i = 0; i < compact->spanCount; ++i) {
+        if (compact->areas[i] == static_cast<unsigned char>(Navigation_area::forced_walkable)) {
+            compact->areas[i] = static_cast<unsigned char>(Navigation_area::walkable);
+        }
     }
     if ((config.walkableRadius > 0) && !rcErodeWalkableArea(&context, config.walkableRadius, *compact)) {
         result.error = fmt::format("{}: could not erode the walkable area", tile_name);
@@ -227,7 +272,7 @@ void build_tile(
         return;
     }
     for (int i = 0; i < poly_mesh->npolys; ++i) {
-        poly_mesh->flags[i] = (poly_mesh->areas[i] == RC_WALKABLE_AREA) ? 1 : 0;
+        poly_mesh->flags[i] = get_polygon_flags(poly_mesh->areas[i]);
     }
 
     dtNavMeshCreateParams params{};
@@ -344,10 +389,16 @@ auto build_navigation_mesh(
     }
     build_input.vertices.reserve(total_vertex_count * 3);
     build_input.triangles.reserve(total_triangle_count * 3);
+    build_input.areas.reserve(total_triangle_count);
+    Navigation_recast_context context;
     for (std::size_t mesh_index = 0; mesh_index < input.meshes.size(); ++mesh_index) {
         const Navigation_input_mesh& mesh = input.meshes[mesh_index];
         if ((mesh.triangle_indices.size() % 3) != 0) {
             return fail(out_error, fmt::format("input mesh {}: {} triangle indices is not a multiple of 3", mesh_index, mesh.triangle_indices.size()));
+        }
+        const std::size_t mesh_triangle_count = mesh.triangle_indices.size() / 3;
+        if (!mesh.triangle_areas.empty() && (mesh.triangle_areas.size() != mesh_triangle_count)) {
+            return fail(out_error, fmt::format("input mesh {}: {} triangle areas for {} triangles", mesh_index, mesh.triangle_areas.size(), mesh_triangle_count));
         }
         const int vertex_base = static_cast<int>(build_input.vertices.size() / 3);
         for (const glm::vec3& position : mesh.positions) {
@@ -360,6 +411,31 @@ auto build_navigation_mesh(
                 return fail(out_error, fmt::format("input mesh {}: triangle index {} is past its {} positions", mesh_index, index, mesh.positions.size()));
             }
             build_input.triangles.push_back(vertex_base + static_cast<int>(index));
+        }
+        const std::size_t first_triangle = build_input.areas.size();
+        if (mesh.triangle_areas.empty()) {
+            build_input.areas.resize(first_triangle + mesh_triangle_count, RC_NULL_AREA);
+            rcMarkWalkableTriangles(
+                &context, base_config.walkableSlopeAngle,
+                build_input.vertices.data(), static_cast<int>(build_input.vertices.size() / 3),
+                build_input.triangles.data() + (first_triangle * 3), static_cast<int>(mesh_triangle_count),
+                build_input.areas.data() + first_triangle
+            );
+        } else {
+            for (const Navigation_triangle_area area : mesh.triangle_areas) {
+                switch (area) {
+                    case Navigation_triangle_area::blocked:
+                    case Navigation_triangle_area::steep:
+                    case Navigation_triangle_area::forced_walkable:
+                    case Navigation_triangle_area::walkable: {
+                        build_input.areas.push_back(static_cast<unsigned char>(area));
+                        break;
+                    }
+                    default: {
+                        return fail(out_error, fmt::format("input mesh {}: triangle area {} is not a Navigation_triangle_area", mesh_index, static_cast<unsigned int>(area)));
+                    }
+                }
+            }
         }
     }
     const std::size_t triangle_count = build_input.triangles.size() / 3;
@@ -521,7 +597,7 @@ auto build_navigation_mesh(
 
     std::unique_ptr<Navigation_mesh> navigation_mesh = std::make_unique<Navigation_mesh>(std::move(nav_mesh), settings, bounds_min, bounds_max);
     navigation_mesh->fill_from_detour();
-    if (navigation_mesh->get_polygons().empty()) {
+    if (navigation_mesh->get_totals().polygon_count == 0) {
         return fail(out_error, "the build produced no walkable polygon");
     }
     log_navigation->info(
