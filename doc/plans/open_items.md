@@ -670,13 +670,17 @@ carrying 1,000 items.
 
 ## Verify scripts
 
-- The fastgltf pin does not define `FASTGLTF_ENABLE_KHR_PHYSICS_RIGID_BODIES`,
-  which the guards of `gltf_fastgltf.cpp` test: the KHR physics export and
-  import are compiled out and a saved `.glb` has no physics data
-  (`scripts/scene_roundtrip_verify.py` 6 checks,
-  `scripts/joint_constraint_assets_verify.py` stops before its first
-  check; seen 2026-11-29 on Linux). Defining the macro changes saved
-  files: the user decides.
+- `scripts/joint_constraint_assets_verify.py` fails 3 of 176 checks, all
+  on P11 "Fixed off zero" (`backend exact == False on jolt`,
+  `box3d_compatible == False`, `backend level in range at rest`): the
+  expectations of the creation_23 station table
+  (`scripts/creations/creation_23_joint_constraint_test.py`) and the
+  script's exact-branch check predate the fold of a fixed axis set off
+  zero into frame A, since which both backends report it exact.
+- `erhe::scene::Physics_node_geometry::node` and the node-keyed path of
+  `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
+  port (its collider geometry has no node): remove them or keep them for
+  a later format.
 - `scripts/skeleton_editing_verify.py` (G.1 - G.8) and
   `scripts/ik_interactive_pass_verify.py` section 2 fail on Linux: a new
   scene's viewport and hierarchy windows open as hidden dock tabs and the

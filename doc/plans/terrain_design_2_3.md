@@ -305,9 +305,9 @@ headless Vulkan Release tree), after the user's windowed test.
   height blending, the Terrain UV source, edge lines (terrain, skinned and
   wind) and each debug mode: no error.
 - Box3D: the editor and the physics tests build, 117 of 117 tests;
-  `--only-collision` 42 of 43: Box3D wakes every body touching a rebuilt
-  chunk (`doc/erhe/physics.md`), so the sleeping box of the slope check
-  is woken, without moving.
+  `--only-collision` 43 of 43: Box3D wakes every body touching a rebuilt
+  chunk (`doc/erhe/physics.md`), and the slope check asserts there that
+  the box sleeps again where it lay.
 - Generate Texture Coordinates, noise terrain at 1 m, solve time and peak
   memory against the refusal estimate:
 
@@ -325,8 +325,7 @@ headless Vulkan Release tree), after the user's windowed test.
   blending 2.179 ms (H4.4), with edge lines too 2.703 ms. Collision build
   of its 256 bodies: 0.47 to 0.53 s.
 
-For the user to decide: whether the slope check expects the wake on Box3D;
-whether the isotropic method stays the default at 198 s for a 1024 x 1024
+For the user to decide: whether the isotropic method stays the default at 198 s for a 1024 x 1024
 terrain.
 
 ## User test
