@@ -18,6 +18,8 @@
 #include "prefabs/instance_structure.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/variant_table.hpp"
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_system.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 
@@ -873,6 +875,21 @@ void add_gltf_editor_state(
         }
         for (const std::shared_ptr<erhe::graphics::Texture>& texture : content_library->get_all<erhe::graphics::Texture>()) {
             arguments.extra_textures.push_back(texture);
+        }
+    }
+    // A terrain names its palette materials and height map by name, and they stay its content when deleted from the
+    // library (doc/editor/terrain.md "Storage"): the open finds them only when the file writes them.
+    if (scene_file) {
+        for (const Terrain* const terrain : scene_root.get_terrain_system().get_terrains()) {
+            for (const std::shared_ptr<erhe::primitive::Material>& material : terrain->get_palette()) {
+                if (material) {
+                    add_extra_material(material);
+                }
+            }
+            const std::shared_ptr<erhe::graphics::Texture>& height_map = terrain->get_height_map().texture;
+            if (height_map) {
+                arguments.extra_textures.push_back(height_map);
+            }
         }
     }
 

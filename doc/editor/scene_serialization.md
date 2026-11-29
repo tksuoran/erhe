@@ -225,7 +225,10 @@ The same functions write the Scene item of an Export
    content library lists, used or not (`Gltf_export_arguments::extra_materials`,
    `extra_textures`), and an open gives each back as a library item with its
    name, its properties and its place (`library_folders`); session_only
-   items are not listed, so none is written. A texture that cannot be
+   items are not listed, so none is written. Scene content that names a
+   material or texture writes it also when it is no longer in the library: a
+   mesh its primitives' materials, a terrain its palette materials and its
+   height map (`doc/editor/terrain.md` "Storage"). A texture that cannot be
    written (no source bytes, item 4) logs as a material-used one does.
 6. **Editor state** - `add_gltf_editor_state()`
    (`parsers/gltf_extensions_export.cpp`) appends the editor-domain
