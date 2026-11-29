@@ -186,10 +186,18 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   layer; a save of the never painted terrain writes no walkability item, a painted one writes one per painted region,
   a cleared region's item is removed, and save, close, open keeps the layer; a navigation mesh built before a stroke
   is stale after it, current after its undo and stale again after its redo; the log has no warning or error;
+- follow: on a flat terrain a raise under a resting box, a static box, a box sunk into the ground in the brush's
+  falloff band and a child of the resting box (on the ground beside it) moves the three boxes by the rise under each
+  origin and the child once with its parent, in the stroke's one undo entry (moved_content 3); a box hovering 2.5 m
+  above the ground, a resting box with lock_translation_y, a box beyond the stroke and an empty stay; the static box's
+  body follows its node; a dynamic box is lifted by the lift rule alone; undo and redo put the heights and every pose
+  back together; a lower moves the same boxes back; move_content false and a walkability stroke move nothing; the
+  Terrain tool's release follows, its Escape and Move Content off move nothing; the walk over about 2,000 meshes is
+  logged with its time; the log has no warning or error besides the GPU timer pool warning;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -7419,6 +7427,287 @@ def run_walkability_overlay_close(editor, scene):
     editor.close(other)
 
 
+# --- follow -------------------------------------------------------------------------------------
+
+FOLLOW_NAME    = "Follow Terrain"
+FOLLOW_ORIGIN  = [0.0, 1.0, 0.0]
+FOLLOW_FILL    = 2.0
+FOLLOW_SURFACE = FOLLOW_ORIGIN[1] + FOLLOW_FILL
+# Two by two flat regions of 64 samples at 1 m: world x and z 0 .. 127.
+FOLLOW_ARGS    = {"name": FOLLOW_NAME, "position": FOLLOW_ORIGIN, "sample_spacing": 1.0, "region_size": 64,
+                  "region_min": [0, 0], "region_count": [2, 2], "fill": {"kind": "flat", "height": FOLLOW_FILL}}
+FOLLOW_CENTRE  = [40.0, 40.0]
+FOLLOW_STROKE  = {"radius": 10.0, "strength": 2.0, "falloff": 0.5, "time_step": 1.0, "shape": "circle"}
+FOLLOW_TOOL    = [40.0, 52.0]  # the tool's strokes, clear of the boxes so the pointer hovers the terrain
+FOLLOW_TOOL_SETTINGS = {"operation": "raise", "radius": 15.0, "strength": 5.0, "falloff": 0.5, "shape": "circle"}
+FOLLOW_GRID_COUNT = 45  # 45 x 45 = 2025 meshes for the cost of the walk
+
+
+def follow_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": FOLLOW_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def follow_height(editor, scene, x, z):
+    return named_height(editor, scene, FOLLOW_NAME, x, z)
+
+
+def follow_box(editor, scene, name, x, y, z, size=1.0, motion_mode="none", parent=None):
+    arguments = {"scene_name": scene, "shape": "box", "size": [size] * 3, "position": [x, y, z], "motion_mode": motion_mode, "name": name}
+    if parent is not None:
+        arguments["parent_node_id"] = parent
+    reply = editor.call("create_shape", arguments)
+    editor.wait_idle()
+    node_id = reply.get("node_id", reply.get("id"))
+    if node_id is None:
+        node_id = next(n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["name"] == name)
+    return node_id
+
+
+def follow_position(editor, scene, node_id):
+    return editor.call("get_node_details", {"scene_name": scene, "node_id": node_id}).get("world_position")
+
+
+def follow_positions(editor, scene, nodes):
+    return {name: follow_position(editor, scene, node_id) for name, node_id in nodes.items()}
+
+
+def follow_last_line(log_start):
+    lines = [line for line in pav.read_log()[log_start:].splitlines() if "Terrain stroke content follow on" in line]
+    return lines[-1] if lines else ""
+
+
+def run_follow(editor):
+    """Content standing on the terrain follows a height stroke at its end (doc/editor/terrain.md "Content on the terrain",
+    doc/plans/terrain_content_follow.md build order step 1)."""
+    scene = create_scene(editor)
+    editor.call("terrain_create", dict(FOLLOW_ARGS, scene_name=scene))
+    editor.wait_idle()
+    s = FOLLOW_SURFACE
+    cx, cz = FOLLOW_CENTRE
+    nodes = {}
+    nodes["rest"]   = follow_box(editor, scene, "rest box", cx, s + 0.5, cz)                         # resting on the ground
+    nodes["static"] = follow_box(editor, scene, "static box", cx + 3.0, s + 0.5, cz, motion_mode="static")
+    nodes["sunk"]   = follow_box(editor, scene, "sunk box", cx + 7.0, s + 0.2, cz)                   # sunk, in the falloff band
+    # On the ground beside its parent: it would pass the standing test on its own, so a second move would show.
+    nodes["child"]  = follow_box(editor, scene, "child box", cx + 0.75, s + 0.25, cz, size=0.5, parent=nodes["rest"])
+    nodes["hover"]  = follow_box(editor, scene, "hover box", cx - 3.0, s + 3.0, cz)                  # clear of the ground
+    nodes["locked"] = follow_box(editor, scene, "locked box", cx, s + 0.5, cz + 3.0)
+    nodes["far"]    = follow_box(editor, scene, "far box", 100.0, s + 0.5, 100.0)                    # outside the stroke
+    empty = editor.call("create_node", {"scene_name": scene, "name": "empty", "position": [cx - 1.0, s, cz - 1.0]})
+    editor.wait_idle()
+    nodes["empty"] = empty.get("node_id", empty.get("id"))
+    editor.call("set_item_flags", {"scene_name": scene, "ids": [nodes["locked"]], "flags": ["lock_translation_y"]})
+    editor.wait_idle()
+    followers = ("rest", "static", "sunk")
+    stayers   = ("hover", "locked", "far", "empty")
+
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("advance_time", {"mode": "manual"})
+    try:
+        dynamic = drop_box(editor, scene, "dynamic box", cx, s + 3.0, cz - 3.0)
+        settle(editor, 3.0)
+        dynamic_y0 = body_y(editor, scene, dynamic)
+        check("follow setup: the dynamic box rests on the flat ground", (dynamic_y0 is not None) and (abs(dynamic_y0 - (s + BOX_HALF)) <= 0.05), f"y {dynamic_y0}")
+
+        p0 = follow_positions(editor, scene, nodes)
+        h0 = {name: follow_height(editor, scene, p0[name][0], p0[name][2]) for name in nodes}
+        depth = len(undo_entries(editor))
+        log_start = len(pav.read_log())
+        raised = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[FOLLOW_CENTRE], **FOLLOW_STROKE)
+        p1 = follow_positions(editor, scene, nodes)
+        h1 = {name: follow_height(editor, scene, p0[name][0], p0[name][2]) for name in nodes}
+        rise = {name: h1[name] - h0[name] for name in nodes}
+        entries = undo_entries(editor)
+        check("follow: a raise records one undo entry and replies moved_content 3 (the resting, the static and the sunk box)",
+              raised.get("recorded") and (raised.get("moved_content") == 3) and (len(entries) == depth + 1),
+              f"moved {raised.get('moved_content')}, depth {len(entries)} / {depth + 1}")
+        check("follow: the raise lifted the ground 2 m under the resting box and less, but some, under the sunk box in the falloff band",
+              (abs(rise["rest"] - 2.0) <= 1.0e-4) and (0.05 < rise["sunk"] < 1.95), f"rises {rise['rest']}, {rise['sunk']}")
+        for name in followers:
+            check(f"follow: the {name} box rose by the rise under its origin",
+                  abs(p1[name][1] - (p0[name][1] + rise[name])) <= 1.0e-4 and (p1[name][0] == p0[name][0]) and (p1[name][2] == p0[name][2]),
+                  f"{p0[name]} -> {p1[name]}, rise {rise[name]}")
+        check("follow: the child of the resting box rode its parent once, by the parent's rise",
+              abs(p1["child"][1] - (p0["child"][1] + rise["rest"])) <= 1.0e-4, f"{p0['child']} -> {p1['child']}")
+        for name in stayers:
+            check(f"follow: the {name} node stays where it was", p1[name] == p0[name], f"{p0[name]} -> {p1[name]}, rise {rise[name]}")
+        static_body = body_state(editor, scene, nodes["static"]).get("position", [0.0, None, 0.0])
+        check("follow: the static box's body followed its node", (static_body[1] is not None) and (abs(static_body[1] - p1["static"][1]) <= 1.0e-3),
+              f"body {static_body}, node {p1['static']}")
+        dynamic_y1 = body_y(editor, scene, dynamic)
+        check("follow: the dynamic box was lifted by the lift rule alone, by the rise under it and not twice",
+              (dynamic_y1 is not None) and (abs(dynamic_y1 - (dynamic_y0 + 2.0)) <= 0.05), f"y {dynamic_y0} -> {dynamic_y1}")
+        line = follow_last_line(log_start)
+        check("follow: the stroke's end logs the walk with its node count, candidates and 3 moved", ("3 moved" in line) and ("nodes walked" in line), line[-200:])
+
+        editor.call("undo")
+        editor.wait_idle()
+        p_undo = follow_positions(editor, scene, nodes)
+        h_undo = follow_height(editor, scene, cx, cz)
+        check("follow: undo puts the heights and every pose back together", (h_undo == h0["rest"]) and (p_undo == p0),
+              f"height {h_undo} / {h0['rest']}, poses {[(n, p_undo[n], p0[n]) for n in nodes if p_undo[n] != p0[n]]}")
+        editor.call("redo")
+        editor.wait_idle()
+        p_redo = follow_positions(editor, scene, nodes)
+        h_redo = follow_height(editor, scene, cx, cz)
+        check("follow: redo puts the raised heights and the followed poses back together", (h_redo == h1["rest"]) and (p_redo == p1),
+              f"height {h_redo} / {h1['rest']}, poses {[(n, p_redo[n], p1[n]) for n in nodes if p_redo[n] != p1[n]]}")
+
+        dynamic_y2 = body_y(editor, scene, dynamic)
+        lowered = follow_call(editor, scene, "terrain_stroke", operation="lower", points=[FOLLOW_CENTRE], **FOLLOW_STROKE)
+        p2 = follow_positions(editor, scene, nodes)
+        h2 = {name: follow_height(editor, scene, p0[name][0], p0[name][2]) for name in nodes}
+        fall = {name: h2[name] - h1[name] for name in nodes}
+        check("follow: a lower moves the same three boxes", lowered.get("recorded") and (lowered.get("moved_content") == 3), str(lowered.get("moved_content")))
+        for name in followers:
+            check(f"follow: the {name} box sank by the rise under its origin, back to its first height",
+                  (abs(p2[name][1] - (p1[name][1] + fall[name])) <= 1.0e-4) and (abs(p2[name][1] - p0[name][1]) <= 1.0e-3) and (fall[name] < -0.05),
+                  f"{p1[name]} -> {p2[name]}, rise {fall[name]}")
+        check("follow: the child rode the lower too", abs(p2["child"][1] - (p1["child"][1] + fall["rest"])) <= 1.0e-4, f"{p1['child']} -> {p2['child']}")
+        for name in stayers:
+            check(f"follow: the {name} node stays through the lower", p2[name] == p0[name], f"{p0[name]} -> {p2[name]}")
+        dynamic_y3 = body_y(editor, scene, dynamic)
+        check("follow: the lower leaves the dynamic box to the simulation (not moved at the stroke's end)",
+              (dynamic_y2 is not None) and (dynamic_y3 == dynamic_y2), f"y {dynamic_y2} -> {dynamic_y3}")
+
+        off = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[FOLLOW_CENTRE], move_content=False, **FOLLOW_STROKE)
+        p3 = follow_positions(editor, scene, nodes)
+        h3 = follow_height(editor, scene, cx, cz)
+        check("follow: with move_content false a raise changes the heights and moves nothing",
+              off.get("recorded") and (off.get("moved_content") == 0) and (h3 > h2["rest"] + 1.0) and (p3 == p2),
+              f"moved {off.get('moved_content')}, height {h2['rest']} -> {h3}")
+        editor.call("undo")
+        editor.wait_idle()
+        refusal = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": FOLLOW_NAME, "operation": "raise", "points": [FOLLOW_CENTRE],
+                                                    "radius": 5.0, "move_content": "yes"})
+        check("follow: terrain_stroke refuses a move_content that is not a boolean", (refusal is not None) and ("move_content" in refusal), str(refusal)[:160])
+        painted = follow_call(editor, scene, "terrain_stroke", operation="mark_blocked", points=[FOLLOW_CENTRE], radius=10.0)
+        check("follow: a walkability stroke moves no content", painted.get("recorded") and (painted.get("moved_content") == 0) and (follow_positions(editor, scene, nodes) == p2),
+              str(painted.get("moved_content")))
+        editor.call("undo")
+        editor.wait_idle()
+
+        # F9 a: a block joined to another by a connector moves with its join, not by the rise under its own origin.
+        first = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "basic.block", "name": "first block", "position": [95.0, s, 30.0]}]})["pieces"][0]
+        editor.wait_idle()
+        joined = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "basic.block", "name": "joined block",
+                                                    "connect": {"connector": "left", "to_piece_id": first["id"], "to_connector": "right"}}]})["pieces"][0]
+        editor.wait_idle()
+        walls = {"first": first["id"], "joined": joined["id"]}
+        w0 = follow_positions(editor, scene, walls)
+        wh0 = {name: follow_height(editor, scene, w0[name][0], w0[name][2]) for name in walls}
+        wall_stroke = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[[90.0, 30.0]], **FOLLOW_STROKE)
+        w1 = follow_positions(editor, scene, walls)
+        wh1 = {name: follow_height(editor, scene, w0[name][0], w0[name][2]) for name in walls}
+        first_delta = [b - a for a, b in zip(w0["first"], w1["first"])]
+        joined_delta = [b - a for a, b in zip(w0["joined"], w1["joined"])]
+        joined_links = editor.call("level_get_connections", {"scene_name": scene, "node_id": walls["joined"]}).get("connections", [])
+        check("follow: of two blocks joined by a connector the first follows the rise under its origin and the joined one moves with its join, "
+              "not by the different rise under its own origin, and stays joined",
+              (wall_stroke.get("moved_content") == 1) and (abs(first_delta[1] - (wh1["first"] - wh0["first"])) <= 1.0e-4)
+              and all(abs(a - b) <= 1.0e-4 for a, b in zip(first_delta, joined_delta))
+              and (abs((wh1["joined"] - wh0["joined"]) - first_delta[1]) > 0.05) and all(c.get("joined") for c in joined_links) and joined_links,
+              f"moved {wall_stroke.get('moved_content')}, first {w0['first']} -> {w1['first']}, joined {w0['joined']} -> {w1['joined']}, "
+              f"rises {wh1['first'] - wh0['first']} / {wh1['joined'] - wh0['joined']}, links {json.dumps(joined_links)[:200]}")
+        editor.call("undo")
+        editor.wait_idle()
+        check("follow: undo puts both blocks back", follow_positions(editor, scene, walls) == w0, json.dumps(follow_positions(editor, scene, walls)))
+
+        run_follow_tool(editor, scene, nodes)
+    finally:
+        editor.call("toggle_physics", {"enabled": False})
+        editor.call("advance_time", {"mode": "wall_clock"})
+    run_follow_cost(editor)
+
+
+def run_follow_tool(editor, scene, nodes):
+    """The Terrain tool's release follows as MCP's stroke does; Escape moves nothing; Move Content off moves nothing."""
+    settle_viewport_hover(editor, scene)
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    title, camera_name = viewport.get("title"), viewport.get("camera")
+    half = math.radians(-90.0) * 0.5
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": camera_name, "translation": [FOLLOW_TOOL[0], 60.0, FOLLOW_TOOL[1]],
+                                       "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
+    editor.wait_idle()
+    viewport = next(v for v in editor.call("get_viewports")["viewports"] if v.get("title") == title)
+    px, py = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+    saved = tool_state(editor)
+    editor.call("set_active_tool", {"tool": "terrain"})
+    editor.call("set_window_visibility", {"title": "Tool Properties", "visible": True, "focus": True})
+    try:
+        settings = editor.call("terrain_set_tool_settings", dict(FOLLOW_TOOL_SETTINGS, move_content=True))
+        labels, _ = wt_tool_labels(editor)
+        check("follow tool: Move Content is on by default in the tool's values and its checkbox is in Tool Properties",
+              (saved.get("move_content") is True) and (settings.get("move_content") is True) and ("Move Content" in labels), f"saved {saved.get('move_content')}")
+        editor.call("mouse_wheel", {"x": px, "y": py, "dy": 0.0})
+        wait_tool(editor, lambda r: r.get("brush") is not None)
+        rest = nodes["rest"]
+
+        def drag(escape=False):
+            p_before = follow_position(editor, scene, rest)
+            h_before = follow_height(editor, scene, p_before[0], p_before[2])
+            depth = len(undo_entries(editor))
+            editor.call("mouse_drag", {"from": [px, py], "to": [px + 6.0, py], "frames": 10, "hold": True})
+            held = follow_height(editor, scene, p_before[0], p_before[2])
+            if escape:
+                editor.call("key_press", {"key": "escape"})
+            editor.call("mouse_release", {})
+            editor.wait_idle()
+            return p_before, h_before, held, follow_position(editor, scene, rest), follow_height(editor, scene, p_before[0], p_before[2]), len(undo_entries(editor)) - depth
+
+        p_before, h_before, held, p_after, h_after, added = drag()
+        check("follow tool: the release of a raise moves the resting box by the rise under it in the stroke's one entry",
+              (added == 1) and (h_after > h_before + 0.01) and (abs(p_after[1] - (p_before[1] + (h_after - h_before))) <= 1.0e-4),
+              f"entries {added}, height {h_before} -> {h_after}, box {p_before} -> {p_after}")
+        editor.call("undo")
+        editor.wait_idle()
+        p_before, h_before, held, p_after, h_after, added = drag(escape=True)
+        check("follow tool: Escape during a drag writes the heights back, moves no content and records nothing",
+              (held > h_before + 0.01) and (h_after == h_before) and (p_after == p_before) and (added == 0),
+              f"held {h_before} -> {held} -> {h_after}, box {p_before} -> {p_after}, entries {added}")
+        switched = editor.call("terrain_set_tool_settings", {"move_content": False})
+        p_before, h_before, held, p_after, h_after, added = drag()
+        check("follow tool: with Move Content off the release records the raise and moves no content",
+              (switched.get("move_content") is False) and (added == 1) and (h_after > h_before + 0.01) and (p_after == p_before),
+              f"height {h_before} -> {h_after}, box {p_before} -> {p_after}")
+        editor.call("undo")
+        editor.wait_idle()
+    finally:
+        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "right_operation", "radius", "strength", "falloff", "shape", "move_content")})
+        editor.call("set_active_tool", {"tool": None})
+        editor.wait_idle()
+
+
+def run_follow_cost(editor):
+    """The cost of the walk in a scene of about 2,000 meshes, logged at the stroke's end."""
+    scene = create_scene(editor)
+    editor.call("terrain_create", dict(FOLLOW_ARGS, scene_name=scene))
+    editor.wait_idle()
+    step = 128.0 / FOLLOW_GRID_COUNT
+    calls = []
+    for i in range(FOLLOW_GRID_COUNT):
+        for j in range(FOLLOW_GRID_COUNT):
+            calls.append({"tool": "create_shape", "arguments": {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "motion_mode": "none",
+                                                                "position": [(i + 0.5) * step, FOLLOW_SURFACE + 0.25, (j + 0.5) * step], "name": f"grid {i} {j}"}})
+    for first in range(0, len(calls), 1000):
+        editor.call("batch", {"calls": calls[first:first + 1000]})
+        editor.wait_idle()
+    node_count = len(editor.call("get_scene_nodes", {"scene_name": scene})["nodes"])
+    log_start = len(pav.read_log())
+    reply = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[FOLLOW_CENTRE], **FOLLOW_STROKE)
+    line = follow_last_line(log_start)
+    match = re.search(r"(\d+) nodes walked, (\d+) candidates, (\d+) moved; walk ([0-9.]+) ms, moves ([0-9.]+) ms", line)
+    inside = sum(1 for i in range(FOLLOW_GRID_COUNT) for j in range(FOLLOW_GRID_COUNT)
+                 if math.hypot((i + 0.5) * step - FOLLOW_CENTRE[0], (j + 0.5) * step - FOLLOW_CENTRE[1]) < FOLLOW_STROKE["radius"] - 0.5)
+    check("follow cost: the walk over a scene of 2,000 meshes visits them all and moves the boxes under the brush, logged with its time",
+          (match is not None) and (int(match.group(1)) >= FOLLOW_GRID_COUNT * FOLLOW_GRID_COUNT) and (int(match.group(3)) == reply.get("moved_content"))
+          and (int(match.group(3)) >= inside), f"nodes {node_count}, inside {inside}, line {line[-200:]}")
+    if match is not None:
+        print(f"follow cost: {match.group(1)} nodes walked, {match.group(2)} candidates, {match.group(3)} moved, walk {match.group(4)} ms, moves {match.group(5)} ms", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -7439,11 +7728,12 @@ def main():
     parser.add_argument("--only-uv", action="store_true", help="run only the uv group (generated texture coordinates)")
     parser.add_argument("--only-walkability", action="store_true", help="run only the walkability group (the walkability layer)")
     parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations and the overlay)")
+    parser.add_argument("--only-follow", action="store_true", help="run only the follow group (content following a height stroke)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
                    or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv
-                   or args.only_walkability or args.only_walkability_tool)
+                   or args.only_walkability or args.only_walkability_tool or args.only_follow)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -7525,6 +7815,11 @@ def main():
             run_walkability_tool(editor)
             warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
             check("walkability tool: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_follow:
+            log_start = len(pav.read_log())
+            run_follow(editor)
+            warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
+            check("follow: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
         # Last: its exit check stops the shared editor.
         if run_all or args.only_uv:
             run_uv(editor)

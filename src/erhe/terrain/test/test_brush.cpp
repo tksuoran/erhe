@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -546,6 +547,57 @@ TEST(Terrain_brush, stroke_record_round_trip_bit_for_bit)
 
     record.apply_before(terrain, rectangles);
     EXPECT_EQ(terrain.hash_heights(), before_hash);
+}
+
+TEST(Terrain_brush, before_height_reads_the_record_and_the_present_heights)
+{
+    Terrain_data terrain{1.0f, 64};
+    const erhe::terrain::Region_fill fill{
+        .kind   = erhe::terrain::Fill_kind::noise,
+        .height = 0.0f,
+        .noise  = erhe::terrain::Noise_parameters{.amplitude = 6.0f, .feature_size = 40.0f, .octave_count = 5, .seed = 3u}
+    };
+    for (int rx = 0; rx <= 1; ++rx) {
+        terrain.add_region(glm::ivec2{rx, 0});
+        erhe::terrain::fill_region(terrain, glm::ivec2{rx, 0}, fill);
+    }
+    // Positions on and between samples, inside and outside the stroke's tiles.
+    const std::vector<glm::vec2> positions{
+        {20.0f, 20.0f}, {20.3f, 20.7f}, {21.6f, 19.2f}, {31.5f, 20.5f}, {31.99f, 32.01f}, {100.25f, 40.5f}, {127.0f, 63.0f}, {5.0f, 60.5f}
+    };
+    std::vector<float> before_heights;
+    for (const glm::vec2 position : positions) {
+        const std::optional<float> height = terrain.get_height(position);
+        ASSERT_TRUE(height.has_value());
+        before_heights.push_back(height.value());
+    }
+
+    Stroke_record record;
+    Dab_scratch   scratch;
+    const Brush_dab dab{.operation = Brush_operation::raise, .center = {22.0f, 22.0f}, .radius = 8.0f, .strength = 2.0f, .falloff = 0.5f, .time_step = 1.0f, .shape = Brush_shape::circle};
+    erhe::terrain::apply_dab(terrain, dab, scratch, &record);
+    record.finish(terrain);
+    ASSERT_FALSE(record.is_empty());
+
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        const std::optional<float> before = erhe::terrain::get_before_height(record, terrain, positions[i]);
+        ASSERT_TRUE(before.has_value());
+        // Bit for bit the height the terrain had: the same triangles and the same sum.
+        EXPECT_EQ(std::memcmp(&before.value(), &before_heights[i], sizeof(float)), 0) << "position " << i;
+    }
+    // The raised samples read their before value; those outside the record read the present one.
+    EXPECT_NE(terrain.get_height(positions[0]).value(), before_heights[0]);
+    EXPECT_EQ(terrain.get_height(positions[5]).value(), before_heights[5]);
+    EXPECT_NE(record.find_before(glm::ivec2{22, 22}), nullptr);
+    EXPECT_EQ(record.find_before(glm::ivec2{100, 40}), nullptr);
+    EXPECT_FALSE(erhe::terrain::get_before_height(record, terrain, glm::vec2{-3.0f, 10.0f}).has_value());
+
+    // Undone, the present heights are the before heights.
+    std::vector<Sample_rectangle> rectangles;
+    record.apply_before(terrain, rectangles);
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        EXPECT_EQ(terrain.get_height(positions[i]).value(), before_heights[i]);
+    }
 }
 
 TEST(Terrain_brush, stroke_without_change_records_nothing)

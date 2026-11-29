@@ -230,6 +230,14 @@ into a scene. Every function runs on whichever thread owns the
   drops the tiles whose bits did not change; `is_empty()` is then true for
   a stroke that changed no sample. `apply_before()` and `apply_after()`
   write one side back bit for bit and list one rectangle per tile.
+- After `finish()`, `find_before()` gives a sample's value before the
+  stroke when the record holds its tile (null otherwise), and
+  `get_before_height(record, terrain, position)` is the height at local
+  (x, z) before a height stroke: the quad's triangle and weights of
+  `get_height()`, each corner sample read by `find_before()` or, outside
+  the record, from the terrain. The sum is the one `get_height()` makes,
+  so where the stroke changed no corner it is bit for bit the present
+  height; empty outside every quad.
 
 ### Smudge
 

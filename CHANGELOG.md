@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: the height before a stroke (`doc/erhe/terrain.md` "Brush dabs") - `Tile_record::find_before()` and
+  `get_before_height()`.
 - `erhe::terrain`: the color layer, a tint and a wetness per sample (`doc/erhe/terrain.md` "Color layer", "Color
   byte form") - `Color_sample`; `Region::get_color()`, `get_color_sample()`, `set_color_sample()` and
   `is_color_neutral()`; `Terrain_data::find_color_sample()`, `set_color_sample()`, `gather_color()`, `read_color()`,

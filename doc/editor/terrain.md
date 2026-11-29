@@ -384,10 +384,57 @@ opening the file loads them ("Storage").
   scene content of the scene's own file, never a child of a terrain part. A
   chunk rebuild leaves it where it is, the erase stroke and the foliage index
   find it like any foliage item at the root, and undo, redo, save and open
-  treat it as any other node. The item does not follow the heights: sculpting
-  under foliage leaves it at its height, a moved terrain leaves it where
-  it was, and deleting the terrain leaves it in the scene (future work,
-  `doc/plans/terrain.md` "Later").
+  treat it as any other node. A height stroke moves it with the ground as
+  any standing content ("Following a height stroke" below); a moved terrain
+  leaves it where it was, and deleting the terrain leaves it in the scene.
+
+### Following a height stroke
+
+The end of a height stroke (raise, lower, smooth, flatten, smudge; the
+Terrain tool's release and MCP `terrain_stroke` alike, `Terrain_stroke::end()`
+with `Terrain_content_follow::move`) moves the content standing on the
+terrain by the rise under it (`doc/plans/terrain_content_follow.md` option B,
+rulings F1 - F10). Surface and walkability strokes, a cancelled or abandoned
+stroke, region operations, a resample and a moved terrain move no content.
+
+- The walk (`find_terrain_content_moves()`, `terrain/terrain_content_follow.hpp`)
+  runs once, before the stroke's record moves into its operation, over the
+  stroke's scene from the root's children down. It does not enter a
+  `session_only`, render proxy or draw mode proxy node, a terrain, a kit
+  layout node (its generated elements stay, F10 a), a kit piece with a
+  connector attachment record or a surface attached piece (each moves with
+  what places it, F9 a), or a node with a dynamic body (the lift rule of
+  "Collision" and the simulation move it). Every other node is tested, and
+  the walk descends only below a node that does not follow: a node that
+  follows carries its subtree along the scene graph.
+- A node follows when it is a content mesh (`Item_flags::content`) without
+  `lock_translation_y` (F8 a; the Properties window's Channel Locks group,
+  MCP `set_item_flags`), its world origin lies over a quad touching the
+  record's tiles, the height there changed, and the surface under the origin
+  before the stroke lies within the mesh's world bounds in height grown by
+  0.1 m (F3 a): content resting on the ground or sunk into it follows,
+  content clear above it stays. Empties, lights and cameras do not follow.
+- The before height is `erhe::terrain::get_before_height()` of the record
+  and the after height `Terrain_data::get_height()`, both over the level 0
+  triangles the chunk mesh draws. A follower's translation moves along the
+  terrain's up axis by the world difference of the two surface points,
+  turned into its parent's space; rotation, scale and skew are kept (F4 a).
+- The moves are `Node_transform_operation`s in one `Compound_operation`,
+  ended by the level kit's attachment follow-up of the moved nodes
+  (`Level_kits::append_attachment_follow_ups()`): a piece joined to a moved
+  piece joins again, as after every node move. The compound runs in the
+  stroke's live edit after the `Terrain_stroke_operation`, so the stroke
+  and the moves are one undo entry: undo puts the poses back, then the
+  heights with their bodies; redo writes the heights and their bodies, then
+  the poses. A refused compound (a refused follow-up) moves nothing and the
+  stroke is recorded alone. A static or kinematic body is teleported with
+  its node by the transform operation; the foliage index follows through
+  its transform observers.
+- Each walk logs at info `Terrain stroke content follow on '<terrain>'`
+  with the nodes walked, the candidates (content meshes over the record),
+  the moved count and the times of the walk and of the moves. Measured in
+  the Release headless build: 2156 nodes (2025 boxes on a 128 x 128 m
+  terrain), 529 candidates, 42 moved: walk 1.5 ms, moves 1.8 ms.
 
 ## Navigation
 
@@ -904,14 +951,16 @@ edit keeps every other change of the stack out until the stroke is recorded.
   `update_surface_chunks()`: the chunk meshes of
   `get_surface_dirty_chunk_rectangle()`, which marks no chunk collision dirty,
   so its end builds no body and lifts or wakes nothing.
-- `end()` builds the collision of a height stroke (`get_rebuilt_body_count()`)
+- `end(content_follow)` builds the collision of a height stroke (`get_rebuilt_body_count()`)
   and finishes the record. An empty record (no sample changed) ends the
-  live edit with nothing recorded. Otherwise the record moves into a
-  `Terrain_stroke_operation` (`applied_live`) that runs in the live edit and
-  is recorded as one undo entry (T4.5). The stack neither refuses it nor
-  records anything else: the stroke's token names the open edit (an abandon
-  closes the stroke) and the first execute changes nothing, which `end()`
-  verifies.
+  live edit with nothing recorded. Otherwise, for a height stroke with
+  `Terrain_content_follow::move`, the walk of "Following a height stroke"
+  reads the record; the record then moves into a
+  `Terrain_stroke_operation` (`applied_live`) that runs in the live edit,
+  followed by the content moves (`get_moved_content_count()`), and they are
+  recorded as one undo entry (T4.5). The stack does not refuse the stroke's
+  operation: the stroke's token names the open edit (an abandon closes the
+  stroke) and its first execute changes nothing, which `end()` verifies.
 - `cancel()` writes the before side of the stroke's layer back, rebuilds the
   chunks and records nothing. When the stack abandons the live edit (a scene close, the
   shutdown) the stroke does the same, then tells its owner.
@@ -1023,7 +1072,7 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
 the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
-5), the `terrain_tool` section of the editor settings: the left button's
+6), the `terrain_tool` section of the editor settings: the left button's
 operation (raise, lower, smooth, flatten, paint, spray, unpaint, smudge,
 material smooth, material smudge, mark walkable, mark blocked, clear
 walkability, in this order of `Terrain_brush_operation`, so saved values
@@ -1034,7 +1083,9 @@ entry of each button's paint and spray (`entry`, default 0, and
 `right_entry`, default 1), spray strength (default 1), the brush shape
 (`shape`, `Terrain_brush_shape` sphere or circle, default sphere) and the
 smudge patch anchor (`patch_anchor`, `Terrain_smudge_patch_anchor`
-sample_grid or brush_center, default sample_grid). The two
+sample_grid or brush_center, default sample_grid) and whether a height
+stroke's end moves the standing content (`move_content`, default on;
+"Following a height stroke"). The two
 buttons share the radius, the strengths, the falloff and the shape. The
 sphere weighs a sample by its 3D distance from the brush centre on the
 terrain, so a cliff more than a radius above or below the centre is left
@@ -1111,7 +1162,8 @@ the section, or without the fields of a later version, reads the defaults.
   selected entry that holds no material leaves the open stroke on its entry.
 - `set_operation()` and `set_entry()` (each takes the button),
   `set_radius()`, `set_strength()`, `set_falloff()`,
-  `set_spray_strength()`, `set_shape()` and `set_patch_anchor()` are the one change site of the
+  `set_spray_strength()`, `set_shape()`, `set_patch_anchor()` and
+  `set_content_follow()` are the one change site of the
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
@@ -1125,9 +1177,10 @@ the section, or without the fields of a later version, reads the defaults.
   the eight entries of the terrain the brush was last on by index and
   material name (formatted into a stack buffer, no allocation per frame);
   for each button whose operation reads the palette, when that terrain's
-  palette is empty or the entry holds no material, a line saying so; the radius the hovered terrain allows when it is below the
+  palette is empty or the entry holds no material, a line saying so; the
+  checkbox Move Content (when either button sculpts the heights); the radius the hovered terrain allows when it is below the
   configured one, one line naming the bindings, and what the last stroke did
-  (dabs, the most chunks one dab rebuilt).
+  (dabs, the most chunks one dab rebuilt, the content nodes moved).
 - The begin (with its button and operation), the release, the cancel and an
   abandoned stroke log at info.
 - Working size (T1.4), measured in the Release headless build on an
@@ -1585,7 +1638,8 @@ not met in practice).
   `strength` (default 5, the operations of the spray strength 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s),
   `shape` (sphere, the default, or circle), `patch_anchor` (sample_grid,
-  the default, or brush_center) and, for
+  the default, or brush_center), `move_content` (a boolean, default true:
+  a height stroke's end moves the standing content) and, for
   paint and spray, `entry` (0 .. 7), each type-checked and checked against
   the brush limits and `terrain_brush_refusal()` (a surface operation but
   unpaint with an empty palette, and paint and spray with an entry that
@@ -1593,7 +1647,8 @@ not met in practice).
   `is_valid_surface_dab()`, before the first dab: a refused call changes
   nothing. Runs one `Terrain_stroke` (`at_end`) with one dab per point and
   replies with the `terrain_get` fields plus `dab_count`, `recorded`,
-  `rebuilt_chunks` and `rebuilt_bodies` (0 for a surface stroke). A
+  `rebuilt_chunks`, `rebuilt_bodies` (0 for a surface stroke) and
+  `moved_content` (the content nodes its end moved). A
   walkability operation takes `radius`, `shape` and `points` only:
   `strength`, `falloff`, `time_step`, `entry` and `patch_anchor` are refused
   with an MCP error, and each dab is checked with `is_valid_walkability_dab()`
@@ -1610,13 +1665,13 @@ not met in practice).
 - `terrain_get_tool_settings`: the tool's values, whether it is active, its
   brush (terrain id, centre, radius on that terrain, and `circle_radius`:
   the horizontal distance of the outer outline's first point from the
-  centre), the brush `shape` and `patch_anchor`, whether a stroke is open, the open stroke's button
+  centre), the brush `shape`, `patch_anchor` and `move_content`, whether a stroke is open, the open stroke's button
   (`stroke_button`: left, right) and operation (`stroke_operation`), null
   without one, and the brush colors of the style.
   `terrain_set_tool_settings` sets `operation` and `entry` (the left
   button's), `right_operation` and `right_entry`, radius, strength, falloff
-  `spray_strength`, `shape` and `patch_anchor` as the widgets do, each argument type-checked and
-  range-checked before any changes; both replies carry the ten values.
+  `spray_strength`, `shape`, `patch_anchor` and `move_content` as the widgets do, each argument type-checked and
+  range-checked before any changes; both replies carry the eleven values.
 - `terrain_get`, `terrain_get_height`, `terrain_get_walkability`,
   `terrain_raycast`, `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
@@ -2078,7 +2133,23 @@ capture, with no navigation mesh built; undo and redo of the walkable
 stroke give orange and green back; `agent_max_slope` 70 degrees draws the
 flank green and 45 degrees orange again; a raise stroke steepening flat
 ground turns it from green to orange; no warning or error besides the
-known ones). `--keep` keeps the work directory with the images.
+known ones), `--only-follow` (a flat terrain: a raise under a resting box,
+a static box, a box sunk into the ground in the falloff band and a child of
+the resting box standing on the ground beside it moves the three boxes by
+the rise under each origin and the child once with its parent, one undo
+entry with `moved_content` 3; a box 2.5 m clear above the ground, a resting
+box with `lock_translation_y`, a box beyond the stroke and an empty stay;
+the static box's body follows its node; a dynamic box rises by the lift rule
+alone, once; undo and redo give the heights and every pose back together;
+a lower moves the same boxes back; `move_content` false and a walkability
+stroke move nothing, a non-boolean `move_content` is refused; of two blocks
+joined by a connector, the first follows its own rise and the joined one
+moves with its join, staying joined, and undo puts both back; the Terrain
+tool: Move Content on by default and shown in Tool Properties, a release
+moves the resting box by the rise under it, Escape and Move Content off move
+nothing; the walk over about 2,000 meshes is logged with its time; no
+warning or error besides the GPU timer pool warning). `--keep` keeps the
+work directory with the images.
 
 ## Future work
 

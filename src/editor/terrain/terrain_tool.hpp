@@ -139,6 +139,7 @@ public:
     float             spray_strength{default_spray_strength};
     erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
     erhe::terrain::Smudge_patch_anchor patch_anchor{erhe::terrain::Smudge_patch_anchor::sample_grid};
+    Terrain_content_follow content_follow{Terrain_content_follow::move};
 };
 
 class Terrain_tool : public Tool
@@ -191,6 +192,8 @@ public:
     void set_spray_strength(float spray_strength);
     void set_shape         (erhe::terrain::Brush_shape shape);
     void set_patch_anchor  (erhe::terrain::Smudge_patch_anchor anchor);
+    void set_content_follow(Terrain_content_follow content_follow);
+    [[nodiscard]] auto get_content_follow() const -> Terrain_content_follow;
     // All at once, one change notification (MCP terrain_set_tool_settings).
     void set_values        (const Terrain_tool_values& values);
 

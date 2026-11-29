@@ -627,6 +627,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"spray_strength", config.spray_strength},
         {"shape",       c_str(to_brush_shape(config.shape))},
         {"patch_anchor", c_str(to_patch_anchor(config.patch_anchor))},
+        {"move_content", config.move_content},
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
     };
@@ -1424,7 +1425,7 @@ auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
 auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(
-        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape", "patch_anchor"}
+        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape", "patch_anchor", "move_content"}
     );
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_stroke: unknown argument '{}'", unknown.value()));
@@ -1565,6 +1566,14 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
         points.push_back(world_position);
     }
 
+    Terrain_content_follow content_follow = Terrain_content_follow::move;
+    if (args.contains("move_content")) {
+        if (!args.at("move_content").is_boolean()) {
+            return make_error_content("terrain_stroke: 'move_content' must be a boolean");
+        }
+        content_follow = args.at("move_content").get<bool>() ? Terrain_content_follow::move : Terrain_content_follow::stay;
+    }
+
     const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
     Terrain_stroke stroke{m_context};
     // Nothing is drawn between the dabs of one call: the chunks are rebuilt once, at the end.
@@ -1579,11 +1588,11 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
             return make_error_content("terrain_stroke: " + dab_refusal);
         }
     }
-    const Terrain_stroke_end end            = stroke.end();
+    const Terrain_stroke_end end            = stroke.end(content_follow);
     const std::size_t        rebuilt_chunks = stroke.get_max_rebuild_chunks();
     log_mcp->info(
-        "terrain_stroke {} on '{}': {} dabs, {}, {} chunks rebuilt",
-        c_str(settings.operation), terrain->get_name(), points.size(), c_str(end), rebuilt_chunks
+        "terrain_stroke {} on '{}': {} dabs, {}, {} chunks rebuilt, {} content nodes moved",
+        c_str(settings.operation), terrain->get_name(), points.size(), c_str(end), rebuilt_chunks, stroke.get_moved_content_count()
     );
     json reply = terrain_to_json(*terrain);
     reply["scene_name"]     = scene_name;
@@ -1591,6 +1600,7 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     reply["recorded"]       = (end == Terrain_stroke_end::recorded);
     reply["rebuilt_chunks"] = rebuilt_chunks;
     reply["rebuilt_bodies"] = stroke.get_rebuilt_body_count();
+    reply["moved_content"]  = stroke.get_moved_content_count();
     return make_json_content(reply).dump();
 }
 
@@ -1687,7 +1697,7 @@ auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::strin
 
 auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape", "patch_anchor"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape", "patch_anchor", "move_content"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_tool_settings: unknown argument '{}'", unknown.value()));
     }
@@ -1738,6 +1748,13 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
         }
         patch_anchor = found.value();
     }
+    Terrain_content_follow content_follow = tool.get_content_follow();
+    if (args.contains("move_content")) {
+        if (!args.at("move_content").is_boolean()) {
+            return make_error_content("terrain_set_tool_settings: 'move_content' must be a boolean");
+        }
+        content_follow = args.at("move_content").get<bool>() ? Terrain_content_follow::move : Terrain_content_follow::stay;
+    }
     float radius         = config.radius;
     float strength       = config.strength;
     float falloff        = config.falloff;
@@ -1783,7 +1800,8 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             .right_entry    = static_cast<std::uint8_t>(right_entry),
             .spray_strength = spray_strength,
             .shape          = shape,
-            .patch_anchor   = patch_anchor
+            .patch_anchor   = patch_anchor,
+            .content_follow = content_follow
         }
     );
     return make_json_content(terrain_tool_to_json(m_context, tool)).dump();

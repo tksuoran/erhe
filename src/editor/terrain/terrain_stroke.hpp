@@ -1,6 +1,7 @@
 #pragma once
 
 #include "operations/live_edit.hpp"
+#include "terrain/terrain_content_follow.hpp"
 #include "terrain/terrain_settings.hpp"
 
 #include "erhe_terrain/sample_rectangle.hpp"
@@ -15,6 +16,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+namespace erhe { class Hierarchy; }
 
 namespace editor {
 
@@ -64,7 +67,8 @@ public:
     // One dab at world (x, z); a smudge carries its patch (doc/erhe/terrain.md "Smudge"). Empty, else why the dab was
     // refused.
     [[nodiscard]] auto dab(glm::vec3 world_position, float time_step) -> std::string;
-    [[nodiscard]] auto end   () -> Terrain_stroke_end;
+    // A height stroke with Terrain_content_follow::move moves the content standing on the terrain in its entry.
+    [[nodiscard]] auto end   (Terrain_content_follow content_follow) -> Terrain_stroke_end;
     // Writes the samples from before the stroke back; records nothing.
     void               cancel();
 
@@ -76,6 +80,8 @@ public:
     [[nodiscard]] auto get_max_rebuild_chunks() const -> std::size_t;
     // The collision bodies the last end() built: none for a surface or walkability stroke.
     [[nodiscard]] auto get_rebuilt_body_count() const -> std::size_t;
+    // The content nodes the last end() moved (doc/editor/terrain.md "Content on the terrain").
+    [[nodiscard]] auto get_moved_content_count() const -> std::size_t;
 
 private:
     void rebuild_pending();
@@ -106,6 +112,9 @@ private:
     std::size_t                                  m_dab_count{0};
     std::size_t                                  m_max_rebuild_chunks{0};
     std::size_t                                  m_rebuilt_body_count{0};
+    std::vector<Terrain_content_move>            m_content_moves; // of the last end(), capacity kept
+    std::vector<erhe::Hierarchy*>                m_walk_stack;    // the content walk's scratch
+    std::size_t                                  m_moved_content_count{0};
 };
 
 } // namespace editor

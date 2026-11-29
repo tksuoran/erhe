@@ -4,6 +4,7 @@
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
+#include "operations/operation.hpp"
 #include "operations/operation_stack.hpp"
 
 #include "erhe_terrain/terrain_surface.hpp"
@@ -12,6 +13,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <chrono>
 #include <optional>
 #include <span>
 
@@ -205,11 +207,13 @@ void Terrain_stroke::rebuild_pending()
     m_pending.clear();
 }
 
-auto Terrain_stroke::end() -> Terrain_stroke_end
+auto Terrain_stroke::end(const Terrain_content_follow content_follow) -> Terrain_stroke_end
 {
     ERHE_VERIFY(is_open());
     rebuild_pending();
-    m_rebuilt_body_count = 0;
+    m_rebuilt_body_count  = 0;
+    m_moved_content_count = 0;
+    m_content_moves.clear();
     if (m_layer == Terrain_layer::heights) {
         // The bodies follow the heights once, at the stroke's end (doc/editor/terrain.md "Collision").
         m_rebuilt_body_count = m_terrain->update_collision(m_context);
@@ -219,6 +223,15 @@ auto Terrain_stroke::end() -> Terrain_stroke_end
         static_cast<void>(m_context.operation_stack->cancel_live_edit(m_token));
         close();
         return Terrain_stroke_end::unchanged;
+    }
+    // The walk reads the record's before heights, so it runs before the record moves into the operation.
+    std::chrono::steady_clock::duration   walk_duration{};
+    Terrain_content_walk                  walk{};
+    const bool follows = (m_layer == Terrain_layer::heights) && (content_follow == Terrain_content_follow::move);
+    if (follows) {
+        const std::chrono::steady_clock::time_point walk_start = std::chrono::steady_clock::now();
+        find_terrain_content_moves(*m_terrain, m_record, m_content_moves, m_walk_stack, walk);
+        walk_duration = std::chrono::steady_clock::now() - walk_start;
     }
     // Live edit (doc/editor/operations.md "Live edits"): the samples are already the after side.
     std::shared_ptr<Terrain_stroke_operation> operation;
@@ -240,6 +253,25 @@ auto Terrain_stroke::end() -> Terrain_stroke_end
     // stack neither refuses the operation nor records anything but this one entry.
     const bool executed = m_context.operation_stack->execute_in_live_edit(m_token, operation);
     ERHE_VERIFY(executed && !operation->is_refused());
+    if (follows) {
+        // After the heights: undo puts the poses back first, then the heights and their bodies.
+        const std::chrono::steady_clock::time_point move_start = std::chrono::steady_clock::now();
+        const std::shared_ptr<Operation> content_operation = make_terrain_content_operation(m_context, m_content_moves);
+        if (content_operation) {
+            const bool content_executed = m_context.operation_stack->execute_in_live_edit(m_token, content_operation);
+            ERHE_VERIFY(content_executed);
+            m_moved_content_count = content_operation->is_refused() ? 0 : m_content_moves.size();
+        }
+        const std::chrono::steady_clock::duration move_duration = std::chrono::steady_clock::now() - move_start;
+        log_terrain->info(
+            "Terrain stroke content follow on '{}': {} nodes walked, {} candidates, {} moved; walk {:.3f} ms, moves {:.3f} ms",
+            m_terrain->get_name(), walk.visited, walk.candidates, m_moved_content_count,
+            std::chrono::duration<double, std::milli>(walk_duration).count(),
+            std::chrono::duration<double, std::milli>(move_duration).count()
+        );
+        // The operations hold the nodes; the stroke keeps no reference.
+        m_content_moves.clear();
+    }
     const Live_edit_end live_edit_end = m_context.operation_stack->end_live_edit(m_token);
     ERHE_VERIFY(live_edit_end == Live_edit_end::recorded);
     close();
@@ -339,6 +371,11 @@ auto Terrain_stroke::get_max_rebuild_chunks() const -> std::size_t
 auto Terrain_stroke::get_rebuilt_body_count() const -> std::size_t
 {
     return m_rebuilt_body_count;
+}
+
+auto Terrain_stroke::get_moved_content_count() const -> std::size_t
+{
+    return m_moved_content_count;
 }
 
 } // namespace editor

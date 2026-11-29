@@ -473,8 +473,11 @@ void Tile_record<Layer>::finish(const Terrain_data& terrain)
         ++kept;
     }
     m_tiles.resize(kept);
-    // Only capture_before() reads the index.
+    // The kept tiles only, for find_before().
     m_tile_index.clear();
+    for (std::size_t i = 0; i < kept; ++i) {
+        m_tile_index.emplace(m_tiles[i]->coordinate, i);
+    }
     m_finished = true;
 }
 
@@ -546,9 +549,46 @@ auto Tile_record<Layer>::get_bounds() const -> Sample_rectangle
     return bounds;
 }
 
+template <typename Layer>
+auto Tile_record<Layer>::find_before(const glm::ivec2 sample) const -> const Sample*
+{
+    ERHE_VERIFY(m_finished);
+    const glm::ivec2 tile_coordinate{floor_div(sample.x, stroke_tile_size), floor_div(sample.y, stroke_tile_size)};
+    const std::map<glm::ivec2, std::size_t, Region_coordinate_less>::const_iterator found = m_tile_index.find(tile_coordinate);
+    if (found == m_tile_index.end()) {
+        return nullptr;
+    }
+    const glm::ivec2  local = sample - (tile_coordinate * stroke_tile_size);
+    const std::size_t index = (static_cast<std::size_t>(local.y) * static_cast<std::size_t>(stroke_tile_size)) + static_cast<std::size_t>(local.x);
+    return &m_tiles[found->second]->before[index];
+}
+
 template class Tile_record<Height_layer>;
 template class Tile_record<Surface_layer>;
 template class Tile_record<Walkability_layer>;
 template class Tile_record<Color_layer>;
+
+auto get_before_height(const Stroke_record& record, const Terrain_data& terrain, const glm::vec2 position) -> std::optional<float>
+{
+    // A height stroke changes no allocation, so the quads before the stroke are the present ones.
+    const std::optional<Quad_location> located = terrain.locate_quad(position);
+    if (!located.has_value()) {
+        return {};
+    }
+    const Quad_location&             location = located.value();
+    const std::array<glm::ivec2, 4>  corners{glm::ivec2{0, 0}, glm::ivec2{1, 0}, glm::ivec2{0, 1}, glm::ivec2{1, 1}};
+    float height = 0.0f;
+    for (std::size_t corner = 0; corner < 4; ++corner) {
+        const float weight = location.weights[static_cast<glm::length_t>(corner)];
+        if (weight == 0.0f) {
+            continue;
+        }
+        const glm::ivec2   sample = location.quad + corners[corner];
+        const float* const before = record.find_before(sample);
+        const float        value  = (before != nullptr) ? *before : *terrain.find_sample(sample);
+        height = height + (weight * value);
+    }
+    return height;
+}
 
 }

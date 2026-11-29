@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -74,6 +75,8 @@ public:
     [[nodiscard]] auto get_tile_count() const -> std::size_t;
     [[nodiscard]] auto get_byte_size () const -> std::size_t;
     [[nodiscard]] auto get_bounds    () const -> Sample_rectangle;
+    // After finish(): the sample's value before the stroke when the record holds its tile, else null.
+    [[nodiscard]] auto find_before   (glm::ivec2 sample) const -> const Sample*;
 
 private:
     static constexpr std::size_t tile_sample_count = static_cast<std::size_t>(stroke_tile_size) * static_cast<std::size_t>(stroke_tile_size);
@@ -105,6 +108,10 @@ using Stroke_record             = Tile_record<Height_layer>;
 using Surface_stroke_record     = Tile_record<Surface_layer>;
 using Walkability_stroke_record = Tile_record<Walkability_layer>;
 using Color_stroke_record       = Tile_record<Color_layer>;
+
+// The height at local (x, z) before a finished stroke, read as Terrain_data::get_height() reads it: a sample of a held
+// tile reads its before value, any other its present one; empty outside every quad.
+[[nodiscard]] auto get_before_height(const Stroke_record& record, const Terrain_data& terrain, glm::vec2 position) -> std::optional<float>;
 
 enum class Brush_operation : unsigned int
 {

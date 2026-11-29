@@ -438,7 +438,19 @@ void Terrain_tool::set_values(const Terrain_tool_values& values)
     m_config.spray_strength = std::clamp(values.spray_strength, min_spray_strength, max_spray_strength);
     m_config.shape          = to_config_shape(values.shape);
     m_config.patch_anchor   = to_config_anchor(values.patch_anchor);
+    m_config.move_content   = (values.content_follow == Terrain_content_follow::move);
     on_settings_changed();
+}
+
+void Terrain_tool::set_content_follow(const Terrain_content_follow content_follow)
+{
+    // Read at the stroke's end: nothing to update now.
+    m_config.move_content = (content_follow == Terrain_content_follow::move);
+}
+
+auto Terrain_tool::get_content_follow() const -> Terrain_content_follow
+{
+    return m_config.move_content ? Terrain_content_follow::move : Terrain_content_follow::stay;
 }
 
 void Terrain_tool::set_patch_anchor(const erhe::terrain::Smudge_patch_anchor anchor)
@@ -781,10 +793,10 @@ void Terrain_tool::finish_stroke()
     }
     const std::string        name      = m_stroke.get_terrain()->get_name();
     const Terrain_operation  operation = m_stroke.get_settings().operation;
-    const Terrain_stroke_end end       = m_stroke.end();
+    const Terrain_stroke_end end       = m_stroke.end(get_content_follow());
     m_last_stroke = fmt::format(
-        "{} stroke on '{}' {}: {} dabs, at most {} chunks rebuilt per dab",
-        c_str(operation), name, c_str(end), m_stroke.get_dab_count(), m_stroke.get_max_rebuild_chunks()
+        "{} stroke on '{}' {}: {} dabs, at most {} chunks rebuilt per dab, {} content nodes moved",
+        c_str(operation), name, c_str(end), m_stroke.get_dab_count(), m_stroke.get_max_rebuild_chunks(), m_stroke.get_moved_content_count()
     );
     log_tools->info("Terrain tool: {}", m_last_stroke);
     update_brush_circles();
@@ -964,6 +976,12 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     }
     if (uses_palette(left) || uses_palette(right)) {
         palette_entry_imgui();
+    }
+    if ((get_layer(left) == Terrain_layer::heights) || (get_layer(right) == Terrain_layer::heights)) {
+        bool move_content = m_config.move_content;
+        if (ImGui::Checkbox("Move Content", &move_content)) {
+            set_content_follow(move_content ? Terrain_content_follow::move : Terrain_content_follow::stay);
+        }
     }
     if (m_brush.has_value() && (m_brush->radius < m_config.radius)) {
         ImGui::TextWrapped("The radius is %.2f m on this terrain (%d sample spacings).", m_brush->radius, erhe::terrain::max_dab_radius_samples);
