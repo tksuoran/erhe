@@ -196,11 +196,31 @@ within 1.6 cells of the slope-limit circle (rms 0.9), against 6.2 (rms
 3.2) from the chunk triangles. Not built: the count of the area A3's
 limit drops (Recast does not report it).
 
-4. The Terrain tool's three operations (A7) and the overlay (A8, second
-   bullet). `scripts/terrain_verify.py`, the tool checks in the sculpt
-   group's pattern and the overlay's colors in a scene image.
-5. The user's windowed test, then the final pass (the whole suites and a
-   Vulkan validation run with the overlay on).
+Step 4 is built too: the Terrain tool's three operations and the
+Terrain Walkability overlay, shader debug mode 43 (`doc/editor/terrain.md`
+"Terrain tool" and "Walkability", `doc/erhe/shader_variants.md`), and a
+terrain's staleness as its navigation content hash, so the undo of a
+sculpt, walkability or region change ends it and a stored navigation mesh
+over a terrain opens current (`doc/editor/navigation.md` "Staleness").
+
+Before the user's test:
+
+- The overlay's walkability class is a per vertex value every chunk
+  carries, kept current always. Measured on 1024 x 1024 samples against
+  the commit before it: dab and open times within noise, GPU vertex
+  memory of a terrain without a palette 160.8 to 188.3 MB (+17%), and an
+  `agent_max_slope` edit rebuilds every chunk mesh (1.9 s) also with the
+  overlay off. The class is to be built only while a view shows mode 43
+  (a per scene count kept at the views' debug mode change sites); the
+  alternative, the automatic class derived in the fragment shader from
+  the normal, differs from the build's class when `terrain_slope_radius`
+  smooths the slope.
+- Build Navigation Mesh on a 1024 x 1024 sample noise terrain (cell size
+  1.0, cell height 0.25, tile size 128) was killed by the kernel for
+  memory about 20 s into the tile stage: the cause is to be located.
+
+5. The user's windowed test, then the final pass (the whole suites; the
+   validation run with the overlay on showed no error).
 
 ## User test
 

@@ -418,7 +418,3 @@ Accepted as built ("all ok", user, 2026-11-29):
   its own beside the sculpt strength.
 - Foliage painted on a terrain is not parented to it and does not move
   with a terrain that is moved.
-- A stored navigation mesh over a terrain opens stale: the saved item names
-  its input meshes by uid, and the chunks are new meshes at the open. Naming
-  a chunk input by the terrain's storage id and the chunk coordinate would
-  keep it current.
