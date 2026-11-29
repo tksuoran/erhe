@@ -13,6 +13,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (pushes toward `Brush_dab::reference_height`, the carried height), `Surface_operation::smooth` and `smudge`,
   `Surface_dab::set_entries` and `smudge_weights`, `Surface_dab_scratch::weights`, `smudge_push_rate`,
   `get_smudge_pickup_share()`, `update_smudge_height()`, `update_smudge_weights()` and `encode_surface_weights()`.
+- `erhe::terrain`: the method and the figures of generated texture coordinates (`doc/erhe/terrain.md` "Texture
+  displacements") - `Texture_map_method` with `c_str()` and `parse_texture_map_method()`, `Texture_map_anisotropy`,
+  `Texture_map_figures`, the `Texture_map_record` fields `method`, `anisotropy` and `planar`
+  (`terrain_data.hpp`); `make_texture_map_record()` (`terrain_texture_map.hpp`); `make_terrain_density()` of a
+  `Height_grid` (`terrain_density.hpp`).
 - `erhe::scene_renderer`: `Shader_debug::terrain_height_map` (40), `terrain_layer_weights` (41) and
   `terrain_layer_blend_weights` (42): the shared height map of a layered material, and one color per layer mixed
   by the interpolated and by the height blended weights (`doc/erhe/shader_variants.md` "Terrain layer debug modes").

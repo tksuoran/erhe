@@ -325,8 +325,9 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         [this, terrain]() {
             terrain_texture_coordinate_buttons(terrain);
         },
-        "Generate gives every part of the surface texture area in proportion to its surface area, in a background job;\n"
-        "the terrain stays editable, and a height or region change before it completes discards the result.\n"
+        "Generate makes texture coordinates in a background job, by the chosen method. Isotropic: near area preserving,\n"
+        "isotropic where the surface is flat. Area Transport: exactly area preserving, stretched along slopes.\n"
+        "The terrain stays editable, and a height or region change before it completes discards the result.\n"
         "Generate and Clear are each one undo entry."
     );
     if (terrain->get_texture_map_job()) {
@@ -728,25 +729,85 @@ void Properties::terrain_resample_buttons(const std::shared_ptr<Terrain>& terrai
     }
 }
 
+namespace {
+
+[[nodiscard]] auto get_texture_map_method_label(const erhe::terrain::Texture_map_method method) -> const char*
+{
+    return (method == erhe::terrain::Texture_map_method::isotropic) ? "Isotropic" : "Area Transport";
+}
+
+}
+
 void Properties::terrain_texture_coordinate_buttons(const std::shared_ptr<Terrain>& terrain)
 {
     const erhe::terrain::Terrain_data& data = terrain->get_data();
     const std::optional<erhe::terrain::Texture_map_record>& record = data.get_texture_map_record();
     // Into stack buffers: the state and the reasons are formatted every frame.
-    char text[192];
+    char text[256];
     char reason[256];
+    const auto show = [&text](const fmt::format_to_n_result<char*> end) {
+        *end.out = '\0';
+        ImGui::TextUnformatted(text);
+    };
     if (!record.has_value()) {
         ImGui::TextUnformatted("none: the planar terrain UV");
     } else {
         const bool out_of_date = (record->freshness == erhe::terrain::Texture_map_freshness::out_of_date);
-        const fmt::format_to_n_result<char*> end = fmt::format_to_n(
-            text, sizeof(text) - 1, "{}, area error {:.3f} largest, {:.3f} rms",
-            out_of_date ? "out of date (the heights changed since)" : "current", record->max_abs_log, record->rms_log
-        );
-        *end.out = '\0';
-        ImGui::TextUnformatted(text);
+        show(fmt::format_to_n(
+            text, sizeof(text) - 1, "{}, {}",
+            out_of_date ? "out of date (the heights changed since)" : "current", get_texture_map_method_label(record->method)
+        ));
+        // The figures of measure_texture_map(): largest / rms of |log| area share and of log(s1 / s2).
+        if (record->planar.has_value()) {
+            show(fmt::format_to_n(
+                text, sizeof(text) - 1, "area error {:.3f} / {:.3f} (planar {:.3f} / {:.3f})",
+                record->max_abs_log, record->rms_log, record->planar->max_abs_log, record->planar->rms_log
+            ));
+        } else {
+            show(fmt::format_to_n(text, sizeof(text) - 1, "area error {:.3f} / {:.3f}", record->max_abs_log, record->rms_log));
+        }
+        if (record->anisotropy.has_value() && record->planar.has_value()) {
+            const erhe::terrain::Texture_map_anisotropy& map    = record->anisotropy.value();
+            const erhe::terrain::Texture_map_anisotropy& planar = record->planar->anisotropy;
+            show(fmt::format_to_n(
+                text, sizeof(text) - 1, "anisotropy {:.3f} / {:.3f} (planar {:.3f} / {:.3f})",
+                map.max_log, map.rms_log, planar.max_log, planar.rms_log
+            ));
+            show(fmt::format_to_n(
+                text, sizeof(text) - 1, "flat anisotropy {:.3f} / {:.3f} (planar {:.3f} / {:.3f})",
+                map.flat_max_log, map.flat_rms_log, planar.flat_max_log, planar.flat_rms_log
+            ));
+        } else {
+            ImGui::TextUnformatted("anisotropy unknown (stored before the figures)");
+        }
     }
-    const std::string_view refusal = write_terrain_texture_coordinates_generate_refusal(*terrain, std::span<char>{reason, sizeof(reason) - 1});
+    // The method and the weight are editor state for the next generate; the Generate click is their change site.
+    if (ImGui::BeginCombo("##method", get_texture_map_method_label(m_terrain_texture_method))) {
+        for (const erhe::terrain::Texture_map_method method : {erhe::terrain::Texture_map_method::isotropic, erhe::terrain::Texture_map_method::area_transport}) {
+            const bool selected = (method == m_terrain_texture_method);
+            if (ImGui::Selectable(get_texture_map_method_label(method), selected)) {
+                m_terrain_texture_method = method;
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    // MCP addresses the combo as "Texture Coordinates.method" and the slider as "Texture Coordinates.isotropy".
+    erhe::imgui::set_item_debug_role("method");
+    ImGui::SetItemTooltip("The method of the next Generate");
+    const bool isotropic = (m_terrain_texture_method == erhe::terrain::Texture_map_method::isotropic);
+    if (isotropic) {
+        ImGui::SliderFloat("##isotropy", &m_terrain_isotropy_weight, 0.0f, static_cast<float>(max_isotropy_weight), "Isotropy %.2f", ImGuiSliderFlags_AlwaysClamp);
+        erhe::imgui::set_item_debug_role("isotropy");
+        ImGui::SetItemTooltip(
+            "The balance of isotropy against area where the surface is flat.\n"
+            "0: area preserving only, stretched like the planar map on slopes; 1: both weigh the same;\n"
+            "2: texels square on flat ground and walls, their area off by more."
+        );
+    }
+    const std::string_view refusal = write_terrain_texture_coordinates_generate_refusal(*terrain, m_terrain_texture_method, std::span<char>{reason, sizeof(reason) - 1});
     reason[refusal.size()] = '\0';
     ImGui::BeginDisabled(!refusal.empty());
     const bool generate = ImGui::Button("Generate");
@@ -767,7 +828,10 @@ void Properties::terrain_texture_coordinate_buttons(const std::shared_ptr<Terrai
     }
     // The change sites: a click starts one job, or queues one clear (the chunk build uploads buffers).
     if (generate) {
-        const std::optional<std::string> start_refusal = m_context.terrain_texture_map_jobs->start(terrain, erhe::terrain::Transport_parameters{}, Texture_map_job_hold::none);
+        Texture_map_job_parameters parameters{};
+        parameters.method                    = m_terrain_texture_method;
+        parameters.isotropic.isotropy_weight = static_cast<double>(m_terrain_isotropy_weight);
+        const std::optional<std::string> start_refusal = m_context.terrain_texture_map_jobs->start(terrain, parameters, Texture_map_job_hold::none);
         if (start_refusal.has_value()) {
             log_terrain->info("Generate texture coordinates refused: {}", start_refusal.value());
         }

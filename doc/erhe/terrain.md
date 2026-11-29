@@ -75,8 +75,10 @@ into a scene. Every function runs on whichever thread owns the
   shape, `make_chunk_edge_list()`.
 - `Texture_map_record` -- what a terrain records of its texture
   displacements: `freshness` (`Texture_map_freshness::current` or
-  `out_of_date`) and the area error the solver reported for them
-  (`max_abs_log`, `rms_log`). `Texture_displacements` -- a whole terrain's
+  `out_of_date`), the `Texture_map_method` that made them, their area error
+  (`max_abs_log`, `rms_log`), their `Texture_map_anisotropy` and the planar
+  map's `Texture_map_figures` ("Texture displacements").
+  `Texture_displacements` -- a whole terrain's
   displacements outside it: an optional record and a map from region
   coordinate to its values.
 - `Ray_hit` -- the distance in metres along the ray, the local position, the
@@ -498,7 +500,10 @@ coarse to fine.
   two triangles (the split of "Coordinates") over its plan area; any other
   quad, unallocated or beside an unallocated sample, gets 1 (flat). The sum
   of the densities times the cell area is the drawn surface area plus the
-  plan area of the undrawn quads.
+  plan area of the undrawn quads. `make_terrain_density(grid, out)` computes
+  the same from a `Height_grid` of `make_height_grid()` ("Isotropic map"),
+  the formula of both (the terrain form makes the grid and calls it), so the
+  two give the same densities bit for bit.
 - `solve_area_transport(densities, cells_x, cells_z, parameters)`
   (`area_transport.hpp`) takes any positive grid (`is_valid_density_grid()`,
   `ERHE_VERIFY`) and returns a `Transport_result`: the displacement of each
@@ -956,7 +961,21 @@ addition.
   (`terrain_texture_map.hpp`): the solver's result, one value per sample of
   `get_allocated_bounds()` in sample spacings, divided by the region size
   into a `Texture_displacements` of every allocated region; samples of
-  unallocated regions inside the rectangle are dropped.
+  unallocated regions inside the rectangle are dropped. Both solvers'
+  displacements have this layout.
+- The record: `method` (`Texture_map_method::area_transport` or
+  `isotropic`; `c_str()` gives the identifiers `area_transport` and
+  `isotropic`, `parse_texture_map_method()` reads them), `max_abs_log` and
+  `rms_log` (the area error), `anisotropy` (`max_log`, `rms_log` of
+  log(s1 / s2), `flat_max_log`, `flat_rms_log` of the flatness weighted
+  figures) and `planar` (the planar map's area error and anisotropy). All of
+  them are `measure_texture_map()` figures of the map and of the planar map
+  ("Isotropic map"), one metric for both methods;
+  `make_texture_map_record(method, quality, planar_quality)` makes a current
+  record of the two `Texture_map_quality` values. `anisotropy` and `planar`
+  are optional: empty means unknown, the record of a container written before
+  the figures, whose area error is the transport solver's own `Area_error`.
+  A resample carries the whole record.
 - `swap_texture_displacements(other)` exchanges the terrain's record and
   values with `other`, which holds a record with exactly the terrain's
   region coordinates and region size squared values each, or no record and
@@ -1093,7 +1112,9 @@ the sample's displacement with a shared border sample equal in both chunks,
 placeholder vertices planar and skirts as their edge vertex, zero
 displacements drawing as none bit for bit, the solver's result keeping the
 corners and the sides, the upsample's mean rule and partner rule, a
-downsample of the upsample bit for bit and the record out of date, the
+downsample of the upsample bit for bit and the record out of date with its
+method and figures, the record of a measured transport map, the density of
+a height grid equal to the terrain's, the method identifiers, the
 displacement byte form and its rejections), and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,

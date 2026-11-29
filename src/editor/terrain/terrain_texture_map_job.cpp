@@ -12,6 +12,8 @@
 
 #include "erhe_profile/profile.hpp"
 #include "erhe_task/task.hpp"
+#include "erhe_terrain/terrain_curvature.hpp"
+#include "erhe_terrain/terrain_density.hpp"
 #include "erhe_terrain/terrain_texture_map.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -48,20 +50,22 @@ auto c_str(const Texture_map_job_outcome outcome) -> const char*
 }
 
 Texture_map_job::Texture_map_job(
-    const std::shared_ptr<Terrain>&            terrain,
-    erhe::terrain::Terrain_density&&           density,
-    const erhe::terrain::Transport_parameters& parameters,
-    const Texture_map_job_hold                 hold
+    const std::shared_ptr<Terrain>&   terrain,
+    erhe::terrain::Height_grid&&      grid,
+    const Texture_map_job_parameters& parameters,
+    const Texture_map_job_hold        hold
 )
     : m_terrain      {terrain}
     , m_terrain_name {terrain->get_name()}
     , m_host         {terrain->get_item_host()}
     , m_height_serial{terrain->get_height_serial()}
-    , m_density      {std::move(density)}
+    , m_grid         {std::move(grid)}
     , m_parameters   {parameters}
     , m_hold         {hold}
 {
-    ERHE_VERIFY(!m_parameters.cancel_requested);
+    ERHE_VERIFY(!m_parameters.transport.cancel_requested && !m_parameters.isotropic.cancel_requested);
+    ERHE_VERIFY(erhe::terrain::is_valid_height_grid(m_grid));
+    ERHE_VERIFY(erhe::terrain::is_valid_isotropic_map_parameters(m_parameters.isotropic));
 }
 
 void Texture_map_job::solve()
@@ -71,12 +75,13 @@ void Texture_map_job::solve()
         const std::lock_guard<std::mutex> lock{m_mutex};
         m_progress.started = true;
     }
-    erhe::terrain::Transport_parameters parameters = m_parameters;
-    parameters.cancel_requested = [this](const erhe::terrain::Transport_progress& progress) -> bool {
-        return on_iteration(progress);
-    };
-    const std::chrono::steady_clock::time_point start  = std::chrono::steady_clock::now();
-    erhe::terrain::Transport_result             result = erhe::terrain::solve_area_transport(m_density.densities, m_density.cells_x, m_density.cells_z, parameters);
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    Texture_map_job_result result{};
+    switch (m_parameters.method) {
+        case erhe::terrain::Texture_map_method::area_transport: solve_area_transport(result); break;
+        case erhe::terrain::Texture_map_method::isotropic:      solve_isotropic_map (result); break;
+        default: ERHE_FATAL("bad texture map method");
+    }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     const std::lock_guard<std::mutex> lock{m_mutex};
     m_result        = std::move(result);
@@ -85,6 +90,48 @@ void Texture_map_job::solve()
     if (!m_result.cancelled) {
         m_progress.fraction = 1.0f;
     }
+}
+
+void Texture_map_job::solve_area_transport(Texture_map_job_result& result)
+{
+    erhe::terrain::Terrain_density density;
+    erhe::terrain::make_terrain_density(m_grid, density);
+    erhe::terrain::Transport_parameters parameters = m_parameters.transport;
+    parameters.cancel_requested = [this](const erhe::terrain::Transport_progress& progress) -> bool {
+        return on_iteration(progress);
+    };
+    result.transport = erhe::terrain::solve_area_transport(density.densities, density.cells_x, density.cells_z, parameters);
+    result.cancelled = result.transport.cancelled;
+    result.converged = result.transport.tolerance_reached;
+    if (result.cancelled) {
+        return;
+    }
+    density = erhe::terrain::Terrain_density{};
+    // The common metric of both methods, against the true triangle shapes.
+    erhe::terrain::Curvature_field curvature;
+    erhe::terrain::compute_curvature(m_grid, m_parameters.isotropic.curvature, curvature);
+    result.displacements  = std::move(result.transport.displacements);
+    result.quality        = erhe::terrain::measure_texture_map(m_grid, curvature.flatness, result.displacements);
+    const std::vector<glm::dvec2> zero(result.displacements.size(), glm::dvec2{0.0, 0.0});
+    result.planar_quality = erhe::terrain::measure_texture_map(m_grid, curvature.flatness, zero);
+}
+
+void Texture_map_job::solve_isotropic_map(Texture_map_job_result& result)
+{
+    erhe::terrain::Isotropic_map_parameters parameters = m_parameters.isotropic;
+    parameters.cancel_requested = [this](const erhe::terrain::Transport_progress& progress) -> bool {
+        return on_iteration(progress);
+    };
+    result.isotropic = erhe::terrain::solve_isotropic_map(m_grid, parameters);
+    result.cancelled = result.isotropic.cancelled;
+    result.converged = result.isotropic.converged;
+    if (result.cancelled) {
+        return;
+    }
+    result.displacements       = std::move(result.isotropic.displacements);
+    result.quality             = result.isotropic.quality;
+    result.planar_quality      = result.isotropic.planar_quality;
+    result.isotropic.curvature = erhe::terrain::Curvature_field{};
 }
 
 auto Texture_map_job::on_iteration(const erhe::terrain::Transport_progress& progress) -> bool
@@ -172,9 +219,14 @@ auto Texture_map_job::get_height_serial() const -> std::uint64_t
     return m_height_serial;
 }
 
-auto Texture_map_job::get_tolerance() const -> double
+auto Texture_map_job::get_parameters() const -> const Texture_map_job_parameters&
 {
-    return m_parameters.tolerance;
+    return m_parameters;
+}
+
+auto Texture_map_job::get_method() const -> erhe::terrain::Texture_map_method
+{
+    return m_parameters.method;
 }
 
 auto Texture_map_job::get_state() const -> Texture_map_job_state
@@ -197,12 +249,12 @@ auto Texture_map_job::get_rebuilt_chunks() const -> std::size_t
     return m_rebuilt_chunks;
 }
 
-auto Texture_map_job::get_density() const -> const erhe::terrain::Terrain_density&
+auto Texture_map_job::get_grid() const -> const erhe::terrain::Height_grid&
 {
-    return m_density;
+    return m_grid;
 }
 
-auto Texture_map_job::get_result() const -> const erhe::terrain::Transport_result&
+auto Texture_map_job::get_result() const -> const Texture_map_job_result&
 {
     ERHE_VERIFY(m_state != Texture_map_job_state::solving);
     return m_result;
@@ -218,7 +270,8 @@ void Texture_map_job::release_result_data()
 {
     // The report stays for MCP and Properties; the grids go.
     m_result.displacements = std::vector<glm::dvec2>{};
-    m_density.densities    = std::vector<double>{};
+    m_grid.heights         = std::vector<double>{};
+    m_grid.drawn           = std::vector<std::uint8_t>{};
 }
 
 void Texture_map_job::set_applying()
@@ -256,9 +309,9 @@ Terrain_texture_map_jobs::Terrain_texture_map_jobs(
 Terrain_texture_map_jobs::~Terrain_texture_map_jobs() noexcept = default;
 
 auto Terrain_texture_map_jobs::start(
-    const std::shared_ptr<Terrain>&            terrain,
-    const erhe::terrain::Transport_parameters& parameters,
-    const Texture_map_job_hold                 hold
+    const std::shared_ptr<Terrain>&   terrain,
+    const Texture_map_job_parameters& parameters,
+    const Texture_map_job_hold        hold
 ) -> std::optional<std::string>
 {
     ERHE_VERIFY(terrain);
@@ -268,22 +321,22 @@ auto Terrain_texture_map_jobs::start(
     if (find_terrain_system(*terrain) == nullptr) {
         return fmt::format("terrain '{}' is not in a scene", terrain->get_name());
     }
-    const std::optional<std::string> refusal = terrain_texture_coordinates_generate_refusal(*terrain);
+    const std::optional<std::string> refusal = terrain_texture_coordinates_generate_refusal(*terrain, parameters.method);
     if (refusal.has_value()) {
         return refusal;
     }
     // The snapshot: the worker reads no Terrain_data, which the main thread keeps editing.
-    erhe::terrain::Terrain_density density;
-    erhe::terrain::make_terrain_density(terrain->get_data(), density);
-    const std::shared_ptr<Texture_map_job> job = std::make_shared<Texture_map_job>(terrain, std::move(density), parameters, hold);
+    erhe::terrain::Height_grid grid;
+    erhe::terrain::make_height_grid(terrain->get_data(), grid);
+    const std::shared_ptr<Texture_map_job> job = std::make_shared<Texture_map_job>(terrain, std::move(grid), parameters, hold);
     terrain->set_texture_map_job(job);
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         m_jobs.push_back(job);
     }
     log_terrain->info(
-        "Texture coordinate job of '{}' started: {} x {} cells, tolerance {}",
-        terrain->get_name(), job->get_density().cells_x, job->get_density().cells_z, parameters.tolerance
+        "Texture coordinate job of '{}' started: {}, {} x {} cells",
+        terrain->get_name(), erhe::terrain::c_str(parameters.method), job->get_grid().cells_x, job->get_grid().cells_z
     );
     Scene_commit_queue* const commit_queue = m_context.scene_commit_queue;
     ERHE_VERIFY(commit_queue != nullptr);
@@ -308,7 +361,7 @@ void Terrain_texture_map_jobs::on_solved(const std::shared_ptr<Texture_map_job>&
     job->set_applying();
     const std::optional<std::string>       cancel_reason = job->get_cancel_reason();
     const std::shared_ptr<Terrain>         terrain       = job->get_terrain();
-    const erhe::terrain::Transport_result& result        = job->get_result();
+    const Texture_map_job_result&          result        = job->get_result();
     if (cancel_reason.has_value() || result.cancelled) {
         job->finish(Texture_map_job_outcome::cancelled, cancel_reason.value_or(std::string{"cancelled"}), 0);
         return;
@@ -321,18 +374,16 @@ void Terrain_texture_map_jobs::on_solved(const std::shared_ptr<Texture_map_job>&
         job->finish(Texture_map_job_outcome::discarded, fmt::format("the heights or the regions of terrain '{}' changed while the solve ran", terrain->get_name()), 0);
         return;
     }
-    const erhe::terrain::Texture_map_record record{
-        .freshness   = erhe::terrain::Texture_map_freshness::current,
-        .max_abs_log = result.error.max_abs_log,
-        .rms_log     = result.error.rms_log
-    };
+    const erhe::terrain::Texture_map_record record = erhe::terrain::make_texture_map_record(job->get_method(), result.quality, result.planar_quality);
     // The heights and regions are those of the snapshot (same serial), so the grid matches get_allocated_bounds().
     erhe::terrain::Texture_displacements displacements = erhe::terrain::make_texture_displacements(terrain->get_data(), result.displacements, record);
     job->release_result_data();
     log_terrain->info(
-        "Texture coordinate job of '{}' solved: error {} / {} (planar {} / {}), {} levels, {:.3f} s",
-        terrain->get_name(), result.error.max_abs_log, result.error.rms_log, result.planar_error.max_abs_log, result.planar_error.rms_log,
-        result.levels.size(), job->get_solve_seconds()
+        "Texture coordinate job of '{}' solved ({}{}): area error {} / {} (planar {} / {}), flat anisotropy {} / {} (planar {} / {}), {:.3f} s",
+        terrain->get_name(), erhe::terrain::c_str(job->get_method()), result.converged ? "" : ", not converged",
+        record.max_abs_log, record.rms_log, record.planar->max_abs_log, record.planar->rms_log,
+        record.anisotropy->flat_max_log, record.anisotropy->flat_rms_log, record.planar->anisotropy.flat_max_log, record.planar->anisotropy.flat_rms_log,
+        job->get_solve_seconds()
     );
     // Queued: it waits behind a live edit or a save hold; its first execute sets the outcome.
     m_context.operation_stack->queue(std::make_shared<Terrain_texture_coordinates_operation>(terrain, std::move(displacements), job));

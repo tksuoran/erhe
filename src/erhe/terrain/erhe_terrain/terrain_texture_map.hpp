@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_terrain/isotropic_map.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 
 #include <glm/glm.hpp>
@@ -15,5 +16,12 @@ namespace erhe::terrain {
     std::span<const glm::dvec2> grid_displacements,
     const Texture_map_record&   record
 ) -> Texture_displacements;
+
+// A current record of a map of `method` from measure_texture_map() of the map and of the planar map.
+[[nodiscard]] auto make_texture_map_record(
+    Texture_map_method         method,
+    const Texture_map_quality& quality,
+    const Texture_map_quality& planar_quality
+) -> Texture_map_record;
 
 }

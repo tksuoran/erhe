@@ -117,9 +117,11 @@ the user's review.
     final pass for increments 2, 3, height blending and edge lines
     (`doc/plans/terrain_design_2_3.md` "Build order").
     Upsample and Downsample operations are built; the user's windowed
-    test is next (`doc/plans/terrain_resample.md`). Area preserving
-    texture coordinates are built; the review of step 3, then the user's
-    windowed test (`doc/plans/terrain_area_preserving_uv.md` "User test").
+    test is next (`doc/plans/terrain_resample.md`). Generated texture
+    coordinates are built with both methods (the area transport map and
+    the isotropic map, increment 2); the review of increment 2 step 2,
+    then the user's windowed test comparing the methods
+    (`doc/plans/terrain_area_preserving_uv.md` "User test").
     The terrain's texture coordinate source and one shared height map per
     terrain are built; the review, then the user's windowed test of the
     shared height map (`doc/plans/terrain_height_blend.md` "User test").

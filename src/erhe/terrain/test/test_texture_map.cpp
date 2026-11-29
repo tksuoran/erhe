@@ -1,4 +1,7 @@
 #include "erhe_terrain/area_transport.hpp"
+#include "erhe_terrain/height_grid.hpp"
+#include "erhe_terrain/isotropic_map.hpp"
+#include "erhe_terrain/terrain_curvature.hpp"
 #include "erhe_terrain/region_bytes.hpp"
 #include "erhe_terrain/terrain_chunk.hpp"
 #include "erhe_terrain/terrain_data.hpp"
@@ -66,7 +69,18 @@ constexpr int c_region_size = 64;
 
 [[nodiscard]] auto make_record() -> Texture_map_record
 {
-    return Texture_map_record{.freshness = Texture_map_freshness::current, .max_abs_log = 0.25, .rms_log = 0.0625};
+    return Texture_map_record{
+        .freshness   = Texture_map_freshness::current,
+        .method      = erhe::terrain::Texture_map_method::isotropic,
+        .max_abs_log = 0.25,
+        .rms_log     = 0.0625,
+        .anisotropy  = erhe::terrain::Texture_map_anisotropy{.max_log = 0.5, .rms_log = 0.125, .flat_max_log = 0.375, .flat_rms_log = 0.0625},
+        .planar      = erhe::terrain::Texture_map_figures{
+            .max_abs_log = 0.75,
+            .rms_log     = 0.25,
+            .anisotropy  = {.max_log = 1.0, .rms_log = 0.5, .flat_max_log = 0.875, .flat_rms_log = 0.4375}
+        }
+    };
 }
 
 void apply_field(Terrain_data& terrain)
@@ -85,6 +99,53 @@ void apply_field(Terrain_data& terrain)
 [[nodiscard]] auto grid_uv(const Chunk_mesh_buffers& buffers, const int a, const int b) -> glm::vec2
 {
     return buffers.texcoords[static_cast<std::size_t>((b * erhe::terrain::chunk_vertex_side) + a)];
+}
+
+TEST(Terrain_texture_map, record_of_a_measured_map)
+{
+    std::unique_ptr<Terrain_data> terrain = make_l_terrain();
+    erhe::terrain::Height_grid grid;
+    erhe::terrain::make_height_grid(*terrain, grid);
+    // The density of the height grid snapshot is that of the terrain, bit for bit.
+    erhe::terrain::Terrain_density density;
+    erhe::terrain::make_terrain_density(grid, density);
+    erhe::terrain::Terrain_density terrain_density;
+    erhe::terrain::make_terrain_density(*terrain, terrain_density);
+    EXPECT_EQ(density.densities, terrain_density.densities);
+    EXPECT_EQ(density.cells_x, grid.cells_x);
+    EXPECT_EQ(density.cells_z, grid.cells_z);
+    const erhe::terrain::Transport_result transport = erhe::terrain::solve_area_transport(
+        density.densities, density.cells_x, density.cells_z, erhe::terrain::Transport_parameters{}
+    );
+    ASSERT_FALSE(transport.cancelled);
+    erhe::terrain::Curvature_field curvature;
+    erhe::terrain::compute_curvature(grid, erhe::terrain::Curvature_parameters{}, curvature);
+    const erhe::terrain::Texture_map_quality quality = erhe::terrain::measure_texture_map(grid, curvature.flatness, transport.displacements);
+    const std::vector<glm::dvec2> zero(transport.displacements.size(), glm::dvec2{0.0, 0.0});
+    const erhe::terrain::Texture_map_quality planar = erhe::terrain::measure_texture_map(grid, curvature.flatness, zero);
+    const Texture_map_record record = erhe::terrain::make_texture_map_record(erhe::terrain::Texture_map_method::area_transport, quality, planar);
+    EXPECT_EQ(record.freshness, Texture_map_freshness::current);
+    EXPECT_EQ(record.method, erhe::terrain::Texture_map_method::area_transport);
+    EXPECT_EQ(record.max_abs_log, quality.max_abs_log_area);
+    EXPECT_EQ(record.rms_log, quality.rms_log_area);
+    ASSERT_TRUE(record.anisotropy.has_value());
+    ASSERT_TRUE(record.planar.has_value());
+    EXPECT_EQ(record.anisotropy->max_log, quality.max_log_anisotropy);
+    EXPECT_EQ(record.anisotropy->flat_rms_log, quality.flat_rms_log_anisotropy);
+    EXPECT_EQ(record.planar->max_abs_log, planar.max_abs_log_area);
+    EXPECT_EQ(record.planar->anisotropy.flat_max_log, planar.flat_max_log_anisotropy);
+    // Both maps are measured against the true shapes: the transport map lowers the area error of the planar one.
+    EXPECT_TRUE(std::isfinite(record.max_abs_log) && std::isfinite(record.anisotropy->max_log));
+    EXPECT_LT(record.rms_log, record.planar->rms_log);
+    EXPECT_EQ(quality.folded_triangle_count, 0);
+}
+
+TEST(Terrain_texture_map, method_identifiers)
+{
+    for (const erhe::terrain::Texture_map_method method : {erhe::terrain::Texture_map_method::area_transport, erhe::terrain::Texture_map_method::isotropic}) {
+        EXPECT_EQ(erhe::terrain::parse_texture_map_method(erhe::terrain::c_str(method)), method);
+    }
+    EXPECT_FALSE(erhe::terrain::parse_texture_map_method("planar").has_value());
 }
 
 } // anonymous namespace
@@ -206,8 +267,17 @@ TEST(Terrain_texture_map, solver_result_keeps_the_corners)
     Texture_displacements displacements = erhe::terrain::make_texture_displacements(
         *terrain,
         result.displacements,
-        Texture_map_record{.freshness = Texture_map_freshness::current, .max_abs_log = result.error.max_abs_log, .rms_log = result.error.rms_log}
+        Texture_map_record{
+            .freshness   = Texture_map_freshness::current,
+            .method      = erhe::terrain::Texture_map_method::area_transport,
+            .max_abs_log = result.error.max_abs_log,
+            .rms_log     = result.error.rms_log,
+            .anisotropy  = {},
+            .planar      = {}
+        }
     );
+    EXPECT_EQ(displacements.record->method, erhe::terrain::Texture_map_method::area_transport);
+    EXPECT_FALSE(displacements.record->anisotropy.has_value());
     terrain->swap_texture_displacements(displacements);
     // The map keeps the corners of the bounding rectangle and slides the sides along themselves.
     EXPECT_EQ(*terrain->find_texture_displacement(glm::ivec2{0, 0}), (glm::vec2{0.0f, 0.0f}));
@@ -226,8 +296,9 @@ TEST(Terrain_texture_map, resample_carries_the_displacements)
     ASSERT_TRUE(upsampled->has_texture_displacements());
     const Texture_map_record& record = upsampled->get_texture_map_record().value();
     EXPECT_EQ(record.freshness, Texture_map_freshness::out_of_date);
-    EXPECT_EQ(record.max_abs_log, make_record().max_abs_log);
-    EXPECT_EQ(record.rms_log, make_record().rms_log);
+    Texture_map_record current = record;
+    current.freshness = Texture_map_freshness::current;
+    EXPECT_EQ(current, make_record()); // the method and the figures carried
     // The mean rule of the heights per component, in region units (which a resample keeps).
     const glm::vec2 d00 = *terrain->find_texture_displacement(glm::ivec2{10, 20});
     const glm::vec2 d10 = *terrain->find_texture_displacement(glm::ivec2{11, 20});

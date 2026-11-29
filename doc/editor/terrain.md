@@ -490,17 +490,26 @@ before the library sees a value (the library aborts on invalid input):
   within 4096 x 4096 samples; `write_terrain_resample_refusal()` writes the
   same reason into a caller's buffer without allocating (the Properties
   row formats it every frame).
-- `texture_map_parameters_refusal()`: the solver's tolerance finite in
-  0.001 .. 10 and its iteration limit per level 1 .. 1000;
+- `texture_map_parameters_refusal(method, ...)`: the method's tolerance
+  finite in 0.001 .. 10 (area transport: the largest area error a level aims
+  for) or 1e-12 .. 0.01 (isotropic: the relative predicted decrease that ends
+  a level), and the iteration limit per level 1 .. 1000;
+  `isotropic_map_parameters_refusal()`: the isotropy weight in 0 ..
+  `max_isotropy_weight` (2), the curvature smoothing radius in 0 .. 100 m,
+  the turning radius in 0.1 .. 10000 m and the flatness floor in 0 .. 1;
   `terrain_texture_coordinates_apply_refusal()` and
   `terrain_texture_coordinates_clear_refusal()` ("Operations");
-  `terrain_texture_coordinates_generate_refusal()`: no job of the terrain
-  runs, and the solve's estimate, `texture_map_solve_bytes_per_cell` (160:
-  the 20 doubles per cell of `doc/erhe/terrain.md` "Area transport") times
-  the cells of the regions' bounding rectangle, is at most
-  `max_texture_map_solve_bytes` (2 GiB, about 3660 x 3660 cells; a terrain
-  of 4096 x 4096 samples is refused). `write_terrain_texture_coordinates_generate_refusal()`
-  writes the reason into a caller's buffer without allocating.
+  `terrain_texture_coordinates_generate_refusal(terrain, method)`: no job of
+  the terrain runs, and the solve's estimate, the method's bytes per cell
+  (`transport_map_solve_bytes_per_cell`, 160: the 20 doubles per cell of
+  `doc/erhe/terrain.md` "Area transport"; `isotropic_map_solve_bytes_per_cell`,
+  560: the 70 doubles per sample of "Isotropic map") times the cells of the
+  regions' bounding rectangle, is at most `max_texture_map_solve_bytes`
+  (2 GiB: about 3660 x 3660 cells for the transport map, a terrain of 4096 x
+  4096 samples refused; about 1960 x 1960 for the isotropic map, a terrain of
+  2048 x 2048 samples refused); the reason names the method.
+  `write_terrain_texture_coordinates_generate_refusal()` writes the reason
+  into a caller's buffer without allocating.
 - `snow_height_refusal()`: finite, within +-1e5 m.
 - `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
   to the terrain's region size.
@@ -604,9 +613,21 @@ before the library sees a value (the library aborts on invalid input):
 A terrain may hold generated texture coordinates
 (`doc/plans/terrain_area_preserving_uv.md`): a displacement per sample that
 texcoord 0 of every chunk adds to the terrain UV (`doc/erhe/terrain.md`
-"Texture displacements"), with the record of their freshness and of the
-area error the solver reported. The record lives in the terrain's
-`Terrain_data`, so it travels with the data a resample swaps.
+"Texture displacements"), with the record of their freshness, the method
+that made them and their area and anisotropy figures against the planar
+map's. The record lives in the terrain's `Terrain_data`, so it travels with
+the data a resample swaps.
+
+- Two methods make them, chosen per generate (R12):
+  `Texture_map_method::isotropic` (`solve_isotropic_map()`,
+  `doc/erhe/terrain.md` "Isotropic map": near area preserving, isotropic
+  where the surface is flat, a free texture domain) and `area_transport`
+  (`solve_area_transport()`, "Area transport": exactly area preserving on
+  the terrain's rectangle, stretched along slopes). The default,
+  `default_texture_map_method` of `terrain/terrain_texture_map_job.hpp`, is
+  the isotropic map: the orchestrator chose it after the user saw the
+  transport map's anisotropy, and the user may overrule it. A generate takes
+  a `Texture_map_job_parameters`: the method and each solver's parameters.
 
 - Generate is a background job (R6 of
   `doc/plans/terrain_area_preserving_uv.md`), `Texture_map_job` of
@@ -618,26 +639,38 @@ area error the solver reported. The record lives in the terrain's
   on the background executor, its shared members behind a mutex, and a
   `Background_work_owner` (`terrain_texture_coordinates`, `doc/editor/editor.md`
   "Worker executors"). A clear applies an empty `Texture_displacements` at once.
-- Snapshot: on the main thread at the start, `make_terrain_density()` of the
+- Snapshot: on the main thread at the start, `make_height_grid()` of the
   current heights (a pass over the bounding rectangle) moves into the job
   with the terrain's height serial, a weak reference to the terrain and its
-  scene (compared, never dereferenced). The worker reads the snapshot and
-  writes the job only.
-- Worker: `solve_area_transport()` with `Transport_parameters` defaults (the
-  MCP tool may set the tolerance and the iteration limit; the Properties
-  window exposes none) and a cancel query that writes the progress (level,
-  level count, iteration) under the job's mutex and returns whether a
-  cancel was requested. The progress fraction is monotone: level k of n
-  weighs 4^k of (4^n - 1) / 3, and within a level iteration i counts
-  i / (i + 4) of its weight; a finished solve reads 1. Then the worker
-  queues a commit on `Scene_commit_queue`, which `Editor::tick()` runs on the
-  main thread.
+  scene (compared, never dereferenced); both methods start from it. The
+  worker reads the snapshot and writes the job only.
+- Worker, one code path with a solve step per method: the transport method
+  makes the density of the grid (`make_terrain_density(grid, out)`) and runs
+  `solve_area_transport()`; the isotropic method runs `solve_isotropic_map()`
+  on the grid. Each solver gets the same cancel query, which writes the
+  progress (level, level count, iteration) under the job's mutex and returns
+  whether a cancel was requested. Both solvers halve a level per coarser
+  one, so the progress fraction is monotone for both: level k of n weighs
+  4^k of (4^n - 1) / 3, and within a level iteration i counts i / (i + 4)
+  of its weight (the job keeps the largest fraction written); a finished
+  solve reads 1. After a transport solve the worker computes the curvature
+  of the grid (`compute_curvature()` with the isotropic parameters'
+  curvature) and measures the map and the planar map with
+  `measure_texture_map()`; the isotropic result carries both measures. So
+  both methods' figures are of one metric against the true triangle shapes;
+  the transport solver's own density based `Area_error` stays in the job's
+  report only. The result (`Texture_map_job_result`: the displacements, the
+  two measures, the method's report without its grids, `cancelled`,
+  `converged`) is written under the mutex. Then the worker queues a commit on
+  `Scene_commit_queue`, which `Editor::tick()` runs on the main thread.
 - Commit (`on_solved()`): a cancel request, a terrain that is gone or out of
   its scene give `cancelled` (the solver's map never folds a triangle and
   its errors are finite: `doc/erhe/terrain.md` "Relaxation"); a height
   serial other than the snapshot's `discarded` ("the heights or the regions
-  of terrain '<name>' changed while the solve ran"). Otherwise
-  `make_texture_displacements()` of the result is queued as one
+  of terrain '<name>' changed while the solve ran"). Otherwise the record of
+  `make_texture_map_record()` (the method, the measured figures and the
+  planar ones) and `make_texture_displacements()` of the result are queued
+  as one
   `Terrain_texture_coordinates_operation` (state `applying`): it waits behind
   a live edit or a save hold, and its first execute checks the serial again,
   so a stroke open at the commit discards the result at its end.
@@ -660,8 +693,9 @@ area error the solver reported. The record lives in the terrain's
 - Hold (a test hook, MCP `hold`): the worker waits on a condition variable
   at the solver's first iteration until the release or a cancel, so a check
   finds the job running at any later point.
-- The solve of 256 x 256 samples of smooth noise takes about 0.1 s on the
-  worker; the density pass on the main thread is one pass over the cells.
+- The transport solve of 256 x 256 samples of smooth noise takes about 0.1 s
+  on the worker; the height grid pass on the main thread is one pass over
+  the samples.
 - Out of date: the change sites of the heights call
   `Terrain::mark_texture_map_out_of_date()`, which sets the record's
   freshness and returns the one it replaced, empty for a terrain without
@@ -762,12 +796,29 @@ A single selected terrain shows the Terrain group in the Properties window
   ...), below the region grid; a pick queues one
   `Terrain_surface_operation`.
 - Texture Coordinates, last in the group so the rows above the region grid
-  keep it in the pane: the stored state (none, current or out of date, with
-  the area error largest and rms), a Generate button that starts a job with
-  the solver's defaults and a Clear button that queues one clear. Generate
-  is disabled with the reason of `write_terrain_texture_coordinates_generate_refusal()`
-  under it, Clear with "no generated texture coordinates". MCP addresses
-  them as `Texture Coordinates.generate` and `Texture Coordinates.clear`.
+  keep it in the pane: the stored state (none, or current or out of date
+  with the method; then the area error, the anisotropy and the flatness
+  weighted anisotropy, each largest / rms against the planar map's, or
+  "anisotropy unknown" for a record stored before the figures), a Method
+  combo (Isotropic, Area Transport) and, for Isotropic, the Isotropy slider,
+  a Generate button that starts a job with that method and, for Isotropic,
+  that isotropy weight (the solvers' other defaults), and a Clear button
+  that queues one clear. The slider spans 0 .. 2 and starts at the
+  `Isotropic_map_parameters` default 0.3. For small errors both terms of the
+  energy are a squared log, so 1 weighs a stretch ratio as much as the same
+  area ratio; the tooltip says 0 weighs area only (the planar stretch stays
+  on slopes) and 2 keeps texels nearly square on flat ground and walls at a
+  clearly larger area error; beyond 2 the area term hardly counts. The
+  method and the weight are members of the Properties window
+  (`m_terrain_texture_method`, `m_terrain_isotropy_weight`), as the Create
+  window keeps its terrain form: editor state of the session, shared by
+  every terrain, not stored. The Generate click is their change site.
+  Generate is disabled with the reason of
+  `write_terrain_texture_coordinates_generate_refusal()` for the chosen
+  method under it, Clear with "no generated texture coordinates". MCP
+  addresses them as `Texture Coordinates.method`,
+  `Texture Coordinates.isotropy`, `Texture Coordinates.generate` and
+  `Texture Coordinates.clear`. The texts are formatted into stack buffers.
 - Texture Job, once the terrain has a job: while it solves a progress bar
   (queued, held, or the level and iteration) with a Cancel button
   (`Texture Job.cancel`); "solved; applying as one undo entry" while its
@@ -976,8 +1027,15 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     `rotation` in radians, `scale` and `offset` as [x, y]),
     `palette` (8 material names or null), `surface_rule` (`flat`, `steep`,
     `snow`: a palette entry or null), `texture_coordinates` (null, or the
-    record of "Texture coordinates": `out_of_date`, `max_abs_log`,
-    `rms_log`) and `regions` (the coordinate list).
+    record of "Texture coordinates": `out_of_date`, `method`
+    (`area_transport` or `isotropic`), `max_abs_log`, `rms_log`,
+    `anisotropy` (`max_log`, `rms_log`, `flat_max_log`, `flat_rms_log`, or
+    null when unknown) and `planar` (`max_abs_log`, `rms_log`, `anisotropy`,
+    or null when unknown)) and `regions` (the coordinate list). A record
+    without `method`, `anisotropy` and `planar`, written before them, reads
+    as the transport method with unknown figures (empty optionals in the
+    record; JSON has no NaN, so unknown is a missing or null field), and its
+    area error is the transport solver's own.
     `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
     `height_influence`, `texture_source`, `height_map` (and each of its
     fields), `palette`, `surface_rule` and `texture_coordinates` are
@@ -1250,17 +1308,31 @@ not met in practice).
   last stored to, by file name, the reason the scene's container is not
   written, the dirty region, dirty surface region and dirty texcoord region
   counts and the unread regions; "Storage"), `texture_coordinates` (null,
-  or `out_of_date`, `max_abs_log`, `rms_log` and `hash`, the
-  `hash_texture_displacements()` as 32 hex digits; "Texture coordinates"),
-  `texture_coordinates_job` (null before the first job, else `state`
+  or `out_of_date`, `method`, `max_abs_log`, `rms_log`, `anisotropy`
+  (`max_log`, `rms_log`, `flat_max_log`, `flat_rms_log`; null when unknown),
+  `planar` (`max_abs_log`, `rms_log`, `anisotropy`; null when unknown) and
+  `hash`, the `hash_texture_displacements()` as 32 hex digits; "Texture
+  coordinates"), `texture_coordinates_job` (null before the first job, else
+  `method`, `state`
   `solving`, `applying` or `finished`, `outcome` (null while it runs, then
   `applied`, `cancelled`, `discarded` or `refused`), `reason`,
   `cancel_requested`, `rebuilt_chunks`, `progress` (`started`, `held`,
-  `level_index`, `level_count`, `iteration`, `fraction`) and, once solved,
-  `solver` (`cancelled`, `planar_error` and `error`, each `max_abs_log`,
-  `rms_log` and `folded_triangle_count`; `tolerance`, `tolerance_reached`,
-  `levels` coarsest first with `cells`, `iterations`, `tolerance_reached`
-  and `end_error`, and `seconds`)),
+  `level_index`, `level_count`, `iteration`, `fraction`), `converged` (null
+  until solved and for a cancelled solve; the transport tolerance reached,
+  or the isotropic solve converged on every level) and, once solved,
+  `solver`: for the transport method `cancelled`, `planar_error` and
+  `error` (the solver's own density metric, each `max_abs_log`, `rms_log`
+  and `folded_triangle_count`), `tolerance`, `tolerance_reached`, `levels`
+  coarsest first with `cells`, `iterations`, `tolerance_reached` and
+  `end_error`, and `seconds`; for the isotropic method `cancelled`,
+  `isotropy_weight`, `curvature_smoothing_radius`,
+  `curvature_turning_radius`, `curvature_floor`, `tolerance`, `converged`,
+  `pinning_rotation`, `pinning_residual`, `levels` coarsest first with
+  `cells`, `iterations`, `linear_iterations`, `converged`, `stalled`,
+  `repair_scale`, `start_energy` and `end_energy`, and `seconds`; for both
+  `quality` and `planar_quality` (`measure_texture_map()`: `max_abs_log`,
+  `rms_log`, `anisotropy` with the four figures, `folded_triangle_count`;
+  null when cancelled)),
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
   `height_blend` (boolean), `blend_width`, `height_influence`,
@@ -1317,11 +1389,18 @@ not met in practice).
   chunk's id among them) is refused with an MCP error. Executes one
   `Terrain_resample_operation` and replies with the `terrain_get` fields
   plus `rebuilt_chunks` and `rebuilt_bodies`.
-- `terrain_generate_texture_coordinates`: optional `tolerance` (default
-  0.1) and `max_iterations_per_level` (default 50), checked by
-  `texture_map_parameters_refusal()`, and `hold` (boolean, the test hook of
-  "Texture coordinates"); a missing terrain (a chunk's id among them), an
-  unknown argument and `terrain_texture_coordinates_generate_refusal()` are
+- `terrain_generate_texture_coordinates`: optional `method` (`isotropic`,
+  the default, or `area_transport`; another value is refused), `tolerance`
+  and `max_iterations_per_level` of the chosen method (defaults 0.1 and 50
+  for the transport map, 1e-6 and 100 for the isotropic map), checked by
+  `texture_map_parameters_refusal()`; for the isotropic method
+  `isotropy_weight` (default 0.3) and the curvature parameters of R13,
+  `curvature_smoothing_radius` (3 m), `curvature_turning_radius` (16 m) and
+  `curvature_floor` (0.05), checked by `isotropic_map_parameters_refusal()`
+  and refused with `area_transport` ("applies to the isotropic method
+  only"); and `hold` (boolean, the test hook of "Texture coordinates"); a
+  missing terrain (a chunk's id among them), an unknown argument and
+  `terrain_texture_coordinates_generate_refusal()` of the method are
   refused with an MCP error. Starts a job and replies at once with the
   `terrain_get` fields, the job `solving`. A caller waits by reading
   `terrain_get` until `texture_coordinates_job.state` is `finished`; there
@@ -1680,8 +1759,9 @@ besides the GPU timer pool warning) and `--only-uv` (texture coordinates
 on a noise terrain of 2 x 2 regions of 128 at 1 m: a new terrain has none
 and a clear is refused; generate returns with the job solving and no
 coordinates, and the job finishes applied with its progress at 1; generate
-is one undo entry rebuilding the 16 chunks
-with the solver's area error recorded and under half the planar one; in a
+with the transport method is one undo entry rebuilding the 16 chunks
+with the measured area error recorded and the solver's under half the
+planar one; in a
 straight-down Terrain Checker render the image differs from the planar one,
 and the pixel pairs across the chunk and region borders straddle a cell edge
 as often as those across the planar cell edges inside the chunks, within
@@ -1703,11 +1783,26 @@ iteration is listed running in `get_async_status`, a second generate is
 refused with the reason, a cancel finishes it cancelled with nothing
 recorded and the background idle, a cancel without a job is refused, a
 stroke before the release discards the result with the reason and records
-the stroke only; the Properties window, driven by item label: Generate
-enabled and Clear disabled without coordinates, a click on Generate
-applies one undo entry, Cancel shown and Generate disabled while a held
-job runs and a click on Cancel finishes it cancelled by the user with the
-coordinates kept, a click on Clear one undo entry, a pick of Terrain UV in
+the stroke only; the two methods on the group's noise terrain: a generate
+without a method runs the isotropic map, its record has the method and
+finite figures, its flatness weighted anisotropy and its area error (rms)
+are below the planar map's and its flatness weighted anisotropy below the
+transport map's, the transport record holds the job's measured figures and
+the same planar figures, the undo of the second generate restores the
+first record and the redo the second, a save and reopen keeps the method
+and the figures, and the refusals of an unknown method, an isotropy weight
+of 3 and of -0.1, a negative smoothing radius, a turning radius of 0, a
+floor of 1.5, an isotropic tolerance of 0.1 and isotropic arguments with
+`area_transport` change nothing (a steep tilted plane is not checked:
+`terrain_create` has no tilt and no tool makes one cheaply); the Properties
+window, driven by item label: Generate enabled and Clear disabled without
+coordinates, a click on Generate applies one undo entry, Cancel shown and
+Generate disabled while a held job runs and a click on Cancel finishes it
+cancelled by the user with the coordinates kept, the Method combo and the
+Isotropy slider shown, a click on the slider's centre and on Generate runs
+the isotropic map at a weight near 1, a pick of Area Transport hides the
+slider and Generate runs the transport map, a click on Clear one undo
+entry, a pick of Terrain UV in
 the Texture Source combo one undo entry (the row texts are read
 from the kept `uv_properties.png`, since text runs are not recorded items);
 a scene closed with a held job logs it cancelled ("the scene closed") and

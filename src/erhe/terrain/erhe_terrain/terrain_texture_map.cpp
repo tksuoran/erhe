@@ -35,4 +35,39 @@ auto make_texture_displacements(
     return result;
 }
 
+namespace {
+
+[[nodiscard]] auto to_figures(const Texture_map_quality& quality) -> Texture_map_figures
+{
+    return Texture_map_figures{
+        .max_abs_log = quality.max_abs_log_area,
+        .rms_log     = quality.rms_log_area,
+        .anisotropy  = Texture_map_anisotropy{
+            .max_log      = quality.max_log_anisotropy,
+            .rms_log      = quality.rms_log_anisotropy,
+            .flat_max_log = quality.flat_max_log_anisotropy,
+            .flat_rms_log = quality.flat_rms_log_anisotropy
+        }
+    };
+}
+
+}
+
+auto make_texture_map_record(
+    const Texture_map_method   method,
+    const Texture_map_quality& quality,
+    const Texture_map_quality& planar_quality
+) -> Texture_map_record
+{
+    const Texture_map_figures figures = to_figures(quality);
+    return Texture_map_record{
+        .freshness   = Texture_map_freshness::current,
+        .method      = method,
+        .max_abs_log = figures.max_abs_log,
+        .rms_log     = figures.rms_log,
+        .anisotropy  = figures.anisotropy,
+        .planar      = to_figures(planar_quality)
+    };
+}
+
 }

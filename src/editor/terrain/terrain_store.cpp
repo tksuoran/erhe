@@ -35,6 +35,8 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -121,6 +123,16 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
     return parse_storage_id(storage_id->get<std::string>());
 }
 
+[[nodiscard]] auto anisotropy_to_json(const erhe::terrain::Texture_map_anisotropy& anisotropy) -> nlohmann::json
+{
+    return nlohmann::json{
+        {"max_log",      anisotropy.max_log},
+        {"rms_log",      anisotropy.rms_log},
+        {"flat_max_log", anisotropy.flat_max_log},
+        {"flat_rms_log", anisotropy.flat_rms_log}
+    };
+}
+
 [[nodiscard]] auto make_terrain_meta(const Terrain& terrain) -> std::string
 {
     const erhe::terrain::Terrain_data& data = terrain.get_data();
@@ -143,8 +155,18 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
     const nlohmann::json texture_coordinates = texture_map.has_value()
         ? nlohmann::json{
             {"out_of_date", texture_map->freshness == erhe::terrain::Texture_map_freshness::out_of_date},
+            {"method",      erhe::terrain::c_str(texture_map->method)},
             {"max_abs_log", texture_map->max_abs_log},
-            {"rms_log",     texture_map->rms_log}
+            {"rms_log",     texture_map->rms_log},
+            // null: unknown, as a record read from a container written before the figures.
+            {"anisotropy",  texture_map->anisotropy.has_value() ? anisotropy_to_json(texture_map->anisotropy.value()) : nlohmann::json()},
+            {"planar",      texture_map->planar.has_value()
+                ? nlohmann::json{
+                    {"max_abs_log", texture_map->planar->max_abs_log},
+                    {"rms_log",     texture_map->planar->rms_log},
+                    {"anisotropy",  anisotropy_to_json(texture_map->planar->anisotropy)}
+                }
+                : nlohmann::json()}
         }
         : nlohmann::json();
     // The height map's texture by name, as the palette names its materials.
@@ -255,6 +277,51 @@ public:
 }
 
 // Range checked on the 64-bit value, before any narrowing; an unsigned value above the limit is refused.
+// The named finite, non-negative numbers of a texture coordinate record object; the reason when one does not read.
+[[nodiscard]] auto read_texture_map_numbers(
+    const nlohmann::json&                                  object,
+    const std::span<const std::pair<const char*, double*>> fields,
+    const std::string_view                                 what
+) -> std::optional<std::string>
+{
+    for (const std::pair<const char*, double*>& field : fields) {
+        const nlohmann::json::const_iterator value = object.find(field.first);
+        if ((value == object.end()) || !value->is_number() || !std::isfinite(value->get<double>()) || (value->get<double>() < 0.0)) {
+            return fmt::format("the texture coordinate record's {}{} is not a finite, non-negative number", what, field.first);
+        }
+        *field.second = value->get<double>();
+    }
+    return {};
+}
+
+// An absent or null anisotropy is unknown (empty); an object reads its four numbers.
+[[nodiscard]] auto read_texture_map_anisotropy(
+    const nlohmann::json&                                  object,
+    const std::string_view                                 what,
+    std::optional<erhe::terrain::Texture_map_anisotropy>& out
+) -> std::optional<std::string>
+{
+    const nlohmann::json::const_iterator value = object.find("anisotropy");
+    if ((value == object.end()) || value->is_null()) {
+        out.reset();
+        return {};
+    }
+    if (!value->is_object()) {
+        return fmt::format("the texture coordinate record's {}anisotropy is not an object", what);
+    }
+    erhe::terrain::Texture_map_anisotropy anisotropy{};
+    const std::pair<const char*, double*> fields[] = {
+        {"max_log", &anisotropy.max_log}, {"rms_log", &anisotropy.rms_log}, {"flat_max_log", &anisotropy.flat_max_log}, {"flat_rms_log", &anisotropy.flat_rms_log}
+    };
+    const std::string prefix = fmt::format("{}anisotropy's ", what);
+    const std::optional<std::string> problem = read_texture_map_numbers(*value, fields, prefix);
+    if (problem.has_value()) {
+        return problem;
+    }
+    out = anisotropy;
+    return {};
+}
+
 [[nodiscard]] auto read_integer(const nlohmann::json& value, const std::int64_t min_value, const std::int64_t max_value, std::int64_t& out) -> bool
 {
     if (value.is_number_unsigned()) {
@@ -451,13 +518,44 @@ public:
             return "the texture coordinate record has no out of date state";
         }
         record.freshness = out_of_date->get<bool>() ? erhe::terrain::Texture_map_freshness::out_of_date : erhe::terrain::Texture_map_freshness::current;
-        const std::pair<const char*, double*> errors[] = {{"max_abs_log", &record.max_abs_log}, {"rms_log", &record.rms_log}};
-        for (const std::pair<const char*, double*>& error : errors) {
-            const nlohmann::json::const_iterator value = texture_coordinates->find(error.first);
-            if ((value == texture_coordinates->end()) || !value->is_number() || !std::isfinite(value->get<double>()) || (value->get<double>() < 0.0)) {
-                return fmt::format("the texture coordinate record's {} is not a finite, non-negative number", error.first);
+        // A record written before the method and the figures reads as the transport map with unknown figures.
+        const nlohmann::json::const_iterator method = texture_coordinates->find("method");
+        if (method != texture_coordinates->end()) {
+            const std::optional<erhe::terrain::Texture_map_method> parsed = method->is_string()
+                ? erhe::terrain::parse_texture_map_method(method->get<std::string>())
+                : std::optional<erhe::terrain::Texture_map_method>{};
+            if (!parsed.has_value()) {
+                return "the texture coordinate record's method is not area_transport or isotropic";
             }
-            *error.second = value->get<double>();
+            record.method = parsed.value();
+        }
+        const std::pair<const char*, double*> errors[] = {{"max_abs_log", &record.max_abs_log}, {"rms_log", &record.rms_log}};
+        std::optional<std::string> problem = read_texture_map_numbers(*texture_coordinates, errors, "");
+        if (!problem.has_value()) {
+            problem = read_texture_map_anisotropy(*texture_coordinates, "", record.anisotropy);
+        }
+        const nlohmann::json::const_iterator planar = texture_coordinates->find("planar");
+        if (!problem.has_value() && (planar != texture_coordinates->end()) && !planar->is_null()) {
+            if (!planar->is_object()) {
+                return "the texture coordinate record's planar is not an object";
+            }
+            erhe::terrain::Texture_map_figures figures{};
+            const std::pair<const char*, double*> planar_errors[] = {{"max_abs_log", &figures.max_abs_log}, {"rms_log", &figures.rms_log}};
+            problem = read_texture_map_numbers(*planar, planar_errors, "planar ");
+            std::optional<erhe::terrain::Texture_map_anisotropy> anisotropy;
+            if (!problem.has_value()) {
+                problem = read_texture_map_anisotropy(*planar, "planar ", anisotropy);
+            }
+            if (!problem.has_value() && !anisotropy.has_value()) {
+                problem = "the texture coordinate record's planar has no anisotropy";
+            }
+            if (!problem.has_value()) {
+                figures.anisotropy = anisotropy.value();
+                record.planar      = figures;
+            }
+        }
+        if (problem.has_value()) {
+            return problem.value();
         }
         out.texture_map = record;
     }

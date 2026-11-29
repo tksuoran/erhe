@@ -2,6 +2,7 @@
 
 #include "erhe_primitive/material.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
+#include "erhe_terrain/terrain_curvature.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_terrain/terrain_resample.hpp"
@@ -154,23 +155,34 @@ public:
 // fills `buffer` (truncated to it) and returns the reason, empty when the terrain resamples; it allocates nothing.
 [[nodiscard]] auto write_terrain_resample_refusal(const Terrain& terrain, erhe::terrain::Resample_direction direction, std::span<char> buffer) -> std::string_view;
 [[nodiscard]] auto terrain_resample_refusal     (const Terrain& terrain, erhe::terrain::Resample_direction direction) -> std::optional<std::string>;
-// Texture coordinates (doc/editor/terrain.md "Texture coordinates"): the solver's tolerance and iteration limit; a
-// computed result applies only while the terrain has the regions it was computed for; a clear needs coordinates.
+// Texture coordinates (doc/editor/terrain.md "Texture coordinates"): each method's tolerance and iteration limit, the
+// isotropic map's weight and curvature; a computed result applies only while the terrain has the regions it was
+// computed for; a clear needs coordinates.
 static constexpr double      min_texture_map_tolerance      = 0.001;
 static constexpr double      max_texture_map_tolerance      = 10.0;
+static constexpr double      min_isotropic_map_tolerance    = 1.0e-12;
+static constexpr double      max_isotropic_map_tolerance    = 0.01;
 static constexpr int         max_texture_map_iterations     = 1000;
-[[nodiscard]] auto texture_map_parameters_refusal         (double tolerance, int max_iterations_per_level) -> std::optional<std::string>;
+static constexpr double      max_isotropy_weight            = 2.0;
+static constexpr double      max_curvature_smoothing_radius = 100.0;
+static constexpr double      min_curvature_turning_radius   = 0.1;
+static constexpr double      max_curvature_turning_radius   = 10000.0;
+[[nodiscard]] auto texture_map_parameters_refusal         (erhe::terrain::Texture_map_method method, double tolerance, int max_iterations_per_level) -> std::optional<std::string>;
+[[nodiscard]] auto isotropic_map_parameters_refusal       (double isotropy_weight, const erhe::terrain::Curvature_parameters& curvature) -> std::optional<std::string>;
 [[nodiscard]] auto terrain_texture_coordinates_apply_refusal(const Terrain& terrain, std::span<const glm::ivec2> regions) -> std::optional<std::string>;
 [[nodiscard]] auto terrain_texture_coordinates_clear_refusal(const Terrain& terrain) -> std::optional<std::string>;
-// A generate solves over the bounding rectangle of the regions at about 20 doubles per cell (doc/erhe/terrain.md
-// "Area transport"); a solve estimated above max_texture_map_solve_bytes is refused.
-static constexpr std::size_t texture_map_solve_bytes_per_cell = 20 * sizeof(double);
-static constexpr std::size_t max_texture_map_solve_bytes      = std::size_t{2} << 30;
-[[nodiscard]] auto get_texture_map_solve_bytes(const Terrain& terrain) -> std::size_t;
-// The memory bound and one job per terrain at a time. The writer fills `buffer` (truncated to it) and returns the
-// reason, empty when a generate starts; it allocates nothing.
-[[nodiscard]] auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, std::span<char> buffer) -> std::string_view;
-[[nodiscard]] auto terrain_texture_coordinates_generate_refusal      (const Terrain& terrain) -> std::optional<std::string>;
+// A generate solves over the bounding rectangle of the regions at about 20 doubles per cell for the transport map
+// (doc/erhe/terrain.md "Area transport") and 70 for the isotropic map ("Isotropic map"); a solve estimated above
+// max_texture_map_solve_bytes is refused.
+static constexpr std::size_t transport_map_solve_bytes_per_cell = 20 * sizeof(double);
+static constexpr std::size_t isotropic_map_solve_bytes_per_cell = 70 * sizeof(double);
+static constexpr std::size_t max_texture_map_solve_bytes        = std::size_t{2} << 30;
+[[nodiscard]] auto get_texture_map_solve_bytes_per_cell(erhe::terrain::Texture_map_method method) -> std::size_t;
+[[nodiscard]] auto get_texture_map_solve_bytes(const Terrain& terrain, erhe::terrain::Texture_map_method method) -> std::size_t;
+// The memory bound of the method and one job per terrain at a time. The writer fills `buffer` (truncated to it) and
+// returns the reason, empty when a generate starts; it allocates nothing.
+[[nodiscard]] auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, erhe::terrain::Texture_map_method method, std::span<char> buffer) -> std::string_view;
+[[nodiscard]] auto terrain_texture_coordinates_generate_refusal      (const Terrain& terrain, erhe::terrain::Texture_map_method method) -> std::optional<std::string>;
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
 [[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;

@@ -22,6 +22,25 @@ auto is_valid_region_size(const int region_size) -> bool
         (region_size == 1024);
 }
 
+auto c_str(const Texture_map_method method) -> const char*
+{
+    switch (method) {
+        case Texture_map_method::area_transport: return "area_transport";
+        case Texture_map_method::isotropic:      return "isotropic";
+        default:                                 return "?";
+    }
+}
+
+auto parse_texture_map_method(const std::string_view identifier) -> std::optional<Texture_map_method>
+{
+    for (const Texture_map_method method : {Texture_map_method::area_transport, Texture_map_method::isotropic}) {
+        if (identifier == c_str(method)) {
+            return method;
+        }
+    }
+    return {};
+}
+
 auto is_valid_sample_spacing(const float sample_spacing) -> bool
 {
     return std::isfinite(sample_spacing) && (sample_spacing >= min_sample_spacing) && (sample_spacing <= max_sample_spacing);

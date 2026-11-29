@@ -17,7 +17,10 @@ and MCP, is built (`doc/editor/terrain.md` "Texture coordinates",
 "Properties", "MCP"); step 4, the texture source of the palette materials,
 is built (`doc/editor/terrain.md` "Surface materials", "Properties");
 their review and the user test are next. Increment 2 step 1, the isotropic
-map, is built (`doc/erhe/terrain.md` "Isotropic map"); its review is next.
+map, is built (`doc/erhe/terrain.md` "Isotropic map"); increment 2 step 2,
+the method as a choice of the generate, is built (`doc/editor/terrain.md`
+"Texture coordinates", "Properties", "MCP"); their review and the user test
+of the two methods are next.
 
 ## Rulings
 
@@ -311,6 +314,26 @@ Windowed build, a new scene (File > New Scene or the Create window).
     line follows a region or chunk border. Edit > Undo returns World XZ.
     On a terrain without generated coordinates the two sources draw the
     same texture at the same size, shifted by the terrain's position. Save, close and open the scene: the row keeps Terrain UV.
+11. The two methods (increment 2). On the terrain of step 1, in the Texture
+    Coordinates row, the Method combo reads Isotropic and the Isotropy
+    slider 0.30. Click Generate: the row reads "current, Isotropic" and
+    three lines of figures, each largest / rms with the planar map's in
+    parentheses: area error, anisotropy, and flat anisotropy (weighted by
+    the flatness, the figure the isotropic map lowers). Pick Area Transport
+    (the slider hides) and Generate: the area error falls further, the
+    anisotropy stays near the planar one. Edit > Undo returns the
+    isotropic record and figures, Redo the transport ones.
+12. Compare the two in the Terrain Checker view from above and from a
+    low angle: on a slope the transport map's cells are long along the
+    fall line as the planar ones; the isotropic map's cells stay square on
+    slopes and on flat ground, and stretch only near peaks, pits and bends
+    of a cliff line. Then with a textured palette at Texture Source
+    Terrain UV (step 10): the texture keeps its shape on slopes under the
+    isotropic map and stretches along them under the transport map.
+13. Isotropic with the slider at 0, then at 2, Generate each: at 0 the
+    figures approach the transport map's area error with more anisotropy;
+    at 2 the flat anisotropy is lowest and the area error highest. Save,
+    close and open the scene: the row reads the same method and figures.
 
 ## Increment 2: isotropy where the surface is not curved
 
@@ -401,6 +424,29 @@ Where the rulings were silent the coder chose, each stated with its reason in
 - The figures of `measure_texture_map()` measure the planar, the transport and
   the isotropic map by one metric; the user's terrain compares in
   "Measured".
+
+### State of increment 2 step 2
+
+Built; the review is next, then the user test. The verify checks of
+`scripts/terrain_verify.py --only-uv` for the methods are written and not
+yet run. Where the rulings were silent the coder chose, each written into
+`doc/editor/terrain.md` "Texture coordinates" and "Properties":
+
+- One job code path: the snapshot is the height grid for both methods; the
+  worker makes the transport map's density from it, and each method has its
+  solve step; the commit, the apply, the discard rule, cancel and the hold
+  are shared.
+- The isotropic map is the default method (the orchestrator's choice for the
+  user to overrule).
+- The stored and shown figures are `measure_texture_map()` of the map and of
+  the planar map for both methods; the transport map's flatness uses the
+  default curvature parameters. A record from an older container reads as
+  the transport method with unknown anisotropy and planar figures.
+- The method and the isotropy weight are Properties window members for the
+  session (as the Create window's terrain form); the slider spans 0 .. 2.
+- MCP takes each method's own tolerance and iteration limit; the isotropic
+  arguments with the transport method are refused.
+- A steep tilted plane is not in the verify group: no cheap way to make one.
 
 ## Later
 

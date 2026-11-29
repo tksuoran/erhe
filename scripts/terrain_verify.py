@@ -164,8 +164,11 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   save writes, removes and writes the items; the reopened terrain has them bit for bit and draws the same image, and a
   save of it writes nothing; clear and the refusals; the generate returns with the job solving and the job applies;
   jobs held at the first iteration (the hold argument): a second generate is refused, a cancel finishes cancelled with
-  nothing recorded, a stroke before the release discards the result; the Properties buttons (Generate, Clear, the job
-  row's Cancel) by item label; a scene closed and the editor exited (request_exit) with a held job; the log has no
+  nothing recorded, a stroke before the release discards the result; the two methods: the isotropic map (the default)
+  below the planar and the transport map in flatness weighted anisotropy and below the planar in area error, each
+  record's method and figures by one metric, undo and redo between them, save and reopen, the refusals of the method
+  arguments; the Properties buttons (Generate, Clear, the job row's Cancel), the Method combo and the Isotropy slider
+  by item label; a scene closed and the editor exited (request_exit) with a held job; the log has no
   warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
@@ -5521,9 +5524,10 @@ def run_uv(editor):
     clear_none = editor.refusal("terrain_clear_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
     check("uv: clearing a terrain without texture coordinates is refused with the reason", (clear_none is not None) and ("no generated texture coordinates" in clear_none), str(clear_none))
 
-    # Generate: the call returns with the job solving, the terrain unchanged; the job applies one undo entry.
+    # Generate (the transport method, whose report these checks read): the call returns with the job solving, the
+    # terrain unchanged; the job applies one undo entry.
     depth = undo_depth(editor)
-    started, generated = uv_generate(editor, scene)
+    started, generated = uv_generate(editor, scene, method="area_transport")
     check("uv: generate returns at once with the job solving and the terrain without coordinates",
           (uv_job(started).get("state") == "solving") and (uv_texture(started) is None) and (uv_job(started).get("outcome") is None),
           json.dumps(uv_job(started))[:300])
@@ -5535,9 +5539,11 @@ def run_uv(editor):
     check("uv: the job finishes applied, its progress at 1 after the last of its levels",
           (job.get("outcome") == "applied") and (job.get("reason") == "") and (progress.get("fraction") == 1.0)
           and (progress.get("level_count", 0) >= 2) and (progress.get("level_index") == progress.get("level_count", 0) - 1), json.dumps(job)[:300])
-    check("uv: generate stores coordinates as one undo entry that rebuilds every chunk, current, with the solver's area error far below the planar one",
+    quality = solver.get("quality") or {}
+    check("uv: generate stores coordinates as one undo entry that rebuilds every chunk, current, with the measured area error, the solver's far below the planar one",
           (texture.get("out_of_date") is False) and (undo_depth(editor) == depth + 1) and (job.get("rebuilt_chunks") == 16)
-          and (texture.get("max_abs_log") == solver.get("error", {}).get("max_abs_log")) and (texture.get("rms_log") == solver.get("error", {}).get("rms_log"))
+          and (texture.get("method") == "area_transport") and (job.get("method") == "area_transport")
+          and (texture.get("max_abs_log") == quality.get("max_abs_log")) and (texture.get("rms_log") == quality.get("rms_log"))
           and (solver["error"]["max_abs_log"] < 0.5 * solver["planar_error"]["max_abs_log"]) and (solver["error"]["rms_log"] < 0.5 * solver["planar_error"]["rms_log"])
           and (solver["error"]["folded_triangle_count"] == 0) and (generated["storage"]["dirty_texcoord_region_count"] == 4)
           and (generated.get("hash") == planar.get("hash")),
@@ -5672,6 +5678,7 @@ def run_uv(editor):
 
     run_uv_jobs(editor, reopened)
     editor.close(reopened)
+    run_uv_methods(editor)
     run_uv_properties(editor)
     run_uv_close(editor)
     run_uv_texture_source(editor)
@@ -5933,6 +5940,157 @@ def run_uv_jobs(editor, scene):
     editor.wait_idle()
 
 
+def uv_figures_finite(texture):
+    """The record's method, area error and anisotropy of the map and of the planar map, all present and finite."""
+    anisotropy = texture.get("anisotropy") or {}
+    planar = texture.get("planar") or {}
+    values = [texture.get("max_abs_log"), texture.get("rms_log")] + [anisotropy.get(k) for k in ("max_log", "rms_log", "flat_max_log", "flat_rms_log")]
+    values += [planar.get("max_abs_log"), planar.get("rms_log")] + [(planar.get("anisotropy") or {}).get(k) for k in ("max_log", "rms_log", "flat_max_log", "flat_rms_log")]
+    return (texture.get("method") in ("isotropic", "area_transport")) and all(isinstance(v, (int, float)) and math.isfinite(v) for v in values)
+
+
+def run_uv_methods(editor):
+    """The two methods: their records by one metric, undo and redo between them, save and reopen, the refusals of the
+    method arguments. A steep tilted plane is not checked: terrain_create has no tilt and no tool makes one cheaply."""
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    editor.call("terrain_create", dict(UV_ARGS, scene_name=scene))
+    editor.wait_idle()
+
+    depth = undo_depth(editor)
+    _s, isotropic_state = uv_generate(editor, scene)
+    isotropic_job = uv_job(isotropic_state)
+    isotropic = uv_texture(isotropic_state) or {}
+    print(f"uv isotropic: {json.dumps(isotropic)[:600]}", flush=True)
+    planar = isotropic.get("planar") or {}
+    check("uv: a generate without a method runs the isotropic map and records its method and finite area and anisotropy figures, the job its convergence",
+          (isotropic_job.get("outcome") == "applied") and (isotropic_job.get("method") == "isotropic") and isinstance(isotropic_job.get("converged"), bool)
+          and (isotropic.get("method") == "isotropic") and uv_figures_finite(isotropic) and (undo_depth(editor) == depth + 1)
+          and (((isotropic_job.get("solver") or {}).get("quality") or {}).get("folded_triangle_count") == 0),
+          f"{json.dumps(isotropic_job)[:400]}")
+    check("uv: the isotropic map's flatness weighted anisotropy and its area error are below the planar map's",
+          uv_figures_finite(isotropic)
+          and (isotropic["anisotropy"]["flat_rms_log"] < planar["anisotropy"]["flat_rms_log"]) and (isotropic["rms_log"] < planar["rms_log"]),
+          f"map {isotropic.get('anisotropy')} {isotropic.get('rms_log')}, planar {planar}")
+
+    _s, transport_state = uv_generate(editor, scene, method="area_transport")
+    transport_job = uv_job(transport_state)
+    transport = uv_texture(transport_state) or {}
+    quality = (transport_job.get("solver") or {}).get("quality") or {}
+    check("uv: the transport map records its method and the figures of the common metric (the job's quality), with the same planar figures as the isotropic record",
+          (transport_job.get("outcome") == "applied") and (transport.get("method") == "area_transport") and uv_figures_finite(transport)
+          and (transport.get("max_abs_log") == quality.get("max_abs_log")) and (transport.get("anisotropy") == quality.get("anisotropy"))
+          and (transport.get("planar") == isotropic.get("planar")) and (undo_depth(editor) == depth + 2),
+          f"transport {json.dumps(transport)[:400]}, quality {quality}")
+    check("uv: the isotropic map's flatness weighted anisotropy is below the transport map's",
+          uv_figures_finite(transport) and uv_figures_finite(isotropic)
+          and (isotropic["anisotropy"]["flat_rms_log"] < transport["anisotropy"]["flat_rms_log"]),
+          f"isotropic {isotropic.get('anisotropy')}, transport {transport.get('anisotropy')}")
+
+    # Undo and redo between the two generates restore each record.
+    editor.call("undo")
+    editor.wait_idle()
+    undone = uv_texture(uv_state(editor, scene))
+    editor.call("redo")
+    editor.wait_idle()
+    redone = uv_texture(uv_state(editor, scene))
+    check("uv: the undo of the transport generate restores the isotropic record and coordinates, the redo the transport ones",
+          (undone == isotropic) and (redone == transport), f"undone {json.dumps(undone)[:200]}, redone {json.dumps(redone)[:200]}")
+
+    # Save and reopen keep the method and the figures.
+    path = os.path.join(OUTPUT_DIR, "uv_methods.glb")
+    store_reply(save_scene(editor, scene, path))
+    editor.close(scene)
+    reopened = editor.load(path)
+    loaded = uv_texture(uv_state(editor, reopened))
+    check("uv: the reopened terrain has the transport record: method, area and anisotropy figures and the planar ones",
+          loaded == transport, f"loaded {json.dumps(loaded)[:300]}")
+
+    depth = undo_depth(editor)
+    arguments = {"scene_name": reopened, "terrain_name": UV_NAME}
+    refusals = {
+        "method":          editor.refusal("terrain_generate_texture_coordinates", dict(arguments, method="planar")),
+        "weight":          editor.refusal("terrain_generate_texture_coordinates", dict(arguments, isotropy_weight=3.0)),
+        "negative weight": editor.refusal("terrain_generate_texture_coordinates", dict(arguments, isotropy_weight=-0.1)),
+        "smoothing":       editor.refusal("terrain_generate_texture_coordinates", dict(arguments, curvature_smoothing_radius=-1.0)),
+        "turning":         editor.refusal("terrain_generate_texture_coordinates", dict(arguments, curvature_turning_radius=0.0)),
+        "floor":           editor.refusal("terrain_generate_texture_coordinates", dict(arguments, curvature_floor=1.5)),
+        "tolerance":       editor.refusal("terrain_generate_texture_coordinates", dict(arguments, tolerance=0.1)),
+        "transport weight": editor.refusal("terrain_generate_texture_coordinates", dict(arguments, method="area_transport", isotropy_weight=0.3)),
+        "transport floor":  editor.refusal("terrain_generate_texture_coordinates", dict(arguments, method="area_transport", curvature_floor=0.1)),
+    }
+    check("uv: the refusals of the method arguments (an unknown method, the weight, the curvature parameters, an isotropic tolerance, isotropic arguments with area_transport) give the reason and change nothing",
+          all(refusals.values()) and ("method" in refusals["method"]) and ("isotropy weight" in refusals["weight"])
+          and ("isotropy weight" in refusals["negative weight"]) and ("smoothing radius" in refusals["smoothing"])
+          and ("turning radius" in refusals["turning"]) and ("curvature floor" in refusals["floor"]) and ("tolerance" in refusals["tolerance"])
+          and ("isotropic method only" in refusals["transport weight"]) and ("isotropic method only" in refusals["transport floor"])
+          and (undo_depth(editor) == depth) and (uv_texture(uv_state(editor, reopened)) == transport)
+          and (uv_job(uv_state(editor, reopened)).get("state") == "finished"),
+          json.dumps({k: (v or "")[:100] for k, v in refusals.items()}))
+    editor.close(reopened)
+
+
+def uv_pick_combo_entry(editor, window, label, entry):
+    """Opens the combo `label` of `window` and clicks `entry` in its popup; True when the entry was clicked."""
+    combo = item_by_label(editor, window, label)
+    if combo is None:
+        return False
+    editor.call("imgui_scroll_to_item", {"window": window, "id": combo["id"], "align": "center"})
+    editor.wait_frames(2)
+    combo = item_by_label(editor, window, label)
+    if combo is None:
+        return False
+    editor.call("imgui_click", {"window": window, "id": combo["id"]})
+    editor.wait_frames(2)
+    popups = [w.get("name") for w in editor.call("get_imgui_windows").get("windows", []) if w.get("name", "").startswith("##Combo") and not w.get("hidden", True)]
+    if not popups:
+        return False
+    picked = item_by_label(editor, popups[0], entry)
+    if picked is None:
+        return False
+    editor.call("imgui_click", {"window": popups[0], "id": picked["id"]})
+    editor.wait_idle()
+    return True
+
+
+def uv_click_generate(editor, scene, properties):
+    """Clicks the Properties Generate button and returns the terrain's state once the job finished."""
+    generate = uv_properties_item(editor, "Texture Coordinates.generate")
+    if generate is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": generate["id"]})
+        editor.call("imgui_click", {"window": properties, "id": generate["id"]})
+    return uv_wait_job(editor, scene)
+
+
+def run_uv_properties_method(editor, scene, properties):
+    """The Method combo and the Isotropy slider drive the next Generate; the combo hides the slider for Area Transport."""
+    slider = uv_properties_item(editor, "Texture Coordinates.isotropy")
+    check("uv: the Properties Texture Coordinates row shows the Method combo and, for the default Isotropic method, the Isotropy slider",
+          (uv_properties_item(editor, "Texture Coordinates.method") is not None) and (slider is not None), str(slider))
+    # A click on the slider's centre sets the middle of its range.
+    if slider is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": slider["id"], "align": "center"})
+        editor.wait_frames(2)
+        slider = uv_properties_item(editor, "Texture Coordinates.isotropy")
+    if slider is not None:
+        editor.call("imgui_click", {"window": properties, "id": slider["id"]})
+        editor.wait_idle()
+    weighted = uv_job(uv_click_generate(editor, scene, properties))
+    weight = (weighted.get("solver") or {}).get("isotropy_weight")
+    check("uv: a click on the Isotropy slider's centre and on Generate runs the isotropic map at a weight near 1",
+          (weighted.get("method") == "isotropic") and (weighted.get("outcome") == "applied") and isinstance(weight, (int, float)) and (abs(weight - 1.0) < 0.1),
+          f"{json.dumps(weighted)[:300]}")
+    picked = uv_pick_combo_entry(editor, properties, "Texture Coordinates.method", "Area Transport")
+    hidden = uv_properties_item(editor, "Texture Coordinates.isotropy") is None
+    transport = uv_click_generate(editor, scene, properties)
+    check("uv: a pick of Area Transport in the Method combo hides the slider, and Generate runs the transport map",
+          picked and hidden and (uv_job(transport).get("method") == "area_transport") and (uv_job(transport).get("outcome") == "applied")
+          and ((uv_texture(transport) or {}).get("method") == "area_transport"),
+          f"picked {picked}, hidden {hidden}, {json.dumps(uv_job(transport))[:200]}")
+    # Back to the default for the checks after this one.
+    uv_pick_combo_entry(editor, properties, "Texture Coordinates.method", "Isotropic")
+
+
 def uv_properties_item(editor, label):
     return item_by_label(editor, "Properties", label)
 
@@ -5993,6 +6151,7 @@ def run_uv_properties(editor):
           and (uv_job(cancelled).get("outcome") == "cancelled") and (uv_job(cancelled).get("reason") == "cancelled by the user")
           and ((uv_texture(cancelled) or {}).get("hash") == (uv_texture(clicked) or {}).get("hash")),
           f"{(cancel or {}).get('status')}, {(generate or {}).get('status')}, {json.dumps(uv_job(cancelled))[:200]}")
+    run_uv_properties_method(editor, scene, properties)
     clear = uv_properties_item(editor, "Texture Coordinates.clear")
     depth = undo_depth(editor)
     if clear is not None:

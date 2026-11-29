@@ -28,6 +28,7 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/trs_transform.hpp"
 #include "erhe_terrain/area_transport.hpp"
+#include "erhe_terrain/isotropic_map.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
@@ -287,6 +288,50 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
     return chunks_with_edge_lines;
 }
 
+// A double argument: the fallback when absent, else a finite number.
+[[nodiscard]] auto read_texture_map_double(const json& args, const char* key, const double fallback, double& out_value, std::string& out_error) -> bool
+{
+    if (!args.contains(key)) {
+        out_value = fallback;
+        return true;
+    }
+    const json& value = args.at(key);
+    if (!value.is_number() || !std::isfinite(value.get<double>())) {
+        out_error = fmt::format("'{}' must be a finite number", key);
+        return false;
+    }
+    out_value = value.get<double>();
+    return true;
+}
+
+[[nodiscard]] auto anisotropy_to_json(const erhe::terrain::Texture_map_anisotropy& anisotropy) -> json
+{
+    return json{
+        {"max_log",      anisotropy.max_log},
+        {"rms_log",      anisotropy.rms_log},
+        {"flat_max_log", anisotropy.flat_max_log},
+        {"flat_rms_log", anisotropy.flat_rms_log}
+    };
+}
+
+[[nodiscard]] auto quality_to_json(const erhe::terrain::Texture_map_quality& quality) -> json
+{
+    const auto finite_or_null = [](const double value) -> json {
+        return std::isfinite(value) ? json(value) : json();
+    };
+    return json{
+        {"max_abs_log",           finite_or_null(quality.max_abs_log_area)},
+        {"rms_log",               finite_or_null(quality.rms_log_area)},
+        {"anisotropy", {
+            {"max_log",      finite_or_null(quality.max_log_anisotropy)},
+            {"rms_log",      finite_or_null(quality.rms_log_anisotropy)},
+            {"flat_max_log", finite_or_null(quality.flat_max_log_anisotropy)},
+            {"flat_rms_log", finite_or_null(quality.flat_rms_log_anisotropy)}
+        }},
+        {"folded_triangle_count", quality.folded_triangle_count}
+    };
+}
+
 [[nodiscard]] auto area_error_to_json(const erhe::terrain::Area_error& error) -> json
 {
     const auto finite_or_null = [](const double value) -> json {
@@ -308,6 +353,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
     }
     const Texture_map_job_progress progress = job->get_progress();
     json reply{
+        {"method",         erhe::terrain::c_str(job->get_method())},
         {"state",          c_str(job->get_state())},
         {"outcome",        (job->get_outcome() == Texture_map_job_outcome::none) ? json() : json(c_str(job->get_outcome()))},
         {"reason",         job->get_reason()},
@@ -321,28 +367,64 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
             {"iteration",   progress.iteration},
             {"fraction",    progress.fraction}
         }},
+        {"converged",      json()},
         {"solver",         json()}
     };
     if (job->get_state() != Texture_map_job_state::solving) {
-        const erhe::terrain::Transport_result& result = job->get_result();
+        const Texture_map_job_result&     job_result = job->get_result();
+        const Texture_map_job_parameters& parameters = job->get_parameters();
+        reply["converged"] = job_result.cancelled ? json() : json(job_result.converged);
         json levels = json::array();
-        for (const erhe::terrain::Transport_level_report& level : result.levels) {
-            levels.push_back({
-                {"cells",             json::array({level.cells_x, level.cells_z})},
-                {"iterations",        level.iterations},
-                {"tolerance_reached", level.tolerance_reached},
-                {"end_error",         area_error_to_json(level.end_error)}
-            });
+        if (job->get_method() == erhe::terrain::Texture_map_method::area_transport) {
+            const erhe::terrain::Transport_result& result = job_result.transport;
+            for (const erhe::terrain::Transport_level_report& level : result.levels) {
+                levels.push_back({
+                    {"cells",             json::array({level.cells_x, level.cells_z})},
+                    {"iterations",        level.iterations},
+                    {"tolerance_reached", level.tolerance_reached},
+                    {"end_error",         area_error_to_json(level.end_error)}
+                });
+            }
+            reply["solver"] = json{
+                {"cancelled",         result.cancelled},
+                {"planar_error",      area_error_to_json(result.planar_error)},
+                {"error",             area_error_to_json(result.error)},
+                {"tolerance",         parameters.transport.tolerance},
+                {"tolerance_reached", result.tolerance_reached},
+                {"levels",            levels},
+                {"seconds",           job->get_solve_seconds()}
+            };
+        } else {
+            const erhe::terrain::Isotropic_map_result& result = job_result.isotropic;
+            for (const erhe::terrain::Isotropic_level_report& level : result.levels) {
+                levels.push_back({
+                    {"cells",             json::array({level.cells_x, level.cells_z})},
+                    {"iterations",        level.iterations},
+                    {"linear_iterations", level.linear_iterations},
+                    {"converged",         level.converged},
+                    {"stalled",           level.stalled},
+                    {"repair_scale",      level.repair_scale},
+                    {"start_energy",      level.start_energy},
+                    {"end_energy",        level.end_energy}
+                });
+            }
+            reply["solver"] = json{
+                {"cancelled",        result.cancelled},
+                {"isotropy_weight",  parameters.isotropic.isotropy_weight},
+                {"curvature_smoothing_radius", parameters.isotropic.curvature.smoothing_radius},
+                {"curvature_turning_radius",   parameters.isotropic.curvature.turning_radius},
+                {"curvature_floor",            parameters.isotropic.curvature.flatness_floor},
+                {"tolerance",        parameters.isotropic.tolerance},
+                {"converged",        result.converged},
+                {"pinning_rotation", result.pinning_rotation},
+                {"pinning_residual", result.pinning_residual},
+                {"levels",           levels},
+                {"seconds",          job->get_solve_seconds()}
+            };
         }
-        reply["solver"] = json{
-            {"cancelled",         result.cancelled},
-            {"planar_error",      area_error_to_json(result.planar_error)},
-            {"error",             area_error_to_json(result.error)},
-            {"tolerance",         job->get_tolerance()},
-            {"tolerance_reached", result.tolerance_reached},
-            {"levels",            levels},
-            {"seconds",           job->get_solve_seconds()}
-        };
+        // measure_texture_map() of both methods, against the true triangle shapes.
+        reply["solver"]["quality"]        = job_result.cancelled ? json() : quality_to_json(job_result.quality);
+        reply["solver"]["planar_quality"] = job_result.cancelled ? json() : quality_to_json(job_result.planar_quality);
     }
     return reply;
 }
@@ -429,8 +511,18 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
     const json texture_coordinates = texture_map.has_value()
         ? json{
             {"out_of_date", texture_map->freshness == erhe::terrain::Texture_map_freshness::out_of_date},
+            {"method",      erhe::terrain::c_str(texture_map->method)},
             {"max_abs_log", texture_map->max_abs_log},
             {"rms_log",     texture_map->rms_log},
+            // null: unknown (a record read from a container written before the figures).
+            {"anisotropy",  texture_map->anisotropy.has_value() ? anisotropy_to_json(texture_map->anisotropy.value()) : json()},
+            {"planar",      texture_map->planar.has_value()
+                ? json{
+                    {"max_abs_log", texture_map->planar->max_abs_log},
+                    {"rms_log",     texture_map->planar->rms_log},
+                    {"anisotropy",  anisotropy_to_json(texture_map->planar->anisotropy)}
+                }
+                : json()},
             {"hash",        data.hash_texture_displacements().to_hex()}
         }
         : json();
@@ -988,7 +1080,13 @@ auto Mcp_server::action_terrain_resample(const json& args) -> std::string
 auto Mcp_server::action_terrain_generate_texture_coordinates(const json& args) -> std::string
 {
     constexpr std::string_view tool = "terrain_generate_texture_coordinates";
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "tolerance", "max_iterations_per_level", "hold"});
+    const std::optional<std::string> unknown = find_unknown_key(
+        args,
+        {
+            "scene_name", "terrain_id", "terrain_name", "method", "tolerance", "max_iterations_per_level", "isotropy_weight",
+            "curvature_smoothing_radius", "curvature_turning_radius", "curvature_floor", "hold"
+        }
+    );
     if (unknown.has_value()) {
         return make_error_content(fmt::format("{}: unknown argument '{}'", tool, unknown.value()));
     }
@@ -1006,11 +1104,35 @@ auto Mcp_server::action_terrain_generate_texture_coordinates(const json& args) -
     if (terrain == nullptr) {
         return make_error_content(fmt::format("{}: {}", tool, error));
     }
-    erhe::terrain::Transport_parameters parameters{};
-    float tolerance = static_cast<float>(parameters.tolerance);
+    Texture_map_job_parameters parameters{};
+    if (args.contains("method")) {
+        const json& method = args.at("method");
+        const std::optional<erhe::terrain::Texture_map_method> parsed = method.is_string()
+            ? erhe::terrain::parse_texture_map_method(method.get<std::string>())
+            : std::optional<erhe::terrain::Texture_map_method>{};
+        if (!parsed.has_value()) {
+            return make_error_content(fmt::format("{}: 'method' must be \"isotropic\" or \"area_transport\"", tool));
+        }
+        parameters.method = parsed.value();
+    }
+    const bool isotropic = (parameters.method == erhe::terrain::Texture_map_method::isotropic);
+    if (!isotropic) {
+        for (const char* const key : {"isotropy_weight", "curvature_smoothing_radius", "curvature_turning_radius", "curvature_floor"}) {
+            if (args.contains(key)) {
+                return make_error_content(fmt::format("{}: '{}' applies to the isotropic method only, not to area_transport", tool, key));
+            }
+        }
+    }
+    double tolerance                = isotropic ? parameters.isotropic.tolerance : parameters.transport.tolerance;
+    int    max_iterations_per_level = isotropic ? parameters.isotropic.max_iterations_per_level : parameters.transport.max_iterations_per_level;
+    erhe::terrain::Isotropic_map_parameters& isotropic_parameters = parameters.isotropic;
     if (
-        !read_float(args, "tolerance", tolerance, tolerance, error) ||
-        !read_int  (args, "max_iterations_per_level", parameters.max_iterations_per_level, parameters.max_iterations_per_level, error)
+        !read_texture_map_double(args, "tolerance", tolerance, tolerance, error) ||
+        !read_int               (args, "max_iterations_per_level", max_iterations_per_level, max_iterations_per_level, error) ||
+        !read_texture_map_double(args, "isotropy_weight", isotropic_parameters.isotropy_weight, isotropic_parameters.isotropy_weight, error) ||
+        !read_texture_map_double(args, "curvature_smoothing_radius", isotropic_parameters.curvature.smoothing_radius, isotropic_parameters.curvature.smoothing_radius, error) ||
+        !read_texture_map_double(args, "curvature_turning_radius", isotropic_parameters.curvature.turning_radius, isotropic_parameters.curvature.turning_radius, error) ||
+        !read_texture_map_double(args, "curvature_floor", isotropic_parameters.curvature.flatness_floor, isotropic_parameters.curvature.flatness_floor, error)
     ) {
         return make_error_content(fmt::format("{}: {}", tool, error));
     }
@@ -1021,10 +1143,19 @@ auto Mcp_server::action_terrain_generate_texture_coordinates(const json& args) -
         }
         hold = args.at("hold").get<bool>() ? Texture_map_job_hold::before_first_iteration : Texture_map_job_hold::none;
     }
-    parameters.tolerance = static_cast<double>(tolerance);
-    const std::optional<std::string> refusal = texture_map_parameters_refusal(parameters.tolerance, parameters.max_iterations_per_level);
+    std::optional<std::string> refusal = texture_map_parameters_refusal(parameters.method, tolerance, max_iterations_per_level);
+    if (!refusal.has_value()) {
+        refusal = isotropic_map_parameters_refusal(isotropic_parameters.isotropy_weight, isotropic_parameters.curvature);
+    }
     if (refusal.has_value()) {
         return make_error_content(fmt::format("{}: {}", tool, refusal.value()));
+    }
+    if (isotropic) {
+        isotropic_parameters.tolerance                = tolerance;
+        isotropic_parameters.max_iterations_per_level = max_iterations_per_level;
+    } else {
+        parameters.transport.tolerance                = tolerance;
+        parameters.transport.max_iterations_per_level = max_iterations_per_level;
     }
     const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
     const std::optional<std::string> start_refusal = m_context.terrain_texture_map_jobs->start(terrain_shared, parameters, hold);

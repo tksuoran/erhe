@@ -4,6 +4,7 @@
 #include "level/kit_layout_editor.hpp"
 #include "level/kit_parameter_rows.hpp"
 #include "terrain/terrain_settings.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "windows/property_editor.hpp"
 #include "windows/dependency_property_rows.hpp"
 
@@ -11,6 +12,8 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_math/curve_path.hpp"
+#include "erhe_terrain/isotropic_map.hpp"
+#include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
 
 #include <glm/glm.hpp>
@@ -262,6 +265,9 @@ private:
     // shown under the grid (each by terrain id, 0 for none), and the snow height while its drag is active.
     void reset_terrain_grid_state();
     erhe::terrain::Region_fill m_terrain_region_fill{};
+    // The method and the isotropy weight of the next Texture Coordinates generate.
+    erhe::terrain::Texture_map_method m_terrain_texture_method{default_texture_map_method};
+    float                      m_terrain_isotropy_weight{static_cast<float>(erhe::terrain::Isotropic_map_parameters{}.isotropy_weight)};
     std::size_t                m_terrain_armed_id{0};
     glm::ivec2                 m_terrain_armed_region{0, 0};
     std::size_t                m_terrain_message_id{0};

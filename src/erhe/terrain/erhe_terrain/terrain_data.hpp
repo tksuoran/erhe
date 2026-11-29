@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -118,13 +119,51 @@ enum class Texture_map_freshness : unsigned int
     out_of_date // the heights changed since the coordinates were generated
 };
 
+// The method that generated texture coordinates (doc/erhe/terrain.md "Texture displacements").
+enum class Texture_map_method : unsigned int
+{
+    area_transport = 0, // solve_area_transport()
+    isotropic           // solve_isotropic_map()
+};
+
+// "area_transport", "isotropic".
+[[nodiscard]] auto c_str(Texture_map_method method) -> const char*;
+[[nodiscard]] auto parse_texture_map_method(std::string_view identifier) -> std::optional<Texture_map_method>;
+
+// log(s1 / s2) of the two stretches over the drawn triangles, as measure_texture_map() reports it.
+class Texture_map_anisotropy
+{
+public:
+    double max_log     {0.0};
+    double rms_log     {0.0};
+    double flat_max_log{0.0}; // the largest flatness * log(s1 / s2)
+    double flat_rms_log{0.0}; // the root mean square weighted by the flatness
+
+    auto operator==(const Texture_map_anisotropy& other) const -> bool = default;
+};
+
+// The area error and the anisotropy of one map.
+class Texture_map_figures
+{
+public:
+    double                 max_abs_log{0.0}; // |log(texture area share / surface area share)|
+    double                 rms_log    {0.0};
+    Texture_map_anisotropy anisotropy;
+
+    auto operator==(const Texture_map_figures& other) const -> bool = default;
+};
+
 // What a terrain with texture displacements records of them.
 class Texture_map_record
 {
 public:
     Texture_map_freshness freshness  {Texture_map_freshness::current};
-    double                max_abs_log{0.0}; // the area error the solver reported for them
+    Texture_map_method    method     {Texture_map_method::area_transport};
+    double                max_abs_log{0.0}; // the area error of measure_texture_map()
     double                rms_log    {0.0};
+    // Empty: unknown, the record of a container written before the figures.
+    std::optional<Texture_map_anisotropy> anisotropy;
+    std::optional<Texture_map_figures>    planar; // the planar map's, by the same metric
 
     auto operator==(const Texture_map_record& other) const -> bool = default;
 };

@@ -7,6 +7,7 @@
 namespace erhe::terrain {
 
 class Terrain_data;
+class Height_grid;
 
 // The surface area per plan area of each quad over the bounding rectangle of a terrain's regions.
 class Terrain_density
@@ -21,5 +22,7 @@ public:
 // A drawn quad gets the area of its two triangles over its plan area; any other quad 1 (flat).
 // The terrain holds at least one region (ERHE_VERIFY).
 void make_terrain_density(const Terrain_data& terrain, Terrain_density& out);
+// The same of a make_height_grid() snapshot, bit for bit.
+void make_terrain_density(const Height_grid& grid, Terrain_density& out);
 
 }

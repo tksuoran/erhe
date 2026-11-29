@@ -127,13 +127,33 @@ auto terrain_region_remove_refusal(const Terrain& terrain, const glm::ivec2 regi
     return {};
 }
 
-auto texture_map_parameters_refusal(const double tolerance, const int max_iterations_per_level) -> std::optional<std::string>
+auto texture_map_parameters_refusal(const erhe::terrain::Texture_map_method method, const double tolerance, const int max_iterations_per_level) -> std::optional<std::string>
 {
-    if (!std::isfinite(tolerance) || (tolerance < min_texture_map_tolerance) || (tolerance > max_texture_map_tolerance)) {
-        return fmt::format("the tolerance {} is outside {} .. {}", tolerance, min_texture_map_tolerance, max_texture_map_tolerance);
+    const bool   isotropic     = (method == erhe::terrain::Texture_map_method::isotropic);
+    const double min_tolerance = isotropic ? min_isotropic_map_tolerance : min_texture_map_tolerance;
+    const double max_tolerance = isotropic ? max_isotropic_map_tolerance : max_texture_map_tolerance;
+    if (!std::isfinite(tolerance) || (tolerance < min_tolerance) || (tolerance > max_tolerance)) {
+        return fmt::format("the tolerance {} of the {} method is outside {} .. {}", tolerance, erhe::terrain::c_str(method), min_tolerance, max_tolerance);
     }
     if ((max_iterations_per_level < 1) || (max_iterations_per_level > max_texture_map_iterations)) {
         return fmt::format("the iteration limit per level {} is outside 1 .. {}", max_iterations_per_level, max_texture_map_iterations);
+    }
+    return {};
+}
+
+auto isotropic_map_parameters_refusal(const double isotropy_weight, const erhe::terrain::Curvature_parameters& curvature) -> std::optional<std::string>
+{
+    if (!std::isfinite(isotropy_weight) || (isotropy_weight < 0.0) || (isotropy_weight > max_isotropy_weight)) {
+        return fmt::format("the isotropy weight {} is outside 0 .. {}", isotropy_weight, max_isotropy_weight);
+    }
+    if (!std::isfinite(curvature.smoothing_radius) || (curvature.smoothing_radius < 0.0) || (curvature.smoothing_radius > max_curvature_smoothing_radius)) {
+        return fmt::format("the curvature smoothing radius {} m is outside 0 .. {} m", curvature.smoothing_radius, max_curvature_smoothing_radius);
+    }
+    if (!std::isfinite(curvature.turning_radius) || (curvature.turning_radius < min_curvature_turning_radius) || (curvature.turning_radius > max_curvature_turning_radius)) {
+        return fmt::format("the curvature turning radius {} m is outside {} .. {} m", curvature.turning_radius, min_curvature_turning_radius, max_curvature_turning_radius);
+    }
+    if (!std::isfinite(curvature.flatness_floor) || (curvature.flatness_floor < 0.0) || (curvature.flatness_floor > 1.0)) {
+        return fmt::format("the curvature floor {} is outside 0 .. 1", curvature.flatness_floor);
     }
     return {};
 }
@@ -158,15 +178,20 @@ auto terrain_texture_coordinates_clear_refusal(const Terrain& terrain) -> std::o
     return {};
 }
 
-auto get_texture_map_solve_bytes(const Terrain& terrain) -> std::size_t
+auto get_texture_map_solve_bytes_per_cell(const erhe::terrain::Texture_map_method method) -> std::size_t
+{
+    return (method == erhe::terrain::Texture_map_method::isotropic) ? isotropic_map_solve_bytes_per_cell : transport_map_solve_bytes_per_cell;
+}
+
+auto get_texture_map_solve_bytes(const Terrain& terrain, const erhe::terrain::Texture_map_method method) -> std::size_t
 {
     const erhe::terrain::Sample_rectangle bounds = terrain.get_data().get_allocated_bounds();
     const std::size_t cells_x = static_cast<std::size_t>(std::max(bounds.width()  - 1, 0));
     const std::size_t cells_z = static_cast<std::size_t>(std::max(bounds.height() - 1, 0));
-    return cells_x * cells_z * texture_map_solve_bytes_per_cell;
+    return cells_x * cells_z * get_texture_map_solve_bytes_per_cell(method);
 }
 
-auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, const std::span<char> buffer) -> std::string_view
+auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, const erhe::terrain::Texture_map_method method, const std::span<char> buffer) -> std::string_view
 {
     ERHE_VERIFY(!buffer.empty());
     const auto write = [&buffer]<typename... Args>(fmt::format_string<Args...> format, Args&&... args) -> std::string_view {
@@ -177,21 +202,22 @@ auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, 
     if (job && (job->get_state() != Texture_map_job_state::finished)) {
         return write("a texture coordinate job of terrain '{}' is running; cancel it first", terrain.get_name());
     }
-    const std::size_t bytes = get_texture_map_solve_bytes(terrain);
+    const std::size_t bytes = get_texture_map_solve_bytes(terrain, method);
     if (bytes > max_texture_map_solve_bytes) {
         const double gib = 1.0 / static_cast<double>(std::size_t{1} << 30);
         return write(
-            "the solve would need about {:.1f} GB ({} bytes per cell of the regions' bounding rectangle), more than the {:.0f} GB limit",
-            static_cast<double>(bytes) * gib, texture_map_solve_bytes_per_cell, static_cast<double>(max_texture_map_solve_bytes) * gib
+            "the {} solve would need about {:.1f} GB ({} bytes per cell of the regions' bounding rectangle), more than the {:.0f} GB limit",
+            erhe::terrain::c_str(method), static_cast<double>(bytes) * gib, get_texture_map_solve_bytes_per_cell(method),
+            static_cast<double>(max_texture_map_solve_bytes) * gib
         );
     }
     return {};
 }
 
-auto terrain_texture_coordinates_generate_refusal(const Terrain& terrain) -> std::optional<std::string>
+auto terrain_texture_coordinates_generate_refusal(const Terrain& terrain, const erhe::terrain::Texture_map_method method) -> std::optional<std::string>
 {
     std::array<char, 256> buffer{};
-    const std::string_view refusal = write_terrain_texture_coordinates_generate_refusal(terrain, std::span<char>{buffer});
+    const std::string_view refusal = write_terrain_texture_coordinates_generate_refusal(terrain, method, std::span<char>{buffer});
     if (refusal.empty()) {
         return {};
     }
