@@ -31,6 +31,7 @@ using erhe::terrain::Surface_operation;
 using erhe::terrain::Surface_read_result;
 using erhe::terrain::Surface_rule;
 using erhe::terrain::Surface_sample;
+using erhe::terrain::Surface_smudge_patch;
 using erhe::terrain::Surface_stroke_record;
 using erhe::terrain::Surface_weight_bytes;
 using erhe::terrain::Surface_weights;
@@ -797,9 +798,8 @@ TEST(Terrain_surface, repeated_dabs_keep_their_buffers)
     const void* const samples = scratch.samples.data();
     const void* const results = scratch.results.data();
     const void* const weights = scratch.weights.data();
-    dab.smudge_weights[4] = 1.0f;
     for (int n = 0; n < 200; ++n) {
-        dab.operation = static_cast<Surface_operation>(n % 5);
+        dab.operation = static_cast<Surface_operation>(n % 4); // paint, spray, unpaint, smooth
         dab.center    = glm::vec2{20.0f + static_cast<float>(n % 20), 30.0f};
         dab.radius    = 4.0f + static_cast<float>(n % 7);
         erhe::terrain::apply_surface_dab(terrain, dab, scratch, nullptr);
@@ -919,9 +919,11 @@ TEST(Terrain_surface, material_smooth_and_smudge_of_no_effect_leave_samples_bit_
         smooth.rule    = Surface_rule{.flat_entry = 0, .steep_entry = 1, .snow_entry = 3};
         EXPECT_TRUE(erhe::terrain::apply_surface_dab(terrain, smooth, scratch, nullptr).is_empty());
         Surface_dab smudge = smooth;
-        smudge.operation      = Surface_operation::smudge;
-        smudge.smudge_weights = (center.x < 64.0f) ? weights_of(painted(2, 5, 100)) : weights_of(Surface_sample{});
-        EXPECT_TRUE(erhe::terrain::apply_surface_dab(terrain, smudge, scratch, nullptr).is_empty());
+        smudge.operation = Surface_operation::smudge;
+        Surface_smudge_patch patch;
+        for (int n = 0; n < 3; ++n) {
+            EXPECT_TRUE(erhe::terrain::apply_surface_smudge_dab(terrain, smudge, patch, scratch, nullptr).is_empty());
+        }
     }
     EXPECT_TRUE(same_bits(copy_surface(terrain), before));
     // A zero rate on a boundary changes nothing either.
@@ -935,9 +937,11 @@ TEST(Terrain_surface, material_smooth_and_smudge_of_no_effect_leave_samples_bit_
     EXPECT_TRUE(erhe::terrain::apply_surface_dab(terrain, dab, scratch, nullptr).is_empty());
     dab.operation = Surface_operation::smudge;
     dab.strength  = 1.0f;
+    Surface_smudge_patch patch;
+    static_cast<void>(erhe::terrain::apply_surface_smudge_dab(terrain, dab, patch, scratch, nullptr));
+    dab.center    = glm::vec2{36.0f, 32.0f};
     dab.time_step = 0.0f;
-    dab.smudge_weights[6] = 1.0f;
-    EXPECT_TRUE(erhe::terrain::apply_surface_dab(terrain, dab, scratch, nullptr).is_empty());
+    EXPECT_TRUE(erhe::terrain::apply_surface_smudge_dab(terrain, dab, patch, scratch, nullptr).is_empty());
     EXPECT_TRUE(same_bits(copy_surface(terrain), boundary));
 }
 
@@ -1025,55 +1029,141 @@ TEST(Terrain_surface, material_smooth_reads_the_state_before_the_dab)
     EXPECT_GT(checked, 150);
 }
 
-TEST(Terrain_surface, material_smudge_writes_the_carried_weights)
+// A material smudge dab of full push and no pickup: the patch moves unchanged.
+auto carry_surface_dab(const glm::vec2 center, const float radius, const erhe::terrain::Smudge_patch_anchor anchor, const std::uint32_t sequence) -> Surface_dab
 {
-    const auto fill = [](Terrain_data& terrain) {
-        terrain.add_region(glm::ivec2{0, 0});
-        std::mt19937 random{9u};
-        paint_region(terrain, glm::ivec2{0, 0}, [&random](int i, int) {
-            return (i < 32) ? Surface_sample{} : canonical(static_cast<std::uint8_t>(random() % 3u), static_cast<std::uint8_t>(random() % 3u), static_cast<std::uint8_t>(random() % 255u));
-        });
+    return Surface_dab{
+        .operation = Surface_operation::smudge, .center = center, .radius = radius, .strength = 0.0f, .falloff = 0.0f, .time_step = 0.1f,
+        .sequence = sequence, .shape = erhe::terrain::Brush_shape::circle, .patch_anchor = anchor
     };
-    Terrain_data terrain  {1.0f, 64};
-    Terrain_data reference{1.0f, 64};
-    fill(terrain);
-    fill(reference);
+}
+
+TEST(Terrain_surface, material_smudge_with_a_still_brush_changes_nothing)
+{
+    Terrain_data terrain{1.0f, 64};
+    fill_noise(terrain, glm::ivec2{0, 0}, 0.0f, 20.0f);
+    std::mt19937 random{9u};
+    // Unpainted samples (the rule over noise), painted mixes and an entry the palette lacks.
+    paint_region(terrain, glm::ivec2{0, 0}, [&random](int i, int) {
+        return (i < 24) ? Surface_sample{} : canonical(static_cast<std::uint8_t>(random() % 4u), static_cast<std::uint8_t>(random() % 4u), static_cast<std::uint8_t>(random() % 255u));
+    });
+    const std::vector<Surface_sample> before = copy_surface(terrain);
     Surface_dab_scratch scratch;
-    // In the limit a carried entry is that entry's paint wherever paint paints.
-    Surface_dab smudge{.operation = Surface_operation::smudge, .center = {32.0f, 32.0f}, .radius = 6.0f, .falloff = 0.5f, .time_step = 1.0f / 60.0f};
-    smudge.smudge_weights[3] = 1.0f;
-    for (std::uint32_t n = 0; n < 400; ++n) {
-        smudge.sequence = n;
-        static_cast<void>(erhe::terrain::apply_surface_dab(terrain, smudge, scratch, nullptr));
+    for (const glm::vec2 center : {glm::vec2{24.0f, 30.0f}, glm::vec2{24.3f, 30.4f}}) {
+        Surface_smudge_patch patch;
+        Surface_dab dab{
+            .operation = Surface_operation::smudge, .center = center, .radius = 8.0f, .strength = 2.0f, .falloff = 0.5f,
+            .rule = Surface_rule{.flat_entry = 0, .steep_entry = 1, .snow_entry = 2}, .snow_height = 10.0f,
+            .set_entries = static_cast<Surface_entry_mask>(0x07u), .center_height = *terrain.get_height(center)
+        };
+        for (std::uint32_t n = 0; n < 10; ++n) {
+            dab.sequence = n;
+            EXPECT_TRUE(erhe::terrain::apply_surface_smudge_dab(terrain, dab, patch, scratch, nullptr).is_empty());
+        }
     }
-    const Surface_dab paint{.operation = Surface_operation::paint, .center = smudge.center, .radius = smudge.radius, .falloff = smudge.falloff, .entry = 3};
-    static_cast<void>(erhe::terrain::apply_surface_dab(reference, paint, scratch, nullptr));
-    for (int j = 24; j <= 40; ++j) {
-        for (int i = 24; i <= 40; ++i) {
-            const float distance = glm::distance(glm::vec2{static_cast<float>(i), static_cast<float>(j)}, smudge.center);
-            const float weight   = erhe::terrain::get_brush_weight(distance, smudge.radius, smudge.falloff);
-            if (weight > 0.5f) {
-                EXPECT_EQ(surface_at(terrain, i, j), surface_at(reference, i, j)) << "sample " << i << ", " << j;
-            } else if (!(weight > 0.0f)) {
-                EXPECT_EQ(surface_at(terrain, i, j), surface_at(reference, i, j)) << "outside " << i << ", " << j;
-            }
+    EXPECT_TRUE(same_bits(copy_surface(terrain), before));
+}
+
+TEST(Terrain_surface, material_smudge_drag_carries_a_boundary)
+{
+    // Entry 1 up to x = 31, entry 4 from x = 32.
+    Terrain_data terrain{1.0f, 64};
+    terrain.add_region(glm::ivec2{0, 0});
+    paint_region(terrain, glm::ivec2{0, 0}, [](int i, int) { return (i < 32) ? painted(1, 1, 0) : painted(4, 4, 0); });
+    Surface_dab_scratch  scratch;
+    Surface_smudge_patch patch;
+    for (int k = 0; k <= 4; ++k) {
+        static_cast<void>(erhe::terrain::apply_surface_smudge_dab(
+            terrain, carry_surface_dab(glm::vec2{26.0f + static_cast<float>(k), 32.0f}, 6.0f, erhe::terrain::Smudge_patch_anchor::sample_grid, static_cast<std::uint32_t>(k)), patch, scratch, nullptr
+        ));
+    }
+    // The boundary moved four samples with the brush and stays sharp: 35 is entry 1, 36 (inside the radius) entry 4,
+    // where the former single carried mix wrote one mix over the whole brush.
+    for (int j = 30; j <= 34; ++j) {
+        for (int i = 25; i <= 35; ++i) {
+            EXPECT_EQ(surface_at(terrain, i, j), painted(1, 1, 0)) << "sample " << i << ", " << j;
+        }
+        for (int i = 36; i <= 40; ++i) {
+            EXPECT_EQ(surface_at(terrain, i, j), painted(4, 4, 0)) << "sample " << i << ", " << j;
         }
     }
 
-    // A carried mix of two entries is written as that mix in one full share dab; a previous base keeps its role.
-    Terrain_data mixed{1.0f, 64};
-    mixed.add_region(glm::ivec2{0, 0});
-    paint_region(mixed, glm::ivec2{0, 0}, [](int i, int) { return (i < 32) ? Surface_sample{} : painted(4, 4, 0); });
-    Surface_dab mix = full_share_dab(Surface_operation::smudge, glm::vec2{32.0f, 32.0f}, 6.0f);
-    mix.smudge_weights[1] = 204.0f / 255.0f;
-    mix.smudge_weights[4] = 51.0f / 255.0f;
-    static_cast<void>(erhe::terrain::apply_surface_dab(mixed, mix, scratch, nullptr));
-    for (int j = 28; j <= 36; ++j) {
-        EXPECT_EQ(surface_at(mixed, 29, j), painted(1, 4, 51)) << "row " << j;
-        EXPECT_EQ(surface_at(mixed, 34, j), painted(4, 1, 204)) << "row " << j;
+    // brush_center: half a sample per dab moves a boundary at every dab, the samples beside it blended.
+    Terrain_data half{1.0f, 64};
+    half.add_region(glm::ivec2{0, 0});
+    paint_region(half, glm::ivec2{0, 0}, [](int i, int) { return (i < 32) ? painted(1, 1, 0) : painted(4, 4, 0); });
+    Surface_smudge_patch half_patch;
+    static_cast<void>(erhe::terrain::apply_surface_smudge_dab(half, carry_surface_dab(glm::vec2{26.0f, 32.0f}, 6.0f, erhe::terrain::Smudge_patch_anchor::brush_center, 0), half_patch, scratch, nullptr));
+    static_cast<void>(erhe::terrain::apply_surface_smudge_dab(half, carry_surface_dab(glm::vec2{26.5f, 32.0f}, 6.0f, erhe::terrain::Smudge_patch_anchor::brush_center, 1), half_patch, scratch, nullptr));
+    // Sample 32 takes half of entry 1 (the cell over 31) and half of entry 4.
+    const Surface_weights mixed = weights_of(surface_at(half, 32, 32));
+    EXPECT_NEAR(mixed[1], 0.5f, 1.0f / 255.0f);
+    EXPECT_NEAR(mixed[4], 0.5f, 1.0f / 255.0f);
+    EXPECT_EQ(surface_at(half, 31, 32), painted(1, 1, 0));
+    EXPECT_EQ(surface_at(half, 33, 32), painted(4, 4, 0));
+}
+
+TEST(Terrain_surface, material_smudge_patch_over_unallocated_samples_and_a_seam)
+{
+    Terrain_data terrain{1.0f, 64};
+    terrain.add_region(glm::ivec2{0, 0});
+    terrain.add_region(glm::ivec2{1, 0});
+    // Entry 2 up to x = 63, entry 5 from the region seam at 64.
+    paint_region(terrain, glm::ivec2{0, 0}, [](int, int) { return painted(2, 2, 0); });
+    paint_region(terrain, glm::ivec2{1, 0}, [](int, int) { return painted(5, 5, 0); });
+    Surface_dab_scratch  scratch;
+    Surface_smudge_patch patch;
+    for (int k = 0; k <= 3; ++k) {
+        static_cast<void>(erhe::terrain::apply_surface_smudge_dab(
+            terrain, carry_surface_dab(glm::vec2{60.0f + static_cast<float>(k), 20.0f}, 6.0f, erhe::terrain::Smudge_patch_anchor::sample_grid, static_cast<std::uint32_t>(k)), patch, scratch, nullptr
+        ));
     }
-    EXPECT_EQ(surface_at(mixed, 25, 32), Surface_sample{});
-    EXPECT_EQ(surface_at(mixed, 39, 32), painted(4, 4, 0));
+    EXPECT_EQ(surface_at(terrain, 66, 20), painted(2, 2, 0));
+    EXPECT_EQ(surface_at(terrain, 67, 20), painted(5, 5, 0));
+
+    // At the allocated edge (x 127) the cells over 128 .. 130 are invalid when picked up at 126. Dragged to 124 the
+    // cells over 126 and 127 take those samples' own entries, so they keep them; 124 and 125 take 126 and 127.
+    paint_region(terrain, glm::ivec2{1, 0}, [](int i, int) { return (i < 62) ? painted(5, 5, 0) : ((i == 62) ? painted(6, 6, 0) : painted(7, 7, 0)); });
+    Surface_smudge_patch edge_patch;
+    static_cast<void>(erhe::terrain::apply_surface_smudge_dab(terrain, carry_surface_dab(glm::vec2{126.0f, 40.0f}, 4.0f, erhe::terrain::Smudge_patch_anchor::sample_grid, 0), edge_patch, scratch, nullptr));
+    EXPECT_EQ(edge_patch.valid[(4 * 9) + 4 + 2], 0u);
+    static_cast<void>(erhe::terrain::apply_surface_smudge_dab(terrain, carry_surface_dab(glm::vec2{124.0f, 40.0f}, 4.0f, erhe::terrain::Smudge_patch_anchor::sample_grid, 1), edge_patch, scratch, nullptr));
+    EXPECT_EQ(surface_at(terrain, 123, 40), painted(5, 5, 0));
+    EXPECT_EQ(surface_at(terrain, 124, 40), painted(6, 6, 0));
+    EXPECT_EQ(surface_at(terrain, 125, 40), painted(7, 7, 0));
+    EXPECT_EQ(surface_at(terrain, 126, 40), painted(6, 6, 0));
+    EXPECT_EQ(surface_at(terrain, 127, 40), painted(7, 7, 0));
+}
+
+TEST(Terrain_surface, material_smudge_stroke_record_round_trip)
+{
+    Terrain_data terrain{1.0f, 64};
+    fill_noise(terrain, glm::ivec2{0, 0}, 0.0f, 10.0f);
+    paint_region(terrain, glm::ivec2{0, 0}, [](int i, int j) { return ((i + j) < 64) ? painted(1, 1, 0) : painted(3, 3, 0); });
+    const erhe::hash::Content_hash before_surface = terrain.hash_surface();
+    const erhe::hash::Content_hash heights        = terrain.hash_heights();
+    Surface_stroke_record record;
+    Surface_dab_scratch   scratch;
+    Surface_smudge_patch  patch;
+    for (std::uint32_t k = 0; k < 30; ++k) {
+        const glm::vec2 center{20.0f + static_cast<float>(k), 20.0f + (0.5f * static_cast<float>(k))};
+        const Surface_dab dab{
+            .operation = Surface_operation::smudge, .center = center, .radius = 6.0f, .strength = 2.0f, .falloff = 0.5f,
+            .time_step = 1.0f / 60.0f, .sequence = k, .center_height = *terrain.get_height(center),
+            .patch_anchor = ((k % 2) == 0) ? erhe::terrain::Smudge_patch_anchor::sample_grid : erhe::terrain::Smudge_patch_anchor::brush_center
+        };
+        static_cast<void>(erhe::terrain::apply_surface_smudge_dab(terrain, dab, patch, scratch, &record));
+    }
+    record.finish(terrain);
+    ASSERT_FALSE(record.is_empty());
+    const erhe::hash::Content_hash after_surface = terrain.hash_surface();
+    EXPECT_NE(after_surface, before_surface);
+    EXPECT_EQ(terrain.hash_heights(), heights);
+    std::vector<Sample_rectangle> rectangles;
+    record.apply_before(terrain, rectangles);
+    EXPECT_EQ(terrain.hash_surface(), before_surface);
+    record.apply_after(terrain, rectangles);
+    EXPECT_EQ(terrain.hash_surface(), after_surface);
 }
 
 TEST(Terrain_surface, material_smooth_where_three_entries_meet)

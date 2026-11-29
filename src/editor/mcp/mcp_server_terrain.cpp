@@ -601,6 +601,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"right_entry", config.right_entry},
         {"spray_strength", config.spray_strength},
         {"shape",       c_str(to_brush_shape(config.shape))},
+        {"patch_anchor", c_str(to_patch_anchor(config.patch_anchor))},
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
     };
@@ -1398,7 +1399,7 @@ auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
 auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(
-        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape"}
+        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape", "patch_anchor"}
     );
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_stroke: unknown argument '{}'", unknown.value()));
@@ -1460,6 +1461,17 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
             return make_error_content(fmt::format("terrain_stroke: shape '{}' is not sphere or circle", shape_name));
         }
         settings.shape = shape.value();
+    }
+    if (args.contains("patch_anchor")) {
+        std::string anchor_name;
+        if (!read_string(args, "patch_anchor", "", anchor_name, error)) {
+            return make_error_content("terrain_stroke: " + error);
+        }
+        const std::optional<erhe::terrain::Smudge_patch_anchor> anchor = find_patch_anchor(anchor_name);
+        if (!anchor.has_value()) {
+            return make_error_content(fmt::format("terrain_stroke: patch_anchor '{}' is not sample_grid or brush_center", anchor_name));
+        }
+        settings.patch_anchor = anchor.value();
     }
     std::optional<std::string> refusal = terrain_brush_refusal(*terrain, settings);
     if (!refusal.has_value()) {
@@ -1556,7 +1568,7 @@ auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::strin
 
 auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape", "patch_anchor"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_tool_settings: unknown argument '{}'", unknown.value()));
     }
@@ -1594,6 +1606,18 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             return make_error_content(fmt::format("terrain_set_tool_settings: shape '{}' is not sphere or circle", shape_name));
         }
         shape = found.value();
+    }
+    erhe::terrain::Smudge_patch_anchor patch_anchor = to_patch_anchor(config.patch_anchor);
+    if (args.contains("patch_anchor")) {
+        std::string anchor_name;
+        if (!read_string(args, "patch_anchor", "", anchor_name, error)) {
+            return make_error_content("terrain_set_tool_settings: " + error);
+        }
+        const std::optional<erhe::terrain::Smudge_patch_anchor> found = find_patch_anchor(anchor_name);
+        if (!found.has_value()) {
+            return make_error_content(fmt::format("terrain_set_tool_settings: patch_anchor '{}' is not sample_grid or brush_center", anchor_name));
+        }
+        patch_anchor = found.value();
     }
     float radius         = config.radius;
     float strength       = config.strength;
@@ -1639,7 +1663,8 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             .entry          = static_cast<std::uint8_t>(entry),
             .right_entry    = static_cast<std::uint8_t>(right_entry),
             .spray_strength = spray_strength,
-            .shape          = shape
+            .shape          = shape,
+            .patch_anchor   = patch_anchor
         }
     );
     return make_json_content(terrain_tool_to_json(m_context, tool)).dump();

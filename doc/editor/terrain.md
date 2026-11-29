@@ -847,23 +847,21 @@ edit keeps every other change of the stack out until the stroke is recorded.
   `terrain_brush_refusal()` (for every surface operation but unpaint a
   non-empty palette, `uses_palette()`, and for paint and spray a palette
   entry that holds a material: `get_surface_paint_problem()` names an empty
-  palette or an empty entry), sets the flatten reference height, which is
-  also the smudge's carried height, from `get_height()` under the first
-  point and the material smudge's carried weights from
-  `get_surface_weights_at()` there with the terrain's rule, snow height and
-  set entries (a flatten, smudge or material smudge stroke whose first point
-  has no quad is refused), starts a fresh `Stroke_record` and opens the live
+  palette or an empty entry), sets the flatten reference height from
+  `get_height()` under the first point (a flatten, smudge or material
+  smudge stroke whose first point has no quad is refused), clears the
+  stroke's smudge patches (`Height_smudge_patch`, `Surface_smudge_patch`,
+  capacity kept), starts a fresh `Stroke_record` and opens the live
   edit; a block reason of the stack (a save, another live edit) refuses it.
-  The carried values are the stroke's own: each stroke picks them up anew,
-  and a change of the settings during the stroke keeps them.
-- `dab()` of a smudge first moves the carried height toward `get_height()`
-  under the dab's centre with `update_smudge_height()` at the strength, and
-  of a material smudge the carried weights toward `get_surface_weights_at()`
-  there with `update_smudge_weights()` (a centre without a quad leaves
-  them). The pickup comes before the push, so it reads the samples as the
-  earlier dabs left them and its rate is the strength's alone, not slowed
-  by the dab's own push at the centre; a stroke over several MCP points
-  carries its value from point to point. Each dab takes the settings' brush
+  The patches are the stroke's own: each stroke picks its patch up anew at
+  its first dab, a change of the settings during the stroke keeps it, and a
+  radius change that changes the patch's reach picks it up again at the
+  next dab (`doc/erhe/terrain.md` "Smudge").
+- `dab()` of a smudge runs `apply_smudge_dab()`, of a material smudge
+  `apply_surface_smudge_dab()`, with the stroke's patch, Strength (material
+  smudge: Spray Strength) as the pickup rate and the settings' patch
+  anchor; a stroke over several MCP points carries its patch from point to
+  point. Each dab takes the settings' brush
   shape and, as its centre height, `get_height()` under the centre (the
   local height of the given world position where no quad is under it), so a
   sphere's centre is on the terrain as the earlier dabs left it. `dab()`
@@ -871,7 +869,7 @@ edit keeps every other change of the stack out until the stroke is recorded.
   `is_valid_brush_dab()` and runs `apply_dab()`
   with the record and the stroke's `Dab_scratch`; a surface dab is checked
   with `is_valid_surface_dab()` and runs `apply_surface_dab()` with the
-  terrain's rule, snow height and set entries, the carried weights, the
+  terrain's rule, snow height and set entries, the
   `Surface_stroke_record` and the
   `Surface_dab_scratch`, its `sequence` the stroke's dab count. When the chunks are
   rebuilt is the begin's `Terrain_chunk_rebuild`: `per_dab` (the tool) calls
@@ -904,15 +902,15 @@ Brush limits (`terrain/terrain_settings.hpp`, one definition for the tool,
 its Tool Properties widgets and MCP): radius 0.5 .. 200 m and at most
 `get_max_dab_radius()` of the terrain's spacing (`get_max_brush_radius()`:
 256 sample spacings, 64 m at 0.25 m), sculpt strength 0.01 .. 100 (for
-smudge the carried height's pickup rate per second), spray strength 0.01 ..
+smudge the pickup rate per second of the patch's cells), spray strength 0.01 ..
 10 per second, read by spray (full blends per second; default 1: a full
 blend in one second at brush weight 1), material smooth (the share per
-second, as smooth's) and material smudge (the carried weights' pickup rate;
+second, as smooth's) and material smudge (the pickup rate of the patch's cells;
 `uses_spray_strength()`), paint and unpaint taking no strength. The push of
 smudge and material smudge is `smudge_push_rate` (10 per second) times the
-brush weight (`doc/erhe/terrain.md` "Brush dabs"): fixed, so Strength alone
-sets how fast the carried value follows the ground and how far a drag
-smears it. Falloff
+brush weight (`doc/erhe/terrain.md` "Smudge"): fixed, so Strength alone
+sets how fast the patch picks up the ground it passes and how far a drag
+carries the terrain's shape. Falloff
 0 .. 1, a palette entry 0 .. 7, an MCP time step in (0, 1] s and at most 4096
 points per MCP stroke.
 
@@ -927,13 +925,20 @@ so saved values keep their meaning; default raise) and the right button's
 (`right_operation`, default lower), radius
 (default 20 m), strength (default 5), falloff (default 0.5), the palette
 entry of each button's paint and spray (`entry`, default 0, and
-`right_entry`, default 1), spray strength (default 1) and the brush shape
-(`shape`, `Terrain_brush_shape` sphere or circle, default sphere). The two
+`right_entry`, default 1), spray strength (default 1), the brush shape
+(`shape`, `Terrain_brush_shape` sphere or circle, default sphere) and the
+smudge patch anchor (`patch_anchor`, `Terrain_smudge_patch_anchor`
+sample_grid or brush_center, default sample_grid). The two
 buttons share the radius, the strengths, the falloff and the shape. The
 sphere weighs a sample by its 3D distance from the brush centre on the
 terrain, so a cliff more than a radius above or below the centre is left
 out; the circle by its horizontal distance (`doc/erhe/terrain.md` "Brush
-dabs"). A settings file without
+dabs"). Smudge and material smudge carry a brush-sized patch of samples
+along the drag (`doc/erhe/terrain.md` "Smudge"): anchored to the sample
+grid the patch moves in whole samples, nothing is resampled and a still
+brush changes nothing; anchored to the brush centre it follows motion below
+a sample by bilinear reads and writes, and a still brush off the sample grid
+blurs slightly. A settings file without
 the section, or without the fields of a later version, reads the defaults.
 
 - The brush is the content hover hit of the hovered viewport when its mesh is
@@ -997,13 +1002,15 @@ the section, or without the fields of a later version, reads the defaults.
   selected entry that holds no material leaves the open stroke on its entry.
 - `set_operation()` and `set_entry()` (each takes the button),
   `set_radius()`, `set_strength()`, `set_falloff()`,
-  `set_spray_strength()` and `set_shape()` are the one change site of the
+  `set_spray_strength()`, `set_shape()` and `set_patch_anchor()` are the one change site of the
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
   Smudge), Radius, Strength (when either button sculpts), Spray Strength
   (when either button sprays, material smooths or material smudges),
-  Falloff, Brush Shape (Sphere, Circle); for each button that paints or sprays a Left or Right Palette
+  Falloff, Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
+  to Samples (when either button smudges or material smudges: checked is
+  sample_grid); for each button that paints or sprays a Left or Right Palette
   Entry combo listing
   the eight entries of the terrain the brush was last on by index and
   material name (formatted into a stack buffer, no allocation per frame);
@@ -1436,7 +1443,8 @@ not met in practice).
   paint, spray, unpaint, material_smooth, material_smudge), `radius`,
   `strength` (default 5, the operations of the spray strength 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s),
-  `shape` (sphere, the default, or circle) and, for
+  `shape` (sphere, the default, or circle), `patch_anchor` (sample_grid,
+  the default, or brush_center) and, for
   paint and spray, `entry` (0 .. 7), each type-checked and checked against
   the brush limits and `terrain_brush_refusal()` (a surface operation but
   unpaint with an empty palette, and paint and spray with an entry that
@@ -1449,13 +1457,13 @@ not met in practice).
 - `terrain_get_tool_settings`: the tool's values, whether it is active, its
   brush (terrain id, centre, radius on that terrain, and `circle_radius`:
   the horizontal distance of the outer outline's first point from the
-  centre), the brush `shape`, whether a stroke is open, the open stroke's button
+  centre), the brush `shape` and `patch_anchor`, whether a stroke is open, the open stroke's button
   (`stroke_button`: left, right) and operation (`stroke_operation`), null
   without one, and the brush colors of the style.
   `terrain_set_tool_settings` sets `operation` and `entry` (the left
   button's), `right_operation` and `right_entry`, radius, strength, falloff
-  `spray_strength` and `shape` as the widgets do, each argument type-checked and
-  range-checked before any changes; both replies carry the nine values.
+  `spray_strength`, `shape` and `patch_anchor` as the widgets do, each argument type-checked and
+  range-checked before any changes; both replies carry the ten values.
 - `terrain_get`, `terrain_get_height`, `terrain_raycast`,
   `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
@@ -1559,7 +1567,10 @@ unchanged while the circle raise changes it, flatten brings a noise area to
 the height under the first point, a smudge drag from a 5 m plateau into flat
 ground carries height beyond the plateau and leaves the end nearer its own
 height than the start's, as one undo entry of the heights only that undo
-restores, `raycast` meets the new surface, a stroke
+restores, a smudge drag of six samples with a full push carries a 4 m
+bump's shape six samples (peak and flank heights), a move of 0.4 samples
+records nothing with `patch_anchor` sample_grid and carries the bump with
+brush_center, `raycast` meets the new surface, a stroke
 across a chunk border leaves the shared sample at one height in
 `terrain_get_height` and in rays on both chunks, a stroke beside the terrain
 records nothing, the argument refusals with types and the 64 m limit at
@@ -1720,7 +1731,9 @@ unpaint gives the rule's weights and color back, an unpaint over unpainted
 samples records nothing; on a boundary of entries 2 and 3 material smooth
 blends both sides and leaves the samples beyond its radius, and material
 smudge dragged from entry 2 into entry 3 leaves entry 2's weight falling
-along the drag, each one undo entry of the surface map that undo restores;
+along the drag, each one undo entry of the surface map that undo restores,
+a material smudge drag of four samples with a full push carries the entry
+boundary four samples and keeps it sharp;
 the Terrain tool through the input drivers: a left
 drag with an empty entry begins no stroke and logs why, a right drag with
 paint strokes nothing, a held paint drag changes the surface with nothing

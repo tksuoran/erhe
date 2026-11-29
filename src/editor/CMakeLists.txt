@@ -1379,6 +1379,8 @@ set(_config_sources
     ${_config_out}/terrain_brush_operation.cpp
     ${_config_out}/terrain_brush_shape.hpp
     ${_config_out}/terrain_brush_shape.cpp
+    ${_config_out}/terrain_smudge_patch_anchor.hpp
+    ${_config_out}/terrain_smudge_patch_anchor.cpp
     ${_config_out}/lod_config.hpp
     ${_config_out}/lod_config_serialization.hpp
     ${_config_out}/lod_config.cpp

@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -15,6 +16,8 @@ using erhe::terrain::Brush_dab;
 using erhe::terrain::Brush_operation;
 using erhe::terrain::Brush_shape;
 using erhe::terrain::Dab_scratch;
+using erhe::terrain::Height_smudge_patch;
+using erhe::terrain::Smudge_patch_anchor;
 using erhe::terrain::Sample_rectangle;
 using erhe::terrain::Stroke_record;
 using erhe::terrain::Terrain_data;
@@ -182,70 +185,268 @@ TEST(Terrain_brush, smooth_and_flatten)
     EXPECT_TRUE(erhe::terrain::apply_dab(terrain, flatten, scratch, nullptr).is_empty());
 }
 
-TEST(Terrain_brush, smudge_pushes_as_flatten_toward_the_carried_height)
+// A smudge dab of full push (weight 1 inside the radius, push share 1) and no pickup: the patch moves unchanged.
+auto carry_dab(const glm::vec2 center, const float radius, const Smudge_patch_anchor anchor) -> Brush_dab
 {
-    // A noise-like field: every sample of the brush differs from the carried height.
-    const auto fill = [](Terrain_data& terrain) {
-        erhe::terrain::Region& region = terrain.add_region(glm::ivec2{0, 0});
-        for (int j = 0; j < 64; ++j) {
-            for (int i = 0; i < 64; ++i) {
-                region.set_height(i, j, std::sin(0.37f * static_cast<float>(i)) + std::cos(0.23f * static_cast<float>(j)));
-            }
-        }
+    return Brush_dab{
+        .operation = Brush_operation::smudge, .center = center, .radius = radius, .strength = 0.0f, .falloff = 0.0f, .time_step = 0.1f,
+        .shape = Brush_shape::circle, .patch_anchor = anchor
     };
-    Terrain_data flattened{1.0f, 64};
-    Terrain_data smudged  {1.0f, 64};
-    fill(flattened);
-    fill(smudged);
-    Dab_scratch scratch;
-    const float time_step = 1.0f / 60.0f;
-    // Flatten at the push rate is smudge's arithmetic: the same heights bit for bit.
-    const Brush_dab flatten{
-        .operation = Brush_operation::flatten, .center = {20.0f, 20.0f}, .radius = 6.0f,
-        .strength = erhe::terrain::smudge_push_rate, .falloff = 0.5f, .time_step = time_step, .reference_height = 3.0f
-    };
-    Brush_dab smudge = flatten;
-    smudge.operation = Brush_operation::smudge;
-    smudge.strength  = 0.25f; // the pickup rate: the dab does not read it
-    EXPECT_EQ(erhe::terrain::apply_dab(flattened, flatten, scratch, nullptr), erhe::terrain::apply_dab(smudged, smudge, scratch, nullptr));
-    EXPECT_TRUE(same_bits(copy_heights(flattened), copy_heights(smudged)));
-
-    // The carried height moves toward the height under the centre: the next dab differs from flatten's.
-    const float target = height_at(smudged, 20, 20);
-    smudge.reference_height = erhe::terrain::update_smudge_height(smudge.reference_height, target, 5.0f, time_step);
-    EXPECT_LT(smudge.reference_height, 3.0f);
-    EXPECT_GT(smudge.reference_height, target);
-    static_cast<void>(erhe::terrain::apply_dab(flattened, flatten, scratch, nullptr));
-    static_cast<void>(erhe::terrain::apply_dab(smudged, smudge, scratch, nullptr));
-    EXPECT_FALSE(same_bits(copy_heights(flattened), copy_heights(smudged)));
-    EXPECT_LT(height_at(smudged, 20, 20), height_at(flattened, 20, 20));
-
-    // A zero time step pushes nothing.
-    smudge.time_step = 0.0f;
-    EXPECT_TRUE(erhe::terrain::apply_dab(smudged, smudge, scratch, nullptr).is_empty());
 }
 
-TEST(Terrain_brush, smudge_pickup_is_frame_rate_independent_and_converges)
+// Heights h(i) along x on every row.
+void fill_rows(Terrain_data& terrain, const glm::ivec2 region, const std::function<float(int)>& height_of)
 {
-    const float carried = 10.0f;
-    const float target  = -2.0f;
-    const float rate    = 5.0f;
+    erhe::terrain::Region& target = terrain.add_region(region);
+    const int size = terrain.get_region_size();
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            target.set_height(i, j, height_of((region.x * size) + i));
+        }
+    }
+}
+
+auto bump(const float peak) -> std::function<float(int)>
+{
+    return [peak](const int i) -> float {
+        const float x = static_cast<float>(i) - peak;
+        return 2.0f * std::exp(-(x * x) / 8.0f);
+    };
+}
+
+auto row_peak(const Terrain_data& terrain, const int first, const int last, const int j) -> int
+{
+    int best = first;
+    for (int i = first; i <= last; ++i) {
+        if (height_at(terrain, i, j) > height_at(terrain, best, j)) {
+            best = i;
+        }
+    }
+    return best;
+}
+
+TEST(Terrain_brush, smudge_with_a_still_brush_changes_nothing)
+{
+    Terrain_data terrain{1.0f, 64};
+    const erhe::terrain::Region_fill fill{
+        .kind   = erhe::terrain::Fill_kind::noise,
+        .height = 0.0f,
+        .noise  = erhe::terrain::Noise_parameters{.amplitude = 6.0f, .feature_size = 20.0f, .octave_count = 5, .seed = 3u}
+    };
+    terrain.add_region(glm::ivec2{0, 0});
+    erhe::terrain::fill_region(terrain, glm::ivec2{0, 0}, fill);
+    const std::vector<float> before = copy_heights(terrain);
+    Dab_scratch         scratch;
+    Height_smudge_patch patch;
+    for (const Brush_shape shape : {Brush_shape::sphere, Brush_shape::circle}) {
+        for (const glm::vec2 center : {glm::vec2{30.0f, 30.0f}, glm::vec2{30.3f, 29.8f}}) {
+            patch.clear();
+            Brush_dab dab{
+                .operation = Brush_operation::smudge, .center = center, .radius = 7.0f, .strength = 5.0f, .falloff = 0.5f,
+                .time_step = 1.0f / 60.0f, .shape = shape, .center_height = *terrain.get_height(center)
+            };
+            for (int n = 0; n < 20; ++n) {
+                EXPECT_TRUE(erhe::terrain::apply_smudge_dab(terrain, dab, patch, scratch, nullptr).is_empty());
+            }
+        }
+    }
+    // brush_center with the centre on a sample is a still brush too.
+    patch.clear();
+    for (int n = 0; n < 20; ++n) {
+        EXPECT_TRUE(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{30.0f, 31.0f}, 7.0f, Smudge_patch_anchor::brush_center), patch, scratch, nullptr).is_empty());
+    }
+    EXPECT_TRUE(same_bits(copy_heights(terrain), before));
+    EXPECT_EQ(patch.reach, 7);
+    EXPECT_EQ(patch.values.size(), 15u * 15u);
+}
+
+TEST(Terrain_brush, smudge_drag_displaces_a_bump)
+{
+    Terrain_data terrain{1.0f, 64};
+    fill_rows(terrain, glm::ivec2{0, 0}, bump(24.0f));
+    Dab_scratch         scratch;
+    Height_smudge_patch patch;
+    // Four dabs of one sample each: the bump is carried four samples, its shape kept (the former single carried
+    // height made the brush one level).
+    for (int k = 0; k <= 4; ++k) {
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{24.0f + static_cast<float>(k), 32.0f}, 8.0f, Smudge_patch_anchor::sample_grid), patch, scratch, nullptr));
+    }
+    EXPECT_EQ(row_peak(terrain, 10, 50, 32), 28);
+    for (int i = 22; i <= 36; ++i) {
+        EXPECT_NEAR(height_at(terrain, i, 32), bump(28.0f)(i), 1.0e-6f) << "sample " << i;
+    }
+    EXPECT_GT(height_at(terrain, 28, 32) - height_at(terrain, 31, 32), 1.0f);
+
+    // A real pickup rate blurs the carried bump a little; its peak still moves along.
+    Terrain_data blurred{1.0f, 64};
+    fill_rows(blurred, glm::ivec2{0, 0}, bump(24.0f));
+    patch.clear();
+    for (int k = 0; k <= 6; ++k) {
+        const glm::vec2 center{24.0f + static_cast<float>(k), 32.0f};
+        const Brush_dab dab{
+            .operation = Brush_operation::smudge, .center = center, .radius = 8.0f, .strength = 2.0f, .falloff = 0.5f,
+            .time_step = 1.0f / 60.0f, .center_height = *blurred.get_height(center)
+        };
+        for (int n = 0; n < 4; ++n) {
+            static_cast<void>(erhe::terrain::apply_smudge_dab(blurred, dab, patch, scratch, nullptr));
+        }
+    }
+    EXPECT_GT(row_peak(blurred, 10, 50, 32), 25);
+    EXPECT_GT(height_at(blurred, 28, 32) - height_at(blurred, 34, 32), 0.5f);
+}
+
+TEST(Terrain_brush, smudge_anchors_agree_on_samples_and_brush_center_follows_sub_sample_motion)
+{
+    // With every centre on a sample both anchors carry the same bits.
+    Terrain_data grid  {1.0f, 64};
+    Terrain_data center{1.0f, 64};
+    fill_rows(grid,   glm::ivec2{0, 0}, bump(24.0f));
+    fill_rows(center, glm::ivec2{0, 0}, bump(24.0f));
+    Dab_scratch         scratch;
+    Height_smudge_patch grid_patch;
+    Height_smudge_patch center_patch;
+    for (int k = 0; k <= 5; ++k) {
+        const glm::vec2 position{24.0f + static_cast<float>(k), 32.0f - static_cast<float>(k % 2)};
+        Brush_dab dab{.operation = Brush_operation::smudge, .center = position, .radius = 6.0f, .strength = 3.0f, .falloff = 0.5f, .time_step = 1.0f / 60.0f, .shape = Brush_shape::circle};
+        dab.patch_anchor = Smudge_patch_anchor::sample_grid;
+        static_cast<void>(erhe::terrain::apply_smudge_dab(grid, dab, grid_patch, scratch, nullptr));
+        dab.patch_anchor = Smudge_patch_anchor::brush_center;
+        static_cast<void>(erhe::terrain::apply_smudge_dab(center, dab, center_patch, scratch, nullptr));
+    }
+    EXPECT_TRUE(same_bits(copy_heights(grid), copy_heights(center)));
+    EXPECT_FALSE(same_bits(copy_heights(grid), [&]() { Terrain_data fresh{1.0f, 64}; fill_rows(fresh, glm::ivec2{0, 0}, bump(24.0f)); return copy_heights(fresh); }()));
+
+    // A move of 0.4 samples: sample_grid waits for a sample crossing, brush_center carries the bump 0.4 samples.
+    for (const Smudge_patch_anchor anchor : {Smudge_patch_anchor::sample_grid, Smudge_patch_anchor::brush_center}) {
+        Terrain_data terrain{1.0f, 64};
+        fill_rows(terrain, glm::ivec2{0, 0}, bump(24.0f));
+        const std::vector<float> before = copy_heights(terrain);
+        Height_smudge_patch patch;
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{24.0f, 32.0f}, 6.0f, anchor), patch, scratch, nullptr));
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{24.4f, 32.0f}, 6.0f, anchor), patch, scratch, nullptr));
+        if (anchor == Smudge_patch_anchor::sample_grid) {
+            EXPECT_TRUE(same_bits(copy_heights(terrain), before));
+        } else {
+            EXPECT_GT(height_at(terrain, 25, 32), height_at(terrain, 23, 32));
+            // Sample 25 takes the bump at 24.6: 0.4 of the cell over 24 and 0.6 of the cell over 25.
+            EXPECT_NEAR(height_at(terrain, 25, 32), (0.4f * bump(24.0f)(24)) + (0.6f * bump(24.0f)(25)), 1.0e-6f);
+        }
+    }
+
+    // Half a sample per dab with brush_center: the bump moves at every dab, a sample per two dabs.
+    Terrain_data half{1.0f, 64};
+    fill_rows(half, glm::ivec2{0, 0}, bump(24.0f));
+    Height_smudge_patch patch;
+    for (int k = 0; k <= 6; ++k) {
+        static_cast<void>(erhe::terrain::apply_smudge_dab(half, carry_dab(glm::vec2{24.0f + (0.5f * static_cast<float>(k)), 32.0f}, 6.0f, Smudge_patch_anchor::brush_center), patch, scratch, nullptr));
+    }
+    EXPECT_EQ(row_peak(half, 10, 50, 32), 27);
+}
+
+TEST(Terrain_brush, smudge_cells_over_unallocated_samples)
+{
+    // Heights h = x on a region of samples 0 .. 63; the patch reaches past sample 63.
+    Dab_scratch scratch;
+    {
+        Terrain_data terrain{1.0f, 64};
+        fill_rows(terrain, glm::ivec2{0, 0}, [](const int i) { return static_cast<float>(i); });
+        Height_smudge_patch patch;
+        // Picked up at 62: the cells over 64 .. 66 are invalid. At 60 the cells over 62 and 63 take the terrain
+        // there, so those samples keep their heights; the samples before them take the heights two samples on.
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{62.0f, 10.0f}, 4.0f, Smudge_patch_anchor::sample_grid), patch, scratch, nullptr));
+        EXPECT_EQ(patch.valid[(4 * 9) + 4 + 2], 0u);
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{60.0f, 10.0f}, 4.0f, Smudge_patch_anchor::sample_grid), patch, scratch, nullptr));
+        EXPECT_EQ(patch.valid[(4 * 9) + 4 + 2], 1u);
+        for (int i = 56; i <= 61; ++i) {
+            EXPECT_EQ(height_at(terrain, i, 10), static_cast<float>(i + 2)) << "sample " << i;
+        }
+        EXPECT_EQ(height_at(terrain, 62, 10), 62.0f);
+        EXPECT_EQ(height_at(terrain, 63, 10), 63.0f);
+        EXPECT_EQ(height_at(terrain, 55, 10), 55.0f);
+    }
+    {
+        // brush_center: a cell reading an unallocated sample is invalid, and a sample whose cells are not all valid
+        // is not pushed.
+        Terrain_data terrain{1.0f, 64};
+        fill_rows(terrain, glm::ivec2{0, 0}, [](const int i) { return static_cast<float>(i); });
+        Height_smudge_patch patch;
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{62.0f, 10.0f}, 4.0f, Smudge_patch_anchor::brush_center), patch, scratch, nullptr));
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{61.5f, 10.0f}, 4.0f, Smudge_patch_anchor::brush_center), patch, scratch, nullptr));
+        for (int i = 58; i <= 62; ++i) {
+            EXPECT_EQ(height_at(terrain, i, 10), static_cast<float>(i) + 0.5f) << "sample " << i;
+        }
+        EXPECT_EQ(height_at(terrain, 63, 10), 63.0f);
+    }
+    {
+        // A dab whose patch lies beyond every allocated sample changes nothing and keeps the patch.
+        Terrain_data terrain{1.0f, 64};
+        fill_rows(terrain, glm::ivec2{0, 0}, [](const int i) { return static_cast<float>(i); });
+        const std::vector<float> before = copy_heights(terrain);
+        Height_smudge_patch patch;
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{10.0f, 10.0f}, 4.0f, Smudge_patch_anchor::sample_grid), patch, scratch, nullptr));
+        const std::vector<float> carried = patch.values;
+        EXPECT_TRUE(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{1.0e30f, -1.0e30f}, 4.0f, Smudge_patch_anchor::brush_center), patch, scratch, nullptr).is_empty());
+        EXPECT_TRUE(same_bits(patch.values, carried));
+        EXPECT_TRUE(same_bits(copy_heights(terrain), before));
+    }
+}
+
+TEST(Terrain_brush, smudge_patch_across_a_region_seam)
+{
+    Terrain_data terrain{1.0f, 64};
+    fill_rows(terrain, glm::ivec2{0, 0}, bump(62.0f));
+    fill_rows(terrain, glm::ivec2{1, 0}, bump(62.0f));
+    Dab_scratch         scratch;
+    Height_smudge_patch patch;
+    for (int k = 0; k <= 4; ++k) {
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, carry_dab(glm::vec2{62.0f + static_cast<float>(k), 20.0f}, 8.0f, Smudge_patch_anchor::sample_grid), patch, scratch, nullptr));
+    }
+    EXPECT_EQ(row_peak(terrain, 50, 80, 20), 66);
+    for (int i = 60; i <= 72; ++i) {
+        EXPECT_NEAR(height_at(terrain, i, 20), bump(66.0f)(i), 1.0e-6f) << "sample " << i;
+    }
+}
+
+TEST(Terrain_brush, smudge_stroke_record_round_trip)
+{
+    Terrain_data terrain{1.0f, 64};
+    fill_rows(terrain, glm::ivec2{0, 0}, bump(20.0f));
+    fill_rows(terrain, glm::ivec2{1, 0}, bump(20.0f));
+    const erhe::hash::Content_hash before_hash = terrain.hash_heights();
+    Stroke_record       record;
+    Dab_scratch         scratch;
+    Height_smudge_patch patch;
+    for (int k = 0; k < 40; ++k) {
+        const glm::vec2 center{20.0f + (1.5f * static_cast<float>(k)), 30.0f + static_cast<float>(k % 3)};
+        const Brush_dab dab{
+            .operation = Brush_operation::smudge, .center = center, .radius = 6.0f, .strength = 4.0f, .falloff = 0.5f,
+            .time_step = 1.0f / 60.0f, .center_height = *terrain.get_height(center),
+            .patch_anchor = ((k % 2) == 0) ? Smudge_patch_anchor::sample_grid : Smudge_patch_anchor::brush_center
+        };
+        static_cast<void>(erhe::terrain::apply_smudge_dab(terrain, dab, patch, scratch, &record));
+    }
+    record.finish(terrain);
+    ASSERT_FALSE(record.is_empty());
+    const erhe::hash::Content_hash after_hash = terrain.hash_heights();
+    EXPECT_NE(before_hash, after_hash);
+    std::vector<Sample_rectangle> rectangles;
+    record.apply_before(terrain, rectangles);
+    EXPECT_EQ(terrain.hash_heights(), before_hash);
+    record.apply_after(terrain, rectangles);
+    EXPECT_EQ(terrain.hash_heights(), after_hash);
+}
+
+TEST(Terrain_brush, smudge_pickup_share_is_frame_rate_independent)
+{
+    const float rate = 5.0f;
     for (const float step : {1.0f / 120.0f, 1.0f / 60.0f, 0.05f, 0.5f}) {
-        const float one  = erhe::terrain::update_smudge_height(carried, target, rate, step);
-        const float half = erhe::terrain::update_smudge_height(
-            erhe::terrain::update_smudge_height(carried, target, rate, 0.5f * step), target, rate, 0.5f * step
-        );
-        // Float rounding of two updates: within 1e-5 of the 12 m between carried and target.
-        EXPECT_NEAR(one, half, 1.0e-5f * 12.0f) << "step " << step;
-        EXPECT_NEAR(one, target + ((carried - target) * std::exp(-rate * step)), 1.0e-5f * 12.0f) << "step " << step;
+        const float one  = erhe::terrain::get_smudge_pickup_share(rate, step);
+        const float half = erhe::terrain::get_smudge_pickup_share(rate, 0.5f * step);
+        // Two half steps leave (1 - half)^2 of the distance, one step 1 - one.
+        EXPECT_NEAR(1.0f - one, (1.0f - half) * (1.0f - half), 1.0e-6f) << "step " << step;
+        EXPECT_NEAR(one, 1.0f - std::exp(-rate * step), 1.0e-6f) << "step " << step;
     }
     EXPECT_EQ(erhe::terrain::get_smudge_pickup_share(rate, 0.0f), 0.0f);
-    float value = carried;
-    for (int i = 0; i < 600; ++i) {
-        value = erhe::terrain::update_smudge_height(value, target, rate, 1.0f / 60.0f);
-    }
-    // Ten seconds at 5 per second: exp(-50) of the distance is below float rounding of the target.
-    EXPECT_NEAR(value, target, 1.0e-5f);
 }
 
 TEST(Terrain_brush, smooth_at_the_edge_of_the_allocated_area)

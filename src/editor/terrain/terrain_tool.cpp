@@ -142,6 +142,36 @@ auto find_brush_shape(const std::string_view name) -> std::optional<erhe::terrai
     return std::nullopt;
 }
 
+auto to_patch_anchor(const Terrain_smudge_patch_anchor anchor) -> erhe::terrain::Smudge_patch_anchor
+{
+    return (anchor == Terrain_smudge_patch_anchor::brush_center) ? erhe::terrain::Smudge_patch_anchor::brush_center : erhe::terrain::Smudge_patch_anchor::sample_grid;
+}
+
+auto to_config_anchor(const erhe::terrain::Smudge_patch_anchor anchor) -> Terrain_smudge_patch_anchor
+{
+    return (anchor == erhe::terrain::Smudge_patch_anchor::brush_center) ? Terrain_smudge_patch_anchor::brush_center : Terrain_smudge_patch_anchor::sample_grid;
+}
+
+auto c_str(const erhe::terrain::Smudge_patch_anchor anchor) -> const char*
+{
+    switch (anchor) {
+        case erhe::terrain::Smudge_patch_anchor::sample_grid:  return "sample_grid";
+        case erhe::terrain::Smudge_patch_anchor::brush_center: return "brush_center";
+    }
+    return "?";
+}
+
+auto find_patch_anchor(const std::string_view name) -> std::optional<erhe::terrain::Smudge_patch_anchor>
+{
+    if (name == "sample_grid") {
+        return erhe::terrain::Smudge_patch_anchor::sample_grid;
+    }
+    if (name == "brush_center") {
+        return erhe::terrain::Smudge_patch_anchor::brush_center;
+    }
+    return std::nullopt;
+}
+
 auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_operation
 {
     switch (operation) {
@@ -337,6 +367,9 @@ Terrain_tool::Terrain_tool(
     if ((m_config.shape != Terrain_brush_shape::sphere) && (m_config.shape != Terrain_brush_shape::circle)) {
         m_config.shape = Terrain_brush_shape::sphere;
     }
+    if ((m_config.patch_anchor != Terrain_smudge_patch_anchor::sample_grid) && (m_config.patch_anchor != Terrain_smudge_patch_anchor::brush_center)) {
+        m_config.patch_anchor = Terrain_smudge_patch_anchor::sample_grid;
+    }
 }
 
 Terrain_tool::~Terrain_tool() noexcept
@@ -397,6 +430,13 @@ void Terrain_tool::set_values(const Terrain_tool_values& values)
     m_config.right_entry    = std::min(static_cast<int>(values.right_entry), erhe::terrain::surface_entry_count - 1);
     m_config.spray_strength = std::clamp(values.spray_strength, min_spray_strength, max_spray_strength);
     m_config.shape          = to_config_shape(values.shape);
+    m_config.patch_anchor   = to_config_anchor(values.patch_anchor);
+    on_settings_changed();
+}
+
+void Terrain_tool::set_patch_anchor(const erhe::terrain::Smudge_patch_anchor anchor)
+{
+    m_config.patch_anchor = to_config_anchor(anchor);
     on_settings_changed();
 }
 
@@ -470,7 +510,8 @@ auto Terrain_tool::get_brush_settings(const Terrain& terrain, const Terrain_stro
         .strength  = (get_layer(operation) == Terrain_layer::heights) ? m_config.strength : m_config.spray_strength,
         .falloff   = m_config.falloff,
         .entry     = static_cast<std::uint8_t>(get_entry(button)),
-        .shape     = to_brush_shape(m_config.shape)
+        .shape     = to_brush_shape(m_config.shape),
+        .patch_anchor = to_patch_anchor(m_config.patch_anchor)
     };
 }
 
@@ -896,6 +937,12 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     int shape = static_cast<int>(m_config.shape);
     if (ImGui::Combo("Brush Shape", &shape, c_shape_labels, IM_ARRAYSIZE(c_shape_labels))) {
         set_shape(to_brush_shape(static_cast<Terrain_brush_shape>(std::clamp(shape, 0, static_cast<int>(Terrain_brush_shape::circle)))));
+    }
+    if (is_smudge(left) || is_smudge(right)) {
+        bool anchored = (m_config.patch_anchor == Terrain_smudge_patch_anchor::sample_grid);
+        if (ImGui::Checkbox("Anchor Smudge Patch to Samples", &anchored)) {
+            set_patch_anchor(anchored ? erhe::terrain::Smudge_patch_anchor::sample_grid : erhe::terrain::Smudge_patch_anchor::brush_center);
+        }
     }
     if (uses_palette(left) || uses_palette(right)) {
         palette_entry_imgui();

@@ -98,7 +98,7 @@ enum class Terrain_layer : unsigned int
 [[nodiscard]] auto uses_palette          (Terrain_operation operation) -> bool;
 // Spray, material smooth and material smudge read the spray strength; the sculpt operations the strength.
 [[nodiscard]] auto uses_spray_strength   (Terrain_operation operation) -> bool;
-// Smudge and material smudge carry a value from dab to dab.
+// Smudge and material smudge carry a patch of samples from dab to dab.
 [[nodiscard]] auto is_smudge             (Terrain_operation operation) -> bool;
 
 // One stroke's brush: what each of its dabs applies.
@@ -111,6 +111,7 @@ public:
     float             falloff  {0.5f};
     std::uint8_t      entry    {0};    // paint and spray: the palette entry
     erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
+    erhe::terrain::Smudge_patch_anchor patch_anchor{erhe::terrain::Smudge_patch_anchor::sample_grid}; // smudge and material smudge
 };
 
 // Why a terrain takes no stroke of an operation that reads the palette (uses_palette()).

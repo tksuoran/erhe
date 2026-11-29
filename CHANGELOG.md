@@ -9,6 +9,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: smudge carries a patch of samples (`doc/erhe/terrain.md` "Smudge") - `Smudge_patch<Value>`,
+  `Height_smudge_patch`, `Surface_smudge_patch`, `Smudge_patch_anchor` (`sample_grid`, `brush_center`) with
+  `is_valid_smudge_patch_anchor()`, `Smudge_patch_frame` and `get_smudge_patch_frame()`, `Smudge_taps`,
+  `get_pickup_taps()` and `get_push_taps()`, `apply_smudge_dab()` and `apply_surface_smudge_dab()`,
+  `Brush_dab::patch_anchor` and `Surface_dab::patch_anchor`.
 - `erhe::terrain`: brush shapes (`doc/erhe/terrain.md` "Brush dabs") - `Brush_shape` (`sphere`, the default, and
   `circle`, the former horizontal weight), `Brush_dab::shape` and `center_height`, `Surface_dab::shape` and
   `center_height`, `get_shape_weight()` and `is_valid_brush_shape()`; `is_valid_brush_dab()` and
@@ -391,6 +396,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::terrain`: the single carried value of smudge - `update_smudge_height()`, `update_smudge_weights()`,
+  `Surface_dab::smudge_weights` and the smudge role of `Brush_dab::reference_height` (replaced by the carried
+  patch, `doc/erhe/terrain.md` "Smudge").
 - `erhe::scene_renderer`: `c_wind_leaf_cross_cycles` and `c_wind_leaf_vertical_cycles` (replaced by the fixed
   `c_wind_leaf_wave_vectors`).
 - `erhe::scene_renderer`: `c_wind_level_count` and the leaf level of `Wind_parameters::wind_frequency_ratios` /
@@ -481,6 +489,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::terrain`: `Brush_dab::strength` of a smudge dab and `Surface_dab::strength` of a material smudge dab are the
+  pickup rate of the carried patch; `apply_dab()` and `apply_surface_dab()` refuse a smudge dab (`ERHE_VERIFY`):
+  `apply_smudge_dab()` and `apply_surface_smudge_dab()` apply it.
 - `erhe::scene_renderer`: a layered material's base color texgen mode is the layers' texture coordinate under
   `USE_LAYER_MATERIALS` (an axis of the key whether its base color slot is bound or not; World XZ draws as the fixed
   world (x, z) did), `doc/erhe/shader_variants.md` "Layer materials".

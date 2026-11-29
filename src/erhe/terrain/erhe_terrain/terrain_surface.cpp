@@ -237,26 +237,13 @@ auto get_surface_dirty_chunk_rectangle(const Sample_rectangle& changed_samples) 
 
 auto is_valid_surface_dab(const Terrain_data& terrain, const Surface_dab& dab) -> bool
 {
-    const bool valid_weights = std::all_of(
-        dab.smudge_weights.begin(), dab.smudge_weights.end(), [](const float weight) { return std::isfinite(weight) && (weight >= 0.0f); }
-    );
     return
         is_valid_dab_shape(terrain, dab.center, dab.radius, dab.strength, dab.falloff, dab.time_step) &&
         (dab.entry < surface_entry_count) &&
         is_valid_surface_rule(dab.rule) &&
         std::isfinite(dab.snow_height) &&
         is_valid_brush_shape(dab.shape) && std::isfinite(dab.center_height) &&
-        valid_weights;
-}
-
-auto update_smudge_weights(const Surface_weights& carried, const Surface_weights& target, const float rate, const float time_step) -> Surface_weights
-{
-    const float     share = get_smudge_pickup_share(rate, time_step);
-    Surface_weights result{};
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        result[i] = carried[i] + ((target[i] - carried[i]) * share);
-    }
-    return result;
+        is_valid_smudge_patch_anchor(dab.patch_anchor);
 }
 
 auto encode_surface_weights(const Surface_weights& weights, const Surface_sample previous, const double dither) -> Surface_sample
@@ -358,10 +345,9 @@ auto apply_surface_dab(
 ) -> Sample_rectangle
 {
     ERHE_VERIFY(is_valid_surface_dab(terrain, dab));
-    const bool  smudge          = (dab.operation == Surface_operation::smudge);
-    const float rate_per_second = smudge ? smudge_push_rate : dab.strength;
-    const float rate_step       = rate_per_second * dab.time_step;
-    const bool  takes_rate      = (dab.operation == Surface_operation::spray) || (dab.operation == Surface_operation::smooth) || smudge;
+    ERHE_VERIFY(dab.operation != Surface_operation::smudge);
+    const float rate_step       = dab.strength * dab.time_step;
+    const bool  takes_rate      = (dab.operation == Surface_operation::spray) || (dab.operation == Surface_operation::smooth);
     if (takes_rate && !(rate_step > 0.0f)) {
         return {};
     }
@@ -451,19 +437,17 @@ auto apply_surface_dab(
                     result = spray_surface_sample(sample, dab.entry, amount, start);
                     break;
                 }
-                case Surface_operation::smooth:
                 case Surface_operation::smudge: {
+                    break; // apply_surface_smudge_dab()
+                }
+                case Surface_operation::smooth: {
                     if (!(weight > 0.0f)) {
                         break;
                     }
                     const float           share = weight * rate; // in (0, 1]
-                    const Surface_weights own   = smudge ? sample_weights(i, j, sample) : scratch.weights[index];
+                    const Surface_weights own   = scratch.weights[index];
                     Surface_weights       moved = own;
-                    if (smudge) {
-                        for (std::size_t e = 0; e < moved.size(); ++e) {
-                            moved[e] = own[e] + ((dab.smudge_weights[e] - own[e]) * share);
-                        }
-                    } else {
+                    {
                         // The mean as a sum of differences: equal neighbours give exactly no move.
                         Surface_weights difference{};
                         int             count = 0;
@@ -496,6 +480,201 @@ auto apply_surface_dab(
         }
     }
 
+    if (changed.is_empty()) {
+        return {};
+    }
+    if (record != nullptr) {
+        record->capture_before(terrain, changed);
+    }
+    terrain.write_surface(changed, layout, std::span<const Surface_sample>{scratch.results});
+    return changed;
+}
+
+
+auto apply_surface_smudge_dab(
+    Terrain_data&                terrain,
+    const Surface_dab&           dab,
+    Surface_smudge_patch&        patch,
+    Surface_dab_scratch&         scratch,
+    Surface_stroke_record* const record
+) -> Sample_rectangle
+{
+    ERHE_VERIFY(is_valid_surface_dab(terrain, dab));
+    ERHE_VERIFY(dab.operation == Surface_operation::smudge);
+    const float push_step = smudge_push_rate * dab.time_step;
+    if (!(push_step > 0.0f) || terrain.get_allocated_bounds().is_empty()) {
+        return {};
+    }
+    const float push_rate = std::min(1.0f, push_step);
+    const float pickup    = std::max(0.0f, get_smudge_pickup_share(dab.strength, dab.time_step));
+
+    const Smudge_patch_frame frame         = get_smudge_patch_frame(terrain, dab.center, dab.radius, dab.patch_anchor);
+    const Sample_rectangle&  layout        = frame.samples;
+    // One sample of heights around the layout for the normals of its samples.
+    const Sample_rectangle   height_layout = layout.expand(1);
+    const int                side          = (2 * frame.reach) + 1;
+    const std::size_t        cells         = static_cast<std::size_t>(side) * static_cast<std::size_t>(side);
+    terrain.gather_heights(height_layout, scratch.heights, scratch.valid);
+    terrain.gather_surface(layout, scratch.samples);
+    scratch.results.assign(scratch.samples.begin(), scratch.samples.end());
+
+    const float spacing = terrain.get_sample_spacing();
+    const auto is_valid_sample = [&](const int i, const int j) -> bool {
+        return scratch.valid[layout_index(i, j, height_layout)] != 0;
+    };
+    const auto sample_height = [&](const int i, const int j) -> float {
+        return scratch.heights[layout_index(i, j, height_layout)];
+    };
+    const auto sample_normal = [&](const int i, const int j) -> glm::vec3 {
+        const std::size_t x_minus = layout_index(i - 1, j, height_layout);
+        const std::size_t x_plus  = layout_index(i + 1, j, height_layout);
+        const std::size_t z_minus = layout_index(i, j - 1, height_layout);
+        const std::size_t z_plus  = layout_index(i, j + 1, height_layout);
+        return make_sample_normal(
+            sample_height(i, j),
+            (scratch.valid[x_minus] != 0) ? &scratch.heights[x_minus] : nullptr,
+            (scratch.valid[x_plus ] != 0) ? &scratch.heights[x_plus ] : nullptr,
+            (scratch.valid[z_minus] != 0) ? &scratch.heights[z_minus] : nullptr,
+            (scratch.valid[z_plus ] != 0) ? &scratch.heights[z_plus ] : nullptr,
+            spacing
+        );
+    };
+    // The weights of the samples before the push.
+    scratch.weights.resize(static_cast<std::size_t>(layout.width()) * static_cast<std::size_t>(layout.height()));
+    for (int j = layout.min.y; j < layout.max.y; ++j) {
+        for (int i = layout.min.x; i < layout.max.x; ++i) {
+            if (is_valid_sample(i, j)) {
+                const std::size_t index = layout_index(i, j, layout);
+                scratch.weights[index] = get_surface_weights(
+                    scratch.samples[index], dab.rule, sample_normal(i, j), sample_height(i, j), dab.snow_height, dab.set_entries
+                );
+            }
+        }
+    }
+    const auto cell_index = [&](const int di, const int dj) -> std::size_t {
+        return (static_cast<std::size_t>(dj + frame.reach) * static_cast<std::size_t>(side)) + static_cast<std::size_t>(di + frame.reach);
+    };
+    // Weighted sums of the taps start from the first term, so a single tap of weight 1 is exact.
+    const auto assign_scaled = [](Surface_weights& sum, const Surface_weights& value, const float weight) {
+        for (std::size_t e = 0; e < sum.size(); ++e) {
+            sum[e] = weight * value[e];
+        }
+    };
+    const auto add_scaled = [](Surface_weights& sum, const Surface_weights& value, const float weight) {
+        for (std::size_t e = 0; e < sum.size(); ++e) {
+            sum[e] = sum[e] + (weight * value[e]);
+        }
+    };
+
+    const bool capture = (patch.reach != frame.reach);
+    if (capture) {
+        patch.reach = frame.reach;
+        patch.values.resize(cells);
+        patch.valid.resize(cells);
+    }
+    for (int dj = -frame.reach; dj <= frame.reach; ++dj) {
+        for (int di = -frame.reach; di <= frame.reach; ++di) {
+            const std::size_t cell   = cell_index(di, dj);
+            const Smudge_taps x_taps = get_pickup_taps(frame.base.x, frame.fraction.x, di);
+            const Smudge_taps z_taps = get_pickup_taps(frame.base.y, frame.fraction.y, dj);
+            Surface_weights   value{};
+            bool              valid = true;
+            bool              first = true;
+            for (int tz = 0; valid && (tz < z_taps.count); ++tz) {
+                for (int tx = 0; tx < x_taps.count; ++tx) {
+                    if (!is_valid_sample(x_taps.index[tx], z_taps.index[tz])) {
+                        valid = false;
+                        break;
+                    }
+                    const Surface_weights& tap    = scratch.weights[layout_index(x_taps.index[tx], z_taps.index[tz], layout)];
+                    const float            factor = x_taps.weight[tx] * z_taps.weight[tz];
+                    if (first) {
+                        assign_scaled(value, tap, factor);
+                    } else {
+                        add_scaled(value, tap, factor);
+                    }
+                    first = false;
+                }
+            }
+            if (!valid) {
+                if (capture) {
+                    patch.valid[cell] = 0;
+                }
+                continue;
+            }
+            Surface_weights& carried = patch.values[cell];
+            if (capture || (patch.valid[cell] == 0)) {
+                carried           = value;
+                patch.valid[cell] = 1;
+            } else {
+                for (std::size_t e = 0; e < carried.size(); ++e) {
+                    carried[e] = carried[e] + ((value[e] - carried[e]) * pickup);
+                }
+            }
+        }
+    }
+    if (capture) {
+        return {};
+    }
+
+    const Sample_rectangle candidates = get_dab_sample_rectangle(terrain, dab.center, dab.radius);
+    if (candidates.is_empty()) {
+        return {};
+    }
+    ERHE_VERIFY(layout.intersect(candidates) == candidates);
+    Sample_rectangle changed{};
+    for (int j = candidates.min.y; j < candidates.max.y; ++j) {
+        for (int i = candidates.min.x; i < candidates.max.x; ++i) {
+            if (!is_valid_sample(i, j)) {
+                continue;
+            }
+            const std::size_t index = layout_index(i, j, layout);
+            const glm::vec2   position{static_cast<float>(i) * spacing, static_cast<float>(j) * spacing};
+            const float       weight = get_shape_weight(dab.shape, dab.center, dab.center_height, position, sample_height(i, j), dab.radius, dab.falloff);
+            if (!(weight > 0.0f)) {
+                continue;
+            }
+            const Smudge_taps x_taps = get_push_taps(frame.base.x, frame.fraction.x, i);
+            const Smudge_taps z_taps = get_push_taps(frame.base.y, frame.fraction.y, j);
+            Surface_weights   target{};
+            bool              valid = true;
+            bool              first = true;
+            for (int tz = 0; valid && (tz < z_taps.count); ++tz) {
+                for (int tx = 0; tx < x_taps.count; ++tx) {
+                    const std::size_t cell = cell_index(x_taps.index[tx], z_taps.index[tz]);
+                    if (patch.valid[cell] == 0) {
+                        valid = false;
+                        break;
+                    }
+                    const float factor = x_taps.weight[tx] * z_taps.weight[tz];
+                    if (first) {
+                        assign_scaled(target, patch.values[cell], factor);
+                    } else {
+                        add_scaled(target, patch.values[cell], factor);
+                    }
+                    first = false;
+                }
+            }
+            if (!valid) {
+                continue;
+            }
+            const float           share = weight * push_rate; // in (0, 1]
+            const Surface_weights own   = scratch.weights[index];
+            Surface_weights       moved = own;
+            for (std::size_t e = 0; e < moved.size(); ++e) {
+                moved[e] = own[e] + ((target[e] - own[e]) * share);
+            }
+            if (moved == own) {
+                continue;
+            }
+            const Surface_sample sample = scratch.samples[index];
+            const Surface_sample result = encode_surface_weights(moved, sample, get_spray_dither(glm::ivec2{i, j}, dab.sequence));
+            if (result != sample) {
+                scratch.results[index] = result;
+                changed.include(glm::ivec2{i, j});
+            }
+        }
+    }
     if (changed.is_empty()) {
         return {};
     }

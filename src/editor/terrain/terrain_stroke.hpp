@@ -49,20 +49,19 @@ public:
     // Called after the stack abandoned the stroke (a scene close, the shutdown) and the samples were restored.
     void set_abandon_callback(std::function<void()> callback);
 
-    // The settings passed terrain_brush_refusal(); the flatten reference and the smudge's carried height and weights
-    // are those under world_position. The stroke edits the layer of the settings' operation. Empty when the stroke
-    // began, else the reason.
+    // The settings passed terrain_brush_refusal(); the flatten reference is the height under world_position. The
+    // stroke edits the layer of the settings' operation. Empty when the stroke began, else the reason.
     [[nodiscard]] auto begin(
         const std::shared_ptr<Terrain>& terrain,
         const Terrain_brush_settings&   settings,
         glm::vec3                       world_position,
         Terrain_chunk_rebuild           chunk_rebuild
     ) -> std::string;
-    // The settings of the next dabs (the flatten reference and the carried values are kept); they passed
+    // The settings of the next dabs (the flatten reference and the smudge patch are kept); they passed
     // terrain_brush_refusal() and keep the stroke's layer.
     void set_settings(const Terrain_brush_settings& settings);
-    // One dab at world (x, z); a smudge first moves its carried value toward the one under the centre. Empty, else why
-    // the dab was refused.
+    // One dab at world (x, z); a smudge carries its patch (doc/erhe/terrain.md "Smudge"). Empty, else why the dab was
+    // refused.
     [[nodiscard]] auto dab(glm::vec3 world_position, float time_step) -> std::string;
     [[nodiscard]] auto end   () -> Terrain_stroke_end;
     // Writes the samples from before the stroke back; records nothing.
@@ -88,8 +87,9 @@ private:
     App_context&                                 m_context;
     std::shared_ptr<Terrain>                     m_terrain;
     Terrain_brush_settings                       m_settings;
-    float                                        m_reference_height{0.0f}; // flatten: the reference; smudge: the carried height
-    erhe::terrain::Surface_weights               m_smudge_weights{};      // material smudge: the carried weights
+    float                                        m_reference_height{0.0f}; // flatten
+    erhe::terrain::Height_smudge_patch           m_smudge_patch;           // smudge
+    erhe::terrain::Surface_smudge_patch          m_surface_smudge_patch;   // material smudge
     Live_edit_token                              m_token;
     Terrain_layer                                m_layer{Terrain_layer::heights};
     erhe::terrain::Dab_scratch                   m_scratch;

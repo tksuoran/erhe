@@ -94,7 +94,9 @@ auto Terrain_stroke::begin(
     m_settings         = settings;
     m_layer            = get_layer(settings.operation);
     m_reference_height = height.value_or(0.0f);
-    m_smudge_weights   = weights.value_or(erhe::terrain::Surface_weights{});
+    // Cleared, capacity kept: the first smudge dab picks the patch up.
+    m_smudge_patch.clear();
+    m_surface_smudge_patch.clear();
     m_chunk_rebuild      = chunk_rebuild;
     m_dab_count          = 0;
     m_max_rebuild_chunks = 0;
@@ -124,18 +126,6 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
     // The sphere's centre is on the terrain under the dab, else at the given position's local height.
     const std::optional<float> center_height = data.get_height(center);
     const float dab_center_height = center_height.has_value() ? center_height.value() : m_terrain->transform_point_from_world_to_local(world_position).y;
-    // The pickup comes before the push: it reads the samples as the earlier dabs left them, at the rate of Strength alone.
-    if (m_settings.operation == Terrain_operation::smudge) {
-        const std::optional<float> height = data.get_height(center);
-        if (height.has_value()) {
-            m_reference_height = erhe::terrain::update_smudge_height(m_reference_height, height.value(), m_settings.strength, time_step);
-        }
-    } else if (m_settings.operation == Terrain_operation::material_smudge) {
-        const std::optional<erhe::terrain::Surface_weights> weights = get_surface_weights_at(*m_terrain, center);
-        if (weights.has_value()) {
-            m_smudge_weights = erhe::terrain::update_smudge_weights(m_smudge_weights, weights.value(), m_settings.strength, time_step);
-        }
-    }
     if (m_layer == Terrain_layer::heights) {
         const erhe::terrain::Brush_dab brush_dab{
             .operation        = to_brush_operation(m_settings.operation),
@@ -146,12 +136,15 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
             .time_step        = time_step,
             .reference_height = m_reference_height,
             .shape            = m_settings.shape,
-            .center_height    = dab_center_height
+            .center_height    = dab_center_height,
+            .patch_anchor     = m_settings.patch_anchor
         };
         if (!erhe::terrain::is_valid_brush_dab(data, brush_dab)) {
             return "the dab is outside the brush limits";
         }
-        changed = erhe::terrain::apply_dab(data, brush_dab, m_scratch, &m_record);
+        changed = (brush_dab.operation == erhe::terrain::Brush_operation::smudge)
+            ? erhe::terrain::apply_smudge_dab(data, brush_dab, m_smudge_patch, m_scratch, &m_record)
+            : erhe::terrain::apply_dab(data, brush_dab, m_scratch, &m_record);
     } else {
         const erhe::terrain::Surface_dab surface_dab{
             .operation      = to_surface_operation(m_settings.operation),
@@ -165,14 +158,16 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
             .snow_height    = m_terrain->get_snow_height(),
             .sequence       = static_cast<std::uint32_t>(m_dab_count), // seeds the spray and encoding dither
             .set_entries    = m_terrain->get_set_entries(),
-            .smudge_weights = m_smudge_weights,
             .shape          = m_settings.shape,
-            .center_height  = dab_center_height
+            .center_height  = dab_center_height,
+            .patch_anchor   = m_settings.patch_anchor
         };
         if (!erhe::terrain::is_valid_surface_dab(data, surface_dab)) {
             return "the dab is outside the brush limits";
         }
-        changed = erhe::terrain::apply_surface_dab(data, surface_dab, m_surface_scratch, &m_surface_record);
+        changed = (surface_dab.operation == erhe::terrain::Surface_operation::smudge)
+            ? erhe::terrain::apply_surface_smudge_dab(data, surface_dab, m_surface_smudge_patch, m_surface_scratch, &m_surface_record)
+            : erhe::terrain::apply_surface_dab(data, surface_dab, m_surface_scratch, &m_surface_record);
     }
     ++m_dab_count;
     if (changed.is_empty()) {

@@ -6,6 +6,7 @@
 #include "app_message.hpp"
 #include "config/generated/terrain_brush_operation.hpp"
 #include "config/generated/terrain_brush_shape.hpp"
+#include "config/generated/terrain_smudge_patch_anchor.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_message_bus/message_bus.hpp"
@@ -45,6 +46,10 @@ inline constexpr std::size_t terrain_brush_segment_count = 64;
 [[nodiscard]] auto to_config_shape     (erhe::terrain::Brush_shape shape) -> Terrain_brush_shape;
 [[nodiscard]] auto c_str               (erhe::terrain::Brush_shape shape) -> const char*;
 [[nodiscard]] auto find_brush_shape    (std::string_view name) -> std::optional<erhe::terrain::Brush_shape>;
+[[nodiscard]] auto to_patch_anchor     (Terrain_smudge_patch_anchor anchor) -> erhe::terrain::Smudge_patch_anchor;
+[[nodiscard]] auto to_config_anchor    (erhe::terrain::Smudge_patch_anchor anchor) -> Terrain_smudge_patch_anchor;
+[[nodiscard]] auto c_str               (erhe::terrain::Smudge_patch_anchor anchor) -> const char*;
+[[nodiscard]] auto find_patch_anchor   (std::string_view name) -> std::optional<erhe::terrain::Smudge_patch_anchor>;
 
 // The button of a stroke: each button has its own operation.
 enum class Terrain_stroke_button : unsigned int
@@ -133,6 +138,7 @@ public:
     std::uint8_t      right_entry   {1};
     float             spray_strength{default_spray_strength};
     erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
+    erhe::terrain::Smudge_patch_anchor patch_anchor{erhe::terrain::Smudge_patch_anchor::sample_grid};
 };
 
 class Terrain_tool : public Tool
@@ -184,6 +190,7 @@ public:
     void set_entry         (Terrain_stroke_button button, std::uint8_t entry);
     void set_spray_strength(float spray_strength);
     void set_shape         (erhe::terrain::Brush_shape shape);
+    void set_patch_anchor  (erhe::terrain::Smudge_patch_anchor anchor);
     // All at once, one change notification (MCP terrain_set_tool_settings).
     void set_values        (const Terrain_tool_values& values);
 

@@ -102,28 +102,84 @@ enum class Brush_shape : unsigned int
     circle
 };
 
+// Where a smudge lays its carried patch at a dab: on the sample nearest the centre, or on the centre itself.
+enum class Smudge_patch_anchor : unsigned int
+{
+    sample_grid = 0,
+    brush_center
+};
+
 // One application of a brush at a local position (doc/plans/terrain_design.md D4).
 class Brush_dab
 {
 public:
-    Brush_operation operation       {Brush_operation::raise};
-    glm::vec2       center          {0.0f, 0.0f}; // local (x, z) in metres
-    float           radius          {1.0f};       // metres
-    float           strength        {1.0f};       // metres per second for raise and lower; unused by smudge
-    float           falloff         {0.5f};       // share of the radius over which the weight falls to 0
-    float           time_step       {1.0f / 60.0f};
-    float           reference_height{0.0f};       // flatten: the height under the stroke's first dab; smudge: the carried height
-    Brush_shape     shape           {Brush_shape::sphere};
-    float           center_height   {0.0f};       // sphere: the local height of the centre
+    Brush_operation     operation       {Brush_operation::raise};
+    glm::vec2           center          {0.0f, 0.0f}; // local (x, z) in metres
+    float               radius          {1.0f};       // metres
+    float               strength        {1.0f};       // raise and lower: metres per second; smudge: the pickup rate per second
+    float               falloff         {0.5f};       // share of the radius over which the weight falls to 0
+    float               time_step       {1.0f / 60.0f};
+    float               reference_height{0.0f};       // flatten: the height under the stroke's first dab
+    Brush_shape         shape           {Brush_shape::sphere};
+    float               center_height   {0.0f};       // sphere: the local height of the centre
+    Smudge_patch_anchor patch_anchor    {Smudge_patch_anchor::sample_grid}; // smudge
 };
 
 // The share per second of a smudge's push toward its carried value, of the heights and of the surface map.
 static constexpr float smudge_push_rate = 10.0f;
 
-// 1 - exp(-rate * time_step): the share a smudge's carried value moves toward the value under the brush centre.
+// 1 - exp(-rate * time_step): the share a smudge's carried cell moves toward the terrain under it.
 [[nodiscard]] auto get_smudge_pickup_share(float rate, float time_step) -> float;
-// The carried height after one dab: moved toward `target` by get_smudge_pickup_share().
-[[nodiscard]] auto update_smudge_height(float carried, float target, float rate, float time_step) -> float;
+[[nodiscard]] auto is_valid_smudge_patch_anchor(Smudge_patch_anchor anchor) -> bool;
+
+// The values a smudge carries from dab to dab (doc/erhe/terrain.md "Smudge"): 2 * reach + 1 cells per side, row
+// major, each with a valid flag; caller-owned state of a stroke, kept with its capacity.
+template <typename Value>
+class Smudge_patch
+{
+public:
+    // Empty: the next smudge dab picks the patch up and changes nothing.
+    void clear()
+    {
+        reach = 0;
+        values.clear();
+        valid.clear();
+    }
+
+    int                       reach{0}; // 0 while empty
+    std::vector<Value>        values;
+    std::vector<std::uint8_t> valid;
+};
+
+using Height_smudge_patch = Smudge_patch<float>;
+
+// Where a smudge dab lays its patch: cell (di, dj) stands for local position (base + fraction + (di, dj)) * spacing.
+class Smudge_patch_frame
+{
+public:
+    int              reach   {0};
+    glm::ivec2       base    {0, 0};
+    glm::vec2        fraction{0.0f, 0.0f}; // in [0, 1); 0 for sample_grid
+    Sample_rectangle samples {};           // base - reach .. base + reach + 1, the samples the cells and the push read
+};
+
+// The frame of a dab: reach ceil(radius / spacing); base the sample nearest the centre for sample_grid, the one below
+// it for brush_center. A centre far beyond the allocated samples is clamped to a frame that reads none of them.
+[[nodiscard]] auto get_smudge_patch_frame(const Terrain_data& terrain, glm::vec2 center, float radius, Smudge_patch_anchor anchor) -> Smudge_patch_frame;
+
+// One axis of a bilinear read: one tap at fraction 0, else two.
+class Smudge_taps
+{
+public:
+    std::array<int, 2>   index {0, 0};
+    std::array<float, 2> weight{1.0f, 0.0f};
+    int                  count {1};
+};
+
+// The terrain samples (x or z) a cell at offset `cell` reads in a pickup.
+[[nodiscard]] auto get_pickup_taps(int base, float fraction, int cell) -> Smudge_taps;
+// The cell offsets (x or z) the push of terrain sample `sample` reads.
+[[nodiscard]] auto get_push_taps(int base, float fraction, int sample) -> Smudge_taps;
 
 // A dab's radius is at most this many sample spacings, which bounds the scratch of apply_dab().
 static constexpr int max_dab_radius_samples = 256;
@@ -160,12 +216,17 @@ public:
     std::vector<float>        results;
 };
 
-// Every field finite and the radius in (0, get_max_dab_radius()]: the precondition of apply_dab().
+// Every field finite, the shape and the patch anchor values of their enums and the radius in
+// (0, get_max_dab_radius()]: the precondition of apply_dab() and apply_smudge_dab().
 [[nodiscard]] auto is_valid_brush_dab(const Terrain_data& terrain, const Brush_dab& dab) -> bool;
 
-// Applies one valid dab to the allocated samples and returns the rectangle of samples it changed; a non-positive
-// strength * time_step changes nothing.
+// Applies one valid dab, not a smudge, to the allocated samples and returns the rectangle of samples it changed; a
+// non-positive strength * time_step changes nothing.
 // With a record, the tiles the dab changes are captured before they are written.
 auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch, Stroke_record* record) -> Sample_rectangle;
+
+// Applies one valid smudge dab with its stroke's patch: the pickup into the patch, then the push into the terrain
+// (doc/erhe/terrain.md "Smudge"). An empty patch, or one of another reach, is picked up and nothing changes.
+auto apply_smudge_dab(Terrain_data& terrain, const Brush_dab& dab, Height_smudge_patch& patch, Dab_scratch& scratch, Stroke_record* record) -> Sample_rectangle;
 
 }

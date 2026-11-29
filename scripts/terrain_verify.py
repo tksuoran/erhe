@@ -1893,6 +1893,39 @@ def run_sculpt(editor, scene):
     editor.call("undo")
     editor.wait_idle()
 
+    # Smudge carries a patch of samples: a 4 m bump at local (24, 96) dragged six samples with a full push (time step
+    # 0.1 s at weight 1) and almost no pickup keeps its shape and moves its peak to 30, where one carried height would
+    # leave the brush at one level.
+    bump = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(24.0, 96.0)], radius=6.0, strength=4.0, falloff=1.0, time_step=1.0)
+    row_before = [sculpt_height(editor, scene, float(x), 96.0) for x in range(16, 41)]
+    carried = stroke(editor, scene, SCULPT_NAME, "smudge", [sculpt_world(24.0 + float(k), 96.0) for k in range(0, 7)],
+                     radius=8.0, strength=0.01, falloff=0.0, time_step=0.1, shape="circle", patch_anchor="sample_grid")
+    row_after = [sculpt_height(editor, scene, float(x), 96.0) for x in range(16, 41)]
+    peak_before, peak_after = 16 + row_before.index(max(row_before)), 16 + row_after.index(max(row_after))
+    check("sculpt: a smudge drag of six samples carries a 4 m bump's shape six samples: the peak moves from 24 to 30 at its height, "
+          "the sample 3 m beyond the new peak keeps the bump's height there (not one level), as one undo entry",
+          bump.get("recorded") and carried.get("recorded") and (peak_before == 24) and (peak_after == 30)
+          and (abs(row_after[30 - 16] - row_before[24 - 16]) <= 0.02) and (abs(row_after[33 - 16] - row_before[27 - 16]) <= 0.02)
+          and (row_after[30 - 16] - row_after[33 - 16] > 1.0),
+          f"peak {peak_before} -> {peak_after}, heights at 24..36 before {[round(h, 3) for h in row_before[8:21]]}, after {[round(h, 3) for h in row_after[8:21]]}")
+    editor.call("undo")
+    editor.wait_idle()
+    # A move of 0.4 samples: the sample grid patch waits for a sample crossing, the brush centre patch carries the bump.
+    still = stroke(editor, scene, SCULPT_NAME, "smudge", [sculpt_world(24.0, 96.0), sculpt_world(24.4, 96.0)],
+                   radius=8.0, strength=0.01, falloff=0.0, time_step=0.1, shape="circle", patch_anchor="sample_grid")
+    moved = stroke(editor, scene, SCULPT_NAME, "smudge", [sculpt_world(24.0, 96.0), sculpt_world(24.4, 96.0)],
+                   radius=8.0, strength=0.01, falloff=0.0, time_step=0.1, shape="circle", patch_anchor="brush_center")
+    ahead, behind = sculpt_height(editor, scene, 25.0, 96.0), sculpt_height(editor, scene, 23.0, 96.0)
+    check("sculpt: a 0.4 sample move changes nothing with patch_anchor sample_grid and carries the bump forward with brush_center",
+          (still.get("recorded") is False) and moved.get("recorded") and (ahead > behind + 0.1) and (abs(row_before[25 - 16] - row_before[23 - 16]) <= 1.0e-5),
+          f"recorded {still.get('recorded')} / {moved.get('recorded')}, 25 m {ahead}, 23 m {behind}")
+    for reply in (moved, still):
+        if reply.get("recorded"):
+            editor.call("undo")
+            editor.wait_idle()
+    editor.call("undo")
+    editor.wait_idle()
+
     # Brush shape: a 6 m plateau of radius 6 at local (96, 96), a raise of radius 4 centred on the ground at (105, 96). The
     # plateau's sample (102, 96) is 3 m from the centre horizontally and more than the radius away in 3D.
     step = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(96.0, 96.0)], radius=6.0, strength=6.0, falloff=0.0, time_step=1.0)
@@ -1950,6 +1983,7 @@ def run_sculpt(editor, scene):
         ("a falloff of 2",                      {"falloff": 2.0}),
         ("a time step of 0",                    {"time_step": 0.0}),
         ("an unknown shape",                    {"shape": "cube"}),
+        ("an unknown patch anchor",             {"patch_anchor": "corner"}),
         ("an unknown argument",                 {"bogus": 1}),
         ("points that is not an array",         {"points": "here"}),
         ("a flatten whose first point has no quad", {"operation": "flatten", "points": [[SCULPT_ORIGIN[0] - 500.0, 0.0]]}),
@@ -4865,7 +4899,8 @@ def run_paint_material(editor, scene):
     paint_call(editor, scene, "undo")
     check("material: undo of the material smooth restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == boundary["surface_hash"])
 
-    # Material smudge from entry 2 into entry 3: the carried weights follow the ground, so entry 2 falls along the drag.
+    # Material smudge from entry 2 into entry 3: the carried patch picks up the ground it passes, so entry 2 falls along
+    # the drag.
     depth = len(undo_entries(editor))
     drag = [[-56.0 + float(k), row] for k in range(0, 43)]
     smudged = paint_stroke(editor, scene, "material_smudge", drag, radius=4.0, falloff=0.5, strength=2.0, time_step=1.0 / 60.0)
@@ -4880,6 +4915,18 @@ def run_paint_material(editor, scene):
           f"entry 2 along the drag {[round(w, 3) for w in carried]}, depth {len(entries)} / {depth + 1}")
     paint_call(editor, scene, "undo")
     check("material: undo of the material smudge restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == boundary["surface_hash"])
+
+    # The carried patch keeps the boundary's shape: dragged four samples with a full push and almost no pickup, the
+    # boundary moves from -40 / -39 to -36 / -35, both inside the brush, where one carried mix would paint one mix.
+    carried = paint_stroke(editor, scene, "material_smudge", [[-44.0 + float(k), row] for k in range(0, 5)], radius=6.0, falloff=0.0,
+                           strength=0.01, time_step=0.1, shape="circle", patch_anchor="sample_grid")
+    moved_west, moved_east = paint_weights(editor, scene, [-36.0, row]), paint_weights(editor, scene, [-35.0, row])
+    check("material: a material smudge drag of four samples carries the entry boundary four samples and keeps it sharp "
+          "(entry 2 at x -36, entry 3 at -35)",
+          carried.get("recorded") and (moved_west[2] > 0.95) and (moved_east[3] > 0.95),
+          f"-36 {[round(w, 3) for w in moved_west[:4]]}, -35 {[round(w, 3) for w in moved_east[:4]]}")
+    if carried.get("recorded"):
+        paint_call(editor, scene, "undo")
     paint_call(editor, scene, "undo")
     paint_call(editor, scene, "undo")
 

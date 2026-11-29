@@ -89,7 +89,7 @@ public:
     Surface_operation  operation     {Surface_operation::paint};
     glm::vec2          center        {0.0f, 0.0f}; // local (x, z) in metres
     float              radius        {1.0f};       // metres
-    float              strength      {1.0f};       // spray: full blends per second; smooth: share per second; unused by smudge
+    float              strength      {1.0f};       // spray: full blends per second; smooth: share per second; smudge: the pickup rate per second
     float              falloff       {0.5f};
     float              time_step     {1.0f / 60.0f};
     std::uint8_t       entry         {0};          // palette entry of paint and spray
@@ -97,10 +97,13 @@ public:
     float              snow_height   {120.0f};
     std::uint32_t      sequence      {0};          // the dab's number in its stroke, seeding the spray and encoding dither
     Surface_entry_mask set_entries   {all_surface_entries}; // smooth and smudge: the entries that hold a material
-    Surface_weights    smudge_weights{};           // smudge: the carried weights, finite and not negative
     Brush_shape        shape         {Brush_shape::sphere};
     float              center_height {0.0f};       // sphere: the local height of the centre
+    Smudge_patch_anchor patch_anchor {Smudge_patch_anchor::sample_grid}; // smudge
 };
+
+// The weights a material smudge carries from dab to dab.
+using Surface_smudge_patch = Smudge_patch<Surface_weights>;
 
 // Caller-owned buffers of apply_surface_dab(), reused from dab to dab.
 class Surface_dab_scratch
@@ -114,7 +117,7 @@ public:
 };
 
 // The dab shape is valid, the entry and the rule name palette entries, the snow height and the centre height are
-// finite, the brush shape is one of Brush_shape and the smudge weights are finite and not negative.
+// finite, and the brush shape and the patch anchor are values of their enums.
 [[nodiscard]] auto is_valid_surface_dab(const Terrain_data& terrain, const Surface_dab& dab) -> bool;
 
 // The painted sample an unpainted one starts a spray from: the two largest rule weights as base and overlay.
@@ -130,18 +133,25 @@ public:
 // as `start`.
 [[nodiscard]] auto spray_surface_sample(Surface_sample sample, std::uint8_t entry, int amount, Surface_sample start) -> Surface_sample;
 
-// The carried weights after one dab: moved toward `target` by get_smudge_pickup_share(), as update_smudge_height().
-[[nodiscard]] auto update_smudge_weights(const Surface_weights& carried, const Surface_weights& target, float rate, float time_step) -> Surface_weights;
-
 // The two largest weights as a painted sample, blended by floor(units + dither); `previous` keeps its base's role
 // (doc/erhe/terrain.md "Surface map").
 [[nodiscard]] auto encode_surface_weights(const Surface_weights& weights, Surface_sample previous, double dither) -> Surface_sample;
 
-// Applies one valid surface dab and returns the rectangle of samples it changed; with a record, the tiles the dab
-// changes are captured before they are written.
+// Applies one valid surface dab, not a smudge, and returns the rectangle of samples it changed; with a record, the
+// tiles the dab changes are captured before they are written.
 auto apply_surface_dab(
     Terrain_data&          terrain,
     const Surface_dab&     dab,
+    Surface_dab_scratch&   scratch,
+    Surface_stroke_record* record
+) -> Sample_rectangle;
+
+// Applies one valid material smudge dab with its stroke's patch of weights, as apply_smudge_dab() does the heights
+// (doc/erhe/terrain.md "Smudge").
+auto apply_surface_smudge_dab(
+    Terrain_data&          terrain,
+    const Surface_dab&     dab,
+    Surface_smudge_patch&  patch,
     Surface_dab_scratch&   scratch,
     Surface_stroke_record* record
 ) -> Sample_rectangle;
