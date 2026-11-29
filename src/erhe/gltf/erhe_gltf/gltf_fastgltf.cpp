@@ -6577,7 +6577,6 @@ private:
         erhe_mesh->skin = m_data_out.skins[skin_index];
     }
 
-#if FASTGLTF_ENABLE_KHR_PHYSICS_RIGID_BODIES
     // Resolves a glTF node index referenced by physics data to the parsed
     // erhe node. Returns nullptr (with a warning) for nodes that were not
     // parsed (e.g. nodes outside the first scene).
@@ -6601,11 +6600,18 @@ private:
         }
     }
 
+    // KHR_implicit_shapes planes have no erhe::scene::Physics_shape_type; their entries keep the indices aligned.
+    std::unordered_set<std::size_t> m_plane_shape_indices;
+
     [[nodiscard]] auto to_physics_geometry(const fastgltf::Geometry& geometry, const char* purpose) -> erhe::scene::Physics_node_geometry
     {
         erhe::scene::Physics_node_geometry out{};
         if (geometry.shape.has_value()) {
-            out.shape_index = geometry.shape.value();
+            if (m_plane_shape_indices.contains(geometry.shape.value())) {
+                log_gltf->warn("glTF physics: {} uses plane shape {}, which erhe does not support - the collider has no shape", purpose, geometry.shape.value());
+            } else {
+                out.shape_index = geometry.shape.value();
+            }
         }
         if (geometry.mesh.has_value()) {
             const std::size_t mesh_index = geometry.mesh.value();
@@ -6614,9 +6620,6 @@ private:
             } else {
                 out.mesh = m_data_out.meshes[mesh_index];
             }
-        }
-        if (geometry.node.has_value()) {
-            out.node = resolve_physics_node(geometry.node.value(), purpose);
         }
         out.convex_hull = geometry.convexHull;
         return out;
@@ -6655,9 +6658,12 @@ private:
                         out.height        = static_cast<float>(cylinder.height);
                         out.radius_bottom = static_cast<float>(cylinder.radiusBottom);
                         out.radius_top    = static_cast<float>(cylinder.radiusTop);
+                    },
+                    [this, &physics](const fastgltf::PlaneShape&) {
+                        m_plane_shape_indices.insert(physics.shapes.size());
                     }
                 },
-                shape
+                shape.data
             );
             physics.shapes.push_back(out);
         }
@@ -6742,7 +6748,7 @@ private:
             if (!erhe_node) {
                 continue;
             }
-            const fastgltf::PhysicsRigidBody& rigid_body = *node.physicsRigidBody.get();
+            const fastgltf::PhysicsRigidBody& rigid_body = node.physicsRigidBody.value();
             erhe::scene::Physics_node_description description{};
             description.node = erhe_node;
 
@@ -6828,11 +6834,6 @@ private:
             );
         }
     }
-#else
-    void parse_physics()
-    {
-    }
-#endif
 };
 
 [[nodiscard]] auto format_duration(std::chrono::steady_clock::duration duration) -> std::string
@@ -13472,7 +13473,6 @@ private:
         return it->second;
     }
 
-#if FASTGLTF_ENABLE_KHR_PHYSICS_RIGID_BODIES
     [[nodiscard]] static auto from_physics_combine_mode(const erhe::scene::Physics_combine_mode mode) -> fastgltf::CombineMode
     {
         switch (mode) {
@@ -13500,15 +13500,8 @@ private:
                 return std::nullopt;
             }
             out.mesh = gltf_mesh_index.value();
-        } else if (geometry.node) {
-            const std::optional<std::size_t> node_index = find_gltf_node_index(geometry.node);
-            if (!node_index.has_value()) {
-                log_gltf->warn("glTF physics export: '{}' collider geometry references a node outside the exported subtree - skipping", owner_name);
-                return std::nullopt;
-            }
-            out.node = node_index.value();
         } else {
-            log_gltf->warn("glTF physics export: '{}' collider geometry has neither shape nor mesh nor node - skipping", owner_name);
+            log_gltf->warn("glTF physics export: '{}' collider geometry has neither shape nor mesh - skipping", owner_name);
             return std::nullopt;
         }
         out.convexHull = geometry.convex_hull;
@@ -13524,13 +13517,13 @@ private:
                 case erhe::scene::Physics_shape_type::e_sphere: {
                     fastgltf::SphereShape sphere{};
                     sphere.radius = shape.radius;
-                    m_gltf_asset.shapes.emplace_back(sphere);
+                    m_gltf_asset.shapes.push_back(fastgltf::Shape{.data = sphere, .name = {}});
                     break;
                 }
                 case erhe::scene::Physics_shape_type::e_box: {
                     fastgltf::BoxShape box{};
                     box.size = fastgltf::math::fvec3{shape.size.x, shape.size.y, shape.size.z};
-                    m_gltf_asset.shapes.emplace_back(box);
+                    m_gltf_asset.shapes.push_back(fastgltf::Shape{.data = box, .name = {}});
                     break;
                 }
                 case erhe::scene::Physics_shape_type::e_capsule: {
@@ -13538,7 +13531,7 @@ private:
                     capsule.height       = shape.height;
                     capsule.radiusBottom = shape.radius_bottom;
                     capsule.radiusTop    = shape.radius_top;
-                    m_gltf_asset.shapes.emplace_back(capsule);
+                    m_gltf_asset.shapes.push_back(fastgltf::Shape{.data = capsule, .name = {}});
                     break;
                 }
                 case erhe::scene::Physics_shape_type::e_cylinder:
@@ -13547,7 +13540,7 @@ private:
                     cylinder.height       = shape.height;
                     cylinder.radiusBottom = shape.radius_bottom;
                     cylinder.radiusTop    = shape.radius_top;
-                    m_gltf_asset.shapes.emplace_back(cylinder);
+                    m_gltf_asset.shapes.push_back(fastgltf::Shape{.data = cylinder, .name = {}});
                     break;
                 }
             }
@@ -13638,7 +13631,7 @@ private:
                 .rotation    = fastgltf::math::fquat{collider.rotation.x, collider.rotation.y, collider.rotation.z, collider.rotation.w},
                 .scale       = fastgltf::math::fvec3{collider.scale.x, collider.scale.y, collider.scale.z}
             };
-            gltf_node.physicsRigidBody = std::make_unique<fastgltf::PhysicsRigidBody>();
+            gltf_node.physicsRigidBody = fastgltf::PhysicsRigidBody{};
             if (collider.is_trigger) {
                 fastgltf::GeometryTrigger trigger{};
                 trigger.geometry = geometry.value();
@@ -13675,7 +13668,7 @@ private:
             }
             const std::string& node_name = description.node->get_name();
             fastgltf::Node& gltf_node = m_gltf_asset.nodes[node_index.value()];
-            gltf_node.physicsRigidBody = std::make_unique<fastgltf::PhysicsRigidBody>();
+            gltf_node.physicsRigidBody = fastgltf::PhysicsRigidBody{};
             fastgltf::PhysicsRigidBody& rigid_body = *gltf_node.physicsRigidBody;
 
             if (description.motion.has_value()) {
@@ -13769,7 +13762,6 @@ private:
             m_gltf_asset.extensionsUsed.emplace_back("KHR_physics_rigid_bodies");
         }
     }
-#endif
 
     // glTF 2.1 unique IDs (doc/erhe/gltf.md): every item-backed top-level
     // object is written with its item's uid; the export assigns none.
@@ -14028,13 +14020,11 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
         m_gltf_asset.scenes.push_back(std::move(scene));
     }
 
-#if FASTGLTF_ENABLE_KHR_PHYSICS_RIGID_BODIES
     // Before combine_buffers(): mesh-keyed collider geometry may export
     // additional meshes (process_mesh), which adds buffers.
     if (m_arguments.physics_data != nullptr) {
         process_physics();
     }
-#endif
 
     // After the node and physics passes so the extra meshes land last in
     // the meshes array (deterministic indices for ERHE_brushes).

@@ -131,23 +131,23 @@ physics fields of `get_node_details`.
 
 ## Known limitations
 
-- fastgltf is pinned to the fork `tksuoran/fastgltf` (branch
-  `khr_physics_rigid_bodies`), which carries the spec-compliance fixes erhe
-  needs: mesh-keyed collider geometry for both parse and write, the spec
-  inertia key names, the missing member initializers (`convexHull`, combine
-  modes, drive `maxForce` and targets) and the exporter JSON fixes (extension
-  name, booleans, motion arrays, the rigid-body close brace, `collisionFilters`
-  commas, omitting an infinite `maxForce`). The root `CMakeLists.txt`
-  `CPMAddPackage` comment states when the fork can be dropped for
-  spnda/fastgltf. CPM `PATCHES` is banned repo-wide (doc/cmake_conventions.md), so the fork is
-  how the fixes travel.
+- fastgltf is pinned to the fork `tksuoran/fastgltf` of fastgltf 1.0 (branch
+  `erhe-rebase`), whose physics support is unconditional and carries the
+  KHR_physics_rigid_bodies field defaults and the omission of an infinite
+  `maxForce`; the root `CMakeLists.txt` `CPMAddPackage` comment lists what
+  else the fork carries. CPM `PATCHES` is banned repo-wide
+  (doc/cmake_conventions.md), so the fork is how the fixes travel.
+- fastgltf 1.0 reads collider geometry by mesh only: a file of the older spec
+  revision, which keys it by a mesh-providing node, imports with no collider
+  geometry.
 - The fastgltf physics material, filter and joint types carry no name field.
   Names ride the `ERHE_scene` `physics_materials` / `physics_joints` /
   `collision_filter_names` entries in erhe-authored files, as do the local
   property values of a physics material and of a joint-settings item; for a
   foreign file the importer synthesizes "Physics material N" style names.
-- Plane shapes are not representable in fastgltf (its `Shape` variant has no
-  plane, and the fork does not add one).
+- erhe has no plane shape: fastgltf parses a KHR_implicit_shapes plane, and
+  the importer reads a collider that uses one without a shape (a warning from
+  the parser, the collider skipped by the editor's import).
 - Export skips a compound child that carries a convex hull or mesh shape, with
   a warning: the baked compound holds no source mesh reference. A direct hull
   or mesh shape references the mesh it was built from

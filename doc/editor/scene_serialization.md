@@ -188,6 +188,8 @@ The same functions write the Scene item of an Export
    `erhe::scene::Physics_description` carrier (`KHR_physics_rigid_bodies` +
    `KHR_implicit_shapes`; spec support notes in
    [`khr_physics_rigid_bodies_support.md`](../erhe/khr_physics_rigid_bodies_support.md)).
+   It skips a `session_only` item and everything below it (the terrain's
+   chunk bodies), which no exporter writes.
    Compound / off-axis shapes export via synthesized child collider nodes;
    the importer folds them back (and removes the carrier nodes when they
    have no other content, keeping save/open/re-save node-identical).

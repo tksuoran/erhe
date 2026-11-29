@@ -12,7 +12,7 @@ performs all mapping to/from erhe::physics (see `doc/erhe/khr_physics_rigid_bodi
 
 ## Key Types
 - `Gltf_data` -- Container for all imported scene data: vectors of shared_ptr to animations, cameras, lights, meshes, skins, nodes, materials, textures, samplers; plus `erhe::scene::Physics_description physics` and `unresolved_object_properties` (object-reference local values of the ERHE_* `properties` maps whose name did not resolve during the parse; the editor resolves them by name once its import operations ran).
-- `erhe::scene::Physics_description` (`erhe_scene/physics_description.hpp`, see `doc/erhe/scene.md`) -- Plain-data carrier for the physics extensions, filled 1:1 from KHR_implicit_shapes + KHR_physics_rigid_bodies on import and written back from it on export. Collider geometry is mesh-keyed (current spec); node-keyed geometry is still read/written for older files.
+- `erhe::scene::Physics_description` (`erhe_scene/physics_description.hpp`, see `doc/erhe/scene.md`) -- Plain-data carrier for the physics extensions, filled 1:1 from KHR_implicit_shapes + KHR_physics_rigid_bodies on import and written back from it on export. Collider geometry is mesh-keyed (current spec); fastgltf 1.0 reads no node-keyed geometry of the older spec revision, so such a collider has no geometry. A KHR_implicit_shapes plane has no `Physics_shape_type`: a collider using one is read without a shape, with a warning.
 - `Gltf_scan` -- Lightweight scan result listing names of all assets in a glTF file without fully loading them.
 - `Gltf_parse_arguments` -- Parameters for `parse_gltf()`: executor, `Gltf_device_options`, root node, mesh layer, file path. It deliberately holds NO `erhe::graphics::Device` and no `Image_transfer`: `parse_gltf` is structurally device-free so it can run on a worker thread (doc/editor/async_asset_loading.md). Anything device-derived the parse needs is queried by the caller on the main thread via `query_gltf_device_options()` and passed by value.
 - `Gltf_device_options` -- The two device-derived values the parse needs: the transcode format preference for KTX2/Basis images, and max sampler anisotropy.
@@ -44,12 +44,10 @@ performs all mapping to/from erhe::physics (see `doc/erhe/khr_physics_rigid_bodi
 - `parse_gltf` and `scan_gltf` read a file's JSON and never load its buffers whole: see "Reading buffers by range".
 - `gltf.hpp` is a dispatch header that includes the appropriate backend.
 - In `blocking_drain` mode `Image_transfer` records into its own transfer command buffer, submitted and fence-waited whenever the staging ring fills and at destruction. An image larger than the staging ring uses a dedicated one-shot staging buffer.
-- fastgltf is pinned in the top-level CMakeLists to the `tksuoran/fastgltf` fork, which
-  carries the KHR_physics_rigid_bodies spec-compliance fixes (mesh-keyed collider
-  geometry, spec inertia key names, exporter JSON fixes) plus a subset of the glTF 2.1
-  proposal (KhronosGroup/glTF#2585): the unified top-level `files` array, the
-  `externalAssets` array with `Node::externalAssetIndex`, and `minVersion` handling.
-  Drop the fork when upstream ships both.
+- fastgltf is pinned in the top-level CMakeLists to the `tksuoran/fastgltf` fork of
+  fastgltf 1.0 (the `CPMAddPackage` comment lists what it carries). fastgltf 1.0 parses
+  and writes KHR_implicit_shapes / KHR_physics_rigid_bodies unconditionally, with no
+  CMake option or macro, so the physics import and export always compile in.
 - glTF 2.1 external assets: `Gltf_data::files` / `external_assets` /
   `node_external_assets` surface what the file references, with file URIs resolved
   against the glTF directory. Neither fastgltf nor erhe::gltf recursively parses

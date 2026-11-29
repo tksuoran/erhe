@@ -7,6 +7,8 @@
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 
+#include "erhe_item/hierarchy.hpp"
+#include "erhe_item/item_flags.hpp"
 #include "erhe_physics/collision_filter.hpp"
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_physics/irigid_body.hpp"
@@ -361,6 +363,20 @@ void collect_joints(
     }
 }
 
+// The exporters write no session_only item and nothing below one (the terrain's chunk bodies).
+[[nodiscard]] auto is_in_session_only_subtree(const erhe::Hierarchy& node) -> bool
+{
+    if ((node.get_flag_bits() & erhe::Item_flags::session_only) != 0) {
+        return true;
+    }
+    for (std::shared_ptr<erhe::Hierarchy> parent = node.get_parent().lock(); parent; parent = parent->get_parent().lock()) {
+        if ((parent->get_flag_bits() & erhe::Item_flags::session_only) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // anonymous namespace
 
 auto build_physics_description(
@@ -378,6 +394,9 @@ auto build_physics_description(
     }
 
     scene.for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
+        if (is_in_session_only_subtree(*node.get())) {
+            return true;
+        }
         std::optional<Node_physics_data> node_physics = read_node_physics(*node.get());
         // A rigid body a node's geometry graph controls is a baked artifact
         // the graph rebuilds on load - persisting it would duplicate the rigid
