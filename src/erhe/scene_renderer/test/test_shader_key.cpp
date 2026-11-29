@@ -431,6 +431,29 @@ TEST(Shader_key_layer_materials, axis_follows_the_material_and_the_format)
     EXPECT_FALSE(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_MATERIALS));
 }
 
+// USE_LAYER_WEIGHT_STREAM follows the format alone, so a variant without layer materials (a position pass, no
+// material) is compiled against the format with the weight attributes and not shared with the plain format.
+TEST(Shader_key_layer_materials, weight_stream_axis_follows_the_format)
+{
+    const Vertex_format plain_format = make_format(true);
+    Vertex_format       layer_format = make_format(true);
+    layer_format.streams.push_back(
+        Vertex_stream{
+            3,
+            {
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
+                {Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+            }
+        }
+    );
+    const Shader_key layer_key = Shader_key{}.derive(nullptr, &layer_format, Vertex_space::node, Vertex_motion::rest);
+    const Shader_key plain_key = Shader_key{}.derive(nullptr, &plain_format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE (layer_key.get(Shader_bool::USE_LAYER_WEIGHT_STREAM));
+    EXPECT_FALSE(layer_key.get(Shader_bool::USE_LAYER_MATERIALS));
+    EXPECT_FALSE(plain_key.get(Shader_bool::USE_LAYER_WEIGHT_STREAM));
+    EXPECT_NE   (layer_key.get_hash(), plain_key.get_hash());
+}
+
 // A layered material's base color texgen mode is the layers' texture coordinate (doc/erhe/shader_variants.md "Layer
 // materials"): an axis of the key without a bound base color texture; terrain_uv and uv0 bring texcoord 0 in.
 TEST(Shader_key_layer_materials, base_color_texgen_mode_is_the_layer_coordinate)

@@ -409,6 +409,10 @@ auto Shader_key::derive(
             key.set(Shader_bool::USE_WIND_VERTEX_STREAM, true);
         }
     }
+    // As the wind stream: a variant without layer materials still compiles against the format that has the weights.
+    if (has_layer_weights) {
+        key.set(Shader_bool::USE_LAYER_WEIGHT_STREAM, true);
+    }
 
     // Color is always passed through if present
     if (has_color_0) {

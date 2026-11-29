@@ -66,7 +66,7 @@ public:
     Buffer_set                      buffer_set          {};
     // Primitive-derived shader key components only (no environment):
     //  - color : Shader_key{}.derive(material, vertex_format, vertex_space, vertex_motion)
-    //  - shadow: USE_SKINNING, WORLD_SPACE_VERTICES, USE_WIND, USE_WIND_VERTEX_STREAM and VERTEX_POSITION_ENCODING only (R4);
+    //  - shadow: USE_SKINNING, WORLD_SPACE_VERTICES, USE_WIND, USE_WIND_VERTEX_STREAM, USE_LAYER_WEIGHT_STREAM and VERTEX_POSITION_ENCODING only (R4);
     //    a tint caster list: as color (the caster reads the material)
     Shader_key                      primitive_key       {};
     uint64_t                        primitive_key_hash  {0};
