@@ -115,8 +115,8 @@ the user's review.
     (`doc/plans/terrain_design_2_3.md` "Final pass"); unpushed. The user
     decides the two points at the end of that section and the push.
 30. Navigation mesh on terrain: steep ground as an area, a smooth
-    automatic border and painted walkability. Steps 1 and 2 are built; the
-    build order continues at step 3
+    automatic border and painted walkability. Steps 1 to 3 are built; step 4
+    (the tool operations and the overlay) is next
     (`doc/plans/navigation_walkable_paint.md` "Build order").
 
 ## Quest session follow-ups
