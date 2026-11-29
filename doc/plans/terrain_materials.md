@@ -295,8 +295,13 @@ M11 a, M12 a. The first round is F1, F2 and F3.
 One step is one commit and one coder brief; a step runs its own test
 cases and verify group only.
 
-1. `erhe::terrain`: the color layer, its dabs, byte form, resample and
-   region rules (D1, D2), with tests.
+Step 1 is built: the color layer in `erhe::terrain` (`doc/erhe/terrain.md`
+"Color layer", "Color byte form"). One `Color_dab` with the operations
+tint, wet and dry at spray's rate and dither; a tint keeps its color on
+the line to its target; the tool numbers its dabs in
+`Color_dab::sequence` as it does for spray; leaving a neutral region's
+block out is the store's (`Region::is_color_neutral()`).
+
 2. The editor: the layer in the store and undo, the tint in the chunk
    vertex color, the Tint operation in the tool and MCP (D3 first
    sentence, D6). `scripts/terrain_verify.py`, a group `tint`.
