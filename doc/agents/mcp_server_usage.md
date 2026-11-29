@@ -1205,14 +1205,21 @@ Returns: `{mode}`.
 Set the Visual Style toggles of every viewport scene view, as the toolbar
 Visual Style popup's checkboxes do: `style` `not_selected` (default) or
 `selected`, and any of `polygon_fill`, `edge_lines`, `corner_points`,
-`polygon_centroids`, `solid_wireframe` (booleans; omitted keeps the value). Turning on a mode only
+`polygon_centroids`, `solid_wireframe` (booleans; omitted keeps the value),
+and `line_color` (`[r, g, b, a]`) and `line_width` (non-zero; negative is a
+constant width in logical pixels; the color components in [0, 1], all
+finite, or nothing is applied), the style's edge line appearance (the
+Settings window's Default / Selection Style Appearance; omitted keeps it).
+They are editor-global, not per viewport, and persisted like a Settings
+window edit (`editor_settings.json`; an `ERHE_AI_DRIVER` run writes no
+configuration). Turning on a mode only
 a full mesh build provides queues the on-demand full build of every prepared
 primitive in every scene (doc/editor/async_asset_loading.md "Prepared mesh
 data"), exactly as the checkbox does; wait for `get_async_status` idle before
 capturing. `render_scene_image` draws no content edge lines; capture them with
 `capture_screenshot` of a viewport.
 
-Returns: `{style, polygon_fill, edge_lines, corner_points, polygon_centroids, solid_wireframe, full_builds_queued}`.
+Returns: `{style, polygon_fill, edge_lines, corner_points, polygon_centroids, solid_wireframe, line_color, line_width, full_builds_queued}`.
 
 ### set_viewport_mesh_form
 

@@ -107,8 +107,29 @@ opening the file loads them ("Storage").
   chunks draw level 0. The errors are the library's level errors in metres,
   the mesh's local units. `Primitive::lod_settings` stays unset: the chain is
   not one a request made, and the LOD window's generation does not apply to
-  it. Neither build has an edge-line stream: a terrain draws no edge lines, at
-  any level. Both variants are marked vertex colored.
+  it. Neither build has an edge-line stream; the edge lines are the next
+  item. Both variants are marked vertex colored.
+- Edge lines (`doc/plans/terrain_edge_lines.md`): a chunk draws the
+  triangle edges of its surface at the level the view's fill draws it, and
+  none of its skirt, through the indexed form of the edge-line renderer
+  (`doc/erhe/scene_renderer.md` "Indexed edge lines"). `Terrain_system`
+  keeps one `erhe::primitive::Indexed_edge_lines` per chunk shape
+  (`Chunk_mesh_buffers::shape`, `make_chunk_edge_list()`), all five levels in
+  one list, and `make_chunk_primitive()` sets it on the original variant
+  after its build (`Primitive_render_shape::set_indexed_edge_lines()`). The
+  list indexes the original variant's own positions, so nothing of the chunk
+  is copied for the lines. The system holds each list by a weak reference and
+  the chunk meshes hold it alive: every chunk of a shape, in every terrain of
+  the scene, shares one list (a terrain of one region uses 4 of the 13
+  shapes, 4 lists for its 16 chunks); a shape no chunk uses frees its list,
+  and its next chunk builds it again. A rebuild of a chunk whose shape is in
+  use finds the list by a scan of the few entries and writes and allocates
+  nothing for the lines. The first chunk of a shape builds the list (about
+  0.27 MB, 16 600 edges, for the full shape) through the chunk's own `Buffer_info`, so its
+  upload follows the frame order of the chunk's buffers. The list's
+  `erhe::terrain::Chunk_edge` entries are copied field by field into
+  `erhe::primitive::Indexed_edge` there; the two share the boundary
+  sentinel (a static assert in `terrain_system.cpp`).
 - Per chunk the GPU holds two vertex copies of 4486 vertices (the editor's
   vertex format and the optimized one), level 0's indices twice (24 576
   surface and 1 536 skirt indices) and levels 1 .. 4 once (about a third of
@@ -125,7 +146,7 @@ opening the file loads them ("Storage").
   (`Primitive::make_soup_raytrace()`, triangle t of the BVH being soup
   triangle t), so a rebuild makes no Geometry; the shape keeps the default
   full build policy, so a viewport style's full-build request (edge lines,
-  corner points) leaves the chunks alone, as they draw no edge lines. The
+  corner points) leaves the chunks alone: their edge lines need no Geometry. The
   raytrace is level 0 with its skirt triangles: the terrain is hovered, hit
   by `raycast`
   and a surface of the placement rays like any mesh, and the skirt walls on
@@ -957,7 +978,10 @@ not met in practice).
   (`Terrain_data::hash_heights()` as 32 hex digits), `palette` (per entry
   `entry`, `material_name`, `material_id`; null for an empty one),
   `surface_rule` (`flat`, `steep`, `snow`), chunk count and the chunks
-  (coordinate, node id, name).
+  (coordinate, node id, name), `chunks_with_edge_lines` (chunks whose
+  original variant holds an edge list), `edge_list_count` (the distinct
+  lists among them) and `scene_edge_list_count` (the distinct lists of every
+  terrain of the scene, "Chunks").
 - `terrain_get_height`: the world height, position and normal at world
   (x, z) and `surface_weights`, the 8 palette entry weights there
   (`erhe::terrain::get_surface_weights_at()` with the terrain's rule, snow
@@ -1252,7 +1276,23 @@ keep the surface hash, the painted count and the image; a surface block with
 an entry of 9 opens as an unread region with the reason logged, and the save
 is refused with the bytes kept; a container saved before painting holds no
 surface item and opens unpainted; no warning or error besides the cases'
-own and the known ones). `--keep`
+own and the known ones) and `--only-edges` (edge lines on the noise
+terrain, in `capture_screenshot` images of the scene's viewport with the
+camera's far plane at 2 km and a magenta line color and width set by
+`set_viewport_style`, which refuses non-finite, zero and out-of-range
+values without applying them, and gets both styles back at the end: `terrain_get` reports every chunk with an edge list
+and 4 distinct lists for the 64 chunks, and with a flat one-region
+terrain added to the scene 4 lists for the scene, fewer than the two
+terrains' own counts summed; seen straight down, no viewport
+pixel has the line color with edge lines off and each quarter of the view
+holds line pixels with them on; in a low view across the terrain the
+viewport draws chunks at levels above 0 with LOD selection on and level 0
+only with it off (`get_lod_stats`), the far half holds at most 0.8 of the
+line pixels of level 0 at the coarser levels, every quarter keeps at least
+0.1 of them and the near quarter at least 0.7;
+a raise stroke leaves every chunk with a list and the list count unchanged,
+and the lines change where the surface rose; no warning or error in the
+log, and none of the indexed ribbon variants in the whole run). `--keep`
 keeps the work directory with the images.
 
 ## Future work

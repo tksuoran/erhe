@@ -16,6 +16,7 @@
 #include "erhe_physics/transform.hpp"
 #include "erhe_item/item_host.hpp"
 #include "erhe_primitive/buffer_info.hpp"
+#include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/lod.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_primitive/triangle_soup.hpp"
@@ -27,18 +28,26 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <span>
+#include <vector>
 
 namespace editor {
 
 namespace {
 
 using erhe::terrain::Chunk_mesh_buffers;
+
+// The terrain's edge lists are copied field by field into erhe::primitive's form (doc/erhe/primitive.md "Indexed edge lines").
+static_assert(erhe::terrain::chunk_edge_no_vertex == erhe::primitive::indexed_edge_no_vertex);
+static_assert(erhe::terrain::chunk_level_count <= erhe::primitive::max_lod_levels);
 
 [[nodiscard]] auto make_chunk_soup(const Chunk_mesh_buffers& buffers) -> std::shared_ptr<erhe::primitive::Triangle_soup>
 {
@@ -196,7 +205,7 @@ auto Terrain_system::make_chunk_primitive(
     ERHE_VERIFY(invalid.empty());
 
     // The draw list renderer reads a chain from the optimized variant only, so a chunk holds both variants
-    // (doc/editor/terrain.md "Chunks"); a terrain draws no edge lines, so neither build has an edge-line stream.
+    // (doc/editor/terrain.md "Chunks"); the edge lines are its shape's shared list, so neither build has an edge-line stream.
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(soup);
     erhe::primitive::Buffer_info buffer_info = has_palette_entry(terrain.get_palette())
         ? context.mesh_memory->make_layer_weights_primitive_buffer_info()
@@ -209,6 +218,8 @@ auto Terrain_system::make_chunk_primitive(
         return {};
     }
     primitive->render_shape->get_mutable_renderable_mesh().has_vertex_colors = true;
+    // Set before the primitive is published, so no other thread reads the shape yet.
+    primitive->render_shape->set_indexed_edge_lines(get_shape_edge_lines(buffer_info, m_chunk_buffers.shape));
     if (buffer_info.optimize_meshes && (buffer_info.optimized_vertex_format != nullptr)) {
         const erhe::primitive::Buffer_info optimized_buffer_info{
             .normal_style       = buffer_info.normal_style,
@@ -232,6 +243,61 @@ auto Terrain_system::make_chunk_primitive(
         log_terrain->error("Terrain '{}' chunk ({}, {}): the raytrace did not build", terrain.get_name(), m_chunk_buffers.chunk.x, m_chunk_buffers.chunk.y);
     }
     return primitive;
+}
+
+auto Terrain_system::get_shape_edge_lines(
+    const erhe::primitive::Buffer_info& buffer_info,
+    const erhe::terrain::Chunk_shape&   shape
+) -> std::shared_ptr<const erhe::primitive::Indexed_edge_lines>
+{
+    Shape_edge_lines* free_entry = nullptr;
+    for (Shape_edge_lines& entry : m_shape_edge_lines) {
+        if (entry.shape == shape) {
+            std::shared_ptr<const erhe::primitive::Indexed_edge_lines> lines = entry.lines.lock();
+            if (lines) {
+                return lines;
+            }
+            free_entry = &entry;
+            break;
+        }
+        if ((free_entry == nullptr) && entry.lines.expired()) {
+            free_entry = &entry;
+        }
+    }
+
+    // First use of the shape: the uploads go through the chunk's own sink, in the same order rule as its buffers.
+    erhe::terrain::Chunk_edge_list list{};
+    erhe::terrain::make_chunk_edge_list(shape, list);
+    std::array<erhe::primitive::Indexed_edge_range, erhe::terrain::chunk_level_count> levels{};
+    for (std::size_t level = 0; level < erhe::terrain::chunk_level_count; ++level) {
+        levels[level] = erhe::primitive::Indexed_edge_range{.first = list.levels[level].first, .count = list.levels[level].count};
+    }
+    std::vector<erhe::primitive::Indexed_edge> edges;
+    edges.reserve(list.edges.size());
+    for (const erhe::terrain::Chunk_edge& edge : list.edges) {
+        edges.push_back(erhe::primitive::Indexed_edge{.a = edge.a, .b = edge.b, .third_a = edge.third_a, .third_b = edge.third_b});
+    }
+    std::shared_ptr<const erhe::primitive::Indexed_edge_lines> lines = erhe::primitive::make_indexed_edge_lines(
+        buffer_info, std::span<const erhe::primitive::Indexed_edge>{edges}, std::span<const erhe::primitive::Indexed_edge_range>{levels}
+    );
+    if (!lines) {
+        log_terrain->error(
+            "Terrain chunk shape x_end {} z_end {} corner_missing {} split_low_x {} split_low_z {}: the edge lines did not build",
+            shape.x_end, shape.z_end, shape.corner_missing, shape.split_low_x, shape.split_low_z
+        );
+        return {};
+    }
+    if (free_entry != nullptr) {
+        free_entry->shape = shape;
+        free_entry->lines = lines;
+    } else {
+        m_shape_edge_lines.push_back(Shape_edge_lines{.shape = shape, .lines = lines});
+    }
+    log_terrain->debug(
+        "Terrain chunk shape x_end {} z_end {} corner_missing {} split_low_x {} split_low_z {}: edge lines of {} edges built",
+        shape.x_end, shape.z_end, shape.corner_missing, shape.split_low_x, shape.split_low_z, edges.size()
+    );
+    return lines;
 }
 
 void Terrain_system::take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const

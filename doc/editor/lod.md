@@ -296,7 +296,10 @@ queues the frame's feed. The draw list entries take their variant at the
 draw-list flush and the feed resolves the live variant later in the same
 prepare phase, so a variant a worker commits in between shows the old
 variant's fill under the new variant's edges for one frame (both stay
-allocated until the frame retires).
+allocated until the frame retires). A primitive whose original variant
+carries indexed edge lines (the terrain chunks, `doc/editor/terrain.md`
+"Chunks") takes level `i` of its shared edge list for level `i` of its
+chain, by the same selection.
 
 A primitive loaded with a stored chain has no edge lines until its full
 build (the base variant's and the levels' alike); a viewport style that draws

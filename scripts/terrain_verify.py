@@ -126,10 +126,19 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   a sleeping box leaves it asleep; saves write surface items by their own dirty set, remove the item of an unpainted
   region, and reopen with the same surface hash and image; an unreadable surface block is an unread region with the
   save refused; a container saved before painting opens unpainted;
+- edges: every chunk's primitive refers to one of a handful of shared edge lists, and a second flat terrain in the
+  scene adds no list (the scene count stays below the two terrains' counts summed); set_viewport_style sets a magenta
+  line color and width and refuses non-finite, zero and out-of-range values without applying them; in viewport
+  screenshots, a view down on the terrain has no line-colored pixel with edge lines off and line pixels in every
+  quarter with them on; a low view across the terrain draws levels above 0 with LOD selection on and level 0 only
+  with it off, the far half holds at most 0.8 of its level 0 line pixels with LOD, every quarter keeps at least 0.1
+  and the near quarter at least 0.7; after a stroke the rebuilt chunks still share their shape's list and the lines
+  change where the surface rose; both styles' edge lines, color and width are restored; the log has no warning or
+  error, and the whole run none of the indexed ribbon variants;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -2258,8 +2267,8 @@ def chunk_facets(editor, scene, chunk_ids):
 
 
 def run_edge_lines(editor, scene):
-    """Edge lines on in a viewport style queue no full build of a terrain chunk (they draw none), and a chunk a stroke
-    rebuilds afterwards is like its neighbours: no Geometry."""
+    """Edge lines on in a viewport style queue no full build of a terrain chunk (they draw their shape's shared list),
+    and a chunk a stroke rebuilds afterwards is like its neighbours: no Geometry."""
     state = terrain_get(editor, scene)
     chunk_ids = [chunk["id"] for chunk in state["chunks"]]
     saved = editor.call("set_viewport_style", {})  # changes nothing; replies with the current style
@@ -2276,7 +2285,7 @@ def run_edge_lines(editor, scene):
         first = [TERRAIN_ORIGIN[0] + 96.0, TERRAIN_ORIGIN[2] + 96.0]  # inside chunk (1, 1)
         stroked = stroke(editor, scene, TERRAIN_NAME, "raise", [first], radius=5.0, strength=2.0, time_step=0.5)
         facets = chunk_facets(editor, scene, chunk_ids)
-        check("edge lines: a chunk a stroke rebuilds afterwards is like its neighbours (no Geometry, no edge lines)",
+        check("edge lines: a chunk a stroke rebuilds afterwards is like its neighbours (no Geometry)",
               stroked.get("recorded") and (stroked.get("rebuilt_chunks", 0) >= 1) and (len(chunk_ids) > 0) and all(f == 0 for f in facets),
               f"rebuilt {stroked.get('rebuilt_chunks')}, chunks {len(chunk_ids)}, chunks with facets {sum(1 for f in facets if f)}")
         editor.call("undo")
@@ -2284,6 +2293,197 @@ def run_edge_lines(editor, scene):
     finally:
         editor.call("set_viewport_style", {"edge_lines": bool(find_key(saved, "edge_lines"))})
         editor.wait_idle()
+
+
+# --- edges --------------------------------------------------------------------------------------
+
+# Magenta: no ramp, palette or checker tone of the terrain is a saturated red-blue with no green.
+EDGE_LINE_COLOR = [1.0, 0.0, 1.0, 1.0]
+EDGE_LINE_WIDTH = -1.0
+EDGES_FLAT_NAME = "Edges Flat Terrain"
+# The near quarter of the low view draws levels 0 and 1 with LOD on: 45629 of 59257 line pixels when measured.
+EDGES_NEAR_QUARTER_MIN_SHARE = 0.7
+
+
+def is_line_pixel(r, g, b):
+    return (r >= 120) and (b >= 120) and (g * 2 <= min(r, b))
+
+
+def line_mask(path, viewport):
+    """The indices (row-major within the viewport) of the viewport's line-colored pixels, and the viewport's pixel count."""
+    width, height, pixels = pav.decode_png(path)
+    x0, y0 = max(0, int(viewport["x"])), max(0, int(viewport["y"]))
+    x1, y1 = min(width, int(viewport["x"] + viewport["width"])), min(height, int(viewport["y"] + viewport["height"]))
+    mask = set()
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            o = (y * width + x) * 4
+            if is_line_pixel(pixels[o], pixels[o + 1], pixels[o + 2]):
+                mask.add(((y - y0) * (x1 - x0)) + (x - x0))
+    return mask, (x1 - x0), (y1 - y0)
+
+
+def band_count(mask, width, height, low, high):
+    """Mask pixels in the rows [low, high) of the height (fractions, 0 the top)."""
+    return sum(1 for i in mask if (low * height) <= (i // width) < (high * height))
+
+
+def lod_levels(editor):
+    """The entries per level of the last frame's draw-list color passes."""
+    stats = editor.call("get_lod_stats")
+    return [level.get("entries", 0) for level in (stats.get("levels") or [])]
+
+
+def run_edges(editor, scene):
+    """Edge lines on terrain chunks (doc/plans/terrain_edge_lines.md L4.3), through viewport screenshots."""
+    import curve_verify as cv  # noqa: E402 - the scene camera helper
+    shots = [0]
+
+    def shot(label):
+        shots[0] += 1
+        path = os.path.join(OUTPUT_DIR, f"edges_{shots[0]:02d}_{label}.png")
+        editor.call("capture_screenshot", {"path": path})
+        return path
+
+    def style(edges):
+        for which in ("not_selected", "selected"):
+            reply = editor.call("set_viewport_style", {"style": which, "polygon_fill": True, "edge_lines": edges, "corner_points": False,
+                                                       "polygon_centroids": False, "solid_wireframe": False,
+                                                       "line_color": EDGE_LINE_COLOR, "line_width": EDGE_LINE_WIDTH})
+        editor.wait_idle()
+        return reply
+
+    def counts():
+        state = terrain_get(editor, scene)
+        return state.get("chunk_count", 0), state.get("chunks_with_edge_lines"), state.get("edge_list_count")
+
+    gizmo = editor.call("set_gizmo_visibility", {})
+    editor.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
+    # The viewport camera's default 64 m far plane clips a view over the whole terrain.
+    camera = editor.call("get_scene_cameras", {"scene_name": scene})["cameras"][0]
+    clip = next(v for v in editor.call("get_viewports")["viewports"] if v.get("scene") == scene)
+    editor.call("edit_camera", {"scene_name": scene, "camera_id": camera["id"], "z_near": 0.1, "z_far": 2000.0})
+    saved = editor.call("set_viewport_style", {})
+    saved_selected = editor.call("set_viewport_style", {"style": "selected"})
+    try:
+        chunk_count, with_lines, list_count = counts()
+        check("edges: every chunk's primitive refers to a shared edge list, a handful of lists for all chunks (R2)",
+              (chunk_count > 16) and (with_lines == chunk_count) and (list_count is not None) and (1 <= list_count <= 4),
+              f"{chunk_count} chunks, {with_lines} with edge lines, {list_count} distinct lists")
+        # A second terrain of other extent in the scene: its chunks share the lists of equal shapes.
+        flat = editor.call("terrain_create", {"scene_name": scene, "name": EDGES_FLAT_NAME, "position": [2000.0, 0.0, 2000.0],
+                                              "sample_spacing": 1.0, "region_size": 256, "region_min": [0, 0], "region_count": [1, 1],
+                                              "fill": {"kind": "flat", "height": 0.0}})
+        editor.wait_idle()
+        flat_lists, scene_lists = flat.get("edge_list_count"), flat.get("scene_edge_list_count")
+        check("edges: a second terrain's chunks share the lists of equal shapes across terrains",
+              (flat.get("chunk_count", 0) > 0) and (flat.get("chunks_with_edge_lines") == flat.get("chunk_count")) and (flat_lists is not None) and
+              (scene_lists is not None) and (list_count is not None) and (scene_lists == max(list_count, flat_lists)) and (scene_lists < list_count + flat_lists),
+              f"flat terrain {flat.get('chunk_count')} chunks, {flat_lists} lists; scene {scene_lists} lists (noise terrain {list_count})")
+        editor.call("undo")
+        editor.wait_idle()
+
+        # Straight down over the middle of the terrain: the surface fills the viewport.
+        cv.set_camera(editor, scene, [0.0, 220.0, 40.0], [0.0, 0.0, 0.0])
+        viewport = cv.viewport_of(editor, scene)
+        print(f"  edges: viewport {viewport['title']} {viewport['width']}x{viewport['height']}")
+        reply = style(False)
+        check("edges: set_viewport_style sets the line color and width",
+              (reply.get("line_color") == EDGE_LINE_COLOR) and (reply.get("line_width") == EDGE_LINE_WIDTH), f"{reply.get('line_color')} {reply.get('line_width')}")
+        refused = [(arguments, editor.refusal("set_viewport_style", arguments)) for arguments in (
+            {"line_width": 1e39}, {"line_width": 0.0}, {"line_width": "wide"}, {"line_color": [-5.0, 7.0, 1e39, 2.0]},
+            {"line_color": [0.5, 0.5, 1.5, 1.0]}, {"line_color": [1.0, 0.0, 1.0]}, {"line_color": [1.0, 0.0, 1.0, 1.0], "line_width": 1e39})]
+        kept = editor.call("set_viewport_style", {})
+        check("edges: set_viewport_style refuses a non-finite or zero width and a color outside [0, 1] or of three components, applying nothing",
+              all(reason is not None for _, reason in refused) and (kept.get("line_color") == EDGE_LINE_COLOR) and (kept.get("line_width") == EDGE_LINE_WIDTH),
+              "; ".join(f"{a}: {r}" for a, r in refused if r is None)[:300] + f" kept {kept.get('line_color')} {kept.get('line_width')}")
+        off, width, height = line_mask(shot("down_off"), viewport)
+        style(True)
+        on_path = shot("down_on")
+        on, _, _ = line_mask(on_path, viewport)
+        total = width * height
+        check("edges: with edge lines off no viewport pixel has the line color", (total > 0) and (len(off) == 0), f"{len(off)} of {total} pixels")
+        check("edges: with edge lines on the terrain holds line-colored pixels over the whole view",
+              (total > 0) and (len(on) >= 0.05 * total) and all(band_count(on, width, height, k / 4.0, (k + 1) / 4.0) >= 0.01 * total for k in range(4)),
+              f"{len(on)} of {total} pixels, by quarter {[band_count(on, width, height, k / 4.0, (k + 1) / 4.0) for k in range(4)]}")
+
+        # A low view across the terrain: near chunks at level 0, far chunks coarser with LOD selection on.
+        cv.set_camera(editor, scene, [0.0, 45.0, 250.0], [0.0, 0.0, -150.0])
+        editor.call("set_graphics_preset", {"lod_enabled": False})
+        editor.wait_idle()
+        full, _, _ = line_mask(shot("far_level0"), viewport)
+        full_levels = lod_levels(editor)
+        editor.call("set_graphics_preset", {"lod_enabled": True})
+        editor.wait_idle()
+        levels = lod_levels(editor)
+        for _ in range(120):
+            if sum(levels[1:]) > 0:
+                break
+            editor.wait_frames(1)
+            levels = lod_levels(editor)
+        lod_path = shot("far_lod")
+        lod, _, _ = line_mask(lod_path, viewport)
+        print(f"  edges: entries per level, LOD off {full_levels}, on {levels}")
+        check("edges: with LOD selection on the viewport draws chunks at levels above 0, with it off at level 0 only",
+              (sum(levels[1:]) > 0) and (sum(full_levels) > 0) and (sum(full_levels[1:]) == 0), f"off {full_levels}, on {levels}")
+        # Which chunk draws which level depends on the noise; the far half is where the coarse levels are.
+        far_full, far_lod = band_count(full, width, height, 0.0, 0.5), band_count(lod, width, height, 0.0, 0.5)
+        check("edges: the lines follow the drawn level: the far half holds clearly fewer line pixels at the coarser levels",
+              (far_full > 0) and (far_lod > 0) and (far_lod <= 0.8 * far_full), f"far half {far_full} at level 0, {far_lod} with LOD")
+        quarters_full = [band_count(full, width, height, k / 4.0, (k + 1) / 4.0) for k in range(4)]
+        quarters_lod  = [band_count(lod,  width, height, k / 4.0, (k + 1) / 4.0) for k in range(4)]
+        check("edges: at the coarser levels the lines still cover the terrain: every quarter with lines at level 0 has lines with LOD",
+              any(quarters_full) and all((q_lod >= 0.1 * q_full) for q_full, q_lod in zip(quarters_full, quarters_lod)),
+              f"by quarter, level 0 {quarters_full}, with LOD {quarters_lod}")
+        check("edges: the near quarter, at the finest levels the view draws, keeps most of its level 0 line pixels",
+              (quarters_full[3] > 0) and (quarters_lod[3] >= EDGES_NEAR_QUARTER_MIN_SHARE * quarters_full[3]),
+              f"near quarter {quarters_full[3]} at level 0, {quarters_lod[3]} with LOD")
+        editor.call("set_graphics_preset", {"lod_enabled": False})
+        editor.wait_idle()
+
+        # A stroke with lines on: the rebuilt chunks refer to the shape's list again and the lines follow the surface.
+        cv.set_camera(editor, scene, [0.0, 220.0, 40.0], [0.0, 0.0, 0.0])
+        before, _, _ = line_mask(shot("down_before_stroke"), viewport)
+        stroked = stroke(editor, scene, TERRAIN_NAME, "raise", [[0.0, 0.0], [20.0, 10.0]], radius=30.0, strength=20.0, time_step=0.5)
+        after_path = shot("down_after_stroke")
+        after, _, _ = line_mask(after_path, viewport)
+        chunk_count_after, with_lines_after, list_count_after = counts()
+        check("edges: after a stroke the rebuilt chunks still share their shape's list",
+              stroked.get("recorded") and (stroked.get("rebuilt_chunks", 0) >= 1) and (chunk_count_after == chunk_count) and
+              (with_lines_after == chunk_count_after) and (list_count_after == list_count),
+              f"rebuilt {stroked.get('rebuilt_chunks')}, {with_lines_after} of {chunk_count_after} chunks with lines, {list_count_after} lists (before {list_count})")
+        changed = len(before ^ after)
+        check("edges: after a stroke the lines still draw and follow the raised surface",
+              (len(after) >= 0.05 * total) and (changed >= 200), f"{len(after)} line pixels, {changed} changed by the stroke")
+        editor.call("undo")
+        editor.wait_idle()
+        print(f"  edges: images {on_path}, {lod_path}, {after_path}")
+    finally:
+        restore = {key: bool(find_key(saved, key)) for key in ("polygon_fill", "edge_lines", "corner_points", "polygon_centroids", "solid_wireframe")}
+        editor.call("set_viewport_style", dict(restore, line_color=find_key(saved, "line_color"), line_width=find_key(saved, "line_width")))
+        restore = {key: bool(find_key(saved_selected, key)) for key in ("polygon_fill", "edge_lines", "corner_points", "polygon_centroids", "solid_wireframe")}
+        editor.call("set_viewport_style", dict(restore, style="selected", line_color=find_key(saved_selected, "line_color"), line_width=find_key(saved_selected, "line_width")))
+        editor.call("set_gizmo_visibility", {key: bool(gizmo.get(key)) for key in ("translate", "rotate", "scale")})
+        editor.call("edit_camera", {"scene_name": scene, "camera_id": camera["id"], "z_near": clip["camera_z_near"], "z_far": clip["camera_z_far"]})
+        editor.call("set_graphics_preset", {"lod_enabled": False})
+        editor.wait_idle()
+    restored = (editor.call("set_viewport_style", {}), editor.call("set_viewport_style", {"style": "selected"}))
+    check("edges: the group restores both styles' edge lines, line color and width",
+          all((now.get(key) == before.get(key)) for now, before in zip(restored, (saved, saved_selected)) for key in ("edge_lines", "line_color", "line_width")) and
+          (restored[0].get("line_color") != EDGE_LINE_COLOR),
+          f"not selected {restored[0].get('line_color')} {restored[0].get('line_width')}, selected {restored[1].get('line_color')} {restored[1].get('line_width')}")
+
+
+def check_edges_log(log_start):
+    """The edges group's log: no warning or error. The indexed ribbon variants log no success line at info; a failed
+    build logs an error naming its shader, and the lines run_edges sees drawn are drawn by that variant alone."""
+    log = pav.read_log()
+    warnings = group_warnings(log_start)
+    check("edges: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+    failed = [line for line in log.splitlines() if (("] [E] [" in line) or ("] [W] [" in line)) and
+              (("content_line_ribbon" in line) or ("no valid indexed shader variant" in line))]
+    check("edges: the whole run logs no error of the indexed ribbon variants (no failed build, no 'no valid indexed shader variant')",
+          (len(log) > 0) and (failed == []), "; ".join(failed[:2])[:300])
 
 
 # --- save ---------------------------------------------------------------------------------------
@@ -4379,10 +4579,11 @@ def main():
     parser.add_argument("--only-place",  action="store_true", help="run only the place group (Level Kit drags, the Brush tool and foliage on a terrain)")
     parser.add_argument("--only-navigation", action="store_true", help="run only the navigation group (chunks as navigation input)")
     parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette, rule and painting)")
+    parser.add_argument("--only-edges",  action="store_true", help="run only the edges group (edge lines on the chunks)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation or args.only_surface)
+                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -4435,6 +4636,11 @@ def main():
                 run(editor, scene)
                 warnings = group_warnings(log_start)
                 check(f"{group}: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_edges:
+            settle_viewport_hover(editor, scene)
+            log_start = len(pav.read_log())
+            run_edges(editor, scene)
+            check_edges_log(log_start)
         if run_all or args.only_place:
             run_place(editor)
         if run_all or args.only_navigation:

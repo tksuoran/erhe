@@ -1536,7 +1536,7 @@
     "name": "terrain_create"
   },
   {
-    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, dirty_surface_region_count, unread_regions ([i, j] whose heights or surface map did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), height_blend (whether the palette materials meet by their heights), blend_width (0 .. 1), height_influence (0 .. 1), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), surface_hash (XXH3-128 of every region's coordinate and surface map samples), painted_sample_count, palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes).",
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, dirty_surface_region_count, unread_regions ([i, j] whose heights or surface map did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), height_blend (whether the palette materials meet by their heights), blend_width (0 .. 1), height_influence (0 .. 1), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), surface_hash (XXH3-128 of every region's coordinate and surface map samples), painted_sample_count, palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes), chunks_with_edge_lines (chunks whose original variant holds a shared edge list), edge_list_count (the distinct edge lists of this terrain's chunks) and scene_edge_list_count (the distinct edge lists of every terrain of the scene; chunks of one shape share one list across terrains).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -12725,7 +12725,7 @@
     "name": "set_content_draws"
   },
   {
-    "description": "Set the Visual Style toggles of every viewport scene view (the toolbar Visual Style popup's Default Style checkboxes; style = not selected, or selected for the Selection checkboxes): polygon_fill, edge_lines, corner_points, polygon_centroids, solid_wireframe, each true or false, omitted keeps the value. Turning on a mode only a full mesh build provides queues the on-demand full build of every prepared primitive (meshes loaded with prepared mesh data, doc/editor/async_asset_loading.md 'Prepared mesh data') in every scene, exactly as the checkbox does; wait for get_async_status idle before rendering. Returns the resulting style of the first viewport and full_builds_queued.",
+    "description": "Set the Visual Style toggles of every viewport scene view (the toolbar Visual Style popup's Default Style checkboxes; style = not selected, or selected for the Selection checkboxes): polygon_fill, edge_lines, corner_points, polygon_centroids, solid_wireframe, each true or false, omitted keeps the value. line_color (components in [0, 1]) and line_width (finite, non-zero) set the style's edge line appearance (omitted keeps it; a refused value applies nothing): editor-global, not per viewport, and persisted like a Settings window edit. Turning on a mode only a full mesh build provides queues the on-demand full build of every prepared primitive (meshes loaded with prepared mesh data, doc/editor/async_asset_loading.md 'Prepared mesh data') in every scene, exactly as the checkbox does; wait for get_async_status idle before rendering. Returns the resulting style of the first viewport, the style's line_color and line_width, and full_builds_queued.",
     "inputSchema": {
       "properties": {
         "style": {
@@ -12746,6 +12746,17 @@
         },
         "solid_wireframe": {
           "type": "boolean"
+        },
+        "line_color": {
+          "description": "Edge line color [r, g, b, a] of the style's editor-global appearance (the Settings window's Default / Selection Style Appearance), used by the constant color source",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "line_width": {
+          "description": "Edge line width of the style's editor-global appearance, non-zero; negative is a constant screen-space width in logical pixels",
+          "type": "number"
         }
       },
       "type": "object"

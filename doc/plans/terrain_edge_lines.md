@@ -26,23 +26,25 @@ User, 2026-11-29:
 
 ## Where the code stands
 
-- An edge-line pass draws a mesh primitive from its edge-line vertex
-  buffer: two endpoints of 32 bytes per edge (position, adjacent face
-  normal), written per primitive by the Geometry build
-  (`Build_context::build_edge_lines()`) for level 0 and by
-  `build_lod_edge_lines()` for the levels of a chain. The ribbon vertex
-  shader `content_line_ribbon.vert` reads endpoint pair `gl_VertexID / 6`.
-- A terrain chunk is built without an edge-line stream
-  (`Terrain_system::make_chunk_primitive()`), so a terrain draws no edge
-  lines. In the existing form its lines would be about 0.8 MB per chunk at
-  level 0 and a third more for levels 1 .. 4, against about 0.45 MB for
-  everything a chunk holds today.
-- Every chunk has the same vertex order: 65 x 65 grid vertices at index
-  b * 65 + a, then the skirt vertices (`doc/erhe/terrain.md` "Chunk
-  meshes"). The surface triangles of a level depend only on the chunk's
-  shape: `x_end`, `z_end`, whether the corner quad exists, `split_low_x`
-  and `split_low_z`. Stream 0 of the editor's vertex format holds the
-  position alone, as three 32-bit floats.
+Steps 1 .. 3 of the build order are built; the user's test is next, then
+the terrain final pass.
+
+- `erhe::terrain` reports a chunk's `Chunk_shape` in
+  `Chunk_mesh_buffers::shape` and makes the edge list of a shape,
+  `make_chunk_edge_list()` (`doc/erhe/terrain.md` "Chunk meshes");
+  `erhe_terrain_tests` checks it (L4.1).
+- `erhe::primitive::Indexed_edge_lines` is a shared edge list in a
+  `Mesh_memory` pool, set on an original variant by
+  `Primitive_render_shape::set_indexed_edge_lines()` (`doc/erhe/primitive.md`
+  "Indexed edge lines"); `Content_wide_line_renderer` draws it with the
+  `ERHE_USE_INDEXED_EDGES` variants of `content_line_ribbon.vert`
+  (`doc/erhe/scene_renderer.md` "Indexed edge lines");
+  `Content_line_indexed_gpu_test` checks it (L4.2).
+- `Terrain_system` keeps one list per chunk shape, held alive by the chunk
+  meshes, and sets it on every chunk's original variant
+  (`doc/editor/terrain.md` "Chunks"). `scripts/terrain_verify.py --only-edges`
+  checks the lines in viewport screenshots (L4.3, `doc/editor/terrain.md`
+  "Verification").
 
 ## Requirements
 
@@ -108,7 +110,7 @@ User, 2026-11-29:
 ## Build order
 
 One coder (Opus), each diff to a reviewer (Fable, medium effort). A step
-runs the checks of that step alone.
+runs the checks of that step alone. All three steps are built.
 
 1. `erhe::terrain`: the chunk shape, the edge list and L4.1.
 2. `erhe::primitive` and `erhe::scene_renderer`: indexed edge lines (L3),

@@ -21,7 +21,7 @@
 #include <string_view>
 #include <vector>
 
-namespace erhe::primitive { class Primitive; class Triangle_soup; }
+namespace erhe::primitive { class Buffer_info; class Indexed_edge_lines; class Primitive; class Triangle_soup; }
 
 namespace editor {
 
@@ -75,6 +75,11 @@ private:
         const Terrain&                                   terrain,
         std::shared_ptr<erhe::primitive::Triangle_soup>& out_soup
     ) -> std::shared_ptr<erhe::primitive::Primitive>;
+    // The shared edge lines of a chunk shape, made on the first use of the shape (doc/editor/terrain.md "Chunks").
+    [[nodiscard]] auto get_shape_edge_lines(
+        const erhe::primitive::Buffer_info& buffer_info,
+        const erhe::terrain::Chunk_shape&   shape
+    ) -> std::shared_ptr<const erhe::primitive::Indexed_edge_lines>;
     // The chunk's collision index list from the build buffers.
     void take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const;
     // The world box over changed chunk samples, at every height.
@@ -98,6 +103,14 @@ private:
         Terrain_collision_surface previous_surface;
     };
     std::vector<Built_chunk>                 m_collision_built;
+    // Owned by the chunk meshes alone: a list lives no longer than they do, and a shape no chunk uses frees its list.
+    class Shape_edge_lines
+    {
+    public:
+        erhe::terrain::Chunk_shape                               shape;
+        std::weak_ptr<const erhe::primitive::Indexed_edge_lines> lines;
+    };
+    std::vector<Shape_edge_lines>            m_shape_edge_lines;
     std::vector<erhe::scene::Mesh_primitive> m_mesh_primitives;
 };
 

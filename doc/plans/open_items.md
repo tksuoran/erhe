@@ -112,9 +112,9 @@ the user's review.
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
 29. Terrain: increments 2 and 3 and height blending are built and tested
-    by the user. Edge lines come next (`doc/plans/terrain_edge_lines.md`
-    "Build order"), then the user's test of them and one final pass for
-    increments 2, 3, height blending and edge lines
+    by the user; edge lines are built. The user's windowed test of the edge
+    lines is next (`doc/plans/terrain_edge_lines.md` "User test"), then one
+    final pass for increments 2, 3, height blending and edge lines
     (`doc/plans/terrain_design_2_3.md` "Build order").
     The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working

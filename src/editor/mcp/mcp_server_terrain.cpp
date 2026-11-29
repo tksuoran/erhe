@@ -28,12 +28,15 @@
 #include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_terrain/terrain_raycast.hpp"
 #include "erhe_terrain/terrain_surface.hpp"
+#include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_primitive/primitive.hpp"
 #include "content_library/content_library.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -254,6 +257,28 @@ namespace {
     return nullptr;
 }
 
+// Adds the distinct shared edge lists of the terrain's chunks to `lists` and returns its chunks that hold one
+// (doc/editor/terrain.md "Chunks").
+auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitive::Indexed_edge_lines*>& lists) -> std::size_t
+{
+    std::size_t chunks_with_edge_lines = 0;
+    for (const auto& [coordinate, chunk] : terrain.get_chunks()) {
+        for (const erhe::scene::Mesh_primitive& mesh_primitive : chunk.mesh->get_primitives()) {
+            const erhe::primitive::Indexed_edge_lines* const lines = (mesh_primitive.primitive && mesh_primitive.primitive->render_shape)
+                ? mesh_primitive.primitive->render_shape->get_renderable_mesh().indexed_edge_lines.get()
+                : nullptr;
+            if (lines == nullptr) {
+                continue;
+            }
+            ++chunks_with_edge_lines;
+            if (std::find(lists.begin(), lists.end(), lines) == lists.end()) {
+                lists.push_back(lines);
+            }
+        }
+    }
+    return chunks_with_edge_lines;
+}
+
 [[nodiscard]] auto terrain_to_json(const Terrain& terrain) -> json
 {
     const erhe::terrain::Terrain_data& data = terrain.get_data();
@@ -299,6 +324,15 @@ namespace {
     }
     const Scene_root* const terrain_scene = dynamic_cast<const Scene_root*>(terrain.get_item_host());
     const Terrain_system* const system = find_terrain_system(terrain);
+    std::vector<const erhe::primitive::Indexed_edge_lines*> edge_lists;
+    const std::size_t chunks_with_edge_lines = collect_edge_lists(terrain, edge_lists);
+    // Over every terrain of the scene: the lists the chunks of equal shape share across terrains.
+    std::vector<const erhe::primitive::Indexed_edge_lines*> scene_edge_lists;
+    if (system != nullptr) {
+        for (const Terrain* const scene_terrain : system->get_terrains()) {
+            static_cast<void>(collect_edge_lists(*scene_terrain, scene_edge_lists));
+        }
+    }
     const std::string* const unreadable = ((terrain_scene != nullptr) && (system != nullptr) && !terrain_scene->get_source_path().empty())
         ? system->find_unreadable_reason(get_terrain_container_path(terrain_scene->get_source_path()))
         : nullptr;
@@ -340,6 +374,9 @@ namespace {
         {"palette",        palette},
         {"surface_rule",   surface_rule},
         {"chunk_count",    terrain.get_chunks().size()},
+        {"chunks_with_edge_lines", chunks_with_edge_lines},
+        {"edge_list_count",        edge_lists.size()},
+        {"scene_edge_list_count",  scene_edge_lists.size()},
         {"chunks",         chunks}
     };
 }

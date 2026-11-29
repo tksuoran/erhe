@@ -758,6 +758,41 @@ auto Mcp_server::action_set_viewport_style(const json& args) -> std::string
             return make_error_content(fmt::format("set_viewport_style: '{}' must be a boolean", key));
         }
     }
+    // The editor-global edge line appearance of the style (the Settings window's Default / Selection Style Appearance).
+    // A finite float, also after the conversion from the JSON double.
+    const auto is_finite_float = [](const json& value) -> bool {
+        return value.is_number() && std::isfinite(value.get<double>()) && std::isfinite(static_cast<float>(value.get<double>()));
+    };
+    if (args.contains("line_color")) {
+        const json& color = args["line_color"];
+        const bool valid = color.is_array() && (color.size() == 4) &&
+            std::all_of(color.begin(), color.end(), [&is_finite_float](const json& value) -> bool {
+                return is_finite_float(value) && (value.get<double>() >= 0.0) && (value.get<double>() <= 1.0);
+            });
+        if (!valid) {
+            return make_error_content("set_viewport_style: 'line_color' must be an array of four numbers in [0, 1]");
+        }
+    }
+    if (args.contains("line_width") && (!is_finite_float(args["line_width"]) || (args["line_width"].get<float>() == 0.0f))) {
+        return make_error_content("set_viewport_style: 'line_width' must be a finite non-zero number");
+    }
+    if (m_context.editor_settings == nullptr) {
+        return make_error_content("set_viewport_style: no editor settings");
+    }
+    Render_style_appearance& appearance = (style_name == "selected")
+        ? m_context.editor_settings->selected_render_style_appearance
+        : m_context.editor_settings->render_style_appearance;
+    if (args.contains("line_color")) {
+        const json& color = args["line_color"];
+        appearance.line_color = glm::vec4{color[0].get<float>(), color[1].get<float>(), color[2].get<float>(), color[3].get<float>()};
+    }
+    if (args.contains("line_width")) {
+        appearance.line_width = args["line_width"].get<float>();
+    }
+    if (args.contains("line_color") || args.contains("line_width")) {
+        // Persisted like a Settings window edit of these rows.
+        m_context.app_settings->settings_store().touch();
+    }
     const bool needed_before = viewports_need_full_builds(m_context);
     for (const std::shared_ptr<Viewport_scene_view>& scene_view : m_context.scene_views->get_viewport_scene_views()) {
         if (!scene_view) {
@@ -785,6 +820,8 @@ auto Mcp_server::action_set_viewport_style(const json& args) -> std::string
         {"corner_points",      style.corner_points},
         {"polygon_centroids",  style.polygon_centroids},
         {"solid_wireframe",    style.solid_wireframe},
+        {"line_color",         json::array({appearance.line_color.r, appearance.line_color.g, appearance.line_color.b, appearance.line_color.a})},
+        {"line_width",         appearance.line_width},
         {"full_builds_queued", full_builds_queued}
     }).dump();
 }
