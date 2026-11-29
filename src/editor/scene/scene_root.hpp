@@ -455,8 +455,9 @@ public:
     [[nodiscard]] auto get_navigation_seed_count() const -> std::size_t;
     // A writer of Editor_item_flags::navigation_seed calls this after the write.
     void on_navigation_seed_changed(const std::shared_ptr<erhe::scene::Node>& node);
-    // The terrain's stroke operation calls this after the walkability layer of a terrain of this scene changed.
-    void on_terrain_walkability_changed(const Terrain& terrain);
+    // Terrain_system::on_navigation_content_changed() calls this after the heights, walkability layer or regions of a
+    // terrain of this scene changed.
+    void on_terrain_content_changed(const Terrain& terrain);
 
     // The scene's curve prims (doc/editor/curves.md), kept at node registration and unregistration.
     void get_curves(std::vector<std::shared_ptr<erhe::scene::Curve>>& out_curves) const;

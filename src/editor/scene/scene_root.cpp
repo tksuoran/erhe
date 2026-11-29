@@ -1712,6 +1712,7 @@ void Scene_root::register_node(const std::shared_ptr<erhe::scene::Node>& node)
     }
     if (erhe::is<Terrain>(node.get()) && m_terrain_system) {
         m_terrain_system->register_terrain(static_cast<Terrain&>(*node));
+        with_navigation(*this, [&node](auto& navigation) { navigation.on_terrain_registered(static_cast<const Terrain&>(*node)); });
     }
 }
 
@@ -1736,6 +1737,7 @@ void Scene_root::unregister_node(const std::shared_ptr<erhe::scene::Node>& node)
     }
     if (erhe::is<Terrain>(node.get()) && m_terrain_system) {
         m_terrain_system->unregister_terrain(static_cast<Terrain&>(*node));
+        with_navigation(*this, [&node](auto& navigation) { navigation.on_terrain_unregistered(static_cast<const Terrain&>(*node)); });
     }
 }
 
@@ -1799,9 +1801,9 @@ auto Scene_root::get_navigation_seed_count() const -> std::size_t
     return m_navigation_seed_nodes.size();
 }
 
-void Scene_root::on_terrain_walkability_changed(const Terrain& terrain)
+void Scene_root::on_terrain_content_changed(const Terrain& terrain)
 {
-    with_navigation(*this, [&terrain](auto& navigation) { navigation.on_terrain_walkability_changed(terrain); });
+    with_navigation(*this, [&terrain](auto& navigation) { navigation.on_terrain_content_changed(terrain); });
 }
 
 void Scene_root::on_navigation_seed_changed(const std::shared_ptr<erhe::scene::Node>& node)

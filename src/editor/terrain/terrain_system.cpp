@@ -511,9 +511,9 @@ auto Terrain_system::on_export_settings_changed(App_context& context) -> std::si
     return built_count;
 }
 
-void Terrain_system::on_walkability_changed(const Terrain& terrain)
+void Terrain_system::on_navigation_content_changed(const Terrain& terrain)
 {
-    m_scene_root.on_terrain_walkability_changed(terrain);
+    m_scene_root.on_terrain_content_changed(terrain);
 }
 
 auto Terrain_system::is_height_dirty_chunk(const glm::ivec2 chunk, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) const -> bool

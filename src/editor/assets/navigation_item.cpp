@@ -12,6 +12,8 @@
 #include "scene/scene_navigation.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/static_mesh_set.hpp"
+#include "terrain/terrain.hpp"
+#include "terrain/terrain_system.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_file/file.hpp"
@@ -100,8 +102,10 @@ namespace {
     for (const Navigation_input_entry& entry : input) {
         record.input.push_back(Navigation_record_input{
             .uid            = entry.uid,
+            .kind           = entry.kind,
             .root_from_node = entry.root_from_node,
-            .shape_hashes   = entry.shape_hashes
+            .shape_hashes   = entry.shape_hashes,
+            .content_hash   = entry.content_hash
         });
     }
     return record;
@@ -294,8 +298,8 @@ void load_navigation_item(App_context& context, Scene_root& scene_root)
         collect_animated_nodes(*content_library, animated_nodes);
     }
     std::vector<Navigation_input_entry>             input;
-    std::vector<std::shared_ptr<erhe::scene::Mesh>> input_meshes;
-    std::unordered_set<std::size_t>                 added_meshes;
+    std::vector<std::shared_ptr<erhe::scene::Node>> input_nodes;
+    std::unordered_set<std::size_t>                 added_items;
     std::vector<Navigation_seed>                    seeds;
     std::vector<Navigation_seed_result>             seed_results;
     {
@@ -304,14 +308,32 @@ void load_navigation_item(App_context& context, Scene_root& scene_root)
         for (const std::shared_ptr<erhe::scene::Mesh>& scene_mesh : scene_root.layers().content()->meshes) {
             meshes_by_uid.emplace(scene_mesh->get_gltf_uid(), scene_mesh);
         }
+        // A terrain by its storage id: it is not in the glTF file, and its chunks are made anew at the open.
+        std::unordered_map<std::string, std::shared_ptr<erhe::scene::Node>> terrains_by_uid;
+        for (Terrain* const terrain : scene_root.get_terrain_system().get_terrains()) {
+            terrains_by_uid.emplace(make_terrain_navigation_uid(*terrain), std::dynamic_pointer_cast<erhe::scene::Node>(terrain->shared_from_this()));
+        }
         std::unordered_set<std::string_view> saved_uids;
+        std::unordered_set<std::string_view> saved_terrain_uids;
         for (const Navigation_record_input& saved : record.input) {
+            if (saved.kind == Navigation_input_kind::terrain) {
+                saved_terrain_uids.insert(saved.uid);
+                Navigation_input_entry entry{.kind = saved.kind, .uid = saved.uid, .root_from_node = saved.root_from_node, .content_hash = saved.content_hash};
+                const std::unordered_map<std::string, std::shared_ptr<erhe::scene::Node>>::const_iterator i = terrains_by_uid.find(saved.uid);
+                const std::shared_ptr<erhe::scene::Node> terrain = (i != terrains_by_uid.end()) ? i->second : std::shared_ptr<erhe::scene::Node>{};
+                if (terrain) {
+                    entry.item_id = terrain->get_id();
+                }
+                input.push_back(std::move(entry));
+                input_nodes.push_back(terrain);
+                continue;
+            }
             saved_uids.insert(saved.uid);
             Navigation_input_entry entry{.uid = saved.uid, .root_from_node = saved.root_from_node, .shape_hashes = saved.shape_hashes};
             const std::unordered_map<std::string_view, std::shared_ptr<erhe::scene::Mesh>>::const_iterator i = meshes_by_uid.find(saved.uid);
             const std::shared_ptr<erhe::scene::Mesh> scene_mesh = (i != meshes_by_uid.end()) ? i->second : std::shared_ptr<erhe::scene::Mesh>{};
             if (scene_mesh) {
-                entry.mesh_id      = scene_mesh->get_id();
+                entry.item_id      = scene_mesh->get_id();
                 entry.shapes_known = are_shape_hashes_equal(*scene_mesh, saved.shape_hashes);
                 if (entry.shapes_known) {
                     for (const erhe::scene::Mesh_primitive& mesh_primitive : scene_mesh->get_primitives()) {
@@ -322,11 +344,19 @@ void load_navigation_item(App_context& context, Scene_root& scene_root)
                 entry.shapes_known = false;
             }
             input.push_back(std::move(entry));
-            input_meshes.push_back(scene_mesh);
+            input_nodes.push_back(scene_mesh);
         }
         for (const std::shared_ptr<erhe::scene::Mesh>& scene_mesh : scene_root.layers().content()->meshes) {
+            if (find_chunk_terrain(*scene_mesh) != nullptr) {
+                continue;
+            }
             if (!saved_uids.contains(scene_mesh->get_gltf_uid()) && is_navigation_input_mesh(*scene_mesh, animated_nodes)) {
-                added_meshes.insert(scene_mesh->get_id());
+                added_items.insert(scene_mesh->get_id());
+            }
+        }
+        for (Terrain* const terrain : scene_root.get_terrain_system().get_terrains()) {
+            if (!saved_terrain_uids.contains(make_terrain_navigation_uid(*terrain)) && is_terrain_navigation_input(*terrain)) {
+                added_items.insert(terrain->get_id());
             }
         }
         std::unordered_map<std::string_view, std::shared_ptr<erhe::scene::Node>> nodes_by_uid;
@@ -360,8 +390,8 @@ void load_navigation_item(App_context& context, Scene_root& scene_root)
     statistics.tile_count = mesh->get_tile_count();
     Scene_navigation& navigation = scene_root.get_navigation();
     navigation.install_loaded(
-        std::move(mesh), std::move(seed_results), settings, std::move(seeds), std::move(input), input_meshes,
-        std::move(added_meshes), std::move(statistics),
+        std::move(mesh), std::move(seed_results), settings, std::move(seeds), std::move(input), input_nodes,
+        std::move(added_items), std::move(statistics),
         Navigation_item_state{.key = key->to_hex(), .made = false, .bytes = bytes.size()},
         std::move(visualization)
     );

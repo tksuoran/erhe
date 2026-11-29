@@ -75,9 +75,9 @@ public:
     void set_collision_indices(Terrain& terrain);
     // The collision build of Terrain::update_collision(); main thread. Returns the number of bodies built.
     auto update_collision(App_context& context, Terrain& terrain) -> std::size_t;
-    // A walkability stroke's end, undo or redo changed the terrain's layer: the scene's navigation input changed (the
-    // navigation entry of doc/plans/navigation_walkable_paint.md A6); main thread.
-    void on_walkability_changed(const Terrain& terrain);
+    // A change site of the terrain's heights, walkability layer or regions (a stroke's end, undo, redo, a region
+    // operation, a resample): the scene's navigation input changed; main thread, never per dab.
+    void on_navigation_content_changed(const Terrain& terrain);
 
     // The slope limit and smoothing radius of the scene's navigation settings (their defaults without export settings):
     // the walkability class the chunks carry is of these.

@@ -22,6 +22,7 @@
 struct Scene_export_settings; // generated into the global namespace by erhe_codegen
 
 namespace erhe::primitive { class Primitive_render_shape; }
+namespace erhe::terrain   { class Terrain_data; }
 namespace erhe::scene {
     class Mesh;
     class Xformable;
@@ -33,19 +34,20 @@ namespace editor {
 class Scene_root;
 class Terrain;
 
-// One input mesh of a build: what the build read of it (doc/editor/navigation.md "Input").
+// One input entry of a build, a mesh or a terrain: what the build read of it (doc/editor/navigation.md "Input").
 class Navigation_input_entry
 {
 public:
-    // Identities that are never reused: the mesh's item id (Unique_id, monotonic) and owned shapes, so a
-    // freed address taken by a new mesh or shape never compares as the built one.
-    std::size_t                                                            mesh_id{0}; // 0: a saved input mesh the opened scene lacks
-    std::string                                                            uid;        // the glTF uid, which names it in the saved item
+    // Identities that are never reused: the item id (Unique_id, monotonic) and owned shapes, so a
+    // freed address taken by a new item or shape never compares as the built one.
+    std::size_t                                                            item_id{0}; // the mesh or terrain; 0: a saved entry the opened scene lacks
+    Navigation_input_kind                                                  kind{Navigation_input_kind::mesh};
+    std::string                                                            uid;        // a mesh's glTF uid, a terrain's storage id: names it in the saved item
     glm::mat4                                                              root_from_node{1.0f};
-    std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>> shapes{}; // parallel to the mesh's primitives
+    std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>> shapes{}; // a mesh: parallel to its primitives
     std::vector<Navigation_shape_hash>                                     shape_hashes; // parallel to shapes: their content hashes at the build
     bool                                                                   shapes_known{true}; // false: the opened shapes' hashes differ from the saved ones
-    Navigation_shape_hash                                                  walkability_hash{}; // a terrain chunk: its terrain's walkability layer at the build; not saved
+    Navigation_shape_hash                                                  content_hash{}; // a terrain: hash_terrain_navigation_content() at the build
 };
 
 // One seed of a build: its node and its point in the scene root's space.
@@ -104,6 +106,14 @@ public:
     std::optional<Navigation_item_state> item;
 };
 
+// The terrain content its navigation triangles read: sample spacing, region size, heights (with the allocated regions)
+// and walkability layer (doc/editor/navigation.md "Staleness").
+[[nodiscard]] auto hash_terrain_navigation_content(const erhe::terrain::Terrain_data& data) -> Navigation_shape_hash;
+// The uid that names a terrain in the saved build record: its storage id in 16 hex digits.
+[[nodiscard]] auto make_terrain_navigation_uid(const Terrain& terrain) -> std::string;
+// The terrain is navigation input: one of its chunk meshes is admitted (they share the terrain's visibility).
+[[nodiscard]] auto is_terrain_navigation_input(const Terrain& terrain) -> bool;
+
 // The flag bits of a mesh admit it as navigation input: content, visible (the effective visibility), no proxy, not session-only, not pass_through.
 [[nodiscard]] auto is_navigation_input_flag_admitted(uint64_t flag_bits) -> bool;
 // A session_only mesh that is navigation input all the same: a terrain's chunk (doc/editor/navigation.md "Input").
@@ -114,7 +124,8 @@ public:
 [[nodiscard]] auto is_navigation_input_mesh(const erhe::scene::Mesh& mesh, const std::unordered_set<const erhe::scene::Node*>& animated_nodes) -> bool;
 // The build settings without the seed search extents, which a flood alone reads.
 [[nodiscard]] auto are_navigation_build_settings_equal(const Navigation_build_settings& lhs, const Navigation_build_settings& rhs) -> bool;
-// Same meshes, transforms (bit for bit) and render shapes, in any order; an entry with unknown shapes or no mesh equals none.
+// Same meshes and terrains, transforms (bit for bit), render shapes and terrain content, in any order; an entry with
+// unknown shapes or no item equals none.
 [[nodiscard]] auto are_navigation_inputs_equal(std::span<const Navigation_input_entry> lhs, std::span<const Navigation_input_entry> rhs) -> bool;
 // Same nodes at the same points (bit for bit), in any order.
 [[nodiscard]] auto are_navigation_seeds_equal(std::span<const Navigation_seed> lhs, std::span<const Navigation_seed> rhs) -> bool;
@@ -149,16 +160,16 @@ public:
         double                                  flood_ms,
         std::shared_ptr<erhe::scene::Node>      visualization
     ) -> bool;
-    // A mesh read from the saved item at the open: input_meshes (parallel to input; null where the scene lacks the
-    // saved mesh) and added_meshes (input meshes the build did not read) give the staleness against the opened scene.
+    // A mesh read from the saved item at the open: input_nodes (parallel to input: the mesh or terrain, null where the
+    // scene lacks it) and added_items (input the build did not read) give the staleness against the opened scene.
     void install_loaded(
         std::shared_ptr<Navigation_mesh>                        mesh,
         std::vector<Navigation_seed_result>&&                   seed_results,
         const Navigation_build_settings&                        settings,
         std::vector<Navigation_seed>&&                          seeds,
         std::vector<Navigation_input_entry>&&                   input,
-        std::span<const std::shared_ptr<erhe::scene::Mesh>>     input_meshes,
-        std::unordered_set<std::size_t>&&                       added_meshes,
+        std::span<const std::shared_ptr<erhe::scene::Node>>     input_nodes,
+        std::unordered_set<std::size_t>&&                       added_items,
         Navigation_build_statistics&&                           statistics,
         const Navigation_item_state&                            item,
         std::shared_ptr<erhe::scene::Node>                      visualization
@@ -169,7 +180,7 @@ public:
     void set_item  (const Navigation_item_state& item);
     void clear_item();
 
-    // Scene_host hooks of Scene_root (change-driven staleness).
+    // Scene_host hooks of Scene_root (change-driven staleness); a terrain chunk mesh's are its terrain's.
     void on_mesh_transform_changed (const erhe::scene::Mesh& mesh);
     void on_mesh_primitives_changed(const erhe::scene::Mesh& mesh);
     void on_mesh_registered        (const erhe::scene::Mesh& mesh);
@@ -180,8 +191,12 @@ public:
     void on_export_settings_changed(const std::optional<Scene_export_settings>& export_settings);
     // The scene's seed list changed (Scene_root::on_navigation_seed_changed(), unregister_node()).
     void on_seeds_changed();
-    // The walkability layer of a terrain changed: its chunks are "geometry changed" while the layer differs from the built one.
-    void on_terrain_walkability_changed(const Terrain& terrain);
+    // A terrain entered or left the scene (Scene_root::register_node(), unregister_node()).
+    void on_terrain_registered  (const Terrain& terrain);
+    void on_terrain_unregistered(const Terrain& terrain);
+    // The navigation content of a terrain changed (heights, walkability, regions, resample); "geometry changed" while
+    // its hash differs from the built one. Called at the change sites, never per frame.
+    void on_terrain_content_changed(const Terrain& terrain);
 
     [[nodiscard]] auto get_mesh        () const -> std::shared_ptr<Navigation_mesh>;
     // A mesh is installed, not stale, and flooded with the seed search extents of `settings`.
@@ -205,21 +220,21 @@ private:
     public:
         glm::mat4                                                              root_from_node{1.0f};
         std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>> shapes;
-        Navigation_shape_hash walkability_hash{};
+        Navigation_shape_hash content_hash{}; // a terrain
         bool shapes_known       {true};
         bool transform_matches  {true};
         bool shapes_match       {true};
         bool registered         {true};
         bool admitted           {true}; // the flag bits still admit it
-        bool walkability_matches{true};
-        [[nodiscard]] auto is_valid() const -> bool { return transform_matches && shapes_match && registered && admitted && walkability_matches; }
+        bool content_matches    {true}; // a terrain
+        [[nodiscard]] auto is_valid() const -> bool { return transform_matches && shapes_match && registered && admitted && content_matches; }
     };
 
-    // Applies one change to the state of an input mesh, keeping m_invalid_count; m_mutex held.
+    // Applies one change to the state of an input entry, keeping m_invalid_count; m_mutex held.
     template <typename F>
-    void change_input_locked(const erhe::scene::Mesh& mesh, F&& change);
+    void change_input_locked(std::size_t item_id, F&& change);
     void update_geometry_changed_locked();
-    [[nodiscard]] auto root_relative(const erhe::scene::Mesh& mesh) const -> glm::mat4;
+    [[nodiscard]] auto root_relative(const erhe::scene::Node& node) const -> glm::mat4;
     void observe_seeds_locked();
     void update_seeds_changed(std::span<const Navigation_seed> current);
     void update_status_text_locked();
@@ -235,10 +250,10 @@ private:
     std::vector<Navigation_seed>                                m_seeds;
     std::vector<Navigation_input_entry>                         m_input;
     Navigation_build_statistics                                 m_statistics;
-    std::unordered_map<std::size_t, Input_state>                m_input_states; // by mesh item id
+    std::unordered_map<std::size_t, Input_state>                m_input_states; // by mesh or terrain item id
     std::size_t                                                 m_invalid_count{0};
-    std::size_t                                                 m_missing_input_count{0}; // saved input meshes the opened scene lacks
-    std::unordered_set<std::size_t>                             m_added_meshes; // item ids of admitted meshes the build did not read
+    std::size_t                                                 m_missing_input_count{0}; // saved input entries the opened scene lacks
+    std::unordered_set<std::size_t>                             m_added_items; // item ids of admitted meshes and terrains the build did not read
     std::vector<erhe::scene::Transform_observer_token>          m_seed_observers;
     Navigation_staleness                                        m_staleness;
     std::size_t                                                 m_build_count{0};

@@ -374,6 +374,10 @@ TEST(Navigation, build_record_round_trips_bit_exactly)
     input.shape_hashes.push_back(editor::Navigation_shape_hash{});
     record.input.push_back(input);
     record.input.push_back(editor::Navigation_record_input{.uid = "meshUid000000002"});
+    editor::Navigation_record_input terrain_input{.uid = "00000000000000ab", .kind = editor::Navigation_input_kind::terrain, .root_from_node = glm::mat4{1.0f}};
+    terrain_input.root_from_node[3] = glm::vec4{-0x1.8p+5f, 0.0f, 0x1.0p-20f, 1.0f};
+    terrain_input.content_hash = editor::Navigation_shape_hash{.known = true, .bytes = {16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}};
+    record.input.push_back(terrain_input);
 
     const std::vector<uint8_t> bytes = editor::write_navigation_mesh(*mesh, record);
     editor::Navigation_build_record read_record;
@@ -400,7 +404,7 @@ TEST(Navigation, build_record_round_trips_bit_exactly)
     EXPECT_TRUE(read_record.seeds[0].result.found);
     EXPECT_FALSE(read_record.seeds[1].result.found);
     EXPECT_FALSE(read_record.seeds[1].result.reason.empty());
-    ASSERT_EQ(read_record.input.size(), 2u);
+    ASSERT_EQ(read_record.input.size(), 3u);
     EXPECT_EQ(read_record.input[0].uid, "meshUid000000001");
     for (int column = 0; column < 4; ++column) {
         for (int row = 0; row < 4; ++row) {
@@ -409,6 +413,16 @@ TEST(Navigation, build_record_round_trips_bit_exactly)
     }
     EXPECT_EQ(read_record.input[0].shape_hashes, input.shape_hashes);
     EXPECT_TRUE(read_record.input[1].shape_hashes.empty());
+    EXPECT_EQ(read_record.input[0].kind, editor::Navigation_input_kind::mesh);
+    EXPECT_EQ(read_record.input[2].kind, editor::Navigation_input_kind::terrain);
+    EXPECT_EQ(read_record.input[2].uid, terrain_input.uid);
+    EXPECT_EQ(read_record.input[2].content_hash, terrain_input.content_hash);
+    EXPECT_TRUE(read_record.input[2].shape_hashes.empty());
+    for (int column = 0; column < 4; ++column) {
+        for (int row = 0; row < 4; ++row) {
+            EXPECT_EQ(std::bit_cast<uint32_t>(read_record.input[2].root_from_node[column][row]), std::bit_cast<uint32_t>(terrain_input.root_from_node[column][row]));
+        }
+    }
     EXPECT_EQ(editor::write_navigation_mesh(*read_back, read_record), bytes);
 }
 

@@ -400,28 +400,26 @@ also on executor workers for the meshes an async load registers;
 (the chunks, parented under `item_host_mutex`, and draw-mode cards), and
 an async load registers none of those.
 
-The chunks are the input's record; the triangles are the terrain's. The
-job's main-thread start holds the terrain of the admitted chunks once, and
-the worker makes its navigation triangles from the terrain's data
+The terrain is the input's entry, its chunks are not. The job's main-thread
+start lists the terrain of the admitted chunks once, and the worker makes
+its navigation triangles from the terrain's data
 (`erhe::terrain::make_navigation_triangles()` with the slope limit
 `agent_max_slope` and the smoothing radius `terrain_slope_radius`): the
 level 0 surface without skirts, split along the slope limit, the ground too
-steep to walk given the area steep. A chunk rebuild swaps the chunk's
-primitive, which makes the installed navigation mesh stale ("geometry
-changed"), also when the rebuilt heights equal the built ones (the undo of
-a stroke or of a region add); a new or removed chunk is a mesh entering or
-leaving the input, and moving, hiding or deleting the terrain is "geometry
-changed" that its undo ends. A walkability stroke, its cancel, undo and redo
-swap the primitives of the chunks holding the changed samples (their
-walkability class, "Walkability"), which makes the mesh stale ("geometry
-changed") as a surface stroke does; its end, undo and redo also call
-`Terrain_system::on_walkability_changed()`
-("Walkability"), which calls
-`Scene_navigation::on_terrain_walkability_changed()`
-(`doc/editor/navigation.md` "Staleness"). The saved navigation item names
-its input meshes by glTF uid; the chunks made at the open are new meshes,
-so a stored navigation mesh over a terrain opens stale until the next
-build.
+steep to walk given the area steep. The staleness compares the terrain's
+navigation content hash (heights with the allocated regions, walkability
+layer, sample spacing, region size; `doc/editor/navigation.md` "Input",
+"Staleness"), which the change sites hand to the scene's navigation through
+`Terrain_system::on_navigation_content_changed()`: a height or walkability
+stroke's end, its undo and redo, a region operation and its undo, a
+resample and its undo. So a stroke makes the mesh stale at its end and its
+undo current again, and a chunk rebuild that changes no navigation content
+(the overlay's class after a slope setting edit, a surface stroke, a
+palette, the snow height) leaves it current. Moving, hiding or deleting the
+terrain is "geometry changed" that its undo ends. The saved navigation item
+names the terrain by its storage id with its transform and content hash, so
+a stored navigation mesh over a terrain opens current when the opened
+terrain matches.
 
 ## Structure
 
@@ -577,9 +575,9 @@ before the library sees a value (the library aborts on invalid input):
   map) or `Walkability_stroke_record` (walkability layer): execute writes its
   after side, undo its before side, each followed by
   `update_layer_chunks()` with the record's tiles and, for heights, by
-  `update_collision()`; for the walkability layer every execute (the
-  stroke's end among them) and undo then calls
-  `Terrain_system::on_walkability_changed()` ("Walkability").
+  `update_collision()`; for the heights and the walkability layer every
+  execute (the stroke's end among them) and undo then calls
+  `Terrain_system::on_navigation_content_changed()` ("Navigation").
   Made by a stroke whose dabs already wrote the after side
   (`Terrain_stroke_application::applied_live`), its first execute changes
   nothing and rebuilds nothing; redo writes the after side. A later
@@ -980,12 +978,10 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
     takes them when its first terrain enters (a scene opens with its
     settings applied before its terrains).
 - A walkability stroke's end, its undo and redo call
-  `Terrain_system::on_walkability_changed(terrain)` (main thread), the one
-  call site where the scene's navigation state learns that the terrain's
-  navigation input changed. It calls
-  `Scene_root::on_terrain_walkability_changed()`, which passes the change
-  to the scene's `Scene_navigation` (`doc/editor/navigation.md`
-  "Staleness").
+  `Terrain_system::on_navigation_content_changed(terrain)` (main thread),
+  as the height change sites do ("Navigation"); it calls
+  `Scene_root::on_terrain_content_changed()`, which passes the change to
+  the scene's `Scene_navigation` (`doc/editor/navigation.md` "Staleness").
 - The layer is part of each `erhe::terrain::Region`, so a region the region
   operation keeps while it is out of the terrain keeps its layer, and a
   resample carries it by the library's rule (an Upsample makes each sample a
@@ -1794,9 +1790,12 @@ mound's sides have polygons, the wall has steep polygons and the status
 reports them, the top is found but not reachable from the seed and the
 ground is, a path across the terrain is found and complete and one onto the
 top is not (different islands); moving, hiding and deleting the terrain
-make it stale and their undo current, a region add makes it stale, and a
-build after a 1 m move lays the ground 1 m higher; a stored navigation mesh
-reopens stale; a
+make it stale and their undo current, so do a region add, a region removal
+and a sculpt stroke, an `agent_max_slope` edit (every chunk mesh rebuilt) is
+"settings changed" alone and current when set back, a palette and a surface
+paint stroke leave it current, and a build after a 1 m move lays the ground
+1 m higher; a stored navigation mesh reopens current, and a sculpt stroke
+on the reopened scene makes it stale and its undo current; a
 control scene without the terrain has no polygon over its area; over a bell
 of 23 m and radius 20 m (one raise dab) the walkable border's vertices lie
 within 1.5 cells plus the library's border accuracy of the two circles where

@@ -70,8 +70,6 @@ public:
     std::shared_ptr<erhe::primitive::Primitive> primitive; // keeps the shape alive
     erhe::primitive::Primitive_render_shape*    shape{nullptr};
     erhe::geometry::Geometry*                   geometry{nullptr}; // geometry-normative: its derived triangles
-    // A terrain chunk: the resident soup its terrain keeps, read for its content hash alone (its terrain gives the triangles).
-    std::shared_ptr<erhe::primitive::Triangle_soup> terrain_soup;
     std::vector<glm::vec3>                      positions;
     std::vector<uint32_t>                       indices;
     Navigation_shape_hash                       content_hash; // of the soup read, or of the derived triangles
@@ -91,7 +89,6 @@ public:
     glm::mat4                                    root_from_terrain{1.0f};
     erhe::terrain::Navigation_triangles          triangles;
     std::vector<Navigation_triangle_area>        areas;
-    Navigation_shape_hash                        walkability_hash;
     std::string                                  failure;
 };
 
@@ -175,6 +172,7 @@ private:
     std::vector<std::string>            m_input_names;           // parallel to m_input
     std::vector<std::vector<std::size_t>> m_input_shape_indices; // per input entry and primitive, into m_shapes; c_no_shape for none
     std::vector<std::size_t>            m_input_terrain_indices; // per input entry, into m_terrains; c_no_terrain for none
+    std::size_t                         m_chunk_count{0};        // the admitted chunk meshes, which input_mesh_count counts
     std::vector<Input_shape>            m_shapes;
     std::vector<Input_terrain>          m_terrains;
     std::unordered_map<const erhe::geometry::Geometry*, std::unique_ptr<std::mutex>> m_geometry_mutexes;
@@ -221,29 +219,38 @@ auto Navigation_build_job::begin(Scene_root& scene_root) -> std::string
             if (!is_navigation_input_mesh(*mesh, animated_nodes)) {
                 continue;
             }
+            // A terrain chunk: its terrain is one entry, however many of its chunks are input, and gives the triangles.
+            const Terrain* const terrain = find_chunk_terrain(*mesh);
+            if (terrain != nullptr) {
+                ++m_chunk_count;
+                const auto [i, inserted] = terrain_indices.try_emplace(terrain, m_terrains.size());
+                if (!inserted) {
+                    continue;
+                }
+                std::shared_ptr<Terrain> held = std::dynamic_pointer_cast<Terrain>(mesh->get_parent_node()->get_parent_node());
+                ERHE_VERIFY(held.get() == terrain);
+                Navigation_input_entry entry{};
+                entry.item_id        = held->get_id();
+                entry.kind           = Navigation_input_kind::terrain;
+                entry.uid            = make_terrain_navigation_uid(*held);
+                entry.root_from_node = root ? (glm::inverse(root->world_from_node()) * held->world_from_node()) : held->world_from_node();
+                entry.content_hash   = hash_terrain_navigation_content(held->get_data());
+                Input_terrain input_terrain{};
+                input_terrain.name              = held->get_name();
+                input_terrain.root_from_terrain = entry.root_from_node;
+                input_terrain.terrain           = std::move(held);
+                m_terrains.push_back(std::move(input_terrain));
+                m_input.push_back(std::move(entry));
+                m_input_names.push_back(m_terrains.back().name);
+                m_input_shape_indices.emplace_back();
+                m_input_terrain_indices.push_back(i->second);
+                continue;
+            }
             Navigation_input_entry entry{};
-            entry.mesh_id = mesh->get_id();
+            entry.item_id = mesh->get_id();
             entry.uid     = mesh->get_gltf_uid();
             // The formula Scene_navigation::root_relative() compares with.
             entry.root_from_node = root ? (glm::inverse(root->world_from_node()) * mesh->world_from_node()) : mesh->world_from_node();
-            // A terrain chunk: the terrain gives its triangles once, however many of its chunks are input.
-            const Terrain* const terrain       = find_chunk_terrain(*mesh);
-            std::size_t          terrain_index = c_no_terrain;
-            if (terrain != nullptr) {
-                const auto [i, inserted] = terrain_indices.try_emplace(terrain, m_terrains.size());
-                if (inserted) {
-                    std::shared_ptr<Terrain> held = std::dynamic_pointer_cast<Terrain>(mesh->get_parent_node()->get_parent_node());
-                    ERHE_VERIFY(held.get() == terrain);
-                    Input_terrain input_terrain{};
-                    input_terrain.name              = held->get_name();
-                    input_terrain.root_from_terrain = root ? (glm::inverse(root->world_from_node()) * held->world_from_node()) : held->world_from_node();
-                    input_terrain.walkability_hash  = Navigation_shape_hash{.known = true, .bytes = held->get_data().hash_walkability().bytes};
-                    input_terrain.terrain           = std::move(held);
-                    m_terrains.push_back(std::move(input_terrain));
-                }
-                terrain_index          = i->second;
-                entry.walkability_hash = m_terrains[terrain_index].walkability_hash;
-            }
             std::vector<std::size_t> primitive_shapes;
             for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
                 erhe::primitive::Primitive_render_shape* const shape = mesh_primitive.primitive ? mesh_primitive.primitive->render_shape.get() : nullptr;
@@ -257,11 +264,7 @@ auto Navigation_build_job::begin(Scene_root& scene_root) -> std::string
                     Input_shape input_shape{};
                     input_shape.primitive = mesh_primitive.primitive;
                     input_shape.shape     = shape;
-                    const Terrain_chunk* const chunk = (terrain != nullptr) ? terrain->find_chunk(*mesh) : nullptr;
-                    ERHE_VERIFY((terrain == nullptr) || (chunk != nullptr));
-                    if (chunk != nullptr) {
-                        input_shape.terrain_soup = chunk->surface.soup;
-                    } else if (!shape->has_triangle_soup()) {
+                    if (!shape->has_triangle_soup()) {
                         input_shape.geometry = shape->get_geometry_const().get();
                         if (input_shape.geometry != nullptr) {
                             m_geometry_mutexes.try_emplace(input_shape.geometry, std::make_unique<std::mutex>());
@@ -274,7 +277,7 @@ auto Navigation_build_job::begin(Scene_root& scene_root) -> std::string
             m_input.push_back(std::move(entry));
             m_input_names.push_back(mesh->get_name());
             m_input_shape_indices.push_back(std::move(primitive_shapes));
-            m_input_terrain_indices.push_back(terrain_index);
+            m_input_terrain_indices.push_back(c_no_terrain);
         }
     }
     const double collect_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -306,9 +309,7 @@ auto Navigation_build_job::read_triangles() -> bool
     run_parallel(m_executor, m_shapes.size(), [this](const std::size_t i) {
         Input_shape& input_shape = m_shapes[i];
         std::shared_ptr<erhe::primitive::Triangle_soup> soup;
-        if (input_shape.terrain_soup) {
-            soup = input_shape.terrain_soup;
-        } else if (input_shape.shape->has_triangle_soup()) {
+        if (input_shape.shape->has_triangle_soup()) {
             // Resident, or read back from its file.
             soup = input_shape.shape->get_triangle_soup();
             if (!soup) {
@@ -336,7 +337,7 @@ auto Navigation_build_job::read_triangles() -> bool
             input_shape.content_hash = Navigation_shape_hash{.known = true, .bytes = content_hash->bytes};
             if (soup->primitive_type != erhe::primitive::Primitive_type::triangles) {
                 input_shape.skip_reason = "its soup is not a triangle list";
-            } else if (!input_shape.terrain_soup) {
+            } else {
                 const std::vector<float> positions = erhe::primitive::get_float_positions(*soup);
                 if (positions.empty() && (soup->get_vertex_count() > 0)) {
                     input_shape.skip_reason = "its positions are not vec3 float";
@@ -393,7 +394,9 @@ auto Navigation_build_job::read_triangles() -> bool
     };
     for (std::size_t entry_index = 0, end = m_input.size(); entry_index < end; ++entry_index) {
         const Navigation_input_entry& entry      = m_input[entry_index];
-        const bool                    is_chunk   = (m_input_terrain_indices[entry_index] != c_no_terrain);
+        if (m_input_terrain_indices[entry_index] != c_no_terrain) {
+            continue; // the terrain's triangles follow
+        }
         std::size_t                   triangles  = 0;
         for (const std::size_t shape_index : m_input_shape_indices[entry_index]) {
             if (shape_index == c_no_shape) {
@@ -402,9 +405,6 @@ auto Navigation_build_job::read_triangles() -> bool
             }
             const Input_shape& input_shape = m_shapes[shape_index];
             m_input[entry_index].shape_hashes.push_back(input_shape.content_hash);
-            if (is_chunk) {
-                continue;
-            }
             if (input_shape.indices.size() < 3) {
                 if (!input_shape.skip_reason.empty()) {
                     log_navigation->warn("Build Navigation Mesh of '{}': a primitive of '{}' has no triangles: {}", m_scene_name, m_input_names[entry_index], input_shape.skip_reason);
@@ -414,7 +414,7 @@ auto Navigation_build_job::read_triangles() -> bool
             triangles += add_triangles(entry.root_from_node, input_shape.positions, input_shape.indices, {});
         }
         m_statistics.input_triangle_count += triangles;
-        if ((triangles == 0) && !is_chunk) {
+        if (triangles == 0) {
             ++m_statistics.skipped_mesh_count;
             m_statistics.skipped_meshes.push_back(m_input_names[entry_index]);
             log_navigation->warn("Build Navigation Mesh of '{}': mesh '{}' yields no triangles and is left out", m_scene_name, m_input_names[entry_index]);
@@ -431,7 +431,7 @@ auto Navigation_build_job::read_triangles() -> bool
             log_navigation->warn("Build Navigation Mesh of '{}': terrain '{}' yields no triangles and is left out", m_scene_name, input_terrain.name);
         }
     }
-    m_statistics.input_mesh_count  = m_input.size();
+    m_statistics.input_mesh_count  = (m_input.size() - m_terrains.size()) + m_chunk_count;
     m_statistics.input_shape_count = m_shapes.size();
     m_shapes.clear(); // the soups are copied; the shapes need not stay alive past the read
 

@@ -1,6 +1,7 @@
 #include "terrain/terrain_region_operation.hpp"
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_settings.hpp"
+#include "terrain/terrain_system.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
@@ -49,6 +50,7 @@ void Terrain_region_operation::insert(App_context& context)
     static_cast<void>(m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&samples, 1}));
     static_cast<void>(m_terrain->update_collision(context));
     notify_regions_changed(context);
+    find_terrain_system(*m_terrain)->on_navigation_content_changed(*m_terrain);
 }
 
 void Terrain_region_operation::remove(App_context& context)
@@ -59,6 +61,7 @@ void Terrain_region_operation::remove(App_context& context)
     static_cast<void>(m_terrain->update_chunks(context, std::span<const erhe::terrain::Sample_rectangle>{&samples, 1}));
     static_cast<void>(m_terrain->update_collision(context));
     notify_regions_changed(context);
+    find_terrain_system(*m_terrain)->on_navigation_content_changed(*m_terrain);
 }
 
 void Terrain_region_operation::notify_regions_changed(App_context& context)
@@ -229,6 +232,7 @@ void Terrain_resample_operation::swap(App_context& context)
 {
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     m_rebuild = m_terrain->swap_data(context, m_data);
+    find_terrain_system(*m_terrain)->on_navigation_content_changed(*m_terrain);
     const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     log_terrain->info(
         "{}: spacing {} m, region size {}, {} chunks and {} bodies built in {:.1f} ms",

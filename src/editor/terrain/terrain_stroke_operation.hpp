@@ -58,7 +58,7 @@ private:
     enum class Side : unsigned int { before = 0, after };
     void apply(App_context& context, Side side);
     // Main thread; the terrain is in a scene.
-    void notify_walkability_changed();
+    void notify_navigation_content_changed();
 
     std::shared_ptr<Terrain>                      m_terrain;
     Terrain_layer                                 m_layer;

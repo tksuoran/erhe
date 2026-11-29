@@ -100,14 +100,15 @@ void Terrain_stroke_operation::apply(App_context& context, const Side side)
     }
 }
 
-void Terrain_stroke_operation::notify_walkability_changed()
+void Terrain_stroke_operation::notify_navigation_content_changed()
 {
-    if (m_layer != Terrain_layer::walkability) {
+    // The surface map is no navigation input.
+    if (m_layer == Terrain_layer::surface) {
         return;
     }
     Terrain_system* const system = find_terrain_system(*m_terrain);
     ERHE_VERIFY(system != nullptr);
-    system->on_walkability_changed(*m_terrain);
+    system->on_navigation_content_changed(*m_terrain);
 }
 
 void Terrain_stroke_operation::execute(App_context& context)
@@ -126,7 +127,7 @@ void Terrain_stroke_operation::execute(App_context& context)
         m_replaced_freshness = m_terrain->mark_texture_map_out_of_date();
     }
     // The stroke's end (the first execute of a live stroke) and each redo.
-    notify_walkability_changed();
+    notify_navigation_content_changed();
 }
 
 void Terrain_stroke_operation::undo(App_context& context)
@@ -135,7 +136,7 @@ void Terrain_stroke_operation::undo(App_context& context)
     if (m_layer == Terrain_layer::heights) {
         m_terrain->restore_texture_map_freshness(m_replaced_freshness);
     }
-    notify_walkability_changed();
+    notify_navigation_content_changed();
 }
 
 void Terrain_stroke_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

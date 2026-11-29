@@ -3938,9 +3938,10 @@ def run_navigation(editor):
     staleness("moving the terrain", lambda: editor.call("set_node_transform", {"scene_name": scene, "node_id": terrain_id, "translation": [NAV_ORIGIN[0], NAV_LIFT, NAV_ORIGIN[2]]}), True)
     staleness("hiding the terrain", lambda: editor.call("set_item_property", {"scene_name": scene, "item_id": terrain_id, "property": "visible", "value": False}), True)
     staleness("deleting the terrain", lambda: editor.call("delete_nodes", {"scene_name": scene, "ids": [terrain_id]}), True)
-    # The undo of a region add rebuilds the border chunk: a new primitive, so the mesh stays stale until a build.
+    # The staleness compares the terrain's content, not its chunk meshes: the undo's heights are the built ones.
     staleness("adding a region", lambda: editor.call("terrain_add_region", {"scene_name": scene, "terrain_name": NAV_NAME, "region": [1, 0],
-                                                                              "fill": {"kind": "flat", "height": NAV_HEIGHT}}), False)
+                                                                              "fill": {"kind": "flat", "height": NAV_HEIGHT}}), True)
+    staleness("a sculpt stroke", lambda: stroke(editor, scene, NAV_NAME, "raise", [NAV_MOUND], radius=4.0, strength=1.0, falloff=1.0, time_step=1.0), True)
     navigation_build(editor, scene)
     editor.call("set_node_transform", {"scene_name": scene, "node_id": terrain_id, "translation": [NAV_ORIGIN[0], NAV_LIFT, NAV_ORIGIN[2]]})
     editor.wait_idle()
@@ -3956,17 +3957,26 @@ def run_navigation(editor):
     editor.wait_idle()
     navigation_build(editor, scene)
 
-    # The saved item names its input meshes by uid; the chunks are made anew, with new uids, when the scene opens.
+    run_navigation_content(editor, scene)
+
+    # The saved item names a terrain by its storage id and its content hash; the chunks made at the open are not entries.
     saved_path = os.path.join(OUTPUT_DIR, "navigation_terrain.glb")
     save_scene(editor, scene, saved_path)
     stored = navigation_build(editor, scene)
     editor.close(scene)
     reopened = editor.load(saved_path)
     reopened_status = editor.call("get_navigation_status", {"scene_name": reopened})
-    check("navigation: a stored navigation mesh over a terrain reopens available and stale (geometry changed): the opened chunks are new meshes",
-          (stored.get("state") == "done") and reopened_status.get("available") and reopened_status.get("stale")
-          and ("geometry changed" in (reopened_status.get("stale_reasons") or [])),
+    check("navigation: a stored navigation mesh over a terrain reopens available and current (the terrain's storage id, transform and content hash match)",
+          (stored.get("state") == "done") and reopened_status.get("available") and not reopened_status.get("stale"),
           json.dumps({k: reopened_status.get(k) for k in ("available", "stale", "stale_reasons", "polygon_count")}))
+    raised = stroke(editor, scene=reopened, name=NAV_NAME, operation="raise", points=[NAV_MOUND], radius=4.0, strength=1.0, falloff=1.0, time_step=1.0)
+    opened_stale = editor.call("get_navigation_status", {"scene_name": reopened}).get("stale_reasons") or []
+    editor.call("undo")
+    editor.wait_idle()
+    opened_undone = editor.call("get_navigation_status", {"scene_name": reopened}).get("stale_reasons") or []
+    check("navigation: on the reopened scene a sculpt stroke makes the loaded mesh stale (geometry changed) and its undo current again",
+          raised.get("recorded") and (opened_stale == ["geometry changed"]) and (opened_undone == []),
+          f"after the stroke {opened_stale}, after the undo {opened_undone}")
     editor.close(reopened)
 
     control = navigation_scene(editor, with_terrain=False)
@@ -3981,6 +3991,57 @@ def run_navigation(editor):
     run_navigation_border(editor)
     run_navigation_blocked(editor)
     run_navigation_walkable(editor)
+
+
+def run_navigation_content(editor, scene):
+    """The staleness of a terrain is its navigation content (doc/editor/navigation.md "Staleness"): a region removal and its
+    undo, and chunk mesh rebuilds that change no content (the walkability overlay's slope limit set and set back, a palette,
+    a surface paint stroke) leave the mesh current."""
+    def reasons():
+        return editor.call("get_navigation_status", {"scene_name": scene}).get("stale_reasons") or []
+
+    editor.call("terrain_add_region", {"scene_name": scene, "terrain_name": NAV_NAME, "region": [1, 0], "fill": {"kind": "flat", "height": NAV_HEIGHT}})
+    editor.wait_idle()
+    navigation_build(editor, scene)
+    before = reasons()
+    editor.call("terrain_remove_region", {"scene_name": scene, "terrain_name": NAV_NAME, "region": [1, 0]})
+    editor.wait_idle()
+    removed = reasons()
+    editor.call("undo")
+    editor.wait_idle()
+    restored = reasons()
+    check("navigation: removing a region makes the navigation mesh stale (geometry changed) and its undo current again",
+          (before == []) and (removed == ["geometry changed"]) and (restored == []), f"before {before}, removed {removed}, undone {restored}")
+
+    editor.set_export_settings(scene, {"navigation": {"agent_max_slope": 70.0}})
+    editor.wait_idle()
+    relaxed = reasons()
+    editor.set_export_settings(scene, {"navigation": {"agent_max_slope": 45.0}})
+    editor.wait_idle()
+    strict = reasons()
+    check("navigation: an agent_max_slope edit, which rebuilds every chunk mesh for the overlay, is settings changed alone, and setting it back current",
+          (relaxed == ["settings changed"]) and (strict == []), f"edited {relaxed}, set back {strict}")
+
+    names = ["Nav Flat", "Nav Steep"]
+    for name, color in zip(names, ((0.3, 0.6, 0.2), (0.5, 0.4, 0.3))):
+        editor.call("create_material", {"scene_name": scene, "name": name, "base_color": list(color), "roughness": [0.7, 0.7], "metallic": 0.0})
+        editor.wait_idle()
+    palette = editor.call("terrain_set_palette", {"scene_name": scene, "terrain_name": NAV_NAME, "entries": names, "rule": {"flat": 0, "steep": 1}})
+    editor.wait_idle()
+    after_palette = reasons()
+    paint = stroke(editor, scene, NAV_NAME, "paint", [[-20.0, -20.0], [0.0, 0.0]], entry=1, radius=6.0)
+    after_paint = reasons()
+    check("navigation: a palette and a surface paint stroke rebuild chunk meshes and leave the navigation mesh current",
+          palette.get("recorded") and (palette.get("rebuilt_chunks", 0) > 0) and paint.get("recorded") and (paint.get("rebuilt_chunks", 0) > 0)
+          and (after_palette == []) and (after_paint == []),
+          f"palette {palette.get('recorded')} {palette.get('rebuilt_chunks')} -> {after_palette}, paint {paint.get('recorded')} {paint.get('rebuilt_chunks')} -> {after_paint}")
+    editor.call("undo")
+    editor.wait_idle()
+    editor.call("undo")
+    editor.wait_idle()
+    editor.call("terrain_remove_region", {"scene_name": scene, "terrain_name": NAV_NAME, "region": [1, 0]})
+    editor.wait_idle()
+    navigation_build(editor, scene)
 
 
 # A mark_blocked line along x = 0 across the flat terrain: samples |x| <= 1 blocked, the zero line at |x| = 1.5.

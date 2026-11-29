@@ -23,13 +23,22 @@ public:
     auto operator==(const Navigation_shape_hash& other) const -> bool = default;
 };
 
-// One input mesh of the build, named across sessions by its glTF uid.
+// What one input entry of a build is (doc/editor/navigation.md "Input").
+enum class Navigation_input_kind : uint8_t
+{
+    mesh    = 0, // a mesh: its render shapes
+    terrain = 1  // a terrain: its navigation content (heights, walkability, region layout)
+};
+
+// One input entry of the build: a mesh named across sessions by its glTF uid, a terrain by its storage id.
 class Navigation_record_input
 {
 public:
     std::string                        uid;
+    Navigation_input_kind              kind{Navigation_input_kind::mesh};
     glm::mat4                          root_from_node{1.0f}; // compared bit for bit
-    std::vector<Navigation_shape_hash> shape_hashes{};       // parallel to the mesh's primitives
+    std::vector<Navigation_shape_hash> shape_hashes{};       // a mesh: parallel to its primitives
+    Navigation_shape_hash              content_hash{};       // a terrain: hash_terrain_navigation_content()
 };
 
 // One seed of the flood, named across sessions by its node's glTF uid.

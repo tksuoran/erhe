@@ -9,6 +9,7 @@
 #include "config/generated/navigation_settings.hpp"
 #include "config/generated/scene_export_settings.hpp"
 
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_item/item_flags.hpp"
 #include "erhe_math/aabb.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -16,20 +17,25 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
+#include "erhe_terrain/terrain_data.hpp"
 
 #include <fmt/format.h>
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
+#include <span>
 
 namespace editor {
 
 namespace {
 
-// A mesh that would be navigation input if it entered after the build (the job also tests bounds, physics and animation).
+// A mesh that would be navigation input if it entered after the build (the job also tests bounds, physics and animation);
+// a terrain's chunk is its terrain's input.
 [[nodiscard]] auto is_input_candidate(const erhe::scene::Mesh& mesh) -> bool
 {
-    return is_navigation_input_admitted(mesh, mesh.get_flag_bits()) && !mesh.skin;
+    return (find_chunk_terrain(mesh) == nullptr) && is_navigation_input_admitted(mesh, mesh.get_flag_bits()) && !mesh.skin;
 }
 
 [[nodiscard]] auto shapes_equal(const erhe::scene::Mesh& mesh, const std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>>& shapes) -> bool
@@ -48,6 +54,33 @@ namespace {
 }
 
 } // anonymous namespace
+
+auto hash_terrain_navigation_content(const erhe::terrain::Terrain_data& data) -> Navigation_shape_hash
+{
+    const erhe::hash::Content_hash heights     = data.hash_heights();
+    const erhe::hash::Content_hash walkability = data.hash_walkability();
+    erhe::hash::Xxh3_128_hasher hasher;
+    hasher.update_u64_le(std::bit_cast<std::uint32_t>(data.get_sample_spacing()));
+    hasher.update_u64_le(static_cast<std::uint64_t>(data.get_region_size()));
+    hasher.update(std::as_bytes(std::span<const std::uint8_t>{heights.bytes}));
+    hasher.update(std::as_bytes(std::span<const std::uint8_t>{walkability.bytes}));
+    return Navigation_shape_hash{.known = true, .bytes = hasher.finish().bytes};
+}
+
+auto make_terrain_navigation_uid(const Terrain& terrain) -> std::string
+{
+    return fmt::format("{:016x}", terrain.get_storage_id());
+}
+
+auto is_terrain_navigation_input(const Terrain& terrain) -> bool
+{
+    for (const auto& [coordinate, chunk] : terrain.get_chunks()) {
+        if (chunk.mesh) {
+            return is_navigation_input_admitted(*chunk.mesh, chunk.mesh->get_flag_bits());
+        }
+    }
+    return false;
+}
 
 auto is_navigation_input_flag_admitted(const uint64_t flag_bits) -> bool
 {
@@ -120,19 +153,20 @@ auto are_navigation_inputs_equal(const std::span<const Navigation_input_entry> l
     // In any order: an undo of a removal registers the mesh again at the end of its layer.
     std::unordered_map<std::size_t, const Navigation_input_entry*> rhs_entries;
     for (const Navigation_input_entry& entry : rhs) {
-        rhs_entries.emplace(entry.mesh_id, &entry);
+        rhs_entries.emplace(entry.item_id, &entry);
     }
     for (const Navigation_input_entry& entry : lhs) {
-        if ((entry.mesh_id == 0) || !entry.shapes_known) {
+        if ((entry.item_id == 0) || !entry.shapes_known) {
             return false;
         }
-        const auto i = rhs_entries.find(entry.mesh_id);
+        const auto i = rhs_entries.find(entry.item_id);
         if (
             (i == rhs_entries.end()) ||
             !i->second->shapes_known ||
+            (i->second->kind != entry.kind) ||
             (i->second->root_from_node != entry.root_from_node) ||
             (i->second->shapes != entry.shapes) ||
-            (i->second->walkability_hash != entry.walkability_hash)
+            (i->second->content_hash != entry.content_hash)
         ) {
             return false;
         }
@@ -164,14 +198,14 @@ Scene_navigation::Scene_navigation(Scene_root& scene_root)
 
 Scene_navigation::~Scene_navigation() noexcept = default;
 
-auto Scene_navigation::root_relative(const erhe::scene::Mesh& mesh) const -> glm::mat4
+auto Scene_navigation::root_relative(const erhe::scene::Node& node) const -> glm::mat4
 {
     // The input collection's formula: an unmoved node gives the same bits.
     const std::shared_ptr<erhe::scene::Node> root = m_scene_root.get_scene().get_root_node();
     if (!root) {
-        return mesh.world_from_node();
+        return node.world_from_node();
     }
-    return glm::inverse(root->world_from_node()) * mesh.world_from_node();
+    return glm::inverse(root->world_from_node()) * node.world_from_node();
 }
 
 void Scene_navigation::collect_current_seeds(std::vector<Navigation_seed>& out_seeds) const
@@ -210,11 +244,11 @@ void Scene_navigation::install(
         m_statistics   = std::move(statistics);
         m_input_states.clear();
         for (const Navigation_input_entry& entry : m_input) {
-            m_input_states.insert_or_assign(entry.mesh_id, Input_state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .walkability_hash = entry.walkability_hash});
+            m_input_states.insert_or_assign(entry.item_id, Input_state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .content_hash = entry.content_hash});
         }
         m_invalid_count       = 0;
         m_missing_input_count = 0;
-        m_added_meshes.clear();
+        m_added_items.clear();
         m_staleness = Navigation_staleness{};
         ++m_build_count;
         ++m_flood_count;
@@ -230,8 +264,8 @@ void Scene_navigation::install_loaded(
     const Navigation_build_settings&                          settings,
     std::vector<Navigation_seed>&&                            seeds,
     std::vector<Navigation_input_entry>&&                     input,
-    const std::span<const std::shared_ptr<erhe::scene::Mesh>> input_meshes,
-    std::unordered_set<std::size_t>&&                         added_meshes,
+    const std::span<const std::shared_ptr<erhe::scene::Node>> input_nodes,
+    std::unordered_set<std::size_t>&&                         added_items,
     Navigation_build_statistics&&                             statistics,
     const Navigation_item_state&                              item,
     std::shared_ptr<erhe::scene::Node>                        visualization
@@ -249,24 +283,31 @@ void Scene_navigation::install_loaded(
         m_invalid_count       = 0;
         m_missing_input_count = 0;
         for (std::size_t i = 0, end = m_input.size(); i < end; ++i) {
-            const Navigation_input_entry&                   entry      = m_input[i];
-            const std::shared_ptr<erhe::scene::Mesh> scene_mesh = (i < input_meshes.size()) ? input_meshes[i] : std::shared_ptr<erhe::scene::Mesh>{};
-            if (!scene_mesh || (entry.mesh_id == 0)) {
+            const Navigation_input_entry&            entry = m_input[i];
+            const std::shared_ptr<erhe::scene::Node> node  = (i < input_nodes.size()) ? input_nodes[i] : std::shared_ptr<erhe::scene::Node>{};
+            if (!node || (entry.item_id == 0)) {
                 ++m_missing_input_count;
                 continue;
             }
-            Input_state state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .walkability_hash = entry.walkability_hash, .shapes_known = entry.shapes_known};
-            state.transform_matches = (root_relative(*scene_mesh) == state.root_from_node);
-            state.shapes_match      = state.shapes_known && shapes_equal(*scene_mesh, state.shapes);
-            state.admitted          = is_navigation_input_admitted(*scene_mesh, scene_mesh->get_flag_bits());
+            Input_state state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .content_hash = entry.content_hash, .shapes_known = entry.shapes_known};
+            state.transform_matches = (root_relative(*node) == state.root_from_node);
+            if (entry.kind == Navigation_input_kind::terrain) {
+                const Terrain& terrain = static_cast<const Terrain&>(*node);
+                state.admitted        = is_terrain_navigation_input(terrain);
+                state.content_matches = (hash_terrain_navigation_content(terrain.get_data()) == state.content_hash);
+            } else {
+                const erhe::scene::Mesh& mesh = static_cast<const erhe::scene::Mesh&>(*node);
+                state.shapes_match = state.shapes_known && shapes_equal(mesh, state.shapes);
+                state.admitted     = is_navigation_input_admitted(mesh, mesh.get_flag_bits());
+            }
             if (!state.is_valid()) {
                 ++m_invalid_count;
             }
-            m_input_states.insert_or_assign(entry.mesh_id, std::move(state));
+            m_input_states.insert_or_assign(entry.item_id, std::move(state));
         }
-        m_added_meshes = std::move(added_meshes);
-        m_staleness    = Navigation_staleness{};
-        m_staleness.geometry_changed = (m_invalid_count > 0) || (m_missing_input_count > 0) || !m_added_meshes.empty();
+        m_added_items = std::move(added_items);
+        m_staleness   = Navigation_staleness{};
+        m_staleness.geometry_changed = (m_invalid_count > 0) || (m_missing_input_count > 0) || !m_added_items.empty();
         m_item = item;
         observe_seeds_locked();
         update_status_text_locked();
@@ -321,7 +362,7 @@ void Scene_navigation::clear()
         m_input_states.clear();
         m_invalid_count       = 0;
         m_missing_input_count = 0;
-        m_added_meshes.clear();
+        m_added_items.clear();
         m_seed_observers.clear();
         m_staleness = Navigation_staleness{};
         update_status_text_locked();
@@ -378,9 +419,9 @@ void Scene_navigation::observe_seeds_locked()
 }
 
 template <typename F>
-void Scene_navigation::change_input_locked(const erhe::scene::Mesh& mesh, F&& change)
+void Scene_navigation::change_input_locked(const std::size_t item_id, F&& change)
 {
-    const auto i = m_input_states.find(mesh.get_id());
+    const auto i = m_input_states.find(item_id);
     if (i == m_input_states.end()) {
         return;
     }
@@ -398,7 +439,7 @@ void Scene_navigation::change_input_locked(const erhe::scene::Mesh& mesh, F&& ch
 
 void Scene_navigation::update_geometry_changed_locked()
 {
-    const bool geometry_changed = (m_invalid_count > 0) || (m_missing_input_count > 0) || !m_added_meshes.empty();
+    const bool geometry_changed = (m_invalid_count > 0) || (m_missing_input_count > 0) || !m_added_items.empty();
     if (geometry_changed != m_staleness.geometry_changed) {
         m_staleness.geometry_changed = geometry_changed;
         update_status_text_locked();
@@ -411,7 +452,15 @@ void Scene_navigation::on_mesh_transform_changed(const erhe::scene::Mesh& mesh)
     if (!m_mesh) {
         return;
     }
-    change_input_locked(mesh, [this, &mesh](Input_state& state) {
+    // A chunk moves with its terrain, whose transform the entry holds.
+    const Terrain* const terrain = find_chunk_terrain(mesh);
+    if (terrain != nullptr) {
+        change_input_locked(terrain->get_id(), [this, terrain](Input_state& state) {
+            state.transform_matches = (root_relative(*terrain) == state.root_from_node);
+        });
+        return;
+    }
+    change_input_locked(mesh.get_id(), [this, &mesh](Input_state& state) {
         state.transform_matches = (root_relative(mesh) == state.root_from_node);
     });
 }
@@ -422,7 +471,8 @@ void Scene_navigation::on_mesh_primitives_changed(const erhe::scene::Mesh& mesh)
     if (!m_mesh) {
         return;
     }
-    change_input_locked(mesh, [&mesh](Input_state& state) {
+    // A chunk is not an entry: its rebuilds follow the terrain's content (on_terrain_content_changed()).
+    change_input_locked(mesh.get_id(), [&mesh](Input_state& state) {
         state.shapes_match = state.shapes_known && shapes_equal(mesh, state.shapes);
     });
 }
@@ -435,13 +485,13 @@ void Scene_navigation::on_mesh_registered(const erhe::scene::Mesh& mesh)
     }
     if (!m_input_states.contains(mesh.get_id())) {
         if (is_input_candidate(mesh)) {
-            m_added_meshes.insert(mesh.get_id());
+            m_added_items.insert(mesh.get_id());
             update_geometry_changed_locked();
         }
         return;
     }
     // The hooks of a mesh outside the scene do not reach here: its placement, primitives and flags are read again as it enters.
-    change_input_locked(mesh, [this, &mesh](Input_state& state) {
+    change_input_locked(mesh.get_id(), [this, &mesh](Input_state& state) {
         state.registered        = true;
         state.transform_matches = (root_relative(mesh) == state.root_from_node);
         state.shapes_match      = state.shapes_known && shapes_equal(mesh, state.shapes);
@@ -455,11 +505,11 @@ void Scene_navigation::on_mesh_unregistered(const erhe::scene::Mesh& mesh)
     if (!m_mesh) {
         return;
     }
-    if (m_added_meshes.erase(mesh.get_id()) > 0) {
+    if (m_added_items.erase(mesh.get_id()) > 0) {
         update_geometry_changed_locked();
         return;
     }
-    change_input_locked(mesh, [](Input_state& state) {
+    change_input_locked(mesh.get_id(), [](Input_state& state) {
         state.registered = false;
     });
 }
@@ -476,19 +526,70 @@ void Scene_navigation::on_mesh_flags_changed(const erhe::scene::Mesh& mesh, cons
     if (!m_mesh || (mesh.get_item_host() != static_cast<const erhe::Item_host*>(&m_scene_root))) {
         return;
     }
-    if (m_input_states.contains(mesh.get_id())) {
-        change_input_locked(mesh, [is_admitted](Input_state& state) {
+    // The chunks share their terrain's visibility: a chunk's admission is the terrain's.
+    const Terrain* const terrain = find_chunk_terrain(mesh);
+    const std::size_t    item_id = (terrain != nullptr) ? terrain->get_id() : mesh.get_id();
+    if (m_input_states.contains(item_id)) {
+        change_input_locked(item_id, [is_admitted](Input_state& state) {
             state.admitted = is_admitted;
         });
         return;
     }
-    // A mesh the build did not read enters the input when admitted (shown), and leaves it again when not.
+    // An item the build did not read enters the input when admitted (shown), and leaves it again when not.
     if (is_admitted && !mesh.skin) {
-        m_added_meshes.insert(mesh.get_id());
+        m_added_items.insert(item_id);
     } else {
-        m_added_meshes.erase(mesh.get_id());
+        m_added_items.erase(item_id);
     }
     update_geometry_changed_locked();
+}
+
+void Scene_navigation::on_terrain_registered(const Terrain& terrain)
+{
+    std::lock_guard<std::mutex> lock{m_mutex};
+    if (!m_mesh) {
+        return;
+    }
+    if (!m_input_states.contains(terrain.get_id())) {
+        // A new terrain has its chunks built after it enters; its regions make it input.
+        if (terrain.is_visible() && (terrain.get_data().get_region_count() > 0)) {
+            m_added_items.insert(terrain.get_id());
+            update_geometry_changed_locked();
+        }
+        return;
+    }
+    change_input_locked(terrain.get_id(), [this, &terrain](Input_state& state) {
+        state.registered        = true;
+        state.transform_matches = (root_relative(terrain) == state.root_from_node);
+        state.content_matches   = (hash_terrain_navigation_content(terrain.get_data()) == state.content_hash);
+    });
+}
+
+void Scene_navigation::on_terrain_unregistered(const Terrain& terrain)
+{
+    std::lock_guard<std::mutex> lock{m_mutex};
+    if (!m_mesh) {
+        return;
+    }
+    if (m_added_items.erase(terrain.get_id()) > 0) {
+        update_geometry_changed_locked();
+        return;
+    }
+    change_input_locked(terrain.get_id(), [](Input_state& state) {
+        state.registered = false;
+    });
+}
+
+void Scene_navigation::on_terrain_content_changed(const Terrain& terrain)
+{
+    std::lock_guard<std::mutex> lock{m_mutex};
+    if (!m_mesh || !m_input_states.contains(terrain.get_id())) {
+        return;
+    }
+    const Navigation_shape_hash current = hash_terrain_navigation_content(terrain.get_data());
+    change_input_locked(terrain.get_id(), [&current](Input_state& state) {
+        state.content_matches = (state.content_hash == current);
+    });
 }
 
 void Scene_navigation::on_export_settings_changed(const std::optional<Scene_export_settings>& export_settings)
@@ -520,23 +621,6 @@ void Scene_navigation::on_seeds_changed()
     std::vector<Navigation_seed> current;
     collect_current_seeds(current);
     update_seeds_changed(current);
-}
-
-void Scene_navigation::on_terrain_walkability_changed(const Terrain& terrain)
-{
-    std::lock_guard<std::mutex> lock{m_mutex};
-    if (!m_mesh) {
-        return;
-    }
-    const erhe::hash::Content_hash hash = terrain.get_data().hash_walkability();
-    const Navigation_shape_hash    current{.known = true, .bytes = hash.bytes};
-    for (const auto& [coordinate, chunk] : terrain.get_chunks()) {
-        if (chunk.mesh) {
-            change_input_locked(*chunk.mesh, [&current](Input_state& state) {
-                state.walkability_matches = (state.walkability_hash == current);
-            });
-        }
-    }
 }
 
 void Scene_navigation::update_seeds_changed(const std::span<const Navigation_seed> current)

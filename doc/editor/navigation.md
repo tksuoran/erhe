@@ -271,18 +271,21 @@ staleness hooks and the opened scene's input check use.
 The job's main-thread start lists the meshes with their root-relative
 transforms (`inverse(root.world_from_node) * world_from_node`, the
 world-space bake's space) and the render shapes of their primitives, and
-holds each distinct shape. A terrain chunk gives no triangles of its own:
-the start holds the chunk's terrain once, however many of its chunks are
-admitted, with the terrain's root-relative transform and the hash of its
-walkability layer (`Terrain_data::hash_walkability()`), which each chunk's
-entry records ("Staleness"). On the worker each shape is read once, however
+holds each distinct shape. A terrain chunk is no entry of its own: the
+start makes one entry (`Navigation_input_kind::terrain`) per terrain with
+an admitted chunk, holding the terrain's item id, its storage id as uid,
+its root-relative transform and its navigation content hash
+(`hash_terrain_navigation_content()`: XXH3-128 over the sample spacing,
+the region size, `Terrain_data::hash_heights()`, which covers the allocated
+regions, and `hash_walkability()` - what `make_navigation_triangles()`
+reads). On a terrain of 1024 x 1024 samples the hash takes 0.2 - 0.3 ms
+(Linux headless Release build). On the worker each shape is read once, however
 many nodes share it: its triangle soup
 (`Primitive_shape::get_triangle_soup()`, resident or read back from its
 file) or, for a geometry-normative shape, the triangles
 `erhe::primitive::derive_triangle_soup()` derives from its Geometry (one
 derive per Geometry at a time) - the two sources an Export reads for the
-mesh keys. A chunk's resident collision soup (`Terrain_chunk::surface`) is
-read for its content hash alone. The positions are transformed per node; a
+mesh keys. The positions are transformed per node; a
 transform with a negative determinant flips each triangle's winding, so a
 mirrored floor stays walkable. A mesh that yields no triangles (a soup that
 cannot be read, a shape without facets) is left out, counted in
@@ -301,8 +304,9 @@ across the quads, not the edges of whole triangles, and ground too steep to
 walk is steep polygons. A slope limit or radius outside the terrain's limits
 (`agent_max_slope` 0, a radius over 64 sample spacings) fails the build with
 the reason; a terrain that yields no triangles is counted in
-`skipped_mesh_count` by its name. `input_mesh_count` counts the chunks and
-`input_triangle_count` the terrain's triangles. The log gives the listing's
+`skipped_mesh_count` by its name. `input_mesh_count` counts the chunks,
+`input_shape_count` the meshes' shapes alone and `input_triangle_count` the
+terrain's triangles. The log gives the listing's
 time and the terrain triangles' time: on a terrain of 1024 x 1024 samples
 the listing takes about 1 ms on the main thread and the triangles 110 - 140
 ms on the worker (Linux headless Release build).
@@ -410,9 +414,15 @@ reachable and total area, tiles, time, the steep polygons and their area
 ## Staleness
 
 Change-driven, compared with what the build read; nothing is compared per
-frame. The record names meshes and seed nodes by their item id (never reused
-in a session) and holds the render shapes it read, so a freed address taken by
-a new mesh or shape never compares as the built one.
+frame. The record names meshes, terrains and seed nodes by their item id
+(never reused in a session) and holds the render shapes it read, so a freed
+address taken by a new mesh or shape never compares as the built one. A
+terrain is compared by its content, not by its chunk meshes: the hooks of a
+chunk mesh are its terrain's (its transform hook compares the terrain's
+transform, its flag hook gives the terrain's admission, its primitive,
+registration and unregistration hooks are ignored), so a chunk rebuild that
+changes no navigation content (the walkability overlay's rebuild after a
+slope setting edit, a surface stroke, a palette) leaves the mesh current.
 
 - `on_mesh_transform_changed`, `on_mesh_primitives_changed`, `register_mesh`
   / `unregister_mesh` of `Scene_root` (the hooks `World_space_validity`
@@ -436,13 +446,20 @@ a new mesh or shape never compares as the built one.
   the value back ends it. `seed_search_radius`, `seed_search_height` and
   `mode` are not build settings: a search extent edit is applied by the next
   build request, which floods again ("Job").
-- `Scene_navigation::on_terrain_walkability_changed(terrain)`, which the
-  change site of a terrain's walkability layer calls: while the layer's hash
-  differs from the one the build read, the terrain's chunks are "geometry
-  changed"; the undo that restores the layer ends it. The record keeps the
-  hash per chunk entry (`Navigation_input_entry::walkability_hash`), so the
-  job's flood-alone test sees a changed layer too; it is not saved, since
-  the chunks of a reopened scene are new meshes anyway.
+- `Scene_navigation::on_terrain_content_changed(terrain)`, which
+  `Terrain_system::on_navigation_content_changed()` passes on from the
+  change sites of a terrain's heights, walkability layer and regions (a
+  height or walkability stroke's end, its undo and redo, a region add or
+  remove and its undo, a resample and its undo; never per dab): while
+  `hash_terrain_navigation_content()` differs from the built hash, the
+  terrain is "geometry changed"; the undo that restores the content ends it,
+  also for a sculpt stroke. The entry's hash is part of the job's
+  flood-alone test.
+- `on_terrain_registered` / `on_terrain_unregistered` (`Scene_root`'s node
+  registration): a built terrain that leaves the scene (deleted) is
+  "geometry changed" until it is back with its transform and content; a
+  visible terrain with regions the build did not read entering is "geometry
+  changed".
 - `Scene_root::on_navigation_seed_changed()` and the unregistration of a seed
   node, and a transform observer (`Xformable::add_transform_observer()`) on
   each built seed node: when the scene's seed nodes or their points differ
@@ -461,11 +478,13 @@ nor a prepared asset carries it, and the Scene item does not name it.
 - The item's payload is the byte form of `write_navigation_mesh()` ("Types"),
   whose build record holds what the open compares: the seed search extents of
   the last flood; per seed its node's glTF uid, name, point (in the scene
-  root's space) and result; per input mesh its glTF uid, its root-relative
-  transform and the content hash of each primitive's render shape
-  (`doc/erhe/primitive.md` "Content hash"; the build sets a missing one from
-  the soup it read or the triangles it derived, which is the hash a reopen of
-  the saved file computes). Its meta is the build statistics (tile and input
+  root's space) and result; per input entry its kind, its uid and its
+  root-relative transform, and for a mesh (named by its glTF uid) the
+  content hash of each primitive's render shape (`doc/erhe/primitive.md`
+  "Content hash"; the build sets a missing one from the soup it read or the
+  triangles it derived, which is the hash a reopen of the saved file
+  computes), for a terrain (named by its storage id) its navigation content
+  hash ("Input"). Its meta is the build statistics (tile and input
   counts, skipped meshes, `build_ms`, `flood_ms`), which the key leaves out.
 - The key (`make_navigation_mesh_key`) is the content hash of the kind, the
   code version `c_navigation_mesh_code_version`, the stamp
@@ -490,10 +509,12 @@ Opening the scene file (`open_scene_gltf`, not a prepared run, not an open
 as foreign glTF; `load_navigation_item()`) reads the item the record names
 and installs it with its visualization, after the opened nodes are in the
 scene and their transforms propagated. The input record is rebuilt against
-the opened scene by glTF uid: a saved mesh the scene lacks, a mesh whose
-render shapes' content hashes differ from the saved ones, a transform not
+the opened scene by glTF uid and terrain storage id (the terrains are
+loaded before the item is read): a saved mesh or terrain the scene lacks, a
+mesh whose render shapes' content hashes differ from the saved ones, a
+terrain whose navigation content hash does, a transform not
 bit-equal to the saved one, a mesh the input admission no longer admits, and
-an input mesh the build did not read are "geometry changed"; the scene's
+an input mesh or terrain the build did not read are "geometry changed"; the scene's
 build settings against the saved ones are "settings changed", and its seed
 nodes and points against the saved seeds (by uid) "seeds changed" - the
 reasons of "Staleness", which from then on follow the live edits (an undo of a

@@ -186,10 +186,16 @@ void write_record(Byte_writer& writer, const Navigation_build_record& record)
     writer.write(static_cast<uint32_t>(record.input.size()));
     for (const Navigation_record_input& input : record.input) {
         writer.write_string(input.uid);
+        writer.write(static_cast<uint8_t>(input.kind));
         for (int column = 0; column < 4; ++column) {
             for (int row = 0; row < 4; ++row) {
                 writer.write(input.root_from_node[column][row]);
             }
+        }
+        if (input.kind == Navigation_input_kind::terrain) {
+            writer.write(static_cast<uint8_t>(input.content_hash.known ? 1 : 0));
+            writer.write_bytes(input.content_hash.bytes.data(), input.content_hash.bytes.size());
+            continue;
         }
         writer.write(static_cast<uint32_t>(input.shape_hashes.size()));
         for (const Navigation_shape_hash& hash : input.shape_hashes) {
@@ -230,15 +236,28 @@ void write_record(Byte_writer& writer, const Navigation_build_record& record)
     }
     for (uint32_t i = 0; i < input_count; ++i) {
         Navigation_record_input input{};
-        if (!reader.read_string(input.uid)) {
+        uint8_t                 kind = 0;
+        if (!reader.read_string(input.uid) || !reader.read(kind) || (kind > static_cast<uint8_t>(Navigation_input_kind::terrain))) {
             return false;
         }
+        input.kind = static_cast<Navigation_input_kind>(kind);
         for (int column = 0; column < 4; ++column) {
             for (int row = 0; row < 4; ++row) {
                 if (!reader.read(input.root_from_node[column][row])) {
                     return false;
                 }
             }
+        }
+        if (input.kind == Navigation_input_kind::terrain) {
+            uint8_t                  known = 0;
+            std::span<const uint8_t> bytes;
+            if (!reader.read(known) || !reader.read_span(input.content_hash.bytes.size(), bytes)) {
+                return false;
+            }
+            input.content_hash.known = (known != 0);
+            std::copy(bytes.begin(), bytes.end(), input.content_hash.bytes.begin());
+            record.input.push_back(std::move(input));
+            continue;
         }
         uint32_t hash_count = 0;
         if (!reader.read(hash_count)) {
