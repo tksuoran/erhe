@@ -263,6 +263,67 @@ Windowed build, a new scene (File > New Scene or the Create window).
    again and exit the editor while the bar shows: no crash, no error in
    `logs/log.txt`.
 
+## Increment 2: isotropy where the surface is not curved (proposed)
+
+User, 2026-11-29: "Even when the texture coordinate generation succeeds,
+the resulting coordnates can be quite anisotropic." and "Add first pass
+which computes local curvature and then our goal would be to do something
+like option 2 but: We want to 1) focus getting better isotropy where
+surface is not curved (planar, either horizontal or wall/cliff -like) -
+2) allow more anisotropy where surface is curved."
+
+Why the map of increment 1 is anisotropic: it starts from the planar
+projection, which stretches a slope along its fall line by 1 / cos(slope),
+and optimal transport moves area by the least displacement without
+reducing that stretch; and it maps the terrain's rectangle onto the same
+rectangle, which leaves no room to give a slope its true length.
+
+The method proposed, nothing of it built:
+
+- Pass 1, curvature: the Gaussian curvature of the drawn surface per
+  sample (the angle defect, 2 pi less the sum of the triangle angles at
+  the sample, over the sample's share of the surface area), smoothed over
+  a stated radius. Gaussian curvature is the measure of what cannot be
+  flattened: a plane, horizontal or a wall, and a straight crease between
+  two planes (the foot or the rim of a straight cliff) have none and
+  unfold without stretch; a cliff line that bends in plan, a peak, a pit
+  and a saddle have it. The flatness weight of a sample falls from 1
+  where the curvature is zero toward a floor where it is large.
+- Pass 2, the map: two coordinates per sample, minimizing over the
+  triangles, each measured against its true shape in space, an area term
+  (texture area against surface area, weighted everywhere) plus an
+  isotropy term (the ratio of the two stretches, weighted by the flatness
+  of pass 1) plus a barrier that grows without bound as a triangle
+  degenerates, so no step can fold a triangle. Where the surface is flat
+  the map approaches an unfolding; the stretch a curved surface forces is
+  left to the curved places.
+- The domain is free: the coordinates of the terrain's border follow the
+  surface, and the map is fixed only against translation and rotation
+  (one corner and the direction of one side). Palette textures tile, so
+  the texture domain need not be the terrain's rectangle (R1).
+- Coarse to fine as in increment 1, starting on each level from the
+  level below, and on the coarsest from the planar map or from increment
+  1's map.
+
+Questions for the user, each with a recommendation:
+
+- Q7 The curvature of pass 1. Recommended: Gaussian curvature as above,
+  so that creases cost nothing. The alternative, any bending (mean
+  curvature), also relaxes isotropy along straight creases, where it is
+  not needed.
+- Q8 Area against isotropy. Recommended: area weighted everywhere and
+  isotropy weighted by flatness, one user value setting the balance; the
+  result is close to area preserving, no longer exactly. An exact area
+  constraint is the alternative, with a harder solver.
+- Q9 The free domain. Recommended: free, as above. Keeping the terrain's
+  rectangle keeps a uniformly tilted terrain stretched.
+- Q10 Relation to increment 1. Recommended: a second method beside the
+  optimal transport map, chosen per generate, until the comparison on real
+  terrains is made; then the weaker one goes.
+- Q11 The smoothing radius of the curvature and the weight's falloff:
+  two more user values, or fixed? Recommended: fixed defaults in metres,
+  exposed over MCP only, until terrains show what they should be.
+
 ## Later
 
 - The palette's layer materials sample at texcoord 0 scaled to metres in
