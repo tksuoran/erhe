@@ -54,6 +54,15 @@ User, 2026-11-29, step 4:
   sample textures using it as texcoord source - as a new option for UV0,
   UV1, World XZ etc."
 
+User, 2026-11-29, on step 3's test: "The Terrain texture coord generation
+can fail with folds - Can make make the generation always pass, add some
+sort of relaxation for / near folds?" Built: the solver keeps every
+triangle over a floor and never returns a fold; a fold came from the
+prolongation of an odd grid side, which now covers the side exactly; a
+relaxation near the folds, with a scale toward the identity as the last
+resort, is the guarantee (`doc/erhe/terrain.md` "Relaxation"). The
+generate job has no `failed` outcome.
+
 ## Where the code stands
 
 - Texcoord 0 of a chunk vertex is the terrain UV of its sample, the local
@@ -123,8 +132,9 @@ User, 2026-11-29, step 4:
   triangles) and the iteration counts per level. No editor type.
 - U1.2 Coarse to fine as in "The method"; double precision for u; the same
   input gives the same output bit for bit on one machine.
-- U1.3 The map has no folded triangle, keeps the four corners and maps
-  each side to itself.
+- U1.3 The map has no folded triangle (none under the floor of
+  `doc/erhe/terrain.md` "Relaxation", for any valid density grid), keeps the
+  four corners and maps each side to itself.
 - U1.4 A tolerance and an iteration limit per level are parameters; the
   result reports whether the tolerance was reached.
 - U1.5 The solver takes a cancel request between iterations.

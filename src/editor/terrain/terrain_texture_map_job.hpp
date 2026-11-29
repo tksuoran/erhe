@@ -49,8 +49,7 @@ enum class Texture_map_job_outcome : unsigned int
     applied,
     cancelled,
     discarded, // the heights or the regions changed while it solved (R6)
-    refused,   // the apply refused: the terrain left its scene, the regions changed
-    failed     // the solved map folds a triangle
+    refused    // the apply refused: the terrain left its scene, the regions changed
 };
 
 [[nodiscard]] auto c_str(Texture_map_job_state state) -> const char*;

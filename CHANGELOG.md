@@ -14,6 +14,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `parse_texgen_mode()`, the snake_case names of the modes (`doc/erhe/primitive.md` "Texgen modes").
 - `erhe::scene_renderer`: the material record field `terrain_uv_scale` (`Material_struct::terrain_uv_scale`,
   `Material_record_inputs::terrain_uv_scale`, `doc/erhe/scene_renderer.md` "Terrain UV scale of a material record").
+- `erhe::terrain`: `Transport_result::relaxed_cells` and `last_resort_used`, `Transport_level_report::relaxed_cells`
+  and `relaxation_scale`: a solve keeps every triangle over a floor, so `Area_error::folded_triangle_count` of a
+  `solve_area_transport()` result is always 0 (`doc/erhe/terrain.md` "Relaxation").
 - `erhe::primitive`: indexed edge lines (`doc/erhe/primitive.md` "Indexed edge lines") - `Indexed_edge`,
   `indexed_edge_no_vertex`, `indexed_edge_byte_size`, `Indexed_edge_range`, `Indexed_edge_lines`,
   `make_indexed_edge_lines()`, `Buffer_info::indexed_edge_line_stream`, `Buffer_mesh::indexed_edge_lines` and

@@ -44,7 +44,7 @@ public:
     double max_abs_log            {0.0}; // infinity when a triangle folds
     double rms_log                {0.0}; // infinity when a triangle folds
     double max_abs_quad_log       {0.0}; // the same per quad, the quantity the equation controls
-    int    folded_triangle_count  {0};
+    int    folded_triangle_count  {0}; // always 0 in a solve_area_transport() result
 };
 
 class Transport_level_report
@@ -55,6 +55,8 @@ public:
     int        iterations       {0};
     int        linear_iterations{0}; // newton only: the inner solves' iterations in total
     int        corrections      {0}; // defect corrections of the equation's targets
+    int        relaxed_cells    {0}; // cells whose v the relaxation of the level's start changed
+    double     relaxation_scale {1.0}; // under 1 when the last resort scaled the start's displacements
     Area_error start_error;
     Area_error end_error;
     bool       tolerance_reached{false};
@@ -69,6 +71,8 @@ public:
     Area_error                          planar_error; // of the zero displacement
     Area_error                          error;
     std::vector<Transport_level_report> levels;       // coarsest first
+    int                                 relaxed_cells    {0}; // over all levels
+    bool                                last_resort_used {false};
     bool                                tolerance_reached{false};
     bool                                cancelled        {false};
 };

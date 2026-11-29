@@ -451,9 +451,13 @@ coarse to fine.
   grid point in grid spacings ((cells_x + 1) x (cells_z + 1), row major with
   z as the row), the area error of the zero displacement and of the result,
   a `Transport_level_report` per level (size, iterations, inner iterations,
-  defect corrections, error at start and end, whether the tolerance was
-  reached, seconds), `tolerance_reached` and `cancelled`. A cancelled result
-  has no displacements.
+  defect corrections, the cells the relaxation changed and the last resort's
+  scale ("Relaxation"), error at start and end, whether the tolerance was
+  reached, seconds), `relaxed_cells` (over all levels), `last_resort_used`,
+  `tolerance_reached` and `cancelled`. A cancelled result has no
+  displacements; any other result keeps every triangle over the floor of
+  "Relaxation", so its `folded_triangle_count` is always 0 and its errors
+  are finite.
 - `Area_error` over the triangles: each triangle of a quad is due half the
   quad's share of the texture area (the density's resolution is the quad);
   `max_abs_log` and `rms_log` of log(image area / due area), infinity when
@@ -497,15 +501,22 @@ coarse to fine.
 
 ### Levels
 
-- The densities are restricted by 2 x 2 means while both sides have more
-  than `coarsest_cells` cells. An odd side of n cells coarsens to (n + 1) / 2
-  cells, the last mean repeating the last fine cell, so the coarse grid
-  covers one fine cell more than the fine one (3 x 5 regions of 128: 383 x
-  639 cells, then 192 x 320, 96 x 160, 48 x 80, 24 x 40).
+- The densities are restricted while both sides have more than
+  `coarsest_cells` cells. A side of n cells coarsens to m = (n + 1) / 2
+  cells (3 x 5 regions of 128: 383 x 639 cells, then 192 x 320, 96 x 160,
+  48 x 80, 24 x 40) that cover it exactly: coarse cell k spans [k r, (k + 1)
+  r] fine cells, r = n / m, and its density is the mean over that span
+  weighted by the overlap of each fine cell. An even side has r = 2: the
+  2 x 2 means.
 - The coarsest level starts from v = 0, the identity map. A finer level
-  starts from 4 times the bilinear interpolation of the coarse v between
-  coarse cell centres (u scales with the square of the cell size), which is
-  the bilinear interpolation of the coarse map at the fine grid points.
+  starts from the quadratic B-spline whose control points are the coarse v
+  at the coarse cell centres (reflected at the sides), evaluated at the fine
+  cell centres and scaled by rx rz (u scales with the square of the cell
+  size). The B-spline's second derivative is continuous, so every fine
+  cell gets the curvature of the coarse cells around it; a linear
+  interpolation at a ratio other than 2 puts it into some fine cells only
+  and folds them where the map compresses strongly.
+- The prolonged start then passes the relaxation ("Relaxation").
 - A level ends when the triangle error is under the tolerance, at the
   iteration limit, or when the equation is solved to a tenth of the
   tolerance and a correction round no longer lowers the error.
@@ -516,15 +527,65 @@ coarse to fine.
   H applied to the second differences of d) projected to zero mean, by
   BiCGStab to a relative residual of 0.01 with the Poisson solve as
   preconditioner; the step halves until H stays positive definite in every
-  cell, the residual falls and no triangle folds.
+  cell, the residual falls and every triangle stays over the floor of
+  "Relaxation", the test the result is measured by (the same grid point
+  map and triangles); no such step ends the level's iteration.
 - Fixed point of Benamou, Froese and Oberman: L v_new = sqrt(H_xx^2 + H_zz^2
-  + 2 H_xz^2 + 2 target) - 2, one Poisson solve per step; no fold check.
+  + 2 H_xz^2 + 2 target) - 2, one Poisson solve per step; a step that leaves
+  a triangle at or under the floor is not taken and ends the iteration.
 - Measured (`Area_transport.DISABLED_benchmark_small`, the table below):
   both reach the same map to three digits. Newton takes 2 to 9 iterations
   per level with 2 to 3 inner iterations each; the fixed point takes 6 to
   36, and 50 (the limit) on the finest level of the rough noise. Newton is
   faster on the noise fields (256: 0.37 s against 0.63 s) and as fast on
   the others, so it is the default.
+
+### Relaxation
+
+- The floor: a triangle is valid when twice its image area is over 0.1 times
+  the lesser of its cell's target and 1 (a tenth of its due area, or of its
+  plan area where it is due more than that). The identity map gives every
+  triangle twice area 1, so it is valid for every density grid.
+- Where a map can go under the floor: only at a level's start. The
+  coarsest level starts from the identity; the Newton and fixed point
+  guards ("Iteration") keep every accepted v valid; the defect correction
+  changes the targets, not v; the best v kept is one of those; the result's
+  grid point map is the guard's map. The prolongation is the one step that
+  can produce an invalid map.
+- The relaxation of a level's start: when a triangle is under the floor,
+  rounds with a neighbourhood radius of 1, 2, 4 .. 32 cells replace v, over
+  the cells within the radius of a cell with an invalid triangle (in both
+  axes), by 2 radius Jacobi sweeps of the mean of its four neighbours (the
+  sides reflected, the cells outside fixed); each round marks the cells
+  again. The cells it changed are the level's `relaxed_cells`; v outside
+  them is untouched.
+- The last resort, when a triangle is still under the floor: v scaled by
+  one factor t. A triangle's twice area is 1 + b t + c t^2 (b, c from its
+  displacement differences), over the floor at t = 0; t is 0.9 times the
+  least first crossing of the floor over all triangles, capped at 1, then
+  halved while the map is not valid. Every halving is finite and t = 0 is
+  the identity, so it ends with a valid map. The level reports t as
+  `relaxation_scale`, the result `last_resort_used`; the level's iteration
+  then starts from the scaled map.
+- So the start of every level is valid, every iteration keeps it valid,
+  and every result keeps every triangle over the floor.
+- Diagnosis (2026-11-29): the solver before the fix returned folds where the
+  finest level's prolonged start folded; from a folded start the Newton
+  guard rejects every step, so the start was returned. Two causes: an odd
+  side's coarse grid covered one fine cell more, so the coarse map did not
+  keep the fine side, and the reflection then put the whole mismatch into
+  the last row or column of cells, which folded where the edge is less dense
+  than the mean (a user's terrain of one region of 64 with a 44 m plateau
+  rim: 115 folded triangles, all but one in the last row and column); and,
+  rarely, an interior cell where the coarse map compresses strongly. The
+  exact coverage and the B-spline ("Levels") remove both on every fixture
+  of the tests; the relaxation remains the guarantee.
+- Measured once over 3300 random grids (sizes 2 to 96 per side, log-uniform
+  densities up to 10^4 per cell, in blocks, as sparse spikes or as lines;
+  some with the fixed point or a coarsest size of 4 to 15): no fold and no
+  triangle under the floor; 57 needed the relaxation, 8 of them the last
+  resort, after which the level's iteration brought the rms error under the
+  planar one in each.
 
 ### Measured (U4.2)
 
@@ -537,15 +598,20 @@ first.
 
 | Samples | Field | Time | Iterations | Planar error | Error | Reached |
 |---|---|---|---|---|---|---|
-| 64 | smooth noise | 0.010 s | 2, 2 | 0.57 / 0.18 | 0.065 / 0.016 | yes |
+| 64 | smooth noise | 0.010 s | 3, 1 | 0.57 / 0.18 | 0.065 / 0.016 | yes |
 | 64 | rough noise | 0.024 s | 4, 6 | 0.99 / 0.34 | 0.34 / 0.088 | no |
-| 64 | cliff | 0.025 s | 6, 4 | 1.48 / 0.52 | 0.19 / 0.050 | no |
-| 128 | smooth noise | 0.031 s | 3, 3, 2 | 0.62 / 0.18 | 0.077 / 0.015 | yes |
-| 128 | rough noise | 0.075 s | 5, 4, 6 | 1.00 / 0.33 | 0.35 / 0.089 | no |
-| 128 | cliff | 0.060 s | 8, 5, 3 | 1.62 / 0.39 | 0.27 / 0.052 | no |
-| 256 | smooth noise | 0.092 s | 3, 4, 3, 2 | 0.76 / 0.18 | 0.084 / 0.016 | yes |
+| 64 | cliff | 0.025 s | 5, 4 | 1.48 / 0.52 | 0.19 / 0.050 | no |
+| 128 | smooth noise | 0.031 s | 3, 3, 1 | 0.62 / 0.18 | 0.078 / 0.015 | yes |
+| 128 | rough noise | 0.075 s | 3, 4, 6 | 1.00 / 0.33 | 0.35 / 0.089 | no |
+| 128 | cliff | 0.060 s | 8, 3, 3 | 1.62 / 0.39 | 0.27 / 0.052 | no |
+| 256 | smooth noise | 0.092 s | 3, 4, 3, 1 | 0.76 / 0.18 | 0.087 / 0.016 | yes |
 | 256 | rough noise | 0.37 s | 4, 6, 4, 7 | 1.07 / 0.33 | 0.41 / 0.089 | no |
-| 256 | cliff | 0.42 s | 9, 6, 5, 5 | 1.77 / 0.32 | 0.22 / 0.050 | no |
+| 256 | cliff | 0.42 s | 5, 6, 4, 5 | 1.77 / 0.32 | 0.22 / 0.050 | no |
+
+The times are those of the linear prolongation on an idle machine; the
+B-spline prolongation costs nine products per fine cell once per level,
+which does not change them measurably. None of these fields needs the
+relaxation.
 
 - 1024 and 4096 samples per side are not measured yet
   (`Area_transport.DISABLED_benchmark_1024` runs 1024). The cost per
@@ -553,15 +619,14 @@ first.
 - Where it degrades: the map is smooth, so density that varies at the
   sample scale (the rough noise, the cliff's edges) leaves an error no
   gradient map at the grid points removes: about 0.2 to 0.4 largest and 0.05
-  to 0.09 rms, against 1 to 1.8 and 0.3 to 0.5 for the planar map. No map
-  folded in any run. The start error of a finer level is up to about 4.5
-  times the tolerance on the smooth noise and up to 13 times on the rough
-  fields, where the finer level adds density detail the coarser one did
-  not see.
-- Memory: about 20 doubles per finest cell (v twice, the best v, the
+  to 0.09 rms, against 1 to 1.8 and 0.3 to 0.5 for the planar map. The
+  start error of a finer level is up to about 4 times the tolerance on the
+  smooth noise and up to 9.4 times on the rough fields, where the finer
+  level adds density detail the coarser one did not see.
+- Memory: about 20 doubles and 2 bytes per finest cell (v twice, the best v, the
   equation targets, the transform scratch, two grid point maps, seven inner
-  solve vectors, the level targets and the result): about 2.7 GB at 4096 x
-  4096, allocated once per solve.
+  solve vectors, the level targets and the result, and the relaxation's two
+  marks): about 2.7 GB at 4096 x 4096, allocated once per solve.
 - The same input gives the same result bit for bit on one machine: one
   thread and a fixed order of every sum.
 
@@ -688,8 +753,12 @@ plane and of undrawn quads, zero displacement for flat and tilted fields,
 the normalized arc length of a field varying along x, smooth noise on 3 x 5
 regions of 64 reaching the tolerance without a fold with the sides kept,
 each finer level starting under 5 times the tolerance and a second solve
-equal bit for bit, the cliff unfolded and below its planar error, and
-cancel), texture displacements (written in region units from a grid field
+equal bit for bit, the cliff unfolded and below its planar error, cancel,
+fields that folded before the fix without fold or triangle under the floor,
+relaxation or last resort and with the sides kept (a user's plateau rim,
+vertical steps, a spike, a pit, one extreme quad, terraces with Newton and
+the fixed point, a rim), a grid whose relaxation stays local and one that
+needs the last resort, each deterministic), texture displacements (written in region units from a grid field
 over an L of regions, cleared and swapped back bit for bit, the freshness,
 zero displacements for a region added to a terrain that has them and a
 region taken out and inserted back, chunk texcoords as the terrain UV plus

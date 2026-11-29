@@ -300,4 +300,184 @@ TEST(Area_transport, DISABLED_benchmark_1024)
     run_benchmark(256, 4);
 }
 
+// Fold fixtures (doc/erhe/terrain.md "Relaxation"): density grids that folded before the prolongation covered odd sides
+// exactly, and grids that still need the relaxation.
+class Density_grid
+{
+public:
+    int                 cells_x{0};
+    int                 cells_z{0};
+    std::vector<double> densities;
+};
+
+[[nodiscard]] auto make_grid(const int cells_x, const int cells_z, const std::function<double(int i, int j)>& density) -> Density_grid
+{
+    Density_grid grid{.cells_x = cells_x, .cells_z = cells_z, .densities = {}};
+    grid.densities.reserve(static_cast<std::size_t>(cells_x) * static_cast<std::size_t>(cells_z));
+    for (int j = 0; j < cells_z; ++j) {
+        for (int i = 0; i < cells_x; ++i) {
+            grid.densities.push_back(density(i, j));
+        }
+    }
+    return grid;
+}
+
+// The floor of area_transport.cpp: twice a triangle's area over 0.1 of the lesser of its cell's target and 1.
+[[nodiscard]] auto count_under_floor(const Density_grid& grid, const Transport_result& result) -> int
+{
+    double sum = 0.0;
+    for (const double density : grid.densities) {
+        sum += density;
+    }
+    const double scale = static_cast<double>(grid.densities.size()) / sum;
+    const int    width = grid.cells_x + 1;
+    const auto   at    = [&](const int a, const int b) -> glm::dvec2 {
+        return glm::dvec2{static_cast<double>(a), static_cast<double>(b)} + result.displacements[static_cast<std::size_t>((b * width) + a)];
+    };
+    int count = 0;
+    for (int j = 0; j < grid.cells_z; ++j) {
+        for (int i = 0; i < grid.cells_x; ++i) {
+            const glm::dvec2 e11   = at(i + 1, j + 1) - at(i, j);
+            const glm::dvec2 e01   = at(i, j + 1) - at(i, j);
+            const glm::dvec2 e10   = at(i + 1, j) - at(i, j);
+            const double     a     = (e11.x * e01.y) - (e11.y * e01.x);
+            const double     b     = (e10.x * e11.y) - (e10.y * e11.x);
+            const double     floor = 0.1 * std::min(scale * grid.densities[static_cast<std::size_t>((j * grid.cells_x) + i)], 1.0);
+            count += ((a > floor) && (b > floor)) ? 0 : 1;
+        }
+    }
+    return count;
+}
+
+class Fixture_check
+{
+public:
+    Transport_iteration iteration     {Transport_iteration::newton};
+    int                 coarsest_cells{32};
+    bool                deterministic {false}; // solve twice and compare bit for bit
+};
+
+[[nodiscard]] auto solve_and_check(const char* name, const Density_grid& grid, const Fixture_check& check) -> Transport_result
+{
+    Transport_parameters parameters{};
+    parameters.iteration      = check.iteration;
+    parameters.coarsest_cells = check.coarsest_cells;
+    const Transport_result result = erhe::terrain::solve_area_transport(grid.densities, grid.cells_x, grid.cells_z, parameters);
+    EXPECT_EQ(result.error.folded_triangle_count, 0) << name;
+    EXPECT_EQ(count_under_floor(grid, result), 0) << name;
+    EXPECT_TRUE(std::isfinite(result.error.max_abs_log) && std::isfinite(result.error.rms_log)) << name;
+    EXPECT_LT(result.error.rms_log, result.planar_error.rms_log) << name;
+    const Terrain_density sides{.samples = {}, .cells_x = grid.cells_x, .cells_z = grid.cells_z, .densities = {}};
+    expect_sides_kept(sides, result);
+    if (check.deterministic) {
+        const Transport_result again = erhe::terrain::solve_area_transport(grid.densities, grid.cells_x, grid.cells_z, parameters);
+        EXPECT_EQ(std::memcmp(again.displacements.data(), result.displacements.data(), result.displacements.size() * sizeof(glm::dvec2)), 0) << name;
+        EXPECT_EQ(again.relaxed_cells, result.relaxed_cells) << name;
+    }
+    return result;
+}
+
+// The plateau with a sheer rim of a user's terrain (44 m over one sample, 2026-11-29): its densities above 5, rounded,
+// in a 33 x 33 crop; the solver before the fix folded 47 triangles of it.
+[[nodiscard]] auto make_user_plateau() -> Density_grid
+{
+    class Entry
+    {
+    public:
+        int    i;
+        int    j;
+        double density;
+    };
+    static constexpr Entry entries[] = {
+        {14, 10,  8}, {15, 10, 11}, {16, 10,  9}, {11, 11, 26}, {12, 11, 37}, {13, 11, 43}, {14, 11, 40}, {15, 11, 35},
+        {16, 11, 38}, {17, 11, 29}, { 9, 12, 16}, {10, 12, 38}, {11, 12, 38}, {12, 12, 18}, {17, 12, 31}, {18, 12, 32},
+        {19, 12,  6}, { 8, 13, 23}, { 9, 13, 33}, {10, 13, 29}, {18, 13, 27}, {19, 13, 33}, {20, 13, 14}, { 7, 14, 15},
+        { 8, 14, 33}, { 9, 14, 22}, {19, 14, 19}, {20, 14, 33}, {21, 14, 23}, { 6, 15,  9}, { 7, 15, 36}, { 8, 15, 31},
+        {20, 15, 10}, {21, 15, 32}, {22, 15, 27}, { 5, 16, 16}, { 6, 16, 35}, { 7, 16, 36}, {21, 16,  6}, {22, 16, 31},
+        {23, 16, 28}, { 4, 17, 10}, { 5, 17, 34}, { 6, 17, 29}, {23, 17, 30}, {24, 17, 32}, {25, 17,  8}, { 4, 18, 37},
+        { 5, 18, 33}, {24, 18, 25}, {25, 18, 34}, {26, 18, 19}, { 3, 19, 19}, { 4, 19, 37}, {25, 19, 14}, {26, 19, 32},
+        {27, 19, 20}, { 3, 20, 34}, { 4, 20, 24}, {26, 20, 12}, {27, 20, 32}, {28, 20, 16}, { 3, 21, 42}, { 4, 21,  6},
+        {27, 21, 17}, {28, 21, 32}, {29, 21, 11}, { 2, 22, 39}, { 3, 22, 41}, {28, 22, 23}, {29, 22, 26}, { 1, 23, 27},
+        { 2, 23, 37}, {28, 23,  8}, {29, 23, 34}, { 1, 24, 37}, { 2, 24, 18}, {29, 24, 41}, { 0, 25, 30}, { 1, 25, 36},
+        {29, 25, 44}, { 0, 26, 39}, { 1, 26, 13}, {29, 26, 44}, { 0, 27, 39}, {29, 27, 42}, { 0, 28, 29}, {29, 28, 40},
+        {30, 28,  5}, { 0, 29, 15}, {29, 29, 40}, {30, 29,  6}, { 0, 30,  7}, {29, 30, 42}, {29, 31, 43}, {28, 32, 11},
+        {29, 32, 39}
+    };
+    Density_grid grid = make_grid(33, 33, [](const int, const int) { return 1.0; });
+    for (const Entry& entry : entries) {
+        grid.densities[static_cast<std::size_t>((entry.j * 33) + entry.i)] = entry.density;
+    }
+    return grid;
+}
+
+TEST(Area_transport, user_plateau_rim_does_not_fold)
+{
+    const Transport_result result = solve_and_check("user plateau", make_user_plateau(), Fixture_check{.deterministic = true});
+    EXPECT_EQ(result.relaxed_cells, 0);
+    EXPECT_FALSE(result.last_resort_used);
+}
+
+TEST(Area_transport, vertical_steps_do_not_fold)
+{
+    for (const double step : {50.0, 150.0, 500.0}) {
+        const Density_grid line = make_grid(63, 63, [step](const int i, const int) { return (i == 31) ? step : 1.0; });
+        const Density_grid half = make_grid(63, 63, [step](const int i, const int) { return (i >= 31) ? step : 1.0; });
+        EXPECT_EQ(solve_and_check("step line", line, Fixture_check{}).relaxed_cells, 0) << step;
+        EXPECT_EQ(solve_and_check("step half", half, Fixture_check{}).relaxed_cells, 0) << step;
+    }
+}
+
+TEST(Area_transport, spike_pit_and_one_extreme_quad_do_not_fold)
+{
+    const Density_grid spike = make_grid(63, 63, [](const int i, const int j) { return ((std::abs(i - 31) <= 1) && (std::abs(j - 31) <= 1)) ? 500.0 : 1.0; });
+    const Density_grid pit   = make_grid(63, 63, [](const int i, const int j) {
+        const int ring = std::max(std::abs(i - 31), std::abs(j - 31));
+        return ((ring == 1) || (ring == 2)) ? 500.0 : 1.0;
+    });
+    const Density_grid quad  = make_grid(63, 63, [](const int i, const int j) { return ((i == 20) && (j == 40)) ? 1.0e4 : 1.0; });
+    EXPECT_EQ(solve_and_check("spike", spike, Fixture_check{}).relaxed_cells, 0);
+    EXPECT_EQ(solve_and_check("pit",   pit,   Fixture_check{}).relaxed_cells, 0);
+    EXPECT_EQ(solve_and_check("quad",  quad,  Fixture_check{}).relaxed_cells, 0);
+}
+
+TEST(Area_transport, terraces_and_rim_do_not_fold)
+{
+    const Density_grid terraces = make_grid(63, 63, [](const int i, const int) { return ((i % 8) == 3) ? 500.0 : 1.0; });
+    const Density_grid rim      = make_grid(63, 63, [](const int i, const int j) { return (std::max(std::abs(i - 31), std::abs(j - 31)) == 12) ? 500.0 : 1.0; });
+    EXPECT_EQ(solve_and_check("terraces", terraces, Fixture_check{}).relaxed_cells, 0);
+    EXPECT_EQ(solve_and_check("terraces fixed point", terraces, Fixture_check{.iteration = Transport_iteration::fixed_point}).relaxed_cells, 0);
+    EXPECT_EQ(solve_and_check("rim", rim, Fixture_check{}).relaxed_cells, 0);
+}
+
+// From a random grid: a prolonged start with triangles under the floor.
+TEST(Area_transport, relaxation_is_local)
+{
+    static constexpr double rows[3][7] = {
+        {0x1.40c4aa7e96828p+0, 0x1.104ac1741f646p+1, 0x1.35493ced78665p+0, 0x1.2a909d4abd8cap+5, 0x1.c21beedc9811dp+2, 0x1.6e91c6f4deac3p+2, 0x1.ed01a77024e6ap+2},
+        {0x1.3b01882627969p+6, 0x1.249cdb0dd9dedp+0, 0x1.d721751d59b0bp+1, 0x1.9c11a79b12fb7p+6, 0x1.f95d019afb0d9p+6, 0x1.6815cbd4ab455p+4, 0x1.60de59eb17e35p+2},
+        {0x1.68b72f50acc6ap+0, 0x1.6570ca9e62e89p+2, 0x1.3def50f7161a7p+4, 0x1.02280f503f82fp+3, 0x1.a51ea06861f95p+7, 0x1.1575daf63e145p+2, 0x1.23b0ab9c4f06ep+7}
+    };
+    // 2 x 2 blocks of 14 x 5 cells; the fifth row is the third block row alone.
+    const Density_grid grid = make_grid(14, 5, [](const int i, const int j) { return rows[j / 2][i / 2]; });
+    const Transport_result result = solve_and_check("local", grid, Fixture_check{.coarsest_cells = 4, .deterministic = true});
+    ASSERT_EQ(result.levels.size(), 2u);
+    EXPECT_GT(result.levels[1].relaxed_cells, 0);
+    // Local: the relaxation changes v on a part of the level only, and the last resort is not used.
+    EXPECT_LT(result.levels[1].relaxed_cells, (14 * 5) / 2);
+    EXPECT_EQ(result.levels[1].relaxation_scale, 1.0);
+    EXPECT_FALSE(result.last_resort_used);
+}
+
+// From a random grid: the smoothing leaves a fold at a corner and the last resort scales v.
+TEST(Area_transport, last_resort_ends_without_fold)
+{
+    const double block = 0x1.3c1855967d69ap+6;
+    const Density_grid grid = make_grid(6, 15, [block](const int i, const int j) { return ((i < 4) && (j < 8)) ? block : 1.0; });
+    const Transport_result result = solve_and_check("last resort", grid, Fixture_check{.coarsest_cells = 5, .deterministic = true});
+    EXPECT_TRUE(result.last_resort_used);
+    ASSERT_EQ(result.levels.size(), 2u);
+    EXPECT_GT(result.levels[1].relaxation_scale, 0.0);
+    EXPECT_LT(result.levels[1].relaxation_scale, 1.0);
+}
+
 }

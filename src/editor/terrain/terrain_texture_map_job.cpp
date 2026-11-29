@@ -43,7 +43,6 @@ auto c_str(const Texture_map_job_outcome outcome) -> const char*
         case Texture_map_job_outcome::cancelled: return "cancelled";
         case Texture_map_job_outcome::discarded: return "discarded";
         case Texture_map_job_outcome::refused:   return "refused";
-        case Texture_map_job_outcome::failed:    return "failed";
         default:                                 return "?";
     }
 }
@@ -316,10 +315,6 @@ void Terrain_texture_map_jobs::on_solved(const std::shared_ptr<Texture_map_job>&
     }
     if (!terrain || (find_terrain_system(*terrain) == nullptr)) {
         job->finish(Texture_map_job_outcome::cancelled, "the terrain left its scene", 0);
-        return;
-    }
-    if ((result.error.folded_triangle_count > 0) || !std::isfinite(result.error.max_abs_log) || !std::isfinite(result.error.rms_log)) {
-        job->finish(Texture_map_job_outcome::failed, fmt::format("the solved map folds {} triangles", result.error.folded_triangle_count), 0);
         return;
     }
     if (terrain->get_height_serial() != job->get_height_serial()) {

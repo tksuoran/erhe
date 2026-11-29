@@ -607,7 +607,8 @@ area error the solver reported. The record lives in the terrain's
   queues a commit on `Scene_commit_queue`, which `Editor::tick()` runs on the
   main thread.
 - Commit (`on_solved()`): a cancel request, a terrain that is gone or out of
-  its scene give `cancelled`; a map that folds a triangle `failed`; a height
+  its scene give `cancelled` (the solver's map never folds a triangle and
+  its errors are finite: `doc/erhe/terrain.md` "Relaxation"); a height
   serial other than the snapshot's `discarded` ("the heights or the regions
   of terrain '<name>' changed while the solve ran"). Otherwise
   `make_texture_displacements()` of the result is queued as one
@@ -1182,7 +1183,7 @@ not met in practice).
   `hash_texture_displacements()` as 32 hex digits; "Texture coordinates"),
   `texture_coordinates_job` (null before the first job, else `state`
   `solving`, `applying` or `finished`, `outcome` (null while it runs, then
-  `applied`, `cancelled`, `discarded`, `refused` or `failed`), `reason`,
+  `applied`, `cancelled`, `discarded` or `refused`), `reason`,
   `cancel_requested`, `rebuilt_chunks`, `progress` (`started`, `held`,
   `level_index`, `level_count`, `iteration`, `fraction`) and, once solved,
   `solver` (`cancelled`, `planar_error` and `error`, each `max_abs_log`,
