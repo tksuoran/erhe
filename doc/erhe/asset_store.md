@@ -30,9 +30,10 @@ container; scenes, glTF and the item formats belong to its callers.
   `texture`, `basis_texture`, `pvs`, `editor_data` (R4.1),
   `navigation_mesh` (a scene's navigation mesh, `doc/editor/navigation.md`
   "Saving"), `terrain` (10), `terrain_region` (11), `terrain_surface` (12),
-  `terrain_texcoord` (13) and `terrain_walkability` (14) (a terrain's
-  settings, one region's heights, one region's surface map, one region's
-  texture displacements and one region's walkability layer,
+  `terrain_texcoord` (13), `terrain_walkability` (14) and `terrain_color`
+  (15) (a terrain's settings, one region's heights, one region's surface
+  map, one region's texture displacements, one region's walkability layer
+  and one region's color layer,
   `doc/editor/terrain.md` "Storage"). The numeric values are stored in the container and never change.
 - `Item_data` -- what `put()` stores: key, kind, target, stamp, `meta`
   (JSON text that makes the item usable on its own), `info` (the node record

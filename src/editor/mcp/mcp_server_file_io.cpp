@@ -150,6 +150,7 @@ namespace {
             {"written_region_count", report.terrain_store.written_region_count},
             {"written_surface_count", report.terrain_store.written_surface_count},
             {"written_walkability_count", report.terrain_store.written_walkability_count},
+            {"written_color_count", report.terrain_store.written_color_count},
             {"written_texcoord_count", report.terrain_store.written_texcoord_count},
             {"removed_item_count",   report.terrain_store.removed_item_count},
             {"incomplete_terrains",  report.terrain_store.incomplete_terrains}

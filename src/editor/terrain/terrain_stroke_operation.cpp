@@ -65,6 +65,24 @@ Terrain_stroke_operation::Terrain_stroke_operation(
     );
 }
 
+Terrain_stroke_operation::Terrain_stroke_operation(
+    const std::shared_ptr<Terrain>&      terrain,
+    erhe::terrain::Color_stroke_record&& record,
+    const Terrain_operation              operation,
+    const Terrain_stroke_application     application
+)
+    : m_terrain     {terrain}
+    , m_layer       {Terrain_layer::color}
+    , m_color_record{std::move(record)}
+    , m_application {application}
+{
+    ERHE_VERIFY(get_layer(operation) == m_layer);
+    ERHE_VERIFY(m_color_record.is_finished() && !m_color_record.is_empty());
+    set_description(
+        fmt::format("[{}] Terrain stroke {} of {}: {} tiles", get_serial(), c_str(operation), terrain->get_name(), m_color_record.get_tile_count())
+    );
+}
+
 void Terrain_stroke_operation::apply(App_context& context, const Side side)
 {
     erhe::terrain::Terrain_data& data = m_terrain->get_data();
@@ -93,6 +111,14 @@ void Terrain_stroke_operation::apply(App_context& context, const Side side)
             }
             break;
         }
+        case Terrain_layer::color: {
+            if (side == Side::before) {
+                m_color_record.apply_before(data, m_rectangles);
+            } else {
+                m_color_record.apply_after(data, m_rectangles);
+            }
+            break;
+        }
     }
     static_cast<void>(m_terrain->update_layer_chunks(context, m_layer, std::span<const erhe::terrain::Sample_rectangle>{m_rectangles}));
     if (m_layer == Terrain_layer::heights) {
@@ -102,8 +128,8 @@ void Terrain_stroke_operation::apply(App_context& context, const Side side)
 
 void Terrain_stroke_operation::notify_navigation_content_changed()
 {
-    // The surface map is no navigation input.
-    if (m_layer == Terrain_layer::surface) {
+    // The surface map and the color layer are no navigation input.
+    if ((m_layer == Terrain_layer::surface) || (m_layer == Terrain_layer::color)) {
         return;
     }
     Terrain_system* const system = find_terrain_system(*m_terrain);

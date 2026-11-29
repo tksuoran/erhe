@@ -43,8 +43,8 @@ public:
 // Whether build_chunk_mesh() writes the per vertex weights of the palette entries.
 enum class Chunk_surface_weights : unsigned int
 {
-    none = 0, // the vertex color carries the ramp
-    emit      // two unorm8 x 4 weights per vertex, the vertex color is white
+    none = 0, // the vertex color carries the ramp times the sample's tint
+    emit      // two unorm8 x 4 weights per vertex, the vertex color is the sample's tint
 };
 
 // Whether build_chunk_mesh() writes the per vertex walkability overlay class.
@@ -102,6 +102,7 @@ public:
     std::vector<float>          heights;
     std::vector<std::uint8_t>   valid;
     std::vector<Surface_sample> surface_samples;
+    std::vector<Color_sample>   color_samples;
     std::vector<glm::vec2>      texture_displacements;
     std::vector<std::uint32_t>  skirt_indices;
     Walkability_scratch         walkability_scratch;

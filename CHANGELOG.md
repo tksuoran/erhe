@@ -11,6 +11,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::terrain`: the height before a stroke (`doc/erhe/terrain.md` "Brush dabs") - `Tile_record::find_before()` and
   `get_before_height()`.
+- `erhe::asset_store`: `Item_kind::terrain_color` (15), the color layer of one terrain region
+  (`doc/erhe/asset_store.md`).
+- `erhe::terrain`: `build_chunk_mesh()` multiplies each vertex color by its sample's tint, with and without
+  surface weights (`doc/erhe/terrain.md` "Chunk meshes"); `Chunk_mesh_buffers::color_samples` (scratch).
 - `erhe::terrain`: the color layer, a tint and a wetness per sample (`doc/erhe/terrain.md` "Color layer", "Color
   byte form") - `Color_sample`; `Region::get_color()`, `get_color_sample()`, `set_color_sample()` and
   `is_color_neutral()`; `Terrain_data::find_color_sample()`, `set_color_sample()`, `gather_color()`, `read_color()`,

@@ -42,7 +42,7 @@ constexpr float brush_line_width = -2.0f; // pixels
 // Tool Properties labels in Terrain_brush_operation order.
 constexpr const char* c_operation_labels[] = {
     "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge",
-    "Mark Walkable", "Mark Blocked", "Clear Walkability"
+    "Mark Walkable", "Mark Blocked", "Clear Walkability", "Tint"
 };
 
 // Tool Properties labels in Terrain_brush_shape order.
@@ -51,9 +51,14 @@ constexpr const char* c_shape_labels[] = {"Sphere", "Circle"};
 constexpr int sphere_outline_walk_steps      = 16;
 constexpr int sphere_outline_bisection_steps = 12;
 
+[[nodiscard]] auto is_finite(const glm::vec3 value) -> bool
+{
+    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
 [[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
 {
-    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::clear_walkability);
+    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::tint);
 }
 
 void fill_circle(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
@@ -189,6 +194,7 @@ auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_op
         case Terrain_brush_operation::mark_walkable:     return Terrain_operation::mark_walkable;
         case Terrain_brush_operation::mark_blocked:      return Terrain_operation::mark_blocked;
         case Terrain_brush_operation::clear_walkability: return Terrain_operation::clear_walkability;
+        case Terrain_brush_operation::tint:              return Terrain_operation::tint;
     }
     return Terrain_operation::raise;
 }
@@ -209,6 +215,7 @@ auto to_config_operation(const Terrain_operation operation) -> Terrain_brush_ope
         case Terrain_operation::mark_walkable:     return Terrain_brush_operation::mark_walkable;
         case Terrain_operation::mark_blocked:      return Terrain_brush_operation::mark_blocked;
         case Terrain_operation::clear_walkability: return Terrain_brush_operation::clear_walkability;
+        case Terrain_operation::tint:              return Terrain_brush_operation::tint;
     }
     return Terrain_brush_operation::raise;
 }
@@ -377,6 +384,7 @@ Terrain_tool::Terrain_tool(
     if ((m_config.patch_anchor != Terrain_smudge_patch_anchor::sample_grid) && (m_config.patch_anchor != Terrain_smudge_patch_anchor::brush_center)) {
         m_config.patch_anchor = Terrain_smudge_patch_anchor::sample_grid;
     }
+    m_config.tint_color = is_finite(m_config.tint_color) ? glm::clamp(m_config.tint_color, glm::vec3{0.0f}, glm::vec3{1.0f}) : glm::vec3{1.0f};
 }
 
 Terrain_tool::~Terrain_tool() noexcept
@@ -428,6 +436,7 @@ auto Terrain_tool::get_circle_radius() const -> float
 void Terrain_tool::set_values(const Terrain_tool_values& values)
 {
     ERHE_VERIFY(std::isfinite(values.radius) && std::isfinite(values.strength) && std::isfinite(values.falloff) && std::isfinite(values.spray_strength));
+    ERHE_VERIFY(is_finite(values.tint_color));
     m_config.operation       = to_config_operation(values.operation);
     m_config.right_operation = to_config_operation(values.right_operation);
     m_config.radius         = std::clamp(values.radius,   min_brush_radius,   max_brush_radius);
@@ -439,6 +448,14 @@ void Terrain_tool::set_values(const Terrain_tool_values& values)
     m_config.shape          = to_config_shape(values.shape);
     m_config.patch_anchor   = to_config_anchor(values.patch_anchor);
     m_config.move_content   = (values.content_follow == Terrain_content_follow::move);
+    m_config.tint_color     = glm::clamp(values.tint_color, glm::vec3{0.0f}, glm::vec3{1.0f});
+    on_settings_changed();
+}
+
+void Terrain_tool::set_tint_color(const glm::vec3 tint_color)
+{
+    ERHE_VERIFY(is_finite(tint_color));
+    m_config.tint_color = glm::clamp(tint_color, glm::vec3{0.0f}, glm::vec3{1.0f});
     on_settings_changed();
 }
 
@@ -530,7 +547,8 @@ auto Terrain_tool::get_brush_settings(const Terrain& terrain, const Terrain_stro
         .falloff   = m_config.falloff,
         .entry     = static_cast<std::uint8_t>(get_entry(button)),
         .shape     = to_brush_shape(m_config.shape),
-        .patch_anchor = to_patch_anchor(m_config.patch_anchor)
+        .patch_anchor = to_patch_anchor(m_config.patch_anchor),
+        .tint_color   = to_tint_bytes(m_config.tint_color)
     };
 }
 
@@ -926,8 +944,8 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     ERHE_PROFILE_FUNCTION();
 
     // The widgets are the change site: each edit updates the open stroke and the brush once.
-    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::clear_walkability) + 1));
-    const int last_operation = static_cast<int>(Terrain_brush_operation::clear_walkability);
+    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::tint) + 1));
+    const int last_operation = static_cast<int>(Terrain_brush_operation::tint);
     int left_operation = static_cast<int>(m_config.operation);
     if (ImGui::Combo("Left Operation", &left_operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
         m_config.operation = static_cast<Terrain_brush_operation>(std::clamp(left_operation, 0, last_operation));
@@ -976,6 +994,12 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     }
     if (uses_palette(left) || uses_palette(right)) {
         palette_entry_imgui();
+    }
+    if ((left == Terrain_operation::tint) || (right == Terrain_operation::tint)) {
+        glm::vec3 tint_color = m_config.tint_color;
+        if (ImGui::ColorEdit3("Tint Color", &tint_color.x, ImGuiColorEditFlags_Float)) {
+            set_tint_color(tint_color);
+        }
     }
     if ((get_layer(left) == Terrain_layer::heights) || (get_layer(right) == Terrain_layer::heights)) {
         bool move_content = m_config.move_content;

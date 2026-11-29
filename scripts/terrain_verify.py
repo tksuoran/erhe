@@ -197,10 +197,18 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   back together; a lower moves the same boxes back; move_content false and a walkability stroke move nothing; the
   Terrain tool's release follows, its Escape and Move Content off move nothing; the walk over about 2,000 meshes is
   logged with its time; the log has no warning or error besides the GPU timer pool warning;
+- tint: on the same flat terrain, terrain_stroke tint gives the samples under the brush the color (terrain_get_height's
+  color) and leaves those beyond it, the base color render is the capture before the stroke times the tint without a
+  palette and the flat entry's color times the tint with one, painting white gives the neutral hash and the image
+  back, one undo entry per stroke with undo and redo restoring hash and image, a weak stroke repeated converges on the
+  color, the heights, surface map, walkability, a sleeping box and a built navigation mesh stay; region remove and
+  undo, Upsample and Downsample keep the layer; the Terrain tool's Tint (settings, the Tint Color row, a drag, Escape);
+  a never tinted terrain stores no color item, a tinted region one, a region painted white loses it, and save, close,
+  open keeps the layer;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--only-tint] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -3043,7 +3051,7 @@ def run_save(editor):
     editor.load(path_t)
     loaded = last_log_match(log_start, r"Terrain store of scene '[^']*': loaded [^\n]*")
     print(f"timing: save all {first.get('save_ms')} ms ({first_store}); save one region {second_save.get('save_ms')} ms ({second_store}); open: {loaded}", flush=True)
-    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps, 0 texture displacement maps and 0 walkability layers written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps, 0 texture displacement maps and 0 walkability layers written" in second_store),
+    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps, 0 texture displacement maps, 0 walkability layers and 0 color layers written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps, 0 texture displacement maps, 0 walkability layers and 0 color layers written" in second_store),
           f"{first_store}; {second_store}")
     check("save: the timing saves and open log no warning or error", log_problems(timing_log_start) == [], "; ".join(log_problems(timing_log_start)[:3])[:400])
 
@@ -7808,6 +7816,434 @@ def run_follow_cost(editor):
         print(f"follow cost: {match.group(1)} nodes walked, {match.group(2)} candidates, {match.group(3)} moved, walk {match.group(4)} ms, moves {match.group(5)} ms", flush=True)
 
 
+# --- tint ---------------------------------------------------------------------------------------
+
+TINT_NAME  = "Tint Terrain"
+# Two flat regions of 64 samples at 1 m: world x -64 .. 63 (region 1 from x 0), z -32 .. 31; one chunk per region.
+TINT_ARGS  = dict(WALK_ARGS, name=TINT_NAME)
+TINT_EYE   = [0.0, 60.0, 0.0]
+TINT_A     = [-30.0, -10.0]  # region 0: the first stroke, painted white and undone, kept
+TINT_B     = [30.0, 10.0]    # region 1: the weak strokes
+TINT_C     = [-40.0, 15.0]   # region 0: the stroke under a palette
+TINT_D     = [20.0, -15.0]   # region 1: the incremental save's stroke
+TINT_BOX   = [45.0, -15.0]   # region 1: a sleeping box under a tint stroke
+TINT_TOOL  = [-20.0, 12.0]   # region 0: the tool's drags
+TINT_SEED  = [-15.0, 0.0, 0.0]
+TINT_RADIUS = 6.0
+TINT_COLOR_A = [1.0, 0.25, 0.5]
+TINT_COLOR_B = [0.2, 0.6, 1.0]
+TINT_COLOR_C = [0.5, 1.0, 0.25]
+TINT_WHITE   = [1.0, 1.0, 1.0]
+# The flat ramp color of a terrain without a palette (erhe::terrain::get_terrain_color(), grass) and the palette's flat entry.
+TINT_GRASS = (0.20, 0.40, 0.10)
+TINT_FLAT  = SURFACE_MATERIALS["Surface Flat"]
+
+
+def tint_bytes(color):
+    return [int(math.floor((c * 255.0) + 0.5)) for c in color]
+
+
+def tint_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": TINT_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def tint_stroke(editor, scene, color, points, radius=TINT_RADIUS, **extra):
+    """A tint stroke, by default strong enough (10 full ranges per second, one second per dab) to reach the color at once."""
+    arguments = dict({"operation": "tint", "color": color, "points": points, "radius": radius, "falloff": 0.0, "shape": "circle",
+                      "strength": 10.0, "time_step": 1.0}, **extra)
+    return tint_call(editor, scene, "terrain_stroke", **arguments)
+
+
+def tint_at(editor, scene, point):
+    """(tint [r, g, b], wetness) of the sample nearest a world (x, z), as stored; None outside."""
+    reply = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": TINT_NAME, "x": point[0], "z": point[1]})
+    color = reply.get("color")
+    return None if not color else (color["tint"], color["wetness"])
+
+
+def tint_state(editor, scene):
+    return terrain_get_named(editor, scene, TINT_NAME)
+
+
+def tint_image(editor, scene, name):
+    return render_down(editor, scene, name, TINT_EYE, shader_debug=SHADER_DEBUG_BASE_COLOR)[1]
+
+
+def tint_pixel(image, point):
+    return pixel_rgb(image, *project_down(TINT_EYE, [point[0], 0.0, point[1]]))
+
+
+def tint_close(rgb, expected, tolerance=0.01):
+    return all(abs(a - b) <= tolerance for a, b in zip(rgb, expected))
+
+
+def tinted(rgb, color_bytes):
+    return tuple(c * (b / 255.0) for c, b in zip(rgb, color_bytes))
+
+
+def color_items(container):
+    """{(storage id, (i, j)): payload} of a container's color items (kind 15)."""
+    items, _records = pav.read_store(container)
+    found = {}
+    for _key, (kind, _target, _stamp, meta, payload, _info) in items.items():
+        if kind == 15:
+            parsed = json.loads(meta)
+            found[(parsed["storage_id"], tuple(parsed["region"]))] = bytes(payload)
+    return found
+
+
+def run_tint(editor):
+    """The color layer's tint in the editor (doc/editor/terrain.md "Color layer", doc/plans/terrain_materials.md step 2):
+    strokes, the drawn vertex color with and without a palette, undo, the layers kept apart, region operations, resampling,
+    storage, the navigation staleness and the Terrain tool's Tint operation."""
+    scene = create_scene(editor)
+    created = editor.call("terrain_create", dict(TINT_ARGS, scene_name=scene))
+    editor.wait_idle()
+    neutral_hash = created["color_hash"]
+
+    # A never tinted terrain: neutral everywhere; its save writes no color item.
+    plain_path = os.path.join(OUTPUT_DIR, "tint_plain.glb")
+    plain_save = store_reply(save_scene(editor, scene, plain_path))
+    check("tint storage: a new terrain is white and dry everywhere, and a save of the never tinted terrain writes its region items and no color item",
+          (created["color_painted_sample_count"] == 0) and (tint_at(editor, scene, TINT_A) == ([255, 255, 255], 0))
+          and (plain_save.get("outcome") == "stored") and (plain_save.get("written_color_count") == 0)
+          and (len(region_items(container_of(plain_path))) == 2) and (color_items(container_of(plain_path)) == {}),
+          f"count {created['color_painted_sample_count']}, A {tint_at(editor, scene, TINT_A)}, save {json.dumps(plain_save)[:240]}, "
+          f"color items {sorted(color_items(container_of(plain_path)))}")
+
+    # A navigation mesh built before the strokes.
+    editor.set_export_settings(scene, {})
+    editor.call("create_node", {"scene_name": scene, "name": "tint seed", "position": TINT_SEED})
+    editor.wait_idle()
+    editor.call("navigation_set_seed", {"scene_name": scene, "node": "tint seed"})
+    editor.wait_idle()
+    job = navigation_build(editor, scene)
+    built = editor.call("get_navigation_status", {"scene_name": scene})
+
+    # The refusals: tint takes a color and no entry or patch anchor; no other operation takes a color.
+    base = tint_state(editor, scene)
+    depth = len(undo_entries(editor))
+    stroke_base = {"scene_name": scene, "terrain_name": TINT_NAME, "operation": "tint", "radius": TINT_RADIUS, "points": [TINT_A], "color": TINT_COLOR_A}
+    refusals = {}
+    for label, change in (
+        ("tint without a color",       {"color": None}),
+        ("a color above 1",            {"color": [1.5, 0.0, 0.0]}),
+        ("a negative color",           {"color": [0.5, -0.1, 0.0]}),
+        ("a color of 2 numbers",       {"color": [0.5, 0.5]}),
+        ("a palette entry",            {"entry": 0}),
+        ("a patch anchor",             {"patch_anchor": "sample_grid"}),
+        ("strength 20",                {"strength": 20.0}),
+        ("raise with a color",         {"operation": "raise"}),
+    ):
+        arguments = dict(stroke_base, **change)
+        refusals[label] = editor.refusal("terrain_stroke", {key: value for key, value in arguments.items() if value is not None})
+    check("tint: terrain_stroke refuses tint without a color, a color outside 0 .. 1 or not of 3 numbers, an entry, a patch anchor and "
+          "strength 20, and a color for raise; nothing changes",
+          all(value is not None for value in refusals.values()) and ("takes no 'color'" in (refusals["raise with a color"] or ""))
+          and (tint_state(editor, scene)["color_hash"] == neutral_hash) and (len(undo_entries(editor)) == depth),
+          json.dumps({k: (v or "")[:80] for k, v in refusals.items()}))
+
+    # The first stroke: the sample under the brush takes the color, the sample beyond it stays white.
+    image_0 = tint_image(editor, scene, "tint_0.pfm")
+    bytes_a = tint_bytes(TINT_COLOR_A)
+    stroke_a = tint_stroke(editor, scene, TINT_COLOR_A, [TINT_A])
+    inside, edge, beyond = tint_at(editor, scene, TINT_A), tint_at(editor, scene, [TINT_A[0] + 5.0, TINT_A[1]]), tint_at(editor, scene, [TINT_A[0] + 8.0, TINT_A[1]])
+    check("tint: a tint stroke gives the samples under the brush the color as unorm8 (wetness 0) and leaves the sample beyond the radius white",
+          stroke_a.get("recorded") and (inside == (bytes_a, 0)) and (edge == (bytes_a, 0)) and (beyond == ([255, 255, 255], 0))
+          and (stroke_a["color_painted_sample_count"] > 100) and (stroke_a["color_hash"] != neutral_hash),
+          f"inside {inside}, edge {edge}, beyond {beyond} (color {bytes_a}), count {stroke_a['color_painted_sample_count']}")
+    stale = editor.call("get_navigation_status", {"scene_name": scene})
+    check("tint: the stroke leaves the heights, the surface map and the walkability layer, rebuilds the terrain's chunk meshes of its samples "
+          "(one of two) and no collision body, and a navigation mesh built before it stays current",
+          (stroke_a["hash"] == base["hash"]) and (stroke_a["surface_hash"] == base["surface_hash"]) and (stroke_a["walkability_hash"] == base["walkability_hash"])
+          and (stroke_a.get("rebuilt_chunks") == 1) and (stroke_a.get("rebuilt_bodies") == 0) and (stroke_a["collision_dirty_count"] == 0)
+          and ([c["id"] for c in stroke_a["chunks"]] == [c["id"] for c in base["chunks"]])
+          and (job.get("state") == "done") and not built.get("stale") and not stale.get("stale"),
+          f"heights {stroke_a['hash'] == base['hash']}, surface {stroke_a['surface_hash'] == base['surface_hash']}, "
+          f"walkability {stroke_a['walkability_hash'] == base['walkability_hash']}, chunks {stroke_a.get('rebuilt_chunks')}, "
+          f"bodies {stroke_a.get('rebuilt_bodies')}, navigation {job.get('state')} {built.get('stale')} -> {stale.get('stale_reasons')}")
+
+    # Drawn without a palette: the ramp's grass times the tint inside, the grass outside.
+    image_1 = tint_image(editor, scene, "tint_1.pfm")
+    before_in, after_in = tint_pixel(image_0, TINT_A), tint_pixel(image_1, TINT_A)
+    before_out, after_out = tint_pixel(image_0, TINT_C), tint_pixel(image_1, TINT_C)
+    check("tint render: without a palette the tinted ground's base color is the ramp's grass times the tint (the capture before the stroke "
+          "times the color), not the untinted grass and not black, and the ground beyond the brush is unchanged",
+          tint_close(before_in, TINT_GRASS, 0.02) and tint_close(after_in, tinted(before_in, bytes_a)) and not tint_close(after_in, before_in, 0.05)
+          and (max(after_in) > 0.1) and tint_close(after_out, before_out, 1.0e-6),
+          f"before {fmt_point(before_in)}, after {fmt_point(after_in)}, expected {fmt_point(tinted(before_in, bytes_a))}, "
+          f"outside {fmt_point(before_out)} -> {fmt_point(after_out)}")
+
+    # Painting white takes the tint off: the neutral hash and the untinted image; undo puts the tint back.
+    white = tint_stroke(editor, scene, TINT_WHITE, [TINT_A], radius=TINT_RADIUS + 1.0)
+    image_white = tint_image(editor, scene, "tint_white.pfm")
+    tint_call(editor, scene, "undo")
+    check("tint: painting white over the tint gives the neutral color hash, no painted sample and the image from before the first stroke bit for bit; "
+          "its undo gives the tint back",
+          white.get("recorded") and (white["color_hash"] == neutral_hash) and (white["color_painted_sample_count"] == 0)
+          and (terrain_image_difference(image_white, image_0) == 0.0) and (tint_state(editor, scene)["color_hash"] == stroke_a["color_hash"]),
+          f"hash neutral {white['color_hash'] == neutral_hash}, count {white['color_painted_sample_count']}, "
+          f"image difference {terrain_image_difference(image_white, image_0)}")
+
+    # Undo and redo of the first stroke: one entry, the hash and the image of each side.
+    entries = undo_entries(editor)
+    tint_call(editor, scene, "undo")
+    undone = tint_state(editor, scene)["color_hash"]
+    image_undone = tint_image(editor, scene, "tint_undone.pfm")
+    tint_call(editor, scene, "redo")
+    redone = tint_state(editor, scene)["color_hash"]
+    image_redone = tint_image(editor, scene, "tint_redone.pfm")
+    check("tint: the stroke is one undo entry; its undo restores the neutral hash and the image before it, its redo the tinted hash and image",
+          (len(entries) == depth + 1) and ("Terrain stroke tint" in entries[-1].get("description", ""))
+          and (undone == neutral_hash) and (terrain_image_difference(image_undone, image_0) == 0.0)
+          and (redone == stroke_a["color_hash"]) and (terrain_image_difference(image_redone, image_1) == 0.0),
+          f"entries {len(entries)} / {depth + 1} ({entries[-1].get('description', '')[:60] if entries else None}), undone {undone == neutral_hash}, "
+          f"image {terrain_image_difference(image_undone, image_0)}, redone {redone == stroke_a['color_hash']}, image {terrain_image_difference(image_redone, image_1)}")
+
+    # A weak stroke (0.1 full ranges per second, 1/60 s per dab: 0.425 units per dab) repeated converges on the color.
+    bytes_b = tint_bytes(TINT_COLOR_B)
+    distances = [204]  # the farthest channel of the color from white
+    weak_recorded = []
+    for _ in range(5):
+        reply = tint_stroke(editor, scene, TINT_COLOR_B, [TINT_B] * 120, strength=0.1, time_step=1.0 / 60.0)
+        weak_recorded.append(reply.get("recorded"))
+        value = tint_at(editor, scene, TINT_B)[0]
+        distances.append(max(abs(a - b) for a, b in zip(value, bytes_b)))
+    around = [tint_at(editor, scene, [TINT_B[0] + dx, TINT_B[1] + dz])[0] for dx, dz in ((2.0, 0.0), (-3.0, 2.0), (0.0, -4.0))]
+    # A stroke records exactly when the sample was not yet on the color, and then moves it closer.
+    moving = all((distances[k] == 0) or (weak_recorded[k] and (distances[k + 1] < distances[k])) for k in range(5))
+    check("tint: a weak tint stroke repeated converges on the color: each stroke moves the sample about 51 units closer, the first from 204 "
+          "units, and the last ones reach the color exactly over the disk",
+          moving and (180 > distances[1] > 120) and (distances[2] > 0) and (distances[-1] == 0) and all(value == bytes_b for value in around),
+          f"distances {distances}, recorded {weak_recorded}, around {around} (color {bytes_b})")
+    check("tint: each recorded stroke is one undo entry", len(undo_entries(editor)) == depth + 1 + sum(1 for r in weak_recorded if r),
+          f"{len(undo_entries(editor))} entries, {depth} before, weak recorded {weak_recorded}")
+
+    run_tint_box(editor, scene)
+    run_tint_regions(editor, scene)
+    run_tint_palette(editor, scene, bytes_a, bytes_b)
+    run_tint_tool(editor, scene)
+    run_tint_storage(editor, scene, plain_path, bytes_b)
+
+
+def run_tint_box(editor, scene):
+    """A tint stroke under a sleeping box rebuilds no body and leaves the box asleep where it lay."""
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("advance_time", {"mode": "manual"})
+    try:
+        box = drop_box(editor, scene, "tint box", TINT_BOX[0], 2.0, TINT_BOX[1])
+        state = {}
+        for _ in range(40):  # simulated seconds, until the box sleeps
+            settle(editor, 1.0)
+            state = body_state(editor, scene, box)
+            if state.get("is_active") is False:
+                break
+        log_start = len(pav.read_log())
+        stroke_reply = tint_stroke(editor, scene, TINT_COLOR_C, [TINT_BOX], radius=5.0)
+        settle(editor, 0.5)
+        after = body_state(editor, scene, box)
+        tint_call(editor, scene, "undo")
+        settle(editor, 0.5)
+        after_undo = body_state(editor, scene, box)
+    finally:
+        editor.call("toggle_physics", {"enabled": False})
+        editor.call("advance_time", {"mode": "wall_clock"})
+        editor.wait_idle()
+    check("tint: a tint stroke under a sleeping box and its undo rebuild 0 collision bodies (none logged) and the box stays asleep at its position",
+          (state.get("is_active") is False) and stroke_reply.get("recorded") and (stroke_reply.get("rebuilt_bodies") == 0)
+          and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position"))
+          and (after_undo.get("is_active") is False) and (after_undo.get("position") == state.get("position")),
+          f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, after {after.get('is_active')} {after.get('position')}, "
+          f"after undo {after_undo.get('is_active')} {after_undo.get('position')} / {state.get('position')}")
+
+
+def run_tint_regions(editor, scene):
+    """Region remove and its undo, Upsample and Downsample keep the color layer by the library's rule."""
+    before = tint_state(editor, scene)
+    b_before = tint_at(editor, scene, TINT_B)
+    tint_call(editor, scene, "terrain_remove_region", region=[1, 0])
+    removed = tint_state(editor, scene)
+    tint_call(editor, scene, "undo")
+    back = tint_state(editor, scene)
+    check("tint: removing the region of the weak strokes drops its painted samples, and its undo brings them back bit for bit",
+          (removed["color_painted_sample_count"] < before["color_painted_sample_count"]) and (removed["color_painted_sample_count"] > 0)
+          and (back["color_hash"] == before["color_hash"]) and (tint_at(editor, scene, TINT_B) == b_before),
+          f"painted {before['color_painted_sample_count']} -> {removed['color_painted_sample_count']} -> {back['color_painted_sample_count']}")
+    up = tint_call(editor, scene, "terrain_resample", direction="upsample")
+    up_state = tint_state(editor, scene)
+    up_b = tint_at(editor, scene, TINT_B)
+    tint_call(editor, scene, "undo")
+    up_undone = tint_state(editor, scene)["color_hash"]
+    tint_call(editor, scene, "redo")
+    down = tint_call(editor, scene, "terrain_resample", direction="downsample")
+    down_state = tint_state(editor, scene)
+    check("tint: Upsample makes each painted sample a 2 x 2 block (4 x the painted count, the color under B kept), its undo restores the layer, "
+          "and a Downsample after it gives the original layer bit for bit",
+          (up_state.get("sample_spacing") == 0.5) and (up_state["color_painted_sample_count"] == 4 * back["color_painted_sample_count"]) and (up_b == b_before)
+          and (up_undone == back["color_hash"]) and (down_state.get("sample_spacing") == 1.0)
+          and (down_state["color_hash"] == back["color_hash"]) and ("error" not in up) and ("error" not in down),
+          f"up spacing {up_state.get('sample_spacing')} painted {up_state['color_painted_sample_count']} (4 x {back['color_painted_sample_count']}), B {up_b} / {b_before}, "
+          f"undo {up_undone == back['color_hash']}, down {down_state.get('sample_spacing')} {down_state['color_hash'] == back['color_hash']}")
+
+
+def run_tint_palette(editor, scene, bytes_a, bytes_b):
+    """Drawn with a palette: the flat entry's base color times the tint, and a stroke under the palette against the capture before it."""
+    names = ["Surface Flat", "Surface Steep", "Surface Snow"]
+    for name in names:
+        editor.call("create_material", {"scene_name": scene, "name": name, "base_color": list(SURFACE_MATERIALS[name]), "roughness": [0.7, 0.7], "metallic": 0.0})
+        editor.wait_idle()
+    tint_call(editor, scene, "terrain_set_palette", entries=names, rule={"flat": 0, "steep": 1, "snow": 2})
+    image_p = tint_image(editor, scene, "tint_palette.pfm")
+    pixel_a, pixel_b, pixel_out = tint_pixel(image_p, TINT_A), tint_pixel(image_p, TINT_B), tint_pixel(image_p, TINT_C)
+    check("tint render: with a palette the tinted ground's base color is the flat entry's base color times the tint (A and B), the untinted "
+          "ground the flat entry's color",
+          tint_close(pixel_a, tinted(TINT_FLAT, bytes_a), 0.02) and tint_close(pixel_b, tinted(TINT_FLAT, bytes_b), 0.02)
+          and tint_close(pixel_out, TINT_FLAT, 0.02) and not tint_close(pixel_a, pixel_out, 0.05) and not tint_close(pixel_b, pixel_out, 0.05),
+          f"A {fmt_point(pixel_a)} / {fmt_point(tinted(TINT_FLAT, bytes_a))}, B {fmt_point(pixel_b)} / {fmt_point(tinted(TINT_FLAT, bytes_b))}, "
+          f"untinted {fmt_point(pixel_out)} / {fmt_point(TINT_FLAT)}")
+    bytes_c = tint_bytes(TINT_COLOR_C)
+    stroke_c = tint_stroke(editor, scene, TINT_COLOR_C, [TINT_C])
+    image_c = tint_image(editor, scene, "tint_palette_c.pfm")
+    before_c, after_c = tint_pixel(image_p, TINT_C), tint_pixel(image_c, TINT_C)
+    check("tint render: a tint stroke under a palette multiplies the capture before it by the color at the brush (not the untinted color, not black) "
+          "and leaves the earlier tint at A",
+          stroke_c.get("recorded") and tint_close(after_c, tinted(before_c, bytes_c)) and not tint_close(after_c, before_c, 0.05) and (max(after_c) > 0.1)
+          and tint_close(tint_pixel(image_c, TINT_A), pixel_a, 1.0e-6),
+          f"before {fmt_point(before_c)}, after {fmt_point(after_c)}, expected {fmt_point(tinted(before_c, bytes_c))}")
+
+
+def tint_color_row(editor):
+    """Whether Tool Properties shows the Tint Color row: ColorEdit3's channel fields, whose raw labels are ##X, ##Y and ##Z."""
+    editor.wait_frames(3)
+    items = editor.call("get_imgui_items", {"window": "Tool Properties", "limit": 1000, "visible_only": False}).get("items", [])
+    return all(any(item.get("label") == label for item in items) for label in ("##X", "##Y", "##Z"))
+
+
+def run_tint_tool(editor, scene):
+    """The Terrain tool's Tint: terrain_set_tool_settings, the Tint Color row, a drag of one undo entry and Escape."""
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    title, camera_name = viewport.get("title"), viewport.get("camera")
+    half = math.radians(-90.0) * 0.5
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": camera_name, "translation": [TINT_TOOL[0], 60.0, TINT_TOOL[1]],
+                                       "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
+    editor.wait_idle()
+    viewport = next(v for v in editor.call("get_viewports")["viewports"] if v.get("title") == title)
+    cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+    saved = tool_state(editor)
+    editor.call("set_active_tool", {"tool": "terrain"})
+    editor.call("set_window_visibility", {"title": "Tool Properties", "visible": True, "focus": True})
+    try:
+        accepted = editor.call("terrain_set_tool_settings", {"operation": "tint", "right_operation": "lower", "tint_color": [0.25, 0.5, 1.0],
+                                                             "radius": 4.0, "shape": "circle", "falloff": 0.0, "spray_strength": 10.0})
+        refusals = [editor.refusal("terrain_set_tool_settings", {"tint_color": value}) for value in ([1.5, 0.0, 0.0], [0.5, 0.5], "red")]
+        kept = tool_state(editor)
+        check("tint tool: terrain_set_tool_settings takes tint and the tint color, refuses a color outside 0 .. 1 or not of 3 numbers, and "
+              "terrain_get_tool_settings carries the color",
+              (accepted.get("operation") == "tint") and (accepted.get("tint_color") == [0.25, 0.5, 1.0])
+              and all(value is not None for value in refusals) and (kept.get("tint_color") == [0.25, 0.5, 1.0]),
+              f"{json.dumps({k: accepted.get(k) for k in ('operation', 'tint_color')})}, refusals {[(r or '')[:60] for r in refusals]}")
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
+        wait_tool(editor, lambda r: r.get("brush") is not None)
+        tint_labels, _ = wt_tool_labels(editor)
+        tint_row = tint_color_row(editor)
+        editor.call("terrain_set_tool_settings", {"operation": "raise", "right_operation": "tint"})
+        right_row = tint_color_row(editor)
+        editor.call("terrain_set_tool_settings", {"operation": "raise", "right_operation": "lower"})
+        sculpt_labels, _ = wt_tool_labels(editor)
+        sculpt_row = tint_color_row(editor)
+        check("tint tool: Tool Properties shows the Tint Color row, Spray Strength and Falloff while either button holds Tint, and no Tint Color "
+              "row or Spray Strength for raise and lower",
+              tint_row and right_row and not sculpt_row and all(label in tint_labels for label in ("Spray Strength", "Falloff"))
+              and ("Spray Strength" not in sculpt_labels),
+              f"rows left {tint_row}, right {right_row}, sculpt {sculpt_row}; tint {sorted(tint_labels)}, sculpt {sorted(sculpt_labels)}")
+
+        editor.call("terrain_set_tool_settings", {"operation": "tint"})
+        depth = len(undo_entries(editor))
+        before = tint_state(editor, scene)
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 20, "hold": True})
+        held = tool_state(editor)
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        entries = undo_entries(editor)
+        after = tint_state(editor, scene)
+        value = tint_at(editor, scene, TINT_TOOL)
+        check("tint tool: a left drag with Tint opens a tint stroke, gives the sample under the pointer the tint color and records one tint entry; "
+              "the heights and the surface map are unchanged",
+              held.get("stroke_open") and (held.get("stroke_operation") == "tint") and (value == (tint_bytes([0.25, 0.5, 1.0]), 0))
+              and (len(entries) == depth + 1) and ("Terrain stroke tint" in entries[-1].get("description", ""))
+              and (after["hash"] == before["hash"]) and (after["surface_hash"] == before["surface_hash"]) and (after["color_hash"] != before["color_hash"]),
+              f"stroke {held.get('stroke_operation')}, value {value}, depth {len(entries)} / {depth + 1}")
+
+        editor.call("terrain_set_tool_settings", {"tint_color": [1.0, 1.0, 0.0]})
+        depth = len(undo_entries(editor))
+        color_before = tint_state(editor, scene)["color_hash"]
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "hold": True})
+        held_hash = tint_state(editor, scene)["color_hash"]
+        editor.call("key_press", {"key": "escape"})
+        editor.call("mouse_release", {})
+        editor.wait_idle()
+        check("tint tool: Escape during a tint drag writes the layer from before the stroke back and records nothing",
+              (held_hash != color_before) and (tint_state(editor, scene)["color_hash"] == color_before) and (len(undo_entries(editor)) == depth)
+              and (tint_at(editor, scene, TINT_TOOL) == (tint_bytes([0.25, 0.5, 1.0]), 0)),
+              f"changed while held {held_hash != color_before}, depth {len(undo_entries(editor))} / {depth}")
+        tint_call(editor, scene, "undo")
+    finally:
+        for button in editor.call("get_input_state").get("buttons", []):
+            editor.call("mouse_release", {"button": button})
+        editor.call("set_active_tool", {"tool": None})
+        editor.call("set_window_visibility", {"title": "Tool Properties", "visible": False})
+        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "right_operation", "radius", "strength", "falloff", "shape",
+                                                                              "spray_strength", "tint_color")})
+        editor.wait_idle()
+
+
+def run_tint_storage(editor, scene, plain_path, bytes_b):
+    path = os.path.join(OUTPUT_DIR, "tint.glb")
+    container = container_of(path)
+    storage_id = tint_state(editor, scene)["storage_id"]
+    saved = store_reply(save_scene(editor, scene, path))
+    items = color_items(container)
+    check("tint storage: a save writes one color item per tinted region (both) with the layer's byte form (ERCL, 64 x 64 x 4 bytes)",
+          (saved.get("written_color_count") == 2) and (sorted(region for (_owner, region) in items) == [(0, 0), (1, 0)])
+          and all((owner == storage_id) and (payload[:4] == b"ERCL") and (len(payload) == 12 + 64 * 64 * 4) for (owner, _region), payload in items.items()),
+          f"{json.dumps(saved)[:300]}, items {sorted(items)}")
+    tint_stroke(editor, scene, TINT_COLOR_A, [TINT_D], radius=2.0)
+    incremental = store_reply(save_scene(editor, scene, path))
+    check("tint storage: a save after a tint stroke in one region writes that region's color item alone and no heights, surface map or walkability",
+          (incremental.get("written_color_count") == 1) and (incremental.get("written_region_count") == 0)
+          and (incremental.get("written_surface_count") == 0) and (incremental.get("written_walkability_count") == 0),
+          json.dumps(incremental)[:300])
+    for point in (TINT_A, TINT_C, TINT_TOOL):
+        tint_stroke(editor, scene, TINT_WHITE, [point], radius=TINT_RADIUS + 2.0)
+    region_0 = tint_state(editor, scene)
+    cleared = store_reply(save_scene(editor, scene, path))
+    items = color_items(container)
+    check("tint storage: painting every tinted sample of region 0 white removes its color item at the next save and keeps region 1's",
+          (cleared.get("removed_item_count") == 1) and (cleared.get("written_color_count") == 0) and (sorted(region for (_owner, region) in items) == [(1, 0)])
+          and (region_0["storage"]["dirty_color_region_count"] >= 1),
+          f"{json.dumps(cleared)[:240]}, items {sorted(items)}")
+    stored = tint_state(editor, scene)
+    stored_b = tint_at(editor, scene, TINT_B)
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": TINT_NAME})
+    opened_b = tint_at(editor, reopened, TINT_B)
+    check("tint storage: save, close and open keep the color hash, the painted count and the tint under B",
+          (opened["color_hash"] == stored["color_hash"]) and (opened["color_painted_sample_count"] == stored["color_painted_sample_count"])
+          and (stored["color_painted_sample_count"] > 0) and (opened_b == stored_b) and (stored_b[0] == bytes_b) and (opened["storage"]["dirty_color_region_count"] == 0),
+          f"hash {opened['color_hash'] == stored['color_hash']}, painted {opened['color_painted_sample_count']} / {stored['color_painted_sample_count']}, "
+          f"B {opened_b} / {stored_b}")
+    editor.close(reopened)
+    plain = editor.load(plain_path)
+    plain_state = editor.call("terrain_get", {"scene_name": plain, "terrain_name": TINT_NAME})
+    check("tint storage: the container of the never tinted terrain (no color item) opens neutral",
+          (plain_state["color_painted_sample_count"] == 0) and (tint_at(editor, plain, TINT_B) == ([255, 255, 255], 0)),
+          f"painted {plain_state['color_painted_sample_count']}")
+    editor.close(plain)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -7829,11 +8265,12 @@ def main():
     parser.add_argument("--only-walkability", action="store_true", help="run only the walkability group (the walkability layer)")
     parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations and the overlay)")
     parser.add_argument("--only-follow", action="store_true", help="run only the follow group (content following a height stroke)")
+    parser.add_argument("--only-tint", action="store_true", help="run only the tint group (the color layer's tint)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
                    or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv
-                   or args.only_walkability or args.only_walkability_tool or args.only_follow)
+                   or args.only_walkability or args.only_walkability_tool or args.only_follow or args.only_tint)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -7920,6 +8357,11 @@ def main():
             run_follow(editor)
             warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
             check("follow: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_tint:
+            log_start = len(pav.read_log())
+            run_tint(editor)
+            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
+            check("tint: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
         # Last: its exit check stops the shared editor.
         if run_all or args.only_uv:
             run_uv(editor)

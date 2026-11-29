@@ -100,6 +100,15 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         .finish();
 }
 
+[[nodiscard]] auto make_color_key(const std::uint64_t storage_id, const glm::ivec2 region) -> Key
+{
+    return Key_builder{Item_kind::terrain_color}
+        .add_uint_setting("terrain", storage_id)
+        .add_int_setting("i", region.x)
+        .add_int_setting("j", region.y)
+        .finish();
+}
+
 [[nodiscard]] auto format_storage_id(const std::uint64_t storage_id) -> std::string
 {
     return fmt::format("{:016x}", storage_id);
@@ -660,6 +669,7 @@ public:
     std::vector<Item_info> surfaces;
     std::vector<Item_info> texcoords;
     std::vector<Item_info> walkabilities;
+    std::vector<Item_info> colors;
 };
 
 [[nodiscard]] auto list_container_items(const Asset_store& store, Container_items& out) -> bool
@@ -676,6 +686,8 @@ public:
                 out.texcoords.push_back(info);
             } else if (info.kind == Item_kind::terrain_walkability) {
                 out.walkabilities.push_back(info);
+            } else if (info.kind == Item_kind::terrain_color) {
+                out.colors.push_back(info);
             }
         }
     );
@@ -730,7 +742,7 @@ enum class Container_check : unsigned int
         return Container_check::failed;
     }
     const std::optional<std::string> stored_scene_id = store.get_record(scene_id_record_name);
-    if (stored_scene_id.has_value() ? (stored_scene_id.value() != snapshot.scene_id) : (!out_items.terrains.empty() || !out_items.regions.empty() || !out_items.surfaces.empty() || !out_items.texcoords.empty() || !out_items.walkabilities.empty())) {
+    if (stored_scene_id.has_value() ? (stored_scene_id.value() != snapshot.scene_id) : (!out_items.terrains.empty() || !out_items.regions.empty() || !out_items.surfaces.empty() || !out_items.texcoords.empty() || !out_items.walkabilities.empty() || !out_items.colors.empty())) {
         out_reason = stored_scene_id.has_value()
             ? fmt::format("'{}' holds the terrains of another scene (scene id '{}', this scene '{}') - it is left as it is", name, stored_scene_id.value(), snapshot.scene_id)
             : fmt::format("'{}' holds terrain items of no recorded scene - it is left as it is", name);
@@ -741,7 +753,7 @@ enum class Container_check : unsigned int
         current_ids.insert(entry.storage_id);
     }
     // Every terrain item is one this scene loaded or stored; a save removes only those it no longer holds.
-    for (const std::vector<Item_info>* list : {&out_items.terrains, &out_items.regions, &out_items.surfaces, &out_items.texcoords, &out_items.walkabilities}) {
+    for (const std::vector<Item_info>* list : {&out_items.terrains, &out_items.regions, &out_items.surfaces, &out_items.texcoords, &out_items.walkabilities, &out_items.colors}) {
         for (const Item_info& info : *list) {
             const std::optional<std::uint64_t> owner = read_meta_storage_id(info.meta);
             if (!owner.has_value() || (!current_ids.contains(owner.value()) && !snapshot.known_storage_ids.contains(owner.value()))) {
@@ -861,6 +873,47 @@ void roll_back_hot_journal(const std::filesystem::path& container)
     return {};
 }
 
+// Reads a region's color item into `region` when the container holds one; empty, else why it does not read.
+[[nodiscard]] auto read_color_item(
+    const Asset_store&      store,
+    const Key&              color_key,
+    const Loaded_terrain&   loaded,
+    const glm::ivec2        coordinate,
+    std::vector<std::byte>& bytes,
+    erhe::terrain::Region&  region
+) -> std::string
+{
+    const std::optional<Item_info> info = store.get_info(color_key);
+    if (!info.has_value()) {
+        return {};
+    }
+    if (info->kind != Item_kind::terrain_color) {
+        return "its color item is of another kind";
+    }
+    std::string payload_hash;
+    const std::string meta_problem = check_region_meta(info->meta, loaded.storage_id, coordinate, payload_hash);
+    if (!meta_problem.empty()) {
+        return "its color item: " + meta_problem;
+    }
+    const std::size_t expected_size = erhe::terrain::get_color_byte_size(loaded.region_size);
+    erhe::terrain::Color_read_result result = erhe::terrain::Color_read_result::truncated;
+    if (info->payload_size == expected_size) {
+        bytes.resize(expected_size);
+        if (store.read_payload(color_key, 0, std::span<std::byte>{bytes})) {
+            result = erhe::terrain::read_color_bytes(std::span<const std::byte>{bytes}, loaded.region_size, region);
+        }
+    } else if (info->payload_size > expected_size) {
+        result = erhe::terrain::Color_read_result::trailing_bytes;
+    }
+    if (result != erhe::terrain::Color_read_result::ok) {
+        return fmt::format("its color layer: {}", erhe::terrain::c_str(result));
+    }
+    if (erhe::hash::Xxh3_128_hasher::hash(std::span<const std::byte>{bytes}).to_hex() != payload_hash) {
+        return "its color payload does not match the hash in its meta";
+    }
+    return {};
+}
+
 // Reads a region's texture displacement item into `region`, which holds displacements; empty, else why it does not read.
 [[nodiscard]] auto read_texcoord_item(
     const Asset_store&      store,
@@ -965,6 +1018,7 @@ auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& sc
         entry.stored_surface_changes = terrain->get_dirty_surface_regions();
         entry.stored_texcoord_changes = terrain->get_dirty_texcoord_regions();
         entry.stored_walkability_changes = terrain->get_dirty_walkability_regions();
+        entry.stored_color_changes = terrain->get_dirty_color_regions();
         for (const auto& [coordinate, region] : data.get_regions()) {
             std::unique_ptr<erhe::terrain::Region> copy = std::make_unique<erhe::terrain::Region>(region->get_size());
             const std::span<const float> heights = std::as_const(*region).get_heights();
@@ -985,6 +1039,11 @@ auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& sc
             std::vector<std::byte>& walkability = entry.walkabilities.emplace_back();
             if (!region->is_walkability_automatic()) {
                 erhe::terrain::write_walkability_bytes(*region, walkability);
+            }
+            // A neutral layer is not stored: a save removes the item it may have had.
+            std::vector<std::byte>& color = entry.colors.emplace_back();
+            if (!region->is_color_neutral()) {
+                erhe::terrain::write_color_bytes(*region, color);
             }
         }
         snapshot->entries.push_back(std::move(entry));
@@ -1050,7 +1109,7 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
     const std::optional<std::string> stored_token = store->get_record(save_token_record_name);
     const bool container_unchanged = stored_token.has_value() && !snapshot.expected_token.empty() && (stored_token.value() == snapshot.expected_token);
     std::set<Key> held;
-    for (const std::vector<Item_info>* list : {&items.terrains, &items.regions, &items.surfaces, &items.texcoords, &items.walkabilities}) {
+    for (const std::vector<Item_info>* list : {&items.terrains, &items.regions, &items.surfaces, &items.texcoords, &items.walkabilities, &items.colors}) {
         for (const Item_info& info : *list) {
             held.insert(info.key);
         }
@@ -1068,6 +1127,9 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
             }
             if (!entry.walkabilities[i].empty()) {
                 current.insert(make_walkability_key(entry.storage_id, entry.regions[i]));
+            }
+            if (!entry.colors[i].empty()) {
+                current.insert(make_color_key(entry.storage_id, entry.regions[i]));
             }
         }
     }
@@ -1095,6 +1157,7 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
     const std::string surface_stamp = fmt::format("erhe_terrain_surface={}", erhe::terrain::surface_bytes_version);
     const std::string texcoord_stamp = fmt::format("erhe_terrain_texcoord={}", erhe::terrain::displacement_bytes_version);
     const std::string walkability_stamp = fmt::format("erhe_terrain_walkability={}", erhe::terrain::walkability_bytes_version);
+    const std::string color_stamp       = fmt::format("erhe_terrain_color={}", erhe::terrain::color_bytes_version);
     for (const Terrain_store_entry& entry : snapshot.entries) {
         const Key terrain_key = make_terrain_key(entry.storage_id);
         terrain_keys.push_back(terrain_key.to_hex());
@@ -1110,6 +1173,8 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
             const Key        surface_key = make_surface_key(entry.storage_id, coordinate);
             const Key        texcoord_key = make_texcoord_key(entry.storage_id, coordinate);
             const Key        walkability_key = make_walkability_key(entry.storage_id, coordinate);
+            const Key        color_key       = make_color_key(entry.storage_id, coordinate);
+            const std::vector<std::byte>& color       = entry.colors[i];
             const std::vector<std::byte>& surface     = entry.surfaces[i];
             const std::vector<std::byte>& texcoord    = entry.texcoords[i];
             const std::vector<std::byte>& walkability = entry.walkabilities[i];
@@ -1118,11 +1183,13 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
             const bool surface_clean  = incremental && !entry.stored_surface_changes.contains(coordinate);
             const bool texcoord_clean = incremental && !entry.stored_texcoord_changes.contains(coordinate);
             const bool walkability_clean = incremental && !entry.stored_walkability_changes.contains(coordinate);
+            const bool color_clean       = incremental && !entry.stored_color_changes.contains(coordinate);
             if (
                 (heights_clean && !held.contains(region_key)) ||
                 (surface_clean && !surface.empty() && !held.contains(surface_key)) ||
                 (texcoord_clean && !texcoord.empty() && !held.contains(texcoord_key)) ||
-                (walkability_clean && !walkability.empty() && !held.contains(walkability_key))
+                (walkability_clean && !walkability.empty() && !held.contains(walkability_key)) ||
+                (color_clean && !color.empty() && !held.contains(color_key))
             ) {
                 fail(
                     Terrain_store_outcome::failed,
@@ -1197,6 +1264,23 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
                 }
                 ++result.written_walkability_count;
             }
+            // A neutral layer has no item; the removals below take one the container held.
+            if (!color_clean && !color.empty()) {
+                const std::string color_meta = make_region_meta(entry.storage_id, coordinate, std::span<const std::byte>{color});
+                const Item_data item{
+                    .key     = color_key,
+                    .kind    = Item_kind::terrain_color,
+                    .stamp   = color_stamp,
+                    .meta    = color_meta,
+                    .info    = info,
+                    .payload = std::span<const std::byte>{color}
+                };
+                if (!transaction.put(item)) {
+                    fail(Terrain_store_outcome::failed, fmt::format("the color layer of region ({}, {}) of '{}' was not written", coordinate.x, coordinate.y, entry.name));
+                    return;
+                }
+                ++result.written_color_count;
+            }
         }
         if (!entry.unread_regions.empty()) {
             result.incomplete_terrains.push_back(fmt::format("{}: {}", entry.name, format_regions(entry.unread_regions)));
@@ -1235,7 +1319,7 @@ auto finish_terrain_store(Scene_root& scene_root, const Terrain_store_snapshot& 
                 continue;
             }
             if (stored) {
-                terrain->set_stored(snapshot.container, entry.stored_changes, entry.stored_surface_changes, entry.stored_texcoord_changes, entry.stored_walkability_changes);
+                terrain->set_stored(snapshot.container, entry.stored_changes, entry.stored_surface_changes, entry.stored_texcoord_changes, entry.stored_walkability_changes, entry.stored_color_changes);
             } else {
                 terrain->forget_stored();
             }
@@ -1247,8 +1331,8 @@ auto finish_terrain_store(Scene_root& scene_root, const Terrain_store_snapshot& 
             system.add_known_storage_id(snapshot.container, entry.storage_id);
         }
         log_terrain->info(
-            "Terrain store of scene '{}': {} terrains, {} regions, {} surface maps, {} texture displacement maps and {} walkability layers written, {} items removed in '{}' (copy {:.1f} ms, write {:.1f} ms)",
-            snapshot.scene_name, result.terrain_count, result.written_region_count, result.written_surface_count, result.written_texcoord_count, result.written_walkability_count, result.removed_item_count,
+            "Terrain store of scene '{}': {} terrains, {} regions, {} surface maps, {} texture displacement maps, {} walkability layers and {} color layers written, {} items removed in '{}' (copy {:.1f} ms, write {:.1f} ms)",
+            snapshot.scene_name, result.terrain_count, result.written_region_count, result.written_surface_count, result.written_texcoord_count, result.written_walkability_count, result.written_color_count, result.removed_item_count,
             result.container_name, snapshot.copy_ms, snapshot.write_ms
         );
         for (const std::string& incomplete : result.incomplete_terrains) {
@@ -1301,7 +1385,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             return;
         }
         const std::optional<std::string> stored_scene_id = store->get_record(scene_id_record_name);
-        if (!stored_scene_id.has_value() && items.terrains.empty() && items.regions.empty() && items.surfaces.empty() && items.texcoords.empty() && items.walkabilities.empty()) {
+        if (!stored_scene_id.has_value() && items.terrains.empty() && items.regions.empty() && items.surfaces.empty() && items.texcoords.empty() && items.walkabilities.empty() && items.colors.empty()) {
             return; // the schema alone, left by a first save that did not commit: no terrains
         }
         const std::string& scene_id = scene_root.get_scene_settings().scene_id;
@@ -1417,6 +1501,13 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
                     problem     = read_walkability_item(*store, walkability_key, loaded, coordinate, bytes, *region);
                     problem_key = &walkability_key;
                 }
+                // The color layer, read into the region before the chunks are built; no item is a neutral layer.
+                const Key color_key = make_color_key(loaded.storage_id, coordinate);
+                claimed.insert(color_key);
+                if (problem.empty()) {
+                    problem     = read_color_item(*store, color_key, loaded, coordinate, bytes, *region);
+                    problem_key = &color_key;
+                }
                 // The texture displacements: an item per region exactly when the meta has the record.
                 const Key texcoord_key = make_texcoord_key(loaded.storage_id, coordinate);
                 claimed.insert(texcoord_key);
@@ -1469,12 +1560,13 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             const Terrain_dirty_regions loaded_surfaces  = terrain->get_dirty_surface_regions();
             const Terrain_dirty_regions loaded_texcoords = terrain->get_dirty_texcoord_regions();
             const Terrain_dirty_regions loaded_walkability = terrain->get_dirty_walkability_regions();
-            terrain->set_stored(container, loaded_regions, loaded_surfaces, loaded_texcoords, loaded_walkability);
+            const Terrain_dirty_regions loaded_color       = terrain->get_dirty_color_regions();
+            terrain->set_stored(container, loaded_regions, loaded_surfaces, loaded_texcoords, loaded_walkability, loaded_color);
             system.add_known_storage_id(container, loaded.storage_id);
             ++terrain_count;
             region_count += terrain->get_data().get_region_count();
         }
-        for (const std::vector<Item_info>* list : {&items.regions, &items.surfaces, &items.texcoords, &items.walkabilities}) {
+        for (const std::vector<Item_info>* list : {&items.regions, &items.surfaces, &items.texcoords, &items.walkabilities, &items.colors}) {
             for (const Item_info& info : *list) {
                 if (!claimed.contains(info.key)) {
                     log_terrain->error("Terrain container '{}': {} item {} belongs to no terrain that loaded", container_text, erhe::asset_store::c_str(info.kind), info.key.to_hex());

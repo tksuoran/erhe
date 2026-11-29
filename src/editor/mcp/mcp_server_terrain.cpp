@@ -37,6 +37,7 @@
 #include "erhe_terrain/terrain_surface.hpp"
 #include "erhe_terrain/terrain_texture_map.hpp"
 #include "erhe_terrain/terrain_walkability.hpp"
+#include "erhe_terrain/terrain_color.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/material.hpp"
@@ -151,6 +152,24 @@ namespace {
             return false;
         }
     }
+    return true;
+}
+
+// An optional [r, g, b] of linear factors in 0 .. 1; absent leaves `out_color`.
+[[nodiscard]] auto read_tint_color(const json& args, const char* key, glm::vec3& out_color, std::string& out_error) -> bool
+{
+    if (!args.contains(key)) {
+        return true;
+    }
+    glm::vec3 color{1.0f};
+    if (!read_number_array(args, key, &color.x, 3, out_error)) {
+        return false;
+    }
+    if (glm::any(glm::lessThan(color, glm::vec3{0.0f})) || glm::any(glm::greaterThan(color, glm::vec3{1.0f}))) {
+        out_error = fmt::format("'{}' [{}, {}, {}] must be linear factors in 0 .. 1", key, color.r, color.g, color.b);
+        return false;
+    }
+    out_color = color;
     return true;
 }
 
@@ -520,6 +539,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"dirty_surface_region_count", terrain.get_dirty_surface_regions().size()},
         {"dirty_texcoord_region_count", terrain.get_dirty_texcoord_regions().size()},
         {"dirty_walkability_region_count", terrain.get_dirty_walkability_regions().size()},
+        {"dirty_color_region_count", terrain.get_dirty_color_regions().size()},
         {"unread_regions",       unread_regions}
     };
     // The generated texture coordinates (doc/editor/terrain.md "Texture coordinates"); null without them.
@@ -577,6 +597,8 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"walkability_hash",     data.hash_walkability().to_hex()},
         {"walkable_sample_count", terrain.get_walkability_sample_count(erhe::terrain::Walkability::walkable)},
         {"blocked_sample_count",  terrain.get_walkability_sample_count(erhe::terrain::Walkability::blocked)},
+        {"color_hash",            data.hash_color().to_hex()},
+        {"color_painted_sample_count", terrain.get_color_painted_sample_count()},
         {"palette",        palette},
         {"surface_rule",   surface_rule},
         {"chunk_count",    terrain.get_chunks().size()},
@@ -628,6 +650,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"shape",       c_str(to_brush_shape(config.shape))},
         {"patch_anchor", c_str(to_patch_anchor(config.patch_anchor))},
         {"move_content", config.move_content},
+        {"tint_color",  json::array({config.tint_color.r, config.tint_color.g, config.tint_color.b})},
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
     };
@@ -774,13 +797,26 @@ auto Mcp_server::query_terrain_get_height(const json& args) -> std::string
             surface_weights.push_back(weight);
         }
     }
+    // The color layer of the nearest sample, its bytes as stored (doc/editor/terrain.md "Color layer").
+    const glm::vec2  local   = terrain->get_local_position(world_position);
+    const float      spacing = terrain->get_data().get_sample_spacing();
+    const glm::ivec2 sample{static_cast<int>(std::lround(local.x / spacing)), static_cast<int>(std::lround(local.y / spacing))};
+    const erhe::terrain::Color_sample* const color_sample = terrain->get_data().find_color_sample(sample);
+    const json color = (color_sample != nullptr)
+        ? json{
+            {"sample",  json::array({sample.x, sample.y})},
+            {"tint",    json::array({color_sample->tint.r, color_sample->tint.g, color_sample->tint.b})},
+            {"wetness", color_sample->wetness}
+        }
+        : json();
     return make_json_content({
         {"terrain_id",      terrain->get_id()},
         {"outside",         false},
         {"height",          height.value()},
         {"position",        json::array({x, height.value(), z})},
         {"normal",          json::array({n.x, n.y, n.z})},
-        {"surface_weights", surface_weights}
+        {"surface_weights", surface_weights},
+        {"color",           color}
     }).dump();
 }
 
@@ -1425,7 +1461,7 @@ auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
 auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(
-        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape", "patch_anchor", "move_content"}
+        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape", "patch_anchor", "move_content", "color"}
     );
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_stroke: unknown argument '{}'", unknown.value()));
@@ -1452,9 +1488,22 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     }
     const std::optional<Terrain_operation> operation = find_terrain_operation(operation_name);
     if (!operation.has_value()) {
-        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked or clear_walkability", operation_name));
+        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability or tint", operation_name));
     }
     const Terrain_layer layer = get_layer(operation.value());
+    if (layer == Terrain_layer::color) {
+        // A color dab takes no palette entry or smudge patch.
+        for (const char* const key : {"entry", "patch_anchor"}) {
+            if (args.contains(key)) {
+                return make_error_content(fmt::format("terrain_stroke: {} takes no '{}'", operation_name, key));
+            }
+        }
+    }
+    if ((operation.value() == Terrain_operation::tint) != args.contains("color")) {
+        return make_error_content((operation.value() == Terrain_operation::tint)
+            ? std::string{"terrain_stroke: tint takes the target 'color' [r, g, b], linear factors in 0 .. 1"}
+            : fmt::format("terrain_stroke: {} takes no 'color' (only tint does)", operation_name));
+    }
     if (layer == Terrain_layer::walkability) {
         // A walkability dab writes its value over the shape: no strength, falloff, time step, entry or patch.
         for (const char* const key : {"strength", "falloff", "time_step", "entry", "patch_anchor"}) {
@@ -1507,6 +1556,11 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
         }
         settings.patch_anchor = anchor.value();
     }
+    glm::vec3 tint_color{1.0f};
+    if (!read_tint_color(args, "color", tint_color, error)) {
+        return make_error_content("terrain_stroke: " + error);
+    }
+    settings.tint_color = to_tint_bytes(tint_color);
     std::optional<std::string> refusal = terrain_brush_refusal(*terrain, settings);
     if (!refusal.has_value()) {
         refusal = brush_time_step_refusal(time_step);
@@ -1530,7 +1584,18 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
         const glm::vec3 world_position{point[0].get<float>(), 0.0f, point[1].get<float>()};
         const glm::vec2 center = terrain->get_local_position(world_position);
         bool valid = std::isfinite(world_position.x) && std::isfinite(world_position.z);
-        if (valid && (layer == Terrain_layer::walkability)) {
+        if (valid && (layer == Terrain_layer::color)) {
+            valid = erhe::terrain::is_valid_color_dab(terrain->get_data(), erhe::terrain::Color_dab{
+                .operation = to_color_operation(settings.operation),
+                .center    = center,
+                .radius    = settings.radius,
+                .strength  = settings.strength,
+                .falloff   = settings.falloff,
+                .time_step = time_step,
+                .color     = settings.tint_color,
+                .shape     = settings.shape
+            });
+        } else if (valid && (layer == Terrain_layer::walkability)) {
             valid = erhe::terrain::is_valid_walkability_dab(terrain->get_data(), erhe::terrain::Walkability_dab{
                 .center = center,
                 .radius = settings.radius,
@@ -1697,7 +1762,7 @@ auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::strin
 
 auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape", "patch_anchor", "move_content"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape", "patch_anchor", "move_content", "tint_color"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_tool_settings: unknown argument '{}'", unknown.value()));
     }
@@ -1720,7 +1785,7 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
         }
         *argument.second = find_terrain_operation(name);
         if (!argument.second->has_value()) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked or clear_walkability", argument.first, name));
+            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability or tint", argument.first, name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();
@@ -1754,6 +1819,10 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             return make_error_content("terrain_set_tool_settings: 'move_content' must be a boolean");
         }
         content_follow = args.at("move_content").get<bool>() ? Terrain_content_follow::move : Terrain_content_follow::stay;
+    }
+    glm::vec3 tint_color = config.tint_color;
+    if (!read_tint_color(args, "tint_color", tint_color, error)) {
+        return make_error_content("terrain_set_tool_settings: " + error);
     }
     float radius         = config.radius;
     float strength       = config.strength;
@@ -1801,7 +1870,8 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             .spray_strength = spray_strength,
             .shape          = shape,
             .patch_anchor   = patch_anchor,
-            .content_follow = content_follow
+            .content_follow = content_follow,
+            .tint_color     = tint_color
         }
     );
     return make_json_content(terrain_tool_to_json(m_context, tool)).dump();

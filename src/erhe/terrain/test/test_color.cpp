@@ -1,7 +1,9 @@
 #include "erhe_terrain/region_bytes.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
+#include "erhe_terrain/terrain_chunk.hpp"
 #include "erhe_terrain/terrain_color.hpp"
 #include "erhe_terrain/terrain_data.hpp"
+#include "erhe_terrain/terrain_fill.hpp"
 #include "erhe_terrain/terrain_resample.hpp"
 #include "erhe_terrain/terrain_walkability.hpp"
 
@@ -479,6 +481,54 @@ TEST(Terrain_color, resample_follows_the_surface_rule)
         }
     }
     EXPECT_GT(painted, 5u);
+}
+
+TEST(Terrain_color, chunk_vertex_color_multiplies_the_tint)
+{
+    // Two noise regions: chunk (0, 0) holds sample column 64 of region (1, 0).
+    Terrain_data terrain{1.0f, 64};
+    for (const glm::ivec2 region : {glm::ivec2{0, 0}, glm::ivec2{1, 0}}) {
+        static_cast<void>(terrain.add_region(region));
+        erhe::terrain::fill_region(terrain, region, erhe::terrain::Region_fill{
+            .kind = erhe::terrain::Fill_kind::noise, .height = 0.0f,
+            .noise = erhe::terrain::Noise_parameters{.amplitude = 20.0f, .feature_size = 30.0f, .octave_count = 4, .seed = 7u}
+        });
+    }
+    const erhe::terrain::Chunk_build_settings plain_settings{.snow_height = 120.0f};
+    const erhe::terrain::Chunk_build_settings weight_settings{
+        .snow_height = 120.0f, .surface_weights = erhe::terrain::Chunk_surface_weights::emit,
+        .surface_rule = erhe::terrain::Surface_rule{.flat_entry = 0, .steep_entry = 1, .snow_entry = 2}
+    };
+    for (const erhe::terrain::Chunk_build_settings& settings : {plain_settings, weight_settings}) {
+        erhe::terrain::Chunk_mesh_buffers neutral;
+        ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{0, 0}, settings, neutral));
+        const glm::u8vec3 red_tint{200, 100, 50};
+        const glm::u8vec3 blue_tint{0, 128, 255};
+        ASSERT_TRUE(terrain.set_color_sample(glm::ivec2{5, 5}, Color_sample{.tint = red_tint, .wetness = 90}));
+        ASSERT_TRUE(terrain.set_color_sample(glm::ivec2{64, 10}, Color_sample{.tint = blue_tint, .wetness = 0}));
+        erhe::terrain::Chunk_mesh_buffers built;
+        ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{0, 0}, settings, built));
+        ASSERT_TRUE(terrain.set_color_sample(glm::ivec2{5, 5}, Color_sample{}));
+        ASSERT_TRUE(terrain.set_color_sample(glm::ivec2{64, 10}, Color_sample{}));
+        ASSERT_EQ(built.colors.size(), neutral.colors.size());
+        const std::size_t red_vertex  = (5 * 65) + 5;
+        const std::size_t blue_vertex = (10 * 65) + 64;
+        const std::size_t blue_skirt  = erhe::terrain::chunk_grid_vertex_count + 65 + 10; // edge 1, under a = 64
+        for (std::size_t v = 0; v < built.colors.size(); ++v) {
+            glm::vec4 expected = neutral.colors[v];
+            if (v == red_vertex) {
+                expected *= glm::vec4{glm::vec3{red_tint} / 255.0f, 1.0f};
+            } else if ((v == blue_vertex) || (v == blue_skirt)) {
+                expected *= glm::vec4{glm::vec3{blue_tint} / 255.0f, 1.0f};
+            }
+            EXPECT_EQ(built.colors[v], expected) << "vertex " << v;
+        }
+        // The alpha stays 1: the wetness is not drawn.
+        EXPECT_EQ(built.colors[red_vertex].a, 1.0f);
+        EXPECT_NE(built.colors[red_vertex], neutral.colors[red_vertex]);
+        EXPECT_EQ(built.positions, neutral.positions);
+        EXPECT_EQ(built.surface_weights_low, neutral.surface_weights_low);
+    }
 }
 
 TEST(Terrain_color_death_test, rejects_invalid_input)

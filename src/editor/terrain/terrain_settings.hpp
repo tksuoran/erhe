@@ -2,6 +2,7 @@
 
 #include "erhe_primitive/material.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
+#include "erhe_terrain/terrain_color.hpp"
 #include "erhe_terrain/terrain_curvature.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
@@ -9,6 +10,7 @@
 #include "erhe_terrain/terrain_surface.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/type_precision.hpp>
 
 #include <array>
 #include <cstddef>
@@ -65,7 +67,7 @@ static constexpr float       max_spray_strength       = 10.0f;
 static constexpr float       default_spray_strength   = 1.0f;
 
 // What a stroke does: the sculpt operations edit the heights, the surface operations the surface map, the walkability
-// operations the walkability layer.
+// operations the walkability layer, tint the color layer.
 enum class Terrain_operation : unsigned int
 {
     raise = 0,
@@ -80,7 +82,8 @@ enum class Terrain_operation : unsigned int
     material_smudge,
     mark_walkable,
     mark_blocked,
-    clear_walkability
+    clear_walkability,
+    tint
 };
 
 // The sample layer a stroke edits.
@@ -88,7 +91,8 @@ enum class Terrain_layer : unsigned int
 {
     heights = 0,
     surface,
-    walkability
+    walkability,
+    color
 };
 
 [[nodiscard]] auto c_str                 (Terrain_operation operation) -> const char*;
@@ -99,11 +103,14 @@ enum class Terrain_layer : unsigned int
 [[nodiscard]] auto to_surface_operation  (Terrain_operation operation) -> erhe::terrain::Surface_operation;
 // The value a walkability operation writes; the operation is of that layer.
 [[nodiscard]] auto to_walkability_value  (Terrain_operation operation) -> erhe::terrain::Walkability;
+// The library operation of a color layer operation; the operation is of that layer.
+[[nodiscard]] auto to_color_operation    (Terrain_operation operation) -> erhe::terrain::Color_operation;
 // Paint and spray put a palette entry on the samples; unpaint, material smooth and smudge and the sculpt operations take none.
 [[nodiscard]] auto uses_palette_entry    (Terrain_operation operation) -> bool;
 // The surface operations but unpaint read the palette: a terrain with an empty palette takes none of them.
 [[nodiscard]] auto uses_palette          (Terrain_operation operation) -> bool;
-// Spray, material smooth and material smudge read the spray strength; the sculpt operations the strength.
+// Spray, material smooth, material smudge and the color layer operations read the spray strength; the sculpt
+// operations the strength.
 [[nodiscard]] auto uses_spray_strength   (Terrain_operation operation) -> bool;
 // The walkability operations write their value over the whole shape: they read no falloff.
 [[nodiscard]] auto uses_falloff          (Terrain_operation operation) -> bool;
@@ -121,7 +128,11 @@ public:
     std::uint8_t      entry    {0};    // paint and spray: the palette entry
     erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
     erhe::terrain::Smudge_patch_anchor patch_anchor{erhe::terrain::Smudge_patch_anchor::sample_grid}; // smudge and material smudge
+    glm::u8vec3                        tint_color  {255, 255, 255}; // tint: the target, unorm8 linear factors
 };
+
+// The Tint Color of the tool and MCP, linear 0 .. 1 per channel, as the unorm8 tint a dab moves toward.
+[[nodiscard]] auto to_tint_bytes(glm::vec3 color) -> glm::u8vec3;
 
 // Why a terrain takes no stroke of an operation that reads the palette (uses_palette()).
 enum class Surface_paint_problem : unsigned int
@@ -233,14 +244,15 @@ static constexpr Terrain_height_blend default_height_blend = Terrain_height_blen
 // terrain and a stored terrain without the field have World XZ.
 static constexpr erhe::primitive::Texgen_mode default_texture_source = erhe::primitive::Texgen_mode::world_xz;
 
-// What a chunk rebuild follows: the heights (collision follows), the look, the surface map or the painted
-// walkability (the chunks holding the changed samples; no collision).
+// What a chunk rebuild follows: the heights (collision follows), the look, the surface map, the painted walkability
+// or the color layer (the chunks holding the changed samples; no collision).
 enum class Terrain_chunk_change : unsigned int
 {
     heights = 0,
     look,
     surface,
-    walkability
+    walkability,
+    color
 };
 
 // The surface look of a terrain, set together by Terrain_surface_operation.

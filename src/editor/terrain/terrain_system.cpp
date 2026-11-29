@@ -364,9 +364,9 @@ auto Terrain_system::update_chunks(
         : 0;
     m_dirty_chunks.clear();
     for (const erhe::terrain::Sample_rectangle& changed : changed_samples) {
-        // Surface weights and the painted walkability read no neighbour sample: the narrower rule. A height's
-        // walkability class reads the heights within the smoothing reach.
-        const bool narrow = (change == Terrain_chunk_change::surface) || (change == Terrain_chunk_change::walkability);
+        // Surface weights, the painted walkability and the tint read no neighbour sample: the narrower rule. A
+        // height's walkability class reads the heights within the smoothing reach.
+        const bool narrow = (change == Terrain_chunk_change::surface) || (change == Terrain_chunk_change::walkability) || (change == Terrain_chunk_change::color);
         const erhe::terrain::Sample_rectangle chunks = narrow
             ? erhe::terrain::get_surface_dirty_chunk_rectangle(changed)
             : erhe::terrain::get_dirty_chunk_rectangle(changed.expand(walkability_reach));

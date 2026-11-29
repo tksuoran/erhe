@@ -173,6 +173,8 @@ public:
     [[nodiscard]] auto get_dirty_texcoord_regions() const -> const Terrain_dirty_regions&;
     // The regions whose walkability layer changed since the last store, and the regions added or inserted since.
     [[nodiscard]] auto get_dirty_walkability_regions() const -> const Terrain_dirty_regions&;
+    // The regions whose color layer changed since the last store, and the regions added or inserted since.
+    [[nodiscard]] auto get_dirty_color_regions() const -> const Terrain_dirty_regions&;
     // The container the terrain was last stored to or loaded from; empty when it holds none of it.
     [[nodiscard]] auto get_stored_container() const -> const std::filesystem::path&;
     // After a store to (or a load from) `container`: the regions whose serial is still the stored one are clean.
@@ -181,7 +183,8 @@ public:
         const Terrain_dirty_regions& stored_heights,
         const Terrain_dirty_regions& stored_surfaces,
         const Terrain_dirty_regions& stored_texcoords,
-        const Terrain_dirty_regions& stored_walkability
+        const Terrain_dirty_regions& stored_walkability,
+        const Terrain_dirty_regions& stored_color
     );
     // The terrain left its scene: a save deletes its items, so the next store writes it whole.
     void forget_stored();
@@ -229,7 +232,11 @@ public:
     // The walkability layer of the changed sample rectangles changed: marks their regions' walkability dirty and, while
     // the chunks carry the walkability class, rebuilds the chunk meshes holding the samples; no body depends on the layer.
     auto update_walkability(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
-    // update_chunks(), update_surface_chunks() or update_walkability() by the layer that changed; the chunks built.
+    // The color layer of the changed sample rectangles changed: marks their regions' color dirty and rebuilds the chunk
+    // meshes that hold a changed sample, each once, and no collision body. Returns the number of chunks built.
+    auto update_color_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
+    // update_chunks(), update_surface_chunks(), update_walkability() or update_color_chunks() by the layer that changed;
+    // the chunks built.
     auto update_layer_chunks(App_context& context, Terrain_layer layer, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
     // Rebuilds every chunk with no height change (a new terrain, the snow height); returns the number built.
     auto update_all_chunks(App_context& context) -> std::size_t;
@@ -237,6 +244,8 @@ public:
     [[nodiscard]] auto get_painted_sample_count() const -> std::size_t;
     // Samples of the walkability layer that hold `value`, over every region (a pass over the samples).
     [[nodiscard]] auto get_walkability_sample_count(erhe::terrain::Walkability value) const -> std::size_t;
+    // Samples of the color layer that are not neutral, over every region (a pass over the samples).
+    [[nodiscard]] auto get_color_painted_sample_count() const -> std::size_t;
 
     // World (x, z) to the terrain's local (x, z).
     [[nodiscard]] auto get_local_position(glm::vec3 world_position) const -> glm::vec2;
@@ -258,6 +267,7 @@ private:
     void mark_surface_dirty(glm::ivec2 region);
     void mark_texcoord_dirty(glm::ivec2 region);
     void mark_walkability_dirty(glm::ivec2 region);
+    void mark_color_dirty(glm::ivec2 region);
     auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples, Terrain_chunk_change change) -> std::size_t;
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
@@ -281,6 +291,7 @@ private:
     Terrain_dirty_regions                        m_dirty_surface_regions;
     Terrain_dirty_regions                        m_dirty_texcoord_regions;
     Terrain_dirty_regions                        m_dirty_walkability_regions;
+    Terrain_dirty_regions                        m_dirty_color_regions;
     std::uint64_t                                m_change_serial{0};
     std::uint64_t                                m_height_serial{0};
     std::shared_ptr<Texture_map_job>             m_texture_map_job;

@@ -46,12 +46,14 @@ public:
     std::vector<std::vector<std::byte>>                 surfaces;        // one per regions entry: its surface byte form, empty when unpainted
     std::vector<std::vector<std::byte>>                 texcoords;       // one per regions entry: its displacement byte form, empty without
     std::vector<std::vector<std::byte>>                 walkabilities;   // one per regions entry: its walkability byte form, empty when all automatic
+    std::vector<std::vector<std::byte>>                 colors;          // one per regions entry: its color byte form, empty when neutral
     Terrain_container_state                             container_state{Terrain_container_state::other};
     std::vector<glm::ivec2>                             unread_regions;
     Terrain_dirty_regions                               stored_changes;          // the dirty sets the copies were taken at
     Terrain_dirty_regions                               stored_surface_changes;
     Terrain_dirty_regions                               stored_texcoord_changes;
     Terrain_dirty_regions                               stored_walkability_changes;
+    Terrain_dirty_regions                               stored_color_changes;
 };
 
 class Terrain_store_snapshot

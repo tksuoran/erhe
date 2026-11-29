@@ -140,6 +140,7 @@ public:
     erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
     erhe::terrain::Smudge_patch_anchor patch_anchor{erhe::terrain::Smudge_patch_anchor::sample_grid};
     Terrain_content_follow content_follow{Terrain_content_follow::move};
+    glm::vec3         tint_color    {1.0f, 1.0f, 1.0f}; // linear, 0 .. 1 per channel
 };
 
 class Terrain_tool : public Tool
@@ -194,6 +195,7 @@ public:
     void set_patch_anchor  (erhe::terrain::Smudge_patch_anchor anchor);
     void set_content_follow(Terrain_content_follow content_follow);
     [[nodiscard]] auto get_content_follow() const -> Terrain_content_follow;
+    void set_tint_color    (glm::vec3 tint_color);
     // All at once, one change notification (MCP terrain_set_tool_settings).
     void set_values        (const Terrain_tool_values& values);
 

@@ -321,6 +321,16 @@ auto Terrain::get_walkability_sample_count(const erhe::terrain::Walkability valu
     return count;
 }
 
+auto Terrain::get_color_painted_sample_count() const -> std::size_t
+{
+    std::size_t count = 0;
+    for (const auto& [coordinate, region] : m_data->get_regions()) {
+        const std::span<const erhe::terrain::Color_sample> samples = std::as_const(*region).get_color();
+        count += static_cast<std::size_t>(std::count_if(samples.begin(), samples.end(), [](const erhe::terrain::Color_sample sample) { return !sample.is_neutral(); }));
+    }
+    return count;
+}
+
 auto Terrain::get_collision_level() const -> int
 {
     return m_collision_level;
@@ -411,6 +421,11 @@ auto Terrain::get_dirty_walkability_regions() const -> const Terrain_dirty_regio
     return m_dirty_walkability_regions;
 }
 
+auto Terrain::get_dirty_color_regions() const -> const Terrain_dirty_regions&
+{
+    return m_dirty_color_regions;
+}
+
 auto Terrain::get_stored_container() const -> const std::filesystem::path&
 {
     return m_stored_container;
@@ -421,7 +436,8 @@ void Terrain::set_stored(
     const Terrain_dirty_regions& stored_heights,
     const Terrain_dirty_regions& stored_surfaces,
     const Terrain_dirty_regions& stored_texcoords,
-    const Terrain_dirty_regions& stored_walkability
+    const Terrain_dirty_regions& stored_walkability,
+    const Terrain_dirty_regions& stored_color
 )
 {
     m_stored_container = container;
@@ -437,6 +453,7 @@ void Terrain::set_stored(
     clean(m_dirty_surface_regions, stored_surfaces);
     clean(m_dirty_texcoord_regions, stored_texcoords);
     clean(m_dirty_walkability_regions, stored_walkability);
+    clean(m_dirty_color_regions,       stored_color);
 }
 
 void Terrain::forget_stored()
@@ -472,6 +489,11 @@ void Terrain::mark_texcoord_dirty(const glm::ivec2 region)
 void Terrain::mark_walkability_dirty(const glm::ivec2 region)
 {
     m_dirty_walkability_regions[region] = ++m_change_serial;
+}
+
+void Terrain::mark_color_dirty(const glm::ivec2 region)
+{
+    m_dirty_color_regions[region] = ++m_change_serial;
 }
 
 auto Terrain::swap_texture_displacements(App_context& context, erhe::terrain::Texture_displacements& displacements) -> std::size_t
@@ -559,6 +581,17 @@ auto Terrain::update_walkability(App_context& context, const std::span<const erh
     return rebuild_chunks(context, changed_samples, Terrain_chunk_change::walkability);
 }
 
+auto Terrain::update_color_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
+{
+    for (const erhe::terrain::Sample_rectangle& rectangle : changed_samples) {
+        m_data->get_overlapping_regions(rectangle, m_overlap_scratch);
+        for (const glm::ivec2 region : m_overlap_scratch) {
+            mark_color_dirty(region);
+        }
+    }
+    return rebuild_chunks(context, changed_samples, Terrain_chunk_change::color);
+}
+
 auto Terrain::update_layer_chunks(
     App_context&                                           context,
     const Terrain_layer                                    layer,
@@ -569,6 +602,7 @@ auto Terrain::update_layer_chunks(
         case Terrain_layer::heights:     return update_chunks(context, changed_samples);
         case Terrain_layer::surface:     return update_surface_chunks(context, changed_samples);
         case Terrain_layer::walkability: return update_walkability(context, changed_samples);
+        case Terrain_layer::color:       return update_color_chunks(context, changed_samples);
     }
     ERHE_FATAL("unknown terrain layer");
 }
@@ -599,11 +633,12 @@ void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fi
     static_cast<void>(m_data->add_region(region));
     ++m_height_serial;
     erhe::terrain::fill_region(*m_data, region, fill);
-    // Unpainted: a save removes a surface or walkability item the container may still hold for that coordinate.
+    // Unpainted: a save removes a surface, walkability or color item the container may still hold for that coordinate.
     mark_region_dirty(region);
     mark_surface_dirty(region);
     mark_texcoord_dirty(region);
     mark_walkability_dirty(region);
+    mark_color_dirty(region);
     update_region_layout();
 }
 
@@ -615,6 +650,7 @@ void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terra
     mark_surface_dirty(region);
     mark_texcoord_dirty(region);
     mark_walkability_dirty(region);
+    mark_color_dirty(region);
     update_region_layout();
 }
 
@@ -627,6 +663,7 @@ auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::te
     m_dirty_surface_regions.erase(region);
     m_dirty_texcoord_regions.erase(region);
     m_dirty_walkability_regions.erase(region);
+    m_dirty_color_regions.erase(region);
     update_region_layout();
     return heights;
 }
@@ -647,6 +684,7 @@ auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Ter
         mark_surface_dirty(coordinate);
         mark_texcoord_dirty(coordinate);
         mark_walkability_dirty(coordinate);
+        mark_color_dirty(coordinate);
     }
     update_region_layout();
     write_terrain_uv_scale();

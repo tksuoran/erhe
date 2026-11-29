@@ -1,6 +1,6 @@
 from erhe_codegen import *
 
-# What a Terrain tool dab does to the heights, the surface map or the walkability layer (doc/editor/terrain.md "Terrain tool").
+# What a Terrain tool dab does to the heights, the surface map, the walkability layer or the color layer (doc/editor/terrain.md "Terrain tool").
 enum("Terrain_brush_operation",
     value("raise",   0, short_desc="Raise: strength metres per second up"),
     value("lower",   1, short_desc="Lower: strength metres per second down"),
@@ -15,5 +15,6 @@ enum("Terrain_brush_operation",
     value("mark_walkable",     10, short_desc="Mark Walkable: the samples under the brush are walkable for the navigation mesh, also where steep"),
     value("mark_blocked",      11, short_desc="Mark Blocked: the samples under the brush have no navigation mesh"),
     value("clear_walkability", 12, short_desc="Clear Walkability: the samples under the brush go back to the slope test"),
+    value("tint",              13, short_desc="Tint: the ground color under the brush toward the Tint Color at the spray strength"),
     underlying_type=UInt,
 )

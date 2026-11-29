@@ -44,7 +44,8 @@ opening the file loads them ("Storage").
 - The shared material is a child prim of the item: white base color,
   roughness 0.9, non-metal, `session_only` and without `show_in_ui`, so the
   content library does not list it. The chunks' vertex colors carry the
-  ramp and the material's base color multiplies them; the terrain is lit
+  ramp times the painted tint ("Color layer") and the material's base color
+  multiplies them; the terrain is lit
   and shadowed like any content mesh.
 - The viewport's Shader Debug mode Terrain Checker
   (`Shader_debug::terrain_checker`, `doc/erhe/shader_variants.md` "Terrain
@@ -189,7 +190,7 @@ opening the file loads them ("Storage").
   palette draws the vertex color ramp: the chunk build writes no weights and
   the stream's weights, when it has the stream, are zero. With an entry set, the chunk build runs
   with `Chunk_surface_weights::emit` and the rule: the stream carries the
-  weights, the vertex color is white, and
+  weights, the vertex color is white times the painted tint ("Color layer"), and
   the terrain material draws with `ERHE_USE_LAYER_MATERIALS`
   (`doc/erhe/shader_variants.md` "Layer materials"): each palette material's
   base color factor times its base color texture at the terrain's texture
@@ -914,11 +915,12 @@ stroke, used by the Terrain tool and MCP `terrain_stroke`. Its operation
 (`Terrain_operation`) names the layer it edits (`Terrain_layer`): raise,
 lower, smooth, flatten and smudge the heights, paint, spray, unpaint,
 material smooth and material smudge the surface map, mark walkable, mark
-blocked and clear walkability the walkability layer ("Walkability"); a
+blocked and clear walkability the walkability layer ("Walkability"), tint
+the color layer ("Color layer"); a
 stroke edits one layer from its begin to its end, and rebuilds as its layer
 does (a smudge as a height stroke, the material operations as a surface
 stroke, the walkability operations the chunk meshes of their samples and no
-body). A stroke
+body, tint as a surface stroke). A stroke
 is a live edit of the operation stack (`doc/editor/operations.md` "Live
 edits") from its begin to its end, so undo, redo, saves and other parties'
 operations wait for it and the history's order stays the order of the
@@ -1085,6 +1087,43 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
 - The Terrain tool takes the three operations on either button ("Terrain
   tool"); MCP `terrain_stroke` and `terrain_set_tool_settings` take them.
 
+## Color layer
+
+The color layer of `erhe::terrain` (`doc/erhe/terrain.md` "Color layer") is a
+painted tint and wetness per sample (`doc/plans/terrain_materials.md` D1 -
+D3, D6). The tint is drawn; the wetness is stored, carried and not drawn.
+
+- `tint` (`Terrain_operation`, layer `Terrain_layer::color`) is an
+  `erhe::terrain::Color_dab` of `Color_operation::tint`
+  (`to_color_operation()`) with the stroke's radius, shape, falloff and
+  strength (the spray strength, full ranges per second), its centre height
+  `get_height()` under the centre as for the other layers, its `sequence`
+  the stroke's dab count (as spray's) and its color
+  `Terrain_brush_settings::tint_color`, run by `apply_color_dab()` with the
+  stroke's `Color_stroke_record`. Painting white takes a tint off.
+- The Tint Color is a linear factor per channel, 0 .. 1, as every color edit
+  of the editor (a material's base color, the Paint tool's vertex color);
+  `to_tint_bytes()` rounds it to the unorm8 tint the dab moves toward, and no
+  sRGB conversion is made anywhere on the path: the chunk build multiplies
+  the vertex color by tint / 255. The height and slope ramp colors it
+  multiplies are linear values too (`get_terrain_color()`: grass 0.20,
+  0.40, 0.10).
+- `update_layer_chunks()` of the layer is `Terrain::update_color_chunks()`,
+  which marks the changed regions in the color dirty set ("Storage") and
+  rebuilds the chunk meshes holding the changed samples
+  (`Terrain_chunk_change::color`, the surface map's narrow rule), and no
+  collision body, so a stroke, its cancel, undo and redo wake no body. The
+  vertex color multiplies the base color with a palette (the layer mix) and
+  without one (the ramp), `doc/erhe/terrain.md` "Chunk meshes".
+- The layer is no navigation input: a stroke leaves a built navigation mesh
+  current, and its end, undo and redo notify nothing.
+- The layer is part of each `erhe::terrain::Region`, so a region the region
+  operation keeps while it is out of the terrain keeps its layer, and a
+  resample carries it by the library's rule (an Upsample makes each sample a
+  2 x 2 block, a Downsample keeps the even samples).
+- The Terrain tool takes Tint on either button ("Terrain tool"); MCP
+  `terrain_stroke` and `terrain_set_tool_settings` take it.
+
 ## Terrain tool
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
@@ -1092,7 +1131,7 @@ the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
 6), the `terrain_tool` section of the editor settings: the left button's
 operation (raise, lower, smooth, flatten, paint, spray, unpaint, smudge,
 material smooth, material smudge, mark walkable, mark blocked, clear
-walkability, in this order of `Terrain_brush_operation`, so saved values
+walkability, tint, in this order of `Terrain_brush_operation`, so saved values
 keep their meaning; default raise) and the right button's
 (`right_operation`, default lower), radius
 (default 20 m), strength (default 5), falloff (default 0.5), the palette
@@ -1100,9 +1139,10 @@ entry of each button's paint and spray (`entry`, default 0, and
 `right_entry`, default 1), spray strength (default 1), the brush shape
 (`shape`, `Terrain_brush_shape` sphere or circle, default sphere) and the
 smudge patch anchor (`patch_anchor`, `Terrain_smudge_patch_anchor`
-sample_grid or brush_center, default sample_grid) and whether a height
+sample_grid or brush_center, default sample_grid), whether a height
 stroke's end moves the standing content (`move_content`, default on;
-"Following a height stroke"). The two
+"Following a height stroke") and the Tint Color (`tint_color`, linear RGB
+0 .. 1, default white). The two
 buttons share the radius, the strengths, the falloff and the shape. The
 sphere weighs a sample by its 3D distance from the brush centre on the
 terrain, so a cliff more than a radius above or below the centre is left
@@ -1179,14 +1219,14 @@ the section, or without the fields of a later version, reads the defaults.
   selected entry that holds no material leaves the open stroke on its entry.
 - `set_operation()` and `set_entry()` (each takes the button),
   `set_radius()`, `set_strength()`, `set_falloff()`,
-  `set_spray_strength()`, `set_shape()`, `set_patch_anchor()` and
-  `set_content_follow()` are the one change site of the
+  `set_spray_strength()`, `set_shape()`, `set_patch_anchor()`,
+  `set_content_follow()` and `set_tint_color()` are the one change site of the
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
-  Smudge, Mark Walkable, Mark Blocked, Clear Walkability), Radius, Strength
+  Smudge, Mark Walkable, Mark Blocked, Clear Walkability, Tint), Radius, Strength
   (when either button sculpts), Spray Strength (when either button sprays,
-  material smooths or material smudges), Falloff (when either button's
+  material smooths, material smudges or tints), Falloff (when either button's
   operation is not a walkability one), Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
   to Samples (when either button smudges or material smudges: checked is
   sample_grid); for each button that paints or sprays a Left or Right Palette
@@ -1194,7 +1234,8 @@ the section, or without the fields of a later version, reads the defaults.
   the eight entries of the terrain the brush was last on by index and
   material name (formatted into a stack buffer, no allocation per frame);
   for each button whose operation reads the palette, when that terrain's
-  palette is empty or the entry holds no material, a line saying so; the
+  palette is empty or the entry holds no material, a line saying so; Tint
+  Color (a `ColorEdit3` of the linear values, when either button tints); the
   checkbox Move Content (when either button sculpts the heights); the radius the hovered terrain allows when it is below the
   configured one, one line naming the bindings, and what the last stroke did
   (dabs, the most chunks one dab rebuilt, the content nodes moved).
@@ -1291,6 +1332,13 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     it opens the terrain automatic and its saves keep the items, and a region
     such a build removed leaves an item no terrain claims, which marks the
     container unreadable at the next open of this build.
+  - one `Item_kind::terrain_color` item per region whose color layer holds
+    a sample that is not neutral (`Region::is_color_neutral()` is false),
+    keyed as its region item, its payload the color byte form
+    (`doc/erhe/terrain.md` "Color byte form"), its `meta` that of a region
+    item. A region without one is neutral (white, dry), so a container
+    written before the layer opens untinted; a build without the kind treats
+    its items as one without `terrain_walkability` treats walkability items.
   - one `Item_kind::terrain_texcoord` item per region of a terrain with
     texture coordinates, keyed as its region item, its payload the
     displacement byte form (`doc/erhe/terrain.md` "Displacement byte form"),
@@ -1323,11 +1371,15 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   `add_region()` and `insert_region()`. The walkability layer has a fourth
   (`get_dirty_walkability_regions()`), marked by `update_walkability()`
   (walkability strokes, their cancel, undo and redo) and by `add_region()`
-  and `insert_region()`. `remove_region()` drops the four marks.
-  `swap_data()` (a resample and its undo) marks every region in the four
+  and `insert_region()`. The color layer has a fifth
+  (`get_dirty_color_regions()`), marked by `update_color_chunks()` (tint
+  strokes, their cancel, undo and redo) and by `add_region()` and
+  `insert_region()`. `remove_region()` drops the five marks.
+  `swap_data()` (a resample and its undo) marks every region in the five
   sets, since the container holds them at the other resolution: the next
-  save rewrites every region, surface map, displacement map and walkability
-  layer and removes the surface and walkability items of unpainted regions,
+  save rewrites every region, surface map, displacement map, walkability
+  layer and color layer and removes the surface, walkability and color items
+  of unpainted regions,
   and a save, an undo and a save rewrite them again. A save of a terrain without coordinates removes
   the texcoord items the container holds for it. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
@@ -1353,14 +1405,16 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     reason). Otherwise it copies every terrain's item meta, its region list,
     its three dirty sets, the heights of every region, the surface byte form
     of every painted region (an all-unpainted map has no copy) and the
-    displacement byte form of every region of a terrain with coordinates and the walkability byte
-    form of every region with a painted walkability sample, since which regions the
+    displacement byte form of every region of a terrain with coordinates, the walkability byte
+    form of every region with a painted walkability sample and the color byte
+    form of every region whose color layer is not neutral, since which regions the
     write needs is known only inside its transaction. A background save
     starts only when the scene is quiescent (no operation queued, no live
     edit such as an open stroke), and the write reads only this copy, so a
     stroke started while the save runs cannot reach what is written. The
-    copy holds 4 bytes per sample, 4 more per sample of a painted region and
-    1 more per sample of a region with a painted walkability sample, for the
+    copy holds 4 bytes per sample, 4 more per sample of a painted region,
+    1 more per sample of a region with a painted walkability sample and 4
+    more per sample of a tinted region, for the
     save's duration: 4 MiB for 1024 x 1024 unpainted samples (64 MiB
     at the 4096 x 4096 sample limit); it takes under 1 ms for 1024 x 1024
     samples.
@@ -1384,8 +1438,9 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     the token this scene last wrote or loaded, the container is unchanged
     since, and a terrain last stored to it gets the region items of its dirty
     regions, the surface items of its surface-dirty regions, the texcoord
-    items of its texcoord-dirty regions and the walkability items of its
-    walkability-dirty regions only; when
+    items of its texcoord-dirty regions, the walkability items of its
+    walkability-dirty regions and the color items of its color-dirty
+    regions only; when
     it differs (another scene or editor stored to the file, or the file was
     replaced, a backup restored or a `git checkout`) or the container is
     new, every region of every terrain is written. A terrain not last
@@ -1395,7 +1450,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     the removal of the items of known storage ids the scene no longer holds
     (removed terrains, removed regions, the surface item of a region that is
     now all unpainted, the walkability item of a region that is now all
-    automatic, the texcoord items of a terrain without coordinates)
+    automatic, the color item of a region that is now neutral, the texcoord
+    items of a terrain without coordinates)
     and the four records, and the container is closed. A
     clean region, or the clean surface map or walkability layer of a painted
     region, the container lacks (the file was changed outside the editor) fails the
@@ -1416,7 +1472,7 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   written and items removed, and the terrains stored without regions that
   did not read; `written_surface_count` the surface items,
   `written_texcoord_count` the texcoord items, `written_walkability_count`
-  the walkability items) is in
+  the walkability items, `written_color_count` the color items) is in
 `Gltf_scene_save_report::terrain_store` and the
   `terrain_store` object of the `save_scene` job (`get_save_status`). A
   refused or failed store leaves the scene file saved (`saved: true`) and
@@ -1447,8 +1503,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   first transaction). Otherwise it opens the container read-only
   (`Open_mode::prepared_read_only`, which never creates or writes the file;
   a WAL-mode file is read with its bytes unchanged), lists the `terrain`,
-  `terrain_region`, `terrain_surface`, `terrain_texcoord` and
-  `terrain_walkability` items by kind, refuses the container when its
+  `terrain_region`, `terrain_surface`, `terrain_texcoord`,
+  `terrain_walkability` and `terrain_color` items by kind, refuses the container when its
   `terrain.scene_id` is missing or is not the scene's, takes its
   `terrain.save_token` as the scene's token of the container, checks every
   terrain item's meta against the limits of "Settings and limits" (format
@@ -1464,16 +1520,17 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   heights; then its XXH3-128 against the meta's `payload_hash`) and the
   region's surface item when it has one (its meta as a region item's,
   `read_surface_bytes()` into the same region, then its hash) and its
-  walkability item when it has one (the same, with
-  `read_walkability_bytes()`), so the surface maps and the walkability
-  layers are in the regions before the chunks are built; makes the
+  walkability item and its color item when it has them (the same, with
+  `read_walkability_bytes()` and `read_color_bytes()`), so the surface
+  maps, the walkability layers and the color layers are in the regions
+  before the chunks are built; makes the
   terrain items under the scene root and builds their chunks, and closes
   the container. All regions load (G1). An item that does not read is
   logged as an error with its key and skipped; a region item no loaded
   terrain claims and a `terrain.items` record that does not list exactly
-  the terrain items are errors too, and so is a surface or walkability item
-  no loaded terrain claims. A region whose heights, surface map or
-  walkability layer does not read is skipped: a terrain keeps the regions that did
+  the terrain items are errors too, and so is a surface, walkability or color
+  item no loaded terrain claims. A region whose heights, surface map,
+  walkability layer or color layer does not read is skipped: a terrain keeps the regions that did
   not read (`get_unread_regions()`): `terrain_get` lists them and the
   Properties window's Terrain group shows an Unread Regions line; a terrain
   left without a region is skipped. Opening the 1024 x 1024 terrain takes
@@ -1535,8 +1592,8 @@ not met in practice).
   `recorded` and `rebuilt_chunks`.
 - `terrain_get`: name, id, `storage_id` and `storage` (the container it was
   last stored to, by file name, the reason the scene's container is not
-  written, the dirty region, dirty surface region, dirty texcoord region and
-  dirty walkability region counts and the unread regions; "Storage"), `texture_coordinates` (null,
+  written, the dirty region, dirty surface region, dirty texcoord region,
+  dirty walkability region and dirty color region counts and the unread regions; "Storage"), `texture_coordinates` (null,
   or `out_of_date`, `method`, `max_abs_log`, `rms_log`, `anisotropy`
   (`max_log`, `rms_log`, `flat_max_log`, `flat_rms_log`; null when unknown),
   `planar` (`max_abs_log`, `rms_log`, `anisotropy`; null when unknown) and
@@ -1570,7 +1627,9 @@ not met in practice).
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
   pass over the surface maps), `walkability_hash`
   (`Terrain_data::hash_walkability()`), `walkable_sample_count` and
-  `blocked_sample_count` (a pass over the walkability layers),
+  `blocked_sample_count` (a pass over the walkability layers), `color_hash`
+  (`Terrain_data::hash_color()`), `color_painted_sample_count` (the samples
+  that are not neutral, a pass over the color layers),
   `collision_body_count` (chunks with a body) and `collision_dirty_count`
   (chunks whose heights changed since their body was built), region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
@@ -1589,7 +1648,10 @@ not met in practice).
 - `terrain_get_height`: the world height, position and normal at world
   (x, z) and `surface_weights`, the 8 palette entry weights there
   (`erhe::terrain::get_surface_weights_at()` with the terrain's rule, snow
-  height and set entries, summing to 1), or `outside` where no quad exists.
+  height and set entries, summing to 1), and `color`, the color layer of the
+  sample nearest the position (`sample` [i, j], `tint` [r, g, b] and
+  `wetness` as their stored bytes; null where that sample is not
+  allocated), or `outside` where no quad exists.
 - `terrain_raycast`: world `origin` and `direction` (arrays of 3 finite
   numbers, the direction non-zero) and an optional `max_distance` (metres,
   not negative; no limit without it); replies `terrain_id` and `hit` false,
@@ -1651,7 +1713,7 @@ not met in practice).
   replies with the `terrain_get` fields plus `rebuilt_chunks`.
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, smudge,
   paint, spray, unpaint, material_smooth, material_smudge, mark_walkable,
-  mark_blocked, clear_walkability), `radius`,
+  mark_blocked, clear_walkability, tint), `radius`,
   `strength` (default 5, the operations of the spray strength 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s),
   `shape` (sphere, the default, or circle), `patch_anchor` (sample_grid,
@@ -1669,7 +1731,11 @@ not met in practice).
   walkability operation takes `radius`, `shape` and `points` only:
   `strength`, `falloff`, `time_step`, `entry` and `patch_anchor` are refused
   with an MCP error, and each dab is checked with `is_valid_walkability_dab()`
-  ("Walkability"). Refused while a live edit is open (a stroke of the tool).
+  ("Walkability"). `tint` takes `color` ([r, g, b], linear factors in 0 ..
+  1; required for tint and refused for every other operation) and its
+  strength is the spray strength (default 1); `entry` and `patch_anchor`
+  are refused, and each dab is checked with `is_valid_color_dab()` ("Color
+  layer"). Refused while a live edit is open (a stroke of the tool).
 - `terrain_get_walkability`: world `position` [x, z], optional
   `slope_limit_degrees` (in (0, 90), default 45) and `smoothing_radius`
   (metres, 0 .. 64 sample spacings, default 0.3), the defaults of the
@@ -1687,8 +1753,9 @@ not met in practice).
   without one, and the brush colors of the style.
   `terrain_set_tool_settings` sets `operation` and `entry` (the left
   button's), `right_operation` and `right_entry`, radius, strength, falloff
-  `spray_strength`, `shape`, `patch_anchor` and `move_content` as the widgets do, each argument type-checked and
-  range-checked before any changes; both replies carry the eleven values.
+  `spray_strength`, `shape`, `patch_anchor`, `move_content` and `tint_color`
+  ([r, g, b] in 0 .. 1) as the widgets do, each argument type-checked and
+  range-checked before any changes; both replies carry the twelve values.
 - `terrain_get`, `terrain_get_height`, `terrain_get_walkability`,
   `terrain_raycast`, `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
@@ -2129,7 +2196,7 @@ hash; a save writes one walkability item per painted region in the byte
 form, a save after a stroke in one region writes that item alone, a region
 cleared of paint loses its item at the next save, and save, close and open
 keep the hash, the counts and the values; no warning or error besides the
-known ones) and `--only-walkability-tool` (the same terrain with a
+known ones), `--only-walkability-tool` (the same terrain with a
 smoothstep hill 20 m high over 20 m, its flank 56 degrees: the Terrain
 tool's `terrain_set_tool_settings` takes the three operations for either
 button; Tool Properties shows Radius and no Strength, Spray Strength,
@@ -2172,8 +2239,34 @@ none of its parts' local transforms changing; the Terrain
 tool: Move Content on by default and shown in Tool Properties, a release
 moves the resting box by the rise under it, Escape and Move Content off move
 nothing; the walk over about 2,000 meshes is logged with its time; no
-warning or error besides the GPU timer pool warning). `--keep` keeps the
-work directory with the images.
+warning or error besides the GPU timer pool warning) and `--only-tint` (the walkability group's flat terrain: a save
+of the never tinted terrain writes no color item; the refusals of a tint
+without a color, a color outside 0 .. 1 or not of 3 numbers, an entry, a
+patch anchor, strength 20 and a color for raise change nothing; a tint
+stroke gives the disk the color's bytes, its edge sample included and the
+sample beyond it white, changes neither the heights, the surface map, the
+walkability layer nor a body, rebuilds the one chunk of its samples and
+leaves a built navigation mesh current; Shader Debug Base Color captures
+of a straight-down camera: without a palette the tinted pixel is the
+capture before the stroke times the tint (the ramp's grass there), a test
+the untinted grass and black fail, and the ground beyond is unchanged;
+painting white gives the neutral hash and the first image bit for bit; one
+undo entry per stroke, undo and redo give each side's hash and image bit
+for bit; a weak stroke (0.425 units per dab) repeated moves the sample
+about 51 units closer per stroke and reaches the color exactly; a tint
+stroke and its undo under a sleeping box build no body; region remove and
+its undo, Upsample (4 x the painted count) and Downsample (the original
+hash) keep the layer; with a palette the tinted pixels are the flat entry's
+color times the tint, and a stroke under the palette multiplies the
+capture before it; the Terrain tool: `terrain_set_tool_settings` takes tint
+and `tint_color` and refuses a bad color, the Tint Color row shows when
+either button tints and not for raise and lower, a drag records one tint
+entry with the color under the pointer, and Escape restores the layer; a
+save writes one color item per tinted region (ERCL, 64 x 64 x 4 bytes), a
+save after a stroke in one region writes that item alone, a region painted
+white loses its item, save, close and open keep the hash, the count and the
+tint, and the never tinted container opens neutral; no warning or error
+besides the known ones). `--keep` keeps the work directory with the images.
 
 ## Future work
 

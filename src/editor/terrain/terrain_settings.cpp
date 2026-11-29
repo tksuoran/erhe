@@ -405,6 +405,7 @@ auto c_str(const Terrain_operation operation) -> const char*
         case Terrain_operation::mark_walkable:     return "mark_walkable";
         case Terrain_operation::mark_blocked:      return "mark_blocked";
         case Terrain_operation::clear_walkability: return "clear_walkability";
+        case Terrain_operation::tint:              return "tint";
     }
     return "";
 }
@@ -415,7 +416,7 @@ auto find_terrain_operation(const std::string_view name) -> std::optional<Terrai
         Terrain_operation::raise, Terrain_operation::lower, Terrain_operation::smooth, Terrain_operation::flatten,
         Terrain_operation::paint, Terrain_operation::spray, Terrain_operation::unpaint, Terrain_operation::smudge,
         Terrain_operation::material_smooth, Terrain_operation::material_smudge, Terrain_operation::mark_walkable,
-        Terrain_operation::mark_blocked, Terrain_operation::clear_walkability
+        Terrain_operation::mark_blocked, Terrain_operation::clear_walkability, Terrain_operation::tint
     }) {
         if (name == c_str(operation)) {
             return operation;
@@ -435,6 +436,7 @@ auto get_layer(const Terrain_operation operation) -> Terrain_layer
         case Terrain_operation::mark_walkable:
         case Terrain_operation::mark_blocked:
         case Terrain_operation::clear_walkability: return Terrain_layer::walkability;
+        case Terrain_operation::tint:              return Terrain_layer::color;
         default:                                 return Terrain_layer::heights;
     }
 }
@@ -476,6 +478,21 @@ auto to_walkability_value(const Terrain_operation operation) -> erhe::terrain::W
     ERHE_FATAL("%s is not a walkability operation", c_str(operation));
 }
 
+auto to_color_operation(const Terrain_operation operation) -> erhe::terrain::Color_operation
+{
+    switch (operation) {
+        case Terrain_operation::tint: return erhe::terrain::Color_operation::tint;
+        default: break;
+    }
+    ERHE_FATAL("%s is not a color layer operation", c_str(operation));
+}
+
+auto to_tint_bytes(const glm::vec3 color) -> glm::u8vec3
+{
+    const glm::vec3 clamped = glm::clamp(color, glm::vec3{0.0f}, glm::vec3{1.0f});
+    return glm::u8vec3{glm::round(clamped * 255.0f)};
+}
+
 auto uses_palette_entry(const Terrain_operation operation) -> bool
 {
     return (operation == Terrain_operation::paint) || (operation == Terrain_operation::spray);
@@ -491,7 +508,8 @@ auto uses_spray_strength(const Terrain_operation operation) -> bool
     return
         (operation == Terrain_operation::spray) ||
         (operation == Terrain_operation::material_smooth) ||
-        (operation == Terrain_operation::material_smudge);
+        (operation == Terrain_operation::material_smudge) ||
+        (get_layer(operation) == Terrain_layer::color);
 }
 
 auto uses_falloff(const Terrain_operation operation) -> bool
