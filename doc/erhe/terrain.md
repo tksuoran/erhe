@@ -416,3 +416,4 @@ to the grid lines and vertical).
 
 - [plans/terrain_implementation.md](../plans/terrain_implementation.md)
 - [plans/terrain.md](../plans/terrain.md)
+- [plans/terrain_edge_lines.md](../plans/terrain_edge_lines.md)

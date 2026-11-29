@@ -1259,3 +1259,4 @@ keeps the work directory with the images.
 
 - [plans/terrain.md](../plans/terrain.md)
 - [plans/terrain_implementation.md](../plans/terrain_implementation.md)
+- [plans/terrain_edge_lines.md](../plans/terrain_edge_lines.md)
