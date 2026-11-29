@@ -396,6 +396,9 @@ layout(location = 11) flat in uvec2 v_valency_edge_count;
 #  else
 const uvec2 v_valency_edge_count = uvec2(0u);
 #  endif
+#  if (ERHE_SHADER_DEBUG == 43) && defined(ERHE_ATTRIBUTE_a_custom_11)
+layout(location =  9) in vec4       v_terrain_walkability;
+#  endif
 #endif
 
 // Single-joint weight for the joint_weight_ramp debug mode, written by
@@ -1826,6 +1829,20 @@ void main()
             }
 #      endif
             out_color.rgb = erhe_layer_debug_color_mix(mix_weights);
+        }
+#    else
+        out_color.rgb = vec3(0.0);
+#    endif
+#  elif ERHE_SHADER_DEBUG == 43 // terrain_walkability
+        // The class of the terrain's samples (walkable, steep, blocked, painted); black without the attribute.
+#    if defined(ERHE_ATTRIBUTE_a_custom_11)
+        {
+            const vec3 walkable_color = vec3(0.05, 0.60, 0.05);
+            const vec3 steep_color    = vec3(0.90, 0.35, 0.00);
+            const vec3 blocked_color  = vec3(0.80, 0.02, 0.02);
+            const float dim           = 0.35; // automatic samples
+            vec3 class_color = (v_terrain_walkability.x * walkable_color) + (v_terrain_walkability.y * steep_color) + (v_terrain_walkability.z * blocked_color);
+            out_color.rgb = class_color * mix(dim, 1.0, v_terrain_walkability.w);
         }
 #    else
         out_color.rgb = vec3(0.0);

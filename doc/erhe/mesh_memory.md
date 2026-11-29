@@ -96,9 +96,12 @@ vertex stream"). Meshes built with the other formats are unchanged.
 
 `vertex_format_layer_weights` is `vertex_format_not_skinned` plus a fourth
 stream (binding 3) of the two layer weight attributes
-(`custom_attribute_layer_weights_low` and `_high`, unorm8 x 4 each, 8 bytes
-per vertex): the weights of a layered material's eight layer materials
-(`doc/erhe/primitive.md` "Layer materials"). The stream comes last, so the
+(`custom_attribute_layer_weights_low` and `_high`, unorm8 x 4 each) and the
+terrain walkability attribute (`custom_attribute_terrain_walkability`, unorm8
+x 4), 12 bytes per vertex: the weights of a layered material's eight layer
+materials (`doc/erhe/primitive.md` "Layer materials") and the class the
+Terrain Walkability debug mode draws (`doc/erhe/shader_variants.md` "Terrain
+walkability"). The editor's terrain chunks are its one user. The stream comes last, so the
 unskinned attributes keep their locations and a variant compiled against the
 unskinned format (the shadow and ID passes) reads the same locations. The
 constructor derives its expanded form `vertex_format_layer_weights_wireframe`

@@ -74,7 +74,8 @@ enum class Shader_debug : uint16_t
     terrain_checker    = 39,
     terrain_height_map = 40,
     terrain_layer_weights = 41,
-    terrain_layer_blend_weights = 42
+    terrain_layer_blend_weights = 42,
+    terrain_walkability = 43
 };
 
 // User-visible display strings matching the Shader_debug enum, in
@@ -122,7 +123,8 @@ inline constexpr const char* c_shader_debug_strings[] = {
     "Terrain Checker",
     "Terrain Height Map",
     "Terrain Layer Weights",
-    "Terrain Layer Blend Weights"
+    "Terrain Layer Blend Weights",
+    "Terrain Walkability"
 };
 
 #define ERHE_SHADER_BOOL(X) \

@@ -514,7 +514,8 @@ Mesh_memory::Mesh_memory(
         3,
         {
             { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low},
-            { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high}
+            { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high},
+            { Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_terrain_walkability}
         }
     };
     vertex_format_layer_weights = vertex_format_not_skinned;

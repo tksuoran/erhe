@@ -87,7 +87,8 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
 
     std::vector<Shader_debug> debug_modes{
         Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color,
-        Shader_debug::terrain_height_map, Shader_debug::terrain_layer_weights, Shader_debug::terrain_layer_blend_weights
+        Shader_debug::terrain_height_map, Shader_debug::terrain_layer_weights, Shader_debug::terrain_layer_blend_weights,
+        Shader_debug::terrain_walkability
     };
     std::vector<uint32_t>     fp16_masks{0u};
     if (device().get_info().shader_float16) {
@@ -116,6 +117,29 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
                 }
             }
         }
+    }
+}
+
+// The Terrain Walkability debug mode on a terrain chunk without a palette (the layer weight formats, a plain material)
+// and on a mesh without the walkability attribute (the plain formats), which draws black.
+TEST_F(Layer_height_blend_gpu_test, terrain_walkability_variants_compile)
+{
+    using erhe::primitive::Material;
+    const std::shared_ptr<Material> plain = std::make_shared<Material>(std::string_view{"plain"});
+    const erhe::dataformat::Vertex_format* const formats[] = {
+        &m_mesh_memory->vertex_format_layer_weights,
+        &m_mesh_memory->vertex_format_layer_weights_optimized,
+        &m_mesh_memory->vertex_format_not_skinned,
+        &m_mesh_memory->vertex_format_not_skinned_optimized
+    };
+    for (std::size_t i = 0; i < std::size(formats); ++i) {
+        const erhe::dataformat::Vertex_format* const format = formats[i];
+        Shader_key environment{};
+        environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(Shader_debug::terrain_walkability));
+        const Shader_key key = environment.derive(plain.get(), format, Vertex_space::node, Vertex_motion::rest);
+        EXPECT_FALSE(key.get(Shader_bool::USE_LAYER_MATERIALS));
+        const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache->get(key, format);
+        EXPECT_NE(stages, nullptr) << "format " << i;
     }
 }
 

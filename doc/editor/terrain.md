@@ -106,9 +106,9 @@ opening the file loads them ("Storage").
   the terrain leaves them current.
 - Its one primitive is a triangle soup of the `build_chunk_mesh()` vertices
   (position, normal, color and texcoord 0, the terrain UV plus the
-  generated displacement, as 32-bit floats;
-  with a palette also the two layer weight attributes of "Surface materials",
-  unorm8 x 4 each) whose index list is level 0, the
+  generated displacement, as 32-bit floats; then the two layer weight
+  attributes of "Surface materials", zero without a palette, and the
+  walkability class of "Walkability", unorm8 x 4 each) whose index list is level 0, the
   surface and then the skirt triangles. The original variant is the soup
   build of level 0; the optimized variant is the soup built into the
   optimized vertex format with levels 1 .. 4 as a stored level of detail
@@ -152,7 +152,7 @@ opening the file loads them ("Storage").
   level 0 more), all 16-bit. Both vertex formats always hold texcoord 0
   (32-bit floats, and unorm16 over the chunk's own UV range in the optimized
   one), so the terrain UV adds no GPU memory. The CPU keeps the soup (4486
-  vertices of 48 bytes, 56 with a palette, and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
+  vertices of 60 bytes and the level 0 indices) and the raytrace's BVH. A rebuild of one chunk
   runs `build_chunk_mesh()`, fills a new soup and a new stored chain
   (reserved to size; the build takes the chain by move and frees it, so it is
   not reused), uploads two vertex and two index ranges, and builds the BVH of
@@ -181,12 +181,12 @@ opening the file loads them ("Storage").
   info), and sets the palette as the terrain material's layer materials
   (`doc/erhe/primitive.md` "Layer materials"; the material is a sealed part,
   so the terrain unseals it for the write).
-- An empty palette draws as without the feature: the chunk build writes no
-  weights, the chunks use the editor's vertex format and the vertex color
-  ramp, and no shader variant changes. With an entry set, the chunk build runs
-  with `Chunk_surface_weights::emit` and the rule: the soup carries the two
-  weight attributes, the chunks are built with
-  `make_layer_weights_primitive_buffer_info()`, the vertex color is white, and
+- Every chunk is built with `make_layer_weights_primitive_buffer_info()`
+  (the layer weight stream also holds the walkability class). An empty
+  palette draws the vertex color ramp: the chunk build writes no weights and
+  the stream's weights are zero. With an entry set, the chunk build runs
+  with `Chunk_surface_weights::emit` and the rule: the stream carries the
+  weights, the vertex color is white, and
   the terrain material draws with `ERHE_USE_LAYER_MATERIALS`
   (`doc/erhe/shader_variants.md` "Layer materials"): each palette material's
   base color factor times its base color texture at the terrain's texture
@@ -240,7 +240,7 @@ opening the file loads them ("Storage").
   slot (UV 1 and UV 2 read the constant (0.5, 0.5) on a chunk, the node
   modes the chunk's own position).
 - What a change rebuilds: a palette turning empty or non-empty rebuilds every
-  chunk (the vertex format changes) and no body; a change of an entry's
+  chunk (the vertex color and the weights change) and no body; a change of an entry's
   material rebuilds none (the material record only); a rule change under a
   palette, and an entry gaining or losing its material while a sample is
   painted, rebuild every chunk mesh (the weights are vertex data) and no
@@ -411,8 +411,11 @@ primitive, which makes the installed navigation mesh stale ("geometry
 changed"), also when the rebuilt heights equal the built ones (the undo of
 a stroke or of a region add); a new or removed chunk is a mesh entering or
 leaving the input, and moving, hiding or deleting the terrain is "geometry
-changed" that its undo ends. A walkability stroke swaps no primitive; its end,
-undo and redo call `Terrain_system::on_walkability_changed()`
+changed" that its undo ends. A walkability stroke, its cancel, undo and redo
+swap the primitives of the chunks holding the changed samples (their
+walkability class, "Walkability"), which makes the mesh stale ("geometry
+changed") as a surface stroke does; its end, undo and redo also call
+`Terrain_system::on_walkability_changed()`
 ("Walkability"), which calls
 `Scene_navigation::on_terrain_walkability_changed()`
 (`doc/editor/navigation.md` "Staleness"). The saved navigation item names
@@ -849,7 +852,8 @@ material smooth and material smudge the surface map, mark walkable, mark
 blocked and clear walkability the walkability layer ("Walkability"); a
 stroke edits one layer from its begin to its end, and rebuilds as its layer
 does (a smudge as a height stroke, the material operations as a surface
-stroke, the walkability operations nothing). A stroke
+stroke, the walkability operations the chunk meshes of their samples and no
+body). A stroke
 is a live edit of the operation stack (`doc/editor/operations.md` "Live
 edits") from its begin to its end, so undo, redo, saves and other parties'
 operations wait for it and the history's order stays the order of the
@@ -942,11 +946,39 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
   run by `apply_walkability_dab()` with the stroke's
   `Walkability_stroke_record`; strength, falloff, time step, entry and patch
   anchor are not read. `terrain_brush_refusal()` checks the radius.
-- No chunk mesh or collision body depends on the layer:
-  `update_layer_chunks()` of the layer is `Terrain::update_walkability()`,
-  which marks the changed regions in the walkability dirty set ("Storage")
-  and builds nothing, so a stroke, its cancel, undo and redo rebuild no
-  chunk and wake no body.
+- No collision body depends on the layer: `update_layer_chunks()` of the
+  layer is `Terrain::update_walkability()`, which marks the changed regions
+  in the walkability dirty set ("Storage") and rebuilds the chunk meshes
+  holding the changed samples (`Terrain_chunk_change::walkability`, the
+  surface map's narrow rule, no collision), so a stroke, its cancel, undo
+  and redo wake no body.
+- The overlay (`doc/plans/navigation_walkable_paint.md` A8): every chunk
+  vertex carries the walkability class of its sample in the layer weight
+  stream (`erhe::terrain::Chunk_walkability::emit`, `doc/erhe/terrain.md`
+  "Chunk meshes"), which the viewport's Shader Debug mode Terrain
+  Walkability draws (`doc/erhe/shader_variants.md` "Terrain walkability"):
+  green where the score is above 0, orange where the ground is steep, red
+  where it is painted Blocked, painted samples at full strength and
+  automatic ones dimmed. The class is that of the scene's navigation
+  settings, `agent_max_slope` and `terrain_slope_radius` of its export
+  settings (45 degrees and 0.3 m without them;
+  `Terrain_system::get_walkability_parameters()`), and parameters outside a
+  terrain's limits (`is_valid_walkability_parameters()`) give a zero class,
+  drawn black. The class is part of every chunk build, so each change of
+  it is a chunk rebuild at its change site:
+  - a walkability stroke's dab (per dab in the tool, once at the end in
+    MCP), cancel, undo and redo: the chunks of the changed samples;
+  - a height change (strokes, region operations, resample, undo): the
+    height rule's chunks of the changed samples grown by the smoothing
+    reach (`get_walkability_reach()`); the chunks rebuilt for the reach
+    alone keep their bodies;
+  - an edit of the export settings (the Properties navigation rows, Add
+    and Remove Export Settings, MCP `set_scene_settings`) calls
+    `Terrain_system::on_export_settings_changed()`, which rebuilds every
+    chunk mesh of the scene's terrains, no body, when the slope limit or
+    the radius differ from those the chunks were built with; the system
+    takes them when its first terrain enters (a scene opens with its
+    settings applied before its terrains).
 - A walkability stroke's end, its undo and redo call
   `Terrain_system::on_walkability_changed(terrain)` (main thread), the one
   call site where the scene's navigation state learns that the terrain's
@@ -1979,7 +2011,7 @@ writes its region items and no walkability item; the refusals of
 radius for a walkability operation change nothing; `mark_walkable` makes the disk
 walkable with score 1, its edge sample included and the sample beyond it
 automatic, also on the wall, and changes neither the heights, the surface
-map, a chunk nor a body; a navigation mesh built before the stroke is stale
+map nor a body, rebuilding the meshes of its chunks with the chunk items kept; a navigation mesh built before the stroke is stale
 after it, current after its undo and stale after its redo; `clear_walkability` gives the hash of the never painted terrain
 back; `mark_blocked` makes the disk blocked with score -1, a repeat records
 nothing; one undo entry per stroke, three undos and redos restore each
@@ -2004,8 +2036,16 @@ operation, in an order where each changes the value under the pointer,
 opens that button's stroke, makes the sample under the pointer the
 operation's value and records one entry, with the heights and the surface
 map unchanged; undo of the last drag restores the value; Escape during a
-drag gives the layer from before it back and records nothing; no warning or
-error besides the known ones). `--keep` keeps the work directory with the images.
+drag gives the layer from before it back and records nothing; scene images
+of the Terrain Walkability mode with a straight-down camera: never painted
+flat ground is dim green and the flank dim orange, a color test the black
+color and the lit terrain fail; a `mark_blocked` stroke turns its ground
+full red and a `mark_walkable` stroke up the flank full green on the next
+capture, with no navigation mesh built; undo and redo of the walkable
+stroke give orange and green back; `agent_max_slope` 70 degrees draws the
+flank green and 45 degrees orange again; a raise stroke steepening flat
+ground turns it from green to orange; no warning or error besides the
+known ones). `--keep` keeps the work directory with the images.
 
 ## Future work
 

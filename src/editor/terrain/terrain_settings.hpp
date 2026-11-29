@@ -233,13 +233,14 @@ static constexpr Terrain_height_blend default_height_blend = Terrain_height_blen
 // terrain and a stored terrain without the field have World XZ.
 static constexpr erhe::primitive::Texgen_mode default_texture_source = erhe::primitive::Texgen_mode::world_xz;
 
-// What a chunk rebuild follows: the heights (collision follows), the look, or the surface map (the chunks holding
-// the changed samples; no collision).
+// What a chunk rebuild follows: the heights (collision follows), the look, the surface map or the painted
+// walkability (the chunks holding the changed samples; no collision).
 enum class Terrain_chunk_change : unsigned int
 {
     heights = 0,
     look,
-    surface
+    surface,
+    walkability
 };
 
 // The surface look of a terrain, set together by Terrain_surface_operation.

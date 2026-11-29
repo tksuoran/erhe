@@ -162,7 +162,7 @@ public:
     // Same as make_primitive_buffer_info but uses vertex_format_wind, the unskinned streams plus the wind stream.
     [[nodiscard]] auto make_wind_primitive_buffer_info   (Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
     // Same as make_primitive_buffer_info but uses vertex_format_layer_weights, the unskinned streams plus the layer
-    // weight stream of a layered material's mesh.
+    // weight stream of a terrain chunk.
     [[nodiscard]] auto make_layer_weights_primitive_buffer_info(Mesh_memory_queue queue = Mesh_memory_queue::interactive) -> erhe::primitive::Buffer_info;
 
     // Main thread, once per frame, after the frame's last mesh build and before
@@ -303,7 +303,8 @@ public:
     erhe::dataformat::Vertex_format vertex_format_wind_wireframe;
     erhe::dataformat::Vertex_format vertex_format_wind_optimized;
 
-    // vertex_format_not_skinned plus the 8 byte layer weight stream (binding 3, custom_attribute_layer_weights_*:
+    // vertex_format_not_skinned plus the 12 byte layer weight stream (binding 3, custom_attribute_layer_weights_* and
+    // custom_attribute_terrain_walkability:
     // doc/erhe/mesh_memory.md "Layer weight vertex format"), and its expanded and optimized variants.
     erhe::dataformat::Vertex_format vertex_format_layer_weights;
     erhe::dataformat::Vertex_format vertex_format_layer_weights_wireframe;

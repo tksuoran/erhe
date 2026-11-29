@@ -182,6 +182,23 @@ The editor's terrain is the layered material (`doc/editor/terrain.md`
 
 The colors are written in linear space, unlit.
 
+### Terrain walkability
+
+`Shader_debug::terrain_walkability` (43, "Terrain Walkability",
+`ERHE_SHADER_DEBUG_TERRAIN_WALKABILITY`) draws the walkability class a
+terrain chunk carries per vertex (`custom_attribute_terrain_walkability`,
+unorm8 x 4 in the layer weight stream: walkable, steep, blocked, painted;
+`doc/erhe/terrain.md` "Chunk meshes"), unlit, in linear space: the
+interpolated class weights mix green (0.05, 0.60, 0.05), orange (0.90, 0.35,
+0) and red (0.80, 0.02, 0.02), times 1 where painted and 0.35 where
+automatic. `standard.vert` passes the attribute as `v_terrain_walkability`
+(location 9) in this mode alone, gated on `ERHE_ATTRIBUTE_a_custom_11`; a
+mesh without the attribute draws black. The mode adds no key axis: the
+attribute is in the layer weight format, which `ERHE_USE_LAYER_WEIGHT_STREAM`
+already keys. `Layer_height_blend_gpu_test` compiles it on the layered
+variants and, with a plain material, on the layer weight formats and the
+plain formats.
+
 ### Terrain checker
 
 `Shader_debug::terrain_checker` (39, "Terrain Checker" in the viewport's
@@ -228,7 +245,7 @@ mesh lacks tangents, the normal-mapping path drops out.
 | `ERHE_WORLD_SPACE_VERTICES` | every node from the scene root to the mesh has the identity transform (`Item_flags::world_space`) and the mesh has neither a `Skin` nor a wind response ("World-space vertices" below) |
 | `ERHE_USE_WIND` | the mesh has an `erhe::scene::Wind_response` (`get_vertex_motion()`, `Vertex_motion::wind`) and no `Skin` (such a mesh has node-space vertices also under the identity path): `standard.vert` bends the node-space position by the wind (`doc/erhe/scene_renderer.md` "Wind response"). The shadow, depth-only, ID and tint keys keep it |
 | `ERHE_USE_WIND_VERTEX_STREAM` | `ERHE_USE_WIND` and the vertex format has the three wind attributes (`custom_attribute_wind_*`, the wind vertex format): `standard.vert` reads the stream and bends each branch before level 0 (`doc/erhe/scene_renderer.md` "Branch level"). An axis of its own because a variant compiles against the first vertex format of its key. The shadow, depth-only, ID and tint keys keep it |
-| `ERHE_USE_LAYER_WEIGHT_STREAM` | the vertex format has both layer weight attributes (`custom_attribute_layer_weights_*`, the layer weight vertex format), with or without a layered material; nothing reads it. An axis of its own because a variant compiles against the first vertex format of its key: without it a position pass variant of a terrain chunk is the plain format's and leaves the weight attributes unconsumed (`WARNING-Shader-OutputNotConsumed`). The shadow keys keep it |
+| `ERHE_USE_LAYER_WEIGHT_STREAM` | the vertex format has both layer weight attributes (`custom_attribute_layer_weights_*`, the layer weight vertex format, which also holds the terrain walkability attribute), with or without a layered material; only the layer mix and the Terrain Walkability debug mode read it. An axis of its own because a variant compiles against the first vertex format of its key: without it a position pass variant of a terrain chunk is the plain format's and leaves the weight attributes unconsumed (`WARNING-Shader-OutputNotConsumed`). The shadow keys keep it |
 | `ERHE_USE_VERTEX_VARYING_NORMAL` | vertex format has `normal` AND the BxDF is not `unlit` |
 | `ERHE_USE_VERTEX_VARYING_TANGENT` | vertex format has `tangent` AND `normal` AND (any texgen source is `tangent` OR (BxDF not `unlit` AND (material has a `normal` sampler OR the BxDF is anisotropic OR `material.use_circular_brushed_metal`))) |
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |
@@ -383,7 +400,7 @@ The instruction counts of these variants are in
 | `ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED` | non-shadow tail size for spots |
 | `ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED` | shadow-mapped prefix size for points |
 | `ERHE_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED` | non-shadow tail size for points |
-| `ERHE_SHADER_DEBUG` | `Shader_debug` enum value selecting a debug-visualization override (0 = none; 38 `detail_blend_weight`, "Detail blend" above) |
+| `ERHE_SHADER_DEBUG` | `Shader_debug` enum value selecting a debug-visualization override (0 = none; 38 `detail_blend_weight`, "Detail blend" above; 43 `terrain_walkability`, "Terrain walkability" above) |
 | `ERHE_SHADER_MULTIVIEW_COUNT` | view count passed to `Shader_stages_create_info`; 0 / 1 = single-view, >= 2 = multiview |
 
 Counts are **exact** (one variant per observed tuple). No tier

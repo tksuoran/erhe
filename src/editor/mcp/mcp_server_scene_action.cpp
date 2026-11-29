@@ -62,6 +62,7 @@
 #include "scene/scene_commands.hpp"
 #include "scene/item_lookup.hpp"
 #include "scene/scene_root.hpp"
+#include "terrain/terrain_system.hpp"
 #include "scene/scene_settings_resolve.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
@@ -491,6 +492,7 @@ auto Mcp_server::action_set_scene_settings(const json& args) -> std::string
         sr->update_wind(*m_context.editor_settings);
         if (export_settings_changed) {
             sr->on_export_settings_changed();
+            static_cast<void>(sr->get_terrain_system().on_export_settings_changed(m_context));
         }
         if (level_lengths_changed && (m_context.level_kits != nullptr)) {
             m_context.level_kits->on_level_lengths_changed();

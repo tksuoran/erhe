@@ -115,6 +115,13 @@ auto Walkability_field::find_slope(const glm::ivec2 sample) const -> const float
     return (valid[index] != 0) ? &slopes[index] : nullptr;
 }
 
+auto get_walkability_reach(const Terrain_data& terrain, const Walkability_parameters& parameters) -> int
+{
+    const double spacing = static_cast<double>(terrain.get_sample_spacing());
+    const double radius  = static_cast<double>(parameters.smoothing_radius);
+    return (radius < spacing) ? 0 : static_cast<int>(std::ceil((3.0 * radius) / spacing));
+}
+
 void compute_walkability_field(
     const Terrain_data&           terrain,
     const Walkability_parameters& parameters,
@@ -122,8 +129,20 @@ void compute_walkability_field(
     Walkability_field&            out
 )
 {
+    compute_walkability_field(terrain, parameters, terrain.get_allocated_bounds(), scratch, out);
+}
+
+void compute_walkability_field(
+    const Terrain_data&           terrain,
+    const Walkability_parameters& parameters,
+    const Sample_rectangle&       samples,
+    Walkability_scratch&          scratch,
+    Walkability_field&            out
+)
+{
     ERHE_VERIFY(is_valid_walkability_parameters(terrain, parameters));
-    out.samples = terrain.get_allocated_bounds();
+    // The smoothed heights at a sample's neighbours read up to the reach beyond them.
+    out.samples = samples.expand(get_walkability_reach(terrain, parameters) + 1).intersect(terrain.get_allocated_bounds());
     out.slopes.clear();
     out.scores.clear();
     out.valid.clear();
@@ -145,7 +164,7 @@ void compute_walkability_field(
             scratch.smoothed[n] = static_cast<double>(scratch.heights[n]);
         }
     } else {
-        const int reach = static_cast<int>(std::ceil((3.0 * radius) / spacing));
+        const int reach = get_walkability_reach(terrain, parameters);
         scratch.kernel.resize(static_cast<std::size_t>((2 * reach) + 1));
         for (int k = -reach; k <= reach; ++k) {
             const double d = (static_cast<double>(k) * spacing) / radius;
@@ -221,6 +240,16 @@ void compute_walkability_field(
             out.scores[n] = get_walkability_score(scratch.walkability[n], slope, parameters.slope_limit);
         }
     }
+}
+
+auto get_walkability_overlay(const Walkability value, const float score) -> glm::u8vec4
+{
+    switch (value) {
+        case Walkability::walkable: return glm::u8vec4{255, 0, 0, 255};
+        case Walkability::blocked:  return glm::u8vec4{0, 0, 255, 255};
+        default:                    break;
+    }
+    return (score > 0.0f) ? glm::u8vec4{255, 0, 0, 0} : glm::u8vec4{0, 255, 0, 0};
 }
 
 auto c_str(const Walkability_area area) -> const char*

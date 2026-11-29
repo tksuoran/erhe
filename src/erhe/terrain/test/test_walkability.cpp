@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -565,6 +566,56 @@ TEST(Terrain_walkability, painted_disc_gives_a_closed_border)
         }
         EXPECT_GT(inside_count, 100u);
     }
+}
+
+TEST(Terrain_walkability, field_over_a_rectangle_is_that_of_the_whole_terrain)
+{
+    // Two regions of 64 at 0.25 m: noise-like heights, a painted disc of each value.
+    Terrain_data terrain{0.25f, 64};
+    static_cast<void>(terrain.add_region(glm::ivec2{0, 0}));
+    static_cast<void>(terrain.add_region(glm::ivec2{1, 0}));
+    for (const glm::ivec2 coordinate : {glm::ivec2{0, 0}, glm::ivec2{1, 0}}) {
+        Region& region = *terrain.find_region(coordinate);
+        for (int j = 0; j < 64; ++j) {
+            for (int i = 0; i < 64; ++i) {
+                const float x = static_cast<float>((64 * coordinate.x) + i);
+                region.set_height(i, j, (0.6f * std::sin(0.31f * x)) + (0.4f * std::cos(0.23f * static_cast<float>(j))) + (0.05f * static_cast<float>((i * 7 + j * 13) % 5)));
+            }
+        }
+    }
+    paint_disc(terrain, glm::vec2{8.0f, 8.0f}, 2.0f, Walkability::walkable);
+    paint_disc(terrain, glm::vec2{20.0f, 6.0f}, 2.0f, Walkability::blocked);
+    for (const float radius : {0.0f, 0.3f, 1.0f}) {
+        const Walkability_parameters parameters{.slope_limit = c_limit, .smoothing_radius = radius};
+        Walkability_scratch              scratch;
+        erhe::terrain::Walkability_field whole;
+        erhe::terrain::Walkability_field part;
+        erhe::terrain::compute_walkability_field(terrain, parameters, scratch, whole);
+        // A rectangle across the region border and one reaching past the allocated bounds.
+        for (const Sample_rectangle rectangle : {Sample_rectangle{.min = glm::ivec2{50, 10}, .max = glm::ivec2{80, 40}}, Sample_rectangle{.min = glm::ivec2{100, 40}, .max = glm::ivec2{140, 80}}}) {
+            erhe::terrain::compute_walkability_field(terrain, parameters, rectangle, scratch, part);
+            const Sample_rectangle inside = rectangle.intersect(terrain.get_allocated_bounds());
+            ASSERT_FALSE(inside.is_empty());
+            for (int j = inside.min.y; j < inside.max.y; ++j) {
+                for (int i = inside.min.x; i < inside.max.x; ++i) {
+                    const float* const a = whole.find_score(glm::ivec2{i, j});
+                    const float* const b = part.find_score(glm::ivec2{i, j});
+                    ASSERT_TRUE((a != nullptr) && (b != nullptr));
+                    EXPECT_EQ(std::bit_cast<std::uint32_t>(*a), std::bit_cast<std::uint32_t>(*b)) << radius << " " << i << " " << j;
+                    EXPECT_EQ(std::bit_cast<std::uint32_t>(*whole.find_slope(glm::ivec2{i, j})), std::bit_cast<std::uint32_t>(*part.find_slope(glm::ivec2{i, j})));
+                }
+            }
+        }
+    }
+}
+
+TEST(Terrain_walkability, overlay_class_of_painted_and_automatic_samples)
+{
+    EXPECT_EQ(erhe::terrain::get_walkability_overlay(Walkability::walkable,   -0.5f), (glm::u8vec4{255, 0, 0, 255}));
+    EXPECT_EQ(erhe::terrain::get_walkability_overlay(Walkability::blocked,     0.5f), (glm::u8vec4{0, 0, 255, 255}));
+    EXPECT_EQ(erhe::terrain::get_walkability_overlay(Walkability::automatic,   0.5f), (glm::u8vec4{255, 0, 0, 0}));
+    EXPECT_EQ(erhe::terrain::get_walkability_overlay(Walkability::automatic,   0.0f), (glm::u8vec4{0, 255, 0, 0}));
+    EXPECT_EQ(erhe::terrain::get_walkability_overlay(Walkability::automatic,  -0.5f), (glm::u8vec4{0, 255, 0, 0}));
 }
 
 TEST(Terrain_walkability, no_regions_give_no_triangles)

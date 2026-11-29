@@ -4,6 +4,8 @@
 
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
+#include "config/generated/navigation_settings.hpp"
+#include "config/generated/scene_export_settings.hpp"
 #include "editor_log.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "scene/node_physics.hpp"
@@ -24,9 +26,11 @@
 #include "erhe_scene/trs_transform.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_terrain/terrain_data.hpp"
+#include "erhe_terrain/terrain_walkability.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
+#include <glm/gtc/constants.hpp>
 
 #include <algorithm>
 #include <array>
@@ -60,12 +64,12 @@ static_assert(erhe::terrain::chunk_level_count <= erhe::primitive::max_lod_level
     stream.emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::normal,   0);
     stream.emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::color,    0);
     stream.emplace_back(Format::format_32_vec2_float, Vertex_attribute_usage::tex_coord, 0);
-    // With a palette the layer weights of the terrain material's layer materials (doc/editor/terrain.md "Surface materials").
-    const bool has_weights = !buffers.surface_weights_low.empty();
-    if (has_weights) {
-        stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low);
-        stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high);
-    }
+    // The layer weights (zero without a palette, doc/editor/terrain.md "Surface materials") and the walkability class.
+    stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low);
+    stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_high);
+    stream.emplace_back(Format::format_8_vec4_unorm, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_terrain_walkability);
+    const bool has_weights     = !buffers.surface_weights_low.empty();
+    const bool has_walkability = !buffers.walkability.empty();
     stream.finalize_stride();
     const std::size_t stride = stream.stride;
     soup->vertex_format.streams.push_back(std::move(stream));
@@ -78,11 +82,11 @@ static_assert(erhe::terrain::chunk_level_count <= erhe::primitive::max_lod_level
         std::memcpy(out + sizeof(glm::vec3),                     &buffers.normals[i],   sizeof(glm::vec3));
         std::memcpy(out + (2 * sizeof(glm::vec3)),               &buffers.colors[i],    sizeof(glm::vec4));
         std::memcpy(out + (2 * sizeof(glm::vec3)) + sizeof(glm::vec4), &buffers.texcoords[i], sizeof(glm::vec2));
-        if (has_weights) {
-            std::uint8_t* const weights = out + (2 * sizeof(glm::vec3)) + sizeof(glm::vec4) + sizeof(glm::vec2);
-            std::memcpy(weights,                       &buffers.surface_weights_low [i], sizeof(glm::u8vec4));
-            std::memcpy(weights + sizeof(glm::u8vec4), &buffers.surface_weights_high[i], sizeof(glm::u8vec4));
-        }
+        std::uint8_t* const bytes = out + (2 * sizeof(glm::vec3)) + sizeof(glm::vec4) + sizeof(glm::vec2);
+        const glm::u8vec4   zero{0, 0, 0, 0};
+        std::memcpy(bytes,                             has_weights     ? &buffers.surface_weights_low [i] : &zero, sizeof(glm::u8vec4));
+        std::memcpy(bytes + sizeof(glm::u8vec4),       has_weights     ? &buffers.surface_weights_high[i] : &zero, sizeof(glm::u8vec4));
+        std::memcpy(bytes + (2 * sizeof(glm::u8vec4)), has_walkability ? &buffers.walkability[i]          : &zero, sizeof(glm::u8vec4));
         out += stride;
     }
     soup->index_data = buffers.levels[0].indices;
@@ -114,14 +118,19 @@ static_assert(erhe::terrain::chunk_level_count <= erhe::primitive::max_lod_level
     return stored;
 }
 
-// The chunk build of the terrain's look: the weights of its palette's entries when it has one.
-[[nodiscard]] auto make_chunk_build_settings(const Terrain& terrain) -> erhe::terrain::Chunk_build_settings
+// The chunk build of the terrain's look: the weights of its palette's entries when it has one, and the walkability
+// class while the parameters are within the terrain's limits.
+[[nodiscard]] auto make_chunk_build_settings(const Terrain& terrain, const erhe::terrain::Walkability_parameters& walkability) -> erhe::terrain::Chunk_build_settings
 {
     return erhe::terrain::Chunk_build_settings{
         .snow_height     = terrain.get_snow_height(),
         .surface_weights = has_palette_entry(terrain.get_palette()) ? erhe::terrain::Chunk_surface_weights::emit : erhe::terrain::Chunk_surface_weights::none,
         .surface_rule    = terrain.get_surface_rule(),
-        .set_entries     = terrain.get_set_entries()
+        .set_entries     = terrain.get_set_entries(),
+        .walkability     = erhe::terrain::is_valid_walkability_parameters(terrain.get_data(), walkability)
+            ? erhe::terrain::Chunk_walkability::emit
+            : erhe::terrain::Chunk_walkability::none,
+        .walkability_parameters = walkability
     };
 }
 
@@ -136,6 +145,10 @@ Terrain_system::~Terrain_system() noexcept = default;
 
 void Terrain_system::register_terrain(Terrain& terrain)
 {
+    // A scene opens with its settings applied before its terrains enter; an edit later reaches on_export_settings_changed().
+    if (m_terrains.empty()) {
+        m_walkability_parameters = get_walkability_parameters();
+    }
     if (std::find(m_terrains.begin(), m_terrains.end(), &terrain) == m_terrains.end()) {
         m_terrains.push_back(&terrain);
     }
@@ -213,9 +226,8 @@ auto Terrain_system::make_chunk_primitive(
     // The draw list renderer reads a chain from the optimized variant only, so a chunk holds both variants
     // (doc/editor/terrain.md "Chunks"); the edge lines are its shape's shared list, so neither build has an edge-line stream.
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(soup);
-    erhe::primitive::Buffer_info buffer_info = has_palette_entry(terrain.get_palette())
-        ? context.mesh_memory->make_layer_weights_primitive_buffer_info()
-        : context.mesh_memory->make_primitive_buffer_info();
+    // Every chunk carries the layer weight stream: the walkability class is in it also without a palette.
+    erhe::primitive::Buffer_info buffer_info = context.mesh_memory->make_layer_weights_primitive_buffer_info();
     buffer_info.edge_line_vertex_stream = nullptr;
     buffer_info.edge_line_joint_stream  = nullptr;
     buffer_info.edge_line_wind_stream   = nullptr;
@@ -331,12 +343,17 @@ auto Terrain_system::update_chunks(
     ERHE_VERIFY(terrain.get_item_host() == &m_scene_root);
     ERHE_VERIFY(context.mesh_memory != nullptr);
 
+    const int walkability_reach = erhe::terrain::is_valid_walkability_parameters(terrain.get_data(), m_walkability_parameters)
+        ? erhe::terrain::get_walkability_reach(terrain.get_data(), m_walkability_parameters)
+        : 0;
     m_dirty_chunks.clear();
     for (const erhe::terrain::Sample_rectangle& changed : changed_samples) {
-        // Surface weights read no neighbour sample: the narrower rule.
-        const erhe::terrain::Sample_rectangle chunks = (change == Terrain_chunk_change::surface)
+        // Surface weights and the painted walkability read no neighbour sample: the narrower rule. A height's
+        // walkability class reads the heights within the smoothing reach.
+        const bool narrow = (change == Terrain_chunk_change::surface) || (change == Terrain_chunk_change::walkability);
+        const erhe::terrain::Sample_rectangle chunks = narrow
             ? erhe::terrain::get_surface_dirty_chunk_rectangle(changed)
-            : erhe::terrain::get_dirty_chunk_rectangle(changed);
+            : erhe::terrain::get_dirty_chunk_rectangle(changed.expand(walkability_reach));
         for (int cz = chunks.min.y; cz < chunks.max.y; ++cz) {
             for (int cx = chunks.min.x; cx < chunks.max.x; ++cx) {
                 m_dirty_chunks.push_back(glm::ivec2{cx, cz});
@@ -351,7 +368,7 @@ auto Terrain_system::update_chunks(
     );
 
     const std::shared_ptr<erhe::scene::Node>& chunk_root = terrain.get_chunk_root();
-    const erhe::terrain::Chunk_build_settings settings = make_chunk_build_settings(terrain);
+    const erhe::terrain::Chunk_build_settings settings = make_chunk_build_settings(terrain, m_walkability_parameters);
     std::size_t built_count   = 0;
     std::size_t removed_count = 0;
     for (const glm::ivec2 chunk : m_dirty_chunks) {
@@ -390,7 +407,8 @@ auto Terrain_system::update_chunks(
             kept.height_range = glm::vec2{m_chunk_buffers.surface_min_height, m_chunk_buffers.surface_max_height};
             kept.surface.soup = std::move(soup);
             take_collision_indices(terrain, kept);
-            if (change == Terrain_chunk_change::heights) {
+            // The chunks rebuilt for the walkability reach alone keep their bodies.
+            if ((change == Terrain_chunk_change::heights) && is_height_dirty_chunk(chunk, changed_samples)) {
                 kept.collision_dirty = true;
                 // A changed sample changes the triangles of the quads around it.
                 const erhe::terrain::Sample_rectangle chunk_samples = erhe::terrain::get_chunk_sample_rectangle(chunk);
@@ -436,7 +454,8 @@ auto Terrain_system::update_chunks(
 
 void Terrain_system::set_collision_indices(Terrain& terrain)
 {
-    const erhe::terrain::Chunk_build_settings settings = make_chunk_build_settings(terrain);
+    // Only the index lists are read: no walkability class.
+    const erhe::terrain::Chunk_build_settings settings = make_chunk_build_settings(terrain, erhe::terrain::Walkability_parameters{.slope_limit = 0.0f});
     for (auto& [coordinate, chunk] : terrain.m_chunks) {
         const bool has_quads = erhe::terrain::build_chunk_mesh(terrain.get_data(), coordinate, settings, m_chunk_buffers);
         ERHE_VERIFY(has_quads);
@@ -463,9 +482,48 @@ auto Terrain_system::detach_chunks(App_context& context, Terrain& terrain) -> Te
     return detached;
 }
 
+auto Terrain_system::get_walkability_parameters() const -> erhe::terrain::Walkability_parameters
+{
+    // Without export settings the defaults of the navigation settings.
+    const Navigation_settings defaults{};
+    const std::optional<Scene_export_settings>& export_settings = m_scene_root.get_scene_settings().export_settings;
+    const Navigation_settings& navigation = export_settings.has_value() ? export_settings->navigation : defaults;
+    return erhe::terrain::Walkability_parameters{
+        .slope_limit      = glm::radians(navigation.agent_max_slope),
+        .smoothing_radius = navigation.terrain_slope_radius
+    };
+}
+
+auto Terrain_system::on_export_settings_changed(App_context& context) -> std::size_t
+{
+    const erhe::terrain::Walkability_parameters parameters = get_walkability_parameters();
+    if ((parameters.slope_limit == m_walkability_parameters.slope_limit) && (parameters.smoothing_radius == m_walkability_parameters.smoothing_radius)) {
+        return 0;
+    }
+    // The class of every sample may change: every chunk mesh of every terrain, no body.
+    m_walkability_parameters = parameters;
+    std::size_t built_count = 0;
+    for (Terrain* const terrain : m_terrains) {
+        built_count += terrain->update_all_chunks(context);
+    }
+    log_terrain->info("Terrain walkability overlay: slope limit {} degrees, smoothing radius {} m; {} chunks rebuilt",
+        glm::degrees(parameters.slope_limit), parameters.smoothing_radius, built_count);
+    return built_count;
+}
+
 void Terrain_system::on_walkability_changed(const Terrain& terrain)
 {
     m_scene_root.on_terrain_walkability_changed(terrain);
+}
+
+auto Terrain_system::is_height_dirty_chunk(const glm::ivec2 chunk, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) const -> bool
+{
+    for (const erhe::terrain::Sample_rectangle& changed : changed_samples) {
+        if (erhe::terrain::get_dirty_chunk_rectangle(changed).contains(chunk)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto Terrain_system::update_collision(App_context& context, Terrain& terrain) -> std::size_t

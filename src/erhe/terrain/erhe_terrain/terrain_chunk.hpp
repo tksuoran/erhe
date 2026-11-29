@@ -2,6 +2,7 @@
 
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_surface.hpp"
+#include "erhe_terrain/terrain_walkability.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_precision.hpp>
@@ -46,6 +47,13 @@ enum class Chunk_surface_weights : unsigned int
     emit      // two unorm8 x 4 weights per vertex, the vertex color is white
 };
 
+// Whether build_chunk_mesh() writes the per vertex walkability overlay class.
+enum class Chunk_walkability : unsigned int
+{
+    none = 0,
+    emit      // one unorm8 x 4 per vertex, get_walkability_overlay() of the sample
+};
+
 class Chunk_build_settings
 {
 public:
@@ -53,6 +61,8 @@ public:
     Chunk_surface_weights surface_weights{Chunk_surface_weights::none};
     Surface_rule          surface_rule   {};       // must pass is_valid_surface_rule()
     Surface_entry_mask    set_entries    {all_surface_entries}; // the palette entries that hold a material
+    Chunk_walkability      walkability           {Chunk_walkability::none};
+    Walkability_parameters walkability_parameters{}; // with emit: must pass is_valid_walkability_parameters()
 };
 
 // One level of detail: `indices` holds surface_index_count surface indices, then skirt_index_count skirt indices.
@@ -79,6 +89,8 @@ public:
     // With Chunk_surface_weights::emit: the weights of entries 0 .. 3 and 4 .. 7, the 8 bytes summing to 255.
     std::vector<glm::u8vec4>                    surface_weights_low;
     std::vector<glm::u8vec4>                    surface_weights_high;
+    // With Chunk_walkability::emit: the overlay class of the vertex's sample, zero at a placeholder vertex.
+    std::vector<glm::u8vec4>                    walkability;
     std::array<Chunk_level, chunk_level_count> levels;
     Chunk_shape                                 shape;
     float                                       skirt_depth{0.0f};
@@ -92,6 +104,7 @@ public:
     std::vector<Surface_sample> surface_samples;
     std::vector<glm::vec2>      texture_displacements;
     std::vector<std::uint32_t>  skirt_indices;
+    Walkability_scratch         walkability_scratch;
 };
 
 // Chunk_edge::third_b of an edge with one surface triangle.

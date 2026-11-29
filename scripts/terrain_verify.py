@@ -6876,10 +6876,11 @@ def run_walkability(editor):
           walkable.get("recorded") and (a_in == ("walkable", 1.0)) and (a_edge == ("walkable", 1.0)) and (a_out == ("automatic", 1.0))
           and (wall_after.get("value") == "walkable") and (wall_after.get("score") == 1.0) and (abs(wall_after.get("slope", 0.0) - wall_before.get("slope", -1.0)) < 1.0e-6),
           f"inside {a_in}, edge {a_edge}, beyond {a_out}, wall {wall_after.get('value')} {wall_after.get('score')}")
-    check("walkability: a walkability stroke changes the walkability hash and counts and neither the heights, the surface map, a chunk nor a body",
+    check("walkability: a walkability stroke changes the walkability hash and counts and neither the heights, the surface map nor a body; "
+          "it rebuilds the meshes of its chunks for the overlay, keeping the chunk items",
           (walkable["walkability_hash"] != base["walkability_hash"]) and (walkable["walkable_sample_count"] >= 2 * WALK_DISK_SAMPLES - 10)
           and (walkable["hash"] == base["hash"]) and (walkable["surface_hash"] == base["surface_hash"])
-          and (walkable.get("rebuilt_chunks") == 0) and (walkable.get("rebuilt_bodies") == 0) and (walkable["collision_dirty_count"] == 0)
+          and (walkable.get("rebuilt_chunks", 0) > 0) and (walkable.get("rebuilt_bodies") == 0) and (walkable["collision_dirty_count"] == 0)
           and ([c["id"] for c in walkable["chunks"]] == [c["id"] for c in base["chunks"]]),
           f"walkable samples {walkable['walkable_sample_count']} (disk {WALK_DISK_SAMPLES}), heights changed {walkable['hash'] != base['hash']}, "
           f"surface changed {walkable['surface_hash'] != base['surface_hash']}, chunks {walkable.get('rebuilt_chunks')}, bodies {walkable.get('rebuilt_bodies')}")
@@ -7027,15 +7028,24 @@ def run_walkability_storage(editor, scene, path):
     editor.close(reopened)
 
 
-# --- walkability tool ---------------------------------------------------------------------------
+# --- walkability tool and overlay ---------------------------------------------------------------
 
+SHADER_DEBUG_TERRAIN_WALKABILITY = 43
 WT_NAME  = "Walk Tool Terrain"
 # The walkability group's two flat regions of 64 samples at 1 m: world x -64 .. 63, z -32 .. 31.
 WT_ARGS  = dict(WALK_ARGS, name=WT_NAME)
 WT_HILL  = [-32.0, 0.0]   # region 0: a smoothstep hill 20 m high over a radius of 20 m, its flank 56 degrees steep
 WT_SLOPE = [-22.0, 0.0]   # on the flank, half way out
 WT_FLAT  = [40.0, -16.0]  # region 1: flat ground, never painted
+WT_BLOCK = [40.0, 14.0]   # region 1: the overlay's mark_blocked stroke
+WT_BUMP  = [12.0, 14.0]   # region 1: a raise stroke after the first images
 WT_TOOL  = [24.0, -10.0]  # region 1: the tool's drags
+WT_EYE   = [0.0, 70.0, 0.0]
+# The overlay's linear colors (standard.frag, Shader_debug::terrain_walkability): painted at full strength, automatic at 0.35.
+WT_GREEN_FULL = (0.05, 0.60, 0.05)
+WT_GREEN_DIM  = (0.0175, 0.21, 0.0175)
+WT_ORANGE_DIM = (0.315, 0.1225, 0.0)
+WT_RED_FULL   = (0.80, 0.02, 0.02)
 
 
 def wt_call(editor, scene, tool, **arguments):
@@ -7049,6 +7059,22 @@ def wt_value(editor, scene, point):
     return reply.get("value"), reply.get("score")
 
 
+def wt_color_is(rgb, expected, tolerance=0.02):
+    """The overlay color within the tolerance per channel: black, the lit terrain and the other classes do not pass."""
+    return (rgb is not None) and all(abs(c - e) <= tolerance for c, e in zip(rgb, expected))
+
+
+def wt_image(editor, scene, name, shader_debug=SHADER_DEBUG_TERRAIN_WALKABILITY):
+    return render_down(editor, scene, name, WT_EYE, shader_debug=shader_debug)[1]
+
+
+def wt_pixel(editor, scene, image, point):
+    height = named_height(editor, scene, WT_NAME, point[0], point[1])
+    if height is None:
+        return None
+    return pixel_rgb(image, *project_down(WT_EYE, [point[0], height, point[1]]))
+
+
 def wt_tool_labels(editor):
     """The labels of the Tool Properties window's items, read a few frames after a change, and the count of its items
     without a label (the combos: the operations, the brush shape and a palette entry; a text line)."""
@@ -7059,8 +7085,9 @@ def wt_tool_labels(editor):
 
 
 def run_walkability_tool(editor):
-    """The Terrain tool's walkability operations (doc/plans/navigation_walkable_paint.md A7, step 4): left and right drags
-    of each operation, one undo entry per drag, Escape and the Tool Properties rows."""
+    """The Terrain tool's walkability operations and the Terrain Walkability debug mode (doc/plans/navigation_walkable_paint.md
+    A7, A8, step 4): left and right drags of each operation, one undo entry per drag, Escape, the Tool Properties rows, and
+    the overlay's colors in scene images after strokes, undo, a navigation settings edit and a sculpt stroke."""
     scene = create_scene(editor)
     editor.call("terrain_create", dict(WT_ARGS, scene_name=scene))
     editor.wait_idle()
@@ -7071,6 +7098,7 @@ def run_walkability_tool(editor):
           and (wt_value(editor, scene, WT_FLAT) == ("automatic", 1.0)), json.dumps(slope)[:200])
 
     run_walkability_tool_drags(editor, scene)
+    run_walkability_overlay(editor, scene)
     editor.close(scene)
 
 
@@ -7170,6 +7198,58 @@ def run_walkability_tool_drags(editor, scene):
         editor.wait_idle()
 
 
+def run_walkability_overlay(editor, scene):
+    lit = wt_image(editor, scene, "wt_lit.pfm", shader_debug=SHADER_DEBUG_NONE)
+    first = wt_image(editor, scene, "wt_first.pfm")
+    flat, slope, block = (wt_pixel(editor, scene, first, p) for p in (WT_FLAT, WT_SLOPE, WT_BLOCK))
+    lit_flat = wt_pixel(editor, scene, lit, WT_FLAT)
+    check("walkability overlay: the debug mode draws never painted flat ground dim green and the 56 degree flank dim orange; the color test "
+          "rejects black and the lit terrain at the same point",
+          wt_color_is(flat, WT_GREEN_DIM) and wt_color_is(slope, WT_ORANGE_DIM) and wt_color_is(block, WT_GREEN_DIM)
+          and not wt_color_is((0.0, 0.0, 0.0), WT_GREEN_DIM) and not wt_color_is(lit_flat, WT_GREEN_DIM),
+          f"flat {flat}, flank {slope}, block point {block}, lit flat {lit_flat}")
+
+    # The strokes show on the next capture, with no navigation build.
+    blocked = wt_call(editor, scene, "terrain_stroke", operation="mark_blocked", points=[WT_BLOCK], radius=5.0, shape="circle")
+    after_block = wt_image(editor, scene, "wt_blocked.pfm")
+    walkable = wt_call(editor, scene, "terrain_stroke", operation="mark_walkable", points=[WT_SLOPE], radius=4.0, shape="circle")
+    after_walk = wt_image(editor, scene, "wt_walkable.pfm")
+    status = editor.call("get_navigation_status", {"scene_name": scene})
+    check("walkability overlay: a mark_blocked stroke turns its ground full red and a mark_walkable stroke up the flank turns it full green on "
+          "the capture after each, the flat ground staying dim green; no navigation mesh was built",
+          blocked.get("recorded") and walkable.get("recorded")
+          and wt_color_is(wt_pixel(editor, scene, after_block, WT_BLOCK), WT_RED_FULL) and wt_color_is(wt_pixel(editor, scene, after_block, WT_SLOPE), WT_ORANGE_DIM)
+          and wt_color_is(wt_pixel(editor, scene, after_walk, WT_SLOPE), WT_GREEN_FULL) and wt_color_is(wt_pixel(editor, scene, after_walk, WT_FLAT), WT_GREEN_DIM)
+          and (status.get("available") is False) and (status.get("pending") is False),
+          f"block {wt_pixel(editor, scene, after_block, WT_BLOCK)}, flank {wt_pixel(editor, scene, after_walk, WT_SLOPE)}, status {json.dumps(status)[:160]}")
+
+    wt_call(editor, scene, "undo")
+    undone = wt_pixel(editor, scene, wt_image(editor, scene, "wt_undo.pfm"), WT_SLOPE)
+    wt_call(editor, scene, "redo")
+    redone = wt_pixel(editor, scene, wt_image(editor, scene, "wt_redo.pfm"), WT_SLOPE)
+    check("walkability overlay: undo of the mark_walkable stroke gives the flank its dim orange back and redo the full green",
+          wt_color_is(undone, WT_ORANGE_DIM) and wt_color_is(redone, WT_GREEN_FULL), f"undo {undone}, redo {redone}")
+    wt_call(editor, scene, "undo")
+
+    # The slope limit is a navigation setting: at 70 degrees the 56 degree flank is walkable; back at 45 it is steep.
+    editor.set_export_settings(scene, {"navigation": {"agent_max_slope": 70.0}})
+    editor.wait_idle()
+    relaxed = wt_pixel(editor, scene, wt_image(editor, scene, "wt_relaxed.pfm"), WT_SLOPE)
+    editor.set_export_settings(scene, {"navigation": {"agent_max_slope": 45.0}})
+    editor.wait_idle()
+    strict = wt_pixel(editor, scene, wt_image(editor, scene, "wt_strict.pfm"), WT_SLOPE)
+    check("walkability overlay: an agent_max_slope of 70 degrees draws the flank dim green, 45 degrees dim orange again",
+          wt_color_is(relaxed, WT_GREEN_DIM) and wt_color_is(strict, WT_ORANGE_DIM), f"70 {relaxed}, 45 {strict}")
+
+    # A sculpt stroke changes the class of the ground it steepens.
+    bump_edge = [WT_BUMP[0] + 2.0, WT_BUMP[1]]
+    before_bump = wt_pixel(editor, scene, wt_image(editor, scene, "wt_before_bump.pfm"), bump_edge)
+    wt_call(editor, scene, "terrain_stroke", operation="raise", points=[WT_BUMP], radius=4.0, strength=10.0, falloff=1.0, time_step=1.0, shape="circle")
+    after_bump = wt_pixel(editor, scene, wt_image(editor, scene, "wt_after_bump.pfm"), bump_edge)
+    check("walkability overlay: a raise stroke that steepens flat ground over the limit turns it from dim green to dim orange",
+          wt_color_is(before_bump, WT_GREEN_DIM) and wt_color_is(after_bump, WT_ORANGE_DIM), f"before {before_bump}, after {after_bump}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -7189,7 +7269,7 @@ def main():
     parser.add_argument("--only-resample", action="store_true", help="run only the resample group (upsample and downsample)")
     parser.add_argument("--only-uv", action="store_true", help="run only the uv group (generated texture coordinates)")
     parser.add_argument("--only-walkability", action="store_true", help="run only the walkability group (the walkability layer)")
-    parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations)")
+    parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations and the overlay)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save

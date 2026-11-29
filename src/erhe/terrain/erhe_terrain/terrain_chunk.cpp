@@ -393,6 +393,7 @@ void clear_buffers(Chunk_mesh_buffers& out)
     out.texcoords.clear();
     out.surface_weights_low.clear();
     out.surface_weights_high.clear();
+    out.walkability.clear();
     for (Chunk_level& level : out.levels) {
         level.indices.clear();
         level.surface_index_count = 0;
@@ -467,6 +468,12 @@ auto build_chunk_mesh(
         out.surface_weights_low .resize(chunk_vertex_count);
         out.surface_weights_high.resize(chunk_vertex_count);
     }
+    const bool emit_walkability = (settings.walkability == Chunk_walkability::emit);
+    if (emit_walkability) {
+        compute_walkability_field(terrain, settings.walkability_parameters, samples, out.walkability_scratch, out.walkability_scratch.field);
+        terrain.gather_walkability(samples, out.walkability_scratch.walkability);
+        out.walkability.resize(chunk_vertex_count);
+    }
     // The terrain UV: the local (x, z) in region sizes, continuous over region borders.
     const float      region_extent = static_cast<float>(terrain.get_region_size());
     const bool       displaced     = terrain.has_texture_displacements();
@@ -512,6 +519,14 @@ auto build_chunk_mesh(
             if (displaced) {
                 // The sample's own displacement, wherever it is stored.
                 out.texcoords[v] += out.texture_displacements[g];
+            }
+            if (emit_walkability) {
+                const glm::ivec2   sample{samples.min.x + a, samples.min.y + b};
+                const float* const score = out.walkability_scratch.field.find_score(sample);
+                const std::size_t  w     = (static_cast<std::size_t>(b) * static_cast<std::size_t>(chunk_vertex_side)) + static_cast<std::size_t>(a);
+                out.walkability[v] = (score != nullptr)
+                    ? get_walkability_overlay(out.walkability_scratch.walkability[w], *score)
+                    : glm::u8vec4{0, 0, 0, 0};
             }
         }
     }
@@ -569,6 +584,9 @@ auto build_chunk_mesh(
                 out.surface_weights_low [skirt] = out.surface_weights_low [source];
                 out.surface_weights_high[skirt] = out.surface_weights_high[source];
             }
+            if (emit_walkability) {
+                out.walkability[skirt] = out.walkability[source];
+            }
         }
     }
     const std::uint32_t notch_source = grid_vertex(glm::ivec2{63, 63});
@@ -579,6 +597,9 @@ auto build_chunk_mesh(
     if (emit_weights) {
         out.surface_weights_low [notch_skirt_vertex] = out.surface_weights_low [notch_source];
         out.surface_weights_high[notch_skirt_vertex] = out.surface_weights_high[notch_source];
+    }
+    if (emit_walkability) {
+        out.walkability[notch_skirt_vertex] = out.walkability[notch_source];
     }
     return true;
 }

@@ -1,6 +1,7 @@
 #include "erhe_terrain/terrain_chunk.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
+#include "erhe_terrain/terrain_walkability.hpp"
 
 #include <gtest/gtest.h>
 
@@ -312,6 +313,60 @@ TEST(Terrain_chunk, texcoords_are_terrain_uv)
     ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{-1, -1}, Chunk_build_settings{}, buffers));
     EXPECT_EQ(grid_uv(buffers, 0,  0),  (glm::vec2{-0.5f, -0.5f}));
     EXPECT_EQ(grid_uv(buffers, 64, 64), (glm::vec2{0.0f, 0.0f}));
+}
+
+TEST(Terrain_chunk, walkability_overlay_is_the_class_of_each_sample)
+{
+    // Two regions of 64 at 1 m: x slope 0.5 in region 0 (27 degrees), 2 in region 1 (63 degrees); a painted disc of each value.
+    Terrain_data terrain{1.0f, 64};
+    fill_plane(terrain, glm::ivec2{0, 0}, 0.5f, 0.0f);
+    fill_plane(terrain, glm::ivec2{1, 0}, 2.0f, 0.0f);
+    erhe::terrain::Walkability_dab_scratch dab_scratch;
+    for (const std::pair<glm::vec2, erhe::terrain::Walkability> disc : {
+        std::pair{glm::vec2{20.0f, 20.0f}, erhe::terrain::Walkability::blocked},
+        std::pair{glm::vec2{90.0f, 20.0f}, erhe::terrain::Walkability::walkable}
+    }) {
+        const erhe::terrain::Walkability_dab dab{.center = disc.first, .radius = 3.0f, .shape = erhe::terrain::Brush_shape::circle, .center_height = 0.0f, .value = disc.second};
+        static_cast<void>(erhe::terrain::apply_walkability_dab(terrain, dab, dab_scratch, nullptr));
+    }
+    const erhe::terrain::Walkability_parameters parameters{.slope_limit = 0.785398163f, .smoothing_radius = 0.0f};
+    erhe::terrain::Walkability_scratch field_scratch;
+    erhe::terrain::Walkability_field   field;
+    erhe::terrain::compute_walkability_field(terrain, parameters, field_scratch, field);
+
+    Chunk_mesh_buffers buffers;
+    ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{0, 0}, Chunk_build_settings{}, buffers));
+    EXPECT_TRUE(buffers.walkability.empty());
+    const Chunk_build_settings settings{.walkability = erhe::terrain::Chunk_walkability::emit, .walkability_parameters = parameters};
+    for (const glm::ivec2 chunk : {glm::ivec2{0, 0}, glm::ivec2{1, 0}}) {
+        ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, chunk, settings, buffers));
+        ASSERT_EQ(buffers.walkability.size(), chunk_vertex_count);
+        int painted = 0;
+        for (int b = 0; b < erhe::terrain::chunk_vertex_side; ++b) {
+            for (int a = 0; a < erhe::terrain::chunk_vertex_side; ++a) {
+                const glm::ivec2 sample{(64 * chunk.x) + a, (64 * chunk.y) + b};
+                const glm::u8vec4 overlay = buffers.walkability[static_cast<std::size_t>((b * erhe::terrain::chunk_vertex_side) + a)];
+                const float* const score = field.find_score(sample);
+                const erhe::terrain::Walkability* const value = terrain.find_walkability_sample(sample);
+                if (score == nullptr) {
+                    EXPECT_EQ(overlay, (glm::u8vec4{0, 0, 0, 0})) << a << " " << b;
+                    continue;
+                }
+                ASSERT_NE(value, nullptr);
+                EXPECT_EQ(overlay, erhe::terrain::get_walkability_overlay(*value, *score)) << a << " " << b;
+                painted += (overlay.w != 0) ? 1 : 0;
+            }
+        }
+        // Region 0 is walkable but for its blocked disc; region 1 is steep but for its walkable disc.
+        const glm::u8vec4 automatic = buffers.walkability[static_cast<std::size_t>((50 * erhe::terrain::chunk_vertex_side) + 50)];
+        EXPECT_EQ(automatic, (chunk.x == 0) ? (glm::u8vec4{255, 0, 0, 0}) : (glm::u8vec4{0, 255, 0, 0}));
+        EXPECT_EQ(painted, 29); // the samples within 3 m of an integer centre
+        for (std::size_t skirt = chunk_grid_vertex_count; skirt < chunk_vertex_count; ++skirt) {
+            const glm::vec3  above = buffers.positions[skirt] + glm::vec3{0.0f, buffers.skirt_depth, 0.0f};
+            const glm::ivec2 g{static_cast<int>(std::lround(above.x)), static_cast<int>(std::lround(above.z))};
+            EXPECT_EQ(buffers.walkability[skirt], buffers.walkability[static_cast<std::size_t>((g.y * erhe::terrain::chunk_vertex_side) + g.x)]) << "skirt vertex " << skirt;
+        }
+    }
 }
 
 TEST(Terrain_chunk, chunk_at_the_edge_of_the_allocated_area)

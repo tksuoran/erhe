@@ -9,6 +9,14 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: the walkability class of the chunk vertices (`doc/erhe/terrain.md` "Chunk meshes", "Navigation
+  triangles") - `Chunk_walkability` (`none`, `emit`), `Chunk_build_settings::walkability` and
+  `walkability_parameters`, `Chunk_mesh_buffers::walkability` and `walkability_scratch`; `get_walkability_reach()`,
+  `get_walkability_overlay()` and a `compute_walkability_field()` overload over a sample rectangle.
+- `erhe::dataformat`: `custom_attribute_terrain_walkability` (11).
+- `erhe::scene_renderer`: `Shader_debug::terrain_walkability` (43, "Terrain Walkability"); the layer weight vertex
+  formats hold `custom_attribute_terrain_walkability` after the two weight attributes, 12 bytes per vertex
+  (`doc/erhe/shader_variants.md` "Terrain walkability", `doc/erhe/mesh_memory.md` "Layer weight vertex format").
 - `erhe::asset_store`: `Item_kind::terrain_walkability` (14), the walkability layer of one terrain region
   (`doc/erhe/asset_store.md`).
 - `erhe::terrain`: the walkability layer and navigation triangles (`doc/erhe/terrain.md` "Walkability layer",

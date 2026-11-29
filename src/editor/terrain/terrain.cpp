@@ -542,7 +542,7 @@ auto Terrain::update_surface_chunks(App_context& context, const std::span<const 
     return rebuild_chunks(context, changed_samples, Terrain_chunk_change::surface);
 }
 
-void Terrain::update_walkability(const std::span<const erhe::terrain::Sample_rectangle> changed_samples)
+auto Terrain::update_walkability(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
 {
     for (const erhe::terrain::Sample_rectangle& rectangle : changed_samples) {
         m_data->get_overlapping_regions(rectangle, m_overlap_scratch);
@@ -550,6 +550,7 @@ void Terrain::update_walkability(const std::span<const erhe::terrain::Sample_rec
             mark_walkability_dirty(region);
         }
     }
+    return rebuild_chunks(context, changed_samples, Terrain_chunk_change::walkability);
 }
 
 auto Terrain::update_layer_chunks(
@@ -561,7 +562,7 @@ auto Terrain::update_layer_chunks(
     switch (layer) {
         case Terrain_layer::heights:     return update_chunks(context, changed_samples);
         case Terrain_layer::surface:     return update_surface_chunks(context, changed_samples);
-        case Terrain_layer::walkability: update_walkability(changed_samples); return 0;
+        case Terrain_layer::walkability: return update_walkability(context, changed_samples);
     }
     ERHE_FATAL("unknown terrain layer");
 }

@@ -41,6 +41,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "terrain/terrain.hpp"
+#include "terrain/terrain_system.hpp"
 #include "assets/prepared_status.hpp"
 #include "assets/prepared_keys.hpp"
 #include "erhe_asset_store/item_kind.hpp"
@@ -615,12 +616,13 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     std::optional<Scene_export_settings>& optional_export_settings = scene_settings.export_settings;
     push_group(Property_row_id::properties_export, "Export", ImGuiTreeNodeFlags_Framed);
     if (!optional_export_settings.has_value()) {
-        add_entry(Property_row_id::properties_export_settings, "Export Settings", [&optional_export_settings, &settings, scene_root]() {
+        add_entry(Property_row_id::properties_export_settings, "Export Settings", [this, &optional_export_settings, &settings, scene_root]() {
             ImGui::TextUnformatted("none");
             ImGui::SameLine();
             if (ImGui::Button("Add Export Settings")) {
                 optional_export_settings = settings.export_settings;
                 scene_root->on_export_settings_changed();
+                static_cast<void>(scene_root->get_terrain_system().on_export_settings_changed(m_context));
             }
         }, "The scene has no export settings, and Export refuses it. Adding them copies the editor's default export settings into the scene.");
         pop_group();
@@ -695,7 +697,7 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
         }
         std::string tooltip = (field.long_desc != nullptr) ? std::string{field.long_desc} : std::string{};
         const Property_row_key field_key{Property_row_id::config_field, static_cast<uint64_t>(&field - navigation_fields.data())};
-        add_entry(field_key, std::string{(field.short_desc != nullptr) ? field.short_desc : field.name}, [&navigation, &field, scene_root]() {
+        add_entry(field_key, std::string{(field.short_desc != nullptr) ? field.short_desc : field.name}, [this, &navigation, &field, scene_root]() {
             using erhe::codegen::Field_type;
             void* const base    = static_cast<void*>(&navigation);
             const bool  changed = (field.field_type == Field_type::vec3)
@@ -704,6 +706,8 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
             const bool immediate = (field.field_type == Field_type::bool_) || (field.field_type == Field_type::enum_ref);
             if (immediate ? changed : ImGui::IsItemDeactivatedAfterEdit()) {
                 scene_root->on_export_settings_changed();
+                // The terrains' walkability overlay reads the slope limit and the slope radius.
+                static_cast<void>(scene_root->get_terrain_system().on_export_settings_changed(m_context));
             }
         }, std::move(tooltip));
     }
@@ -711,10 +715,11 @@ void Properties::scene_override_properties(erhe::scene::Scene& scene)
     navigation_mesh_properties(*scene_root);
     pop_group();
     // Last of the rows that read the settings: a removal leaves no later row reading them.
-    add_entry(Property_row_id::properties_export_settings_2, "Export Settings", [&optional_export_settings, scene_root]() {
+    add_entry(Property_row_id::properties_export_settings_2, "Export Settings", [this, &optional_export_settings, scene_root]() {
         if (ImGui::Button("Remove Export Settings")) {
             optional_export_settings.reset();
             scene_root->on_export_settings_changed();
+            static_cast<void>(scene_root->get_terrain_system().on_export_settings_changed(m_context));
         }
     }, "Removes the scene's export settings; Export then refuses the scene until they are added again.");
     prepared_status_properties(*scene_root);

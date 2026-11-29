@@ -5,6 +5,7 @@
 #include "erhe_terrain/terrain_data.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/type_precision.hpp>
 
 #include <cstdint>
 #include <vector>
@@ -88,6 +89,9 @@ public:
     std::vector<std::uint32_t> edge_vertices;  // two rows of x edges, a row of z edges and of diagonals
 };
 
+// How many samples beyond a sample its smoothed height reads: 0 without smoothing, else ceil(3 radius / spacing).
+[[nodiscard]] auto get_walkability_reach(const Terrain_data& terrain, const Walkability_parameters& parameters) -> int;
+
 // Fills `out` over the allocated bounds; empty without regions. The parameters are valid (ERHE_VERIFY).
 void compute_walkability_field(
     const Terrain_data&           terrain,
@@ -95,6 +99,20 @@ void compute_walkability_field(
     Walkability_scratch&          scratch,
     Walkability_field&            out
 );
+
+// Fills `out` over `samples` grown by the reach and one sample, within the allocated bounds; within `samples` its
+// slopes and scores are bit for bit those of the field over the allocated bounds.
+void compute_walkability_field(
+    const Terrain_data&           terrain,
+    const Walkability_parameters& parameters,
+    const Sample_rectangle&       samples,
+    Walkability_scratch&          scratch,
+    Walkability_field&            out
+);
+
+// The overlay class of a sample as unorm8 x 4 (doc/erhe/terrain.md "Chunk meshes"): walkable (g > 0), steep, blocked,
+// painted; one of the first three is 255.
+[[nodiscard]] auto get_walkability_overlay(Walkability value, float score) -> glm::u8vec4;
 
 // The area of a navigation triangle; the values are those of the editor's navigation input.
 enum class Walkability_area : std::uint8_t

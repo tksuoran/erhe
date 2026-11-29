@@ -164,6 +164,10 @@ layout(location = 10) out vec4       v_bone_color;
 #  ifdef ERHE_ATTRIBUTE_a_custom_2
 layout(location = 11) flat out uvec2 v_valency_edge_count;
 #  endif
+// A terrain sample's walkability class (erhe::dataformat::custom_attribute_terrain_walkability).
+#  if (ERHE_SHADER_DEBUG == 43) && defined(ERHE_ATTRIBUTE_a_custom_11)
+layout(location =  9) out vec4       v_terrain_walkability;
+#  endif
 #endif
 
 // Single-joint weight for the joint_weight_ramp debug mode. Sign-encoded
@@ -610,6 +614,9 @@ void main()
 #       endif
 #       if defined(ERHE_ATTRIBUTE_a_custom_2)
     v_valency_edge_count  = a_valency_edge_count;
+#       endif
+#       if (ERHE_SHADER_DEBUG == 43) && defined(ERHE_ATTRIBUTE_a_custom_11)
+    v_terrain_walkability = a_custom_11;
 #       endif
 #   endif
 

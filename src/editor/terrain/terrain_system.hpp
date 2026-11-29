@@ -6,6 +6,7 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_chunk.hpp"
+#include "erhe_terrain/terrain_walkability.hpp"
 
 #include <glm/glm.hpp>
 
@@ -78,6 +79,13 @@ public:
     // navigation entry of doc/plans/navigation_walkable_paint.md A6); main thread.
     void on_walkability_changed(const Terrain& terrain);
 
+    // The slope limit and smoothing radius of the scene's navigation settings (their defaults without export settings):
+    // the walkability class the chunks carry is of these.
+    [[nodiscard]] auto get_walkability_parameters() const -> erhe::terrain::Walkability_parameters;
+    // The change site of the scene's export settings: rebuilds every chunk mesh when the walkability parameters differ
+    // from those of the last build (doc/editor/terrain.md "Walkability"); main thread. Returns the chunks built.
+    auto on_export_settings_changed(App_context& context) -> std::size_t;
+
 private:
     [[nodiscard]] auto make_chunk_primitive(
         App_context&                                     context,
@@ -89,6 +97,8 @@ private:
         const erhe::primitive::Buffer_info& buffer_info,
         const erhe::terrain::Chunk_shape&   shape
     ) -> std::shared_ptr<const erhe::primitive::Indexed_edge_lines>;
+    // A chunk the height rule dirties, without the walkability reach.
+    [[nodiscard]] auto is_height_dirty_chunk(glm::ivec2 chunk, std::span<const erhe::terrain::Sample_rectangle> changed_samples) const -> bool;
     // The chunk's collision index list from the build buffers.
     void take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const;
     // The world box over changed chunk samples, at every height.
@@ -108,6 +118,8 @@ private:
     // Scratch of update_chunks(), cleared and reused.
     erhe::terrain::Chunk_mesh_buffers        m_chunk_buffers;
     std::vector<glm::ivec2>                  m_dirty_chunks;
+    // What the chunk builds use: taken when the first terrain enters and at each export settings change.
+    erhe::terrain::Walkability_parameters    m_walkability_parameters{};
     // The chunks update_collision() builds, with the surface their previous body was built from.
     class Built_chunk
     {

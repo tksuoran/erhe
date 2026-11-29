@@ -314,6 +314,18 @@ samples from dab to dab, so a drag moves the terrain's shape with the brush.
     their placeholder normal and height. With `none` (the default) both
     buffers stay empty and the other buffers are those the builder writes
     without weights.
+  - Walkability: with `Chunk_build_settings::walkability` at
+    `Chunk_walkability::emit`, each grid vertex gets
+    `get_walkability_overlay()` of its sample's walkability value and score
+    (`compute_walkability_field()` over the chunk's samples with
+    `walkability_parameters`, "Navigation triangles"): unorm8 x 4 of
+    walkable (score above 0), steep, blocked and painted, one of the first
+    three 255; a placeholder vertex gets zero and a skirt vertex its grid
+    vertex's. The parameters must pass `is_valid_walkability_parameters()`.
+    With `none` (the default) the buffer stays empty. A height change
+    changes the class of the samples within `get_walkability_reach()` plus
+    one of it, so a caller widens the changed rectangle by the reach before
+    `get_dirty_chunk_rectangle()`.
   - Texcoords: the terrain UV of the sample, its local (x, z) in region
     sizes: the sample coordinate divided by the region size, so (0, 0) at
     sample (0, 0), region (i, j) spanning i .. i + 1 along local x (u) and
@@ -567,6 +579,14 @@ limit) and a painted border are straight segments across the quads.
   - `is_valid_walkability_parameters()` is the precondition (`ERHE_VERIFY`):
     the limit in (0, pi / 2), the radius finite in [0,
     `max_walkability_smoothing_samples` (64) spacings].
+  - `get_walkability_reach()`: how many samples beyond a sample its smoothed
+    height reads, 0 under one spacing, else ceil(3 r / s).
+  - The overload with a sample rectangle fills the field over the rectangle
+    grown by the reach and one sample, within the allocated bounds; within
+    the rectangle its slopes and scores are those of the field over the
+    allocated bounds bit for bit (the same terms in the same order), so a
+    chunk build reads its samples' class without the whole terrain
+    (`Terrain_walkability.field_over_a_rectangle_is_that_of_the_whole_terrain`).
 - `make_navigation_triangles(terrain, parameters, scratch, out)` clears `out`
   and writes, in the terrain's local frame, the two triangles (00, 01, 11)
   and (00, 11, 10) of every drawn quad in row order (the split of
