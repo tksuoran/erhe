@@ -122,7 +122,9 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   boundary between two textured palette entries follows the height (the upper entry gains among low heights and loses
   among high ones), Height Influence 0, Height Blend off and no height map draw the linear mix, swapping the entries
   inverts which fills the low parts, the height map's scale and rotation and the texture source move the pattern, the
-  materials' own height textures change nothing, undo and redo, the refusals, save and open; then painting: terrain_stroke refuses paint with an empty
+  materials' own height textures change nothing, undo and redo, the refusals, a click on the Properties Height Blend
+  checkbox and a drag of its Blend Width and Height Influence sliders each record one undo entry, save and open keep the
+  height map and those three settings (Height Blend off too); then painting: terrain_stroke refuses paint with an empty
   palette or an entry that holds no material (with the reason) and bad entries; paint gives the entry weight 1 inside the
   brush (weights and base color pixels), changes the surface hash only and rebuilds no body; spray at 0.05 per second
   blends to 0.2 in 4 s and 0.4 with a second stroke, a weak spray of 1/60 s dabs reaches 0.2 too; unpaint gives the rule
@@ -4577,13 +4579,17 @@ def run_surface_height_blend(editor):
           all(refusals.values()) and (after_refusals.get("texture") == HB_HEIGHT_TEXTURE),
           json.dumps({k: (v or "")[:80] for k, v in refusals.items()}))
 
+    # The Properties rows; they leave Blend Width and Height Influence at values other than the defaults for the save.
+    run_surface_height_blend_properties(editor, scene)
+
     # Save and open: the container names the texture; the scene file writes it although no mesh uses it.
     hb_call(editor, scene, "terrain_set_surface", height_channel="g", height_map_rotation=0.25, height_map_scale=[0.12, 0.08], height_map_offset=[0.3, -0.2])
     saved_state = terrain_get_named(editor, scene, HB_NAME)
     saved_image = hb_image(editor, scene, "hb_saved.pfm")
     path = os.path.join(OUTPUT_DIR, "height_blend.glb")
     save_scene(editor, scene, path)
-    stored = read_container(container_of(path))[0].get(HB_NAME, (None, {}, None))[1].get("height_map")
+    stored_meta = read_container(container_of(path))[0].get(HB_NAME, (None, {}, None))[1]
+    stored = stored_meta.get("height_map")
     editor.close(scene)
     reopened = editor.load(path)
     opened_state = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": HB_NAME})
@@ -4593,7 +4599,23 @@ def run_surface_height_blend(editor):
           (stored is not None) and (stored.get("texture") == HB_HEIGHT_TEXTURE) and (HB_HEIGHT_TEXTURE in opened_textures)
           and (opened_state.get("height_map") == saved_state.get("height_map")) and (hb_mean_difference(opened_image, saved_image, pixels) < 0.01),
           f"stored {stored}, opened {opened_state.get('height_map')}, mean difference {hb_mean_difference(opened_image, saved_image, pixels):.4g}")
+    blend_keys = ("height_blend", "blend_width", "height_influence")
+    check("height blend: save and open keep Height Blend, Blend Width and Height Influence (the latter two not at their defaults)",
+          all(opened_state.get(key) == saved_state.get(key) for key in blend_keys) and all(stored_meta.get(key) == saved_state.get(key) for key in blend_keys)
+          and (saved_state.get("blend_width") != created.get("blend_width")) and (saved_state.get("height_influence") != created.get("height_influence")),
+          f"saved {[saved_state.get(k) for k in blend_keys]}, stored {[stored_meta.get(k) for k in blend_keys]}, opened {[opened_state.get(k) for k in blend_keys]}, "
+          f"created {[created.get(k) for k in blend_keys]}")
+    hb_call(editor, reopened, "terrain_set_surface", height_blend=False)
+    path_off = os.path.join(OUTPUT_DIR, "height_blend_off.glb")
+    save_scene(editor, reopened, path_off)
     editor.close(reopened)
+    reopened_off = editor.load(path_off)
+    off_state = editor.call("terrain_get", {"scene_name": reopened_off, "terrain_name": HB_NAME})
+    check("height blend: a terrain saved with Height Blend off opens with it off, the other two settings kept",
+          (off_state.get("height_blend") is False) and (off_state.get("blend_width") == saved_state.get("blend_width"))
+          and (off_state.get("height_influence") == saved_state.get("height_influence")),
+          f"opened {[off_state.get(k) for k in blend_keys]}")
+    editor.close(reopened_off)
     path_legacy = os.path.join(OUTPUT_DIR, "height_blend_legacy.glb")
     shutil.copyfile(path, path_legacy)
     edit_terrain_meta(container_of(path), container_of(path_legacy), HB_NAME, lambda meta: {k: v for k, v in meta.items() if k != "height_map"})
@@ -4604,6 +4626,55 @@ def run_surface_height_blend(editor):
     editor.close(legacy)
     warnings = [line for line in log_problems(log_start) if "GPU timer slot pool exhausted" not in line]
     check("height blend: the checks log no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+
+
+def run_surface_height_blend_properties(editor, scene):
+    """The Properties rows Height Blend, Blend Width and Height Influence: each click or drag is one undo entry."""
+    properties = "Properties"
+    terrain_id = terrain_get_named(editor, scene, HB_NAME)["id"]
+    editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
+    editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
+    editor.wait_idle()
+    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
+               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
+    if headers and not headers[-1].get("status", {}).get("opened"):
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
+        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
+        editor.wait_idle()
+
+    def row_rect(label):
+        item = item_by_label(editor, properties, label)
+        if item is None:
+            return None
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": item["id"], "align": "center"})
+        editor.wait_frames(2)
+        item = item_by_label(editor, properties, label)
+        return None if item is None else editor.call("get_imgui_item_rect", {"window": properties, "id": item["id"]})
+
+    before = terrain_get_named(editor, scene, HB_NAME)
+    steps = []
+    rect = row_rect("Height Blend")
+    for expected in (False, True):
+        depth = undo_depth(editor)
+        if rect is not None:
+            editor.call("mouse_click", {"x": rect["center_x"], "y": rect["center_y"]})
+            editor.wait_idle()
+        steps.append(("Height Blend", terrain_get_named(editor, scene, HB_NAME).get("height_blend") == expected, undo_depth(editor) - depth))
+    for label, key in (("Blend Width", "blend_width"), ("Height Influence", "height_influence")):
+        depth = undo_depth(editor)
+        rect = row_rect(label)
+        if rect is not None:
+            x, y = rect["center_x"], rect["center_y"]
+            editor.call("mouse_drag", {"from": [x, y], "to": [x - 30.0, y], "frames": 10})
+            editor.wait_idle()
+        after = terrain_get_named(editor, scene, HB_NAME)
+        steps.append((label, after.get(key) != before.get(key), undo_depth(editor) - depth))
+    after = terrain_get_named(editor, scene, HB_NAME)
+    check("height blend: in Properties two clicks on Height Blend turn it off and on, a drag of Blend Width and one of Height Influence change the value, each one undo entry",
+          (len(steps) == 4) and all(ok and (entries == 1) for _, ok, entries in steps) and (after.get("hash") == before.get("hash")),
+          f"{steps}; blend width {before.get('blend_width')} -> {after.get('blend_width')}, influence {before.get('height_influence')} -> {after.get('height_influence')}")
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+    editor.wait_idle()
 
 
 def height_at_surface(editor, scene, position):
