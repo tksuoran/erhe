@@ -82,6 +82,7 @@ void Content_wide_line_renderer::set_view_params(
     std::span<const Camera_view_input>        views,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
+    const float                               line_bias_margin,
     const erhe::math::Coordinate_conventions& conventions
 )
 {
@@ -111,7 +112,9 @@ void Content_wide_line_renderer::set_view_params(
         .per_view_cameras     = m_per_view_cameras,
         .view_count_runtime   = static_cast<uint32_t>(views.size()),
         .vp_y_sign            = vp_y_sign,
-        .clip_depth_direction = reverse_depth ? -1.0f : 1.0f
+        .clip_depth_direction = reverse_depth ? -1.0f : 1.0f,
+        .line_bias_margin     = line_bias_margin,
+        .window_to_ndc_scale  = (depth_range == erhe::math::Depth_range::negative_one_to_one) ? 2.0f : 1.0f
     };
     m_view_params_set = true;
 }

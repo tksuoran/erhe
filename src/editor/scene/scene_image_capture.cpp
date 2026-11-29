@@ -425,7 +425,7 @@ void Scene_image_view::execute_rendergraph_node(erhe::graphics::Command_buffer& 
                 .cull_view       = context.composer_prepared->color_cull_view
             }
         );
-        wide_line_renderer->set_view_params(context.views, get_reverse_depth(), get_depth_range(), get_conventions());
+        wide_line_renderer->set_view_params(context.views, get_reverse_depth(), get_depth_range(), m_context.render_settings->edge_line_bias_margin, get_conventions());
         wide_line_renderer->set_wind_parameters(scene_root->get_render_settings(frame_index).wind_parameters);
         if ((wide_line_feed.mesh_count > 0) && (m_context.forward_renderer != nullptr)) {
             erhe::scene_renderer::Joint_buffer& joint_buffer       = m_context.forward_renderer->get_joint_buffer();

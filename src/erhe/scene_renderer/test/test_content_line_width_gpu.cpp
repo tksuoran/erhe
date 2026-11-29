@@ -221,6 +221,7 @@ protected:
                     std::span<const Camera_view_input>{&view_input, 1},
                     reverse_depth,
                     graphics_device.get_info().coordinate_conventions.native_depth_range,
+                    1024.0f,
                     graphics_device.get_info().coordinate_conventions
                 );
                 // Constant color source, constant_color0 white: the mesh is

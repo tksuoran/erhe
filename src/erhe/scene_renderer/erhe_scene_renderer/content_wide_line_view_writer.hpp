@@ -69,6 +69,8 @@ public:
     uint32_t                         view_count_runtime;
     float                            vp_y_sign;
     float                            clip_depth_direction;
+    float                            line_bias_margin;
+    float                            window_to_ndc_scale;
 };
 
 // The wind fields of a view block (Content_wide_line_view_offsets); zero for a record that does not sway.
@@ -137,6 +139,8 @@ inline void write_view_block(
     write(view_data, offsets.first_edge,           as_span(indexed.first_edge              ));
     write(view_data, offsets.position_base_word,   as_span(indexed.position_base_word      ));
     write(view_data, offsets.position_stride_words, as_span(indexed.position_stride_words  ));
+    write(view_data, offsets.line_bias_margin,     as_span(frame_params.line_bias_margin    ));
+    write(view_data, offsets.window_to_ndc_scale,  as_span(frame_params.window_to_ndc_scale ));
 }
 
 } // namespace erhe::scene_renderer

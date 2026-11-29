@@ -29,7 +29,7 @@ Renders `erhe::scene` content (meshes, lights, shadows, skinning) to the GPU. Pr
 - `Pvs_disocclusion_pipelines` / `Pvs_disocclusion_buffers` / `run_pvs_disocclusion_reference()` -- The bake's disocclusion passes (`pvs_disocclusion_pipelines.hpp`, `pvs_disocclusion.hpp`; `doc/editor/pvs.md` "Bake" 5): the compute pipelines over one bind group layout, their device-local work buffers, the per-dispatch parameter blocks (`make_pvs_disocclusion_parameters()` from a `Pvs_face_geometry`), the gap test `pvs_side_has_gap()`, and the CPU reference of the whole chain the GPU tests compare with bit for bit. `doc/erhe/draw_list_renderer.md` 9.2 "PVS disocclusion passes".
 - `cull_lanes::pvs_lanes()` / `cull_lanes::make_pvs_query_cells()` / `cull_lanes::Pvs_resident_pages` -- The CPU lanes of the potentially visible set rule, the reference the GPU classification (`cull_classify.comp`) is checked against. `doc/erhe/draw_list_renderer.md` Q6 "PVS".
 - `Light_projections` -- Computes and stores shadow projection transforms for all lights in a frame; the view-relative light matrices and the bias limits (`Light_view_relative_transforms`, `Light_shadow_limits`, parallel to the slots) are computed for the shadow-mapped slots only, the other slots keep default values; `view_buffers` (`Light_view_buffers`) holds the frame's light array and cluster lists of the view once `Light_buffer::write_view()` wrote them (`apply()` and `clear()` empty it).
-- `Content_wide_line_renderer` -- Draws mesh edge lines as wide lines: the ribbon vertex shader (`content_line_ribbon.vert`, with `content_line_after_compute.frag`) expands each edge into a screen-space quad straight from the mesh's edge-line vertex buffer, vertex `6 * edge + corner` (corners a d b / b d c, two triangles), so a frame writes no per-edge data. The feed has two halves: the static `prepare_mesh(mesh_memory, mesh, lod_level, settings, line_width, group, draw_lists, Content_wide_line_feed&)` (on the thread that owns the mesh; the editor's prepare phase) appends one `Content_wide_line_record` per primitive with edge lines - the edge-line and joint buffer ranges of the LOD level the caller prepares it with (`lod_level` above 0: that level of the variant the draw lists draw, `Primitive::get_resolved_renderable_mesh()` for the optimized variant, clamped like the draw list entries by `Lod_chain::get_clamped_level()`, when it has edge lines; otherwise the original variant's), `world_from_node`, the color, width, group, whether the mesh is skinned and its joint slot - and counts the mesh. A primitive whose drawn variant has a LOD chain also gets the edge lines of every level of the chain in `Content_wide_line_feed::level_edges` (`Content_wide_line_level_edges`; level 0 and a level without its own edge lines the original variant's; the record's `first_level_edges` / `level_edge_count`), and with `draw_lists` (`Content_wide_line_draw_lists`: the scene's `Draw_list_scene` and the frame it published) the primitive's color entry in the published lists (`color_entry`, `Draw_list_scene::find_published_color_entry()`). The color is resolved from the pass's `Primitive_interface_settings` and the mesh's item flag bits by the rule of the primitive record writers, `Primitive_interface_settings::get_pass_color()` (the color source; the selected, hovered and active item colors, see Notes); the `id_offset` source writes the zero color the bucket path's records outside the id pass carry (id offset 0); `add_feed(feed, lod_view)` (render phase) queues the records' draws without reading any mesh, a skinned record with joint data taking the skinned shader variant (`ERHE_USE_SKINNING`; the edge-line joint buffer and the `joint` block from `set_joint_buffer()`); with `lod_view` (`Content_wide_line_lod_view`: the records' `Draw_list_scene`, the frame and the view's color culling view, after the frame's classification) a record with level edge lines and a color entry draws the level its entry draws in that view when the view's LOD column selected it (`Draw_list_scene::get_published_entry_lod_level()`, `doc/erhe/draw_list_renderer.md` R1c), clamped to the record's levels, and otherwise the level it was prepared with; a record whose edge lines are empty queues nothing. `add_mesh()` is both on one thread. `set_view_params()` takes the frame's views and depth conventions; `render(encoder, pipeline, blend, group, multiview)` writes each drawn record's view block (cameras, `world_from_node`, color and width, base joint) on its first draw and draws `6 * edge_count` vertices. `make_content_wide_line_renderer(device, interface, Content_wide_line_shader_set)` takes the single-view, skinned and multiview variants (only `single_view` is required). A primitive whose original variant carries indexed edge lines draws them instead ("Indexed edge lines").
+- `Content_wide_line_renderer` -- Draws mesh edge lines as wide lines: the ribbon vertex shader (`content_line_ribbon.vert`, with `content_line_after_compute.frag`) expands each edge into a screen-space quad straight from the mesh's edge-line vertex buffer, vertex `6 * edge + corner` (corners a d b / b d c, two triangles), so a frame writes no per-edge data. The feed has two halves: the static `prepare_mesh(mesh_memory, mesh, lod_level, settings, line_width, group, draw_lists, Content_wide_line_feed&)` (on the thread that owns the mesh; the editor's prepare phase) appends one `Content_wide_line_record` per primitive with edge lines - the edge-line and joint buffer ranges of the LOD level the caller prepares it with (`lod_level` above 0: that level of the variant the draw lists draw, `Primitive::get_resolved_renderable_mesh()` for the optimized variant, clamped like the draw list entries by `Lod_chain::get_clamped_level()`, when it has edge lines; otherwise the original variant's), `world_from_node`, the color, width, group, whether the mesh is skinned and its joint slot - and counts the mesh. A primitive whose drawn variant has a LOD chain also gets the edge lines of every level of the chain in `Content_wide_line_feed::level_edges` (`Content_wide_line_level_edges`; level 0 and a level without its own edge lines the original variant's; the record's `first_level_edges` / `level_edge_count`), and with `draw_lists` (`Content_wide_line_draw_lists`: the scene's `Draw_list_scene` and the frame it published) the primitive's color entry in the published lists (`color_entry`, `Draw_list_scene::find_published_color_entry()`). The color is resolved from the pass's `Primitive_interface_settings` and the mesh's item flag bits by the rule of the primitive record writers, `Primitive_interface_settings::get_pass_color()` (the color source; the selected, hovered and active item colors, see Notes); the `id_offset` source writes the zero color the bucket path's records outside the id pass carry (id offset 0); `add_feed(feed, lod_view)` (render phase) queues the records' draws without reading any mesh, a skinned record with joint data taking the skinned shader variant (`ERHE_USE_SKINNING`; the edge-line joint buffer and the `joint` block from `set_joint_buffer()`); with `lod_view` (`Content_wide_line_lod_view`: the records' `Draw_list_scene`, the frame and the view's color culling view, after the frame's classification) a record with level edge lines and a color entry draws the level its entry draws in that view when the view's LOD column selected it (`Draw_list_scene::get_published_entry_lod_level()`, `doc/erhe/draw_list_renderer.md` R1c), clamped to the record's levels, and otherwise the level it was prepared with; a record whose edge lines are empty queues nothing. `add_mesh()` is both on one thread. `set_view_params()` takes the frame's views, depth conventions and line bias margin ("Edge line depth"); `render(encoder, pipeline, blend, group, multiview)` writes each drawn record's view block (cameras, `world_from_node`, color and width, base joint) on its first draw and draws `6 * edge_count` vertices. `make_content_wide_line_renderer(device, interface, Content_wide_line_shader_set)` takes the single-view, skinned and multiview variants (only `single_view` is required). A primitive whose original variant carries indexed edge lines draws them instead ("Indexed edge lines").
 
 ## Public API
 - Create `Program_interface` with a vertex format and config.
@@ -69,6 +69,54 @@ line width:
 The `Content_line_width_gpu_test` cases of `erhe_scene_renderer_gpu_tests`
 feed one edge through the renderer and check the exact pixel width across
 viewport sizes, fields of view, orthographic projection and pixel scales.
+
+### Edge line depth
+
+`content_line_ribbon.vert` gives an edge line's ribbon a depth that passes the
+depth test against the faces it lies on, at every view angle and distance.
+
+- Bias: each endpoint of the clipped edge moves toward the camera by
+  `erhe_line_surface_bias_ndc()` of `erhe_line_surface_bias.glsl`, the bias
+  of the debug renderer's surface lines (`line_simple.vert`): the margin in
+  depth buffer ULPs at the endpoint's depth, times the slope factor of the
+  face (`tan(theta)` clamped to 1 .. 8). The endpoint takes the larger of its
+  two faces' biases, since the ribbon covers both faces at both endpoints and
+  the steeper face changes depth faster across the line's footprint. The
+  margin is `set_view_params()`'s `line_bias_margin`; the depth range sets
+  `window_to_ndc_scale` (2 for `negative_one_to_one`, 1 otherwise). With
+  reverse depth the bias is a fixed fraction of the distance along the view
+  ray, whatever the near plane; with forward depth it grows with the square of
+  the distance over the near plane. The editor passes
+  `Render_settings::edge_line_bias_margin`, the snapshot of
+  `Mesh_component_style::edge_depth_bias` ("Edge Depth Bias", default 1024),
+  the margin the debug renderer's surface lines use.
+- Ribbon depth: each of the quad's four corners takes the depth, at its own
+  screen position, of the plane through the edge perpendicular to the
+  averaged face normal (the bisector plane), or of the plane of a face where
+  that is nearer the camera (`clip_depth_direction`). A face takes part on a
+  corner when it faces the camera and its interior lies on the corner's screen
+  side of the edge: the sign of the homogeneous 2D determinant of the clipped
+  endpoints and the face's interior tangent. On a convex edge the bisector is
+  nearer on both sides and the ribbon is the bisector plane; on a concave edge
+  each half of the ribbon lies on the face beside it, and the depth
+  interpolated across the quad's two triangles is nowhere behind either face.
+  Every plane is built from the clip space direction of a vector at the
+  clipped endpoint (its NDC tangent), so no point off the edge is projected.
+- Interior tangent: `sign * cross(normal, position1 - position0)` of each
+  face, in node (bind) space and mapped to world space like a position
+  difference. The endpoint form reads the sign from `normal.w`
+  (`erhe::primitive::write_edge_line_endpoints()`); the indexed form uses +1
+  for face A and -1 for face B, which point toward the third vertices. A
+  boundary edge's face B is face A's plane on the other side, so its ribbon
+  is that plane; an edge without a face (`w` 0) takes the bisector alone.
+- Test: `Content_line_depth_gpu_test` of `erhe_scene_renderer_gpu_tests`
+  fills two faces meeting at one edge (depth writes on), draws the edge with
+  the editor's `less_or_equal` test and counts the line's pixels that pass, in
+  reverse and forward depth: a concave and a convex edge of 3 degree faces
+  seen 8 degrees above them at distance 20, a flat edge seen 3 degrees above
+  it (the bias alone), a surface four bias distances in front of a flat edge
+  (hidden) and a quarter of one (visible), and the concave edge at near
+  planes 0.03 and 0.3 (reverse depth).
 
 ### When `Material_set::update()` writes
 
@@ -985,12 +1033,12 @@ mesh is written for them.
   normalize(cross(a - b, third_b - b)), or A's when `third_b` is
   0xffffffff, as the endpoint form's boundary edge has; the sentinel is
   replaced by `third_a` before the fetch, so no position is read at it. Endpoint 0 carries
-  A's normal and endpoint 1 B's; from there `content_line_ribbon.vert` is
-  the endpoint form's code.
+  A's normal and endpoint 1 B's, with the interior signs of "Edge line depth";
+  from there `content_line_ribbon.vert` is the endpoint form's code.
 - Test: `Content_line_indexed_gpu_test` of `erhe_scene_renderer_gpu_tests`
   draws the five edges of two non-coplanar triangles (a shared edge and
   boundary edges) as endpoint pairs (`write_edge_line_endpoints()` with the
-  true face normals) and as an indexed list whose level 0 lies after
+  true face normals and centroids) and as an indexed list whose level 0 lies after
   another level's edges, with the list and the positions at non-zero pool
   offsets; the colors are equal and the depths (which the normals move)
   agree within 1e-6, since the two forms' normals differ in rounding alone.

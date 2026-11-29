@@ -573,6 +573,7 @@ void Viewport_scene_view::execute_rendergraph_node(erhe::graphics::Command_buffe
                     context.views,
                     get_reverse_depth(),
                     get_depth_range(),
+                    m_context.render_settings->edge_line_bias_margin,
                     get_conventions()
                 );
                 // The wind the forward pass sways the fills with, so swaying edge lines follow them.

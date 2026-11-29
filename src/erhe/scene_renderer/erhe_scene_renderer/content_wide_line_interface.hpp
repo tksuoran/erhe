@@ -50,6 +50,9 @@ public:
     std::size_t first_edge            {0};
     std::size_t position_base_word    {0};
     std::size_t position_stride_words {0};
+    // Per frame: the depth bias headroom in depth buffer ULPs, and the NDC depth units per window depth unit.
+    std::size_t line_bias_margin      {0};
+    std::size_t window_to_ndc_scale   {0};
 };
 
 // Field offsets inside the wind UBO of the wind variants: the frame's Wind_parameters, the camera block's

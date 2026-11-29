@@ -164,8 +164,9 @@ where moving them would change what they show:
   (the point's `less` test after the line equals the line's
   `less_or_equal` test after the point), and a point's depth bias
   (`0.0005 * |N.V|` in clip z, `standard.vert`) is at least the line's
-  (`0.0005 * (N.V)^2`, or the ulp-sized tent lift), so a point stays on top
-  of the lines meeting at it. Where a line fragment is nearer than the
+  (`erhe_line_surface_bias.glsl`, `doc/erhe/scene_renderer.md` "Edge line
+  depth") at the default near plane and margin, except within about 3
+  degrees of grazing, so a point stays on top of the lines meeting at it. Where a line fragment is nearer than the
   point's flat sprite depth, the line blends over the point rather than over
   the surface (a handful of pixels on the default scene with 30 px points).
 - The edge lines (9-10, 11) stay ahead of the alpha-tested fills: content

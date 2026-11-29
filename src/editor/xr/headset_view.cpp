@@ -1589,6 +1589,7 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                             std::span<const erhe::scene_renderer::Camera_view_input>{view_inputs},
                             get_reverse_depth(),
                             get_depth_range(),
+                            m_app_context.render_settings->edge_line_bias_margin,
                             get_conventions()
                         );
                         // The wind the forward pass sways the fills with, so swaying edge lines follow them.

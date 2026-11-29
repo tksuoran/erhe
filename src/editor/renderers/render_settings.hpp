@@ -66,6 +66,7 @@ public:
     float                      pvs_query_margin               {0.05f}; // doc/plans/pvs.md
     Light_cluster_binning      light_cluster_binning          {Light_cluster_binning::gpu};
     bool                       lightmap_bicubic_sampling      {true}; // Lightmap_config::bicubic_sampling
+    float                      edge_line_bias_margin          {1024.0f}; // Mesh_component_style::edge_depth_bias
 
     // App_settings::graphics
     Graphics_preset_entry      graphics_preset                {}; // the name string keeps its capacity across snapshots

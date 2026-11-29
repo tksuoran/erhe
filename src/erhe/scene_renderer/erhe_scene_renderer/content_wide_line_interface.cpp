@@ -87,6 +87,9 @@ Content_wide_line_interface::Content_wide_line_interface(
     //   uint   base_joint_index;            // per-dispatch, skinned variant only
     //   vec4   position_scale;              // per-dispatch vertex position dequantization
     //   vec4   position_offset;             //   affine (xyz used)
+    //   ...                                 // wind and indexed fields
+    //   float  line_bias_margin;            // per-frame surface line depth bias
+    //   float  window_to_ndc_scale;
     //
     // Per-eye data is grouped into cameras[]; the multiview vertex shader
     // indexes it by gl_ViewIndex.
@@ -112,7 +115,12 @@ Content_wide_line_interface::Content_wide_line_interface(
     offsets.first_edge            = view_block.add_uint("first_edge"           )->get_offset_in_parent();
     offsets.position_base_word    = view_block.add_uint("position_base_word"   )->get_offset_in_parent();
     offsets.position_stride_words = view_block.add_uint("position_stride_words")->get_offset_in_parent();
+    // The surface line depth bias of erhe_line_surface_bias.glsl (doc/erhe/scene_renderer.md "Edge line depth").
+    offsets.line_bias_margin      = view_block.add_float("line_bias_margin"    )->get_offset_in_parent();
+    offsets.window_to_ndc_scale   = view_block.add_float("window_to_ndc_scale" )->get_offset_in_parent();
     view_block.add_uint("_padding0");
+    view_block.add_uint("_padding1");
+    view_block.add_uint("_padding2");
 
     wind_offsets.wind                  = wind_block.add_vec4("wind"                 )->get_offset_in_parent();
     wind_offsets.wind_time             = wind_block.add_vec4("wind_time"            )->get_offset_in_parent();

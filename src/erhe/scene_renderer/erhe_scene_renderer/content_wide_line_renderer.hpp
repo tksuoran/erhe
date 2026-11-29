@@ -68,7 +68,7 @@ public:
 //
 // Frame protocol:
 //   renderer.begin_frame();
-//   renderer.set_view_params(views, reverse_depth, depth_range, conventions);
+//   renderer.set_view_params(views, reverse_depth, depth_range, line_bias_margin, conventions);
 //   renderer.set_joint_buffer(client, std::move(range));    // optional
 //   renderer.set_wind_parameters(wind_parameters);         // optional, no wind without it
 //   renderer.add_feed(feed, lod_view); // prepared by prepare_mesh(), or add_mesh() per mesh
@@ -92,12 +92,14 @@ public:
     void begin_frame();
 
     // Cache the per-frame views and depth conventions: the Per_view_camera
-    // array the view blocks are written from. Call once per frame between
-    // begin_frame() and the first render().
+    // array the view blocks are written from. line_bias_margin is the depth
+    // bias headroom in depth buffer ULPs (doc/erhe/scene_renderer.md "Edge
+    // line depth"). Call once per frame between begin_frame() and the first render().
     void set_view_params(
         std::span<const Camera_view_input>        views,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,
+        float                                     line_bias_margin,
         const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{}
     );
 

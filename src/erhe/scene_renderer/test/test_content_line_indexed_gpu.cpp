@@ -87,6 +87,11 @@ const std::array<Indexed_edge, 2> c_level_1_edges{
     return glm::normalize(glm::cross(c_positions[b] - c_positions[a], c_positions[c] - c_positions[a]));
 }
 
+[[nodiscard]] auto face_center(const uint32_t a, const uint32_t b, const uint32_t c) -> glm::vec3
+{
+    return (c_positions[a] + c_positions[b] + c_positions[c]) / 3.0f;
+}
+
 } // anonymous namespace
 
 class Content_line_indexed_gpu_test : public Gpu_test
@@ -186,16 +191,22 @@ protected:
         std::vector<float> floats(edges.size() * 2 * erhe::primitive::edge_line_vertex_float_count);
         for (std::size_t i = 0; i < edges.size(); ++i) {
             const Indexed_edge& edge = edges[i];
-            const erhe::primitive::Edge_line_face face_a{.normal = face_normal(edge.a, edge.b, edge.third_a), .walks_a_to_b = true};
+            const bool boundary_edge = (edge.third_b == indexed_edge_no_vertex);
+            const erhe::primitive::Edge_line_face face_a{
+                .normal       = face_normal(edge.a, edge.b, edge.third_a),
+                .center       = face_center(edge.a, edge.b, edge.third_a),
+                .walks_a_to_b = true
+            };
             const erhe::primitive::Edge_line_face face_b{
-                .normal       = (edge.third_b == indexed_edge_no_vertex) ? glm::vec3{0.0f} : face_normal(edge.b, edge.a, edge.third_b),
+                .normal       = boundary_edge ? glm::vec3{0.0f} : face_normal(edge.b, edge.a, edge.third_b),
+                .center       = boundary_edge ? glm::vec3{0.0f} : face_center(edge.b, edge.a, edge.third_b),
                 .walks_a_to_b = false
             };
             erhe::primitive::write_edge_line_endpoints(
                 c_positions[edge.a],
                 c_positions[edge.b],
                 &face_a,
-                (edge.third_b == indexed_edge_no_vertex) ? nullptr : &face_b,
+                boundary_edge ? nullptr : &face_b,
                 face_a.normal,
                 face_a.normal,
                 floats.data() + (i * 2 * erhe::primitive::edge_line_vertex_float_count)
@@ -345,6 +356,7 @@ protected:
                     std::span<const Camera_view_input>{&view_input, 1},
                     reverse_depth,
                     graphics_device.get_info().coordinate_conventions.native_depth_range,
+                    1024.0f,
                     graphics_device.get_info().coordinate_conventions
                 );
                 const Primitive_interface_settings line_settings{
@@ -383,7 +395,7 @@ protected:
 namespace {
 
 // The face normals of the two forms differ in rounding alone (CPU against GPU normalize()), which moves a depth by
-// far less than 1e-6; a wrong normal changes the bias (up to 5e-4) and the ribbon plane.
+// far less than 1e-6; a wrong normal or interior side changes the bias and the ribbon planes.
 void expect_same_image(const std::vector<uint8_t>& pairs_colors, const std::vector<float>& pairs_depths, const std::vector<uint8_t>& indexed_colors, const std::vector<float>& indexed_depths, const std::size_t min_lit_count)
 {
     const std::size_t pixel_count = static_cast<std::size_t>(c_target_width) * static_cast<std::size_t>(c_target_height);

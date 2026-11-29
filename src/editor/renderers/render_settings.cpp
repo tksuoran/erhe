@@ -32,6 +32,7 @@ void Render_settings::snapshot(const Editor_settings_config& editor_settings, co
     pvs_query_margin                 = editor_settings.pvs_query_margin;
     light_cluster_binning            = editor_settings.light_cluster_binning;
     lightmap_bicubic_sampling        = editor_settings.lightmap.bicubic_sampling;
+    edge_line_bias_margin            = editor_settings.mesh_component_style.edge_depth_bias;
 
     graphics_preset                  = app_settings.graphics.current_graphics_preset;
     max_light_count                  = app_settings.graphics.max_light_count;

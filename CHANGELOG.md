@@ -428,6 +428,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene_renderer`: `Content_wide_line_renderer::set_view_params()` takes the line bias margin
+  (`line_bias_margin`, before `conventions`), which the view block carries with `window_to_ndc_scale`
+  (`Content_wide_line_view_offsets`, `Dispatch_per_frame_params`); edge lines take the depth bias of
+  `erhe_line_surface_bias.glsl` and a per-corner ribbon depth (`doc/erhe/scene_renderer.md` "Edge line depth").
+
 - `erhe::terrain`: `get_surface_weights()` and `get_surface_weights_at()` take the `Surface_entry_mask` of the set
   palette entries.
 
