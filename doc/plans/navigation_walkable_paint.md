@@ -111,43 +111,29 @@ suggestion, accepted.
   touching regions of every area, so a small steep patch beside a large
   walkable region is kept.
 
-### A4 The walkability of a terrain
+### A4 and A5 The walkability of a terrain and its layer
 
-All in `erhe::terrain`, a function of the height grid, the walkability
-layer (A5) and three numbers (the slope limit, the smoothing radius, the
-sample spacing):
+Built: `doc/erhe/terrain.md` "Walkability layer", "Navigation triangles"
+and "Border accuracy". What the editor steps build on:
 
-- Slope per sample: the gradient by central differences of the heights
-  smoothed with a kernel of the smoothing radius; a radius under one sample
-  spacing leaves the heights as they are. One value per sample removes the
-  two triangles per cell difference.
-- Score per sample, `g`: +1 where the layer says Walkable, -1 where it says
-  Blocked, else `clamp((tan(limit) - slope) / tan(limit), -1, 1)`.
-- `make_navigation_triangles()` writes the terrain's level 0 surface
-  triangles with each triangle that the line `g = 0` crosses split along it
-  (`g` interpolated linearly along the triangle's edges), and the area of
-  each output triangle: `g > 0` side `forced_walkable` when a corner on that
-  side is painted Walkable, else `walkable`; `g < 0` side `blocked` when a
-  corner on that side is painted Blocked, else `steep`.
-- So the automatic border and a painted border are both the zero line of a
-  per sample field: straight segments across cells with no staircase at
-  the sample grid. The voxel grid then samples that line at the cell size.
-- The function writes into caller-owned buffers and is a function of its
-  input alone (one thread, a fixed order).
-
-### A5 The walkability layer
-
-- One byte per sample beside the heights and the surface map:
-  `Walkability::automatic` (0), `walkable` (1), `blocked` (2). A region
-  that was never painted holds none.
-- It follows the surface map everywhere the surface map goes: region add
-  and remove, Upsample (the nearest source sample) and Downsample (every
-  second sample), the region byte form (a "Walkability byte form" of its
-  own, absent when the region has no painted sample), the container's
-  save and open, and the undo of each of those.
-- A dab (`Walkability_dab`: centre, radius, shape, the value to write)
-  writes the value to every sample the brush shape covers. It has no
-  strength and no falloff: the value is one of three.
+- `make_navigation_triangles()` writes welded positions in the terrain's
+  local frame, indices and one `Walkability_area` per triangle (blocked,
+  steep, forced_walkable, walkable), which the editor maps one to one to
+  `Navigation_triangle_area`.
+- The slope is of heights smoothed by a Gaussian of the smoothing radius
+  as its standard deviation; a radius under one sample spacing smooths
+  nothing.
+- The zero line lies within 0.05 sample spacings of the true border on a
+  quad's x and z edges and within 0.15 on its diagonal (a ring of constant
+  slope, no smoothing); smoothing moves the line inward on a curved
+  border (0.11 spacings at a radius of 1 m, 0.24 at 2 m).
+- Ground painted Blocked beside automatic steep ground has no zero line
+  between them, so the Blocked area reaches up to one cell into the steep
+  ground.
+- An Upsample moves a painted border a quarter of the old sample spacing
+  toward +x and +z, as it moves the surface map's.
+- `Walkability_field` gives the slope and the score per sample, for the
+  MCP query and the overlay.
 
 ### A6 The navigation input of a terrain
 
@@ -199,16 +185,10 @@ One step is one commit and one coder brief
 (`doc/agents/orchestration_harness.md`); each diff is reviewed before the
 commit. A step runs its own test cases and verify group only.
 
-Step 1, the areas in the navigation build (A1 - A3), is built
-(`doc/editor/navigation.md` "Areas").
+Steps 1 and 2 are built: the areas in the navigation build (A1 - A3,
+`doc/editor/navigation.md` "Areas") and the terrain library's layer and
+navigation triangles (A4, A5).
 
-2. `erhe::terrain`: the walkability layer and its dab, the byte form, the
-   resample and region rules (A5), the slope, the score and
-   `make_navigation_triangles()` (A4). Tests in `erhe_terrain_tests`: on a
-   cone of a constant slope ring the output border lies within a tenth of
-   a sample spacing of the analytic circle; the triangle areas sum to the
-   input's; a painted disc gives a closed border around it; the layer
-   round trips and resamples.
 3. The editor's terrain as navigation input: the layer in the store and
    in undo, the navigation input from A4, `terrain_slope_radius`,
    staleness (A6); the steep mesh of the visualization and the status
