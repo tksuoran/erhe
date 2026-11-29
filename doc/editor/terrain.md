@@ -318,14 +318,25 @@ opening the file loads them ("Storage").
   collision build, held until that build. After the shapes are built, a
   dynamic body whose bounds' centre lies over a rebuilt chunk, above the
   chunk's previous collision surface at its (x, z), and whose bounds'
-  underside is below the new surface there, rises by as much as the
-  surface rose there (the collision level's triangles, so a coarser level
-  that lies higher counts too), with its velocities zeroed and woken. A
-  body below the previous surface, one where the surface did not rise, one
-  whose underside is clear of the new surface (on a platform above the
-  terrain) and any body over a chunk's first build stay as they are; a
-  body stacked on a lifted body rises with it while the surface rose past
-  its own underside. The bodies over the changed samples, grown by one
+  underside is more than the resting contact depth (0.02 m, Jolt's
+  penetration slop; Box3D's linear slop is 0.005 m) below the new surface
+  there, rises by as much as the surface rose there (the collision level's
+  triangles, so a coarser level that lies higher counts too), with its
+  velocities zeroed and woken. A body below the previous surface, one where
+  the surface did not rise, one whose underside is clear of the new surface
+  (on a platform above the terrain) or within the resting contact depth of
+  it, and any body over a chunk's first build stay as they are; a body
+  stacked on a lifted body rises with it while the surface rose past its
+  own underside. The lift keeps the body's contact depth, so a lifted body
+  rests on the new surface as it rested on the previous one. Undo and redo
+  build the collision as the stroke's end does and lift nothing on their
+  own: undo of a raise leaves the lifted bodies on the raised position for
+  the simulation, and a redo that raises the surface back under them finds
+  them resting on it (within the contact depth) and leaves them there; a
+  body the simulation brought down to the lower surface meanwhile is lifted
+  again by the whole rise. Lifting by the penetration of the underside
+  instead would end a stacked body inside the body below it, which rises by
+  the whole rise. The bodies over the changed samples, grown by one
   cell of the collision level, are woken at every height. Each
   build logs at info the chunk count, its time and the lifted body count.
   After a resample every chunk is new, so the previous surface under a body
@@ -1919,7 +1930,13 @@ dropped on the flat terrain rests at the surface plus its half size and
 sleeps, one beside the terrain falls; a box on a raised plateau rests on
 it; a stroke lowering the ground under the sleeping box wakes it onto the
 lowered surface at the stroke's end, and the stroke's undo pushes it back
-up onto the old surface; a box asleep on a static slab 12 m under the
+up onto the old surface; a resting box sits within the resting contact
+depth of the surface, and a box and a stack of two rest on a 2 m raise
+within that depth after the stroke's end, after its undo and redo with no
+simulation between, and after 3 s of simulation, and the lifted box keeps
+its exact position and sleeps through a stroke elsewhere in its chunk (on
+Box3D it sleeps again within 120 frames and within 1 mm of its position);
+a box asleep on a static slab 12 m under the
 terrain and a box asleep on a slope keep their exact positions and sleep
 through strokes elsewhere in their chunks, except that on Box3D, which
 wakes every body touching a changed static shape (`doc/erhe/physics.md`),

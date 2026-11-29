@@ -718,6 +718,8 @@ auto Terrain_system::lift_buried_bodies(const Terrain& terrain, const Previous_h
     // A one-sided surface raised past a resting body lets it fall. A dynamic body whose bounds' centre was above the
     // previous collision surface of a rebuilt chunk rises by as much as the surface rose under that centre.
     constexpr float min_rise   = 1.0e-4f;
+    // Deepest a resting body sits in a surface: Jolt's penetration slop (0.02 m); Box3D's linear slop is 0.005 m.
+    constexpr float resting_contact_depth = 0.02f;
     const float     chunk_size = static_cast<float>(erhe::terrain::chunk_quad_count) * terrain.get_data().get_sample_spacing();
     std::size_t     lifted_count = 0;
     erhe::physics::IWorld& world = m_scene_root.get_physics_world();
@@ -751,9 +753,10 @@ auto Terrain_system::lift_buried_bodies(const Terrain& terrain, const Previous_h
         if (rise <= min_rise) {
             continue;
         }
-        // A body whose underside is clear of the new surface stays; a buried one rises by the whole rise, so a stack stays a stack.
+        // A body whose underside is clear of the new surface, or rests on it (a box an undo left on the raised position), stays;
+        // a buried one rises by the whole rise, so a stack stays a stack.
         const float surface_world_y = current.value() + (centre.y - local.y);
-        if (bounds.min.y >= surface_world_y) {
+        if (bounds.min.y >= (surface_world_y - resting_contact_depth)) {
             continue;
         }
         glm::mat4 transform = body->get_world_transform();
