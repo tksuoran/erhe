@@ -1,6 +1,6 @@
 # Navigation mesh: steep ground as an area, a clean terrain border, painted walkability
 
-Status: proposed
+Status: in progress
 
 The plan for three changes to the navigation mesh over a terrain: polygons
 on ground that is too steep to walk, an automatic walkable border that
@@ -60,10 +60,11 @@ suggestion, accepted.
   `RC_NULL_AREA` (0) is "no polygons". `forced_walkable` exists between
   the rasterization and the region build only; a polygon is `walkable` or
   `steep`.
-- Recast's rasterization gives a span merged from several triangles the
-  largest area id, so where a walkable and a steep triangle meet in one
-  voxel column the column is walkable, and a column with any ground beats
-  Blocked. The ids are chosen for that order.
+- Recast's rasterization gives two spans of one voxel column that merge
+  the largest area id when their tops are within `agent_max_climb`, and
+  the upper span's area otherwise. So where a walkable and a steep
+  triangle meet in one column within the climb the column is walkable. The
+  ids are chosen for that order.
 - A polygon carries its area. The Detour polygon flag is 1 for `walkable`
   and 2 for `steep`. `Navigation_mesh`'s query filter includes flag 1 only,
   so `mark_reachable()`, `find_reachable()`, the island fill and the seed's
@@ -97,12 +98,18 @@ suggestion, accepted.
   the walkable to steep border (W4).
 - Recast's region builders split regions by area, so the contour between
   walkable and steep ground is a polygon border.
+- The erosion measures the distance to a span without an area or without
+  a connection, so steep ground is eroded at its own outer border, and
+  walkable ground has a margin where the steep ground beside it is too
+  steep to connect (next bullet).
 - Limit: two neighbouring voxel columns connect only when their heights
   differ by at most `agent_max_climb`. With the default cell size 0.15 m
-  and climb 0.4 m that is a slope of 69 degrees; steeper ground, steep or
-  painted Walkable, makes spans without neighbours, which the minimum
-  region size drops. The status counts the dropped area so the user sees
-  it.
+  and climb 0.4 m the bound is 69.4 degrees; with the span tops rounded to
+  cell heights a forced-walkable ramp connects up to 68 degrees
+  (measured). Steeper ground still connects along its level lines, so it
+  leaves strips one cell wide or nothing. The minimum region size adds up
+  touching regions of every area, so a small steep patch beside a large
+  walkable region is kept.
 
 ### A4 The walkability of a terrain
 
@@ -192,34 +199,34 @@ One step is one commit and one coder brief
 (`doc/agents/orchestration_harness.md`); each diff is reviewed before the
 commit. A step runs its own test cases and verify group only.
 
-1. Areas in the navigation build (A1 - A3): the per triangle areas of
-   `Navigation_input`, the steep and forced areas through the tile build,
-   the flags and the walkable-only filter, byte form 3. Tests in
-   `editor_navigation_tests`: a ramp over the slope limit between two
-   floors gives steep polygons that join neither floor's island; a
-   forced-walkable ramp of 60 degrees joins them; a blocked patch in a
-   floor has the agent radius margin and a steep patch has none; a wall
-   gives no steep polygon; the byte form round trip keeps the areas.
-2. The steep mesh of the visualization and the status counts (A8, first
-   and third bullet). `scripts/navigation_verify.py`, a group of its own.
-3. `erhe::terrain`: the walkability layer and its dab, the byte form, the
+Step 1, the areas in the navigation build (A1 - A3), is built
+(`doc/editor/navigation.md` "Areas").
+
+2. `erhe::terrain`: the walkability layer and its dab, the byte form, the
    resample and region rules (A5), the slope, the score and
    `make_navigation_triangles()` (A4). Tests in `erhe_terrain_tests`: on a
    cone of a constant slope ring the output border lies within a tenth of
    a sample spacing of the analytic circle; the triangle areas sum to the
    input's; a painted disc gives a closed border around it; the layer
    round trips and resamples.
-4. The editor's terrain: the layer in the store and in undo, the
-   navigation input from A4, `terrain_slope_radius`, staleness (A6), the
-   three tool operations, MCP (A7) and the overlay (A8, second bullet).
-   `scripts/terrain_verify.py --only-navigation`: the walkable border of a
-   built navigation mesh over the cone lies within one and a half cells of
-   the analytic circle (the same measure at the commit before this plan
-   is recorded beside it); the plateau wall has steep polygons; a Blocked
-   stroke across a flat field cuts the reachable area in two after a
-   build and its undo joins it again; a Walkable stroke up a 50 degree
+3. The editor's terrain as navigation input: the layer in the store and
+   in undo, the navigation input from A4, `terrain_slope_radius`,
+   staleness (A6); the steep mesh of the visualization and the status
+   counts (A8, first and third bullet; `Navigation_totals` counts walkable
+   polygons, so the steep count and area are fields of their own); MCP
+   `terrain_get_walkability` and a `terrain_stroke` of the three
+   operations (A7, without the tool). `scripts/terrain_verify.py
+   --only-navigation`: the walkable border of a built navigation mesh over
+   the cone lies within one and a half cells of the analytic circle (the
+   same measure at the commit before this step is recorded beside it); the
+   plateau wall has steep polygons and the visualization's steep mesh; a
+   Blocked stroke across a flat field cuts the reachable area in two after
+   a build and its undo joins it again; a Walkable stroke up a 50 degree
    slope joins the plateau top to the ground; a stroke makes the mesh
    stale; save, close and open keeps the layer.
+4. The Terrain tool's three operations (A7) and the overlay (A8, second
+   bullet). `scripts/terrain_verify.py`, the tool checks in the sculpt
+   group's pattern and the overlay's colors in a scene image.
 5. The user's windowed test, then the final pass (the whole suites and a
    Vulkan validation run with the overlay on).
 
