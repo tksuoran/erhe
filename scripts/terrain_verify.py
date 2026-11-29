@@ -6083,6 +6083,7 @@ def run_uv_methods(editor):
           loaded == transport, f"loaded {json.dumps(loaded)[:300]}")
 
     depth = undo_depth(editor)
+    job_before = uv_job(uv_state(editor, reopened))
     arguments = {"scene_name": reopened, "terrain_name": UV_NAME}
     refusals = {
         "method":          editor.refusal("terrain_generate_texture_coordinates", dict(arguments, method="planar")),
@@ -6101,8 +6102,9 @@ def run_uv_methods(editor):
           and ("turning radius" in refusals["turning"]) and ("curvature floor" in refusals["floor"]) and ("tolerance" in refusals["tolerance"])
           and ("isotropic method only" in refusals["transport weight"]) and ("isotropic method only" in refusals["transport floor"])
           and (undo_depth(editor) == depth) and (uv_texture(uv_state(editor, reopened)) == transport)
-          and (uv_job(uv_state(editor, reopened)).get("state") == "finished"),
-          json.dumps({k: (v or "")[:100] for k, v in refusals.items()}))
+          and (uv_job(uv_state(editor, reopened)) == job_before),
+          f"job {json.dumps(job_before)[:100]} -> {json.dumps(uv_job(uv_state(editor, reopened)))[:100]}, "
+          + json.dumps({k: (v or "")[-60:] for k, v in refusals.items()}))
     editor.close(reopened)
 
 
