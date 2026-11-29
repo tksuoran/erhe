@@ -217,6 +217,10 @@ def run(s):
     check("import: the back face copies the front base color", all(abs(a - b) < 1.0e-5 for a, b in zip(details.get("back_base_color", []), LEAF_COLOR)),
           str(details.get("back_base_color")))
 
+    # The desktop graphics presets turn the tint maps on; the baseline renders and the occluder check are without them.
+    reply = s.e.call("set_graphics_preset", {"shadow_tint": False})
+    s.e.wait_idle()
+    check("set_graphics_preset turns the tint maps off for the baseline", reply.get("shadow_tint") is False, str(reply.get("shadow_tint")))
     front = s.render(EYE_DISTANCE)
     back  = s.render(-EYE_DISTANCE)
     print(f"  front: plain {fmt(front['plain'])} leaf {fmt(front['leaf'])}")
