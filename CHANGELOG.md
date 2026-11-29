@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: `Shader_debug::terrain_height_map` (40), `terrain_layer_weights` (41) and
+  `terrain_layer_blend_weights` (42): the shared height map of a layered material, and one color per layer mixed
+  by the interpolated and by the height blended weights (`doc/erhe/shader_variants.md` "Terrain layer debug modes").
 - `erhe::primitive`: the texgen mode `Texgen_mode::terrain_uv` (`ERHE_TEXGEN_MODE_TERRAIN_UV`, "Terrain UV"),
   texcoord 0 times `Material::set_terrain_uv_scale()` / `get_terrain_uv_scale()`; `get_identifier(Texgen_mode)` and
   `parse_texgen_mode()`, the snake_case names of the modes (`doc/erhe/primitive.md` "Texgen modes").

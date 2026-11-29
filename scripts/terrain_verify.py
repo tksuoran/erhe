@@ -249,6 +249,9 @@ SHADER_DEBUG_NONE            = 0
 SHADER_DEBUG_WORLD_POSITION  = 36
 SHADER_DEBUG_BASE_COLOR      = 37
 SHADER_DEBUG_TERRAIN_CHECKER = 39
+SHADER_DEBUG_TERRAIN_HEIGHT_MAP          = 40
+SHADER_DEBUG_TERRAIN_LAYER_WEIGHTS       = 41
+SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS = 42
 
 
 def height_at(editor, scene, x, z):
@@ -4316,12 +4319,46 @@ def run_surface_height_blend(editor):
           (low > 0.1) and (high < -0.1) and (low_count > 200) and (high_count > 200),
           f"upper share minus linear: low height {low:+.3f} ({low_count}), high height {high:+.3f} ({high_count})")
 
+    # The debug modes: the height map as the blend reads it, and the entries' colors (entry 0 red, entry 1 green)
+    # mixed by the weights before and after the height blend.
+    debug_height  = render_down(editor, scene, "hb_debug_height.pfm", HB_EYE, shader_debug=SHADER_DEBUG_TERRAIN_HEIGHT_MAP)[1]
+    debug_raw     = render_down(editor, scene, "hb_debug_weights.pfm", HB_EYE, shader_debug=SHADER_DEBUG_TERRAIN_LAYER_WEIGHTS)[1]
+    debug_blended = render_down(editor, scene, "hb_debug_blend_weights.pfm", HB_EYE, shader_debug=SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS)[1]
+    for name, mode in (("hb_debug_height.png", SHADER_DEBUG_TERRAIN_HEIGHT_MAP), ("hb_debug_weights.png", SHADER_DEBUG_TERRAIN_LAYER_WEIGHTS),
+                       ("hb_debug_blend_weights.png", SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS)):
+        print(f"height blend debug image: {render_camera(editor, scene, name, down_camera(HB_EYE), shader_debug=mode)[0]}", flush=True)
+    mean = lambda values: (sum(values) / len(values)) if values else math.inf  # noqa: E731
+    height_error = mean([abs(debug_height[2][4 * i] - heights[2][4 * i]) for i in pixels])
+    gray_error   = max((abs(debug_height[2][4 * i] - debug_height[2][4 * i + c]) for i in pixels for c in (1, 2)), default=math.inf)
+    check("debug modes: Terrain Height Map draws the height map the blend reads, as gray (mean error against the height reference under 0.02)",
+          (height_error < 0.02) and (gray_error < 1.0e-6) and (len(pixels) > 2000),
+          f"mean error {height_error:.4f}, largest channel difference {gray_error:.3g}")
+    raw_error     = mean([abs(debug_raw[2][4 * i + 1] - linear[i]) for i in mixed])
+    raw_sum_error = max((abs(debug_raw[2][4 * i] + debug_raw[2][4 * i + 1] - 1.0) for i in pixels), default=math.inf)
+    raw_blue      = max((abs(debug_raw[2][4 * i + 2]) for i in pixels), default=math.inf)
+    check("debug modes: Terrain Layer Weights mixes red (entry 0) and green (entry 1) by the painted weights, the height map taking no part",
+          (raw_error < 0.02) and (raw_sum_error < 0.01) and (raw_blue < 1.0e-6) and (len(mixed) > 2000),
+          f"green against the linear share: mean error {raw_error:.4f}; red + green - 1 at most {raw_sum_error:.3g}; blue at most {raw_blue:.3g}")
+    blended_pixels = [i for i in mixed if i in share]
+    blend_error    = mean([abs(debug_blended[2][4 * i + 1] - share[i]) for i in blended_pixels])
+    blend_against_raw = mean([abs(debug_blended[2][4 * i + 1] - debug_raw[2][4 * i + 1]) for i in mixed])
+    check("debug modes: Terrain Layer Blend Weights mixes the colors by the height blended weights: green follows the upper entry's share of the image and differs from the raw weights",
+          (blend_error < 0.03) and (blend_against_raw > 0.05) and (len(blended_pixels) > 2000),
+          f"green against the image's share: mean error {blend_error:.4f}; against the raw weights: mean difference {blend_against_raw:.4f}")
+
     # Height Influence 0 and Height Blend off: the linear mix.
     hb_call(editor, scene, "terrain_set_surface", height_influence=0.0)
     zero = hb_image(editor, scene, "hb_influence_zero.pfm")
     hb_call(editor, scene, "undo")
     hb_call(editor, scene, "terrain_set_surface", height_blend=False)
     off = hb_image(editor, scene, "hb_off.pfm")
+    off_height  = render_down(editor, scene, "hb_debug_height_off.pfm", HB_EYE, shader_debug=SHADER_DEBUG_TERRAIN_HEIGHT_MAP)[1]
+    off_blended = render_down(editor, scene, "hb_debug_blend_weights_off.pfm", HB_EYE, shader_debug=SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS)[1]
+    check("debug modes: with Height Blend off Terrain Height Map is black and Terrain Layer Blend Weights equals Terrain Layer Weights",
+          (max((abs(off_height[2][4 * i + c]) for i in pixels for c in range(3)), default=math.inf) < 1.0e-6)
+          and (hb_largest_difference(off_blended, debug_raw, pixels) < 1.0e-6),
+          f"height at most {max((abs(off_height[2][4 * i + c]) for i in pixels for c in range(3)), default=math.inf):.3g}, "
+          f"blend weights against raw {hb_largest_difference(off_blended, debug_raw, pixels):.3g}")
     hb_call(editor, scene, "undo")
     check("height blend: Height Influence 0 draws the linear mix, as Height Blend off does (largest difference under 2e-3)",
           (hb_largest_difference(zero, linear_image, pixels) < 2.0e-3) and (hb_largest_difference(off, linear_image, pixels) < 1.0e-6),

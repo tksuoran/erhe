@@ -147,7 +147,10 @@ namespace {
                 {"ERHE_SHADER_DEBUG_WORLD_POSITION", u(Shader_debug::world_position)},
                 {"ERHE_SHADER_DEBUG_BASE_COLOR", u(Shader_debug::base_color)},
                 {"ERHE_SHADER_DEBUG_DETAIL_BLEND_WEIGHT", u(Shader_debug::detail_blend_weight)},
-                {"ERHE_SHADER_DEBUG_TERRAIN_CHECKER", u(Shader_debug::terrain_checker)}
+                {"ERHE_SHADER_DEBUG_TERRAIN_CHECKER", u(Shader_debug::terrain_checker)},
+                {"ERHE_SHADER_DEBUG_TERRAIN_HEIGHT_MAP", u(Shader_debug::terrain_height_map)},
+                {"ERHE_SHADER_DEBUG_TERRAIN_LAYER_WEIGHTS", u(Shader_debug::terrain_layer_weights)},
+                {"ERHE_SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS", u(Shader_debug::terrain_layer_blend_weights)}
             });
         }
         case Shader_int::SHADOW_FILTER: {

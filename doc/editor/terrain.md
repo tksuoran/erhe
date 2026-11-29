@@ -71,6 +71,16 @@ opening the file loads them ("Storage").
   coordinates") widen a chunk's range by the spread of its displacements;
   the bound stays under 0.002 of a quad while that spread is under one
   chunk.
+- Three more Shader Debug modes show the surface materials' inputs
+  (`doc/erhe/shader_variants.md` "Terrain layer debug modes"): Terrain
+  Height Map draws the terrain's height map as the blend samples it (the
+  Texture Source and the height map's transform applied; black while Height
+  Blend is off or no height map is set); Terrain Layer Weights draws one
+  color per palette entry (entries 0 .. 7: red, green, blue, yellow,
+  magenta, cyan, orange, white) mixed by the weights of the surface map and
+  the rule, before the height map acts; Terrain Layer Blend Weights draws
+  the same colors mixed by the weights after the height blend, those the
+  materials are mixed with.
 - World positions reach the data through the item's transform:
   `get_local_position()` maps world (x, z) into the terrain's local (x, z),
   and `get_world_height()` / `get_world_normal()` answer the height and the

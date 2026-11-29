@@ -296,12 +296,8 @@ layout(location = 29) in vec4 v_layer_weights_high;
 #  if defined(ERHE_USE_LAYER_HEIGHT_BLEND)
 // The height blend of the interpolated weights (doc/erhe/shader_variants.md "Layer materials"): one height from the
 // layered material's own detail blend slot, the shared height map. Called in uniform control flow for the fwidth()s.
-void erhe_layer_height_blend_weights(uint material_index, vec2 p, vec2 dpdx, vec2 dpdy, out float weights[8])
+float erhe_layer_height(uint material_index, vec2 p, vec2 dpdx, vec2 dpdy)
 {
-    float w[8];
-    for (uint i = 0u; i < 8u; ++i) {
-        w[i] = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
-    }
     vec4 texel = sample_texture_grad(
         material.materials[material_index].detail_blend_texture,
         p,
@@ -310,7 +306,16 @@ void erhe_layer_height_blend_weights(uint material_index, vec2 p, vec2 dpdx, vec
         dpdx,
         dpdy
     );
-    float h = texture_channel_value(texel, material.materials[material_index].detail_blend_channels.y);
+    return texture_channel_value(texel, material.materials[material_index].detail_blend_channels.y);
+}
+
+void erhe_layer_height_blend_weights(uint material_index, vec2 p, vec2 dpdx, vec2 dpdy, out float weights[8])
+{
+    float w[8];
+    for (uint i = 0u; i < 8u; ++i) {
+        w[i] = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
+    }
+    float h = erhe_layer_height(material_index, p, dpdx, dpdy);
     float r[8];
     erhe_layer_coverages(w, r);
     // Each mask's pixel width is the change of its score difference across the pixel.
@@ -436,6 +441,22 @@ vec3 erhe_leaf_shadow_record_to_light(uint shadow_record)
 // specular anti-aliasing kernel (erhe_bxdf.glsl).
 #if ((ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_BRDF) || (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY)) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT)
 #  define ERHE_USES_ANISOTROPIC_BRDF 1
+#endif
+
+#if ((ERHE_SHADER_DEBUG == 41) || (ERHE_SHADER_DEBUG == 42)) && defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
+// One color per layer (palette entry) mixed by the weights (doc/erhe/shader_variants.md "Terrain layer debug modes").
+vec3 erhe_layer_debug_color_mix(float w[8])
+{
+    const vec3 layer_colors[8] = vec3[8](
+        vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(1.0, 1.0, 0.0),
+        vec3(1.0, 0.0, 1.0), vec3(0.0, 1.0, 1.0), vec3(1.0, 0.5, 0.0), vec3(1.0, 1.0, 1.0)
+    );
+    vec3 color = vec3(0.0);
+    for (uint i = 0u; i < 8u; ++i) {
+        color += w[i] * layer_colors[i];
+    }
+    return color;
+}
 #endif
 
 #if (ERHE_SHADER_DEBUG == 39) && !defined(ERHE_VARIANT_POSITION_PASS)
@@ -1768,6 +1789,47 @@ void main()
             vec2 checker_p = mat2(vec4(material.base_color_rotation_scale).xy, vec4(material.base_color_rotation_scale).zw) * v_texcoord_0 + vec2(material.base_color_offset);
             out_color.rgb = terrain_checker_color(checker_p, N, V, vec3(base_color));
         }
+#  elif ERHE_SHADER_DEBUG == 40 // terrain_height_map
+        // The shared height map of a layered material as the height blend reads it; black without one.
+#    if defined(ERHE_USE_LAYER_HEIGHT_BLEND)
+        {
+            vec2 height_p = ERHE_SELECT_TEXCOORD(ERHE_BASE_COLOR_TEXGEN_MODE);
+            out_color.rgb = vec3(erhe_layer_height(v_material_index, height_p, dFdx(height_p), dFdy(height_p)));
+        }
+#    else
+        out_color.rgb = vec3(0.0);
+#    endif
+#  elif ERHE_SHADER_DEBUG == 41 // terrain_layer_weights
+        // The interpolated layer weights, before the height blend; black for a material without layers.
+#    if defined(ERHE_USE_LAYER_MATERIALS)
+        {
+            float raw_weights[8];
+            for (uint i = 0u; i < 8u; ++i) {
+                raw_weights[i] = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
+            }
+            out_color.rgb = erhe_layer_debug_color_mix(raw_weights);
+        }
+#    else
+        out_color.rgb = vec3(0.0);
+#    endif
+#  elif ERHE_SHADER_DEBUG == 42 // terrain_layer_blend_weights
+        // The weights the layer mix sums with: height blended, or the interpolated ones without a height blend.
+#    if defined(ERHE_USE_LAYER_MATERIALS)
+        {
+            float mix_weights[8];
+#      if defined(ERHE_USE_LAYER_HEIGHT_BLEND)
+            vec2 blend_p = ERHE_SELECT_TEXCOORD(ERHE_BASE_COLOR_TEXGEN_MODE);
+            erhe_layer_height_blend_weights(v_material_index, blend_p, dFdx(blend_p), dFdy(blend_p), mix_weights);
+#      else
+            for (uint i = 0u; i < 8u; ++i) {
+                mix_weights[i] = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
+            }
+#      endif
+            out_color.rgb = erhe_layer_debug_color_mix(mix_weights);
+        }
+#    else
+        out_color.rgb = vec3(0.0);
+#    endif
 #  elif ERHE_SHADER_DEBUG == 36 // world_position
         // Receiver world position, unscaled: this override comes after the
         // exposure / output-range clamp above, so a linear readback

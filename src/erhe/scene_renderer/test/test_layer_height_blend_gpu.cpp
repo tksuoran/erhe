@@ -85,7 +85,10 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
     layered->set_layer_materials(layers);
     layered->set_detail_blend_texture(std::make_shared<Height_map_texture>("height map"));
 
-    std::vector<Shader_debug> debug_modes{Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color};
+    std::vector<Shader_debug> debug_modes{
+        Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color,
+        Shader_debug::terrain_height_map, Shader_debug::terrain_layer_weights, Shader_debug::terrain_layer_blend_weights
+    };
     std::vector<uint32_t>     fp16_masks{0u};
     if (device().get_info().shader_float16) {
         fp16_masks.push_back(fp16_paths_all);

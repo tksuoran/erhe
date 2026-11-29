@@ -155,6 +155,33 @@ the scale-only frame and position) and `ERHE_USE_TERRAIN_UV_TEXGEN` (an axis
 selects `terrain_uv`: `main()` reads the record's `terrain_uv_scale` once into
 `erhe_terrain_uv_scale`, which is the constant 1 in every other variant).
 
+### Terrain layer debug modes
+
+Three debug modes show what the layer mix of a layered material reads
+("Layer materials"); a material without layer materials draws black in each.
+The editor's terrain is the layered material (`doc/editor/terrain.md`
+"Surface materials").
+
+- `Shader_debug::terrain_height_map` (40, "Terrain Height Map",
+  `ERHE_SHADER_DEBUG_TERRAIN_HEIGHT_MAP`): the shared height as the height
+  blend reads it, `erhe_layer_height()`: the layered material's own detail
+  blend slot at the layer mix's coordinate, through the slot's transform, in
+  the slot's height channel, as grayscale. Black in a variant without
+  `ERHE_USE_LAYER_HEIGHT_BLEND` (the height blend switch off, or no height
+  map bound).
+- `Shader_debug::terrain_layer_weights` (41, "Terrain Layer Weights",
+  `ERHE_SHADER_DEBUG_TERRAIN_LAYER_WEIGHTS`): the interpolated vertex
+  weights, before the height blend, as a mix of one color per layer:
+  layers 0 .. 7 are red, green, blue, yellow, magenta, cyan, orange and
+  white (`erhe_layer_debug_color_mix()`).
+- `Shader_debug::terrain_layer_blend_weights` (42, "Terrain Layer Blend
+  Weights", `ERHE_SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS`): the same mix
+  of colors by the weights the layer mix sums with: those of
+  `erhe_layer_height_blend_weights()` under `ERHE_USE_LAYER_HEIGHT_BLEND`,
+  the interpolated ones otherwise.
+
+The colors are written in linear space, unlit.
+
 ### Terrain checker
 
 `Shader_debug::terrain_checker` (39, "Terrain Checker" in the viewport's
