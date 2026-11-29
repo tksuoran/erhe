@@ -17,7 +17,7 @@ enum class Transport_iteration : unsigned int
 
 [[nodiscard]] auto c_str(Transport_iteration iteration) -> const char*;
 
-// Where the solve is: handed to the cancel query between iterations.
+// Where the solve is: handed to the cancel query at each level start and between iterations.
 class Transport_progress
 {
 public:

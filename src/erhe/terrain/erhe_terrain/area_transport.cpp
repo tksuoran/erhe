@@ -960,6 +960,12 @@ auto solve_area_transport(
         const Level&                                       level  = levels[static_cast<std::size_t>(level_index)];
         Transport_level_report&                            report = result.levels[static_cast<std::size_t>(level_index)];
         const std::chrono::steady_clock::time_point        start  = std::chrono::steady_clock::now();
+        // Every level reports its start, also one that needs no iteration.
+        const Transport_progress progress{.level_index = level_index, .level_count = level_count, .iteration = 0};
+        if (parameters.cancel_requested && parameters.cancel_requested(progress)) {
+            result.cancelled = true;
+            return result;
+        }
         if (level_index > 0) {
             const Grid coarse = levels[static_cast<std::size_t>(level_index - 1)].grid;
             prolong(coarse, std::span<const double>{*v}.first(coarse.cells()), level.grid, std::span<double>{*v_spare}.first(level.grid.cells()));
@@ -972,7 +978,6 @@ auto solve_area_transport(
         result.relaxed_cells += report.relaxed_cells;
         result.last_resort_used = result.last_resort_used || (report.relaxation_scale < 1.0);
         report.start_error = solver.measure(solver.cells(*v));
-        const Transport_progress progress{.level_index = level_index, .level_count = level_count, .iteration = 0};
         const Area_error error = solver.solve(v, v_spare, parameters, progress, report, result.cancelled);
         report.end_error = error;
         report.seconds   = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

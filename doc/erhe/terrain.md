@@ -586,9 +586,9 @@ coarse to fine.
 - `Transport_parameters`: `tolerance` (largest triangle error, default 0.1),
   `max_iterations_per_level` (50), `coarsest_cells` (32), `iteration`
   (`Transport_iteration::newton`, the default, or `fixed_point`) and
-  `cancel_requested`, a `std::function` called on the solving thread before
-  each iteration with a `Transport_progress` (level, level count,
-  iteration); true cancels. The library holds no flag of its own: the
+  `cancel_requested`, a `std::function` called on the solving thread at
+  the start of each level and before each iteration with a
+  `Transport_progress` (level, level count, iteration); true cancels. The library holds no flag of its own: the
   caller's function reads whatever its thread shares.
 
 ### Discretization
@@ -908,7 +908,8 @@ A w ((log d)^2 + lambda f (n / d - 2) + log(m / 50)^2 where m > 50)
   weighted surface area, so the test stays relative on a terrain and still
   ends on an isometry where E tends to 0; `max_iterations_per_level` is 100.
 - `cancel_requested`: as `Transport_parameters::cancel_requested`, called
-  before each iteration with the level, the level count and the iteration.
+  at the start of each level and before each iteration with the level, the
+  level count and the iteration.
 - One thread and a fixed order of every sum: the same input gives the same
   result bit for bit.
 
