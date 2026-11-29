@@ -14,6 +14,8 @@ constexpr int c_edge_line_wind_binding_point          = 1;
 constexpr int c_edge_line_joint_vertex_binding_point  = 2;
 constexpr int c_view_binding_point                    = 3;
 constexpr int c_wind_binding_point                    = 4;
+constexpr int c_indexed_edge_binding_point            = 5;
+constexpr int c_edge_line_position_binding_point      = 6;
 
 [[nodiscard]] auto make_block_binding(
     const erhe::graphics::Shader_resource& block,
@@ -106,6 +108,11 @@ Content_wide_line_interface::Content_wide_line_interface(
     offsets.wind_stride_words    = view_block.add_uint ("wind_stride_words"   )->get_offset_in_parent();
     offsets.wind_response        = view_block.add_vec4 ("wind_response"       )->get_offset_in_parent();
     offsets.wind_branch          = view_block.add_vec4 ("wind_branch"         )->get_offset_in_parent();
+    // Read only by the indexed variants.
+    offsets.first_edge            = view_block.add_uint("first_edge"           )->get_offset_in_parent();
+    offsets.position_base_word    = view_block.add_uint("position_base_word"   )->get_offset_in_parent();
+    offsets.position_stride_words = view_block.add_uint("position_stride_words")->get_offset_in_parent();
+    view_block.add_uint("_padding0");
 
     wind_offsets.wind                  = wind_block.add_vec4("wind"                 )->get_offset_in_parent();
     wind_offsets.wind_time             = wind_block.add_vec4("wind_time"            )->get_offset_in_parent();
@@ -154,6 +161,28 @@ Content_wide_line_interface::Content_wide_line_interface(
     );
     edge_line_wind_buffer_block->add_uint("words", erhe::graphics::Shader_resource::unsized_array);
 
+    indexed_edge_buffer_block = std::make_unique<erhe::graphics::Shader_resource>(
+        graphics_device,
+        erhe::graphics::Shader_resource::Block_create_info{
+            .name          = "indexed_edge_buffer",
+            .binding_point = c_indexed_edge_binding_point,
+            .type          = erhe::graphics::Shader_resource::Type::shader_storage_block,
+            .readonly      = true
+        }
+    );
+    indexed_edge_buffer_block->add_uvec4("edges", erhe::graphics::Shader_resource::unsized_array);
+
+    edge_line_position_buffer_block = std::make_unique<erhe::graphics::Shader_resource>(
+        graphics_device,
+        erhe::graphics::Shader_resource::Block_create_info{
+            .name          = "edge_line_position_buffer",
+            .binding_point = c_edge_line_position_binding_point,
+            .type          = erhe::graphics::Shader_resource::Type::shader_storage_block,
+            .readonly      = true
+        }
+    );
+    edge_line_position_buffer_block->add_uint("words", erhe::graphics::Shader_resource::unsized_array);
+
     constexpr uint32_t vertex          = erhe::graphics::Shader_stage_flags::vertex;
     constexpr uint32_t vertex_fragment = erhe::graphics::Shader_stage_flags::vertex | erhe::graphics::Shader_stage_flags::fragment;
 
@@ -193,6 +222,19 @@ Content_wide_line_interface::Content_wide_line_interface(
                 make_block_binding(wind_block, vertex)
             },
             .debug_label       = "Content wide line wind stream",
+            .uses_texture_heap = false
+        }
+    );
+
+    indexed_bind_group_layout = std::make_unique<erhe::graphics::Bind_group_layout>(
+        graphics_device,
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings = {
+                make_block_binding(*indexed_edge_buffer_block, vertex),
+                make_block_binding(*edge_line_position_buffer_block, vertex),
+                make_block_binding(view_block, vertex_fragment)
+            },
+            .debug_label       = "Content wide line indexed",
             .uses_texture_heap = false
         }
     );

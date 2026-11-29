@@ -3,6 +3,7 @@
 #include "erhe_buffer/buffer_allocation.hpp"
 #include "erhe_primitive/buffer_range.hpp"
 #include "erhe_primitive/index_range.hpp"
+#include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/lod.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_math/aabb.hpp"
@@ -13,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -203,6 +205,10 @@ public:
     // Optional side buffer of per-endpoint wind vertex data (edge_line_wind_byte_size per endpoint, the encoding of
     // the wind vertex stream), populated only for a build in the wind vertex format whose mesh carries wind data.
     Buffer_range              edge_line_wind_buffer_range{};
+
+    // Edge lines as a shared indexed edge list over this mesh's vertex order (doc/erhe/primitive.md "Indexed edge
+    // lines"), in place of edge_line_vertex_buffer_range; set on an original variant after its build.
+    std::shared_ptr<const Indexed_edge_lines> indexed_edge_lines{};
 
     size_t                    vertex_input_key{0};
 

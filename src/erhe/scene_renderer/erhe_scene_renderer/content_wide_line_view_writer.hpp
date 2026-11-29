@@ -81,6 +81,15 @@ public:
     glm::vec4 wind_branch  {0.0f};
 };
 
+// The indexed edge fields of a view block (Content_wide_line_view_offsets); zero for endpoint pairs.
+class Content_wide_line_view_indexed
+{
+public:
+    uint32_t first_edge           {0};
+    uint32_t position_base_word   {0};
+    uint32_t position_stride_words{0};
+};
+
 inline void write_view_block(
     std::span<std::byte>                  view_data,
     const Content_wide_line_view_offsets& offsets,
@@ -94,7 +103,8 @@ inline void write_view_block(
     // renderer reads the separate, never quantized edge-line stream and
     // passes the identity.
     const Position_quantization&          position_quantization,
-    const Content_wide_line_view_wind&    wind
+    const Content_wide_line_view_wind&    wind,
+    const Content_wide_line_view_indexed& indexed
 )
 {
     using erhe::graphics::as_span;
@@ -124,6 +134,9 @@ inline void write_view_block(
     write(view_data, offsets.wind_stride_words,    as_span(wind.stride_words               ));
     write(view_data, offsets.wind_response,        as_span(wind.wind_response              ));
     write(view_data, offsets.wind_branch,          as_span(wind.wind_branch                ));
+    write(view_data, offsets.first_edge,           as_span(indexed.first_edge              ));
+    write(view_data, offsets.position_base_word,   as_span(indexed.position_base_word      ));
+    write(view_data, offsets.position_stride_words, as_span(indexed.position_stride_words  ));
 }
 
 } // namespace erhe::scene_renderer

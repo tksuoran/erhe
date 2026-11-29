@@ -18,6 +18,8 @@ erhe_target_sources_grouped(
     erhe_primitive/edge_line_vertex.cpp
     erhe_primitive/edge_line_vertex.hpp
     erhe_primitive/enums.hpp
+    erhe_primitive/indexed_edge_lines.cpp
+    erhe_primitive/indexed_edge_lines.hpp
     erhe_primitive/format_info.cpp
     erhe_primitive/format_info.hpp
     erhe_primitive/index_range.cpp

@@ -62,6 +62,7 @@ if (TARGET erhe::gpu_test_support)
         scene_renderer_test_logging.hpp
         shadow_gpu_test_fixture.cpp
         shadow_gpu_test_fixture.hpp
+        test_content_line_indexed_gpu.cpp
         test_content_line_width_gpu.cpp
         test_layer_height_blend_gpu.cpp
         test_light_cluster_gpu.cpp

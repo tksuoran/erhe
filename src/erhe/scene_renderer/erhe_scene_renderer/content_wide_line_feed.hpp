@@ -18,13 +18,21 @@ namespace erhe::scene_renderer {
 // The edge lines of one level of detail of a mesh primitive
 // (Content_wide_line_feed::level_edges): the edge-line vertex pairs and,
 // for a skinned mesh, their per-endpoint joint data, for a swaying mesh their
-// per-endpoint wind data (level 0 only: a LOD level has none).
+// per-endpoint wind data (level 0 only: a LOD level has none). With a
+// position_buffer the edges are indexed instead (doc/erhe/scene_renderer.md
+// "Indexed edge lines"): edge_buffer holds Indexed_edge records from
+// edge_buffer_byte_offset, over the positions of position_buffer.
 class Content_wide_line_level_edges
 {
 public:
+    [[nodiscard]] auto is_indexed() const -> bool { return position_buffer != nullptr; }
+
     erhe::graphics::Buffer* edge_buffer             {nullptr};
     std::size_t             edge_buffer_byte_offset {0};
     std::size_t             edge_count              {0};
+    erhe::graphics::Buffer* position_buffer         {nullptr};
+    std::size_t             position_byte_offset    {0}; // of vertex 0's float3 position
+    std::size_t             position_stride         {0};
     erhe::graphics::Buffer* joint_buffer            {nullptr};
     std::size_t             joint_buffer_byte_offset{0};
     std::size_t             joint_buffer_byte_size  {0};
@@ -49,6 +57,10 @@ public:
     erhe::graphics::Buffer* edge_buffer             {nullptr};
     std::size_t             edge_buffer_byte_offset {0};
     std::size_t             edge_count              {0};
+    // Indexed edge lines (Content_wide_line_level_edges::position_buffer); null for endpoint pairs.
+    erhe::graphics::Buffer* position_buffer         {nullptr};
+    std::size_t             position_byte_offset    {0};
+    std::size_t             position_stride         {0};
     glm::mat4               world_from_node         {1.0f};
     glm::vec4               color                   {1.0f};
     float                   line_width              {1.0f};

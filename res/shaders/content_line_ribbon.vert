@@ -5,6 +5,9 @@
 #ifdef ERHE_USE_WIND
 #include "erhe_wind.glsl"
 #endif
+#if defined(ERHE_USE_INDEXED_EDGES) && (defined(ERHE_USE_SKINNING) || defined(ERHE_USE_WIND))
+#error "indexed edge lines draw at rest"
+#endif
 
 layout(location = 0) out float v_line_width;
 layout(location = 1) out vec4  v_color;
@@ -118,6 +121,19 @@ vec3 erhe_line_wind_sway(vec3 node_position, uint endpoint, mat4 world_from_node
 }
 #endif
 
+#if defined(ERHE_USE_INDEXED_EDGES)
+// The node space float3 position of a vertex of the record's position stream.
+vec3 erhe_indexed_edge_position(uint vertex)
+{
+    uint word = view.position_base_word + (vertex * view.position_stride_words);
+    return vec3(
+        uintBitsToFloat(edge_line_position_buffer.words[word]),
+        uintBitsToFloat(edge_line_position_buffer.words[word + 1u]),
+        uintBitsToFloat(edge_line_position_buffer.words[word + 2u])
+    );
+}
+#endif
+
 void main()
 {
     // Edge from the vertex index, quad corner from the remainder. Corner
@@ -129,10 +145,23 @@ void main()
 
     // Endpoint 0 carries face A's normal, endpoint 1 face B's
     // (Build_context::build_edge_lines).
+#if defined(ERHE_USE_INDEXED_EDGES)
+    // Edge a b with the third vertices of triangles A (a b c) and B (b a d); d all ones: no triangle B, which then
+    // takes A's normal as a boundary edge of the endpoint form does (doc/erhe/scene_renderer.md "Indexed edge lines").
+    uvec4 indexed_edge   = indexed_edge_buffer.edges[view.first_edge + edge];
+    vec3 local_position0 = erhe_indexed_edge_position(indexed_edge.x);
+    vec3 local_position1 = erhe_indexed_edge_position(indexed_edge.y);
+    bool boundary_edge   = (indexed_edge.w == 0xffffffffu);
+    uint third_b         = boundary_edge ? indexed_edge.z : indexed_edge.w; // the sentinel is never fetched
+    vec3 local_normal_a  = normalize(cross(local_position1 - local_position0, erhe_indexed_edge_position(indexed_edge.z) - local_position0));
+    vec3 local_normal_b  = normalize(cross(local_position0 - local_position1, erhe_indexed_edge_position(third_b) - local_position1));
+    local_normal_b       = boundary_edge ? local_normal_a : local_normal_b;
+#else
     vec3 local_position0 = edge_line_vertex_buffer.vertices[in_i0].position.xyz;
     vec3 local_position1 = edge_line_vertex_buffer.vertices[in_i1].position.xyz;
     vec3 local_normal_a  = edge_line_vertex_buffer.vertices[in_i0].normal.xyz;
     vec3 local_normal_b  = edge_line_vertex_buffer.vertices[in_i1].normal.xyz;
+#endif
 
     mat4 clip_from_world = view.cameras[c_view_index].clip_from_world;
 

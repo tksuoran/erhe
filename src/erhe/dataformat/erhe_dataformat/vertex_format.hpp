@@ -61,6 +61,7 @@ static constexpr std::size_t custom_attribute_wind_branch_axis   = 6; // unorm8 
 static constexpr std::size_t custom_attribute_wind_leaf          = 7; // unorm8 vec4: leaf x, reserved, level 1 flexibility factor, level 1 resonance
 static constexpr std::size_t custom_attribute_layer_weights_low  = 8; // unorm8 vec4: weights of layer materials 0 .. 3 (doc/erhe/primitive.md "Layer materials")
 static constexpr std::size_t custom_attribute_layer_weights_high = 9; // unorm8 vec4: weights of layer materials 4 .. 7
+static constexpr std::size_t custom_attribute_edge_vertices      = 10; // uvec4: an indexed edge (doc/erhe/primitive.md "Indexed edge lines")
 
 enum class Vertex_step : unsigned int
 {

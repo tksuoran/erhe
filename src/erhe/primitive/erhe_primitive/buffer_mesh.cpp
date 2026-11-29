@@ -78,6 +78,7 @@ Buffer_mesh::~Buffer_mesh()
     // already empty.
     const std::lock_guard<std::mutex> lock{buffer_mesh_allocation_mutex()};
     release_allocations(*this);
+    // indexed_edge_lines is released by the member destructors, after the lock.
 }
 
 Buffer_mesh::Buffer_mesh(Buffer_mesh&& other) = default;
@@ -85,6 +86,8 @@ Buffer_mesh::Buffer_mesh(Buffer_mesh&& other) = default;
 Buffer_mesh& Buffer_mesh::operator=(Buffer_mesh&& other)
 {
     if (this != &other) {
+        // Released after the lock below: the list frees its allocation under the same mutex.
+        const std::shared_ptr<const Indexed_edge_lines> old_indexed_edge_lines = std::move(indexed_edge_lines);
         // Move-assign frees the destination's old allocations; same
         // no-interleave requirement as the destructor.
         const std::lock_guard<std::mutex> lock{buffer_mesh_allocation_mutex()};
@@ -111,6 +114,7 @@ Buffer_mesh& Buffer_mesh::operator=(Buffer_mesh&& other)
         edge_line_vertex_buffer_range  = other.edge_line_vertex_buffer_range;
         edge_line_joint_buffer_range   = other.edge_line_joint_buffer_range;
         edge_line_wind_buffer_range    = other.edge_line_wind_buffer_range;
+        indexed_edge_lines             = std::move(other.indexed_edge_lines);
         vertex_input_key               = other.vertex_input_key;
         vertex_allocations             = std::move(other.vertex_allocations);
         index_allocation               = std::move(other.index_allocation);

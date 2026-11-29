@@ -250,6 +250,9 @@ public:
     erhe::graphics::Shader_stages* single_view_wind_stream{nullptr};
     erhe::graphics::Shader_stages* multiview_wind         {nullptr};
     erhe::graphics::Shader_stages* multiview_wind_stream  {nullptr};
+    // ERHE_USE_INDEXED_EDGES: indexed edge lines over the mesh's positions; a null one leaves them undrawn.
+    erhe::graphics::Shader_stages* single_view_indexed    {nullptr};
+    erhe::graphics::Shader_stages* multiview_indexed      {nullptr};
 };
 
 // Returns nullptr when shaders.single_view is null or not valid.

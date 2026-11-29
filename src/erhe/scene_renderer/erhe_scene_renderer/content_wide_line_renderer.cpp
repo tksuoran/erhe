@@ -6,7 +6,9 @@
 
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/ring_buffer_client.hpp"
+#include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_primitive/buffer_mesh.hpp"
+#include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
@@ -192,6 +194,32 @@ void Content_wide_line_renderer::prepare_mesh(
         return edges;
     };
 
+    // Level `level` of the original variant's indexed edge lines over its float3 positions; empty without a buffer.
+    const auto make_indexed_level_edges = [&](const erhe::primitive::Buffer_mesh& original, const std::size_t level) -> Content_wide_line_level_edges {
+        const erhe::primitive::Indexed_edge_lines& list       = *original.indexed_edge_lines;
+        const erhe::primitive::Buffer_range&       list_range = list.get_buffer_range();
+        const erhe::primitive::Indexed_edge_range  range      = list.get_level(level);
+        const erhe::dataformat::Vertex_format&     format     = mesh_memory.get_vertex_input(original.vertex_input_key).vertex_format;
+        const erhe::dataformat::Attribute_stream   position   = format.find_attribute(erhe::dataformat::Vertex_attribute_usage::position, 0);
+        // The shader reads float3 positions of stream 0, the format of every original variant.
+        ERHE_VERIFY((position.attribute != nullptr) && (position.attribute->format == erhe::dataformat::Format::format_32_vec3_float));
+        ERHE_VERIFY(!original.vertex_buffer_ranges.empty() && (position.stream == &format.streams.front()));
+        const erhe::primitive::Buffer_range& position_range = original.vertex_buffer_ranges.front();
+        erhe::graphics::Buffer* edge_buffer     = mesh_memory.get_vertex_buffer(list_range);
+        erhe::graphics::Buffer* position_buffer = mesh_memory.get_vertex_buffer(position_range);
+        if ((range.count == 0) || (edge_buffer == nullptr) || (position_buffer == nullptr)) {
+            return Content_wide_line_level_edges{};
+        }
+        return Content_wide_line_level_edges{
+            .edge_buffer             = edge_buffer,
+            .edge_buffer_byte_offset = list_range.byte_offset + (range.first * erhe::primitive::indexed_edge_byte_size),
+            .edge_count              = range.count,
+            .position_buffer         = position_buffer,
+            .position_byte_offset    = position_range.byte_offset + position.attribute->offset,
+            .position_stride         = position_range.element_size
+        };
+    };
+
     const std::vector<erhe::scene::Mesh_primitive>& mesh_primitives = mesh.get_primitives();
     for (std::size_t primitive_index = 0, primitive_end = mesh_primitives.size(); primitive_index < primitive_end; ++primitive_index) {
         const erhe::scene::Mesh_primitive& mesh_primitive = mesh_primitives[primitive_index];
@@ -206,9 +234,12 @@ void Content_wide_line_renderer::prepare_mesh(
         // draw lists draw it from (lod.hpp).
         const erhe::primitive::Buffer_mesh* original_mesh =
             mesh_primitive.primitive->get_renderable_mesh(erhe::primitive::Mesh_variant::original);
-        const Content_wide_line_level_edges original_edges = (original_mesh != nullptr)
-            ? make_level_edges(original_mesh->edge_line_vertex_buffer_range, original_mesh->edge_line_joint_buffer_range, original_mesh->edge_line_wind_buffer_range)
-            : Content_wide_line_level_edges{};
+        // Indexed edge lines replace the endpoint pairs (one form per mesh, Primitive_render_shape::set_indexed_edge_lines()).
+        const bool indexed = (original_mesh != nullptr) && (original_mesh->indexed_edge_lines != nullptr);
+        const Content_wide_line_level_edges original_edges =
+            indexed                    ? make_indexed_level_edges(*original_mesh, 0) :
+            (original_mesh != nullptr) ? make_level_edges(original_mesh->edge_line_vertex_buffer_range, original_mesh->edge_line_joint_buffer_range, original_mesh->edge_line_wind_buffer_range)
+                                       : Content_wide_line_level_edges{};
 
         // The chain of the variant the draw lists draw.
         const erhe::primitive::Lod_chain* chain = nullptr;
@@ -228,7 +259,9 @@ void Content_wide_line_renderer::prepare_mesh(
         if (chain != nullptr) {
             for (std::size_t level = 0; level < chain->level_count; ++level) {
                 Content_wide_line_level_edges edges = original_edges;
-                if (level > 0) {
+                if (indexed) {
+                    edges = make_indexed_level_edges(*original_mesh, level);
+                } else if (level > 0) {
                     const erhe::primitive::Lod_level& chain_level = chain->levels[level];
                     const Content_wide_line_level_edges own_edges = make_level_edges(chain_level.edge_line_vertex_range, chain_level.edge_line_joint_range, erhe::primitive::Buffer_range{});
                     if (own_edges.edge_count > 0) {
@@ -255,6 +288,9 @@ void Content_wide_line_renderer::prepare_mesh(
             .edge_buffer              = default_edges.edge_buffer,
             .edge_buffer_byte_offset  = default_edges.edge_buffer_byte_offset,
             .edge_count               = default_edges.edge_count,
+            .position_buffer          = default_edges.position_buffer,
+            .position_byte_offset     = default_edges.position_byte_offset,
+            .position_stride          = default_edges.position_stride,
             .world_from_node          = world_from_node,
             .color                    = color,
             .line_width               = line_width,
@@ -312,6 +348,9 @@ void Content_wide_line_renderer::add_feed(const Content_wide_line_feed& feed, co
         level_record.edge_buffer              = edges.edge_buffer;
         level_record.edge_buffer_byte_offset  = edges.edge_buffer_byte_offset;
         level_record.edge_count               = edges.edge_count;
+        level_record.position_buffer          = edges.position_buffer;
+        level_record.position_byte_offset     = edges.position_byte_offset;
+        level_record.position_stride          = edges.position_stride;
         level_record.joint_buffer             = edges.joint_buffer;
         level_record.joint_buffer_byte_offset = edges.joint_buffer_byte_offset;
         level_record.joint_buffer_byte_size   = edges.joint_buffer_byte_size;

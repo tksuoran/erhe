@@ -420,7 +420,11 @@ public:
     // instead of generated ones; no simplification runs.
     auto make_buffer_mesh(const Buffer_info& build_info, Lod_chain_indices&& stored_levels) -> bool;
     [[nodiscard]] auto has_buffer_mesh_triangles  () const -> bool;
+    // A full Geometry build with edge line indices is committed; indexed edge lines do not count.
     [[nodiscard]] auto has_edge_lines             () const -> bool;
+    // Sets the shared indexed edge lines of this shape's Buffer_mesh (null clears them); a later build replaces the
+    // Buffer_mesh and drops them. Caller holds the item host lock, as for commit_geometry_buffer_mesh().
+    void set_indexed_edge_lines(std::shared_ptr<const Indexed_edge_lines> indexed_edge_lines);
     // This shape's one Buffer_mesh, paired with the one Element_mappings that
     // describes it. Which BUILD of a primitive a caller wants is chosen a level
     // up, by picking the shape - see Primitive::get_resolved_renderable_mesh().

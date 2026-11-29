@@ -29,6 +29,7 @@ volume computation, and PBR material definitions.
   streams. `meshoptimizer.h` stays private to this target.
 - `Index_range` -- offset and count for a specific primitive type within the index buffer
 - `Buffer_range` -- byte offset, element count, and element size within a buffer; identifies the owning pool via `{pool_id, buffer_id}`.
+- `Indexed_edge_lines` -- a shared edge list over a mesh's vertex order ("Indexed edge lines" below).
 - Enums: `Normal_style`, `Primitive_mode`, `Primitive_type`, `Blending_class` ("Blending classes" below)
 
 ## Public API
@@ -528,6 +529,46 @@ stride), so an edge line sways as the fill vertex at its endpoint
 (`doc/erhe/scene_renderer.md` "Wind edge lines"). LOD levels' edge lines
 carry no wind data. Tests:
 `src/erhe/primitive/test/test_wind_vertex_encoding.cpp`.
+
+## Indexed edge lines
+
+`indexed_edge_lines.hpp` holds edge lines as indices into a mesh's vertex
+order, for meshes that share one vertex order and draw edge lines from their
+own positions (the terrain chunks, `doc/plans/terrain_edge_lines.md`).
+
+- `Indexed_edge` is one edge, four 32-bit vertex indices (16 bytes, one
+  `uvec4` in a std430 block): endpoints `a` and `b`, `third_a` and
+  `third_b`. Triangle A winds a -> b -> `third_a`, so its front normal is
+  cross(b - a, `third_a` - a); triangle B winds b -> a -> `third_b`, its
+  front normal cross(a - b, `third_b` - b). An edge with one triangle has
+  `third_b` = `indexed_edge_no_vertex` (0xffffffff). The layout and the
+  convention are those of `erhe::terrain::Chunk_edge`. A list holds no
+  zero-area triangle: the face normals are computed from the positions with
+  no guard.
+- `Indexed_edge_lines` is the list in a GPU buffer: a `Buffer_range` of one
+  element per edge and up to `max_lod_levels` levels, each an
+  `Indexed_edge_range` (`first`, `count`) inside it; `get_level(level)`
+  clamps a level past the last to the last. It holds its buffer allocation
+  and frees it, under `buffer_mesh_allocation_mutex()`, when its last owner
+  lets it go. `get_vertex_count()` is one past the largest vertex index of
+  its edges.
+- `make_indexed_edge_lines(buffer_info, edges, levels)` allocates the list
+  from `Buffer_info::indexed_edge_line_stream` through the info's
+  `vertex_buffer_sink` and queues the upload of `edges`; it returns null
+  when the allocation fails. `Mesh_memory` provides the stream
+  (`doc/erhe/mesh_memory.md` "Mesh_memory").
+- `Buffer_mesh::indexed_edge_lines` (a `shared_ptr` to the const list) is
+  set on an original variant in place of `edge_line_vertex_buffer_range`:
+  a mesh carries one of the two forms. `Primitive_render_shape::
+  set_indexed_edge_lines()` sets it after the shape's build (caller holds
+  the item host lock) and verifies that the mesh has no edge-line vertex
+  range and at least `get_vertex_count()` vertices in stream 0; a later
+  build replaces the `Buffer_mesh` and drops it. Every mesh that holds the list keeps it alive.
+- `Primitive_render_shape::has_edge_lines()` reports a committed full
+  Geometry build (edge line indices), the question its callers ask (the
+  deferred glTF finalize and the LOD rebuild choice); indexed edge lines do
+  not change it. `Content_wide_line_renderer` reads the indexed form
+  (`doc/erhe/scene_renderer.md` "Indexed edge lines").
 
 ## Layer materials
 

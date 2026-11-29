@@ -1757,6 +1757,21 @@ auto Primitive_render_shape::has_edge_lines() const -> bool
     return has_edge_lines_state_locked();
 }
 
+void Primitive_render_shape::set_indexed_edge_lines(std::shared_ptr<const Indexed_edge_lines> indexed_edge_lines)
+{
+    // Swapped out under the state lock, released after it.
+    {
+        const std::lock_guard<std::mutex> state_lock{m_state_mutex};
+        if (indexed_edge_lines) {
+            // One edge-line form per mesh, and indices inside the mesh's vertices.
+            ERHE_VERIFY(m_renderable_mesh.edge_line_vertex_buffer_range.count == 0);
+            ERHE_VERIFY(!m_renderable_mesh.vertex_buffer_ranges.empty());
+            ERHE_VERIFY(indexed_edge_lines->get_vertex_count() <= m_renderable_mesh.vertex_buffer_ranges.front().count);
+        }
+        std::swap(m_renderable_mesh.indexed_edge_lines, indexed_edge_lines);
+    }
+}
+
 auto Primitive_render_shape::has_edge_lines_state_locked() const -> bool
 {
     return m_renderable_mesh.index_range(Primitive_mode::edge_lines).index_count > 0;

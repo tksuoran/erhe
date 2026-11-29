@@ -272,6 +272,10 @@ public:
     // stream's encoding; content_line_ribbon.vert reads it as uint words). Wind builds only.
     erhe::dataformat::Vertex_format vertex_format_edge_line_wind;
 
+    // Single-stream format of indexed edge lists (one uvec4 per edge, erhe::primitive::Indexed_edge), read by
+    // content_line_ribbon.vert's ERHE_USE_INDEXED_EDGES variant as a storage buffer.
+    erhe::dataformat::Vertex_format vertex_format_indexed_edge_line;
+
     // Content formats with the per-corner facet id attribute REMOVED, used for
     // the meshoptimizer variant of a mesh.
     //
@@ -381,9 +385,8 @@ private:
     //
     // Capacities: a vertex pool exists per Vertex_stream INSTANCE, and every
     // stream handed to a pool is a member of one of the Vertex_formats this
-    // Mesh_memory owns (get_all_vertex_formats(): 12 formats of at most 5
-    // streams each, 35 streams today), so 64 is comfortably above the hard
-    // bound. Index pools exist per index Format in use; 8 covers every
+    // Mesh_memory owns (get_all_vertex_formats(), at most 5 streams each),
+    // so the bound is their total stream count, which 64 stays above. Index pools exist per index Format in use; 8 covers every
     // integer index format. Exceeding a capacity is a loud ERHE_VERIFY.
     static constexpr std::size_t          max_vertex_pool_count{64};
     static constexpr std::size_t          max_index_pool_count {8};

@@ -301,6 +301,16 @@ Mesh_memory::Mesh_memory(
             }
         }
     }
+    , vertex_format_indexed_edge_line{
+        erhe::dataformat::Vertex_format{
+            {
+                0,
+                {
+                    { Format::format_32_vec4_uint, Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_edge_vertices}
+                }
+            }
+        }
+    }
     , m_mesh_memory_config   {mesh_memory_config}
     , m_graphics_device      {graphics_device}
     , m_buffer_transfer_queue{graphics_device}
@@ -568,7 +578,8 @@ auto Mesh_memory::get_all_vertex_formats() -> std::vector<erhe::dataformat::Vert
         &vertex_format_layer_weights_optimized,
         &vertex_format_edge_line,
         &vertex_format_edge_line_joints,
-        &vertex_format_edge_line_wind
+        &vertex_format_edge_line_wind,
+        &vertex_format_indexed_edge_line
     };
 }
 
@@ -960,6 +971,7 @@ auto Mesh_memory::make_primitive_buffer_info(const Mesh_memory_queue queue) -> e
         .vertex_input_key          = get_vertex_input_from_vertex_format(vertex_format_not_skinned).key,
         .edge_line_vertex_stream   = &vertex_format_edge_line       .streams.front(),
         .edge_line_joint_stream    = &vertex_format_edge_line_joints.streams.front(),
+        .indexed_edge_line_stream  = &vertex_format_indexed_edge_line.streams.front(),
         .expanded_vertex_format    = &vertex_format_not_skinned_wireframe,
         .expanded_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_not_skinned_wireframe).key,
         // Read from the owner's live config, so a Settings-window toggle
@@ -986,6 +998,7 @@ auto Mesh_memory::make_skinned_primitive_buffer_info(const Mesh_memory_queue que
         .vertex_input_key          = get_vertex_input_from_vertex_format(vertex_format_skinned).key,
         .edge_line_vertex_stream   = &vertex_format_edge_line       .streams.front(),
         .edge_line_joint_stream    = &vertex_format_edge_line_joints.streams.front(),
+        .indexed_edge_line_stream  = &vertex_format_indexed_edge_line.streams.front(),
         .expanded_vertex_format    = &vertex_format_skinned_wireframe,
         .expanded_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_skinned_wireframe).key,
         // Read from the owner's live config, so a Settings-window toggle
@@ -1013,6 +1026,7 @@ auto Mesh_memory::make_wind_primitive_buffer_info(const Mesh_memory_queue queue)
         .edge_line_vertex_stream   = &vertex_format_edge_line       .streams.front(),
         .edge_line_joint_stream    = &vertex_format_edge_line_joints.streams.front(),
         .edge_line_wind_stream     = &vertex_format_edge_line_wind  .streams.front(),
+        .indexed_edge_line_stream  = &vertex_format_indexed_edge_line.streams.front(),
         .expanded_vertex_format    = &vertex_format_wind_wireframe,
         .expanded_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_wind_wireframe).key,
         .optimize_meshes            = m_mesh_memory_config.optimize_meshes,
@@ -1037,6 +1051,7 @@ auto Mesh_memory::make_layer_weights_primitive_buffer_info(const Mesh_memory_que
         .vertex_input_key          = get_vertex_input_from_vertex_format(vertex_format_layer_weights).key,
         .edge_line_vertex_stream   = &vertex_format_edge_line       .streams.front(),
         .edge_line_joint_stream    = &vertex_format_edge_line_joints.streams.front(),
+        .indexed_edge_line_stream  = &vertex_format_indexed_edge_line.streams.front(),
         .expanded_vertex_format    = &vertex_format_layer_weights_wireframe,
         .expanded_vertex_input_key = get_vertex_input_from_vertex_format(vertex_format_layer_weights_wireframe).key,
         .optimize_meshes            = m_mesh_memory_config.optimize_meshes,

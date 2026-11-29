@@ -47,6 +47,7 @@ way.
 | `commit_real_raytrace()` | **state only** |
 | `prepare_geometry_buffer_mesh()` | build across the build; early-outs and publish under state |
 | `commit_geometry_buffer_mesh()` | **state only** |
+| `Primitive_render_shape::set_indexed_edge_lines()` | **state only**; the replaced list is released after it |
 | `get_mesh_facet_from_triangle()` | **state only** |
 | `get_triangle_soup()` | state for a resident soup; reload around a read-back, state for its publish |
 | `release_triangle_soup()`, `set_triangle_soup_source()`, `has_triangle_soup()` | state |

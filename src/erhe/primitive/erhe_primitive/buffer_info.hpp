@@ -42,6 +42,9 @@ public:
     // stream whose mesh carries wind attributes. LOD levels' edge lines carry no wind data.
     const erhe::dataformat::Vertex_stream* edge_line_wind_stream{nullptr};
 
+    // Optional single-stream descriptor of indexed edge lists (one uvec4 element per edge, make_indexed_edge_lines()).
+    const erhe::dataformat::Vertex_stream* indexed_edge_line_stream{nullptr};
+
     // Optional vertex format for the expanded solid-wireframe fill mesh
     // (same attributes as vertex_format plus custom_attribute_wireframe).
     // Primitive_builder allocates Buffer_mesh::expanded_vertex_buffer_ranges

@@ -3441,9 +3441,10 @@ public:
                 // content_line_ribbon.vert expands each edge into a quad from the
                 // edge-line vertex buffer; the skinned variants add the joint side
                 // buffer and the `joint` block, the wind variants the `line_wind`
-                // block (and the edge-line wind words), the multiview ones the view mask.
+                // block (and the edge-line wind words), the indexed ones read an edge list over the
+                // mesh's positions in place of the edge-line vertices, the multiview ones the view mask.
                 erhe::scene_renderer::Content_wide_line_interface& line_interface = *m_content_wide_line_interface;
-                enum class Line_stage_motion : unsigned int { rest, skinned, wind, wind_stream };
+                enum class Line_stage_motion : unsigned int { rest, skinned, wind, wind_stream, indexed };
                 const auto build_line_stages = [&](const char* name, const Line_stage_motion motion, const int view_count) -> std::unique_ptr<Shader_stages> {
                     const bool skinned = (motion == Line_stage_motion::skinned);
                     const bool wind    = (motion == Line_stage_motion::wind) || (motion == Line_stage_motion::wind_stream);
@@ -3451,6 +3452,7 @@ public:
                         skinned                                     ? line_interface.skinned_bind_group_layout.get()     :
                         (motion == Line_stage_motion::wind)         ? line_interface.wind_bind_group_layout.get()        :
                         (motion == Line_stage_motion::wind_stream)  ? line_interface.wind_stream_bind_group_layout.get() :
+                        (motion == Line_stage_motion::indexed)      ? line_interface.indexed_bind_group_layout.get()     :
                                                                       line_interface.bind_group_layout.get();
                     Shader_stages_create_info create_info{
                         .name             = name,
@@ -3463,9 +3465,15 @@ public:
                         .bind_group_layout = layout,
                         .view_count        = static_cast<uint32_t>(view_count)
                     };
-                    create_info.struct_types.push_back(line_interface.edge_line_vertex_struct.get());
+                    if (motion == Line_stage_motion::indexed) {
+                        create_info.defines.push_back({"ERHE_USE_INDEXED_EDGES", "1"});
+                        create_info.interface_blocks.push_back(line_interface.indexed_edge_buffer_block.get());
+                        create_info.interface_blocks.push_back(line_interface.edge_line_position_buffer_block.get());
+                    } else {
+                        create_info.struct_types.push_back(line_interface.edge_line_vertex_struct.get());
+                        create_info.interface_blocks.push_back(line_interface.edge_line_vertex_buffer_block.get());
+                    }
                     create_info.struct_types.push_back(&line_interface.view_camera_struct);
-                    create_info.interface_blocks.push_back(line_interface.edge_line_vertex_buffer_block.get());
                     create_info.interface_blocks.push_back(&line_interface.view_block);
                     if (skinned) {
                         create_info.defines.push_back({"ERHE_USE_SKINNING", "1"});
@@ -3494,6 +3502,7 @@ public:
                 m_content_wide_line_stages             = build_line_stages("content_line_ribbon",             Line_stage_motion::rest,        0);
                 m_content_wide_line_stages_wind        = build_line_stages("content_line_ribbon_wind",        Line_stage_motion::wind,        0);
                 m_content_wide_line_stages_wind_stream = build_line_stages("content_line_ribbon_wind_stream", Line_stage_motion::wind_stream, 0);
+                m_content_wide_line_stages_indexed     = build_line_stages("content_line_ribbon_indexed",     Line_stage_motion::indexed,     0);
                 if (have_skinned) {
                     m_content_wide_line_stages_skinned = build_line_stages("content_line_ribbon_skinned", Line_stage_motion::skinned, 0);
                 }
@@ -3501,6 +3510,7 @@ public:
                     m_content_wide_line_multiview_stages             = build_line_stages("content_line_ribbon_multiview",             Line_stage_motion::rest,        xr_view_count);
                     m_content_wide_line_multiview_stages_wind        = build_line_stages("content_line_ribbon_multiview_wind",        Line_stage_motion::wind,        xr_view_count);
                     m_content_wide_line_multiview_stages_wind_stream = build_line_stages("content_line_ribbon_multiview_wind_stream", Line_stage_motion::wind_stream, xr_view_count);
+                    m_content_wide_line_multiview_stages_indexed     = build_line_stages("content_line_ribbon_multiview_indexed",     Line_stage_motion::indexed,     xr_view_count);
                     if (have_skinned) {
                         m_content_wide_line_multiview_stages_skinned = build_line_stages("content_line_ribbon_multiview_skinned", Line_stage_motion::skinned, xr_view_count);
                     }
@@ -3517,7 +3527,9 @@ public:
                         .single_view_wind        = m_content_wide_line_stages_wind.get(),
                         .single_view_wind_stream = m_content_wide_line_stages_wind_stream.get(),
                         .multiview_wind          = m_content_wide_line_multiview_stages_wind.get(),
-                        .multiview_wind_stream   = m_content_wide_line_multiview_stages_wind_stream.get()
+                        .multiview_wind_stream   = m_content_wide_line_multiview_stages_wind_stream.get(),
+                        .single_view_indexed     = m_content_wide_line_stages_indexed.get(),
+                        .multiview_indexed       = m_content_wide_line_multiview_stages_indexed.get()
                     }
                 );
             }
@@ -6032,6 +6044,8 @@ public:
     std::unique_ptr<erhe::graphics::Shader_stages>                    m_content_wide_line_stages_wind_stream;
     std::unique_ptr<erhe::graphics::Shader_stages>                    m_content_wide_line_multiview_stages_wind;
     std::unique_ptr<erhe::graphics::Shader_stages>                    m_content_wide_line_multiview_stages_wind_stream;
+    std::unique_ptr<erhe::graphics::Shader_stages>                    m_content_wide_line_stages_indexed;
+    std::unique_ptr<erhe::graphics::Shader_stages>                    m_content_wide_line_multiview_stages_indexed;
 
     std::unique_ptr<erhe::imgui::Imgui_windows>              m_imgui_windows;
     std::unique_ptr<App_scenes             >                 m_app_scenes;

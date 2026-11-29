@@ -9,6 +9,18 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: indexed edge lines (`doc/erhe/primitive.md` "Indexed edge lines") - `Indexed_edge`,
+  `indexed_edge_no_vertex`, `indexed_edge_byte_size`, `Indexed_edge_range`, `Indexed_edge_lines`,
+  `make_indexed_edge_lines()`, `Buffer_info::indexed_edge_line_stream`, `Buffer_mesh::indexed_edge_lines` and
+  `Primitive_render_shape::set_indexed_edge_lines()`.
+- `erhe::scene_renderer`: indexed edge lines in `Content_wide_line_renderer` (`doc/erhe/scene_renderer.md` "Indexed
+  edge lines") - `Content_wide_line_level_edges` / `Content_wide_line_record::position_buffer`, `position_byte_offset`,
+  `position_stride`, `Content_wide_line_shader_set::single_view_indexed` / `multiview_indexed`,
+  `Content_wide_line_interface::indexed_edge_buffer_block`, `edge_line_position_buffer_block`,
+  `indexed_bind_group_layout`, the view block fields `first_edge`, `position_base_word`, `position_stride_words`
+  (`Content_wide_line_view_indexed`, a new parameter of `write_view_block()`), `Content_wide_line_level_edges::
+  is_indexed()` and `Mesh_memory::vertex_format_indexed_edge_line`.
+- `erhe::dataformat`: `custom_attribute_edge_vertices` (10), the attribute of an indexed edge list element.
 - `erhe::math`: `layer_height_blend()`, `layer_height_blend_score()` and `max_layer_height_blend_count`, the blend
   weights of up to 8 layers meeting by height (`doc/erhe/math.md` "Layer height blend").
 - `erhe::primitive`: the layer height blend switch of a layered material - `Material::layer_height_blend_property`,

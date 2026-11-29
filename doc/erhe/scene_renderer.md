@@ -29,7 +29,7 @@ Renders `erhe::scene` content (meshes, lights, shadows, skinning) to the GPU. Pr
 - `Pvs_disocclusion_pipelines` / `Pvs_disocclusion_buffers` / `run_pvs_disocclusion_reference()` -- The bake's disocclusion passes (`pvs_disocclusion_pipelines.hpp`, `pvs_disocclusion.hpp`; `doc/editor/pvs.md` "Bake" 5): the compute pipelines over one bind group layout, their device-local work buffers, the per-dispatch parameter blocks (`make_pvs_disocclusion_parameters()` from a `Pvs_face_geometry`), the gap test `pvs_side_has_gap()`, and the CPU reference of the whole chain the GPU tests compare with bit for bit. `doc/erhe/draw_list_renderer.md` 9.2 "PVS disocclusion passes".
 - `cull_lanes::pvs_lanes()` / `cull_lanes::make_pvs_query_cells()` / `cull_lanes::Pvs_resident_pages` -- The CPU lanes of the potentially visible set rule, the reference the GPU classification (`cull_classify.comp`) is checked against. `doc/erhe/draw_list_renderer.md` Q6 "PVS".
 - `Light_projections` -- Computes and stores shadow projection transforms for all lights in a frame; the view-relative light matrices and the bias limits (`Light_view_relative_transforms`, `Light_shadow_limits`, parallel to the slots) are computed for the shadow-mapped slots only, the other slots keep default values; `view_buffers` (`Light_view_buffers`) holds the frame's light array and cluster lists of the view once `Light_buffer::write_view()` wrote them (`apply()` and `clear()` empty it).
-- `Content_wide_line_renderer` -- Draws mesh edge lines as wide lines: the ribbon vertex shader (`content_line_ribbon.vert`, with `content_line_after_compute.frag`) expands each edge into a screen-space quad straight from the mesh's edge-line vertex buffer, vertex `6 * edge + corner` (corners a d b / b d c, two triangles), so a frame writes no per-edge data. The feed has two halves: the static `prepare_mesh(mesh_memory, mesh, lod_level, settings, line_width, group, draw_lists, Content_wide_line_feed&)` (on the thread that owns the mesh; the editor's prepare phase) appends one `Content_wide_line_record` per primitive with edge lines - the edge-line and joint buffer ranges of the LOD level the caller prepares it with (`lod_level` above 0: that level of the variant the draw lists draw, `Primitive::get_resolved_renderable_mesh()` for the optimized variant, clamped like the draw list entries by `Lod_chain::get_clamped_level()`, when it has edge lines; otherwise the original variant's), `world_from_node`, the color, width, group, whether the mesh is skinned and its joint slot - and counts the mesh. A primitive whose drawn variant has a LOD chain also gets the edge lines of every level of the chain in `Content_wide_line_feed::level_edges` (`Content_wide_line_level_edges`; level 0 and a level without its own edge lines the original variant's; the record's `first_level_edges` / `level_edge_count`), and with `draw_lists` (`Content_wide_line_draw_lists`: the scene's `Draw_list_scene` and the frame it published) the primitive's color entry in the published lists (`color_entry`, `Draw_list_scene::find_published_color_entry()`). The color is resolved from the pass's `Primitive_interface_settings` and the mesh's item flag bits by the rule of the primitive record writers, `Primitive_interface_settings::get_pass_color()` (the color source; the selected, hovered and active item colors, see Notes); the `id_offset` source writes the zero color the bucket path's records outside the id pass carry (id offset 0); `add_feed(feed, lod_view)` (render phase) queues the records' draws without reading any mesh, a skinned record with joint data taking the skinned shader variant (`ERHE_USE_SKINNING`; the edge-line joint buffer and the `joint` block from `set_joint_buffer()`); with `lod_view` (`Content_wide_line_lod_view`: the records' `Draw_list_scene`, the frame and the view's color culling view, after the frame's classification) a record with level edge lines and a color entry draws the level its entry draws in that view when the view's LOD column selected it (`Draw_list_scene::get_published_entry_lod_level()`, `doc/erhe/draw_list_renderer.md` R1c), clamped to the record's levels, and otherwise the level it was prepared with; a record whose edge lines are empty queues nothing. `add_mesh()` is both on one thread. `set_view_params()` takes the frame's views and depth conventions; `render(encoder, pipeline, blend, group, multiview)` writes each drawn record's view block (cameras, `world_from_node`, color and width, base joint) on its first draw and draws `6 * edge_count` vertices. `make_content_wide_line_renderer(device, interface, Content_wide_line_shader_set)` takes the single-view, skinned and multiview variants (only `single_view` is required).
+- `Content_wide_line_renderer` -- Draws mesh edge lines as wide lines: the ribbon vertex shader (`content_line_ribbon.vert`, with `content_line_after_compute.frag`) expands each edge into a screen-space quad straight from the mesh's edge-line vertex buffer, vertex `6 * edge + corner` (corners a d b / b d c, two triangles), so a frame writes no per-edge data. The feed has two halves: the static `prepare_mesh(mesh_memory, mesh, lod_level, settings, line_width, group, draw_lists, Content_wide_line_feed&)` (on the thread that owns the mesh; the editor's prepare phase) appends one `Content_wide_line_record` per primitive with edge lines - the edge-line and joint buffer ranges of the LOD level the caller prepares it with (`lod_level` above 0: that level of the variant the draw lists draw, `Primitive::get_resolved_renderable_mesh()` for the optimized variant, clamped like the draw list entries by `Lod_chain::get_clamped_level()`, when it has edge lines; otherwise the original variant's), `world_from_node`, the color, width, group, whether the mesh is skinned and its joint slot - and counts the mesh. A primitive whose drawn variant has a LOD chain also gets the edge lines of every level of the chain in `Content_wide_line_feed::level_edges` (`Content_wide_line_level_edges`; level 0 and a level without its own edge lines the original variant's; the record's `first_level_edges` / `level_edge_count`), and with `draw_lists` (`Content_wide_line_draw_lists`: the scene's `Draw_list_scene` and the frame it published) the primitive's color entry in the published lists (`color_entry`, `Draw_list_scene::find_published_color_entry()`). The color is resolved from the pass's `Primitive_interface_settings` and the mesh's item flag bits by the rule of the primitive record writers, `Primitive_interface_settings::get_pass_color()` (the color source; the selected, hovered and active item colors, see Notes); the `id_offset` source writes the zero color the bucket path's records outside the id pass carry (id offset 0); `add_feed(feed, lod_view)` (render phase) queues the records' draws without reading any mesh, a skinned record with joint data taking the skinned shader variant (`ERHE_USE_SKINNING`; the edge-line joint buffer and the `joint` block from `set_joint_buffer()`); with `lod_view` (`Content_wide_line_lod_view`: the records' `Draw_list_scene`, the frame and the view's color culling view, after the frame's classification) a record with level edge lines and a color entry draws the level its entry draws in that view when the view's LOD column selected it (`Draw_list_scene::get_published_entry_lod_level()`, `doc/erhe/draw_list_renderer.md` R1c), clamped to the record's levels, and otherwise the level it was prepared with; a record whose edge lines are empty queues nothing. `add_mesh()` is both on one thread. `set_view_params()` takes the frame's views and depth conventions; `render(encoder, pipeline, blend, group, multiview)` writes each drawn record's view block (cameras, `world_from_node`, color and width, base joint) on its first draw and draws `6 * edge_count` vertices. `make_content_wide_line_renderer(device, interface, Content_wide_line_shader_set)` takes the single-view, skinned and multiview variants (only `single_view` is required). A primitive whose original variant carries indexed edge lines draws them instead ("Indexed edge lines").
 
 ## Public API
 - Create `Program_interface` with a vertex format and config.
@@ -949,6 +949,55 @@ surface).
   stencil, which the swayed fill writes, so the ring follows the swayed
   silhouette. `scripts/foliage_wind_verify.py --only-lines` checks both in
   the viewport.
+
+### Indexed edge lines
+
+A primitive whose original variant has `Buffer_mesh::indexed_edge_lines`
+(`doc/erhe/primitive.md` "Indexed edge lines") draws its edge lines from
+that shared edge list over the variant's own position stream; nothing per
+mesh is written for them.
+
+- Feed: `prepare_mesh()` fills a record's edge lines in the indexed form
+  (`Content_wide_line_level_edges::position_buffer` set, `is_indexed()`):
+  `edge_buffer` and `edge_buffer_byte_offset` are the list's pool buffer
+  and the byte offset of the level's first edge, `edge_count` the level's
+  edge count, and `position_buffer`, `position_byte_offset` (vertex 0's
+  position) and `position_stride` the original variant's stream 0, whose
+  position is `format_32_vec3_float` in every original variant (a VERIFY).
+  Level 0 is the list's level 0; with a LOD chain on the drawn variant,
+  level `i` of the chain is the list's level `i`, a level past the list's
+  last one its last one. Level selection in `add_feed()` is unchanged. A
+  record holds one form, as the mesh does.
+- Draw: an indexed record takes `Content_wide_line_shader_set::
+  single_view_indexed` / `multiview_indexed` (`ERHE_USE_INDEXED_EDGES`)
+  with `Content_wide_line_interface::indexed_bind_group_layout`: the
+  storage blocks `indexed_edge_buffer` (`uvec4 edges[]`) and
+  `edge_line_position_buffer` (`uint words[]`) and the view block. Both
+  buffers bind from their pool buffer's start, so no offset needs the
+  storage buffer offset alignment; the view block carries `first_edge`,
+  `position_base_word` and `position_stride_words`. A record with indexed
+  edges draws at rest: skinning and wind do not combine with the variant
+  (the shader rejects the combination). Without the indexed variants the
+  record draws nothing, and the first such record logs an error.
+- Shader: edge `gl_VertexID / 6` reads `edges[first_edge + edge]`, the
+  three words of each vertex's position (`uintBitsToFloat`), and computes
+  face normal A = normalize(cross(b - a, third_a - a)) and B =
+  normalize(cross(a - b, third_b - b)), or A's when `third_b` is
+  0xffffffff, as the endpoint form's boundary edge has; the sentinel is
+  replaced by `third_a` before the fetch, so no position is read at it. Endpoint 0 carries
+  A's normal and endpoint 1 B's; from there `content_line_ribbon.vert` is
+  the endpoint form's code.
+- Test: `Content_line_indexed_gpu_test` of `erhe_scene_renderer_gpu_tests`
+  draws the five edges of two non-coplanar triangles (a shared edge and
+  boundary edges) as endpoint pairs (`write_edge_line_endpoints()` with the
+  true face normals) and as an indexed list whose level 0 lies after
+  another level's edges, with the list and the positions at non-zero pool
+  offsets; the colors are equal and the depths (which the normals move)
+  agree within 1e-6, since the two forms' normals differ in rounding alone.
+  A second case gives the primitive a drawn optimized variant with a four
+  level chain over the two level list: the feed's level edges are the
+  list's levels (chain levels 2 and 3 its last), and `lod_level` 3 draws
+  the pixels of level 1's edges as endpoint pairs.
 
 ## Future work
 - [../plans/clustered_lights.md](../plans/clustered_lights.md): clustered light culling phases 3-5 (GPU binning, the headset grid, refinements)

@@ -45,6 +45,11 @@ public:
     std::size_t wind_stride_words     {0};
     std::size_t wind_response         {0};
     std::size_t wind_branch           {0};
+    // Read only by the indexed variants: the record's first edge in the bound edge list, and the first word and the
+    // word stride of the float3 positions in the bound position buffer.
+    std::size_t first_edge            {0};
+    std::size_t position_base_word    {0};
+    std::size_t position_stride_words {0};
 };
 
 // Field offsets inside the wind UBO of the wind variants: the frame's Wind_parameters, the camera block's
@@ -85,6 +90,10 @@ public:
     std::unique_ptr<erhe::graphics::Shader_resource> edge_line_joint_vertex_buffer_block;
     // The edge-line wind data as uint words (three 8-bit unorm vec4 per endpoint), bound from the pool buffer's start.
     std::unique_ptr<erhe::graphics::Shader_resource> edge_line_wind_buffer_block;
+    // Indexed edge lines (doc/erhe/scene_renderer.md "Indexed edge lines"): the edge list as uvec4 edges, and the
+    // mesh's position stream as uint words, both bound from their pool buffer's start.
+    std::unique_ptr<erhe::graphics::Shader_resource> indexed_edge_buffer_block;
+    std::unique_ptr<erhe::graphics::Shader_resource> edge_line_position_buffer_block;
     erhe::graphics::Shader_resource  view_camera_struct;
     erhe::graphics::Shader_resource  view_block;
     // The frame's wind (`line_wind`), read by the wind variants (doc/erhe/scene_renderer.md "Wind edge lines").
@@ -97,6 +106,8 @@ public:
     // Adds the wind block (level 0 sway), and also the edge-line wind words (every wind level).
     std::unique_ptr<erhe::graphics::Bind_group_layout> wind_bind_group_layout;
     std::unique_ptr<erhe::graphics::Bind_group_layout> wind_stream_bind_group_layout;
+    // The edge list, the position words and the view UBO.
+    std::unique_ptr<erhe::graphics::Bind_group_layout> indexed_bind_group_layout;
 
     Content_wide_line_view_offsets   offsets;
     Content_wide_line_wind_offsets   wind_offsets;

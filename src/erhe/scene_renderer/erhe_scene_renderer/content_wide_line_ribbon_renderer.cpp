@@ -1,6 +1,7 @@
 #include "erhe_scene_renderer/content_wide_line_renderer.hpp"
 #include "erhe_scene_renderer/content_wide_line_interface.hpp"
 #include "erhe_scene_renderer/content_wide_line_view_writer.hpp"
+#include "erhe_scene_renderer/scene_renderer_log.hpp"
 
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/device.hpp"
@@ -12,6 +13,7 @@
 #include "erhe_graphics/scoped_debug_group.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/state/vertex_input_state.hpp"
+#include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <cstddef>
@@ -33,7 +35,8 @@ enum class Line_variant : unsigned int
     plain,
     skinned,
     wind,
-    wind_stream
+    wind_stream,
+    indexed
 };
 
 // Vertex-pulling backend: content_line_ribbon.vert expands every edge into
@@ -81,6 +84,10 @@ private:
         erhe::graphics::Buffer*           wind_buffer             {nullptr};
         uint32_t                          wind_base_word          {0};
         uint32_t                          wind_stride_words       {0};
+        erhe::graphics::Buffer*           position_buffer         {nullptr};
+        uint32_t                          first_edge              {0};
+        uint32_t                          position_base_word      {0};
+        uint32_t                          position_stride_words   {0};
         // Written by the first render() that draws the entry, held until end_frame().
         erhe::graphics::Ring_buffer_range view_buffer_range       {};
         bool                              view_written            {false};
@@ -99,6 +106,7 @@ private:
     erhe::graphics::Ring_buffer_client m_wind_buffer;
     erhe::graphics::Ring_buffer_range  m_wind_buffer_range{};
     bool                               m_wind_written{false};
+    bool                               m_indexed_skip_logged{false}; // the first skipped indexed record logs, once
 };
 
 Content_wide_line_ribbon_renderer::Content_wide_line_ribbon_renderer(
@@ -124,14 +132,18 @@ void Content_wide_line_ribbon_renderer::add_record(const Content_wide_line_recor
     // A skinned mesh without per-endpoint joint data, or without the skinned
     // shaders, draws its bind pose; a swaying mesh without edge-line wind
     // data sways at level 0 alone (render() falls back on missing shaders).
+    // Indexed edge lines take their own variant, at rest: skinning and wind do not combine with it.
+    const bool indexed = (record.position_buffer != nullptr);
     const bool skinned =
+        !indexed &&
         record.mesh_is_skinned &&
         (record.joint_buffer != nullptr) &&
         (m_shaders.single_view_skinned != nullptr) &&
         (m_interface.skinned_bind_group_layout != nullptr);
-    const bool has_wind   = !skinned && (record.vertex_motion == Vertex_motion::wind);
+    const bool has_wind   = !indexed && !skinned && (record.vertex_motion == Vertex_motion::wind);
     const bool has_stream = has_wind && (record.wind_buffer != nullptr);
     const Line_variant variant =
+        indexed    ? Line_variant::indexed     :
         skinned    ? Line_variant::skinned     :
         has_stream ? Line_variant::wind_stream :
         has_wind   ? Line_variant::wind        :
@@ -140,6 +152,9 @@ void Content_wide_line_ribbon_renderer::add_record(const Content_wide_line_recor
     // The wind words are read from the pool buffer's start: an endpoint's byte offset need not meet the storage
     // buffer offset alignment.
     ERHE_VERIFY(!has_stream || (((record.wind_buffer_byte_offset % 4) == 0) && ((record.wind_element_size % 4) == 0)));
+    // Likewise the edge list and the positions bind from their pool buffers' start.
+    ERHE_VERIFY(!indexed || ((record.edge_buffer_byte_offset % erhe::primitive::indexed_edge_byte_size) == 0));
+    ERHE_VERIFY(!indexed || (((record.position_byte_offset % 4) == 0) && ((record.position_stride % 4) == 0)));
 
     m_entries.push_back(Draw_entry{
         .edge_buffer              = record.edge_buffer,
@@ -158,7 +173,11 @@ void Content_wide_line_ribbon_renderer::add_record(const Content_wide_line_recor
         .wind_branch              = has_wind ? record.wind_branch : glm::vec4{0.0f},
         .wind_buffer              = has_stream ? record.wind_buffer : nullptr,
         .wind_base_word           = has_stream ? static_cast<uint32_t>(record.wind_buffer_byte_offset / 4) : 0u,
-        .wind_stride_words        = has_stream ? static_cast<uint32_t>(record.wind_element_size / 4) : 0u
+        .wind_stride_words        = has_stream ? static_cast<uint32_t>(record.wind_element_size / 4) : 0u,
+        .position_buffer          = indexed ? record.position_buffer : nullptr,
+        .first_edge               = indexed ? static_cast<uint32_t>(record.edge_buffer_byte_offset / erhe::primitive::indexed_edge_byte_size) : 0u,
+        .position_base_word       = indexed ? static_cast<uint32_t>(record.position_byte_offset / 4) : 0u,
+        .position_stride_words    = indexed ? static_cast<uint32_t>(record.position_stride / 4) : 0u
     });
 }
 
@@ -182,6 +201,11 @@ void Content_wide_line_ribbon_renderer::write_view(Draw_entry& entry)
             .stride_words  = entry.wind_stride_words,
             .wind_response = entry.wind_response,
             .wind_branch   = entry.wind_branch
+        },
+        Content_wide_line_view_indexed{
+            .first_edge            = entry.first_edge,
+            .position_base_word    = entry.position_base_word,
+            .position_stride_words = entry.position_stride_words
         }
     );
     entry.view_buffer_range.bytes_written(view_size);
@@ -224,6 +248,7 @@ auto Content_wide_line_ribbon_renderer::get_stages(const Line_variant variant, c
         case Line_variant::skinned:     return multiview ? m_shaders.multiview_skinned     : m_shaders.single_view_skinned;
         case Line_variant::wind:        return multiview ? m_shaders.multiview_wind        : m_shaders.single_view_wind;
         case Line_variant::wind_stream: return multiview ? m_shaders.multiview_wind_stream : m_shaders.single_view_wind_stream;
+        case Line_variant::indexed:     return multiview ? m_shaders.multiview_indexed     : m_shaders.single_view_indexed;
         default:                        return nullptr;
     }
 }
@@ -235,6 +260,7 @@ auto Content_wide_line_ribbon_renderer::get_layout(const Line_variant variant) c
         case Line_variant::skinned:     return m_interface.skinned_bind_group_layout.get();
         case Line_variant::wind:        return m_interface.wind_bind_group_layout.get();
         case Line_variant::wind_stream: return m_interface.wind_stream_bind_group_layout.get();
+        case Line_variant::indexed:     return m_interface.indexed_bind_group_layout.get();
         default:                        return nullptr;
     }
 }
@@ -300,6 +326,14 @@ void Content_wide_line_ribbon_renderer::render(
             continue;
         }
         Line_variant variant = entry.variant;
+        // Indexed edges have no endpoint pairs to fall back on.
+        if ((variant == Line_variant::indexed) && !is_drawable(variant)) {
+            if (!m_indexed_skip_logged) {
+                log_render->error("Content wide line renderer: no valid indexed shader variant ({}), indexed edge lines do not draw", multiview ? "multiview" : "single view");
+                m_indexed_skip_logged = true;
+            }
+            continue;
+        }
         if ((variant == Line_variant::wind_stream) && !is_drawable(variant)) {
             variant = Line_variant::wind;
         }
@@ -326,13 +360,30 @@ void Content_wide_line_ribbon_renderer::render(
         if (!entry.view_written) {
             write_view(entry);
         }
-        render_encoder.set_buffer(
-            erhe::graphics::Buffer_target::storage,
-            entry.edge_buffer,
-            entry.edge_buffer_byte_offset,
-            entry.edge_count * 2 * c_edge_line_vertex_byte_count,
-            m_interface.edge_line_vertex_buffer_block->get_binding_point()
-        );
+        if (variant == Line_variant::indexed) {
+            render_encoder.set_buffer(
+                erhe::graphics::Buffer_target::storage,
+                entry.edge_buffer,
+                0,
+                entry.edge_buffer->get_capacity_byte_count(),
+                m_interface.indexed_edge_buffer_block->get_binding_point()
+            );
+            render_encoder.set_buffer(
+                erhe::graphics::Buffer_target::storage,
+                entry.position_buffer,
+                0,
+                entry.position_buffer->get_capacity_byte_count(),
+                m_interface.edge_line_position_buffer_block->get_binding_point()
+            );
+        } else {
+            render_encoder.set_buffer(
+                erhe::graphics::Buffer_target::storage,
+                entry.edge_buffer,
+                entry.edge_buffer_byte_offset,
+                entry.edge_count * 2 * c_edge_line_vertex_byte_count,
+                m_interface.edge_line_vertex_buffer_block->get_binding_point()
+            );
+        }
         if (variant == Line_variant::skinned) {
             render_encoder.set_buffer(
                 erhe::graphics::Buffer_target::storage,

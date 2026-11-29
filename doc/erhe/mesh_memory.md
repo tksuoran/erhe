@@ -31,7 +31,13 @@ allocations come in; nothing is reserved up front.
   `joint_indices` and `joint_weights`. Beside them are
   `vertex_format_not_skinned_wireframe` / `vertex_format_skinned_wireframe`
   (expanded fill geometry for solid wireframe) and `vertex_format_edge_line` /
-  `vertex_format_edge_line_joints` (wide-line edges). The constructor also
+  `vertex_format_edge_line_joints` (wide-line edges), and
+  `vertex_format_indexed_edge_line` (one `format_32_vec4_uint` attribute
+  `custom_attribute_edge_vertices` per element: the indexed edge lists of
+  `doc/erhe/primitive.md` "Indexed edge lines", which every `Buffer_info`
+  of `make_*primitive_buffer_info()` names as `indexed_edge_line_stream`).
+  Every vertex pool buffer has `vertex` and `storage` usage, so the edge
+  lists and the position streams bind as storage buffers. The constructor also
   derives `vertex_format_{not_,}skinned_optimized` from the content formats
   (facet-id drop plus per-attribute substitutions, see
   doc/erhe/meshoptimizer_attribute_encodings.md); `get_all_vertex_formats()` is the
