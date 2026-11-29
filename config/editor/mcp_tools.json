@@ -10081,7 +10081,7 @@
     "name": "flip_joint"
   },
   {
-    "description": "Get the live physics motion state of a node's rigid body: motion mode, active flag, world position, and linear / angular velocity (with magnitudes). Poll across frames to observe how a body reacts after an operation.",
+    "description": "Get the live physics motion state of a node's rigid body: motion mode, active flag, world position, linear / angular velocity (with magnitudes) and physics_library, the backend the editor was built with (jolt or box3d). Poll across frames to observe how a body reacts after an operation.",
     "inputSchema": {
       "properties": {
         "node_id": {

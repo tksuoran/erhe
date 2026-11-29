@@ -1181,6 +1181,10 @@ FLAT_POINT       = (12.0, 100.0)
 RAISE_POINT      = (44.0, 100.0)
 # A gentle hill in chunk (1, 1), clear of the boxes of the region checks.
 SLOPE_POINT      = (88.0, 80.0)
+# Box3D's slope box: frames per poll, the bound on frames until it sleeps again and how far it may move meanwhile.
+SLOPE_POLL_FRAMES     = 6
+SLOPE_RESLEEP_FRAMES  = 120
+SLOPE_TOLERANCE       = 1.0e-3
 # In the level 4 cell (32 .. 48, 96 .. 112) whose corner (48, 96) the rise lifts by 3 m, outside the rise itself:
 # the level 4 surface there is 3 * (u - v) = 3 * (4 - 1) / 16 above the sample grid.
 LEVEL_POINT      = (36.0, 97.0)
@@ -1307,10 +1311,26 @@ def run_collision(editor):
               (under_before.get("is_active") is False) and (under_after.get("is_active") is False)
               and (under_after.get("position") == under_before.get("position")) and (abs(under_before["position"][1] - (surface - 12.0 + 0.25 + BOX_HALF)) <= 0.05),
               f"before {under_before.get('position')} {under_before.get('is_active')}, after {under_after.get('position')} {under_after.get('is_active')}")
-        check("collision: a sleeping box on a slope keeps its exact position and sleeps through an unrelated stroke in its chunk",
-              (slope_before.get("is_active") is False) and (slope_after.get("is_active") is False) and (slope_after.get("position") == slope_before.get("position"))
-              and (slope_before["position"][1] > surface + BOX_HALF + 0.2),
-              f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('position')} {slope_after.get('is_active')}")
+        if slope_before.get("physics_library") == "box3d":
+            # Box3D wakes every body touching a static shape that changes (doc/erhe/physics.md, the Box3D table): the box
+            # wakes, keeps its position and sleeps again.
+            slope_frames, slope_settled = 0, slope_after
+            while (slope_settled.get("is_active") is not False) and (slope_frames < SLOPE_RESLEEP_FRAMES):
+                settle(editor, SLOPE_POLL_FRAMES / 60.0)
+                slope_frames += SLOPE_POLL_FRAMES
+                slope_settled = body_state(editor, scene, slope_box)
+            moved = max(abs(p - q) for p, q in zip(slope_settled.get("position", [math.inf] * 3), slope_before.get("position", [0.0] * 3)))
+            check(f"collision: a sleeping box on a slope (box3d) is woken by an unrelated stroke in its chunk, sleeps again within {SLOPE_RESLEEP_FRAMES} "
+                  f"frames and stays within {SLOPE_TOLERANCE} m of its position",
+                  (slope_before.get("is_active") is False) and (slope_after.get("is_active") is True) and (slope_settled.get("is_active") is False)
+                  and (moved <= SLOPE_TOLERANCE) and (slope_before["position"][1] > surface + BOX_HALF + 0.2),
+                  f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('is_active')}, "
+                  f"asleep again after {slope_frames} frames {slope_settled.get('is_active')}, moved {moved} m")
+        else:
+            check(f"collision: a sleeping box on a slope ({slope_before.get('physics_library')}) keeps its exact position and sleeps through an unrelated stroke in its chunk",
+                  (slope_before.get("is_active") is False) and (slope_after.get("is_active") is False) and (slope_after.get("position") == slope_before.get("position"))
+                  and (slope_before["position"][1] > surface + BOX_HALF + 0.2),
+                  f"before {slope_before.get('position')} {slope_before.get('is_active')}, after {slope_after.get('position')} {slope_after.get('is_active')}")
         # A static body made next to a sleeping box removes no support: the box sleeps on.
         flat_asleep = body_state(editor, scene, flat_box)
         beside_static = editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [1.0, 1.0, 1.0],

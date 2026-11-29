@@ -1822,7 +1822,11 @@ it; a stroke lowering the ground under the sleeping box wakes it onto the
 lowered surface at the stroke's end, and the stroke's undo pushes it back
 up onto the old surface; a box asleep on a static slab 12 m under the
 terrain and a box asleep on a slope keep their exact positions and sleep
-through strokes elsewhere in their chunks; a static box created touching
+through strokes elsewhere in their chunks, except that on Box3D, which
+wakes every body touching a changed static shape (`doc/erhe/physics.md`),
+the slope box wakes, sleeps again within 120 frames and stays within
+1 mm of its position (the backend is the `physics_library` of
+`get_physics_state`); a static box created touching
 a sleeping box leaves it asleep; a 3 m rise under a resting box lifts it
 onto the raised surface with the box stacked on it; a sleeping long box centred over a neighbour chunk wakes
 when a stroke rebuilds only the chunk under its end; collision levels 1

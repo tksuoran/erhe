@@ -1343,8 +1343,16 @@ auto Mcp_server::query_get_physics_state(const json& args) -> std::string
     const glm::vec3 lin = rigid_body->get_linear_velocity();
     const glm::vec3 ang = rigid_body->get_angular_velocity();
     const glm::vec3 pos = glm::vec3{rigid_body->get_world_transform()[3]};
+#if defined(ERHE_PHYSICS_LIBRARY_JOLT)
+    const char* const physics_library = "jolt";
+#elif defined(ERHE_PHYSICS_LIBRARY_BOX3D)
+    const char* const physics_library = "box3d";
+#else
+    const char* const physics_library = "none";
+#endif
     return make_json_content({
         {"node",             node->get_name()},
+        {"physics_library",  physics_library},
         {"motion_mode",      motion_mode_to_string(rigid_body->get_motion_mode())},
         {"is_active",        rigid_body->is_active()},
         {"position",         {pos.x, pos.y, pos.z}},
