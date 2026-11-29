@@ -16,7 +16,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   and a warm tint both present, and the frame's LOD selection (lod_nodes) has the chunk under the camera at level 0 and
   the far corner chunk at a higher level; hiding the terrain gives the empty scene's image; on a flat terrain seen
   straight down, every cell of a block around the corner of four regions has the tone of its region UV parity, each
-  tone the shader's (0.75 and 0.65 over the V.N shade) and the tone changes across a region border as inside a region;
+  tone the shader's (0.75 and 0.45 over the V.N shade) and the tone changes across a region border as inside a region;
   at 64 checker cells (terrain_set_surface) two points of one 16-cell cell show the two tones as one undo entry that
   rebuilds no chunk, undo restores the 16-cell image, a snow height change rebuilds every chunk once, and the pattern
   stays continuous over the borders at 256 and 2 cells; the image is the same with the sun off and with a red sun (V.N
@@ -479,7 +479,7 @@ def run_structure(editor, scene, created, chunk_ids, first_hash):
 # Mirrors of the shader and ramp constants the checks derive their thresholds from: standard.frag
 # terrain_checker_color() and erhe::terrain get_terrain_color().
 CHECKER_LIGHT       = 0.75
-CHECKER_DARK        = 0.65
+CHECKER_DARK        = 0.45
 CHECKER_V_DOT_N_MIN = 0.30
 CHECKER_TINT        = 0.25
 CHECKER_SLOPE_HUE   = (1.20, 0.98, 0.78)
@@ -4149,14 +4149,14 @@ def run_surface(editor):
     editor.call("redo")
     editor.wait_idle()
 
-    # Terrain Checker keeps drawing the checker over a palette: adjacent flat cells keep the tone ratio 0.75 / 0.65.
+    # Terrain Checker keeps drawing the checker over a palette: adjacent flat cells keep the tone ratio 0.75 / 0.45.
     checker = surface_line(editor, scene, "surface_checker.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
     probe_a, probe_b = [-88.0, 0.0, 40.0], [-72.0, 0.0, 40.0]  # two adjacent 16 m cells on the flat ground
     tone_a, tone_b = flat_tone(checker, SURFACE_EYE, probe_a), flat_tone(checker, SURFACE_EYE, probe_b)
     light_tone, dark_tone = (tone_a, tone_b) if light_cell(probe_a[0], probe_a[2]) else (tone_b, tone_a)
     ratio = light_tone / max(dark_tone, 1.0e-6)
-    check("surface: Terrain Checker over a palette draws the checker (light over dark tone of adjacent cells about 0.75 / 0.65)",
-          1.10 < ratio < 1.21, f"tones {tone_a:.4f}, {tone_b:.4f}, ratio {ratio:.4f}")
+    check("surface: Terrain Checker over a palette draws the checker (light over dark tone of adjacent cells about 0.75 / 0.45)",
+          abs((ratio / TONE_RATIO) - 1.0) < 0.05, f"tones {tone_a:.4f}, {tone_b:.4f}, ratio {ratio:.4f}")
 
     # The palette is scene content like a mesh's material: deleting a palette material from the library keeps the
     # entry and the look; undo lists the material in the library again.

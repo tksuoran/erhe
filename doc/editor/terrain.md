@@ -1494,7 +1494,7 @@ away from `lod_nodes`, a hidden terrain leaves the image; on a flat terrain
 seen straight down, two adjacent cells across a region border and every
 cell of a 6 x 4 block around the corner of four regions have the tone of
 their terrain UV parity, each tone (luminance over the V.N shade) within a
-quarter of the tone gap of the shader's 0.75 and 0.65, the tone changes
+quarter of the tone gap of the shader's 0.75 and 0.45, the tone changes
 across the region border as inside a region; at 64 checker cells two
 points of one 16-cell cell show the two tones as one undo entry that
 rebuilds no chunk and undo gives the 16-cell image back, a snow height

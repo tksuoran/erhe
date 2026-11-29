@@ -199,7 +199,7 @@ the hue of the base color.
   a material with the identity transform draws one cell per texcoord unit,
   and the scale sets the cells per texcoord unit (the editor's terrain sets
   it to its checker cells per region side). A cell is light (0.75) when the
-  sum of its u and v cell indices is even, else dark (0.65).
+  sum of its u and v cell indices is even, else dark (0.45).
   Its edges are a box filter of the square wave over the pixel's footprint
   (`fwidth()` of the cell coordinate), faded to the mean tone as the pixel
   footprint grows from half a cell to a whole one: crisp close up, no moire
