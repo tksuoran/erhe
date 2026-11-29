@@ -7,6 +7,7 @@
 #include <glm/gtc/type_precision.hpp>
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -21,6 +22,22 @@ static constexpr std::size_t chunk_grid_vertex_count  = static_cast<std::size_t>
 static constexpr std::size_t chunk_skirt_vertex_count = (4 * static_cast<std::size_t>(chunk_vertex_side)) + 1;
 static constexpr std::size_t chunk_vertex_count       = chunk_grid_vertex_count + chunk_skirt_vertex_count;
 static constexpr std::size_t chunk_level_count        = 5;
+
+// The drawn quads of an existing chunk (doc/erhe/terrain.md "Chunk meshes"); equal shapes have equal index lists.
+class Chunk_shape
+{
+public:
+    int  x_end         {chunk_quad_count}; // 64 with column 63, else 63
+    int  z_end         {chunk_quad_count}; // 64 with row 63, else 63
+    bool corner_missing{false};            // quad (63, 63) is missing; only with both ends at 64
+    bool split_low_z   {false};            // the b = 0 border ends with a vertex at 63; only with x_end 64
+    bool split_low_x   {false};            // the a = 0 border ends with a vertex at 63; only with z_end 64
+
+    auto operator<=>(const Chunk_shape&) const = default;
+};
+
+// Whether a shape is one build_chunk_mesh() can report.
+[[nodiscard]] auto is_valid_chunk_shape(const Chunk_shape& shape) -> bool;
 
 // Whether build_chunk_mesh() writes the per vertex weights of the palette entries.
 enum class Chunk_surface_weights : unsigned int
@@ -62,6 +79,7 @@ public:
     std::vector<glm::u8vec4>                    surface_weights_low;
     std::vector<glm::u8vec4>                    surface_weights_high;
     std::array<Chunk_level, chunk_level_count> levels;
+    Chunk_shape                                 shape;
     float                                       skirt_depth{0.0f};
     // Of the vertices the surface triangles use; placeholder and skirt vertices are left out.
     float                                       surface_min_height{0.0f};
@@ -72,6 +90,37 @@ public:
     std::vector<std::uint8_t>   valid;
     std::vector<Surface_sample> surface_samples;
     std::vector<std::uint32_t>  skirt_indices;
+};
+
+// Chunk_edge::third_b of an edge with one surface triangle.
+static constexpr std::uint32_t chunk_edge_no_vertex = 0xffffffffu;
+
+// One edge of a level's surface triangles, as chunk vertex indices; read by shaders as one uvec4.
+// Triangle A winds a -> b -> third_a, triangle B winds b -> a -> third_b.
+class Chunk_edge
+{
+public:
+    std::uint32_t a      {0};
+    std::uint32_t b      {0};
+    std::uint32_t third_a{0};
+    std::uint32_t third_b{chunk_edge_no_vertex};
+};
+static_assert(sizeof(Chunk_edge) == 16);
+
+class Chunk_edge_range
+{
+public:
+    std::size_t first{0};
+    std::size_t count{0};
+};
+
+// The unique surface triangle edges of each level of a chunk shape, all levels in one list.
+class Chunk_edge_list
+{
+public:
+    Chunk_shape                                     shape;
+    std::vector<Chunk_edge>                         edges;
+    std::array<Chunk_edge_range, chunk_level_count> levels;
 };
 
 // The chunk that holds a quad.
@@ -91,5 +140,8 @@ public:
 
 // Fills `out` with the chunk's vertices and level index lists; false (and empty buffers) when the chunk has no quad.
 auto build_chunk_mesh(const Terrain_data& terrain, glm::ivec2 chunk, const Chunk_build_settings& settings, Chunk_mesh_buffers& out) -> bool;
+
+// Clears `out` and fills it with the edges of the surface triangles build_chunk_mesh() writes for `shape`; allocates.
+void make_chunk_edge_list(const Chunk_shape& shape, Chunk_edge_list& out);
 
 }

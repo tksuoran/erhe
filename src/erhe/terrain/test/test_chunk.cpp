@@ -6,8 +6,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <map>
 #include <utility>
 #include <numeric>
+#include <string>
 #include <vector>
 
 namespace {
@@ -589,6 +592,148 @@ TEST(Terrain_chunk, surface_indices_end_where_the_skirt_begins)
                 (level.indices[t + 2] >= chunk_grid_vertex_count);
             EXPECT_TRUE(uses_skirt_vertex) << "level " << k << " triangle " << (t / 3);
         }
+    }
+}
+
+// Chunk (0, 0) of 64 sample regions arranged to give `shape`: each flag is set by one neighbour region alone.
+auto make_terrain_of_shape(const erhe::terrain::Chunk_shape& shape) -> Terrain_data
+{
+    Terrain_data terrain{1.0f, 64};
+    fill_plane(terrain, glm::ivec2{0, 0}, 0.1f, 0.05f);
+    const bool x_full = (shape.x_end == 64);
+    const bool z_full = (shape.z_end == 64);
+    if (x_full) {
+        fill_plane(terrain, glm::ivec2{1, 0}, 0.1f, 0.05f);
+    }
+    if (z_full) {
+        fill_plane(terrain, glm::ivec2{0, 1}, 0.1f, 0.05f);
+    }
+    if (x_full && z_full && !shape.corner_missing) {
+        fill_plane(terrain, glm::ivec2{1, 1}, 0.1f, 0.05f);
+    }
+    // The low z neighbour without region (1, -1) lacks column 63; likewise the low x neighbour without (-1, 1).
+    if (shape.split_low_z) {
+        fill_plane(terrain, glm::ivec2{0, -1}, 0.1f, 0.05f);
+    }
+    if (shape.split_low_x) {
+        fill_plane(terrain, glm::ivec2{-1, 0}, 0.1f, 0.05f);
+    }
+    return terrain;
+}
+
+class Edge_use
+{
+public:
+    std::uint32_t from;
+    std::uint32_t to;
+    std::uint32_t third;
+};
+
+TEST(Terrain_chunk, edge_lists_hold_each_surface_edge_once)
+{
+    using erhe::terrain::Chunk_edge;
+    using erhe::terrain::Chunk_edge_list;
+    using erhe::terrain::Chunk_edge_range;
+    using erhe::terrain::Chunk_shape;
+    using erhe::terrain::chunk_edge_no_vertex;
+
+    // Reachable: x_end and z_end each 63 or 64; a missing corner needs both at 64; split_low_z needs x_end 64
+    // (the split vertex is at a = 63 of a border reaching 64) and split_low_x needs z_end 64. That is 13 shapes.
+    std::vector<Chunk_shape> shapes;
+    for (int x_end = 63; x_end <= 64; ++x_end) {
+        for (int z_end = 63; z_end <= 64; ++z_end) {
+            for (int flags = 0; flags < 8; ++flags) {
+                const Chunk_shape shape{
+                    .x_end          = x_end,
+                    .z_end          = z_end,
+                    .corner_missing = ((flags & 1) != 0),
+                    .split_low_z    = ((flags & 2) != 0),
+                    .split_low_x    = ((flags & 4) != 0)
+                };
+                if (erhe::terrain::is_valid_chunk_shape(shape)) {
+                    shapes.push_back(shape);
+                }
+            }
+        }
+    }
+    ASSERT_EQ(shapes.size(), 13u);
+
+    Chunk_mesh_buffers buffers;
+    Chunk_edge_list    edge_list;
+    for (const Chunk_shape& shape : shapes) {
+        const Terrain_data terrain = make_terrain_of_shape(shape);
+        ASSERT_TRUE(erhe::terrain::build_chunk_mesh(terrain, glm::ivec2{0, 0}, Chunk_build_settings{}, buffers));
+        ASSERT_EQ(buffers.shape, shape);
+        erhe::terrain::make_chunk_edge_list(shape, edge_list);
+        ASSERT_EQ(edge_list.shape, shape);
+        std::size_t next_first = 0;
+        for (std::size_t k = 0; k < chunk_level_count; ++k) {
+            const std::string where = "shape " + std::to_string(shape.x_end) + " " + std::to_string(shape.z_end) + " " +
+                std::to_string(static_cast<int>(shape.corner_missing)) + std::to_string(static_cast<int>(shape.split_low_z)) +
+                std::to_string(static_cast<int>(shape.split_low_x)) + " level " + std::to_string(k);
+
+            // The edges of the built mesh's surface triangles, by unordered vertex pair.
+            const Chunk_level& level = buffers.levels[k];
+            std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<Edge_use>> mesh_edges;
+            for (std::size_t t = 0; t < level.surface_index_count; t += 3) {
+                for (std::size_t c = 0; c < 3; ++c) {
+                    const std::uint32_t from  = level.indices[t + c];
+                    const std::uint32_t to    = level.indices[t + ((c + 1) % 3)];
+                    const std::uint32_t third = level.indices[t + ((c + 2) % 3)];
+                    mesh_edges[std::minmax(from, to)].push_back(Edge_use{from, to, third});
+                }
+            }
+            ASSERT_FALSE(mesh_edges.empty()) << where;
+
+            const Chunk_edge_range range = edge_list.levels[k];
+            EXPECT_EQ(range.first, next_first) << where;
+            next_first = range.first + range.count;
+            ASSERT_LE(next_first, edge_list.edges.size()) << where;
+            ASSERT_EQ(range.count, mesh_edges.size()) << where;
+            if ((k == 0) && (shape == Chunk_shape{})) {
+                EXPECT_EQ(range.count, static_cast<std::size_t>((64 * 65 * 2) + (64 * 64))) << where;
+            }
+
+            std::map<std::pair<std::uint32_t, std::uint32_t>, int> listed;
+            for (std::size_t i = range.first; i < (range.first + range.count); ++i) {
+                const Chunk_edge& edge = edge_list.edges[i];
+                EXPECT_LT(edge.a,       chunk_grid_vertex_count) << where;
+                EXPECT_LT(edge.b,       chunk_grid_vertex_count) << where;
+                EXPECT_LT(edge.third_a, chunk_grid_vertex_count) << where;
+                EXPECT_TRUE((edge.third_b == chunk_edge_no_vertex) || (edge.third_b < chunk_grid_vertex_count)) << where;
+                // Both triangles face up (+Y) with the stated winding.
+                const glm::vec3 pa = buffers.positions[edge.a];
+                const glm::vec3 pb = buffers.positions[edge.b];
+                EXPECT_GT(glm::cross(pb - pa, buffers.positions[edge.third_a] - pa).y, 0.0f) << where;
+                if (edge.third_b != chunk_edge_no_vertex) {
+                    EXPECT_GT(glm::cross(pa - pb, buffers.positions[edge.third_b] - pb).y, 0.0f) << where;
+                }
+                const std::pair<std::uint32_t, std::uint32_t> pair = std::minmax(edge.a, edge.b);
+                ++listed[pair];
+                const std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<Edge_use>>::const_iterator found = mesh_edges.find(pair);
+                ASSERT_NE(found, mesh_edges.end()) << where << " edge " << edge.a << " " << edge.b;
+                const std::vector<Edge_use>& uses = found->second;
+                ASSERT_TRUE((uses.size() == 1u) || (uses.size() == 2u)) << where;
+                // Triangle A walks a -> b; triangle B, when present, walks b -> a.
+                const bool has_a = std::any_of(uses.begin(), uses.end(), [&](const Edge_use& use) {
+                    return (use.from == edge.a) && (use.to == edge.b) && (use.third == edge.third_a);
+                });
+                EXPECT_TRUE(has_a) << where << " edge " << edge.a << " " << edge.b;
+                if (uses.size() == 1u) {
+                    EXPECT_EQ(edge.third_b, chunk_edge_no_vertex) << where;
+                } else {
+                    const bool has_b = std::any_of(uses.begin(), uses.end(), [&](const Edge_use& use) {
+                        return (use.from == edge.b) && (use.to == edge.a) && (use.third == edge.third_b);
+                    });
+                    EXPECT_TRUE(has_b) << where << " edge " << edge.a << " " << edge.b;
+                }
+            }
+            ASSERT_EQ(listed.size(), mesh_edges.size()) << where;
+            for (const std::pair<const std::pair<std::uint32_t, std::uint32_t>, int>& entry : listed) {
+                EXPECT_EQ(entry.second, 1) << where;
+            }
+        }
+        EXPECT_EQ(next_first, edge_list.edges.size());
     }
 }
 

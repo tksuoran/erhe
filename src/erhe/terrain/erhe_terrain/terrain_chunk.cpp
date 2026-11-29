@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 #include <utility>
 
 namespace erhe::terrain {
@@ -40,6 +41,18 @@ auto chunk_has_quads(const Terrain_data& terrain, const glm::ivec2 chunk) -> boo
     // and every quad of the chunk needs that region.
     ERHE_VERIFY((terrain.get_region_size() % chunk_quad_count) == 0);
     return terrain.is_allocated(chunk * chunk_quad_count);
+}
+
+auto is_valid_chunk_shape(const Chunk_shape& shape) -> bool
+{
+    const bool x_full = (shape.x_end == chunk_quad_count);
+    const bool z_full = (shape.z_end == chunk_quad_count);
+    return
+        (x_full || (shape.x_end == (chunk_quad_count - 1))) &&
+        (z_full || (shape.z_end == (chunk_quad_count - 1))) &&
+        (!shape.corner_missing || (x_full && z_full)) &&
+        (!shape.split_low_z || x_full) &&
+        (!shape.split_low_x || z_full);
 }
 
 auto get_dirty_chunk_rectangle(const Sample_rectangle& changed_samples) -> Sample_rectangle
@@ -84,49 +97,44 @@ auto cross_2d(const glm::ivec2 lhs, const glm::ivec2 rhs) -> int
 
 constexpr std::uint32_t notch_skirt_vertex = static_cast<std::uint32_t>(chunk_grid_vertex_count + (4 * static_cast<std::size_t>(chunk_vertex_side)));
 
-// The drawn quads of an existing chunk: the 63 x 63 block, column 63 when x_end is 64, row 63 when z_end is 64,
-// and the corner quad (63, 63) unless corner_missing (which needs both). split_low_z / split_low_x: the neighbour
-// across b = 0 / a = 0 exists and lacks column / row 63, so that border's last cell gets a vertex at 63 like it.
-class Chunk_extent
-{
-public:
-    int  x_end{63};
-    int  z_end{63};
-    bool corner_missing{false};
-    bool split_low_z{false};
-    bool split_low_x{false};
-};
-
 class Level_builder
 {
 public:
-    Level_builder(Chunk_mesh_buffers& buffers, const Chunk_extent& extent, std::vector<std::uint32_t>& surface, const int stride)
-        : m_buffers{buffers}
-        , m_extent {extent}
-        , m_surface{surface}
+    // `samples` holds the gathered heights the level errors are measured against; nullptr measures nothing.
+    Level_builder(
+        const Chunk_shape&          shape,
+        const int                   stride,
+        std::vector<std::uint32_t>& surface,
+        std::vector<std::uint32_t>& skirt,
+        const Chunk_mesh_buffers*   samples
+    )
+        : m_shape  {shape}
         , m_stride {stride}
+        , m_surface{surface}
+        , m_skirt  {skirt}
+        , m_samples{samples}
     {
     }
 
     void build()
     {
-        const int x_end = m_extent.x_end;
-        const int z_end = m_extent.z_end;
+        const int x_end = m_shape.x_end;
+        const int z_end = m_shape.z_end;
         // Cells end at multiples of the stride, clamped to the drawn extent, so neighbour cells share whole edges.
         for (int b0 = 0; b0 < z_end; b0 += m_stride) {
             const int b1 = std::min(b0 + m_stride, z_end);
             for (int a0 = 0; a0 < x_end; a0 += m_stride) {
                 const int  a1     = std::min(a0 + m_stride, x_end);
-                const bool corner = m_extent.corner_missing && (a1 == chunk_quad_count) && (b1 == chunk_quad_count);
+                const bool corner = m_shape.corner_missing && (a1 == chunk_quad_count) && (b1 == chunk_quad_count);
                 if (corner) {
                     emit_corner_cell(a0, b0);
                     continue;
                 }
-                if ((m_stride > 1) && m_extent.split_low_z && (b0 == 0) && (a1 == chunk_quad_count)) {
+                if ((m_stride > 1) && m_shape.split_low_z && (b0 == 0) && (a1 == chunk_quad_count)) {
                     emit_split_low_z_cell(a0, b1);
                     continue;
                 }
-                if ((m_stride > 1) && m_extent.split_low_x && (a0 == 0) && (b1 == chunk_quad_count)) {
+                if ((m_stride > 1) && m_shape.split_low_x && (a0 == 0) && (b1 == chunk_quad_count)) {
                     emit_split_low_x_cell(a1, b0);
                     continue;
                 }
@@ -150,7 +158,7 @@ public:
                 }
             }
         }
-        if (m_extent.corner_missing) {
+        if (m_shape.corner_missing) {
             // The notch around the missing corner quad.
             const glm::ivec2 p63{63, 63};
             emit_skirt(glm::ivec2{64, 63}, p63, edge_vertex(1, 63), notch_skirt_vertex, glm::ivec2{0, 1});
@@ -166,7 +174,7 @@ public:
 private:
     [[nodiscard]] auto height(const glm::ivec2 p) const -> float
     {
-        return m_buffers.heights[gather_index(p.x, p.y)];
+        return m_samples->heights[gather_index(p.x, p.y)];
     }
 
     [[nodiscard]] auto quad_present(const int i, const int j) const -> bool
@@ -174,7 +182,7 @@ private:
         if ((i < 0) || (j < 0) || (i >= chunk_quad_count) || (j >= chunk_quad_count)) {
             return false;
         }
-        const std::vector<std::uint8_t>& valid = m_buffers.valid;
+        const std::vector<std::uint8_t>& valid = m_samples->valid;
         return
             (valid[gather_index(i,     j    )] != 0) &&
             (valid[gather_index(i + 1, j    )] != 0) &&
@@ -240,7 +248,7 @@ private:
             std::swap(p1, p2);
         }
         m_surface.insert(m_surface.end(), {grid_vertex(p0), grid_vertex(p1), grid_vertex(p2)});
-        if (m_stride > 1) {
+        if ((m_stride > 1) && (m_samples != nullptr)) {
             measure_triangle(p0, p1, p2);
         }
     }
@@ -256,7 +264,7 @@ private:
         }
         const std::uint32_t a_top = grid_vertex(a);
         const std::uint32_t b_top = grid_vertex(b);
-        m_buffers.skirt_indices.insert(m_buffers.skirt_indices.end(), {a_top, b_top, a_skirt, b_top, b_skirt, a_skirt});
+        m_skirt.insert(m_skirt.end(), {a_top, b_top, a_skirt, b_top, b_skirt, a_skirt});
     }
 
     // Level 0 height at a chunk grid position inside the drawn quads.
@@ -369,11 +377,12 @@ private:
         }
     }
 
-    Chunk_mesh_buffers&         m_buffers;
-    const Chunk_extent&         m_extent;
+    const Chunk_shape&          m_shape;
+    int                         m_stride {1};
     std::vector<std::uint32_t>& m_surface;
-    int                         m_stride{1};
-    float                       m_error {0.0f};
+    std::vector<std::uint32_t>& m_skirt;
+    const Chunk_mesh_buffers*   m_samples{nullptr};
+    float                       m_error  {0.0f};
 };
 
 void clear_buffers(Chunk_mesh_buffers& out)
@@ -390,6 +399,7 @@ void clear_buffers(Chunk_mesh_buffers& out)
         level.skirt_index_count   = 0;
         level.error               = 0.0f;
     }
+    out.shape              = Chunk_shape{};
     out.skirt_depth        = 0.0f;
     out.surface_min_height = 0.0f;
     out.surface_max_height = 0.0f;
@@ -418,13 +428,14 @@ auto build_chunk_mesh(
     // By chunk_has_quads() the first 64 x 64 samples are allocated; column and row 64 depend on the neighbours.
     const bool         column_63 = (out.valid[gather_index(chunk_quad_count, 0)] != 0);
     const bool         row_63    = (out.valid[gather_index(0, chunk_quad_count)] != 0);
-    const Chunk_extent extent{
+    const Chunk_shape shape{
         .x_end          = column_63 ? chunk_quad_count : (chunk_quad_count - 1),
         .z_end          = row_63    ? chunk_quad_count : (chunk_quad_count - 1),
         .corner_missing = column_63 && row_63 && (out.valid[gather_index(chunk_quad_count, chunk_quad_count)] == 0),
         .split_low_z    = column_63 && (out.valid[gather_index(0, -1)] != 0) && (out.valid[gather_index(chunk_quad_count, -1)] == 0),
         .split_low_x    = row_63    && (out.valid[gather_index(-1, 0)] != 0) && (out.valid[gather_index(-1, chunk_quad_count)] == 0)
     };
+    out.shape = shape;
 
     // Samples outside the allocated area get the chunk's lowest height, so they widen no bounds vertically.
     float lowest = std::numeric_limits<float>::max();
@@ -503,7 +514,7 @@ auto build_chunk_mesh(
     for (std::size_t level_index = 0; level_index < chunk_level_count; ++level_index) {
         Chunk_level& level = out.levels[level_index];
         out.skirt_indices.clear();
-        Level_builder builder{out, extent, level.indices, 1 << level_index};
+        Level_builder builder{shape, 1 << static_cast<int>(level_index), level.indices, out.skirt_indices, &out};
         builder.build();
         level.surface_index_count = level.indices.size();
         level.skirt_index_count   = out.skirt_indices.size();
@@ -536,8 +547,8 @@ auto build_chunk_mesh(
     for (int t = 0; t < chunk_vertex_side; ++t) {
         const std::array<glm::ivec2, 4> border{
             glm::ivec2{t, 0},
-            glm::ivec2{extent.x_end, t},
-            glm::ivec2{t, extent.z_end},
+            glm::ivec2{shape.x_end, t},
+            glm::ivec2{t, shape.z_end},
             glm::ivec2{0, t}
         };
         for (std::size_t edge = 0; edge < 4; ++edge) {
@@ -563,6 +574,43 @@ auto build_chunk_mesh(
         out.surface_weights_high[notch_skirt_vertex] = out.surface_weights_high[notch_source];
     }
     return true;
+}
+
+void make_chunk_edge_list(const Chunk_shape& shape, Chunk_edge_list& out)
+{
+    ERHE_VERIFY(is_valid_chunk_shape(shape));
+    out.shape = shape;
+    out.edges.clear();
+    std::vector<std::uint32_t> surface;
+    std::vector<std::uint32_t> skirt;
+    std::unordered_map<std::uint64_t, std::size_t> edge_of_pair;
+    for (std::size_t level_index = 0; level_index < chunk_level_count; ++level_index) {
+        surface.clear();
+        skirt.clear();
+        edge_of_pair.clear();
+        Level_builder builder{shape, 1 << static_cast<int>(level_index), surface, skirt, nullptr};
+        builder.build();
+        const std::size_t first = out.edges.size();
+        for (std::size_t t = 0; t < surface.size(); t += 3) {
+            for (std::size_t corner = 0; corner < 3; ++corner) {
+                const std::uint32_t a     = surface[t + corner];
+                const std::uint32_t b     = surface[t + ((corner + 1) % 3)];
+                const std::uint32_t third = surface[t + ((corner + 2) % 3)];
+                const std::uint64_t key   = (static_cast<std::uint64_t>(std::min(a, b)) << 32) | static_cast<std::uint64_t>(std::max(a, b));
+                const std::unordered_map<std::uint64_t, std::size_t>::iterator found = edge_of_pair.find(key);
+                if (found == edge_of_pair.end()) {
+                    edge_of_pair.emplace(key, out.edges.size());
+                    out.edges.push_back(Chunk_edge{.a = a, .b = b, .third_a = third, .third_b = chunk_edge_no_vertex});
+                    continue;
+                }
+                // The surface is consistently wound, so an edge has at most two triangles, walking it in opposite directions.
+                Chunk_edge& edge = out.edges[found->second];
+                ERHE_VERIFY((edge.third_b == chunk_edge_no_vertex) && (edge.a == b) && (edge.b == a));
+                edge.third_b = third;
+            }
+        }
+        out.levels[level_index] = Chunk_edge_range{.first = first, .count = out.edges.size() - first};
+    }
 }
 
 }

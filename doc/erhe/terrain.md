@@ -62,6 +62,10 @@ into a scene. Every function runs on whichever thread owns the
   a `std::optional`; one that is not set counts as entry 0.
 - `Chunk_mesh_buffers` -- caller-owned output and scratch of
   `build_chunk_mesh()`.
+- `Chunk_shape` -- the drawn quads of a chunk: `x_end`, `z_end`,
+  `corner_missing`, `split_low_z`, `split_low_x`; comparable and ordered.
+- `Chunk_edge_list` -- the surface triangle edges of each level of a chunk
+  shape, `make_chunk_edge_list()`.
 - `Ray_hit` -- the distance in metres along the ray, the local position, the
   geometric normal of the triangle hit (its front side, +Y up) and the
   `Ray_face` hit (`front` or `back`).
@@ -219,6 +223,27 @@ into a scene. Every function runs on whichever thread owns the
     0 the missing quad is left out. Every level covers exactly the quads
     that exist, so all five levels exist and are non-empty while the chunk
     exists.
+  - Shape: after a build that returns true, `Chunk_mesh_buffers::shape`
+    is the `Chunk_shape` of the built chunk, the drawn quads and borders
+    above; after one that returns false it holds no meaning. The surface triangles of
+    every level depend on the shape alone, so chunks of equal shape have
+    equal surface index lists. `is_valid_chunk_shape()` accepts the shapes
+    a build reports: `x_end` and `z_end` each 63 or 64, `corner_missing`
+    only with both at 64, `split_low_z` only with `x_end` 64 and
+    `split_low_x` only with `z_end` 64 (13 shapes).
+  - Edge lists: `make_chunk_edge_list(shape, out)` clears `out` and fills
+    it with the unique edges of each level's surface triangles, level k at
+    `out.levels[k]` (`first`, `count`) in the one list `out.edges`. It runs
+    the builder's level triangulation for the shape, without heights, so
+    its edges are those of the triangles `build_chunk_mesh()` writes; it
+    allocates and is meant to run once per shape. A `Chunk_edge` is four
+    32-bit vertex indices (16 bytes, one `uvec4` in a std430 block): `a`,
+    `b`, `third_a` and `third_b`. Triangle A, one of the edge's
+    triangles, winds a -> b -> `third_a`, so its up facing
+    normal is cross(b - a, `third_a` - a); triangle B winds b -> a ->
+    `third_b`, its normal cross(a - b, `third_b` - b). An edge of one
+    triangle has `third_b` = `chunk_edge_no_vertex` (0xffffffff). No
+    skirt vertex appears. Level 0 of the full shape has 64 * 65 * 2 + 64 * 64 edges.
   - `Chunk_level::indices` holds `surface_index_count` surface indices
     (the cut for edge lines, wireframes and collision), then
     `skirt_index_count` skirt indices; every skirt triangle uses a skirt
@@ -403,7 +428,9 @@ on both triangles, and scratch buffers kept over repeated dabs), the chunk
 build (counts per level, normals, region UV texcoords, error floor, clamped cells and
 the missing corner quad without T-junctions and with errors that bound
 the deviation, negative chunk coordinates, a known bump, skirts, the
-surface indices ending where the skirt begins), the dirty
+surface indices ending where the skirt begins, the edge list of every
+reachable shape and level against the edges of a built chunk of that
+shape), the dirty
 chunk rule, the region byte form, and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,
