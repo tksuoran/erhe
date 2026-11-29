@@ -334,20 +334,13 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   run end to end: it was written on 2026-11-15 while the user's editor was
   open, and only its read-only queries were checked against that editor. Run
   it at the next hand-off and fix what fails.
-- Every Save Scene after the Hotbar's rendertarget node entered the scene
-  (`set_active_tool`, a Hotbar slot key) logs "glTF export: reference
-  material 'Rendertarget Node' has no file-scope asset key - exporting full
-  data": the reference material pass of `parsers/gltf_extensions_export.cpp`
-  walks the scene's meshes and takes the node's `Rendertarget_mesh`, which
-  is not `session_only`, as a candidate. The written file holds neither the
-  node nor the material (checked on a saved `.glb` of
-  `scripts/terrain_verify.py --only-surface`), so only the warning is wrong;
-  the place and surface groups filter it.
-- The Hotbar's rendertarget node outlives its scene: after a Hotbar slot
-  key is pressed with a scene active, "Hotbar imgui host RT node" and
-  "Rendertarget Node" are still alive 60 frames after that scene closes
-  (repro: place a piece, select it, `Hotbar.activate_slot_1`, close the
-  scene; the scene-close watchdog logs them).
+- The Save Scene warning "glTF export: reference material 'Rendertarget
+  Node' has no file-scope asset key" (after the Hotbar's rendertarget node
+  entered the scene) did not appear in 5 saves of
+  `scripts/terrain_verify.py --only-surface` on 2026-11-29. After one
+  `--only-place` run of `scripts/level_tools_verify.py` without it, remove
+  its two warning filters (the surface group's `PAINT_KNOWN_WARNINGS`,
+  the place group's `unrelated` list) and this line.
 - Scene geometry hides the desktop Hotbar: the quad sits 0.7 m in front of
   the hovered view's camera at the bottom of the view, and with the camera
   low and looking level that spot is below the floor. Seen 2026-11-28 in
@@ -675,19 +668,12 @@ carrying 1,000 items.
   `scripts/joint_constraint_assets_verify.py` stops before its first
   check; seen 2026-11-29 on Linux). Defining the macro changes saved
   files: the user decides.
-- `scripts/scene_roundtrip_verify.py` `material_default_sources` fails
-  since a scene save writes every library material: the front reflectance
-  of a leaf preset has no glTF carrier and is lost by the save.
 - `scripts/skeleton_editing_verify.py` (G.1 - G.8) and
   `scripts/ik_interactive_pass_verify.py` section 2 fail on Linux: a new
   scene's viewport and hierarchy windows open as hidden dock tabs and the
   scripts do not isolate the viewport.
 - `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
   bake keeps every mesh with node physics in node space.
-- `scripts/terrain_verify.py` whole: the collision and uv groups (regions
-  in some runs) report the Hotbar rendertarget node's scene-close leak
-  lines, with no Hotbar slot key pressed ("The Hotbar's rendertarget node
-  outlives its scene" above); the surface group filters them.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
   the script attaches to whatever editor holds port 3743.
 - `Mcp_test.property_row_is_addressable_by_its_label` fails in the

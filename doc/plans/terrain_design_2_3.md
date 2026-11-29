@@ -299,9 +299,8 @@ headless Vulkan Release tree), after the user's windowed test.
   geometry and mesh modeling ones, ik_effector, joint_visualization, gi and
   rc_texel pass. The failures of scene_roundtrip, curve, skeleton_editing,
   ik_interactive, joint_constraint_assets and pvs are in
-  `doc/plans/open_items.md` "Verify scripts"; one of them comes from this
-  round (a save now writes unused library materials, and a leaf preset's
-  front reflectance has no glTF carrier).
+  `doc/plans/open_items.md` "Verify scripts"; the one that came from this
+  round (a leaf preset's front reflectance lost by a save) is fixed.
 - Vulkan validation with a textured palette, painting, a height map with
   height blending, the Terrain UV source, edge lines (terrain, skinned and
   wind) and each debug mode: no error.

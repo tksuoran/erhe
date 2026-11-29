@@ -30,6 +30,3 @@ diffuse transmission, double-sided drawing and shadows, glTF
 
 - USD: OpenPBR `geometry_thin_walled` with `subsurface_weight` /
   `transmission_weight` mapped to the leaf model, and the reverse on export.
-- glTF: the front `reflectance` has no glTF carrier (true of every material);
-  a leaf's front reflectance is lost on export until one exists
-  (`KHR_materials_specular` or an `ERHE_material` field).
