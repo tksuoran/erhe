@@ -950,9 +950,10 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
 - A walkability stroke's end, its undo and redo call
   `Terrain_system::on_walkability_changed(terrain)` (main thread), the one
   call site where the scene's navigation state learns that the terrain's
-  navigation input changed. It logs the change at trace level and reaches
-  no navigation state: the navigation build does not read the layer yet
-  (`doc/plans/navigation_walkable_paint.md` A6).
+  navigation input changed. It calls
+  `Scene_root::on_terrain_walkability_changed()`, which passes the change
+  to the scene's `Scene_navigation` (`doc/editor/navigation.md`
+  "Staleness").
 - The layer is part of each `erhe::terrain::Region`, so a region the region
   operation keeps while it is out of the terrain keeps its layer, and a
   resample carries it by the library's rule (an Upsample makes each sample a
@@ -1768,7 +1769,15 @@ the slope is the 45 degree limit, the flank between them is steep polygons
 and nothing else is, the status reports their count and area, a scene image
 with `navigation_mesh` `all` is orange on the flank and one with `reachable`
 has no orange pixel, and a `terrain_slope_radius` edit makes the mesh stale
-until it is set back; no warning or error in the log besides the GPU timer
+until it is set back; on the flat terrain a build with nothing changed is a
+flood alone and a build after a walkability stroke a rebuild, a
+`mark_blocked` line across it cuts the walkable area into two islands with
+every walkable vertex beside the line at the painted border plus the agent
+radius (within one cell), its undo and a build join the area again with the
+area before the line, and save, close, open and a build give the same
+walkability hash and reachable area as before the save; a `mark_walkable`
+stroke up the bell's 60 degree flank joins its top to the ground after a
+build and `clear_walkability` over it separates them again; no warning or error in the log besides the GPU timer
 pool warning) and `--only-surface` (a flat terrain with a 30 m
 plateau of radius 40 m and a snow height of 20 m, three materials of
 distinct base colors as palette with the rule entries: along a pixel row and
@@ -1969,7 +1978,7 @@ radius for a walkability operation, and of the operation in
 walkable with score 1, its edge sample included and the sample beyond it
 automatic, also on the wall, and changes neither the heights, the surface
 map, a chunk nor a body; a navigation mesh built before the stroke is stale
-after it; `clear_walkability` gives the hash of the never painted terrain
+after it, current after its undo and stale after its redo; `clear_walkability` gives the hash of the never painted terrain
 back; `mark_blocked` makes the disk blocked with score -1, a repeat records
 nothing; one undo entry per stroke, three undos and redos restore each
 walkability hash in turn; a `mark_blocked` stroke and its undo under a

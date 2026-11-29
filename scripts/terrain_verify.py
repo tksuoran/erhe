@@ -109,7 +109,11 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   (the first three undone current), a build after a move follows it; a stored mesh reopens stale; a control scene without the terrain has no
   polygon over its area; the plateau's wall has steep polygons; over a bell the walkable border lies within 1.5 cells plus the library's
   border accuracy of the slope-limit circles, the flank is steep polygons drawn orange with navigation_mesh all and no orange with
-  reachable, and a terrain_slope_radius edit makes the mesh stale until it is set back;
+  reachable, and a terrain_slope_radius edit makes the mesh stale until it is set back; a build with nothing changed
+  floods alone and one after a walkability stroke rebuilds; a mark_blocked line cuts the flat terrain's walkable area
+  in two with the agent radius beside the painted border, its undo joins it again, save, close, open keep the line for
+  the next build; a mark_walkable stroke up the bell's 60 degree flank joins its top to the ground and
+  clear_walkability separates them again;
 - surface: a flat terrain with a 30 m plateau (a steep wall, a snow top above the snow height of 20 m) and three
   materials of distinct base colors as palette with rule entries; along a row and a column of pixels the resolved base color (shader debug 37) is the mix of the palette
   colors by the terrain_get_height weights at each pixel's world position (flat ground, the wall, the snow top and a
@@ -181,7 +185,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   remove and its undo, Upsample (each painted sample a 2 x 2 block) and Downsample (the original bit for bit) keep the
   layer; a save of the never painted terrain writes no walkability item, a painted one writes one per painted region,
   a cleared region's item is removed, and save, close, open keeps the layer; a navigation mesh built before a stroke
-  is stale after it; the log has no warning or error;
+  is stale after it, current after its undo and stale again after its redo; the log has no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
@@ -3975,6 +3979,159 @@ def run_navigation(editor):
           f"{len(vertices)} vertices, {len(on_terrain_area)} over the terrain area, meshes {status.get('input_mesh_count')}")
     editor.close(control)
     run_navigation_border(editor)
+    run_navigation_blocked(editor)
+    run_navigation_walkable(editor)
+
+
+# A mark_blocked line along x = 0 across the flat terrain: samples |x| <= 1 blocked, the zero line at |x| = 1.5.
+NAV_CUT_RADIUS = 1.5
+NAV_CUT_EDGE   = 1.5
+NAV_AGENT_RADIUS = 0.3
+NAV_FAR        = [20.0, NAV_HEIGHT + 0.5, 20.0]  # beyond the line from the seed at x -20
+
+
+def navigation_counts(editor, scene):
+    status = editor.call("get_navigation_status", {"scene_name": scene})
+    return status, status.get("build_count", 0), status.get("flood_count", 0)
+
+
+def cut_border_figures(editor, scene):
+    """The |x| of the walkable polygon vertices near the cut, per side: (lowest, highest) on -x and on +x."""
+    _, vertices = navigation_vertices(editor, scene)
+    near_cut = [v for v in vertices if (abs(v[0]) < 3.0) and (abs(v[2]) < 28.0)]
+    sides = []
+    for sign in (-1.0, 1.0):
+        side = [abs(v[0]) for v in near_cut if (v[0] * sign) > 0.0]
+        sides.append((min(side), max(side), len(side)) if side else (0.0, 0.0, 0))
+    return sides, [v for v in near_cut if abs(v[0]) < NAV_CUT_EDGE]
+
+
+def run_navigation_blocked(editor):
+    """A painted Blocked line cuts the walkable area in two with the agent radius margin on each side (W4), a build after
+    a walkability stroke rebuilds (not the flood alone), its undo joins the area again, and save, close, open keep the
+    layer for the next build (doc/plans/navigation_walkable_paint.md step 3)."""
+    scene = navigation_scene(editor, with_terrain=True)
+    navigation_build(editor, scene)
+    joined, builds, floods = navigation_counts(editor, scene)
+    again = navigation_build(editor, scene)
+    _, builds_again, floods_again = navigation_counts(editor, scene)
+    # Control for the next check: an unchanged input is flooded again, not rebuilt.
+    check("navigation blocked: a build with nothing changed floods the installed mesh again without a rebuild",
+          (again.get("state") == "done") and (builds_again == builds) and (floods_again == floods + 1),
+          f"builds {builds} -> {builds_again}, floods {floods} -> {floods_again}")
+
+    far_before = editor.call("navigation_find_point", {"scene_name": scene, "position": NAV_FAR})
+    line = [[0.0, float(z)] for z in range(-31, 32)]
+    cut = stroke(editor, scene, NAV_NAME, "mark_blocked", line, radius=NAV_CUT_RADIUS, shape="circle")
+    stale = editor.call("get_navigation_status", {"scene_name": scene})
+    job = navigation_build(editor, scene)
+    split, builds_cut, floods_cut = navigation_counts(editor, scene)
+    far_cut = editor.call("navigation_find_point", {"scene_name": scene, "position": NAV_FAR})
+    # A build's install counts a build and a flood, a flood alone's a flood.
+    check("navigation blocked: a build after a walkability stroke rebuilds the mesh (build count up), not the flood alone",
+          cut.get("recorded") and stale.get("stale") and (job.get("state") == "done") and (builds_cut == builds_again + 1)
+          and (floods_cut == floods_again + 1) and not split.get("stale"),
+          f"stroke {cut.get('recorded')}, stale {stale.get('stale_reasons')}, job {job.get('state')} {job.get('error', '')[:200]}, "
+          f"builds {builds_again} -> {builds_cut}, floods {floods_again} -> {floods_cut}")
+    check("navigation blocked: a mark_blocked line across the flat terrain cuts the walkable area in two islands, the far side "
+          "found but not reachable from the seed, the reachable area about half the area before",
+          far_before.get("found") and far_before.get("reachable") and far_cut.get("found") and (far_cut.get("reachable") is False)
+          and (joined.get("island_count") == 1) and (split.get("island_count") == 2) and (split.get("reachable_island_count") == 1)
+          and (0.4 * joined.get("reachable_area", 0.0) < split.get("reachable_area", 0.0) < 0.6 * joined.get("reachable_area", 0.0)),
+          f"far before {far_before.get('reachable')}, after {far_cut.get('reachable')}, islands {joined.get('island_count')} -> "
+          f"{split.get('island_count')} ({split.get('reachable_island_count')} reachable), reachable area {joined.get('reachable_area')} -> "
+          f"{split.get('reachable_area')}")
+    sides, inside = cut_border_figures(editor, scene)
+    expected = NAV_CUT_EDGE + NAV_AGENT_RADIUS
+    tolerance = NAV_CELL_SIZE
+    print(f"INFO: navigation blocked: walkable vertices by the cut at |x| {sides[0][0]:.3f} .. {sides[0][1]:.3f} ({sides[0][2]}) on -x, "
+          f"{sides[1][0]:.3f} .. {sides[1][1]:.3f} ({sides[1][2]}) on +x; the painted border at {NAV_CUT_EDGE} m", flush=True)
+    check(f"navigation blocked: on each side of the line the walkable border keeps the agent radius from the painted border "
+          f"(every walkable vertex by the cut at |x| {expected:.2f} m within one cell), none within the painted band",
+          all((count >= 4) and (abs(lowest - expected) <= tolerance) and (abs(highest - expected) <= tolerance) for lowest, highest, count in sides)
+          and not inside,
+          f"-x {sides[0]}, +x {sides[1]}, vertices in the band {inside[:3]}")
+    cut_status = split
+
+    editor.call("undo")
+    editor.wait_idle()
+    navigation_build(editor, scene)
+    rejoined, _, _ = navigation_counts(editor, scene)
+    far_undone = editor.call("navigation_find_point", {"scene_name": scene, "position": NAV_FAR})
+    check("navigation blocked: the undo of the line and a build join the area again: one island, the far side reachable, the area before the line",
+          (rejoined.get("island_count") == 1) and far_undone.get("reachable")
+          and (abs(rejoined.get("reachable_area", 0.0) - joined.get("reachable_area", 0.0)) <= 1.0e-3 * joined.get("reachable_area", 1.0)),
+          f"islands {rejoined.get('island_count')}, far {far_undone.get('reachable')}, area {rejoined.get('reachable_area')} / {joined.get('reachable_area')}")
+
+    editor.call("redo")
+    editor.wait_idle()
+    navigation_build(editor, scene)
+    redone, _, _ = navigation_counts(editor, scene)
+    saved_hash = terrain_get_named(editor, scene, NAV_NAME)["walkability_hash"]
+    path = os.path.join(OUTPUT_DIR, "navigation_blocked.glb")
+    save_scene(editor, scene, path)
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened_hash = terrain_get_named(editor, reopened, NAV_NAME)["walkability_hash"]
+    opened_job = navigation_build(editor, reopened)
+    opened, _, _ = navigation_counts(editor, reopened)
+    far_opened = editor.call("navigation_find_point", {"scene_name": reopened, "position": NAV_FAR})
+    check("navigation blocked: save, close and open keep the painted line: the same walkability hash, and a build gives the reachable "
+          "area and islands of the build before the save, not those of the unpainted terrain",
+          (opened_hash == saved_hash) and (opened_job.get("state") == "done") and (opened.get("island_count") == 2) and (far_opened.get("reachable") is False)
+          and (abs(opened.get("reachable_area", 0.0) - redone.get("reachable_area", 0.0)) <= 1.0e-3 * redone.get("reachable_area", 1.0))
+          and (abs(redone.get("reachable_area", 0.0) - cut_status.get("reachable_area", 0.0)) <= 1.0e-3 * cut_status.get("reachable_area", 1.0)),
+          f"hash kept {opened_hash == saved_hash}, job {opened_job.get('state')} {opened_job.get('error', '')[:200]}, islands {opened.get('island_count')}, "
+          f"far {far_opened.get('reachable')}, area {opened.get('reachable_area')} / before the save {redone.get('reachable_area')} "
+          f"(unpainted {joined.get('reachable_area')})")
+    editor.close(reopened)
+
+
+def run_navigation_walkable(editor):
+    """A mark_walkable stroke up the bell's 60 degree flank (steeper than agent_max_slope, under the 68 degree connect
+    limit) joins the top to the ground; clear_walkability over it separates them again (doc/editor/navigation.md "Areas")."""
+    scene = create_scene(editor)
+    editor.call("terrain_create", dict(NAV_ARGS, name=NAV_BELL_NAME, scene_name=scene))
+    editor.wait_idle()
+    editor.set_export_settings(scene, {})
+    editor.call("create_node", {"scene_name": scene, "name": "nav seed", "position": NAV_SEED})
+    editor.wait_idle()
+    editor.call("navigation_set_seed", {"scene_name": scene, "node": "nav seed"})
+    editor.wait_idle()
+    stroke(editor, scene, NAV_BELL_NAME, "raise", [NAV_BELL_CENTER], radius=NAV_BELL_RADIUS, strength=NAV_BELL_HEIGHT,
+           falloff=1.0, time_step=1.0, shape="circle")
+    peak = editor.call("terrain_get_height", {"scene_name": scene, "terrain_name": NAV_BELL_NAME, "x": NAV_BELL_CENTER[0], "z": NAV_BELL_CENTER[1]})["height"]
+    top_position = [NAV_BELL_CENTER[0], peak + 0.5, NAV_BELL_CENTER[1]]
+
+    def top():
+        return editor.call("navigation_find_point", {"scene_name": scene, "position": top_position})
+
+    navigation_build(editor, scene)
+    apart = top()
+    apart_status, builds, _ = navigation_counts(editor, scene)
+    ramp = [[NAV_BELL_CENTER[0] + float(t), NAV_BELL_CENTER[1]] for t in range(0, 23)]
+    marked = stroke(editor, scene, NAV_BELL_NAME, "mark_walkable", ramp, radius=2.0, shape="circle")
+    job = navigation_build(editor, scene)
+    joined = top()
+    joined_status, builds_joined, _ = navigation_counts(editor, scene)
+    check("navigation walkable: a mark_walkable stroke up the bell's 60 degree flank joins its top to the ground after a build: "
+          "the top, another island before, is reachable from the seed on the ground",
+          apart.get("found") and (apart.get("reachable") is False) and marked.get("recorded") and (job.get("state") == "done")
+          and (builds_joined == builds + 1) and joined.get("found") and joined.get("reachable")
+          and (abs(joined.get("point", [0, 0, 0])[1] - peak) < 0.5)
+          and (joined_status.get("reachable_area", 0.0) > apart_status.get("reachable_area", 0.0)),
+          f"peak {peak:.2f}, top before {json.dumps(apart)[:160]}, after {json.dumps(joined)[:160]}, job {job.get('state')} "
+          f"{job.get('error', '')[:200]}, reachable area {apart_status.get('reachable_area')} -> {joined_status.get('reachable_area')}")
+    cleared = stroke(editor, scene, NAV_BELL_NAME, "clear_walkability", ramp, radius=2.5, shape="circle")
+    navigation_build(editor, scene)
+    separated = top()
+    separated_status, _, _ = navigation_counts(editor, scene)
+    check("navigation walkable: clear_walkability over the stroke and a build separate the top from the ground again, the reachable "
+          "area that of the build before the stroke",
+          cleared.get("recorded") and separated.get("found") and (separated.get("reachable") is False)
+          and (abs(separated_status.get("reachable_area", 0.0) - apart_status.get("reachable_area", 0.0)) <= 1.0e-3 * apart_status.get("reachable_area", 1.0)),
+          f"top {json.dumps(separated)[:160]}, reachable area {separated_status.get('reachable_area')} / {apart_status.get('reachable_area')}")
+    editor.close(scene)
 
 
 # A bell on a flat terrain of one region of 64 samples at 1 m: one raise dab (shape circle, falloff 1) gives
@@ -6731,6 +6888,14 @@ def run_walkability(editor):
     check("walkability: a navigation mesh built before a walkability stroke is stale after it (geometry changed)",
           (job.get("state") == "done") and not built.get("stale") and stale.get("stale") and ("geometry changed" in (stale.get("stale_reasons") or [])),
           f"job {job.get('state')}, before {built.get('stale_reasons')}, after {stale.get('stale_reasons')}")
+    walk_call(editor, scene, "undo")
+    stroke_undone = editor.call("get_navigation_status", {"scene_name": scene})
+    walk_call(editor, scene, "redo")
+    stroke_redone = editor.call("get_navigation_status", {"scene_name": scene})
+    check("walkability: the undo of that stroke makes the navigation mesh current again (the layer's hash is the built one) and its redo stale again",
+          stale.get("stale") and not stroke_undone.get("stale") and stroke_redone.get("stale")
+          and (stroke_redone.get("stale_reasons") == ["geometry changed"]) and (walk_hash(editor, scene) == walkable["walkability_hash"]),
+          f"after the undo {stroke_undone.get('stale_reasons')}, after the redo {stroke_redone.get('stale_reasons')}")
 
     cleared = walk_stroke(editor, scene, "clear_walkability", [WALK_A, wall])
     hashes.append(cleared["walkability_hash"])
