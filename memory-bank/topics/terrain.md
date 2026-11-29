@@ -94,11 +94,14 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   Terrain group's rows pushed the region grid out of the pane (found at
   the review on 2026-11-29). New rows go at the end of the group, below
   the grid.
-- Two coders in two worktrees edit shared files safely when each brief
-  names the other's files and tells the coder to keep its edits local
-  (the terrain MCP file, `mcp_tools.json`, the terrain document); the only
-  cherry-pick conflicts then are `CHANGELOG.md` and the plan documents the
-  orchestrator also edits. The merged `main` is compiled once afterwards.
+- Two coders in two worktrees edit shared files safely only while their
+  edits land in different places: units that both add a Terrain tool
+  operation or setting (a config version bump, a Tool Properties row, a
+  `terrain_stroke` argument, a verify group) conflict in eight files
+  (tint against content follow, 2026-11-30). Run one such unit at a
+  time; when two were built anyway, a fresh coder rebases the later
+  commit in its worktree, keeps both sides and runs both units' groups.
+  The merged `main` is compiled once afterwards.
 - A coder's design that reads right can rest on a wrong premise about the
   existing code (chunk texcoords restarting at 0 per region, which would
   have put a texture seam on every region border): the brief's "check the
