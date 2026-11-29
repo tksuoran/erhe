@@ -412,6 +412,23 @@ TEST(Navigation, build_record_round_trips_bit_exactly)
     EXPECT_EQ(editor::write_navigation_mesh(*read_back, read_record), bytes);
 }
 
+TEST(Navigation, byte_form_keeps_the_terrain_slope_radius)
+{
+    Test_geometry geometry;
+    geometry.add_floor(-10.0f, -10.0f, 10.0f, 10.0f, 0.0f);
+    Navigation_build_settings settings{};
+    settings.terrain_slope_radius = 0x1.333334p+0f;
+    std::unique_ptr<Navigation_mesh> mesh = build(geometry, settings);
+    ASSERT_TRUE(mesh);
+    const std::vector<uint8_t>      bytes = editor::write_navigation_mesh(*mesh, editor::Navigation_build_record{});
+    editor::Navigation_build_record record;
+    std::string                     error;
+    std::unique_ptr<Navigation_mesh> read_back = editor::read_navigation_mesh(bytes, record, error);
+    ASSERT_TRUE(read_back) << error;
+    EXPECT_EQ(std::bit_cast<uint32_t>(read_back->get_settings().terrain_slope_radius), std::bit_cast<uint32_t>(settings.terrain_slope_radius));
+    EXPECT_EQ(editor::write_navigation_mesh(*read_back, record), bytes);
+}
+
 TEST(Navigation, older_byte_form_version_is_refused)
 {
     Test_geometry geometry;
@@ -847,6 +864,9 @@ TEST(Navigation, byte_form_round_trip_keeps_the_areas)
         steep_count += (actual[i].area_type == Navigation_area::steep) ? 1 : 0;
     }
     EXPECT_GT(steep_count, 0u);
+    EXPECT_EQ(read_back->get_totals().steep_polygon_count, steep_count);
+    EXPECT_GT(read_back->get_totals().steep_area, 0.0);
+    EXPECT_EQ(read_back->get_totals().polygon_count, actual.size() - steep_count);
     EXPECT_EQ(read_back->get_islands().size(), 2u);
     const glm::vec3 ramp_middle{0.5f * level.run, 0.5f * Ramp_between_floors::height, 0.0f};
     EXPECT_FALSE(read_back->find_nearest_point(ramp_middle, glm::vec3{0.2f, 0.3f, 0.2f}).found);

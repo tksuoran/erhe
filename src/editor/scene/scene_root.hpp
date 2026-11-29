@@ -172,6 +172,7 @@ public:
     static constexpr erhe::scene::Layer_id rendertarget = 5;
     static constexpr erhe::scene::Layer_id bone         = 6;
     static constexpr erhe::scene::Layer_id navigation   = 7;
+    static constexpr erhe::scene::Layer_id navigation_steep = 8;
 };
 
 class Scene_layers
@@ -203,6 +204,7 @@ private:
     std::shared_ptr<erhe::scene::Mesh_layer>  m_rendertarget;
     std::shared_ptr<erhe::scene::Mesh_layer>  m_bone;
     std::shared_ptr<erhe::scene::Mesh_layer>  m_navigation;
+    std::shared_ptr<erhe::scene::Mesh_layer>  m_navigation_steep; // its steep polygons: no flag bit tells them from the unreachable ones
     std::shared_ptr<erhe::scene::Light_layer> m_light;
 };
 

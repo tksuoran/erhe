@@ -695,7 +695,7 @@
     "name": "navigation_set_seed"
   },
   {
-    "description": "The navigation state of a scene (doc/editor/navigation.md \"MCP\"): available (a navigation mesh is installed), pending (a navigation_build of the scene is queued or running), stale and stale_reasons (\"geometry changed\": an input mesh moved, changed its primitives or left, or a candidate mesh entered; \"settings changed\": a build setting differs from the built ones - the seed search extents alone do not count; \"seeds changed\": the seed set or a seed point differs; each ends when an undo makes the values equal again), the totals (polygon_count, reachable_polygon_count, island_count and reachable_island_count - sets of polygons joined by neighbour links, see get_navigation_summary - total_area, reachable_area in square meters), tile_count, input_mesh_count, input_shape_count (a primitive several nodes share counts once), input_triangle_count, skipped_mesh_count and skipped_meshes (input meshes that yielded no triangles), build_ms, flood_ms, build_count and flood_count (installed since the scene opened; a flood-only build adds to flood_count alone), built_seeds (per seed of the build: node, uid, point and result {found, polygon, snapped_point} or {found: false, reason}), status_text, seed_count and seeds (the current seed nodes: node name, id, uid and point - the node's origin in the scene root's space). Answered while a scene save or build runs.",
+    "description": "The navigation state of a scene (doc/editor/navigation.md \"MCP\"): available (a navigation mesh is installed), pending (a navigation_build of the scene is queued or running), stale and stale_reasons (\"geometry changed\": an input mesh moved, changed its primitives or left, or a candidate mesh entered; \"settings changed\": a build setting differs from the built ones - the seed search extents alone do not count; \"seeds changed\": the seed set or a seed point differs; each ends when an undo makes the values equal again), the totals (polygon_count, reachable_polygon_count, island_count and reachable_island_count - sets of polygons joined by neighbour links, see get_navigation_summary - total_area, reachable_area in square meters; these count walkable polygons only), steep_polygon_count and steep_area (the steep polygons: display only, never reachable), tile_count, input_mesh_count, input_shape_count (a primitive several nodes share counts once), input_triangle_count, skipped_mesh_count and skipped_meshes (input meshes that yielded no triangles), build_ms, flood_ms, build_count and flood_count (installed since the scene opened; a flood-only build adds to flood_count alone), built_seeds (per seed of the build: node, uid, point and result {found, polygon, snapped_point} or {found: false, reason}), status_text, seed_count and seeds (the current seed nodes: node name, id, uid and point - the node's origin in the scene root's space). Answered while a scene save or build runs.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -743,7 +743,7 @@
     "name": "navigation_clear"
   },
   {
-    "description": "Set the Navigation Mesh mode of the Debug Visualization popup (doc/editor/navigation.md \"Visualization\") in every viewport, or in the one titled 'viewport': off, reachable (the reachable polygons, green, the default) or all (the unreachable ones too, magenta). The setting is per view; the viewports draw the scene's \"Navigation Mesh\" node by it from the next frame. render_scene_image takes its own navigation_mesh argument. Returns {viewports: [{viewport, mode}]}.",
+    "description": "Set the Navigation Mesh mode of the Debug Visualization popup (doc/editor/navigation.md \"Visualization\") in every viewport, or in the one titled 'viewport': off, reachable (the reachable polygons, green, the default) or all (the unreachable ones too, magenta, and the steep ones, orange). The setting is per view; the viewports draw the scene's \"Navigation Mesh\" node by it from the next frame. render_scene_image takes its own navigation_mesh argument. Returns {viewports: [{viewport, mode}]}.",
     "inputSchema": {
       "properties": {
         "mode": {
@@ -768,7 +768,7 @@
     "name": "navigation_set_visualization"
   },
   {
-    "description": "The polygons of a scene's navigation mesh (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, bounds_min, bounds_max, polygon_count, matching_count (polygons that pass reachable_only), returned_count, truncated, and polygons [{index, tile, vertices [[x, y, z], ...], area (square meters, from the detail triangles), reachable}].",
+    "description": "The polygons of a scene's navigation mesh (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, bounds_min, bounds_max, polygon_count, matching_count (polygons that pass reachable_only), returned_count, truncated, and steep_polygon_count, and polygons [{index, tile, vertices [[x, y, z], ...], area (square meters, from the detail triangles), area_type (walkable or steep), reachable}]; polygon_count counts the steep polygons.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -792,7 +792,7 @@
     "name": "get_navigation_mesh"
   },
   {
-    "description": "Compact description of a scene's walkable area (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, stale (the mesh still answers when stale), total_area and reachable_area (square meters), polygon_count, island_count and reachable_island_count, the islands largest first [{id, area, polygon_count, bounds_min, bounds_max (over the detail surface, so their y is the height range), reachable, point (centroid of the island's largest polygon)}] up to max_islands (returned_island_count, truncated), and failed_seeds [{node, point, reason}] of the last flood. get_navigation_mesh is the detailed read. Answered while a scene save or build runs.",
+    "description": "Compact description of a scene's walkable area (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, stale (the mesh still answers when stale), total_area and reachable_area (square meters), polygon_count (walkable polygons), steep_polygon_count and steep_area, island_count and reachable_island_count, the islands largest first [{id, area, polygon_count, bounds_min, bounds_max (over the detail surface, so their y is the height range), reachable, point (centroid of the island's largest polygon)}] up to max_islands (returned_island_count, truncated), and failed_seeds [{node, point, reason}] of the last flood. get_navigation_mesh is the detailed read. Answered while a scene save or build runs.",
     "inputSchema": {
       "properties": {
         "scene_name": {

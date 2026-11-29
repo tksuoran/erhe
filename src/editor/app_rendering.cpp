@@ -679,12 +679,17 @@ App_rendering::App_rendering(
         .require_at_least_one_bit_set = 0,
         .require_all_bits_clear       = editor::Editor_item_flags::navigation_reachable
     };
-    const auto make_navigation_fill = [&](const std::string_view name, const Item_filter& filter, const Navigation_mesh_visualization shown_from) {
+    const Item_filter filter_navigation_steep{
+        .require_all_bits_set         = Item_flags::visible | Item_flags::active | editor::Editor_item_flags::navigation_mesh,
+        .require_at_least_one_bit_set = 0,
+        .require_all_bits_clear       = editor::Editor_item_flags::navigation_reachable
+    };
+    const auto make_navigation_fill = [&](const std::string_view name, const erhe::scene::Layer_id layer, const Item_filter& filter, const Navigation_mesh_visualization shown_from) {
         return make_composition_pass(
             name,
             Composition_pass_data{
                 .ignore_exposure      {true},
-                .mesh_layers          {Mesh_layer_id::navigation},
+                .mesh_layers          {layer},
                 .blending_mode_policy {Blending_mode_policy::translucent_primitives_only},
                 .primitive_mode       {Primitive_mode::polygon_fill},
                 .filter               {filter},
@@ -693,12 +698,19 @@ App_rendering::App_rendering(
             not_selected
         );
     };
-    const auto make_navigation_borders = [&](const std::string_view name, const uint32_t group, const Item_filter& filter, const glm::vec4& color, const Navigation_mesh_visualization shown_from) {
+    const auto make_navigation_borders = [&](
+        const std::string_view              name,
+        const uint32_t                      group,
+        const erhe::scene::Layer_id         layer,
+        const Item_filter&                  filter,
+        const glm::vec4&                    color,
+        const Navigation_mesh_visualization shown_from
+    ) {
         return make_composition_pass(
             name,
             Composition_pass_data{
                 .content_wide_line_group {group},
-                .mesh_layers             {Mesh_layer_id::navigation},
+                .mesh_layers             {layer},
                 .blending_mode_policy    {Blending_mode_policy::override_with_base_render_pipeline},
                 .primitive_mode          {Primitive_mode::edge_lines},
                 .filter                  {filter},
@@ -716,10 +728,12 @@ App_rendering::App_rendering(
             not_selected
         );
     };
-    make_navigation_fill("Navigation mesh reachable",   filter_navigation_reachable,   Navigation_mesh_visualization::reachable);
-    make_navigation_fill("Navigation mesh unreachable", filter_navigation_unreachable, Navigation_mesh_visualization::all);
-    navigation_borders_reachable   = make_navigation_borders("Navigation mesh reachable borders",   4, filter_navigation_reachable,   glm::vec4{0.0f, 0.30f, 0.05f, 1.0f}, Navigation_mesh_visualization::reachable);
-    navigation_borders_unreachable = make_navigation_borders("Navigation mesh unreachable borders", 5, filter_navigation_unreachable, glm::vec4{0.35f, 0.0f, 0.20f, 1.0f}, Navigation_mesh_visualization::all);
+    make_navigation_fill("Navigation mesh reachable",   Mesh_layer_id::navigation,       filter_navigation_reachable,   Navigation_mesh_visualization::reachable);
+    make_navigation_fill("Navigation mesh unreachable", Mesh_layer_id::navigation,       filter_navigation_unreachable, Navigation_mesh_visualization::all);
+    make_navigation_fill("Navigation mesh steep",       Mesh_layer_id::navigation_steep, filter_navigation_steep,       Navigation_mesh_visualization::all);
+    navigation_borders_reachable   = make_navigation_borders("Navigation mesh reachable borders",   4, Mesh_layer_id::navigation,       filter_navigation_reachable,   glm::vec4{0.0f,  0.30f, 0.05f, 1.0f}, Navigation_mesh_visualization::reachable);
+    navigation_borders_unreachable = make_navigation_borders("Navigation mesh unreachable borders", 5, Mesh_layer_id::navigation,       filter_navigation_unreachable, glm::vec4{0.35f, 0.0f,  0.20f, 1.0f}, Navigation_mesh_visualization::all);
+    navigation_borders_steep       = make_navigation_borders("Navigation mesh steep borders",       6, Mesh_layer_id::navigation_steep, filter_navigation_steep,       glm::vec4{0.45f, 0.20f, 0.0f,  1.0f}, Navigation_mesh_visualization::all);
 #endif
 
     auto brush = make_composition_pass(
@@ -1303,6 +1317,7 @@ void App_rendering::prepare_wide_line_feed(
     feed_pass(ghost_edge_lines.get());
     feed_pass(navigation_borders_reachable.get());
     feed_pass(navigation_borders_unreachable.get());
+    feed_pass(navigation_borders_steep.get());
 }
 
 auto App_rendering::composition_passes() const -> const std::vector<std::shared_ptr<Composition_pass>>&

@@ -127,6 +127,7 @@ Scene_layers::Scene_layers()
     m_tool         = std::make_shared<Mesh_layer>("tool",         editor::Editor_item_flags::tool,         Mesh_layer_id::tool);
     m_bone         = std::make_shared<Mesh_layer>("bone",         editor::Editor_item_flags::bone_proxy,   Mesh_layer_id::bone);
     m_navigation   = std::make_shared<Mesh_layer>("navigation",   editor::Editor_item_flags::navigation_mesh, Mesh_layer_id::navigation);
+    m_navigation_steep = std::make_shared<Mesh_layer>("navigation steep", editor::Editor_item_flags::navigation_mesh, Mesh_layer_id::navigation_steep);
 
     m_light        = std::make_shared<Light_layer>("lights", 0);
 }
@@ -140,6 +141,7 @@ void Scene_layers::add_layers_to_scene(erhe::scene::Scene& scene)
     scene.add_mesh_layer(m_tool);
     scene.add_mesh_layer(m_bone);
     scene.add_mesh_layer(m_navigation);
+    scene.add_mesh_layer(m_navigation_steep);
 
     scene.add_light_layer(m_light);
 }

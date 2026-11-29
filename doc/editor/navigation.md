@@ -49,7 +49,9 @@ and the editor log only, so `editor_navigation_tests`
 - `Navigation_mesh` (`navigation_mesh.hpp`): owns the Detour navigation mesh
   and, filled from it in tile grid order, the vertices, polygons (vertex
   indices, neighbours across tiles, detail triangles, area in square meters,
-  `area_type`, island, `reachable` flag), the bounds, the totals, the islands and one
+  `area_type`, island, `reachable` flag), the bounds, the totals
+  (`Navigation_totals`: the walkable polygons' counts and areas, and the
+  steep polygons' count and area apart), the islands and one
   Detour query ("Islands and queries"). `fill_from_detour()` fills them; the
   build and the read of the byte form call it.
   `mark_reachable()` finds per seed the nearest polygon within the seed
@@ -78,10 +80,11 @@ Each span and polygon carries a Recast area id, `Navigation_area`
 - A mesh of `Navigation_input` without triangle areas is classified by
   Recast's slope test (`rcMarkWalkableTriangles`): a triangle up to
   `agent_max_slope` is `walkable`, a steeper one has no area. So a wall
-  gives no polygon. Every input mesh of the editor's build is such a mesh.
+  gives no polygon. Every input mesh of the editor's build but a terrain's
+  is such a mesh.
 - A mesh with triangle areas skips the slope test: each triangle has its
   `Navigation_triangle_area`, `walkable`, `forced_walkable`, `steep` or
-  `blocked` (no area). A count that differs from the mesh's triangle count,
+  `blocked` (no area). A terrain is such a mesh ("Input"). A count that differs from the mesh's triangle count,
   or a value outside the four, fails the build.
 - Where the rasterization merges the spans of several triangles in one voxel
   column and their tops lie within `agent_max_climb`, the span takes the
@@ -158,7 +161,7 @@ The queries run on the main thread, in the scene root's space:
 
 `Navigation_settings` (codegen, `src/editor/config/definitions/navigation_settings.py`)
 is the field `navigation` of the scene's export settings
-(`Scene_export_settings` version 6; `doc/editor/prepared_assets.md`
+(version 2; `Scene_export_settings` version 6; `doc/editor/prepared_assets.md`
 "Export settings"). The editor's default export settings carry the defaults
 below, so a scene gets them with "Add Export Settings", and export settings
 of an earlier version read them.
@@ -171,7 +174,7 @@ of an earlier version read them.
 | `agent_height` | Float | 1.8 | Free height a walkable span needs, meters |
 | `agent_radius` | Float | 0.3 | The walkable area is eroded by this distance from every obstacle, meters |
 | `agent_max_climb` | Float | 0.4 | Highest step that connects two spans, meters |
-| `agent_max_slope` | Float | 45 | Steepest walkable triangle, degrees from horizontal |
+| `agent_max_slope` | Float | 45 | Steepest walkable ground, degrees from horizontal: of a mesh triangle, or of a terrain's smoothed heights ("Input") |
 | `region_min_size` | Float | 1.2 | Regions smaller than this edge squared are dropped, meters |
 | `region_merge_size` | Float | 3.0 | Regions smaller than this edge squared merge into a neighbour, meters |
 | `partitioning` | `Navigation_partitioning` | `watershed` | `watershed`, `monotone` or `layers` (Recast's three region builders) |
@@ -182,6 +185,7 @@ of an earlier version read them.
 | `detail_sample_max_error` | Float | 0.1 | Detail mesh height error, meters |
 | `tile_size` | Float | 19.2 | Tile edge, meters (128 cells at the default cell size) |
 | `region_min`, `region_max` | Vec3 | 0 | Build bounds in the input's space; both zero: the union of the input bounds |
+| `terrain_slope_radius` | Float | 0.3 | A terrain's slope is of its heights smoothed over this radius, meters; 0 (or under one sample spacing) gives the slope of the unsmoothed heights. Added in version 2 |
 | `seed_search_radius` | Float | 1.0 | Horizontal half extent of a seed's polygon search, meters |
 | `seed_search_height` | Float | 3.0 | Vertical half extent of that search, meters |
 
@@ -262,25 +266,46 @@ The chunk meshes of terrains are input although they are session-only:
 a terrain's chunk root (`find_chunk_terrain()`, `doc/editor/terrain.md`
 "Navigation"), and `is_navigation_input_admitted()` (the flag admission with
 `session_only` waived for such a mesh) is the admission the job, the
-staleness hooks and the opened scene's input check use. A chunk is read from
-the soup its terrain keeps resident for collision (`Terrain_chunk::surface`),
-up to level 0's surface index count, so its skirt triangles are not input.
+staleness hooks and the opened scene's input check use.
 
 The job's main-thread start lists the meshes with their root-relative
 transforms (`inverse(root.world_from_node) * world_from_node`, the
 world-space bake's space) and the render shapes of their primitives, and
-holds each distinct shape, and for a terrain chunk the chunk's resident
-soup with its level 0 surface index count (`Terrain::find_chunk()`). On the
-worker each shape is read once, however
-many nodes share it: a chunk's held soup up to that count, its triangle soup (`Primitive_shape::get_triangle_soup()`,
-resident or read back from its file) or, for a geometry-normative shape, the
-triangles `erhe::primitive::derive_triangle_soup()` derives from its Geometry
-(one derive per Geometry at a time) - the two sources an Export reads for the
-mesh keys. The positions are transformed per node; a transform with a
-negative determinant flips each triangle's winding, so a mirrored floor stays
-walkable. A mesh that yields no triangles (a soup that cannot be read, a shape
-without facets) is left out, counted in `skipped_mesh_count` and named in the
-log and in the status.
+holds each distinct shape. A terrain chunk gives no triangles of its own:
+the start holds the chunk's terrain once, however many of its chunks are
+admitted, with the terrain's root-relative transform and the hash of its
+walkability layer (`Terrain_data::hash_walkability()`), which each chunk's
+entry records ("Staleness"). On the worker each shape is read once, however
+many nodes share it: its triangle soup
+(`Primitive_shape::get_triangle_soup()`, resident or read back from its
+file) or, for a geometry-normative shape, the triangles
+`erhe::primitive::derive_triangle_soup()` derives from its Geometry (one
+derive per Geometry at a time) - the two sources an Export reads for the
+mesh keys. A chunk's resident collision soup (`Terrain_chunk::surface`) is
+read for its content hash alone. The positions are transformed per node; a
+transform with a negative determinant flips each triangle's winding, so a
+mirrored floor stays walkable. A mesh that yields no triangles (a soup that
+cannot be read, a shape without facets) is left out, counted in
+`skipped_mesh_count` and named in the log and in the status.
+
+Each terrain gives one input mesh with triangle areas ("Areas"), made on the
+worker from the terrain's data where it lives (the job's staging keeps the
+scene read-only) by `erhe::terrain::make_navigation_triangles()`
+(`doc/erhe/terrain.md` "Navigation triangles") with the slope limit
+`agent_max_slope` and the smoothing radius `terrain_slope_radius`: the level
+0 surface without the skirts, split along the zero line of the walkability
+score, each piece's `Walkability_area` mapped one to one to its
+`Navigation_triangle_area`, transformed by the terrain's root-relative
+transform. So on a terrain the walkable border is the slope limit traced
+across the quads, not the edges of whole triangles, and ground too steep to
+walk is steep polygons. A slope limit or radius outside the terrain's limits
+(`agent_max_slope` 0, a radius over 64 sample spacings) fails the build with
+the reason; a terrain that yields no triangles is counted in
+`skipped_mesh_count` by its name. `input_mesh_count` counts the chunks and
+`input_triangle_count` the terrain's triangles. The log gives the listing's
+time and the terrain triangles' time: on a terrain of 1024 x 1024 samples
+the listing takes about 1 ms on the main thread and the triangles 110 - 140
+ms on the worker (Linux headless Release build).
 
 ## Job
 
@@ -379,8 +404,8 @@ item. A scene opens with the mesh its item holds; `build_count` and
 
 The Properties "Navigation" group shows the status text in its "Navigation
 Mesh" row: polygons and reachable polygons, islands and reachable islands,
-reachable and total area, tiles, time, skipped meshes and, when stale, the
-reasons. The text is made at each install and staleness change, not per frame.
+reachable and total area, tiles, time, the steep polygons and their area
+(when there are any), skipped meshes and, when stale, the reasons. The text is made at each install and staleness change, not per frame.
 
 ## Staleness
 
@@ -411,6 +436,13 @@ a new mesh or shape never compares as the built one.
   the value back ends it. `seed_search_radius`, `seed_search_height` and
   `mode` are not build settings: a search extent edit is applied by the next
   build request, which floods again ("Job").
+- `Scene_navigation::on_terrain_walkability_changed(terrain)`, which the
+  change site of a terrain's walkability layer calls: while the layer's hash
+  differs from the one the build read, the terrain's chunks are "geometry
+  changed"; the undo that restores the layer ends it. The record keeps the
+  hash per chunk entry (`Navigation_input_entry::walkability_hash`), so the
+  job's flood-alone test sees a changed layer too; it is not saved, since
+  the chunks of a reopened scene are new meshes anyway.
 - `Scene_root::on_navigation_seed_changed()` and the unregistration of a seed
   node, and a transform observer (`Xformable::add_transform_observer()`) on
   each built seed node: when the scene's seed nodes or their points differ
@@ -487,18 +519,22 @@ about it runs per frame.
   z-fight the floor. It and its meshes carry `render_proxy | session_only`
   and `Editor_item_flags::navigation_mesh`, not `content`, `id` or
   `show_in_ui`, and no shadow cast.
-- Two meshes in the navigation layer (`Mesh_layer_id::navigation`, a layer
-  of its own): "Navigation Mesh Reachable" (also
+- Three meshes: "Navigation Mesh Reachable" (also
   `Editor_item_flags::navigation_reachable`) and "Navigation Mesh
-  Unreachable" (steep polygons included), each built only when its class
-  has polygons. Each has one
+  Unreachable", the walkable polygons, in the navigation layer
+  (`Mesh_layer_id::navigation`, a layer of its own), and "Navigation Mesh
+  Steep", the steep polygons, in the layer `Mesh_layer_id::navigation_steep`
+  (every application flag bit is taken, so its layer is what tells it from
+  the unreachable mesh), each built only when its class has polygons. Each
+  has one
   primitive, fill triangles and edge lines, from a Geometry whose facets are
   its polygons' detail triangles over bit-equal welded vertices and whose
   mesh edges are the polygon borders alone (an edge two triangles of one
   polygon share is left out), so the fill follows the detail surface and the
   lines are the polygon outlines. Its material is translucent (opacity
   0.45), double-sided, unlit and session-only and sits under the mesh: green
-  for the reachable polygons, magenta for the others. Being session-only, it
+  for the reachable polygons, magenta for the unreachable ones, orange for
+  the steep ones. Being session-only, it
   is not listed by the scene's content library, so no Materials list shows it
   (`doc/editor/content_library.md` "The index").
 - So the ID pass (content, rendertarget and bone layers), ray queries (render
@@ -508,19 +544,21 @@ about it runs per frame.
   trees (no `show_in_ui`) leave it out, and the input admission
   (`is_navigation_input_flag_admitted()`) never reads it. Attaching it
   touches neither the undo stack nor the node tree the user authored.
-- `App_rendering` draws it with four composition passes of the navigation
-  layer, after the translucent content fills (`Composition_pass_kind::scene_content`,
-  camera exposure ignored): "Navigation mesh reachable" and "Navigation mesh
-  unreachable" (translucent fills) and their "... borders" (edge lines in
-  dark green and dark magenta, 1.5 px, through `Content_wide_line_renderer`;
-  `prepare_wide_line_feed()` feeds them as the other edge-line passes).
+- `App_rendering` draws it with six composition passes of the two layers,
+  after the translucent content fills (`Composition_pass_kind::scene_content`,
+  camera exposure ignored): "Navigation mesh reachable", "Navigation mesh
+  unreachable" and "Navigation mesh steep" (translucent fills) and their
+  "... borders" (edge lines in dark green, dark magenta and dark orange,
+  1.5 px, through `Content_wide_line_renderer`; `prepare_wide_line_feed()`
+  feeds them as the other edge-line passes).
 - Which polygons a view draws is the view's
   `Debug_visualizations_settings::navigation_mesh`
   (`Navigation_mesh_visualization`: `off`, `reachable` - the default - or
   `all`), the Debug Visualization popup's "Navigation Mesh" combo. The
   setting is per view and the meshes are per scene, so the passes' activation
   predicates read the rendered view's setting as they prepare: the reachable
-  passes draw unless it is `off`, the unreachable ones when it is `all`. The
+  passes draw unless it is `off`, the unreachable and steep ones when it is
+  `all`. The
   combo writes the setting and the next frame draws by it; a newly installed
   node draws by the same setting.
 - MCP `navigation_set_visualization {mode, viewport}` sets the viewports'
@@ -544,7 +582,8 @@ about it runs per frame.
   root's space); with `ERHE_USE_DETOUR` also `stale`, `stale_reasons`,
   `polygon_count`, `reachable_polygon_count`, `island_count`,
   `reachable_island_count`, `total_area`,
-  `reachable_area`, `tile_count`, `input_mesh_count`, `input_shape_count`,
+  `reachable_area` (these count walkable polygons), `steep_polygon_count`,
+  `steep_area`, `tile_count`, `input_mesh_count`, `input_shape_count`,
   `input_triangle_count`, `skipped_mesh_count`, `skipped_meshes`,
   `build_ms`, `flood_ms`, `build_count`, `flood_count`, `built_seeds` (per
   seed of the build: `node`, `uid`, `point` and `result` - `{found, polygon,
@@ -553,12 +592,13 @@ about it runs per frame.
   `status_text`. It is answered while a save or build runs.
 - `get_navigation_mesh {scene_name, reachable_only, max_polygons}`
   (`ERHE_USE_DETOUR`): `available`, `bounds_min`, `bounds_max`,
-  `polygon_count`, `matching_count`, `returned_count`, `truncated` and
-  `polygons` (`index`, `tile`, `vertices`, `area`, `reachable`); a steep
-  polygon is listed as not reachable, and this `polygon_count` counts it.
+  `polygon_count`, `steep_polygon_count`, `matching_count`, `returned_count`,
+  `truncated` and `polygons` (`index`, `tile`, `vertices`, `area`,
+  `area_type` - `walkable` or `steep` - and `reachable`); a steep polygon is
+  listed as not reachable, and this `polygon_count` counts it.
 - `get_navigation_summary {scene_name, max_islands}` (`ERHE_USE_DETOUR`):
   `available`, `stale`, `total_area`, `reachable_area`, `polygon_count`,
-  `island_count`, `reachable_island_count`, the islands largest first, at most
+  `steep_polygon_count`, `steep_area`, `island_count`, `reachable_island_count`, the islands largest first, at most
   `max_islands` (default 32; `returned_island_count`, `truncated`), each with
   `id`, `area`, `polygon_count`, `bounds_min`, `bounds_max`, `reachable` and
   `point`, and `failed_seeds` (`node`, `point`, `reason`) of the last flood.

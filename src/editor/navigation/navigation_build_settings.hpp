@@ -53,6 +53,7 @@ public:
     float                   tile_size              {19.2f};
     glm::vec3               region_min             {0.0f}; // both zero: the union of the input bounds
     glm::vec3               region_max             {0.0f};
+    float                   terrain_slope_radius   {0.3f}; // a terrain's slope is of its heights smoothed over this radius
     float                   seed_search_radius     {1.0f};
     float                   seed_search_height     {3.0f};
 

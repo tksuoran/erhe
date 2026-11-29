@@ -389,7 +389,7 @@ opening the file loads them ("Storage").
 ## Navigation
 
 The navigation mesh build takes the chunk meshes of a visible terrain as
-walkable input although they are `session_only`
+input although they are `session_only`
 (`is_navigation_input_despite_session_only()`, `doc/editor/navigation.md`
 "Input"): a mesh whose parent is a terrain's chunk root
 (`find_chunk_terrain()`, which reads the mesh's parent and that one's
@@ -398,21 +398,27 @@ also on executor workers for the meshes an async load registers;
 `is_navigation_input_admitted()` tests the flags first, so only a
 `session_only` content mesh that is no render proxy reaches that read
 (the chunks, parented under `item_host_mutex`, and draw-mode cards), and
-an async load registers none of those. The job's main-thread start takes the
-chunk's resident collision soup (`Terrain_chunk::surface.soup`, shared, never
-rebuilt on the worker) and `Terrain_chunk::level0_surface_index_count`, level
-0's surface index count, which every chunk build stores whatever the
-collision level; the worker reads that many indices, so no skirt triangle is
-input. A chunk rebuild swaps the chunk's primitive, which makes the installed
-navigation mesh stale ("geometry changed"), also when the rebuilt heights
-equal the built ones (the undo of a stroke or of a region add); a new or
-removed chunk is a mesh entering or leaving the input, and moving, hiding
-or deleting the terrain is "geometry changed" that its undo ends. A
-walkability stroke swaps no primitive; its end, undo and redo reach the
-navigation state through `Terrain_system::on_walkability_changed()`
-("Walkability"). The saved navigation item names its
-input meshes by glTF uid; the chunks made at the open are new meshes, so a
-stored navigation mesh over a terrain opens stale until the next build.
+an async load registers none of those.
+
+The chunks are the input's record; the triangles are the terrain's. The
+job's main-thread start holds the terrain of the admitted chunks once, and
+the worker makes its navigation triangles from the terrain's data
+(`erhe::terrain::make_navigation_triangles()` with the slope limit
+`agent_max_slope` and the smoothing radius `terrain_slope_radius`): the
+level 0 surface without skirts, split along the slope limit, the ground too
+steep to walk given the area steep. A chunk rebuild swaps the chunk's
+primitive, which makes the installed navigation mesh stale ("geometry
+changed"), also when the rebuilt heights equal the built ones (the undo of
+a stroke or of a region add); a new or removed chunk is a mesh entering or
+leaving the input, and moving, hiding or deleting the terrain is "geometry
+changed" that its undo ends. A walkability stroke swaps no primitive; its end,
+undo and redo call `Terrain_system::on_walkability_changed()`
+("Walkability"), which calls
+`Scene_navigation::on_terrain_walkability_changed()`
+(`doc/editor/navigation.md` "Staleness"). The saved navigation item names
+its input meshes by glTF uid; the chunks made at the open are new meshes,
+so a stored navigation mesh over a terrain opens stale until the next
+build.
 
 ## Structure
 
@@ -1746,16 +1752,24 @@ navigation mesh over a flat 64 x 64 sample terrain reads its chunk as one
 input mesh of 7938 triangles, the surface without the 504 skirt triangles,
 covers the terrain to within 1 m of its edges at the surface's height and
 not beyond them, within 5 % of the expected area; a stroke makes it stale;
-after a steep 6 m plateau and a gentle mound are sculpted no polygon lies
-at the plateau wall's middle heights while its top and the mound's sides
-have polygons, the top is found but not reachable from the seed and the
+after a steep 6 m plateau and a gentle mound are sculpted no walkable
+polygon lies at the plateau wall's middle heights while its top and the
+mound's sides have polygons, the wall has steep polygons and the status
+reports them, the top is found but not reachable from the seed and the
 ground is, a path across the terrain is found and complete and one onto the
 top is not (different islands); moving, hiding and deleting the terrain
 make it stale and their undo current, a region add makes it stale, and a
 build after a 1 m move lays the ground 1 m higher; a stored navigation mesh
 reopens stale; a
-control scene without the terrain has no polygon over its area; no warning
-or error in the log) and `--only-surface` (a flat terrain with a 30 m
+control scene without the terrain has no polygon over its area; over a bell
+of 23 m and radius 20 m (one raise dab) the walkable border's vertices lie
+within 1.5 cells plus the library's border accuracy of the two circles where
+the slope is the 45 degree limit, the flank between them is steep polygons
+and nothing else is, the status reports their count and area, a scene image
+with `navigation_mesh` `all` is orange on the flank and one with `reachable`
+has no orange pixel, and a `terrain_slope_radius` edit makes the mesh stale
+until it is set back; no warning or error in the log besides the GPU timer
+pool warning) and `--only-surface` (a flat terrain with a 30 m
 plateau of radius 40 m and a snow height of 20 m, three materials of
 distinct base colors as palette with the rule entries: along a pixel row and
 column of a down camera, each pixel's resolved base color (Shader Debug 37,

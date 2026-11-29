@@ -100,6 +100,9 @@ public:
     std::size_t reachable_island_count {0};
     double      total_area             {0.0};
     double      reachable_area         {0.0};
+    // The steep polygons, which the counts and areas above leave out.
+    std::size_t steep_polygon_count    {0};
+    double      steep_area             {0.0};
 };
 
 class Detour_nav_mesh_deleter

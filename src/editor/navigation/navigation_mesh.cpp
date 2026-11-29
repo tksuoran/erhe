@@ -615,6 +615,8 @@ auto Navigation_mesh::get_totals() const -> Navigation_totals
     totals.reachable_island_count = m_reachable_island_count;
     for (const Navigation_polygon& polygon : m_polygons) {
         if (polygon.area_type != Navigation_area::walkable) {
+            ++totals.steep_polygon_count;
+            totals.steep_area += static_cast<double>(polygon.area);
             continue;
         }
         ++totals.polygon_count;

@@ -146,6 +146,8 @@ namespace {
         {"reachable_island_count",  status.totals.reachable_island_count},
         {"total_area",              status.totals.total_area},
         {"reachable_area",          status.totals.reachable_area},
+        {"steep_polygon_count",     status.totals.steep_polygon_count},
+        {"steep_area",              status.totals.steep_area},
         {"tile_count",              status.statistics.tile_count},
         {"input_mesh_count",        status.statistics.input_mesh_count},
         {"input_shape_count",       status.statistics.input_shape_count},
@@ -477,6 +479,8 @@ auto Mcp_server::query_navigation_summary(const json& args) -> std::string
         {"total_area",             status.totals.total_area},
         {"reachable_area",         status.totals.reachable_area},
         {"polygon_count",          status.totals.polygon_count},
+        {"steep_polygon_count",    status.totals.steep_polygon_count},
+        {"steep_area",             status.totals.steep_area},
         {"island_count",           islands.size()},
         {"reachable_island_count", mesh->get_reachable_island_count()},
         {"returned_island_count",  islands_json.size()},
@@ -627,6 +631,7 @@ auto Mcp_server::query_navigation_mesh(const json& args) -> std::string
             {"tile",      polygon.tile},
             {"vertices",  polygon_vertices},
             {"area",      polygon.area},
+            {"area_type", (polygon.area_type == Navigation_area::steep) ? "steep" : "walkable"},
             {"reachable", polygon.reachable}
         });
     }
@@ -636,6 +641,7 @@ auto Mcp_server::query_navigation_mesh(const json& args) -> std::string
         {"bounds_min",     make_vec3_json(mesh->get_bounds_min())},
         {"bounds_max",     make_vec3_json(mesh->get_bounds_max())},
         {"polygon_count",  polygons.size()},
+        {"steep_polygon_count", mesh->get_totals().steep_polygon_count},
         {"matching_count", matching},
         {"returned_count", polygons_json.size()},
         {"truncated",      polygons_json.size() < matching},

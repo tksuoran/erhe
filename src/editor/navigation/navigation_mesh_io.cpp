@@ -130,6 +130,7 @@ void write_settings(Byte_writer& writer, const Navigation_build_settings& settin
     writer.write(settings.tile_size);
     writer.write_vec3(settings.region_min);
     writer.write_vec3(settings.region_max);
+    writer.write(settings.terrain_slope_radius);
     writer.write(settings.seed_search_radius);
     writer.write(settings.seed_search_height);
 }
@@ -156,6 +157,7 @@ void write_settings(Byte_writer& writer, const Navigation_build_settings& settin
         reader.read(settings.tile_size) &&
         reader.read_vec3(settings.region_min) &&
         reader.read_vec3(settings.region_max) &&
+        reader.read(settings.terrain_slope_radius) &&
         reader.read(settings.seed_search_radius) &&
         reader.read(settings.seed_search_height);
     if (!ok || (partitioning > static_cast<uint32_t>(Navigation_partitioning::layers))) {

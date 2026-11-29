@@ -31,6 +31,7 @@ namespace erhe::scene {
 namespace editor {
 
 class Scene_root;
+class Terrain;
 
 // One input mesh of a build: what the build read of it (doc/editor/navigation.md "Input").
 class Navigation_input_entry
@@ -44,6 +45,7 @@ public:
     std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>> shapes{}; // parallel to the mesh's primitives
     std::vector<Navigation_shape_hash>                                     shape_hashes; // parallel to shapes: their content hashes at the build
     bool                                                                   shapes_known{true}; // false: the opened shapes' hashes differ from the saved ones
+    Navigation_shape_hash                                                  walkability_hash{}; // a terrain chunk: its terrain's walkability layer at the build; not saved
 };
 
 // One seed of a build: its node and its point in the scene root's space.
@@ -178,6 +180,8 @@ public:
     void on_export_settings_changed(const std::optional<Scene_export_settings>& export_settings);
     // The scene's seed list changed (Scene_root::on_navigation_seed_changed(), unregister_node()).
     void on_seeds_changed();
+    // The walkability layer of a terrain changed: its chunks are "geometry changed" while the layer differs from the built one.
+    void on_terrain_walkability_changed(const Terrain& terrain);
 
     [[nodiscard]] auto get_mesh        () const -> std::shared_ptr<Navigation_mesh>;
     // A mesh is installed, not stale, and flooded with the seed search extents of `settings`.
@@ -201,12 +205,14 @@ private:
     public:
         glm::mat4                                                              root_from_node{1.0f};
         std::vector<std::shared_ptr<const erhe::primitive::Primitive_render_shape>> shapes;
-        bool shapes_known     {true};
-        bool transform_matches{true};
-        bool shapes_match     {true};
-        bool registered       {true};
-        bool admitted         {true}; // the flag bits still admit it
-        [[nodiscard]] auto is_valid() const -> bool { return transform_matches && shapes_match && registered && admitted; }
+        Navigation_shape_hash walkability_hash{};
+        bool shapes_known       {true};
+        bool transform_matches  {true};
+        bool shapes_match       {true};
+        bool registered         {true};
+        bool admitted           {true}; // the flag bits still admit it
+        bool walkability_matches{true};
+        [[nodiscard]] auto is_valid() const -> bool { return transform_matches && shapes_match && registered && admitted && walkability_matches; }
     };
 
     // Applies one change to the state of an input mesh, keeping m_invalid_count; m_mutex held.

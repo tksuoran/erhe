@@ -108,7 +108,8 @@ auto are_navigation_build_settings_equal(const Navigation_build_settings& lhs, c
         (lhs.detail_sample_max_error == rhs.detail_sample_max_error) &&
         (lhs.tile_size               == rhs.tile_size              ) &&
         (lhs.region_min              == rhs.region_min             ) &&
-        (lhs.region_max              == rhs.region_max             );
+        (lhs.region_max              == rhs.region_max             ) &&
+        (lhs.terrain_slope_radius    == rhs.terrain_slope_radius   );
 }
 
 auto are_navigation_inputs_equal(const std::span<const Navigation_input_entry> lhs, const std::span<const Navigation_input_entry> rhs) -> bool
@@ -130,7 +131,8 @@ auto are_navigation_inputs_equal(const std::span<const Navigation_input_entry> l
             (i == rhs_entries.end()) ||
             !i->second->shapes_known ||
             (i->second->root_from_node != entry.root_from_node) ||
-            (i->second->shapes != entry.shapes)
+            (i->second->shapes != entry.shapes) ||
+            (i->second->walkability_hash != entry.walkability_hash)
         ) {
             return false;
         }
@@ -208,7 +210,7 @@ void Scene_navigation::install(
         m_statistics   = std::move(statistics);
         m_input_states.clear();
         for (const Navigation_input_entry& entry : m_input) {
-            m_input_states.insert_or_assign(entry.mesh_id, Input_state{.root_from_node = entry.root_from_node, .shapes = entry.shapes});
+            m_input_states.insert_or_assign(entry.mesh_id, Input_state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .walkability_hash = entry.walkability_hash});
         }
         m_invalid_count       = 0;
         m_missing_input_count = 0;
@@ -253,7 +255,7 @@ void Scene_navigation::install_loaded(
                 ++m_missing_input_count;
                 continue;
             }
-            Input_state state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .shapes_known = entry.shapes_known};
+            Input_state state{.root_from_node = entry.root_from_node, .shapes = entry.shapes, .walkability_hash = entry.walkability_hash, .shapes_known = entry.shapes_known};
             state.transform_matches = (root_relative(*scene_mesh) == state.root_from_node);
             state.shapes_match      = state.shapes_known && shapes_equal(*scene_mesh, state.shapes);
             state.admitted          = is_navigation_input_admitted(*scene_mesh, scene_mesh->get_flag_bits());
@@ -520,6 +522,23 @@ void Scene_navigation::on_seeds_changed()
     update_seeds_changed(current);
 }
 
+void Scene_navigation::on_terrain_walkability_changed(const Terrain& terrain)
+{
+    std::lock_guard<std::mutex> lock{m_mutex};
+    if (!m_mesh) {
+        return;
+    }
+    const erhe::hash::Content_hash hash = terrain.get_data().hash_walkability();
+    const Navigation_shape_hash    current{.known = true, .bytes = hash.bytes};
+    for (const auto& [coordinate, chunk] : terrain.get_chunks()) {
+        if (chunk.mesh) {
+            change_input_locked(*chunk.mesh, [&current](Input_state& state) {
+                state.walkability_matches = (state.walkability_hash == current);
+            });
+        }
+    }
+}
+
 void Scene_navigation::update_seeds_changed(const std::span<const Navigation_seed> current)
 {
     std::lock_guard<std::mutex> lock{m_mutex};
@@ -545,6 +564,9 @@ void Scene_navigation::update_status_text_locked()
         totals.polygon_count, totals.reachable_polygon_count, totals.island_count, totals.reachable_island_count, totals.reachable_area, totals.total_area,
         m_statistics.tile_count, m_statistics.build_ms + m_statistics.flood_ms
     );
+    if (totals.steep_polygon_count > 0) {
+        m_status_text += fmt::format(", {} steep polygons of {:.1f} m2", totals.steep_polygon_count, totals.steep_area);
+    }
     if (m_statistics.skipped_mesh_count > 0) {
         m_status_text += fmt::format(", {} meshes without triangles", m_statistics.skipped_mesh_count);
     }

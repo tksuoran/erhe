@@ -38,6 +38,7 @@ auto make_navigation_build_settings(const Navigation_settings& settings) -> Navi
         .tile_size               = settings.tile_size,
         .region_min              = settings.region_min,
         .region_max              = settings.region_max,
+        .terrain_slope_radius    = settings.terrain_slope_radius,
         .seed_search_radius      = settings.seed_search_radius,
         .seed_search_height      = settings.seed_search_height
     };
