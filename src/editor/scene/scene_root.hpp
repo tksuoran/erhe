@@ -100,6 +100,7 @@ class Geometry_graph_mesh_system;
 class Node_physics_system;
 class Foliage_system;
 class Joint_system;
+class Terrain;
 class Terrain_system;
 class Physics_drag_constraint;
 class Node_physics;
