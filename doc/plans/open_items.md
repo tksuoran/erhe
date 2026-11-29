@@ -116,6 +116,9 @@ the user's review.
     lines is next (`doc/plans/terrain_edge_lines.md` "User test"), then one
     final pass for increments 2, 3, height blending and edge lines
     (`doc/plans/terrain_design_2_3.md` "Build order").
+    Upsample and Downsample operations are being built
+    (`doc/plans/terrain_resample.md`); a plan for area preserving region
+    texture coordinates follows them.
     The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working
     notes: `memory-bank/topics/terrain.md`.

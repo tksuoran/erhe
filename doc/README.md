@@ -548,6 +548,7 @@ flowchart TD
 - [plans/terrain_design_2_3.md](plans/terrain_design_2_3.md) (in progress): Terrain: design and build order of increments 2 and 3 (ray query, collision per chunk, foliage and navigation on the terrain; palette, surface map, rule, layer materials mixed by vertex weights)
 - [plans/terrain_edge_lines.md](plans/terrain_edge_lines.md) (in progress): Terrain: edge lines (triangle edges of the drawn level from one shared edge index list per chunk shape over the chunk's position stream; rulings, requirements, build order)
 - [plans/terrain_height_blend.md](plans/terrain_height_blend.md) (in progress): Terrain: height blending at material boundaries (N-layer height blend of the palette's layer weights, heights from the layer materials' detail blend slot; rulings, requirements, build order)
+- [plans/terrain_resample.md](plans/terrain_resample.md) (in progress): Terrain: changing the resolution of a terrain (Upsample and Downsample operations: sample spacing and region size change by a factor of two, extent kept; choices, requirements, build order)
 - [plans/terrain_implementation.md](plans/terrain_implementation.md) (in progress): Terrain: build order of the minimum viable product (six steps with their gates, the user test)
 - [plans/texture_graph.md](plans/texture_graph.md) (proposed): Texture graph backlog
 - [plans/texture_memory.md](plans/texture_memory.md) (proposed): Per-scene texture memory cost
