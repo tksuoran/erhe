@@ -18,7 +18,7 @@ Two rows:
     body on both sides). One station per limit pattern: limited / free /
     asymmetric hinges, limited and free ball joints, an asymmetric swing
     pyramid, limited and free sliders, a weld, a settings-less free joint,
-    a fixed axis authored off zero (enforced differently by the backends),
+    a fixed axis authored off zero (both backends fold it into frame A),
     a double pendulum (a joint between two dynamic bodies) and an
     inactive joint.
   - IK limits (front row, z = 1.5): eight three-bone chains, each a
@@ -85,6 +85,8 @@ def linear(axes, lo, hi):
 #   exact_jolt / exact_box3d: Joint_limit_shape::is_exact per backend
 #   stress: an impulse on the bob must not push the joint past its limits
 #   live: False for the inactive joint
+#   rest_y: the bob and its Hinge anchor sit this far below the Pivot, so
+#           the station is built at rest at its authored fixed offset
 STATIONS = [
     {"key": "P01", "label": "Hinge limited",
      "limits": [LOCK_LINEAR, angular([1, 1, 0], 0.0, 0.0), angular([0, 0, 1], -0.785, 0.785)],
@@ -118,7 +120,7 @@ STATIONS = [
      "exact_jolt": True, "exact_box3d": True, "stress": False},
     {"key": "P11", "label": "Fixed off zero",
      "limits": [linear([1, 0, 1], 0.0, 0.0), linear([0, 1, 0], 0.1, 0.1), angular([1, 1, 1], 0.0, 0.0)],
-     "exact_jolt": False, "exact_box3d": False, "stress": False},
+     "exact_jolt": True, "exact_box3d": True, "stress": True, "rest_y": 0.1},
     {"key": "P12", "label": "Double pendulum",
      "limits": [LOCK_LINEAR, angular([1, 1, 0], 0.0, 0.0), angular([0, 0, 1], -0.8, 0.8)],
      "lower_limits": [LOCK_LINEAR, angular([1, 1, 0], 0.0, 0.0), angular([0, 0, 1], -1.0, 1.0)],
@@ -247,11 +249,12 @@ def build_station(c, index, station, materials, root):
 
     post = box_node(c, f"{key} Post", [x, POST_Y, 0.0], POST_SIZE, materials["post"], group)
     c.body(post, shape="box", half_extents=half(POST_SIZE), motion_mode="static")
-    bob = box_node(c, bob_name(station), [x, PIVOT_Y - ARM, 0.0], BOB_SIZE, materials["bob"], group)
+    rest_y = station.get("rest_y", 0.0)
+    bob = box_node(c, bob_name(station), [x, PIVOT_Y - ARM - rest_y, 0.0], BOB_SIZE, materials["bob"], group)
     c.body(bob, shape="box", half_extents=half(BOB_SIZE), motion_mode="dynamic", mass=BOB_MASS)
 
     pivot = c.anchor(f"{key} Pivot", post, [x, PIVOT_Y, 0.0])
-    hinge = c.anchor(f"{key} Hinge", bob, [x, PIVOT_Y, 0.0])
+    hinge = c.anchor(f"{key} Hinge", bob, [x, PIVOT_Y - rest_y, 0.0])
     settings = make_settings(c, f"{key} Limits", station["limits"])
     joint = c.joint(hinge, connected_node_id=pivot, settings_name=settings)
     rename(c, joint["joint_id"], joint_name(station))

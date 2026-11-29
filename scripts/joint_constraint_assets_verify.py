@@ -10,9 +10,9 @@ them, so the two cannot drift. It loads the asset with load_scene and runs:
      is reported, live except the inactive one (the ERHE_physics_joint
      payload keeps it inactive), with the backend-level exactness and the
      Box3D compatibility expected of it, and every coordinate in range at
-     rest at both levels (P11 breaks its contract: both backends hold its
-     fixed axis at zero, not at the authored 0.1); every IK bone reports its limits and the
-     saved pose is within them except the case posed outside.
+     rest at both levels (P11 rests at its fixed Y offset of 0.1, which both
+     backends hold by folding it into frame A); every IK bone reports its
+     limits and the saved pose is within them except the case posed outside.
   2. The Joint Constraints filter: `all` draws every joint and every
      limited bone; `hovered_mesh` / `hovered_bone` with nothing hovered draw
      nothing.
@@ -144,13 +144,14 @@ def check_static(client, scene):
         if expect_live:
             angular, linear = joint_excess(joint["backend"])
             check_true(f"1 {name}: backend level in range at rest", (angular < 1.0e-3) and (linear < 1.0e-3), f"excess {angular:.4f} rad {linear:.4f} m")
-            # P11's Y is authored fixed at 0.1 and both backends hold it at
-            # 0, so at rest it breaks its contract by 0.1 m.
             angular, linear = joint_excess(joint["contract"])
-            if station["key"] == "P11":
-                check_true(f"1 {name}: contract level out of range by 0.1 m at rest", abs(linear - 0.1) < 1.0e-3, f"excess {linear:.4f} m")
-            else:
-                check_true(f"1 {name}: contract level in range at rest", (angular < 1.0e-3) and (linear < 1.0e-3), f"excess {angular:.4f} rad {linear:.4f} m")
+            check_true(f"1 {name}: contract level in range at rest", (angular < 1.0e-3) and (linear < 1.0e-3), f"excess {angular:.4f} rad {linear:.4f} m")
+            if "rest_y" in station:
+                # The fixed offset is built in: both levels report it, the backend's folded into frame A.
+                for level in ("contract", "backend"):
+                    y = joint[level]["coordinates"]["translation"][1]
+                    check_true(f"1 {name}: {level} translation Y at rest is the authored {station['rest_y']}",
+                               abs(y - station["rest_y"]) < 1.0e-3, f"y {y:.4f} m")
 
     bones = by_name(snapshot["ik_bones"])
     for case in asset.IK_CASES:
@@ -234,8 +235,9 @@ def check_stress(client, scene, impulse, angular_tolerance, linear_tolerance):
         for _ in range(30):
             client.call("advance_time", {"seconds": 0.05})
             deadline = time.monotonic() + 10.0
+            # Each reply comes from a later frame (doc/testing.md "Verify scripts"), so the poll needs no sleep.
             while (client.call("advance_time", {}).get("pending_seconds", 0.0) > 0.0) and (time.monotonic() < deadline):
-                time.sleep(0.02)
+                pass
             joint = by_name(client.call("get_joint_constraint_state", {"scene_name": scene})["physics_joints"]).get(name)
             if joint is None:
                 break

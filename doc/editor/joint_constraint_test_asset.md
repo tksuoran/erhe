@@ -28,7 +28,7 @@ axes, white spokes the current values (red when out of range), and a grey
 dimmed station has no live constraint. With Backend Level on, blue lines are
 the limits the backend simulates, magenta where it simulates something other
 than the contract; the Properties window of a joint whose settings Box3D
-cannot simulate exactly (P04, P05, P11) carries a "Not fully Box3D
+cannot simulate exactly (P04, P05) carries a "Not fully Box3D
 compatible" warning on either backend. The rotation limits are drawn as
 where the box can go (the arm from the pivot to the box), fixed to the post,
 so a hinge's sector hangs through its box on both backends.
@@ -45,7 +45,7 @@ so a hinge's sector hangs through its box on both backends.
 | P08 | Slider X free | X free, rest fixed | a thin horizontal line |
 | P09 | Weld | everything fixed | frames only; the box is welded to the static post and cannot be moved |
 | P10 | Free six-DOF | no settings | three thin free translation lines |
-| P11 | Fixed off zero | Y fixed at 0.1, rest fixed | the contract's translation cross in red: the contract says 0.1, both backends hold 0 (backend level: magenta); a weld like P09, so the box cannot be moved |
+| P11 | Fixed off zero | Y fixed at 0.1, rest fixed | built at rest 0.1 m below its pivot, which both backends hold (the fixed offset folded into frame A); a weld like P09 at that offset, so the box cannot be moved |
 | P12 | Double pendulum | upper hinge Z +-0.8, lower Z +-1.0 | two stacked joints, the lower one between two dynamic boxes |
 | P13 | Inactive joint | as P01, joint `active` off | dimmed grey; no constraint, so the box falls (turn `active` on to get P01's hinge) |
 
@@ -81,9 +81,8 @@ the current bone direction and twist (red when outside the limits).
   draws nothing in either mode.
 - **Physics.** Enable physics and drag the boxes with the Physics tool:
   the current-value spokes follow and stay inside the limits; P10 and P13
-  (no live constraint) fall; P11 stays where it was built - both backends
-  hold the fixed axis at zero, not at the authored 0.1, which is what its
-  magenta marks.
+  (no live constraint) fall; P11 stays where it was built, 0.1 m below its
+  pivot, on both backends.
 - **IK.** With the Move tool and Bone IK on, drag a `bone_2 tip` (or a
   `bone_2`): the chain stops at the middle bone (IK Lock makes it the chain
   root), which stops at its green / yellow boundary, I06 does not bend, and during the drag the
@@ -95,8 +94,9 @@ the current bone direction and twist (red when outside the limits).
 
 `py -3 scripts/joint_constraint_assets_verify.py` against a running editor
 loads the file and checks the reported state of every station and bone, the
-filter, IK drags that bend each chain against its limits, and physics
-stations holding under an impulse; it detects the physics backend from the
+filter, IK drags that bend each chain against its limits, P11 resting at
+its authored offset at both levels, and physics stations holding under an
+impulse; it detects the physics backend from the
 hinge's enforced shape. Rebuild the asset with
 `py -3 scripts/creations/creation_23_joint_constraint_test.py --reuse
 --scene-only` after changing the tables.
