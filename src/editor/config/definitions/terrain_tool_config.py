@@ -2,9 +2,9 @@ from erhe_codegen import *
 
 # The Terrain tool's brush (doc/editor/terrain.md "Terrain tool").
 struct("Terrain_tool_config",
-    version=3,
+    version=4,
     short_desc="Terrain Tool",
-    long_desc="The Terrain tool's brush operations of the two mouse buttons, radius, strength, falloff, palette entries of the two buttons and spray strength.",
+    long_desc="The Terrain tool's brush operations of the two mouse buttons, radius, strength, falloff, palette entries of the two buttons, spray strength and brush shape.",
     developer=False,
     fields=[
         field("operation", EnumRef("Terrain_brush_operation"), added_in=1, default="Terrain_brush_operation::raise", short_desc="Left Operation", long_desc="The left button: raise, lower, smooth, flatten or smudge the heights under the brush, or paint, spray, unpaint, material smooth or material smudge its surface map."),
@@ -15,5 +15,6 @@ struct("Terrain_tool_config",
         field("entry",          Int,   added_in=2, default="0",    short_desc="Left Palette Entry",  long_desc="The palette entry the left button's paint and spray put on the surface (0 - 7)."),
         field("right_entry",    Int,   added_in=3, default="1",    short_desc="Right Palette Entry", long_desc="The palette entry the right button's paint and spray put on the surface (0 - 7)."),
         field("spray_strength", Float, added_in=2, default="1.0f", short_desc="Spray Strength", long_desc="Spray: full blends per second at brush weight 1; material smooth: the share per second; material smudge: the carried weights' pickup rate per second (0.01 - 10)."),
+        field("shape", EnumRef("Terrain_brush_shape"), added_in=4, default="Terrain_brush_shape::sphere", short_desc="Brush Shape", long_desc="Sphere: a sample's brush weight is of its 3D distance from the brush centre on the terrain, so a cliff above or below the centre is left out; circle: of its horizontal distance."),
     ],
 )

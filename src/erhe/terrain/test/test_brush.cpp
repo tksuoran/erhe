@@ -13,6 +13,7 @@ namespace {
 
 using erhe::terrain::Brush_dab;
 using erhe::terrain::Brush_operation;
+using erhe::terrain::Brush_shape;
 using erhe::terrain::Dab_scratch;
 using erhe::terrain::Sample_rectangle;
 using erhe::terrain::Stroke_record;
@@ -55,7 +56,7 @@ TEST(Terrain_brush, raise_and_lower)
     Terrain_data terrain{1.0f, 64};
     terrain.add_region(glm::ivec2{0, 0});
     Dab_scratch scratch;
-    Brush_dab   dab{.operation = Brush_operation::raise, .center = {10.0f, 10.0f}, .radius = 3.0f, .strength = 2.0f, .falloff = 0.0f, .time_step = 0.5f};
+    Brush_dab   dab{.operation = Brush_operation::raise, .center = {10.0f, 10.0f}, .radius = 3.0f, .strength = 2.0f, .falloff = 0.0f, .time_step = 0.5f, .shape = Brush_shape::circle};
     const Sample_rectangle raised = erhe::terrain::apply_dab(terrain, dab, scratch, nullptr);
     EXPECT_EQ(raised, Sample_rectangle::from_inclusive(glm::ivec2{7, 7}, glm::ivec2{13, 13}));
     EXPECT_EQ(height_at(terrain, 10, 10), 1.0f);
@@ -87,18 +88,88 @@ TEST(Terrain_brush, falloff)
     EXPECT_EQ(height_at(terrain, 24, 20), 0.0f);
 }
 
+TEST(Terrain_brush, sphere_equals_circle_on_flat_ground)
+{
+    // Flat at 3 m with the centre on it: the 3D distance of every sample is its horizontal one.
+    const auto make = []() -> Terrain_data {
+        Terrain_data terrain{1.0f, 64};
+        terrain.add_region(glm::ivec2{0, 0});
+        erhe::terrain::fill_region(terrain, glm::ivec2{0, 0}, erhe::terrain::Region_fill{.kind = erhe::terrain::Fill_kind::flat, .height = 3.0f});
+        return terrain;
+    };
+    for (const Brush_operation operation : {Brush_operation::raise, Brush_operation::lower, Brush_operation::smooth, Brush_operation::flatten}) {
+        Terrain_data sphere_terrain = make();
+        Terrain_data circle_terrain = make();
+        Dab_scratch  scratch;
+        Brush_dab sphere{
+            .operation = operation, .center = {20.3f, 19.6f}, .radius = 6.5f, .strength = 2.0f, .falloff = 0.5f, .time_step = 0.25f,
+            .reference_height = 1.0f, .shape = Brush_shape::sphere, .center_height = 3.0f
+        };
+        Brush_dab circle = sphere;
+        circle.shape = Brush_shape::circle;
+        const Sample_rectangle sphere_changed = erhe::terrain::apply_dab(sphere_terrain, sphere, scratch, nullptr);
+        const Sample_rectangle circle_changed = erhe::terrain::apply_dab(circle_terrain, circle, scratch, nullptr);
+        EXPECT_EQ(sphere_changed, circle_changed);
+        EXPECT_TRUE(same_bits(copy_heights(sphere_terrain), copy_heights(circle_terrain)));
+        if (operation != Brush_operation::smooth) {
+            EXPECT_FALSE(sphere_changed.is_empty());
+        }
+    }
+}
+
+TEST(Terrain_brush, sphere_leaves_out_a_cliff_beyond_the_radius)
+{
+    // Ground at 0 up to x = 11, a 10 m cliff from x = 12.
+    const auto make = []() -> Terrain_data {
+        Terrain_data terrain{1.0f, 64};
+        erhe::terrain::Region& region = terrain.add_region(glm::ivec2{0, 0});
+        for (int j = 0; j < 64; ++j) {
+            for (int i = 12; i < 64; ++i) {
+                region.set_height(i, j, 10.0f);
+            }
+        }
+        return terrain;
+    };
+    Terrain_data sphere_terrain = make();
+    Terrain_data circle_terrain = make();
+    Dab_scratch  scratch;
+    Brush_dab    sphere{
+        .operation = Brush_operation::raise, .center = {10.0f, 10.0f}, .radius = 4.0f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f,
+        .shape = Brush_shape::sphere, .center_height = 0.0f
+    };
+    Brush_dab circle = sphere;
+    circle.shape = Brush_shape::circle;
+    EXPECT_EQ(erhe::terrain::apply_dab(sphere_terrain, sphere, scratch, nullptr), Sample_rectangle::from_inclusive(glm::ivec2{6, 6}, glm::ivec2{11, 14}));
+    EXPECT_EQ(erhe::terrain::apply_dab(circle_terrain, circle, scratch, nullptr), Sample_rectangle::from_inclusive(glm::ivec2{6, 6}, glm::ivec2{14, 14}));
+    // Inside the horizontal radius, 10 m above the centre: only the circle raises it.
+    EXPECT_EQ(height_at(sphere_terrain, 13, 10), 10.0f);
+    EXPECT_EQ(height_at(circle_terrain, 13, 10), 11.0f);
+    // On the ground both raise.
+    EXPECT_EQ(height_at(sphere_terrain, 8, 10), 1.0f);
+    EXPECT_EQ(height_at(circle_terrain, 8, 10), 1.0f);
+
+    // From the top of the cliff the ground below is left out instead.
+    Terrain_data top_terrain = make();
+    Brush_dab    top = sphere;
+    top.center        = glm::vec2{14.0f, 10.0f};
+    top.center_height = 10.0f;
+    static_cast<void>(erhe::terrain::apply_dab(top_terrain, top, scratch, nullptr));
+    EXPECT_EQ(height_at(top_terrain, 11, 10), 0.0f);
+    EXPECT_EQ(height_at(top_terrain, 12, 10), 11.0f);
+}
+
 TEST(Terrain_brush, smooth_and_flatten)
 {
     Terrain_data terrain{1.0f, 64};
     terrain.add_region(glm::ivec2{0, 0}).set_height(10, 10, 9.0f);
     Dab_scratch scratch;
-    Brush_dab   smooth{.operation = Brush_operation::smooth, .center = {10.0f, 10.0f}, .radius = 0.5f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f};
+    Brush_dab   smooth{.operation = Brush_operation::smooth, .center = {10.0f, 10.0f}, .radius = 0.5f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f, .shape = Brush_shape::circle};
     const Sample_rectangle smoothed = erhe::terrain::apply_dab(terrain, smooth, scratch, nullptr);
     EXPECT_EQ(smoothed, Sample_rectangle::from_inclusive(glm::ivec2{10, 10}, glm::ivec2{10, 10}));
     EXPECT_EQ(height_at(terrain, 10, 10), 1.0f); // the mean of the 3 x 3 neighbourhood
 
     // Half the way to the reference height.
-    Brush_dab flatten{.operation = Brush_operation::flatten, .center = {30.0f, 30.0f}, .radius = 1.0f, .strength = 0.5f, .falloff = 0.0f, .time_step = 1.0f, .reference_height = 2.0f};
+    Brush_dab flatten{.operation = Brush_operation::flatten, .center = {30.0f, 30.0f}, .radius = 1.0f, .strength = 0.5f, .falloff = 0.0f, .time_step = 1.0f, .reference_height = 2.0f, .shape = Brush_shape::circle};
     const Sample_rectangle flattened = erhe::terrain::apply_dab(terrain, flatten, scratch, nullptr);
     EXPECT_EQ(flattened, Sample_rectangle::from_inclusive(glm::ivec2{29, 29}, glm::ivec2{31, 31}));
     EXPECT_EQ(height_at(terrain, 30, 30), 1.0f);
@@ -182,7 +253,7 @@ TEST(Terrain_brush, smooth_at_the_edge_of_the_allocated_area)
     Terrain_data terrain{1.0f, 64};
     terrain.add_region(glm::ivec2{0, 0}).set_height(0, 0, 4.0f);
     Dab_scratch     scratch;
-    const Brush_dab smooth{.operation = Brush_operation::smooth, .center = {0.0f, 0.0f}, .radius = 0.5f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f};
+    const Brush_dab smooth{.operation = Brush_operation::smooth, .center = {0.0f, 0.0f}, .radius = 0.5f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f, .shape = Brush_shape::circle};
     erhe::terrain::apply_dab(terrain, smooth, scratch, nullptr);
     // The mean of the four allocated samples of the neighbourhood.
     EXPECT_EQ(height_at(terrain, 0, 0), 1.0f);
@@ -283,10 +354,10 @@ TEST(Terrain_brush, stroke_without_change_records_nothing)
     Stroke_record record;
     Dab_scratch   scratch;
     // Flatten to the height the samples already have.
-    const Brush_dab dab{.operation = Brush_operation::flatten, .center = {10.0f, 10.0f}, .radius = 5.0f, .strength = 1.0f, .falloff = 0.5f, .time_step = 1.0f, .reference_height = 0.0f};
+    const Brush_dab dab{.operation = Brush_operation::flatten, .center = {10.0f, 10.0f}, .radius = 5.0f, .strength = 1.0f, .falloff = 0.5f, .time_step = 1.0f, .reference_height = 0.0f, .shape = Brush_shape::circle};
     EXPECT_TRUE(erhe::terrain::apply_dab(terrain, dab, scratch, &record).is_empty());
     // A raise followed by an equal lower leaves the tile unchanged.
-    const Brush_dab raise{.operation = Brush_operation::raise, .center = {10.0f, 10.0f}, .radius = 5.0f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f};
+    const Brush_dab raise{.operation = Brush_operation::raise, .center = {10.0f, 10.0f}, .radius = 5.0f, .strength = 1.0f, .falloff = 0.0f, .time_step = 1.0f, .shape = Brush_shape::circle};
     Brush_dab lower = raise;
     lower.operation = Brush_operation::lower;
     erhe::terrain::apply_dab(terrain, raise, scratch, &record);
@@ -320,7 +391,7 @@ TEST(Terrain_brush, flatten_share_is_clamped)
     terrain.add_region(glm::ivec2{0, 0});
     Dab_scratch     scratch;
     // strength * time_step of 50: the sample reaches the reference height and does not overshoot it.
-    const Brush_dab dab{.operation = Brush_operation::flatten, .center = {10.0f, 10.0f}, .radius = 1.0f, .strength = 50.0f, .falloff = 0.0f, .time_step = 1.0f, .reference_height = 3.0f};
+    const Brush_dab dab{.operation = Brush_operation::flatten, .center = {10.0f, 10.0f}, .radius = 1.0f, .strength = 50.0f, .falloff = 0.0f, .time_step = 1.0f, .reference_height = 3.0f, .shape = Brush_shape::circle};
     erhe::terrain::apply_dab(terrain, dab, scratch, nullptr);
     EXPECT_EQ(height_at(terrain, 10, 10), 3.0f);
     Brush_dab smooth = dab;
@@ -374,6 +445,10 @@ TEST(Terrain_brush_death_test, rejects_non_finite_dabs)
     dab = good;           dab.falloff          = nan; EXPECT_DEATH(erhe::terrain::apply_dab(terrain, dab, scratch, nullptr), "");
     dab = good;           dab.time_step        = inf; EXPECT_DEATH(erhe::terrain::apply_dab(terrain, dab, scratch, nullptr), "");
     dab = good;           dab.reference_height = nan; EXPECT_DEATH(erhe::terrain::apply_dab(terrain, dab, scratch, nullptr), "");
+    dab = good;           dab.center_height    = nan; EXPECT_FALSE(erhe::terrain::is_valid_brush_dab(terrain, dab));
+    EXPECT_DEATH(erhe::terrain::apply_dab(terrain, dab, scratch, nullptr), "");
+    dab = good;           dab.center_height    = inf; EXPECT_FALSE(erhe::terrain::is_valid_brush_dab(terrain, dab));
+    dab = good;           dab.shape            = static_cast<Brush_shape>(2); EXPECT_FALSE(erhe::terrain::is_valid_brush_dab(terrain, dab));
 }
 
 TEST(Terrain_brush, capture_over_unallocated_tiles)

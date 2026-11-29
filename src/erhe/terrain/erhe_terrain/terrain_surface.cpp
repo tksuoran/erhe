@@ -245,6 +245,7 @@ auto is_valid_surface_dab(const Terrain_data& terrain, const Surface_dab& dab) -
         (dab.entry < surface_entry_count) &&
         is_valid_surface_rule(dab.rule) &&
         std::isfinite(dab.snow_height) &&
+        is_valid_brush_shape(dab.shape) && std::isfinite(dab.center_height) &&
         valid_weights;
 }
 
@@ -422,7 +423,7 @@ auto apply_surface_dab(
             }
             const std::size_t index = layout_index(i, j, layout);
             const glm::vec2 position{static_cast<float>(i) * spacing, static_cast<float>(j) * spacing};
-            const float     weight = get_brush_weight(glm::distance(position, dab.center), dab.radius, dab.falloff);
+            const float     weight = get_shape_weight(dab.shape, dab.center, dab.center_height, position, sample_height(i, j), dab.radius, dab.falloff);
             const Surface_sample sample = scratch.samples[index];
             Surface_sample       result = sample;
             switch (dab.operation) {

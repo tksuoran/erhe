@@ -164,6 +164,49 @@ TEST(Terrain_surface, paint_and_unpaint_by_the_half_weight)
     EXPECT_FALSE(erhe::terrain::apply_surface_dab(terrain, dab, scratch, nullptr).is_empty());
 }
 
+TEST(Terrain_surface, sphere_shape_leaves_out_a_cliff_and_equals_circle_on_flat_ground)
+{
+    // Ground at 0 up to x = 11, a 10 m cliff from x = 12.
+    const auto make = []() -> Terrain_data {
+        Terrain_data terrain{1.0f, 64};
+        Region& region = terrain.add_region(glm::ivec2{0, 0});
+        for (int j = 0; j < 64; ++j) {
+            for (int i = 12; i < 64; ++i) {
+                region.set_height(i, j, 10.0f);
+            }
+        }
+        return terrain;
+    };
+    Surface_dab_scratch scratch;
+    Terrain_data sphere_terrain = make();
+    Terrain_data circle_terrain = make();
+    Surface_dab sphere{
+        .operation = Surface_operation::paint, .center = {10.0f, 10.0f}, .radius = 4.0f, .falloff = 0.0f, .entry = 5,
+        .shape = erhe::terrain::Brush_shape::sphere, .center_height = 0.0f
+    };
+    Surface_dab circle = sphere;
+    circle.shape = erhe::terrain::Brush_shape::circle;
+    EXPECT_EQ(erhe::terrain::apply_surface_dab(sphere_terrain, sphere, scratch, nullptr), Sample_rectangle::from_inclusive(glm::ivec2{6, 6}, glm::ivec2{11, 14}));
+    EXPECT_EQ(erhe::terrain::apply_surface_dab(circle_terrain, circle, scratch, nullptr), Sample_rectangle::from_inclusive(glm::ivec2{6, 6}, glm::ivec2{14, 14}));
+    EXPECT_EQ(surface_at(sphere_terrain, 13, 10), Surface_sample{});
+    EXPECT_EQ(surface_at(circle_terrain, 13, 10), painted(5, 5, 0));
+    EXPECT_EQ(surface_at(sphere_terrain, 8, 10), painted(5, 5, 0));
+
+    // On the flat ground away from the cliff, with the centre on it, both shapes paint the same samples.
+    sphere.center = glm::vec2{40.0f, 40.0f};
+    circle.center = sphere.center;
+    Terrain_data flat_sphere{1.0f, 64};
+    Terrain_data flat_circle{1.0f, 64};
+    flat_sphere.add_region(glm::ivec2{0, 0});
+    flat_circle.add_region(glm::ivec2{0, 0});
+    sphere.operation = Surface_operation::spray;
+    circle.operation = Surface_operation::spray;
+    sphere.falloff   = 0.5f;
+    circle.falloff   = 0.5f;
+    EXPECT_EQ(erhe::terrain::apply_surface_dab(flat_sphere, sphere, scratch, nullptr), erhe::terrain::apply_surface_dab(flat_circle, circle, scratch, nullptr));
+    EXPECT_EQ(flat_sphere.hash_surface(), flat_circle.hash_surface());
+}
+
 TEST(Terrain_surface, spray_sample_rule)
 {
     using erhe::terrain::spray_surface_sample;
@@ -219,7 +262,8 @@ TEST(Terrain_surface, spray_dab_amount_and_rule_start)
         .falloff   = 0.0f,
         .time_step = 0.2f, // 51 blend units at weight 1
         .entry     = 6,
-        .rule      = Surface_rule{.flat_entry = 2, .steep_entry = 5, .snow_entry = 1}
+        .rule      = Surface_rule{.flat_entry = 2, .steep_entry = 5, .snow_entry = 1},
+        .shape     = erhe::terrain::Brush_shape::circle
     };
     EXPECT_EQ(erhe::terrain::apply_surface_dab(terrain, dab, scratch, nullptr), Sample_rectangle::from_inclusive(glm::ivec2{8, 8}, glm::ivec2{12, 12}));
     EXPECT_EQ(surface_at(terrain, 10, 10), painted(2, 6, 51));
@@ -1088,6 +1132,9 @@ TEST(Terrain_surface_death_test, rejects_invalid_dabs)
     dab = good; dab.radius = 300.0f;                                           EXPECT_FALSE(erhe::terrain::is_valid_surface_dab(terrain, dab));
     dab = good; dab.snow_height = std::numeric_limits<float>::infinity();      EXPECT_FALSE(erhe::terrain::is_valid_surface_dab(terrain, dab));
     dab = good; dab.time_step = std::numeric_limits<float>::quiet_NaN();       EXPECT_FALSE(erhe::terrain::is_valid_surface_dab(terrain, dab));
+    dab = good; dab.center_height = std::numeric_limits<float>::quiet_NaN();   EXPECT_FALSE(erhe::terrain::is_valid_surface_dab(terrain, dab));
+    EXPECT_DEATH(erhe::terrain::apply_surface_dab(terrain, dab, scratch, nullptr), "");
+    dab = good; dab.shape = static_cast<erhe::terrain::Brush_shape>(2);       EXPECT_FALSE(erhe::terrain::is_valid_surface_dab(terrain, dab));
 }
 
 TEST(Terrain_surface, weak_spray_progresses_at_the_expected_rate)
@@ -1225,7 +1272,7 @@ TEST(Terrain_surface, spray_starts_from_the_rule_mix)
         Surface_dab_scratch scratch;
         const Surface_dab dab{
             .operation = Surface_operation::spray, .center = position, .radius = 0.5f, .strength = 1.0f, .falloff = 0.0f,
-            .time_step = 1.0f / 255.0f, .entry = entry, .rule = rule
+            .time_step = 1.0f / 255.0f, .entry = entry, .rule = rule, .shape = erhe::terrain::Brush_shape::circle
         };
         ASSERT_FALSE(erhe::terrain::apply_surface_dab(copy, dab, scratch, nullptr).is_empty());
         const std::optional<Surface_weights> after = erhe::terrain::get_surface_weights_at(copy, rule, 120.0f, all_surface_entries, position);

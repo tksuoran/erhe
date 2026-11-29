@@ -1861,7 +1861,7 @@ def run_sculpt(editor, scene):
     far_probe = (first[0] + 8.0, first[1])
     before = [height_at(editor, scene, first[0] + dx, first[1] + dz)["height"] for dx, dz in probes]
     far_before = height_at(editor, scene, far_probe[0], far_probe[1])["height"]
-    flattened = stroke(editor, scene, TERRAIN_NAME, "flatten", [first, [first[0] + 2.0, first[1]]], radius=4.0, strength=100.0, falloff=0.0, time_step=0.1)
+    flattened = stroke(editor, scene, TERRAIN_NAME, "flatten", [first, [first[0] + 2.0, first[1]]], radius=4.0, strength=100.0, falloff=0.0, time_step=0.1, shape="circle")
     after = [height_at(editor, scene, first[0] + dx, first[1] + dz)["height"] for dx, dz in probes]
     far_after = height_at(editor, scene, far_probe[0], far_probe[1])["height"]
     check("sculpt: flatten brings a noise area to the reference height (the height under the first point) and leaves a sample outside unchanged",
@@ -1876,7 +1876,7 @@ def run_sculpt(editor, scene):
     before_smudge = terrain_get_named(editor, scene, SCULPT_NAME)
     depth = len(undo_entries(editor))
     drag = [sculpt_world(24.0 + float(k), 96.0) for k in range(0, 77)]
-    smudged = stroke(editor, scene, SCULPT_NAME, "smudge", drag, radius=4.0, strength=5.0, falloff=0.5, time_step=1.0 / 60.0)
+    smudged = stroke(editor, scene, SCULPT_NAME, "smudge", drag, radius=4.0, strength=5.0, falloff=0.5, time_step=1.0 / 60.0, shape="circle")
     after_smudge = terrain_get_named(editor, scene, SCULPT_NAME)
     beyond, end_after = sculpt_height(editor, scene, 38.0, 96.0), sculpt_height(editor, scene, 100.0, 96.0)
     entries = undo_entries(editor)
@@ -1892,6 +1892,25 @@ def run_sculpt(editor, scene):
     check("sculpt: undo of the smudge restores the height hash", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == before_smudge["hash"])
     editor.call("undo")
     editor.wait_idle()
+
+    # Brush shape: a 6 m plateau of radius 6 at local (96, 96), a raise of radius 4 centred on the ground at (105, 96). The
+    # plateau's sample (102, 96) is 3 m from the centre horizontally and more than the radius away in 3D.
+    step = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(96.0, 96.0)], radius=6.0, strength=6.0, falloff=0.0, time_step=1.0)
+    rim_before, ground_before = sculpt_height(editor, scene, 102.0, 96.0), sculpt_height(editor, scene, 106.0, 96.0)
+    shape_heights = {}
+    for shape in ("sphere", "circle"):
+        shaped = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(105.0, 96.0)], radius=4.0, strength=2.0, falloff=0.0, time_step=0.5, shape=shape)
+        shape_heights[shape] = (shaped.get("recorded"), sculpt_height(editor, scene, 102.0, 96.0), sculpt_height(editor, scene, 106.0, 96.0))
+        editor.call("undo")
+        editor.wait_idle()
+    editor.call("undo")
+    editor.wait_idle()
+    check("sculpt: a sphere raise leaves a plateau sample inside the horizontal radius but more than a radius above the centre unchanged, "
+          "the circle raise changes it; both raise the ground beside the centre by 1 m",
+          step.get("recorded") and (abs(rim_before - 6.0) <= 1.0e-4) and (ground_before == 0.0)
+          and shape_heights["sphere"][0] and (shape_heights["sphere"][1] == rim_before) and (abs(shape_heights["sphere"][2] - 1.0) <= 1.0e-5)
+          and shape_heights["circle"][0] and (abs(shape_heights["circle"][1] - (rim_before + 1.0)) <= 1.0e-5) and (abs(shape_heights["circle"][2] - 1.0) <= 1.0e-5),
+          f"rim {rim_before}, ground {ground_before}, (recorded, rim, ground) {shape_heights}")
 
     # A stroke across the chunk border at local x = 64: both chunks are rebuilt and draw the shared samples at one height.
     border = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(64.0, 32.0)], radius=6.0, strength=2.0, falloff=1.0, time_step=0.5)
@@ -1930,6 +1949,7 @@ def run_sculpt(editor, scene):
         ("a strength that is not a number",     {"strength": "x"}),
         ("a falloff of 2",                      {"falloff": 2.0}),
         ("a time step of 0",                    {"time_step": 0.0}),
+        ("an unknown shape",                    {"shape": "cube"}),
         ("an unknown argument",                 {"bogus": 1}),
         ("points that is not an array",         {"points": "here"}),
         ("a flatten whose first point has no quad", {"operation": "flatten", "points": [[SCULPT_ORIGIN[0] - 500.0, 0.0]]}),
@@ -1993,7 +2013,7 @@ def wait_tool(editor, predicate, frames=120):
     return state
 
 
-TOOL_SETTINGS = {"operation": "raise", "radius": 10.0, "strength": 5.0, "falloff": 0.5}
+TOOL_SETTINGS = {"operation": "raise", "radius": 10.0, "strength": 5.0, "falloff": 0.5, "shape": "circle"}
 
 
 def run_tool(editor, scene):
@@ -2057,6 +2077,14 @@ def run_tool(editor, scene):
         editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": -1.0, "modifiers": ["shift"]})
         state = wait_tool(editor, lambda r: abs(r.get("radius", 0.0) - 11.0) > 1.0e-3)
         check("tool: Shift + wheel down gives the radius back", abs(state.get("radius", 0.0) - 10.0) <= 1.0e-4, str(state.get("radius")))
+        sphere_state = editor.call("terrain_set_tool_settings", {"shape": "sphere"})
+        sphere_brush = sphere_state.get("brush") or {}
+        editor.call("terrain_set_tool_settings", {"shape": "circle"})
+        check("tool: with the sphere shape the outer outline lies where the sphere cuts the noise terrain: within the radius horizontally, "
+              "and back at the radius with the circle shape",
+              (sphere_state.get("shape") == "sphere") and (0.0 < sphere_brush.get("circle_radius", 0.0) <= 10.0 + 1.0e-3)
+              and (abs((tool_state(editor).get("brush") or {}).get("circle_radius", 0.0) - 10.0) <= 1.0e-3),
+              f"sphere brush {json.dumps(sphere_brush)}")
 
         brush_path = os.path.join(OUTPUT_DIR, "terrain_brush.png")
         editor.call("capture_screenshot", {"path": brush_path})

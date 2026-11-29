@@ -22,6 +22,28 @@ auto get_brush_weight(const float distance, const float radius, const float fall
     return 1.0f - s;
 }
 
+auto get_shape_weight(
+    const Brush_shape shape,
+    const glm::vec2   center,
+    const float       center_height,
+    const glm::vec2   position,
+    const float       height,
+    const float       radius,
+    const float       falloff
+) -> float
+{
+    if (shape == Brush_shape::circle) {
+        return get_brush_weight(glm::distance(position, center), radius, falloff);
+    }
+    const glm::vec3 offset{position.x - center.x, height - center_height, position.y - center.y};
+    return get_brush_weight(glm::length(offset), radius, falloff);
+}
+
+auto is_valid_brush_shape(const Brush_shape shape) -> bool
+{
+    return (shape == Brush_shape::sphere) || (shape == Brush_shape::circle);
+}
+
 auto get_smudge_pickup_share(const float rate, const float time_step) -> float
 {
     // expm1 keeps the small shares of short time steps exact.
@@ -57,7 +79,8 @@ auto is_valid_brush_dab(const Terrain_data& terrain, const Brush_dab& dab) -> bo
 {
     return
         is_valid_dab_shape(terrain, dab.center, dab.radius, dab.strength, dab.falloff, dab.time_step) &&
-        std::isfinite(dab.reference_height);
+        std::isfinite(dab.reference_height) &&
+        is_valid_brush_shape(dab.shape) && std::isfinite(dab.center_height);
 }
 
 auto get_dab_sample_rectangle(const Terrain_data& terrain, const glm::vec2 center, const float radius) -> Sample_rectangle
@@ -121,11 +144,11 @@ auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch
                 continue;
             }
             const glm::vec2 position{static_cast<float>(i) * spacing, static_cast<float>(j) * spacing};
-            const float     weight = get_brush_weight(glm::distance(position, dab.center), dab.radius, dab.falloff);
+            const float     height = scratch.heights[index];
+            const float     weight = get_shape_weight(dab.shape, dab.center, dab.center_height, position, height, dab.radius, dab.falloff);
             if (!(weight > 0.0f)) {
                 continue;
             }
-            const float height     = scratch.heights[index];
             float       new_height = height;
             switch (dab.operation) {
                 case Brush_operation::raise:

@@ -600,6 +600,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"entry",       config.entry},
         {"right_entry", config.right_entry},
         {"spray_strength", config.spray_strength},
+        {"shape",       c_str(to_brush_shape(config.shape))},
         {"brush",       brush},
         {"stroke_open", tool.is_stroke_open()}
     };
@@ -1397,7 +1398,7 @@ auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
 auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(
-        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry"}
+        args, {"scene_name", "terrain_id", "terrain_name", "operation", "radius", "strength", "falloff", "points", "time_step", "entry", "shape"}
     );
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_stroke: unknown argument '{}'", unknown.value()));
@@ -1449,6 +1450,17 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
         return make_error_content(fmt::format("terrain_stroke: entry {} is not a palette entry 0 .. {}", entry, erhe::terrain::surface_entry_count - 1));
     }
     settings.entry = static_cast<std::uint8_t>(entry);
+    if (args.contains("shape")) {
+        std::string shape_name;
+        if (!read_string(args, "shape", "", shape_name, error)) {
+            return make_error_content("terrain_stroke: " + error);
+        }
+        const std::optional<erhe::terrain::Brush_shape> shape = find_brush_shape(shape_name);
+        if (!shape.has_value()) {
+            return make_error_content(fmt::format("terrain_stroke: shape '{}' is not sphere or circle", shape_name));
+        }
+        settings.shape = shape.value();
+    }
     std::optional<std::string> refusal = terrain_brush_refusal(*terrain, settings);
     if (!refusal.has_value()) {
         refusal = brush_time_step_refusal(time_step);
@@ -1544,7 +1556,7 @@ auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::strin
 
 auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"operation", "right_operation", "radius", "strength", "falloff", "entry", "right_entry", "spray_strength", "shape"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_tool_settings: unknown argument '{}'", unknown.value()));
     }
@@ -1571,6 +1583,18 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
         }
     }
     const Terrain_tool_config& config = tool.get_config();
+    erhe::terrain::Brush_shape shape  = to_brush_shape(config.shape);
+    if (args.contains("shape")) {
+        std::string shape_name;
+        if (!read_string(args, "shape", "", shape_name, error)) {
+            return make_error_content("terrain_set_tool_settings: " + error);
+        }
+        const std::optional<erhe::terrain::Brush_shape> found = find_brush_shape(shape_name);
+        if (!found.has_value()) {
+            return make_error_content(fmt::format("terrain_set_tool_settings: shape '{}' is not sphere or circle", shape_name));
+        }
+        shape = found.value();
+    }
     float radius         = config.radius;
     float strength       = config.strength;
     float falloff        = config.falloff;
@@ -1614,7 +1638,8 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             .falloff        = falloff,
             .entry          = static_cast<std::uint8_t>(entry),
             .right_entry    = static_cast<std::uint8_t>(right_entry),
-            .spray_strength = spray_strength
+            .spray_strength = spray_strength,
+            .shape          = shape
         }
     );
     return make_json_content(terrain_tool_to_json(m_context, tool)).dump();

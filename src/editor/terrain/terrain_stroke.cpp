@@ -121,6 +121,9 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
     erhe::terrain::Terrain_data& data   = m_terrain->get_data();
     const glm::vec2              center = m_terrain->get_local_position(world_position);
     erhe::terrain::Sample_rectangle changed{};
+    // The sphere's centre is on the terrain under the dab, else at the given position's local height.
+    const std::optional<float> center_height = data.get_height(center);
+    const float dab_center_height = center_height.has_value() ? center_height.value() : m_terrain->transform_point_from_world_to_local(world_position).y;
     // The pickup comes before the push: it reads the samples as the earlier dabs left them, at the rate of Strength alone.
     if (m_settings.operation == Terrain_operation::smudge) {
         const std::optional<float> height = data.get_height(center);
@@ -141,7 +144,9 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
             .strength         = m_settings.strength,
             .falloff          = m_settings.falloff,
             .time_step        = time_step,
-            .reference_height = m_reference_height
+            .reference_height = m_reference_height,
+            .shape            = m_settings.shape,
+            .center_height    = dab_center_height
         };
         if (!erhe::terrain::is_valid_brush_dab(data, brush_dab)) {
             return "the dab is outside the brush limits";
@@ -160,7 +165,9 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
             .snow_height    = m_terrain->get_snow_height(),
             .sequence       = static_cast<std::uint32_t>(m_dab_count), // seeds the spray and encoding dither
             .set_entries    = m_terrain->get_set_entries(),
-            .smudge_weights = m_smudge_weights
+            .smudge_weights = m_smudge_weights,
+            .shape          = m_settings.shape,
+            .center_height  = dab_center_height
         };
         if (!erhe::terrain::is_valid_surface_dab(data, surface_dab)) {
             return "the dab is outside the brush limits";

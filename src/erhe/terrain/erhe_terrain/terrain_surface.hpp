@@ -98,6 +98,8 @@ public:
     std::uint32_t      sequence      {0};          // the dab's number in its stroke, seeding the spray and encoding dither
     Surface_entry_mask set_entries   {all_surface_entries}; // smooth and smudge: the entries that hold a material
     Surface_weights    smudge_weights{};           // smudge: the carried weights, finite and not negative
+    Brush_shape        shape         {Brush_shape::sphere};
+    float              center_height {0.0f};       // sphere: the local height of the centre
 };
 
 // Caller-owned buffers of apply_surface_dab(), reused from dab to dab.
@@ -111,8 +113,8 @@ public:
     std::vector<Surface_weights> weights; // smooth: the weights of the samples before the dab
 };
 
-// The dab shape is valid, the entry and the rule name palette entries, the snow height is finite and the smudge
-// weights are finite and not negative.
+// The dab shape is valid, the entry and the rule name palette entries, the snow height and the centre height are
+// finite, the brush shape is one of Brush_shape and the smudge weights are finite and not negative.
 [[nodiscard]] auto is_valid_surface_dab(const Terrain_data& terrain, const Surface_dab& dab) -> bool;
 
 // The painted sample an unpainted one starts a spray from: the two largest rule weights as base and overlay.

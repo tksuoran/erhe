@@ -44,6 +44,12 @@ constexpr const char* c_operation_labels[] = {
     "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge"
 };
 
+// Tool Properties labels in Terrain_brush_shape order.
+constexpr const char* c_shape_labels[] = {"Sphere", "Circle"};
+
+constexpr int sphere_outline_walk_steps      = 16;
+constexpr int sphere_outline_bisection_steps = 12;
+
 [[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
 {
     return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::material_smudge);
@@ -60,7 +66,81 @@ void fill_circle(const Terrain& terrain, const glm::vec3 center, const float rad
     }
 }
 
+// Where the sphere of `radius` around the centre on the terrain cuts the terrain: per outline direction, the first
+// point along the draped radial whose 3D distance from the centre reaches the radius; in terrain local space.
+void fill_sphere_outline(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
+{
+    const erhe::terrain::Terrain_data& data         = terrain.get_data();
+    const glm::vec3                    local        = terrain.transform_point_from_world_to_local(center);
+    const glm::vec2                    local_center{local.x, local.z};
+    const float                        center_height = data.get_height(local_center).value_or(local.y);
+    for (std::size_t i = 0; i < terrain_brush_segment_count; ++i) {
+        const float     angle     = (glm::two_pi<float>() * static_cast<float>(i)) / static_cast<float>(terrain_brush_segment_count);
+        const glm::vec2 direction{std::cos(angle), std::sin(angle)};
+        const auto reaches = [&](const float distance) -> bool {
+            const std::optional<float> height = data.get_height(local_center + (distance * direction));
+            if (!height.has_value()) {
+                return true; // off the terrain: the outline point is left out
+            }
+            const glm::vec3 offset{distance * direction.x, height.value() - center_height, distance * direction.y};
+            return glm::length(offset) >= radius;
+        };
+        float low  = 0.0f;
+        float high = radius;
+        for (int step = 1; step <= sphere_outline_walk_steps; ++step) {
+            const float distance = (radius * static_cast<float>(step)) / static_cast<float>(sphere_outline_walk_steps);
+            if (reaches(distance)) {
+                high = distance;
+                break;
+            }
+            low = distance;
+        }
+        for (int step = 0; step < sphere_outline_bisection_steps; ++step) {
+            const float middle = 0.5f * (low + high);
+            if (reaches(middle)) {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        const glm::vec2            point  = local_center + (high * direction);
+        const std::optional<float> on_terrain = data.get_height(point);
+        out_circle.on_terrain[i] = on_terrain.has_value() ? 1 : 0;
+        out_circle.points[i]     = terrain.transform_point_from_local_to_world(glm::vec3{point.x, on_terrain.value_or(center_height), point.y});
+    }
+}
+
 } // anonymous namespace
+
+auto to_brush_shape(const Terrain_brush_shape shape) -> erhe::terrain::Brush_shape
+{
+    return (shape == Terrain_brush_shape::circle) ? erhe::terrain::Brush_shape::circle : erhe::terrain::Brush_shape::sphere;
+}
+
+auto to_config_shape(const erhe::terrain::Brush_shape shape) -> Terrain_brush_shape
+{
+    return (shape == erhe::terrain::Brush_shape::circle) ? Terrain_brush_shape::circle : Terrain_brush_shape::sphere;
+}
+
+auto c_str(const erhe::terrain::Brush_shape shape) -> const char*
+{
+    switch (shape) {
+        case erhe::terrain::Brush_shape::sphere: return "sphere";
+        case erhe::terrain::Brush_shape::circle: return "circle";
+    }
+    return "?";
+}
+
+auto find_brush_shape(const std::string_view name) -> std::optional<erhe::terrain::Brush_shape>
+{
+    if (name == "sphere") {
+        return erhe::terrain::Brush_shape::sphere;
+    }
+    if (name == "circle") {
+        return erhe::terrain::Brush_shape::circle;
+    }
+    return std::nullopt;
+}
 
 auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_operation
 {
@@ -254,6 +334,9 @@ Terrain_tool::Terrain_tool(
     m_config.spray_strength = std::isfinite(m_config.spray_strength)
         ? std::clamp(m_config.spray_strength, min_spray_strength, max_spray_strength)
         : default_spray_strength;
+    if ((m_config.shape != Terrain_brush_shape::sphere) && (m_config.shape != Terrain_brush_shape::circle)) {
+        m_config.shape = Terrain_brush_shape::sphere;
+    }
 }
 
 Terrain_tool::~Terrain_tool() noexcept
@@ -313,6 +396,13 @@ void Terrain_tool::set_values(const Terrain_tool_values& values)
     m_config.entry          = std::min(static_cast<int>(values.entry), erhe::terrain::surface_entry_count - 1);
     m_config.right_entry    = std::min(static_cast<int>(values.right_entry), erhe::terrain::surface_entry_count - 1);
     m_config.spray_strength = std::clamp(values.spray_strength, min_spray_strength, max_spray_strength);
+    m_config.shape          = to_config_shape(values.shape);
+    on_settings_changed();
+}
+
+void Terrain_tool::set_shape(const erhe::terrain::Brush_shape shape)
+{
+    m_config.shape = to_config_shape(shape);
     on_settings_changed();
 }
 
@@ -379,7 +469,8 @@ auto Terrain_tool::get_brush_settings(const Terrain& terrain, const Terrain_stro
         .radius    = std::min(m_config.radius, get_max_brush_radius(terrain)),
         .strength  = (get_layer(operation) == Terrain_layer::heights) ? m_config.strength : m_config.spray_strength,
         .falloff   = m_config.falloff,
-        .entry     = static_cast<std::uint8_t>(get_entry(button))
+        .entry     = static_cast<std::uint8_t>(get_entry(button)),
+        .shape     = to_brush_shape(m_config.shape)
     };
 }
 
@@ -511,8 +602,14 @@ void Terrain_tool::update_brush_circles()
         m_brush.reset();
         return;
     }
-    fill_circle(*terrain, m_brush->center, m_brush->radius, m_outer_circle);
-    fill_circle(*terrain, m_brush->center, m_brush->radius * (1.0f - m_config.falloff), m_falloff_circle);
+    const float inner_radius = m_brush->radius * (1.0f - m_config.falloff);
+    if (to_brush_shape(m_config.shape) == erhe::terrain::Brush_shape::sphere) {
+        fill_sphere_outline(*terrain, m_brush->center, m_brush->radius, m_outer_circle);
+        fill_sphere_outline(*terrain, m_brush->center, inner_radius, m_falloff_circle);
+    } else {
+        fill_circle(*terrain, m_brush->center, m_brush->radius, m_outer_circle);
+        fill_circle(*terrain, m_brush->center, inner_radius, m_falloff_circle);
+    }
 }
 
 void Terrain_tool::on_settings_changed()
@@ -690,6 +787,23 @@ void Terrain_tool::tool_render(const Render_context& context)
     }
     const glm::vec3 tip = m_brush->center + glm::vec3{0.0f, 0.25f * m_brush->radius, 0.0f};
     line_renderer.add_line(color, brush_line_width, m_brush->center, color, brush_line_width, tip);
+    const std::shared_ptr<Terrain> terrain = m_brush->terrain.lock();
+    if (terrain && (to_brush_shape(m_config.shape) == erhe::terrain::Brush_shape::sphere)) {
+        // The sphere in terrain local space, as the dabs weigh the samples.
+        const glm::vec3 local_center = terrain->transform_point_from_world_to_local(m_brush->center);
+        const erhe::scene::Node* const camera_node = context.get_camera_node();
+        const glm::vec4 minor_color{color.r, color.g, color.b, 0.5f * color.a};
+        line_renderer.add_sphere(
+            terrain->world_from_node_transform(),
+            color,
+            minor_color,
+            brush_line_width,
+            0.5f * brush_line_width,
+            local_center,
+            m_brush->radius,
+            (camera_node != nullptr) ? &camera_node->world_from_node_transform() : nullptr
+        );
+    }
 }
 
 void Terrain_tool::palette_entry_imgui()
@@ -777,6 +891,11 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     float falloff = m_config.falloff;
     if (ImGui::SliderFloat("Falloff", &falloff, 0.0f, 1.0f, "%.2f")) {
         set_falloff(falloff);
+    }
+    static_assert(IM_ARRAYSIZE(c_shape_labels) == (static_cast<int>(Terrain_brush_shape::circle) + 1));
+    int shape = static_cast<int>(m_config.shape);
+    if (ImGui::Combo("Brush Shape", &shape, c_shape_labels, IM_ARRAYSIZE(c_shape_labels))) {
+        set_shape(to_brush_shape(static_cast<Terrain_brush_shape>(std::clamp(shape, 0, static_cast<int>(Terrain_brush_shape::circle)))));
     }
     if (uses_palette(left) || uses_palette(right)) {
         palette_entry_imgui();

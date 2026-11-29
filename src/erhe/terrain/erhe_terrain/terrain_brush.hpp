@@ -95,6 +95,13 @@ enum class Brush_operation : unsigned int
     smudge
 };
 
+// What a sample's brush weight is a function of: its 3D distance from the dab centre or its horizontal distance.
+enum class Brush_shape : unsigned int
+{
+    sphere = 0,
+    circle
+};
+
 // One application of a brush at a local position (doc/plans/terrain_design.md D4).
 class Brush_dab
 {
@@ -106,6 +113,8 @@ public:
     float           falloff         {0.5f};       // share of the radius over which the weight falls to 0
     float           time_step       {1.0f / 60.0f};
     float           reference_height{0.0f};       // flatten: the height under the stroke's first dab; smudge: the carried height
+    Brush_shape     shape           {Brush_shape::sphere};
+    float           center_height   {0.0f};       // sphere: the local height of the centre
 };
 
 // The share per second of a smudge's push toward its carried value, of the heights and of the surface map.
@@ -122,6 +131,19 @@ static constexpr int max_dab_radius_samples = 256;
 
 // 1 inside radius * (1 - falloff), 0 at and beyond the radius, smoothstep between.
 [[nodiscard]] auto get_brush_weight(float distance, float radius, float falloff) -> float;
+
+// get_brush_weight() of the sample at local (x, z) `position` and `height`: by the 3D distance from (center.x,
+// center_height, center.y) for a sphere, by the horizontal distance from `center` for a circle.
+[[nodiscard]] auto get_shape_weight(
+    Brush_shape shape,
+    glm::vec2   center,
+    float       center_height,
+    glm::vec2   position,
+    float       height,
+    float       radius,
+    float       falloff
+) -> float;
+[[nodiscard]] auto is_valid_brush_shape(Brush_shape shape) -> bool;
 
 // The allocated samples a dab of this centre and radius can reach, clamped in float before the conversion to int;
 // the shared geometry of the height and surface dabs.

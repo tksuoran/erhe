@@ -51,8 +51,10 @@ into a scene. Every function runs on whichever thread owns the
   local position, so regions filled with the same parameters join
   continuously.
 - `Brush_dab` -- operation (`Brush_operation::raise`, `lower`, `smooth`,
-  `flatten`, `smudge`), centre, radius, strength, falloff, time step and the
-  reference height: flatten's target, or smudge's carried height.
+  `flatten`, `smudge`), centre, radius, strength, falloff, time step, the
+  reference height (flatten's target, or smudge's carried height), the
+  `Brush_shape` (`sphere`, the default, or `circle`) and the centre's local
+  height (`center_height`, read by the sphere).
 - `Dab_scratch` -- caller-owned buffers of `apply_dab()`.
 - `Tile_record<Layer>` -- one layer's samples before and after one stroke,
   per tile of 32 x 32 samples: `Stroke_record` over the heights
@@ -63,8 +65,9 @@ into a scene. Every function runs on whichever thread owns the
   step as in `Brush_dab`, the palette entry, the rule and snow height (a
   spray over an unpainted sample starts from them; smooth and smudge read an
   unpainted sample's weights from them), the entries that hold a material
-  (`set_entries`) and the carried weights of smudge (`smudge_weights`).
-  `Surface_dab_scratch` holds its buffers.
+  (`set_entries`), the carried weights of smudge (`smudge_weights`) and the
+  shape and centre height as in `Brush_dab`. `Surface_dab_scratch` holds its
+  buffers.
 - `Surface_rule` -- the palette entries of the rule (flat, steep, snow), each
   a `std::optional`; one that is not set counts as entry 0.
 - `Chunk_mesh_buffers` -- caller-owned output and scratch of
@@ -150,13 +153,25 @@ into a scene. Every function runs on whichever thread owns the
   allocated samples a dab can reach, clamped to the allocated bounds in float
   before the conversion to integers; `is_valid_dab_shape()` checks the fields
   every dab has. The height and surface dabs share both and
-  `get_brush_weight()`.
+  `get_shape_weight()`.
 - `get_brush_weight(distance, radius, falloff)` is 1 inside radius * (1 -
   falloff), 0 at and beyond the radius, and falls by smoothstep between;
   falloff 0 is a hard edge that includes the radius.
+- `get_shape_weight(shape, center, center_height, position, height, radius,
+  falloff)` is the weight of a sample: `get_brush_weight()` of its 3D
+  distance in local space from (center.x, `center_height`, center.y) to
+  (x, height, z) for `Brush_shape::sphere`, of its horizontal distance from
+  the centre for `Brush_shape::circle`. Every operation of both dabs weighs
+  its samples so, each sample at its height before the dab; the candidate
+  rectangle is the horizontal one of the radius for both shapes, so a
+  sphere never reaches further than the circle. On flat ground with the
+  centre on it the two shapes give the same weights; the sphere leaves out
+  the samples of a cliff more than a radius above or below the centre,
+  which the circle reaches.
 - `is_valid_brush_dab(terrain, dab)` is the precondition of `apply_dab()`,
   which asserts it with `ERHE_VERIFY`; callers taking outside input (the
-  terrain tool, MCP) test it first: every field finite and the radius in
+  terrain tool, MCP) test it first: every field finite, the shape one of
+  `Brush_shape` (`is_valid_brush_shape()`) and the radius in
   (0, `get_max_dab_radius(spacing)`], 256 sample spacings
   (`max_dab_radius_samples`). The radius bound keeps the dab's samples
   within 513 x 513 (the scratch adds a border of one) and its dirty chunks
@@ -344,7 +359,8 @@ into a scene. Every function runs on whichever thread owns the
   `Surface_stroke_record` it captures the tiles first, as `apply_dab()`
   does. `is_valid_surface_dab()` is its precondition (`ERHE_VERIFY`): the
   dab shape valid, the entry and the rule's set entries below 8, the snow
-  height finite, the smudge weights finite and not negative. The heights
+  height and the centre height finite, the shape one of `Brush_shape`, the
+  smudge weights finite and not negative. The heights
   are gathered with a border of two samples, so the normals of the 3 x 3
   neighbourhood of every sample are those of the terrain.
   - `paint`: a sample whose weight is above one half becomes painted with
@@ -1045,7 +1061,10 @@ debug level.
 `erhe_terrain_tests` (`src/erhe/terrain/test/`) covers region lookup with
 negative coordinates, quad existence at region borders, the fills and the
 noise across a region border, every dab operation with its rectangle,
-dabs over a region border and over unallocated samples, smudge against
+the brush shapes (sphere equal to circle on flat ground with the centre on
+it, the sphere leaving out a cliff above and below the centre that the circle
+reaches, for the height and the surface dabs; the centre height and shape
+checks), dabs over a region border and over unallocated samples, smudge against
 flatten at the push rate and the carried height's update (frame rate
 independent, converging), the stroke record
 round trip, captures over unallocated tiles, the dab limits, height and

@@ -863,7 +863,11 @@ edit keeps every other change of the stack out until the stroke is recorded.
   them). The pickup comes before the push, so it reads the samples as the
   earlier dabs left them and its rate is the strength's alone, not slowed
   by the dab's own push at the centre; a stroke over several MCP points
-  carries its value from point to point. `dab()` then checks the dab with
+  carries its value from point to point. Each dab takes the settings' brush
+  shape and, as its centre height, `get_height()` under the centre (the
+  local height of the given world position where no quad is under it), so a
+  sphere's centre is on the terrain as the earlier dabs left it. `dab()`
+  then checks the dab with
   `is_valid_brush_dab()` and runs `apply_dab()`
   with the record and the stroke's `Dab_scratch`; a surface dab is checked
   with `is_valid_surface_dab()` and runs `apply_surface_dab()` with the
@@ -916,15 +920,20 @@ points per MCP stroke.
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
 the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
-3), the `terrain_tool` section of the editor settings: the left button's
+4), the `terrain_tool` section of the editor settings: the left button's
 operation (raise, lower, smooth, flatten, paint, spray, unpaint, smudge,
 material smooth, material smudge, in this order of `Terrain_brush_operation`,
 so saved values keep their meaning; default raise) and the right button's
 (`right_operation`, default lower), radius
 (default 20 m), strength (default 5), falloff (default 0.5), the palette
 entry of each button's paint and spray (`entry`, default 0, and
-`right_entry`, default 1) and spray strength (default 1). The two buttons
-share the radius, the strengths and the falloff. A settings file without
+`right_entry`, default 1), spray strength (default 1) and the brush shape
+(`shape`, `Terrain_brush_shape` sphere or circle, default sphere). The two
+buttons share the radius, the strengths, the falloff and the shape. The
+sphere weighs a sample by its 3D distance from the brush centre on the
+terrain, so a cliff more than a radius above or below the centre is left
+out; the circle by its horizontal distance (`doc/erhe/terrain.md` "Brush
+dabs"). A settings file without
 the section, or without the fields of a later version, reads the defaults.
 
 - The brush is the content hover hit of the hovered viewport when its mesh is
@@ -939,10 +948,19 @@ the section, or without the fields of a later version, reads the defaults.
   `get_max_brush_radius()`, read at each brush update and each stroke's
   begin, so a resample's new spacing applies from the next hover and the
   next stroke.
-- `tool_render()` draws two circles of 64 segments laid on the terrain
+- `tool_render()` draws two outlines of 64 segments laid on the terrain
   surface, each point at the terrain's height (a segment whose end has no
-  quad under it is left out): the radius and the falloff start, radius * (1
-  - falloff), and a short vertical line at the centre. The colors are
+  quad under it is left out), for the radius and the falloff start, radius
+  * (1 - falloff), and a short vertical line at the centre. For the circle
+  the outlines are circles about the centre. For the sphere each outline
+  shows where the sphere of its radius about the centre on the terrain cuts
+  the terrain: per outline direction, in terrain local space, a walk of 16
+  steps along the draped radial finds the first step whose 3D distance from
+  the centre reaches the radius and 12 bisection steps refine it (bounded
+  work, no allocation, computed where the brush updates, not per frame); on
+  flat ground it is the circle. The sphere also draws the brush sphere
+  itself with `Primitive_renderer::add_sphere()` (great circles and the
+  view silhouette, hidden arcs at half alpha) in the terrain's frame. The colors are
   `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
   Debug Visualizations style (Terrain Brush row).
 - A plain left press with a brush begins a stroke of the left button's
@@ -978,14 +996,14 @@ the section, or without the fields of a later version, reads the defaults.
   operation of the other layer applies from the next stroke), and a newly
   selected entry that holds no material leaves the open stroke on its entry.
 - `set_operation()` and `set_entry()` (each takes the button),
-  `set_radius()`, `set_strength()`, `set_falloff()` and
-  `set_spray_strength()` are the one change site of the
+  `set_radius()`, `set_strength()`, `set_falloff()`,
+  `set_spray_strength()` and `set_shape()` are the one change site of the
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
   Smudge), Radius, Strength (when either button sculpts), Spray Strength
   (when either button sprays, material smooths or material smudges),
-  Falloff; for each button that paints or sprays a Left or Right Palette
+  Falloff, Brush Shape (Sphere, Circle); for each button that paints or sprays a Left or Right Palette
   Entry combo listing
   the eight entries of the terrain the brush was last on by index and
   material name (formatted into a stack buffer, no allocation per frame);
@@ -1417,7 +1435,8 @@ not met in practice).
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, smudge,
   paint, spray, unpaint, material_smooth, material_smudge), `radius`,
   `strength` (default 5, the operations of the spray strength 1), `falloff`,
-  `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s) and, for
+  `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s),
+  `shape` (sphere, the default, or circle) and, for
   paint and spray, `entry` (0 .. 7), each type-checked and checked against
   the brush limits and `terrain_brush_refusal()` (a surface operation but
   unpaint with an empty palette, and paint and spray with an entry that
@@ -1428,14 +1447,15 @@ not met in practice).
   `rebuilt_chunks` and `rebuilt_bodies` (0 for a surface stroke). Refused
   while a live edit is open (a stroke of the tool).
 - `terrain_get_tool_settings`: the tool's values, whether it is active, its
-  brush (terrain id, centre, radius on that terrain, the drawn circle's
-  radius), whether a stroke is open, the open stroke's button
+  brush (terrain id, centre, radius on that terrain, and `circle_radius`:
+  the horizontal distance of the outer outline's first point from the
+  centre), the brush `shape`, whether a stroke is open, the open stroke's button
   (`stroke_button`: left, right) and operation (`stroke_operation`), null
   without one, and the brush colors of the style.
   `terrain_set_tool_settings` sets `operation` and `entry` (the left
   button's), `right_operation` and `right_entry`, radius, strength, falloff
-  and `spray_strength` as the widgets do, each argument type-checked and
-  range-checked before any changes; both replies carry the eight values.
+  `spray_strength` and `shape` as the widgets do, each argument type-checked and
+  range-checked before any changes; both replies carry the nine values.
 - `terrain_get`, `terrain_get_height`, `terrain_raycast`,
   `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
@@ -1533,7 +1553,9 @@ removed through the grid, the arm dropped by a selection change and by an
 MCP add, a Snow Height drag and a Checker Cells drag as one undo entry each; no warning or error in the
 log), `--only-sculpt` (on a flat terrain one raise dab raises the centre by
 strength times the time step and leaves a sample outside the radius, lower
-mirrors it, smooth lowers the peak of a bump, flatten brings a noise area to
+mirrors it, smooth lowers the peak of a bump, a sphere raise beside a 6 m
+plateau leaves the plateau's rim sample inside the horizontal radius
+unchanged while the circle raise changes it, flatten brings a noise area to
 the height under the first point, a smudge drag from a 5 m plateau into flat
 ground carries height beyond the plateau and leaves the end nearer its own
 height than the start's, as one undo entry of the heights only that undo
@@ -1544,7 +1566,8 @@ records nothing, the argument refusals with types and the 64 m limit at
 0.25 m spacing; the Terrain tool through the input drivers, its values set
 by `terrain_set_tool_settings`: the brush at the pointer at the terrain's
 height with its circle at the radius, Shift + wheel scaling the radius by
-1.1 with the circle following, a `capture_screenshot` with the tool showing
+1.1 with the circle following, the sphere shape's outline within the radius
+on the noise terrain, a `capture_screenshot` with the tool showing
 pixels of the brush color the one without it lacks, a held left drag
 changing the heights while held with nothing recorded and `terrain_stroke`
 refused, the release recording one entry and raising the height under the

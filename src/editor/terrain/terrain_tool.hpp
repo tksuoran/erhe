@@ -5,6 +5,7 @@
 #include "terrain/terrain_stroke.hpp"
 #include "app_message.hpp"
 #include "config/generated/terrain_brush_operation.hpp"
+#include "config/generated/terrain_brush_shape.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_message_bus/message_bus.hpp"
@@ -17,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 struct Terrain_tool_config;
 
@@ -39,6 +41,10 @@ inline constexpr std::size_t terrain_brush_segment_count = 64;
 // The saved operation of Terrain_tool_config and the stroke's operation.
 [[nodiscard]] auto to_terrain_operation(Terrain_brush_operation operation) -> Terrain_operation;
 [[nodiscard]] auto to_config_operation (Terrain_operation operation) -> Terrain_brush_operation;
+[[nodiscard]] auto to_brush_shape      (Terrain_brush_shape shape) -> erhe::terrain::Brush_shape;
+[[nodiscard]] auto to_config_shape     (erhe::terrain::Brush_shape shape) -> Terrain_brush_shape;
+[[nodiscard]] auto c_str               (erhe::terrain::Brush_shape shape) -> const char*;
+[[nodiscard]] auto find_brush_shape    (std::string_view name) -> std::optional<erhe::terrain::Brush_shape>;
 
 // The button of a stroke: each button has its own operation.
 enum class Terrain_stroke_button : unsigned int
@@ -106,7 +112,7 @@ public:
     float                     radius{1.0f}; // the configured radius within the terrain's limit
 };
 
-// One circle of the brush drawing, laid on the terrain; a point without a quad under it is left out.
+// One outline of the brush drawing, laid on the terrain; a point without a quad under it is left out.
 class Terrain_brush_circle
 {
 public:
@@ -126,6 +132,7 @@ public:
     std::uint8_t      entry         {0}; // the left button's
     std::uint8_t      right_entry   {1};
     float             spray_strength{default_spray_strength};
+    erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
 };
 
 class Terrain_tool : public Tool
@@ -166,7 +173,7 @@ public:
     [[nodiscard]] auto get_stroke_button   () const -> std::optional<Terrain_stroke_button>;
     [[nodiscard]] auto get_stroke_operation() const -> std::optional<Terrain_operation>;
     [[nodiscard]] auto get_config    () const -> const Terrain_tool_config&;
-    // The distance of the brush circle's first point from the brush centre, in the horizontal plane.
+    // The distance of the brush outline's first point from the brush centre, in the horizontal plane.
     [[nodiscard]] auto get_circle_radius() const -> float;
 
     // The tool's values, as its Tool Properties widgets set them; each finite, clamped to its limits.
@@ -176,6 +183,7 @@ public:
     void set_falloff       (float falloff);
     void set_entry         (Terrain_stroke_button button, std::uint8_t entry);
     void set_spray_strength(float spray_strength);
+    void set_shape         (erhe::terrain::Brush_shape shape);
     // All at once, one change notification (MCP terrain_set_tool_settings).
     void set_values        (const Terrain_tool_values& values);
 

@@ -110,6 +110,7 @@ public:
     float             strength {5.0f}; // sculpt: of the operation; spray, material smooth and smudge: per second; paint, unpaint: unused
     float             falloff  {0.5f};
     std::uint8_t      entry    {0};    // paint and spray: the palette entry
+    erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};
 };
 
 // Why a terrain takes no stroke of an operation that reads the palette (uses_palette()).
