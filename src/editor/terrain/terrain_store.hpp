@@ -33,7 +33,8 @@ enum class Terrain_container_state : unsigned int
 };
 
 // One terrain as a save begins: its item's meta, its region list, a copy of every region's heights, the surface map of
-// every painted region and the texture displacements of every region when the terrain has them.
+// every painted region, the walkability layer of every region with a painted sample and the texture displacements of
+// every region when the terrain has them.
 class Terrain_store_entry
 {
 public:
@@ -44,11 +45,13 @@ public:
     std::vector<std::unique_ptr<erhe::terrain::Region>> heights;         // one per regions entry
     std::vector<std::vector<std::byte>>                 surfaces;        // one per regions entry: its surface byte form, empty when unpainted
     std::vector<std::vector<std::byte>>                 texcoords;       // one per regions entry: its displacement byte form, empty without
+    std::vector<std::vector<std::byte>>                 walkabilities;   // one per regions entry: its walkability byte form, empty when all automatic
     Terrain_container_state                             container_state{Terrain_container_state::other};
     std::vector<glm::ivec2>                             unread_regions;
     Terrain_dirty_regions                               stored_changes;          // the dirty sets the copies were taken at
     Terrain_dirty_regions                               stored_surface_changes;
     Terrain_dirty_regions                               stored_texcoord_changes;
+    Terrain_dirty_regions                               stored_walkability_changes;
 };
 
 class Terrain_store_snapshot
@@ -74,7 +77,7 @@ public:
 // The scene has terrains to store: Save Scene makes its scene id before it writes the scene settings.
 [[nodiscard]] auto has_terrains_to_store(const Scene_root& scene_root) -> bool;
 
-// Main thread, as the scene save begins: copies every terrain, region and painted surface map. Null with `out_result` set when there is
+// Main thread, as the scene save begins: copies every terrain, region, painted surface map and painted walkability layer. Null with `out_result` set when there is
 // nothing to store or the store is refused (logged).
 [[nodiscard]] auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& scene_path, Terrain_store_result& out_result) -> std::unique_ptr<Terrain_store_snapshot>;
 

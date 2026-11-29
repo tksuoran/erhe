@@ -463,6 +463,11 @@ auto Terrain_system::detach_chunks(App_context& context, Terrain& terrain) -> Te
     return detached;
 }
 
+void Terrain_system::on_walkability_changed(const Terrain& terrain)
+{
+    log_terrain->trace("Walkability of terrain '{}' changed", terrain.get_name());
+}
+
 auto Terrain_system::update_collision(App_context& context, Terrain& terrain) -> std::size_t
 {
     static_cast<void>(context);

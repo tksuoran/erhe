@@ -6,6 +6,7 @@
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_surface.hpp"
+#include "erhe_terrain/terrain_walkability.hpp"
 
 #include <glm/glm.hpp>
 
@@ -36,7 +37,7 @@ enum class Terrain_chunk_rebuild : unsigned int
 
 [[nodiscard]] auto c_str(Terrain_stroke_end end) -> const char*;
 
-// One stroke of a terrain over its heights or its surface map, shared by the Terrain tool and MCP terrain_stroke
+// One stroke of a terrain over its heights, its surface map or its walkability layer, shared by the Terrain tool and MCP terrain_stroke
 // (doc/editor/terrain.md "Strokes"): a live edit of the operation stack from begin() to end() or cancel(); main thread.
 class Terrain_stroke
 {
@@ -73,7 +74,7 @@ public:
     [[nodiscard]] auto get_dab_count     () const -> std::size_t; // of the open or the last stroke
     // The most chunks one rebuild of the open or the last stroke built (per dab, or the one at the end).
     [[nodiscard]] auto get_max_rebuild_chunks() const -> std::size_t;
-    // The collision bodies the last end() built: none for a surface stroke.
+    // The collision bodies the last end() built: none for a surface or walkability stroke.
     [[nodiscard]] auto get_rebuilt_body_count() const -> std::size_t;
 
 private:
@@ -96,6 +97,8 @@ private:
     erhe::terrain::Stroke_record                 m_record;         // heights
     erhe::terrain::Surface_dab_scratch           m_surface_scratch;
     erhe::terrain::Surface_stroke_record         m_surface_record; // surface map
+    erhe::terrain::Walkability_dab_scratch       m_walkability_scratch;
+    erhe::terrain::Walkability_stroke_record     m_walkability_record; // walkability layer
     Terrain_chunk_rebuild                        m_chunk_rebuild{Terrain_chunk_rebuild::per_dab};
     std::vector<erhe::terrain::Sample_rectangle> m_rectangles; // the tiles a restore writes
     std::vector<erhe::terrain::Sample_rectangle> m_pending;    // at_end: the rectangles the dabs changed since the last rebuild

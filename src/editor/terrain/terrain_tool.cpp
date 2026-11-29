@@ -202,8 +202,11 @@ auto to_config_operation(const Terrain_operation operation) -> Terrain_brush_ope
         case Terrain_operation::smudge:          return Terrain_brush_operation::smudge;
         case Terrain_operation::material_smooth: return Terrain_brush_operation::material_smooth;
         case Terrain_operation::material_smudge: return Terrain_brush_operation::material_smudge;
+        case Terrain_operation::mark_walkable:
+        case Terrain_operation::mark_blocked:
+        case Terrain_operation::clear_walkability: break; // terrain_set_tool_settings refuses them
     }
-    return Terrain_brush_operation::raise;
+    ERHE_FATAL("%s is not an operation of the Terrain tool", c_str(operation));
 }
 
 auto c_str(const Terrain_stroke_button button) -> const char*

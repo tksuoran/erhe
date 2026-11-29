@@ -1,7 +1,7 @@
 // Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_raycast, terrain_add_region,
 // terrain_remove_region, terrain_set_surface, terrain_set_palette, terrain_resample, terrain_generate_texture_coordinates,
 // terrain_clear_texture_coordinates, terrain_cancel_texture_coordinates, terrain_release_texture_coordinates_hold,
-// terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
+// terrain_stroke, terrain_get_walkability, terrain_get_tool_settings, terrain_set_tool_settings.
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -36,12 +36,15 @@
 #include "erhe_terrain/terrain_density.hpp"
 #include "erhe_terrain/terrain_surface.hpp"
 #include "erhe_terrain/terrain_texture_map.hpp"
+#include "erhe_terrain/terrain_walkability.hpp"
 #include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_verify/verify.hpp"
 #include "content_library/content_library.hpp"
 
 #include <fmt/format.h>
+#include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -504,6 +507,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"dirty_region_count",   terrain.get_dirty_regions().size()},
         {"dirty_surface_region_count", terrain.get_dirty_surface_regions().size()},
         {"dirty_texcoord_region_count", terrain.get_dirty_texcoord_regions().size()},
+        {"dirty_walkability_region_count", terrain.get_dirty_walkability_regions().size()},
         {"unread_regions",       unread_regions}
     };
     // The generated texture coordinates (doc/editor/terrain.md "Texture coordinates"); null without them.
@@ -558,6 +562,9 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"hash",           data.hash_heights().to_hex()},
         {"surface_hash",   data.hash_surface().to_hex()},
         {"painted_sample_count", terrain.get_painted_sample_count()},
+        {"walkability_hash",     data.hash_walkability().to_hex()},
+        {"walkable_sample_count", terrain.get_walkability_sample_count(erhe::terrain::Walkability::walkable)},
+        {"blocked_sample_count",  terrain.get_walkability_sample_count(erhe::terrain::Walkability::blocked)},
         {"palette",        palette},
         {"surface_rule",   surface_rule},
         {"chunk_count",    terrain.get_chunks().size()},
@@ -1426,9 +1433,17 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     }
     const std::optional<Terrain_operation> operation = find_terrain_operation(operation_name);
     if (!operation.has_value()) {
-        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth or material_smudge", operation_name));
+        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked or clear_walkability", operation_name));
     }
     const Terrain_layer layer = get_layer(operation.value());
+    if (layer == Terrain_layer::walkability) {
+        // A walkability dab writes its value over the shape: no strength, falloff, time step, entry or patch.
+        for (const char* const key : {"strength", "falloff", "time_step", "entry", "patch_anchor"}) {
+            if (args.contains(key)) {
+                return make_error_content(fmt::format("terrain_stroke: {} takes no '{}' (only 'radius', 'shape' and 'points')", operation_name, key));
+            }
+        }
+    }
     Terrain_brush_settings settings{
         .operation = operation.value(),
         .strength  = (layer == Terrain_layer::heights) ? Terrain_brush_settings{}.strength : default_spray_strength
@@ -1496,7 +1511,14 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
         const glm::vec3 world_position{point[0].get<float>(), 0.0f, point[1].get<float>()};
         const glm::vec2 center = terrain->get_local_position(world_position);
         bool valid = std::isfinite(world_position.x) && std::isfinite(world_position.z);
-        if (valid && (layer == Terrain_layer::heights)) {
+        if (valid && (layer == Terrain_layer::walkability)) {
+            valid = erhe::terrain::is_valid_walkability_dab(terrain->get_data(), erhe::terrain::Walkability_dab{
+                .center = center,
+                .radius = settings.radius,
+                .shape  = settings.shape,
+                .value  = to_walkability_value(settings.operation)
+            });
+        } else if (valid && (layer == Terrain_layer::heights)) {
             valid = erhe::terrain::is_valid_brush_dab(terrain->get_data(), erhe::terrain::Brush_dab{
                 .operation = to_brush_operation(settings.operation),
                 .center    = center,
@@ -1554,6 +1576,85 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     return make_json_content(reply).dump();
 }
 
+auto Mcp_server::query_terrain_get_walkability(const json& args) -> std::string
+{
+    const std::optional<std::string> unknown = find_unknown_key(
+        args, {"scene_name", "terrain_id", "terrain_name", "position", "slope_limit_degrees", "smoothing_radius"}
+    );
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("terrain_get_walkability: unknown argument '{}'", unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_get_walkability: " + error);
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    const Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content("terrain_get_walkability: " + error);
+    }
+    if (!args.contains("position")) {
+        return make_error_content("terrain_get_walkability: give the world position as 'position' [x, z]");
+    }
+    glm::vec2 position{0.0f};
+    if (!read_number_array(args, "position", &position.x, 2, error)) {
+        return make_error_content("terrain_get_walkability: " + error);
+    }
+    // The defaults of the navigation build: the agent's 45 degree slope limit, the slope smoothed over the agent radius.
+    float slope_limit_degrees = 45.0f;
+    float smoothing_radius    = 0.3f;
+    if (
+        !read_float(args, "slope_limit_degrees", slope_limit_degrees, slope_limit_degrees, error) ||
+        !read_float(args, "smoothing_radius",    smoothing_radius,    smoothing_radius,    error)
+    ) {
+        return make_error_content("terrain_get_walkability: " + error);
+    }
+    const erhe::terrain::Terrain_data& data = terrain->get_data();
+    const erhe::terrain::Walkability_parameters parameters{
+        .slope_limit      = glm::radians(slope_limit_degrees),
+        .smoothing_radius = smoothing_radius
+    };
+    if (!(slope_limit_degrees > 0.0f) || !(slope_limit_degrees < 90.0f) || !erhe::terrain::is_valid_walkability_parameters(data, parameters)) {
+        return make_error_content(fmt::format(
+            "terrain_get_walkability: 'slope_limit_degrees' must be in (0, 90) and 'smoothing_radius' in 0 .. {} m ({} sample spacings)",
+            static_cast<float>(erhe::terrain::max_walkability_smoothing_samples) * data.get_sample_spacing(), erhe::terrain::max_walkability_smoothing_samples
+        ));
+    }
+    const glm::vec2  local   = terrain->get_local_position(glm::vec3{position.x, 0.0f, position.y});
+    const float      spacing = data.get_sample_spacing();
+    const glm::ivec2 sample{static_cast<int>(std::lround(local.x / spacing)), static_cast<int>(std::lround(local.y / spacing))};
+    const erhe::terrain::Walkability* const value = data.find_walkability_sample(sample);
+    if (value == nullptr) {
+        return make_json_content({{"terrain_id", terrain->get_id()}, {"outside", true}, {"sample", json::array({sample.x, sample.y})}}).dump();
+    }
+    // A query, not per frame: the field of the whole terrain in buffers of this call.
+    erhe::terrain::Walkability_scratch scratch;
+    erhe::terrain::Walkability_field   field;
+    erhe::terrain::compute_walkability_field(data, parameters, scratch, field);
+    const float* const slope = field.find_slope(sample);
+    const float* const score = field.find_score(sample);
+    ERHE_VERIFY((slope != nullptr) && (score != nullptr));
+    const std::optional<float> height = data.get_height(glm::vec2{static_cast<float>(sample.x) * spacing, static_cast<float>(sample.y) * spacing});
+    const glm::vec3 local_sample{static_cast<float>(sample.x) * spacing, height.value_or(0.0f), static_cast<float>(sample.y) * spacing};
+    const glm::vec3 world_sample = terrain->transform_point_from_local_to_world(local_sample);
+    return make_json_content({
+        {"terrain_id",          terrain->get_id()},
+        {"outside",             false},
+        {"sample",              json::array({sample.x, sample.y})},
+        {"sample_position",     json::array({world_sample.x, world_sample.y, world_sample.z})},
+        {"value",               erhe::terrain::c_str(*value)},
+        {"slope",               *slope},
+        {"slope_degrees",       glm::degrees(std::atan(*slope))},
+        {"score",               *score},
+        {"slope_limit_degrees", slope_limit_degrees},
+        {"smoothing_radius",    smoothing_radius}
+    }).dump();
+}
+
 auto Mcp_server::query_terrain_get_tool_settings(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(args, {});
@@ -1590,7 +1691,7 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             return make_error_content("terrain_set_tool_settings: " + error);
         }
         *argument.second = find_terrain_operation(name);
-        if (!argument.second->has_value()) {
+        if (!argument.second->has_value() || (get_layer(argument.second->value()) == Terrain_layer::walkability)) {
             return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth or material_smudge", argument.first, name));
         }
     }

@@ -402,6 +402,9 @@ auto c_str(const Terrain_operation operation) -> const char*
         case Terrain_operation::smudge:          return "smudge";
         case Terrain_operation::material_smooth: return "material_smooth";
         case Terrain_operation::material_smudge: return "material_smudge";
+        case Terrain_operation::mark_walkable:     return "mark_walkable";
+        case Terrain_operation::mark_blocked:      return "mark_blocked";
+        case Terrain_operation::clear_walkability: return "clear_walkability";
     }
     return "";
 }
@@ -411,7 +414,8 @@ auto find_terrain_operation(const std::string_view name) -> std::optional<Terrai
     for (const Terrain_operation operation : {
         Terrain_operation::raise, Terrain_operation::lower, Terrain_operation::smooth, Terrain_operation::flatten,
         Terrain_operation::paint, Terrain_operation::spray, Terrain_operation::unpaint, Terrain_operation::smudge,
-        Terrain_operation::material_smooth, Terrain_operation::material_smudge
+        Terrain_operation::material_smooth, Terrain_operation::material_smudge, Terrain_operation::mark_walkable,
+        Terrain_operation::mark_blocked, Terrain_operation::clear_walkability
     }) {
         if (name == c_str(operation)) {
             return operation;
@@ -428,6 +432,9 @@ auto get_layer(const Terrain_operation operation) -> Terrain_layer
         case Terrain_operation::unpaint:
         case Terrain_operation::material_smooth:
         case Terrain_operation::material_smudge: return Terrain_layer::surface;
+        case Terrain_operation::mark_walkable:
+        case Terrain_operation::mark_blocked:
+        case Terrain_operation::clear_walkability: return Terrain_layer::walkability;
         default:                                 return Terrain_layer::heights;
     }
 }
@@ -456,6 +463,17 @@ auto to_surface_operation(const Terrain_operation operation) -> erhe::terrain::S
         default: break;
     }
     ERHE_FATAL("%s is not a surface operation", c_str(operation));
+}
+
+auto to_walkability_value(const Terrain_operation operation) -> erhe::terrain::Walkability
+{
+    switch (operation) {
+        case Terrain_operation::mark_walkable:     return erhe::terrain::Walkability::walkable;
+        case Terrain_operation::mark_blocked:      return erhe::terrain::Walkability::blocked;
+        case Terrain_operation::clear_walkability: return erhe::terrain::Walkability::automatic;
+        default: break;
+    }
+    ERHE_FATAL("%s is not a walkability operation", c_str(operation));
 }
 
 auto uses_palette_entry(const Terrain_operation operation) -> bool

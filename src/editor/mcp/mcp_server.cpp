@@ -725,7 +725,7 @@ auto Mcp_server::process_queued_requests() -> int
 // batch among them, is refused. validate_tool_list_against_dispatch() verifies each name is a dispatched tool.
 auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
 {
-    static constexpr std::array<std::string_view, 36> tools{
+    static constexpr std::array<std::string_view, 37> tools{
         "get_async_status",
         "wait_frames",
         "list_scenes",
@@ -758,6 +758,7 @@ auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
         "level_get_kits",
         "terrain_get",
         "terrain_get_height",
+        "terrain_get_walkability",
         "terrain_raycast",
         "terrain_get_tool_settings",
         // Stops a background solve; changes no scene, undo or asset state.
@@ -840,6 +841,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "terrain_create",                 &Mcp_server::action_terrain_create                },
         { "terrain_get",                    &Mcp_server::query_terrain_get                    },
         { "terrain_get_height",             &Mcp_server::query_terrain_get_height             },
+        { "terrain_get_walkability",        &Mcp_server::query_terrain_get_walkability        },
         { "terrain_raycast",                &Mcp_server::query_terrain_raycast                },
         { "terrain_add_region",             &Mcp_server::action_terrain_add_region            },
         { "terrain_remove_region",          &Mcp_server::action_terrain_remove_region         },

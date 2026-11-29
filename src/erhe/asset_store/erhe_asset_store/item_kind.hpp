@@ -20,7 +20,8 @@ enum class Item_kind : std::uint32_t
     terrain         = 10, // a terrain's settings and region list (meta JSON), in a scene's terrain container
     terrain_region  = 11, // the heights of one terrain region (erhe::terrain region byte form)
     terrain_surface = 12, // the surface map of one terrain region (erhe::terrain surface byte form)
-    terrain_texcoord = 13 // the texture displacements of one terrain region (erhe::terrain displacement byte form)
+    terrain_texcoord = 13, // the texture displacements of one terrain region (erhe::terrain displacement byte form)
+    terrain_walkability = 14 // the walkability layer of one terrain region (erhe::terrain walkability byte form)
 };
 
 [[nodiscard]] auto c_str(Item_kind kind) -> const char*;

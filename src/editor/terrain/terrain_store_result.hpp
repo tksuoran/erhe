@@ -36,6 +36,7 @@ public:
     std::size_t              written_region_count{0};
     std::size_t              written_surface_count{0}; // surface map items
     std::size_t              written_texcoord_count{0}; // texture displacement items
+    std::size_t              written_walkability_count{0}; // walkability layer items
     std::size_t              removed_item_count  {0};
     // "<terrain>: (i, j) ...": terrains stored without the regions that did not read when the scene opened.
     std::vector<std::string> incomplete_terrains;

@@ -23,9 +23,9 @@ enum class Terrain_stroke_application : unsigned int
     not_applied
 };
 
-// One terrain stroke of the heights or the surface map (doc/plans/terrain_design.md D8, doc/editor/terrain.md
-// "Operations"): execute writes the record's after side, undo its before side, each followed by the chunk update of
-// that layer (and the collision build for heights).
+// One terrain stroke of the heights, the surface map or the walkability layer (doc/plans/terrain_design.md D8,
+// doc/editor/terrain.md "Operations"): execute writes the record's after side, undo its before side, each followed by
+// the update of that layer (the collision build for heights, the navigation notification for walkability).
 class Terrain_stroke_operation : public Operation
 {
 public:
@@ -42,6 +42,12 @@ public:
         Terrain_operation                      operation,
         Terrain_stroke_application             application
     );
+    Terrain_stroke_operation(
+        const std::shared_ptr<Terrain>&            terrain,
+        erhe::terrain::Walkability_stroke_record&& record,
+        Terrain_operation                          operation,
+        Terrain_stroke_application                 application
+    );
 
     // Implements Operation
     void execute(App_context& context) override;
@@ -51,11 +57,14 @@ public:
 private:
     enum class Side : unsigned int { before = 0, after };
     void apply(App_context& context, Side side);
+    // Main thread; the terrain is in a scene.
+    void notify_walkability_changed();
 
     std::shared_ptr<Terrain>                      m_terrain;
     Terrain_layer                                 m_layer;
     erhe::terrain::Stroke_record                  m_record;         // heights
     erhe::terrain::Surface_stroke_record          m_surface_record; // surface map
+    erhe::terrain::Walkability_stroke_record      m_walkability_record; // walkability layer
     Terrain_stroke_application                    m_application;
     std::vector<erhe::terrain::Sample_rectangle>  m_rectangles; // the tiles of the last side written
     // The texture map freshness execute replaced (a height stroke on a terrain with coordinates).

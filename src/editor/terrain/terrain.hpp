@@ -171,6 +171,8 @@ public:
     [[nodiscard]] auto get_dirty_surface_regions() const -> const Terrain_dirty_regions&;
     // The regions whose texture displacements changed since the last store (all of them at a generate or clear).
     [[nodiscard]] auto get_dirty_texcoord_regions() const -> const Terrain_dirty_regions&;
+    // The regions whose walkability layer changed since the last store, and the regions added or inserted since.
+    [[nodiscard]] auto get_dirty_walkability_regions() const -> const Terrain_dirty_regions&;
     // The container the terrain was last stored to or loaded from; empty when it holds none of it.
     [[nodiscard]] auto get_stored_container() const -> const std::filesystem::path&;
     // After a store to (or a load from) `container`: the regions whose serial is still the stored one are clean.
@@ -178,7 +180,8 @@ public:
         const std::filesystem::path& container,
         const Terrain_dirty_regions& stored_heights,
         const Terrain_dirty_regions& stored_surfaces,
-        const Terrain_dirty_regions& stored_texcoords
+        const Terrain_dirty_regions& stored_texcoords,
+        const Terrain_dirty_regions& stored_walkability
     );
     // The terrain left its scene: a save deletes its items, so the next store writes it whole.
     void forget_stored();
@@ -188,7 +191,7 @@ public:
 
     // Swaps the terrain's data with `data` (a resample, doc/editor/terrain.md "Operations"): every chunk and body is made
     // anew as for a terrain made with the new data, the bodies the new surface buried rise, and every region is marked
-    // dirty in both stored sets. Returns the chunks and bodies built.
+    // dirty in every stored set. Returns the chunks and bodies built.
     auto swap_data(App_context& context, std::unique_ptr<erhe::terrain::Terrain_data>& data) -> Terrain_surface_rebuild;
 
     // Exchanges the texture displacements with `displacements` (erhe::terrain::Terrain_data::swap_texture_displacements()),
@@ -223,12 +226,17 @@ public:
     // The surface maps of the changed sample rectangles changed: marks their regions' surface dirty and rebuilds the
     // chunk meshes that hold a changed sample, each once, and no collision body. Returns the number of chunks built.
     auto update_surface_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
-    // update_chunks() or update_surface_chunks() by the layer that changed.
+    // The walkability layer of the changed sample rectangles changed: marks their regions' walkability dirty; no chunk
+    // or body depends on the layer, so nothing is rebuilt.
+    void update_walkability(std::span<const erhe::terrain::Sample_rectangle> changed_samples);
+    // update_chunks(), update_surface_chunks() or update_walkability() by the layer that changed; the chunks built.
     auto update_layer_chunks(App_context& context, Terrain_layer layer, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
     // Rebuilds every chunk with no height change (a new terrain, the snow height); returns the number built.
     auto update_all_chunks(App_context& context) -> std::size_t;
     // Samples whose surface map is painted, over every region (a pass over the samples).
     [[nodiscard]] auto get_painted_sample_count() const -> std::size_t;
+    // Samples of the walkability layer that hold `value`, over every region (a pass over the samples).
+    [[nodiscard]] auto get_walkability_sample_count(erhe::terrain::Walkability value) const -> std::size_t;
 
     // World (x, z) to the terrain's local (x, z).
     [[nodiscard]] auto get_local_position(glm::vec3 world_position) const -> glm::vec2;
@@ -249,6 +257,7 @@ private:
     void mark_region_dirty(glm::ivec2 region);
     void mark_surface_dirty(glm::ivec2 region);
     void mark_texcoord_dirty(glm::ivec2 region);
+    void mark_walkability_dirty(glm::ivec2 region);
     auto rebuild_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples, Terrain_chunk_change change) -> std::size_t;
 
     std::unique_ptr<erhe::terrain::Terrain_data> m_data;
@@ -271,6 +280,7 @@ private:
     Terrain_dirty_regions                        m_dirty_regions;
     Terrain_dirty_regions                        m_dirty_surface_regions;
     Terrain_dirty_regions                        m_dirty_texcoord_regions;
+    Terrain_dirty_regions                        m_dirty_walkability_regions;
     std::uint64_t                                m_change_serial{0};
     std::uint64_t                                m_height_serial{0};
     std::shared_ptr<Texture_map_job>             m_texture_map_job;

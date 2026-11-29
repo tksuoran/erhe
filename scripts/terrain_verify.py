@@ -172,10 +172,18 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   arguments; the Properties buttons (Generate, Clear, the job row's Cancel), the Method combo and the Isotropy slider
   by item label; a scene closed and the editor exited (request_exit) with a held job; the log has no
   warning or error;
+- walkability: on a flat terrain of 2 regions of 64 at 1 m with a sculpted plateau, terrain_stroke mark_walkable,
+  mark_blocked and clear_walkability change terrain_get_walkability's value and score under the brush and not beside
+  it, one undo entry each, undo and redo restore the walkability hash bit for bit, the heights, the surface map and a
+  sleeping box stay, no chunk or body is rebuilt; the refusals of the arguments the operations do not take; region
+  remove and its undo, Upsample (each painted sample a 2 x 2 block) and Downsample (the original bit for bit) keep the
+  layer; a save of the never painted terrain writes no walkability item, a painted one writes one per painted region,
+  a cleared region's item is removed, and save, close, open keeps the layer; a navigation mesh built before a stroke
+  is stale after it; the log has no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -3018,7 +3026,7 @@ def run_save(editor):
     editor.load(path_t)
     loaded = last_log_match(log_start, r"Terrain store of scene '[^']*': loaded [^\n]*")
     print(f"timing: save all {first.get('save_ms')} ms ({first_store}); save one region {second_save.get('save_ms')} ms ({second_store}); open: {loaded}", flush=True)
-    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps and 0 texture displacement maps written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps and 0 texture displacement maps written" in second_store),
+    check("save: the 1024 x 1024 timing saves wrote 16 regions, then 1", (first_store is not None) and ("16 regions, 0 surface maps, 0 texture displacement maps and 0 walkability layers written" in first_store) and (second_store is not None) and ("1 regions, 0 surface maps, 0 texture displacement maps and 0 walkability layers written" in second_store),
           f"{first_store}; {second_store}")
     check("save: the timing saves and open log no warning or error", log_problems(timing_log_start) == [], "; ".join(log_problems(timing_log_start)[:3])[:400])
 
@@ -6394,6 +6402,284 @@ def run_uv_exit(editor):
           f"return code {return_code}, {stopped}, {'; '.join(errors[:3])[:300]}")
 
 
+# --- walkability --------------------------------------------------------------------------------
+
+WALK_NAME   = "Walk Terrain"
+# Two flat regions of 64 samples at 1 m: world x -64 .. 63 (region 1 from x 0), z -32 .. 31.
+WALK_ARGS   = {"name": WALK_NAME, "position": [-64.0, 0.0, -32.0], "sample_spacing": 1.0, "region_size": 64,
+               "region_min": [0, 0], "region_count": [2, 1], "fill": {"kind": "flat", "height": 0.0}}
+WALK_PLATEAU = [-40.0, 0.0]   # region 0: a plateau 6 m high whose wall is steeper than 45 degrees
+WALK_A       = [-15.0, -15.0] # region 0: mark_walkable, then clear_walkability
+WALK_B       = [30.0, 10.0]   # region 1: mark_blocked
+WALK_BOX     = [40.0, -15.0]  # region 1: a sleeping box under a mark_blocked stroke
+WALK_SEED    = [-15.0, 0.0, 15.0]
+WALK_RADIUS  = 4.0
+# Samples within a circle of radius 4 on a 1 m grid: integer points with i * i + j * j <= 16.
+WALK_DISK_SAMPLES = sum(1 for i in range(-4, 5) for j in range(-4, 5) if (i * i) + (j * j) <= 16)
+
+
+def walk_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": WALK_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def walk_stroke(editor, scene, operation, points, radius=WALK_RADIUS, **extra):
+    return walk_call(editor, scene, "terrain_stroke", **dict({"operation": operation, "points": points, "radius": radius, "shape": "circle"}, **extra))
+
+
+def walk_at(editor, scene, point, **extra):
+    return editor.call("terrain_get_walkability", dict({"scene_name": scene, "terrain_name": WALK_NAME, "position": list(point)}, **extra))
+
+
+def walk_value(editor, scene, point):
+    reply = walk_at(editor, scene, point)
+    return reply.get("value"), reply.get("score")
+
+
+def walk_hash(editor, scene):
+    return terrain_get_named(editor, scene, WALK_NAME)["walkability_hash"]
+
+
+def walkability_items(container):
+    """{(storage id, (i, j)): payload} of a container's walkability items (kind 14)."""
+    items, _records = pav.read_store(container)
+    found = {}
+    for _key, (kind, _target, _stamp, meta, payload, _info) in items.items():
+        if kind == 14:
+            parsed = json.loads(meta)
+            found[(parsed["storage_id"], tuple(parsed["region"]))] = bytes(payload)
+    return found
+
+
+def region_items(container):
+    items, _records = pav.read_store(container)
+    return [key for key, (kind, *_rest) in items.items() if kind == 11]
+
+
+def run_walkability(editor):
+    """The walkability layer in the editor (doc/editor/terrain.md "Walkability", doc/plans/navigation_walkable_paint.md
+    step 3): strokes, undo, the layers kept apart, region operations, resampling, storage and the navigation staleness."""
+    scene = create_scene(editor)
+    created = editor.call("terrain_create", dict(WALK_ARGS, scene_name=scene))
+    editor.wait_idle()
+    plateau = walk_stroke(editor, scene, "raise", [WALK_PLATEAU], radius=10.0, strength=6.0, falloff=0.1, time_step=1.0)
+
+    # A never painted terrain: every sample automatic, the score of the slope; its save writes no walkability item.
+    flat = walk_at(editor, scene, WALK_A)
+    wall = None
+    for step in range(0, 40):
+        point = [WALK_PLATEAU[0] + 6.0 + (0.25 * step), WALK_PLATEAU[1]]
+        reply = walk_at(editor, scene, point)
+        if (reply.get("value") == "automatic") and (reply.get("score", 1.0) < -0.2):
+            wall = point
+            break
+    wall_before = walk_at(editor, scene, wall) if wall is not None else {}
+    unsmoothed = walk_at(editor, scene, wall, smoothing_radius=0.0) if wall is not None else {}
+    check("walkability: a new terrain is automatic everywhere: flat ground scores 1 at slope 0, the sculpted plateau's wall scores below 0 "
+          "over 45 degrees, and the counts of painted samples are 0",
+          plateau.get("recorded") and (flat.get("value") == "automatic") and (abs(flat.get("score", 0.0) - 1.0) < 1.0e-6) and (flat.get("slope") == 0.0)
+          and (wall is not None) and (wall_before.get("slope_degrees", 0.0) > 45.0) and (unsmoothed.get("value") == "automatic")
+          and (created["walkable_sample_count"] == 0) and (created["blocked_sample_count"] == 0),
+          f"flat {json.dumps(flat)[:160]}, wall {wall} {json.dumps(wall_before)[:200]}, counts {created['walkable_sample_count']} / {created['blocked_sample_count']}")
+    refusals = {}
+    for label, arguments in (
+        ("a position outside 2 numbers", {"position": [1.0]}),
+        ("a slope limit of 90",          {"position": WALK_A, "slope_limit_degrees": 90.0}),
+        ("a negative smoothing radius",  {"position": WALK_A, "smoothing_radius": -1.0}),
+        ("an unknown argument",          {"position": WALK_A, "radius": 1.0}),
+    ):
+        refusals[label] = editor.refusal("terrain_get_walkability", dict({"scene_name": scene, "terrain_name": WALK_NAME}, **arguments))
+    outside = walk_at(editor, scene, [500.0, 500.0])
+    check("walkability: terrain_get_walkability refuses a bad position, slope limit, smoothing radius and an unknown argument, and replies outside beyond the samples",
+          all(value is not None for value in refusals.values()) and (outside.get("outside") is True), json.dumps({k: (v or "")[:80] for k, v in refusals.items()}))
+
+    path = os.path.join(OUTPUT_DIR, "walk.glb")
+    container = container_of(path)
+    unpainted_save = store_reply(save_scene(editor, scene, path))
+    check("walkability storage: a save of the never painted terrain writes its region items and no walkability item",
+          (unpainted_save.get("outcome") == "stored") and (unpainted_save.get("written_walkability_count") == 0)
+          and (len(region_items(container)) == 2) and (walkability_items(container) == {}),
+          f"{json.dumps(unpainted_save)[:300]}, region items {len(region_items(container))}, walkability items {sorted(walkability_items(container))}")
+
+    # A navigation mesh built before the strokes.
+    editor.set_export_settings(scene, {})
+    editor.call("create_node", {"scene_name": scene, "name": "walk seed", "position": WALK_SEED})
+    editor.wait_idle()
+    editor.call("navigation_set_seed", {"scene_name": scene, "node": "walk seed"})
+    editor.wait_idle()
+    job = navigation_build(editor, scene)
+    built = editor.call("get_navigation_status", {"scene_name": scene})
+
+    # The refusals: the walkability operations take radius, shape and points only.
+    base = terrain_get_named(editor, scene, WALK_NAME)
+    depth = len(undo_entries(editor))
+    refusals = {}
+    for key, value in (("strength", 1.0), ("falloff", 0.5), ("time_step", 0.1), ("entry", 0), ("patch_anchor", "sample_grid")):
+        refusals[key] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": WALK_NAME, "operation": "mark_walkable",
+                                                          "radius": WALK_RADIUS, "points": [WALK_A], key: value})
+    refusals["radius 0.1"] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": WALK_NAME, "operation": "mark_blocked", "radius": 0.1, "points": [WALK_A]})
+    refusals["tool"] = editor.refusal("terrain_set_tool_settings", {"operation": "mark_walkable"})
+    check("walkability: terrain_stroke refuses strength, falloff, time_step, entry and patch_anchor for a walkability operation and a radius under the limit, "
+          "terrain_set_tool_settings refuses the operation, and nothing changes",
+          all(value is not None for value in refusals.values()) and ("takes no 'strength'" in (refusals["strength"] or ""))
+          and (walk_hash(editor, scene) == base["walkability_hash"]) and (len(undo_entries(editor)) == depth),
+          json.dumps({k: (v or "")[:80] for k, v in refusals.items()}))
+
+    # mark_walkable: the value under the brush, the score +1 also on the wall; nothing else changes.
+    hashes = [base["walkability_hash"]]
+    walkable = walk_stroke(editor, scene, "mark_walkable", [WALK_A, wall])
+    hashes.append(walkable["walkability_hash"])
+    a_in, a_edge, a_out = walk_value(editor, scene, WALK_A), walk_value(editor, scene, [WALK_A[0] + 4.0, WALK_A[1]]), walk_value(editor, scene, [WALK_A[0] + 5.0, WALK_A[1]])
+    wall_after = walk_at(editor, scene, wall)
+    check("walkability: mark_walkable makes the samples within the radius (its edge included) walkable with score 1, also on the steep wall, "
+          "and leaves the sample beyond it automatic",
+          walkable.get("recorded") and (a_in == ("walkable", 1.0)) and (a_edge == ("walkable", 1.0)) and (a_out == ("automatic", 1.0))
+          and (wall_after.get("value") == "walkable") and (wall_after.get("score") == 1.0) and (abs(wall_after.get("slope", 0.0) - wall_before.get("slope", -1.0)) < 1.0e-6),
+          f"inside {a_in}, edge {a_edge}, beyond {a_out}, wall {wall_after.get('value')} {wall_after.get('score')}")
+    check("walkability: a walkability stroke changes the walkability hash and counts and neither the heights, the surface map, a chunk nor a body",
+          (walkable["walkability_hash"] != base["walkability_hash"]) and (walkable["walkable_sample_count"] >= 2 * WALK_DISK_SAMPLES - 10)
+          and (walkable["hash"] == base["hash"]) and (walkable["surface_hash"] == base["surface_hash"])
+          and (walkable.get("rebuilt_chunks") == 0) and (walkable.get("rebuilt_bodies") == 0) and (walkable["collision_dirty_count"] == 0)
+          and ([c["id"] for c in walkable["chunks"]] == [c["id"] for c in base["chunks"]]),
+          f"walkable samples {walkable['walkable_sample_count']} (disk {WALK_DISK_SAMPLES}), heights changed {walkable['hash'] != base['hash']}, "
+          f"surface changed {walkable['surface_hash'] != base['surface_hash']}, chunks {walkable.get('rebuilt_chunks')}, bodies {walkable.get('rebuilt_bodies')}")
+    stale = editor.call("get_navigation_status", {"scene_name": scene})
+    check("walkability: a navigation mesh built before a walkability stroke is stale after it (geometry changed)",
+          (job.get("state") == "done") and not built.get("stale") and stale.get("stale") and ("geometry changed" in (stale.get("stale_reasons") or [])),
+          f"job {job.get('state')}, before {built.get('stale_reasons')}, after {stale.get('stale_reasons')}")
+
+    cleared = walk_stroke(editor, scene, "clear_walkability", [WALK_A, wall])
+    hashes.append(cleared["walkability_hash"])
+    check("walkability: clear_walkability returns the samples to automatic: the score of the slope again, the hash of the never painted terrain",
+          cleared.get("recorded") and (walk_value(editor, scene, WALK_A) == ("automatic", 1.0)) and (walk_at(editor, scene, wall).get("score") == wall_before.get("score"))
+          and (cleared["walkability_hash"] == base["walkability_hash"]) and (cleared["walkable_sample_count"] == 0),
+          f"A {walk_value(editor, scene, WALK_A)}, wall score {walk_at(editor, scene, wall).get('score')} / {wall_before.get('score')}, count {cleared['walkable_sample_count']}")
+    blocked = walk_stroke(editor, scene, "mark_blocked", [WALK_B])
+    hashes.append(blocked["walkability_hash"])
+    b_in, b_out = walk_value(editor, scene, WALK_B), walk_value(editor, scene, [WALK_B[0], WALK_B[1] + 5.0])
+    nothing = walk_stroke(editor, scene, "mark_blocked", [WALK_B])
+    check("walkability: mark_blocked makes the disk blocked with score -1 and leaves the ground beside it; a second identical stroke records nothing",
+          blocked.get("recorded") and (blocked["blocked_sample_count"] == WALK_DISK_SAMPLES) and (b_in == ("blocked", -1.0)) and (b_out == ("automatic", 1.0))
+          and (nothing.get("recorded") is False),
+          f"count {blocked['blocked_sample_count']} of {WALK_DISK_SAMPLES}, inside {b_in}, beside {b_out}, second {nothing.get('recorded')}")
+    check("walkability: each of the three strokes is one undo entry", len(undo_entries(editor)) == depth + 3, f"{len(undo_entries(editor))} entries, {depth} before")
+
+    undone = []
+    for _ in range(3):
+        walk_call(editor, scene, "undo")
+        undone.append(walk_hash(editor, scene))
+    after_undo_a = walk_value(editor, scene, WALK_A)
+    redone = []
+    for _ in range(3):
+        walk_call(editor, scene, "redo")
+        redone.append(walk_hash(editor, scene))
+    check("walkability: undo of the three strokes restores each walkability hash before them in turn, redo each after them, bit for bit",
+          (undone == [hashes[2], hashes[1], hashes[0]]) and (redone == [hashes[1], hashes[2], hashes[3]]) and (after_undo_a == ("automatic", 1.0))
+          and (len(set(hashes)) == 3),
+          f"undone {[h == e for h, e in zip(undone, [hashes[2], hashes[1], hashes[0]])]}, redone {[h == e for h, e in zip(redone, hashes[1:])]}")
+
+    run_walkability_box(editor, scene)
+
+    # Region remove and its undo keep the layer.
+    region_before = terrain_get_named(editor, scene, WALK_NAME)
+    walk_call(editor, scene, "terrain_remove_region", region=[1, 0])
+    region_removed = terrain_get_named(editor, scene, WALK_NAME)
+    walk_call(editor, scene, "undo")
+    region_back = terrain_get_named(editor, scene, WALK_NAME)
+    check("walkability: removing the painted region drops its blocked samples, and its undo brings them back bit for bit",
+          (region_before["blocked_sample_count"] > 0) and (region_removed["blocked_sample_count"] == 0)
+          and (region_back["walkability_hash"] == region_before["walkability_hash"]) and (walk_value(editor, scene, WALK_B) == ("blocked", -1.0)),
+          f"blocked {region_before['blocked_sample_count']} -> {region_removed['blocked_sample_count']} -> {region_back['blocked_sample_count']}")
+
+    # Upsample: every sample a 2 x 2 block; undo restores; Downsample of the upsampled layer is the original.
+    up = walk_call(editor, scene, "terrain_resample", direction="upsample")
+    up_state = terrain_get_named(editor, scene, WALK_NAME)
+    up_b = walk_value(editor, scene, WALK_B)
+    walk_call(editor, scene, "undo")
+    up_undone = walk_hash(editor, scene)
+    walk_call(editor, scene, "redo")
+    down = walk_call(editor, scene, "terrain_resample", direction="downsample")
+    down_state = terrain_get_named(editor, scene, WALK_NAME)
+    check("walkability: Upsample makes each painted sample a 2 x 2 block (4 x the blocked count, the brush centre still blocked), its undo restores the layer, "
+          "and a Downsample after it gives the original layer bit for bit",
+          (up_state.get("sample_spacing") == 0.5) and (up_state["blocked_sample_count"] == 4 * region_back["blocked_sample_count"]) and (up_b == ("blocked", -1.0))
+          and (up_undone == region_back["walkability_hash"]) and (down_state.get("sample_spacing") == 1.0)
+          and (down_state["walkability_hash"] == region_back["walkability_hash"]) and ("error" not in up) and ("error" not in down),
+          f"up spacing {up_state.get('sample_spacing')} blocked {up_state['blocked_sample_count']} (4 x {region_back['blocked_sample_count']}), centre {up_b}, "
+          f"undo {up_undone == region_back['walkability_hash']}, down {down_state.get('sample_spacing')} {down_state['walkability_hash'] == region_back['walkability_hash']}")
+
+    run_walkability_storage(editor, scene, path)
+
+
+def run_walkability_box(editor, scene):
+    """A mark_blocked stroke under a sleeping box rebuilds no body and leaves the box asleep where it lay."""
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("advance_time", {"mode": "manual"})
+    try:
+        box = drop_box(editor, scene, "walk box", WALK_BOX[0], 2.0, WALK_BOX[1])
+        state = {}
+        for _ in range(40):  # simulated seconds, until the box sleeps
+            settle(editor, 1.0)
+            state = body_state(editor, scene, box)
+            if state.get("is_active") is False:
+                break
+        log_start = len(pav.read_log())
+        stroke_reply = walk_stroke(editor, scene, "mark_blocked", [WALK_BOX], radius=5.0)
+        settle(editor, 0.5)
+        after = body_state(editor, scene, box)
+        walk_call(editor, scene, "undo")
+        settle(editor, 0.5)
+        after_undo = body_state(editor, scene, box)
+    finally:
+        editor.call("toggle_physics", {"enabled": False})
+        editor.call("advance_time", {"mode": "wall_clock"})
+        editor.wait_idle()
+    check("walkability: a mark_blocked stroke under a sleeping box and its undo rebuild 0 collision bodies (none logged) and the box stays asleep at its position",
+          (state.get("is_active") is False) and stroke_reply.get("recorded") and (stroke_reply.get("rebuilt_bodies") == 0)
+          and ("collision of" not in pav.read_log()[log_start:]) and (after.get("is_active") is False) and (after.get("position") == state.get("position"))
+          and (after_undo.get("is_active") is False) and (after_undo.get("position") == state.get("position")),
+          f"asleep before {state.get('is_active') is False}, rebuilt {stroke_reply.get('rebuilt_bodies')}, after {after.get('is_active')} {after.get('position')}, "
+          f"after undo {after_undo.get('is_active')} {after_undo.get('position')} / {state.get('position')}")
+
+
+def run_walkability_storage(editor, scene, path):
+    container = container_of(path)
+    storage_id = terrain_get_named(editor, scene, WALK_NAME)["storage_id"]
+    # Region 0 painted too: two painted regions.
+    walk_stroke(editor, scene, "mark_walkable", [WALK_A])
+    painted = store_reply(save_scene(editor, scene, path))
+    items = walkability_items(container)
+    check("walkability storage: a save writes one walkability item per painted region (both) with the layer's byte form (ERWK, 64 x 64 bytes)",
+          (painted.get("written_walkability_count") == 2) and (sorted(region for (_owner, region) in items) == [(0, 0), (1, 0)])
+          and all((owner == storage_id) and (payload[:4] == b"ERWK") and (len(payload) == 12 + 64 * 64) for (owner, _region), payload in items.items()),
+          f"{json.dumps(painted)[:300]}, items {sorted(items)}")
+    walk_stroke(editor, scene, "mark_blocked", [WALK_B], radius=2.0)
+    walk_stroke(editor, scene, "mark_walkable", [WALK_B], radius=2.0)
+    incremental = store_reply(save_scene(editor, scene, path))
+    check("walkability storage: a save after a walkability stroke in one region writes that region's walkability item alone and no heights or surface map",
+          (incremental.get("written_walkability_count") == 1) and (incremental.get("written_region_count") == 0) and (incremental.get("written_surface_count") == 0),
+          json.dumps(incremental)[:300])
+    walk_stroke(editor, scene, "clear_walkability", [WALK_A], radius=6.0)
+    cleared = store_reply(save_scene(editor, scene, path))
+    items = walkability_items(container)
+    check("walkability storage: clearing every painted sample of region 0 removes its walkability item at the next save and keeps region 1's",
+          (cleared.get("removed_item_count") == 1) and (cleared.get("written_walkability_count") == 0) and (sorted(region for (_owner, region) in items) == [(1, 0)]),
+          f"{json.dumps(cleared)[:200]}, items {sorted(items)}")
+    saved = terrain_get_named(editor, scene, WALK_NAME)
+    saved_b = walk_value(editor, scene, WALK_B)
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": WALK_NAME})
+    opened_b = walk_value(editor, reopened, WALK_B)
+    check("walkability storage: save, close and open keep the walkability hash, the painted counts and the values",
+          (opened["walkability_hash"] == saved["walkability_hash"]) and (opened["walkable_sample_count"] == saved["walkable_sample_count"])
+          and (opened["blocked_sample_count"] == saved["blocked_sample_count"]) and (saved["blocked_sample_count"] > 0) and (opened_b == saved_b) and (saved_b[0] == "walkable"),
+          f"hash {opened['walkability_hash'] == saved['walkability_hash']}, walkable {opened['walkable_sample_count']} / {saved['walkable_sample_count']}, "
+          f"blocked {opened['blocked_sample_count']} / {saved['blocked_sample_count']}, B {opened_b} / {saved_b}")
+    editor.close(reopened)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -6412,10 +6698,12 @@ def main():
     parser.add_argument("--only-edges",  action="store_true", help="run only the edges group (edge lines on the chunks)")
     parser.add_argument("--only-resample", action="store_true", help="run only the resample group (upsample and downsample)")
     parser.add_argument("--only-uv", action="store_true", help="run only the uv group (generated texture coordinates)")
+    parser.add_argument("--only-walkability", action="store_true", help="run only the walkability group (the walkability layer)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv)
+                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv
+                   or args.only_walkability)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -6488,6 +6776,11 @@ def main():
             run_resample(editor)
         if run_all or args.only_uv:
             run_uv(editor)
+        if run_all or args.only_walkability:
+            log_start = len(pav.read_log())
+            run_walkability(editor)
+            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
+            check("walkability: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

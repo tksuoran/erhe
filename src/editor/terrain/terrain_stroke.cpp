@@ -103,6 +103,7 @@ auto Terrain_stroke::begin(
     m_rebuilt_body_count = 0;
     m_record.clear();
     m_surface_record.clear();
+    m_walkability_record.clear();
     m_pending.clear();
     // Every height change site builds the collision, so the bodies are those of the stroke's start.
     ERHE_VERIFY(terrain->get_collision_dirty_count() == 0);
@@ -145,6 +146,18 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
         changed = (brush_dab.operation == erhe::terrain::Brush_operation::smudge)
             ? erhe::terrain::apply_smudge_dab(data, brush_dab, m_smudge_patch, m_scratch, &m_record)
             : erhe::terrain::apply_dab(data, brush_dab, m_scratch, &m_record);
+    } else if (m_layer == Terrain_layer::walkability) {
+        const erhe::terrain::Walkability_dab walkability_dab{
+            .center        = center,
+            .radius        = m_settings.radius,
+            .shape         = m_settings.shape,
+            .center_height = dab_center_height,
+            .value         = to_walkability_value(m_settings.operation)
+        };
+        if (!erhe::terrain::is_valid_walkability_dab(data, walkability_dab)) {
+            return "the dab is outside the brush limits";
+        }
+        changed = erhe::terrain::apply_walkability_dab(data, walkability_dab, m_walkability_scratch, &m_walkability_record);
     } else {
         const erhe::terrain::Surface_dab surface_dab{
             .operation      = to_surface_operation(m_settings.operation),
@@ -208,11 +221,21 @@ auto Terrain_stroke::end() -> Terrain_stroke_end
         return Terrain_stroke_end::unchanged;
     }
     // Live edit (doc/editor/operations.md "Live edits"): the samples are already the after side.
-    const std::shared_ptr<Terrain_stroke_operation> operation = (m_layer == Terrain_layer::heights)
-        ? std::make_shared<Terrain_stroke_operation>(m_terrain, std::move(m_record),         m_settings.operation, Terrain_stroke_application::applied_live)
-        : std::make_shared<Terrain_stroke_operation>(m_terrain, std::move(m_surface_record), m_settings.operation, Terrain_stroke_application::applied_live);
+    std::shared_ptr<Terrain_stroke_operation> operation;
+    switch (m_layer) {
+        case Terrain_layer::heights:
+            operation = std::make_shared<Terrain_stroke_operation>(m_terrain, std::move(m_record), m_settings.operation, Terrain_stroke_application::applied_live);
+            break;
+        case Terrain_layer::surface:
+            operation = std::make_shared<Terrain_stroke_operation>(m_terrain, std::move(m_surface_record), m_settings.operation, Terrain_stroke_application::applied_live);
+            break;
+        case Terrain_layer::walkability:
+            operation = std::make_shared<Terrain_stroke_operation>(m_terrain, std::move(m_walkability_record), m_settings.operation, Terrain_stroke_application::applied_live);
+            break;
+    }
     m_record.clear();
     m_surface_record.clear();
+    m_walkability_record.clear();
     // The token names the open edit (an abandon closes the stroke) and the first execute changes nothing, so the
     // stack neither refuses the operation nor records anything but this one entry.
     const bool executed = m_context.operation_stack->execute_in_live_edit(m_token, operation);
@@ -233,16 +256,21 @@ void Terrain_stroke::cancel()
 
 void Terrain_stroke::finish_record()
 {
-    if (m_layer == Terrain_layer::heights) {
-        m_record.finish(m_terrain->get_data());
-    } else {
-        m_surface_record.finish(m_terrain->get_data());
+    switch (m_layer) {
+        case Terrain_layer::heights:     m_record.finish(m_terrain->get_data()); break;
+        case Terrain_layer::surface:     m_surface_record.finish(m_terrain->get_data()); break;
+        case Terrain_layer::walkability: m_walkability_record.finish(m_terrain->get_data()); break;
     }
 }
 
 auto Terrain_stroke::is_record_empty() const -> bool
 {
-    return (m_layer == Terrain_layer::heights) ? m_record.is_empty() : m_surface_record.is_empty();
+    switch (m_layer) {
+        case Terrain_layer::heights:     return m_record.is_empty();
+        case Terrain_layer::surface:     return m_surface_record.is_empty();
+        case Terrain_layer::walkability: return m_walkability_record.is_empty();
+    }
+    ERHE_FATAL("unknown terrain layer");
 }
 
 void Terrain_stroke::restore_before()
@@ -250,10 +278,10 @@ void Terrain_stroke::restore_before()
     m_pending.clear();
     finish_record();
     if (!is_record_empty()) {
-        if (m_layer == Terrain_layer::heights) {
-            m_record.apply_before(m_terrain->get_data(), m_rectangles);
-        } else {
-            m_surface_record.apply_before(m_terrain->get_data(), m_rectangles);
+        switch (m_layer) {
+            case Terrain_layer::heights:     m_record.apply_before(m_terrain->get_data(), m_rectangles); break;
+            case Terrain_layer::surface:     m_surface_record.apply_before(m_terrain->get_data(), m_rectangles); break;
+            case Terrain_layer::walkability: m_walkability_record.apply_before(m_terrain->get_data(), m_rectangles); break;
         }
         static_cast<void>(m_terrain->update_layer_chunks(m_context, m_layer, std::span<const erhe::terrain::Sample_rectangle>{m_rectangles}));
     }
@@ -267,6 +295,7 @@ void Terrain_stroke::close()
 {
     m_record.clear();
     m_surface_record.clear();
+    m_walkability_record.clear();
     m_rectangles.clear();
     m_pending.clear();
     m_terrain.reset();

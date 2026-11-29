@@ -64,7 +64,8 @@ static constexpr float       min_spray_strength       = 0.01f;
 static constexpr float       max_spray_strength       = 10.0f;
 static constexpr float       default_spray_strength   = 1.0f;
 
-// What a stroke does: the sculpt operations edit the heights, the surface operations the surface map.
+// What a stroke does: the sculpt operations edit the heights, the surface operations the surface map, the walkability
+// operations the walkability layer.
 enum class Terrain_operation : unsigned int
 {
     raise = 0,
@@ -76,14 +77,18 @@ enum class Terrain_operation : unsigned int
     unpaint,
     smudge,
     material_smooth,
-    material_smudge
+    material_smudge,
+    mark_walkable,
+    mark_blocked,
+    clear_walkability
 };
 
 // The sample layer a stroke edits.
 enum class Terrain_layer : unsigned int
 {
     heights = 0,
-    surface
+    surface,
+    walkability
 };
 
 [[nodiscard]] auto c_str                 (Terrain_operation operation) -> const char*;
@@ -92,6 +97,8 @@ enum class Terrain_layer : unsigned int
 // The library operation of a sculpt or a surface operation; the operation is of that layer.
 [[nodiscard]] auto to_brush_operation    (Terrain_operation operation) -> erhe::terrain::Brush_operation;
 [[nodiscard]] auto to_surface_operation  (Terrain_operation operation) -> erhe::terrain::Surface_operation;
+// The value a walkability operation writes; the operation is of that layer.
+[[nodiscard]] auto to_walkability_value  (Terrain_operation operation) -> erhe::terrain::Walkability;
 // Paint and spray put a palette entry on the samples; unpaint, material smooth and smudge and the sculpt operations take none.
 [[nodiscard]] auto uses_palette_entry    (Terrain_operation operation) -> bool;
 // The surface operations but unpaint read the palette: a terrain with an empty palette takes none of them.
@@ -107,7 +114,7 @@ class Terrain_brush_settings
 public:
     Terrain_operation operation{Terrain_operation::raise};
     float             radius   {20.0f};
-    float             strength {5.0f}; // sculpt: of the operation; spray, material smooth and smudge: per second; paint, unpaint: unused
+    float             strength {5.0f}; // sculpt: of the operation; spray, material smooth and smudge: per second; paint, unpaint, walkability: unused
     float             falloff  {0.5f};
     std::uint8_t      entry    {0};    // paint and spray: the palette entry
     erhe::terrain::Brush_shape shape{erhe::terrain::Brush_shape::sphere};

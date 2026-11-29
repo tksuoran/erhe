@@ -407,7 +407,10 @@ input. A chunk rebuild swaps the chunk's primitive, which makes the installed
 navigation mesh stale ("geometry changed"), also when the rebuilt heights
 equal the built ones (the undo of a stroke or of a region add); a new or
 removed chunk is a mesh entering or leaving the input, and moving, hiding
-or deleting the terrain is "geometry changed" that its undo ends. The saved navigation item names its
+or deleting the terrain is "geometry changed" that its undo ends. A
+walkability stroke swaps no primitive; its end, undo and redo reach the
+navigation state through `Terrain_system::on_walkability_changed()`
+("Walkability"). The saved navigation item names its
 input meshes by glTF uid; the chunks made at the open are new meshes, so a
 stored navigation mesh over a terrain opens stale until the next build.
 
@@ -561,10 +564,13 @@ before the library sees a value (the library aborts on invalid input):
   execute or undo. The Properties window records one per committed edit of
   a row, so a snow height change rebuilds every chunk once.
 - `Terrain_stroke_operation` (`terrain/terrain_stroke_operation.hpp`) holds
-  one stroke's `Stroke_record` (heights) or `Surface_stroke_record` (surface
-  map): execute writes its after side, undo its before side, each followed by
+  one stroke's `Stroke_record` (heights), `Surface_stroke_record` (surface
+  map) or `Walkability_stroke_record` (walkability layer): execute writes its
+  after side, undo its before side, each followed by
   `update_layer_chunks()` with the record's tiles and, for heights, by
-  `update_collision()`.
+  `update_collision()`; for the walkability layer every execute (the
+  stroke's end among them) and undo then calls
+  `Terrain_system::on_walkability_changed()` ("Walkability").
   Made by a stroke whose dabs already wrote the after side
   (`Terrain_stroke_application::applied_live`), its first execute changes
   nothing and rebuilds nothing; redo writes the after side. A later
@@ -833,9 +839,11 @@ A single selected terrain shows the Terrain group in the Properties window
 stroke, used by the Terrain tool and MCP `terrain_stroke`. Its operation
 (`Terrain_operation`) names the layer it edits (`Terrain_layer`): raise,
 lower, smooth, flatten and smudge the heights, paint, spray, unpaint,
-material smooth and material smudge the surface map; a stroke edits one
-layer from its begin to its end, and rebuilds as its layer does (a smudge
-as a height stroke, the material operations as a surface stroke). A stroke
+material smooth and material smudge the surface map, mark walkable, mark
+blocked and clear walkability the walkability layer ("Walkability"); a
+stroke edits one layer from its begin to its end, and rebuilds as its layer
+does (a smudge as a height stroke, the material operations as a surface
+stroke, the walkability operations nothing). A stroke
 is a live edit of the operation stack (`doc/editor/operations.md` "Live
 edits") from its begin to its end, so undo, redo, saves and other parties'
 operations wait for it and the history's order stays the order of the
@@ -906,13 +914,46 @@ smudge the pickup rate per second of the patch's cells), spray strength 0.01 ..
 10 per second, read by spray (full blends per second; default 1: a full
 blend in one second at brush weight 1), material smooth (the share per
 second, as smooth's) and material smudge (the pickup rate of the patch's cells;
-`uses_spray_strength()`), paint and unpaint taking no strength. The push of
+`uses_spray_strength()`), paint, unpaint and the walkability operations taking no strength. The push of
 smudge and material smudge is `smudge_push_rate` (10 per second) times the
 brush weight (`doc/erhe/terrain.md` "Smudge"): fixed, so Strength alone
 sets how fast the patch picks up the ground it passes and how far a drag
 carries the terrain's shape. Falloff
 0 .. 1, a palette entry 0 .. 7, an MCP time step in (0, 1] s and at most 4096
 points per MCP stroke.
+
+## Walkability
+
+The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
+"Walkability layer") is the painted part of a terrain's navigation input
+(`doc/plans/navigation_walkable_paint.md` A5 - A7).
+
+- `mark_walkable`, `mark_blocked` and `clear_walkability`
+  (`Terrain_operation`, layer `Terrain_layer::walkability`) write
+  `walkable`, `blocked` and `automatic` (`to_walkability_value()`). A dab is
+  an `erhe::terrain::Walkability_dab` of the stroke's radius and shape, its
+  centre height `get_height()` under the centre as for the other layers,
+  run by `apply_walkability_dab()` with the stroke's
+  `Walkability_stroke_record`; strength, falloff, time step, entry and patch
+  anchor are not read. `terrain_brush_refusal()` checks the radius.
+- No chunk mesh or collision body depends on the layer:
+  `update_layer_chunks()` of the layer is `Terrain::update_walkability()`,
+  which marks the changed regions in the walkability dirty set ("Storage")
+  and builds nothing, so a stroke, its cancel, undo and redo rebuild no
+  chunk and wake no body.
+- A walkability stroke's end, its undo and redo call
+  `Terrain_system::on_walkability_changed(terrain)` (main thread), the one
+  call site where the scene's navigation state learns that the terrain's
+  navigation input changed. It logs the change at trace level and reaches
+  no navigation state: the navigation build does not read the layer yet
+  (`doc/plans/navigation_walkable_paint.md` A6).
+- The layer is part of each `erhe::terrain::Region`, so a region the region
+  operation keeps while it is out of the terrain keeps its layer, and a
+  resample carries it by the library's rule (an Upsample makes each sample a
+  2 x 2 block, a Downsample keeps the even samples).
+- The Terrain tool does not take the walkability operations
+  (`to_config_operation()` aborts on one, and `terrain_set_tool_settings`
+  refuses them); MCP `terrain_stroke` runs them through `Terrain_stroke`.
 
 ## Terrain tool
 
@@ -1101,6 +1142,16 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     container. When such a build removed a painted region, this build finds
     that region's surface item claimed by no terrain at the open and marks the
     container unreadable, so its saves are refused.
+  - one `Item_kind::terrain_walkability` item per region whose walkability
+    layer holds a painted sample (`Region::is_walkability_automatic()` is
+    false), keyed as its region item, its payload the walkability byte form
+    (`doc/erhe/terrain.md` "Walkability byte form"), its `meta` that of a
+    region item. A region without one is all automatic, so a container
+    written before the layer opens automatic. A build without the kind
+    treats its items as one without `terrain_surface` treats surface items:
+    it opens the terrain automatic and its saves keep the items, and a region
+    such a build removed leaves an item no terrain claims, which marks the
+    container unreadable at the next open of this build.
   - one `Item_kind::terrain_texcoord` item per region of a terrain with
     texture coordinates, keyed as its region item, its payload the
     displacement byte form (`doc/erhe/terrain.md` "Displacement byte form"),
@@ -1130,12 +1181,15 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   stroke leaves the heights' set. The texture displacements have a third set
   (`get_dirty_texcoord_regions()`), marked for every region by
   `swap_texture_displacements()` (a generate, a clear and their undo) and by
-  `add_region()` and `insert_region()`. `remove_region()` drops the three
-  marks. `swap_data()` (a resample and its undo) marks every region in the
-  three sets, since the container holds them at the other resolution: the
-  next save rewrites every region, surface map and displacement map and
-  removes the surface items of unpainted regions, and a save, an undo and a
-  save rewrite them again. A save of a terrain without coordinates removes
+  `add_region()` and `insert_region()`. The walkability layer has a fourth
+  (`get_dirty_walkability_regions()`), marked by `update_walkability()`
+  (walkability strokes, their cancel, undo and redo) and by `add_region()`
+  and `insert_region()`. `remove_region()` drops the four marks.
+  `swap_data()` (a resample and its undo) marks every region in the four
+  sets, since the container holds them at the other resolution: the next
+  save rewrites every region, surface map, displacement map and walkability
+  layer and removes the surface and walkability items of unpainted regions,
+  and a save, an undo and a save rewrite them again. A save of a terrain without coordinates removes
   the texcoord items the container holds for it. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
   itself (name, translation, visibility, the surface settings, palette,
@@ -1160,13 +1214,15 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     reason). Otherwise it copies every terrain's item meta, its region list,
     its three dirty sets, the heights of every region, the surface byte form
     of every painted region (an all-unpainted map has no copy) and the
-    displacement byte form of every region of a terrain with coordinates, since which regions the
+    displacement byte form of every region of a terrain with coordinates and the walkability byte
+    form of every region with a painted walkability sample, since which regions the
     write needs is known only inside its transaction. A background save
     starts only when the scene is quiescent (no operation queued, no live
     edit such as an open stroke), and the write reads only this copy, so a
     stroke started while the save runs cannot reach what is written. The
-    copy holds 4 bytes per sample, and 4 more per sample of a painted region,
-    for the save's duration: 4 MiB for 1024 x 1024 unpainted samples (64 MiB
+    copy holds 4 bytes per sample, 4 more per sample of a painted region and
+    1 more per sample of a region with a painted walkability sample, for the
+    save's duration: 4 MiB for 1024 x 1024 unpainted samples (64 MiB
     at the 4096 x 4096 sample limit); it takes under 1 ms for 1024 x 1024
     samples.
   - `write_terrain_store()`, in the write phase after the scene file is
@@ -1188,8 +1244,9 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     the container's `terrain.save_token` decides what is written: when it is
     the token this scene last wrote or loaded, the container is unchanged
     since, and a terrain last stored to it gets the region items of its dirty
-    regions, the surface items of its surface-dirty regions and the texcoord
-    items of its texcoord-dirty regions only; when
+    regions, the surface items of its surface-dirty regions, the texcoord
+    items of its texcoord-dirty regions and the walkability items of its
+    walkability-dirty regions only; when
     it differs (another scene or editor stored to the file, or the file was
     replaced, a backup restored or a `git checkout`) or the container is
     new, every region of every terrain is written. A terrain not last
@@ -1198,10 +1255,11 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     transaction writes every terrain item, those regions and surface maps,
     the removal of the items of known storage ids the scene no longer holds
     (removed terrains, removed regions, the surface item of a region that is
-    now all unpainted, the texcoord items of a terrain without coordinates)
+    now all unpainted, the walkability item of a region that is now all
+    automatic, the texcoord items of a terrain without coordinates)
     and the four records, and the container is closed. A
-    clean region, or the clean surface map of a painted region, the
-    container lacks (the file was changed outside the editor) fails the
+    clean region, or the clean surface map or walkability layer of a painted
+    region, the container lacks (the file was changed outside the editor) fails the
     store. Measured in a Release build on a
     1024 x 1024 sample terrain (16 regions of 256, 4 MB) on an NVMe ext4
     file system: the write takes 4.9 ms with every region and 1.8 ms with
@@ -1218,7 +1276,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   `refused`, `failed`, the reason, the counts of terrains and regions
   written and items removed, and the terrains stored without regions that
   did not read; `written_surface_count` the surface items,
-  `written_texcoord_count` the texcoord items) is in
+  `written_texcoord_count` the texcoord items, `written_walkability_count`
+  the walkability items) is in
 `Gltf_scene_save_report::terrain_store` and the
   `terrain_store` object of the `save_scene` job (`get_save_status`). A
   refused or failed store leaves the scene file saved (`saved: true`) and
@@ -1249,7 +1308,8 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   first transaction). Otherwise it opens the container read-only
   (`Open_mode::prepared_read_only`, which never creates or writes the file;
   a WAL-mode file is read with its bytes unchanged), lists the `terrain`,
-  `terrain_region`, `terrain_surface` and `terrain_texcoord` items by kind, refuses the container when its
+  `terrain_region`, `terrain_surface`, `terrain_texcoord` and
+  `terrain_walkability` items by kind, refuses the container when its
   `terrain.scene_id` is missing or is not the scene's, takes its
   `terrain.save_token` as the scene's token of the container, checks every
   terrain item's meta against the limits of "Settings and limits" (format
@@ -1264,15 +1324,17 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   every region payload (`read_region_bytes()`: size, magic, version, finite
   heights; then its XXH3-128 against the meta's `payload_hash`) and the
   region's surface item when it has one (its meta as a region item's,
-  `read_surface_bytes()` into the same region, then its hash), so the
-  surface maps are in the regions before the chunks are built; makes the
+  `read_surface_bytes()` into the same region, then its hash) and its
+  walkability item when it has one (the same, with
+  `read_walkability_bytes()`), so the surface maps and the walkability
+  layers are in the regions before the chunks are built; makes the
   terrain items under the scene root and builds their chunks, and closes
   the container. All regions load (G1). An item that does not read is
   logged as an error with its key and skipped; a region item no loaded
   terrain claims and a `terrain.items` record that does not list exactly
-  the terrain items are errors too, and so is a surface item no loaded
-  terrain claims. A region whose heights or surface map does not read is
-  skipped: a terrain keeps the regions that did
+  the terrain items are errors too, and so is a surface or walkability item
+  no loaded terrain claims. A region whose heights, surface map or
+  walkability layer does not read is skipped: a terrain keeps the regions that did
   not read (`get_unread_regions()`): `terrain_get` lists them and the
   Properties window's Terrain group shows an Unread Regions line; a terrain
   left without a region is skipped. Opening the 1024 x 1024 terrain takes
@@ -1334,8 +1396,8 @@ not met in practice).
   `recorded` and `rebuilt_chunks`.
 - `terrain_get`: name, id, `storage_id` and `storage` (the container it was
   last stored to, by file name, the reason the scene's container is not
-  written, the dirty region, dirty surface region and dirty texcoord region
-  counts and the unread regions; "Storage"), `texture_coordinates` (null,
+  written, the dirty region, dirty surface region, dirty texcoord region and
+  dirty walkability region counts and the unread regions; "Storage"), `texture_coordinates` (null,
   or `out_of_date`, `method`, `max_abs_log`, `rms_log`, `anisotropy`
   (`max_log`, `rms_log`, `flat_max_log`, `flat_rms_log`; null when unknown),
   `planar` (`max_abs_log`, `rms_log`, `anisotropy`; null when unknown) and
@@ -1367,7 +1429,9 @@ not met in practice).
   `texture_source` (the texgen mode identifier), `height_map` (`texture`
   name or null, `channel`, `rotation`, `scale`, `offset`),
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
-  pass over the surface maps),
+  pass over the surface maps), `walkability_hash`
+  (`Terrain_data::hash_walkability()`), `walkable_sample_count` and
+  `blocked_sample_count` (a pass over the walkability layers),
   `collision_body_count` (chunks with a body) and `collision_dirty_count`
   (chunks whose heights changed since their body was built), region count and coordinates, sample count, sample bounds, lowest
   and highest height (a pass over the samples), `kept_height_range` (the
@@ -1443,7 +1507,8 @@ not met in practice).
   executes one `Terrain_texture_coordinates_operation` that clears and
   replies with the `terrain_get` fields plus `rebuilt_chunks`.
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, smudge,
-  paint, spray, unpaint, material_smooth, material_smudge), `radius`,
+  paint, spray, unpaint, material_smooth, material_smudge, mark_walkable,
+  mark_blocked, clear_walkability), `radius`,
   `strength` (default 5, the operations of the spray strength 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s),
   `shape` (sphere, the default, or circle), `patch_anchor` (sample_grid,
@@ -1455,8 +1520,20 @@ not met in practice).
   `is_valid_surface_dab()`, before the first dab: a refused call changes
   nothing. Runs one `Terrain_stroke` (`at_end`) with one dab per point and
   replies with the `terrain_get` fields plus `dab_count`, `recorded`,
-  `rebuilt_chunks` and `rebuilt_bodies` (0 for a surface stroke). Refused
-  while a live edit is open (a stroke of the tool).
+  `rebuilt_chunks` and `rebuilt_bodies` (0 for a surface stroke). A
+  walkability operation takes `radius`, `shape` and `points` only:
+  `strength`, `falloff`, `time_step`, `entry` and `patch_anchor` are refused
+  with an MCP error, and each dab is checked with `is_valid_walkability_dab()`
+  ("Walkability"). Refused while a live edit is open (a stroke of the tool).
+- `terrain_get_walkability`: world `position` [x, z], optional
+  `slope_limit_degrees` (in (0, 90), default 45) and `smoothing_radius`
+  (metres, 0 .. 64 sample spacings, default 0.3), the defaults of the
+  navigation build's agent; at the sample nearest the position the layer's
+  `value` (`automatic`, `walkable`, `blocked`), `slope` (the gradient
+  length of the smoothed heights), `slope_degrees` and `score` (g) of
+  `compute_walkability_field()` over the whole terrain, with `sample` [i, j]
+  and the world `sample_position`; `outside` true where that sample is not
+  allocated.
 - `terrain_get_tool_settings`: the tool's values, whether it is active, its
   brush (terrain id, centre, radius on that terrain, and `circle_radius`:
   the horizontal distance of the outer outline's first point from the
@@ -1466,9 +1543,10 @@ not met in practice).
   `terrain_set_tool_settings` sets `operation` and `entry` (the left
   button's), `right_operation` and `right_entry`, radius, strength, falloff
   `spray_strength`, `shape` and `patch_anchor` as the widgets do, each argument type-checked and
-  range-checked before any changes; both replies carry the ten values.
-- `terrain_get`, `terrain_get_height`, `terrain_raycast`,
-  `terrain_cancel_texture_coordinates` and
+  range-checked before any changes (the walkability operations are refused:
+  the tool does not take them); both replies carry the ten values.
+- `terrain_get`, `terrain_get_height`, `terrain_get_walkability`,
+  `terrain_raycast`, `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
   while a live edit is open, so a check reads the heights during a held
   stroke.
@@ -1864,8 +1942,32 @@ opens at World XZ (the scene is the textured file opened, its cubes moved
 out of the view, so its textures save; their LOD chain warnings at the
 reopen are the only ones allowed besides the GPU timer pool's); no warning or error besides the GPU timer pool
 warning; last, `request_exit` with a held job: the job is cancelled at the
-shutdown, the process ends with 0 and logs no warning or error). `--keep`
-keeps the work directory with the images.
+shutdown, the process ends with 0 and logs no warning or error) and
+`--only-walkability` (on a flat terrain of 2 regions of 64 at 1 m with a
+raised plateau: a new terrain is automatic, flat ground scores 1 and the
+plateau wall below 0 over 45 degrees; `terrain_get_walkability` refuses a
+bad position, slope limit, smoothing radius and an unknown argument and
+replies `outside` beyond the samples; a save of the never painted terrain
+writes its region items and no walkability item; the refusals of
+`strength`, `falloff`, `time_step`, `entry`, `patch_anchor` and a small
+radius for a walkability operation, and of the operation in
+`terrain_set_tool_settings`, change nothing; `mark_walkable` makes the disk
+walkable with score 1, its edge sample included and the sample beyond it
+automatic, also on the wall, and changes neither the heights, the surface
+map, a chunk nor a body; a navigation mesh built before the stroke is stale
+after it; `clear_walkability` gives the hash of the never painted terrain
+back; `mark_blocked` makes the disk blocked with score -1, a repeat records
+nothing; one undo entry per stroke, three undos and redos restore each
+walkability hash in turn; a `mark_blocked` stroke and its undo under a
+sleeping box build no body and the box stays asleep where it lay; region
+remove drops the region's painted samples and its undo restores the hash;
+Upsample quadruples the blocked count with the brush centre still blocked,
+its undo restores the hash and a Downsample after it gives the original
+hash; a save writes one walkability item per painted region in the byte
+form, a save after a stroke in one region writes that item alone, a region
+cleared of paint loses its item at the next save, and save, close and open
+keep the hash, the counts and the values; no warning or error besides the
+known ones). `--keep` keeps the work directory with the images.
 
 ## Future work
 
