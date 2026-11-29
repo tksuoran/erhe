@@ -272,7 +272,7 @@ with its requirements (`doc/plans/open_items.md` "Work order"):
   projection on steep slopes, displacement and tessellation (G5):
   `doc/plans/terrain_materials.md`.
 - Content placed on a terrain follows the terrain when the height under
-  it is sculpted (`doc/plans/level_kit_surface_attachment.md`).
+  it is sculpted: `doc/plans/terrain_content_follow.md`.
 
 ## Later
 

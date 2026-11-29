@@ -125,9 +125,8 @@ promoted by the user and start with their requirements.
     answers the questions M1 - M12 of `doc/plans/terrain_materials.md`,
     then the design and the build order.
 32. Content placed on a terrain follows the terrain when the height under
-    it is sculpted: requirements first, as questions for the user
-    (`doc/plans/terrain.md` "Ready to work on",
-    `doc/plans/level_kit_surface_attachment.md`).
+    it is sculpted: the user answers the questions F1 - F10 of
+    `doc/plans/terrain_content_follow.md`, then the build order.
 
 ## Quest session follow-ups
 

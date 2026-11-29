@@ -2087,4 +2087,5 @@ known ones). `--keep` keeps the work directory with the images.
 - [plans/terrain_edge_lines.md](../plans/terrain_edge_lines.md)
 - [plans/terrain_resample.md](../plans/terrain_resample.md)
 - [plans/terrain_materials.md](../plans/terrain_materials.md)
+- [plans/terrain_content_follow.md](../plans/terrain_content_follow.md)
 - [plans/terrain_area_preserving_uv.md](../plans/terrain_area_preserving_uv.md)
