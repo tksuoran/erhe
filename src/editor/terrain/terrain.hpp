@@ -226,8 +226,8 @@ public:
     // The surface maps of the changed sample rectangles changed: marks their regions' surface dirty and rebuilds the
     // chunk meshes that hold a changed sample, each once, and no collision body. Returns the number of chunks built.
     auto update_surface_chunks(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
-    // The walkability layer of the changed sample rectangles changed: marks their regions' walkability dirty and
-    // rebuilds the chunk meshes holding the samples for their walkability class; no body depends on the layer.
+    // The walkability layer of the changed sample rectangles changed: marks their regions' walkability dirty and, while
+    // the chunks carry the walkability class, rebuilds the chunk meshes holding the samples; no body depends on the layer.
     auto update_walkability(App_context& context, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;
     // update_chunks(), update_surface_chunks() or update_walkability() by the layer that changed; the chunks built.
     auto update_layer_chunks(App_context& context, Terrain_layer layer, std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t;

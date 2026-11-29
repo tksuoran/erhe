@@ -106,9 +106,10 @@ opening the file loads them ("Storage").
   the terrain leaves them current.
 - Its one primitive is a triangle soup of the `build_chunk_mesh()` vertices
   (position, normal, color and texcoord 0, the terrain UV plus the
-  generated displacement, as 32-bit floats; then the two layer weight
-  attributes of "Surface materials", zero without a palette, and the
-  walkability class of "Walkability", unorm8 x 4 each) whose index list is level 0, the
+  generated displacement, as 32-bit floats; then, with a palette or while
+  a view shows the walkability overlay, the two layer weight attributes of
+  "Surface materials", zero without a palette, and the walkability class
+  of "Walkability", zero while no view shows it, unorm8 x 4 each) whose index list is level 0, the
   surface and then the skirt triangles. The original variant is the soup
   build of level 0; the optimized variant is the soup built into the
   optimized vertex format with levels 1 .. 4 as a stored level of detail
@@ -181,10 +182,12 @@ opening the file loads them ("Storage").
   info), and sets the palette as the terrain material's layer materials
   (`doc/erhe/primitive.md` "Layer materials"; the material is a sealed part,
   so the terrain unseals it for the write).
-- Every chunk is built with `make_layer_weights_primitive_buffer_info()`
-  (the layer weight stream also holds the walkability class). An empty
+- A chunk with a palette entry set or with the walkability class
+  ("Walkability") is built with `make_layer_weights_primitive_buffer_info()`,
+  any other with `make_primitive_buffer_info()`, the plain format without
+  the 12 bytes per vertex of the layer weight stream. An empty
   palette draws the vertex color ramp: the chunk build writes no weights and
-  the stream's weights are zero. With an entry set, the chunk build runs
+  the stream's weights, when it has the stream, are zero. With an entry set, the chunk build runs
   with `Chunk_surface_weights::emit` and the rule: the stream carries the
   weights, the vertex color is white, and
   the terrain material draws with `ERHE_USE_LAYER_MATERIALS`
@@ -946,13 +949,15 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
   anchor are not read. `terrain_brush_refusal()` checks the radius.
 - No collision body depends on the layer: `update_layer_chunks()` of the
   layer is `Terrain::update_walkability()`, which marks the changed regions
-  in the walkability dirty set ("Storage") and rebuilds the chunk meshes
-  holding the changed samples (`Terrain_chunk_change::walkability`, the
-  surface map's narrow rule, no collision), so a stroke, its cancel, undo
-  and redo wake no body.
-- The overlay (`doc/plans/navigation_walkable_paint.md` A8): every chunk
-  vertex carries the walkability class of its sample in the layer weight
-  stream (`erhe::terrain::Chunk_walkability::emit`, `doc/erhe/terrain.md`
+  in the walkability dirty set ("Storage") and, while the chunks carry the
+  walkability class (below), rebuilds the chunk meshes holding the changed
+  samples (`Terrain_chunk_change::walkability`, the surface map's narrow
+  rule, no collision), so a stroke, its cancel, undo and redo wake no body
+  and, with no view of the overlay, rebuild no chunk.
+- The overlay (`doc/plans/navigation_walkable_paint.md` A8): while at least
+  one view of the scene shows it, every chunk vertex carries the walkability
+  class of its sample in the layer weight stream
+  (`erhe::terrain::Chunk_walkability::emit`, `doc/erhe/terrain.md`
   "Chunk meshes"), which the viewport's Shader Debug mode Terrain
   Walkability draws (`doc/erhe/shader_variants.md` "Terrain walkability"):
   green where the score is above 0, orange where the ground is steep, red
@@ -962,8 +967,33 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
   settings (45 degrees and 0.3 m without them;
   `Terrain_system::get_walkability_parameters()`), and parameters outside a
   terrain's limits (`is_valid_walkability_parameters()`) give a zero class,
-  drawn black. The class is part of every chunk build, so each change of
-  it is a chunk rebuild at its change site:
+  drawn black.
+- The views showing the mode are a per scene count,
+  `Terrain_system::add_walkability_view()` and `remove_walkability_view()`
+  (`get_walkability_view_count()`, `is_walkability_class_built()`), kept by
+  `Scene_view::update_terrain_walkability_view()`: a view is counted in the
+  scene it shows while its shader debug mode is Terrain Walkability, and
+  the function runs at each change of either. Its callers are the view's
+  `set_shader_debug()` (the viewport toolbar combo, MCP `push_shader_debug`
+  and `pop_shader_debug`, the Paint tool's debug view toggle), the
+  viewport's constructor after the restored settings, `set_scene_root()`
+  (a scene resolved at startup, the Scene and Camera dialog, MCP, a
+  repurposed empty viewport, the unbinding of a closing or undone scene)
+  and the headset's scene attach. `Scene_views::destroy_viewport_scene_view()`
+  calls `close_terrain_walkability_view()`, which takes the view out for
+  good. A `render_scene_image` capture is a view of its request's mode
+  (`Scene_image_view::get_shader_debug()`) from its request until its
+  chain is destroyed (`~Scene_image_capture()`): a capture in the mode of
+  a scene no other view shows it in builds the class for itself, rebuilding
+  every chunk before and after.
+- The first view rebuilds every chunk mesh of the scene's terrains with the
+  class, taking the walkability parameters then; the last one leaving
+  rebuilds them without it, so a terrain without a palette returns to the
+  plain vertex format and its memory. A scene closing (its close requested)
+  rebuilds nothing. These rebuilds are look changes: no body is rebuilt or
+  woken. Each logs a `Terrain walkability overlay on` or `off` line with
+  the chunks rebuilt. While the class is built, each change of it is a
+  chunk rebuild at its change site; without it none of these rebuilds runs:
   - a walkability stroke's dab (per dab in the tool, once at the end in
     MCP), cancel, undo and redo: the chunks of the changed samples;
   - a height change (strokes, region operations, resample, undo): the
@@ -975,7 +1005,7 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
     `Terrain_system::on_export_settings_changed()`, which rebuilds every
     chunk mesh of the scene's terrains, no body, when the slope limit or
     the radius differ from those the chunks were built with; the system
-    takes them when its first terrain enters (a scene opens with its
+    also takes them when its first terrain enters (a scene opens with its
     settings applied before its terrains).
 - A walkability stroke's end, its undo and redo call
   `Terrain_system::on_navigation_content_changed(terrain)` (main thread),
@@ -1477,7 +1507,11 @@ not met in practice).
   item's kept range, which equals them), `hash`
   (`Terrain_data::hash_heights()` as 32 hex digits), `palette` (per entry
   `entry`, `material_name`, `material_id`; null for an empty one),
-  `surface_rule` (`flat`, `steep`, `snow`), chunk count and the chunks
+  `surface_rule` (`flat`, `steep`, `snow`), chunk count, `chunk_vertex_format`
+  (`layer_weights_chunk_count`, the chunks on the layer weight format, and
+  `vertex_bytes`, the vertex bytes of the chunks' soups),
+  `walkability_overlay_view_count` (the scene's views in Terrain
+  Walkability, "Walkability") and the chunks
   (coordinate, node id, name), `chunks_with_edge_lines` (chunks whose
   original variant holds an edge list), `edge_list_count` (the distinct
   lists among them) and `scene_edge_list_count` (the distinct lists of every

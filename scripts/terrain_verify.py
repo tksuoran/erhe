@@ -6937,14 +6937,17 @@ def run_walkability(editor):
           walkable.get("recorded") and (a_in == ("walkable", 1.0)) and (a_edge == ("walkable", 1.0)) and (a_out == ("automatic", 1.0))
           and (wall_after.get("value") == "walkable") and (wall_after.get("score") == 1.0) and (abs(wall_after.get("slope", 0.0) - wall_before.get("slope", -1.0)) < 1.0e-6),
           f"inside {a_in}, edge {a_edge}, beyond {a_out}, wall {wall_after.get('value')} {wall_after.get('score')}")
-    check("walkability: a walkability stroke changes the walkability hash and counts and neither the heights, the surface map nor a body; "
-          "it rebuilds the meshes of its chunks for the overlay, keeping the chunk items",
+    check("walkability: with no view in Terrain Walkability a walkability stroke changes the walkability hash and counts and neither the heights, "
+          "the surface map, a chunk nor a body; the chunks of the terrain without a palette keep the plain vertex format",
           (walkable["walkability_hash"] != base["walkability_hash"]) and (walkable["walkable_sample_count"] >= 2 * WALK_DISK_SAMPLES - 10)
           and (walkable["hash"] == base["hash"]) and (walkable["surface_hash"] == base["surface_hash"])
-          and (walkable.get("rebuilt_chunks", 0) > 0) and (walkable.get("rebuilt_bodies") == 0) and (walkable["collision_dirty_count"] == 0)
-          and ([c["id"] for c in walkable["chunks"]] == [c["id"] for c in base["chunks"]]),
+          and (walkable.get("rebuilt_chunks") == 0) and (walkable.get("rebuilt_bodies") == 0) and (walkable["collision_dirty_count"] == 0)
+          and ([c["id"] for c in walkable["chunks"]] == [c["id"] for c in base["chunks"]])
+          and (walkable.get("walkability_overlay_view_count") == 0) and (walkable["chunk_vertex_format"]["layer_weights_chunk_count"] == 0)
+          and (walkable["chunk_count"] > 0),
           f"walkable samples {walkable['walkable_sample_count']} (disk {WALK_DISK_SAMPLES}), heights changed {walkable['hash'] != base['hash']}, "
-          f"surface changed {walkable['surface_hash'] != base['surface_hash']}, chunks {walkable.get('rebuilt_chunks')}, bodies {walkable.get('rebuilt_bodies')}")
+          f"surface changed {walkable['surface_hash'] != base['surface_hash']}, chunks {walkable.get('rebuilt_chunks')}, bodies {walkable.get('rebuilt_bodies')}, "
+          f"overlay views {walkable.get('walkability_overlay_view_count')}, format {walkable.get('chunk_vertex_format')}")
     stale = editor.call("get_navigation_status", {"scene_name": scene})
     check("walkability: a navigation mesh built before a walkability stroke is stale after it (geometry changed)",
           (job.get("state") == "done") and not built.get("stale") and stale.get("stale") and ("geometry changed" in (stale.get("stale_reasons") or [])),
@@ -7018,7 +7021,28 @@ def run_walkability(editor):
           f"up spacing {up_state.get('sample_spacing')} blocked {up_state['blocked_sample_count']} (4 x {region_back['blocked_sample_count']}), centre {up_b}, "
           f"undo {up_undone == region_back['walkability_hash']}, down {down_state.get('sample_spacing')} {down_state['walkability_hash'] == region_back['walkability_hash']}")
 
+    # The slope limit is read by the overlay's class alone: with no view in Terrain Walkability its edit rebuilds nothing.
+    log_start = len(pav.read_log())
+    slope_before = terrain_get_named(editor, scene, WALK_NAME)
+    editor.set_export_settings(scene, {"navigation": {"agent_max_slope": 60.0}})
+    editor.wait_idle()
+    editor.set_export_settings(scene, {"navigation": {"agent_max_slope": 45.0}})
+    editor.wait_idle()
+    editor.wait_frames(2)
+    slope_after = terrain_get_named(editor, scene, WALK_NAME)
+    lines = overlay_log_lines(log_start)
+    check("walkability: with no view in Terrain Walkability an agent_max_slope edit and its edit back rebuild no chunk mesh (no overlay rebuild logged, "
+          "the chunks on the plain vertex format)",
+          (lines == []) and (slope_after["chunk_vertex_format"] == slope_before["chunk_vertex_format"])
+          and (slope_after["chunk_vertex_format"]["layer_weights_chunk_count"] == 0) and ([c["id"] for c in slope_after["chunks"]] == [c["id"] for c in slope_before["chunks"]]),
+          f"overlay lines {lines[:2]}, format {slope_after.get('chunk_vertex_format')}")
+
     run_walkability_storage(editor, scene, path)
+
+
+def overlay_log_lines(log_start):
+    """The log lines of the overlay's chunk rebuilds (Terrain_system: on, off, a slope setting edit) since log_start."""
+    return [line for line in pav.read_log()[log_start:].splitlines() if "Terrain walkability overlay" in line]
 
 
 def run_walkability_box(editor, scene):
@@ -7160,7 +7184,7 @@ def run_walkability_tool(editor):
 
     run_walkability_tool_drags(editor, scene)
     run_walkability_overlay(editor, scene)
-    editor.close(scene)
+    run_walkability_overlay_close(editor, scene)
 
 
 def run_walkability_tool_drags(editor, scene):
@@ -7259,16 +7283,54 @@ def run_walkability_tool_drags(editor, scene):
         editor.wait_idle()
 
 
+def wt_overlay_state(editor, scene):
+    """The scene's views in Terrain Walkability, the chunks on the layer weight format, the chunks' vertex bytes and the chunk count."""
+    terrain = terrain_get_named(editor, scene, WT_NAME)
+    chunk_format = terrain.get("chunk_vertex_format", {})
+    return (terrain.get("walkability_overlay_view_count"), chunk_format.get("layer_weights_chunk_count"), chunk_format.get("vertex_bytes"),
+            terrain.get("chunk_count"))
+
+
+def wt_viewport_title(editor, scene):
+    return next(v["title"] for v in editor.call("get_viewports")["viewports"] if v.get("scene") == scene)
+
+
 def run_walkability_overlay(editor, scene):
+    off = wt_overlay_state(editor, scene)
+    chunk_count = off[3]
     lit = wt_image(editor, scene, "wt_lit.pfm", shader_debug=SHADER_DEBUG_NONE)
+    log_start = len(pav.read_log())
     first = wt_image(editor, scene, "wt_first.pfm")
+    capture_lines = overlay_log_lines(log_start)
+    after_capture = wt_overlay_state(editor, scene)
     flat, slope, block = (wt_pixel(editor, scene, first, p) for p in (WT_FLAT, WT_SLOPE, WT_BLOCK))
     lit_flat = wt_pixel(editor, scene, lit, WT_FLAT)
-    check("walkability overlay: the debug mode draws never painted flat ground dim green and the 56 degree flank dim orange; the color test "
-          "rejects black and the lit terrain at the same point",
+    check("walkability overlay: with no view in the mode the terrain without a palette is on the plain vertex format",
+          (off[0] == 0) and (off[1] == 0) and (chunk_count > 0) and (off[2] > 0), f"views, layer weight chunks, bytes, chunks {off}")
+    check("walkability overlay: render_scene_image in the mode from the off state draws never painted flat ground dim green and the 56 degree "
+          "flank dim orange; the color test rejects black and the lit terrain at the same point",
           wt_color_is(flat, WT_GREEN_DIM) and wt_color_is(slope, WT_ORANGE_DIM) and wt_color_is(block, WT_GREEN_DIM)
           and not wt_color_is((0.0, 0.0, 0.0), WT_GREEN_DIM) and not wt_color_is(lit_flat, WT_GREEN_DIM),
           f"flat {flat}, flank {slope}, block point {block}, lit flat {lit_flat}")
+    check("walkability overlay: that capture builds the class for itself: one rebuild of every chunk on, one off, and the chunks are back on "
+          "the plain format and its bytes",
+          (len(capture_lines) == 2) and (" on in scene" in capture_lines[0]) and (f": {chunk_count} chunks rebuilt" in capture_lines[0])
+          and (" off in scene" in capture_lines[1]) and (f": {chunk_count} chunks rebuilt" in capture_lines[1]) and (after_capture == off),
+          f"lines {[line[-110:] for line in capture_lines]}, after {after_capture}, before {off}")
+
+    # Turned on in the scene's viewport: one rebuild, the layer weight format on every chunk, 12 more bytes per vertex (48 -> 60).
+    title = wt_viewport_title(editor, scene)
+    log_start = len(pav.read_log())
+    pushed = editor.call("push_shader_debug", {"shader_debug": SHADER_DEBUG_TERRAIN_WALKABILITY, "viewport": title})
+    editor.wait_idle()
+    on = wt_overlay_state(editor, scene)
+    on_lines = overlay_log_lines(log_start)
+    check("walkability overlay: Terrain Walkability in the viewport rebuilds every chunk once with the class: one view, every chunk on the layer "
+          "weight format, the vertex bytes 60 / 48 of the plain ones",
+          (pushed.get("viewports") == 1) and (on[0] == 1) and (on[1] == chunk_count) and ((on[2] * 48) == (off[2] * 60))
+          and (len(on_lines) == 1) and (" on in scene" in on_lines[0]) and (f": {chunk_count} chunks rebuilt" in on_lines[0]),
+          f"pushed {pushed}, state {on} (off {off}), lines {[line[-110:] for line in on_lines]}")
+    phase_start = len(pav.read_log())
 
     # The strokes show on the next capture, with no navigation build.
     blocked = wt_call(editor, scene, "terrain_stroke", operation="mark_blocked", points=[WT_BLOCK], radius=5.0, shape="circle")
@@ -7278,7 +7340,7 @@ def run_walkability_overlay(editor, scene):
     status = editor.call("get_navigation_status", {"scene_name": scene})
     check("walkability overlay: a mark_blocked stroke turns its ground full red and a mark_walkable stroke up the flank turns it full green on "
           "the capture after each, the flat ground staying dim green; no navigation mesh was built",
-          blocked.get("recorded") and walkable.get("recorded")
+          blocked.get("recorded") and walkable.get("recorded") and (blocked.get("rebuilt_chunks", 0) > 0)
           and wt_color_is(wt_pixel(editor, scene, after_block, WT_BLOCK), WT_RED_FULL) and wt_color_is(wt_pixel(editor, scene, after_block, WT_SLOPE), WT_ORANGE_DIM)
           and wt_color_is(wt_pixel(editor, scene, after_walk, WT_SLOPE), WT_GREEN_FULL) and wt_color_is(wt_pixel(editor, scene, after_walk, WT_FLAT), WT_GREEN_DIM)
           and (status.get("available") is False) and (status.get("pending") is False),
@@ -7309,6 +7371,54 @@ def run_walkability_overlay(editor, scene):
     after_bump = wt_pixel(editor, scene, wt_image(editor, scene, "wt_after_bump.pfm"), bump_edge)
     check("walkability overlay: a raise stroke that steepens flat ground over the limit turns it from dim green to dim orange",
           wt_color_is(before_bump, WT_GREEN_DIM) and wt_color_is(after_bump, WT_ORANGE_DIM), f"before {before_bump}, after {after_bump}")
+    phase_lines = overlay_log_lines(phase_start)
+    check("walkability overlay: while the viewport shows the mode the captures rebuild nothing for themselves; the two slope edits rebuild every chunk",
+          (len(phase_lines) == 2) and all(("slope limit" in line) and (f"; {chunk_count} chunks rebuilt" in line) for line in phase_lines),
+          f"{[line[-110:] for line in phase_lines]}")
+
+    # Turned off: one rebuild, back on the plain format and its bytes; then a stroke rebuilds no chunk.
+    log_start = len(pav.read_log())
+    popped = editor.call("pop_shader_debug")
+    editor.wait_idle()
+    off_again = wt_overlay_state(editor, scene)
+    off_lines = overlay_log_lines(log_start)
+    stroke = wt_call(editor, scene, "terrain_stroke", operation="mark_blocked", points=[WT_FLAT], radius=3.0, shape="circle")
+    wt_call(editor, scene, "undo")
+    check("walkability overlay: leaving the mode rebuilds every chunk once without the class, back on the plain format and its bytes; a stroke "
+          "after it rebuilds no chunk",
+          (popped.get("restored") == 1) and (off_again == off) and (len(off_lines) == 1) and (" off in scene" in off_lines[0])
+          and (f": {chunk_count} chunks rebuilt" in off_lines[0]) and stroke.get("recorded") and (stroke.get("rebuilt_chunks") == 0),
+          f"popped {popped}, state {off_again} (off {off}), lines {[line[-110:] for line in off_lines]}, stroke chunks {stroke.get('rebuilt_chunks')}")
+
+
+def run_walkability_overlay_close(editor, scene):
+    """A scene closed while its viewport shows the mode: no chunk rebuilt, a second scene's terrain unaffected throughout."""
+    other = create_scene(editor)
+    editor.call("terrain_create", dict(WT_ARGS, scene_name=other))
+    editor.wait_idle()
+    other_off = wt_overlay_state(editor, other)
+    pushed = editor.call("push_shader_debug", {"shader_debug": SHADER_DEBUG_TERRAIN_WALKABILITY, "viewport": wt_viewport_title(editor, scene)})
+    editor.wait_idle()
+    on = wt_overlay_state(editor, scene)
+    other_on = wt_overlay_state(editor, other)
+    log_start = len(pav.read_log())
+    editor.close(scene)
+    editor.wait_frames(2)
+    close_lines = overlay_log_lines(log_start)
+    other_closed = wt_overlay_state(editor, other)
+    popped = editor.call("pop_shader_debug")
+    editor.wait_idle()
+    other_popped = wt_overlay_state(editor, other)
+    pop_lines = overlay_log_lines(log_start)[len(close_lines):]
+    check("walkability overlay: closing a scene whose viewport shows the mode ends its count with no chunk rebuilt; the viewport left empty "
+          "leaving the mode counts nowhere, and a second scene's terrain stays at no view on the plain format",
+          (pushed.get("viewports") == 1) and (on[0] == 1) and (other_off[0] == 0) and (other_off[1] == 0)
+          and (other_on == other_off) and (other_closed == other_off) and (other_popped == other_off)
+          and (len(close_lines) == 1) and (" off in closing scene" in close_lines[0]) and ("no chunk rebuilt" in close_lines[0])
+          and (popped.get("restored") == 1) and (pop_lines == []),
+          f"on {on}, other {other_off} / {other_on} / {other_closed} / {other_popped}, close lines {[line[-90:] for line in close_lines]}, "
+          f"popped {popped}, pop lines {pop_lines[:2]}")
+    editor.close(other)
 
 
 def main():

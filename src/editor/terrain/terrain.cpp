@@ -550,6 +550,12 @@ auto Terrain::update_walkability(App_context& context, const std::span<const erh
             mark_walkability_dirty(region);
         }
     }
+    // Only the overlay's class reads the layer, and the chunks carry it only while a view shows the overlay.
+    const Terrain_system* const system = find_terrain_system(*this);
+    ERHE_VERIFY(system != nullptr);
+    if (!system->is_walkability_class_built()) {
+        return 0;
+    }
     return rebuild_chunks(context, changed_samples, Terrain_chunk_change::walkability);
 }
 

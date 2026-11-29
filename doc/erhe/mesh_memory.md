@@ -101,7 +101,9 @@ terrain walkability attribute (`custom_attribute_terrain_walkability`, unorm8
 x 4), 12 bytes per vertex: the weights of a layered material's eight layer
 materials (`doc/erhe/primitive.md` "Layer materials") and the class the
 Terrain Walkability debug mode draws (`doc/erhe/shader_variants.md` "Terrain
-walkability"). The editor's terrain chunks are its one user. The stream comes last, so the
+walkability"). The editor's terrain chunks are its one user, those with a
+palette or, while a view shows that mode, every chunk (`doc/editor/terrain.md`
+"Walkability"). The stream comes last, so the
 unskinned attributes keep their locations and a variant compiled against the
 unskinned format (the shadow and ID passes) reads the same locations. The
 constructor derives its expanded form `vertex_format_layer_weights_wireframe`

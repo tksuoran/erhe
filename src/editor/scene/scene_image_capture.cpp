@@ -698,6 +698,9 @@ Scene_image_capture::~Scene_image_capture() noexcept
     if (m_shadow_render_node) {
         static_cast<void>(m_context.app_rendering->destroy_shadow_node(m_shadow_render_node));
     }
+    if (m_view) {
+        m_view->close_terrain_walkability_view();
+    }
     // Rendergraph_node destructors unregister the nodes (and their links).
     m_readback_node.reset();
     m_overdraw_node.reset();

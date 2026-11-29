@@ -155,6 +155,8 @@ Viewport_scene_view::Viewport_scene_view(
         if ((renderer_value >= 0) && (renderer_value < IM_ARRAYSIZE(c_renderer_choice_strings))) {
             m_renderer_choice = static_cast<Renderer_choice>(renderer_value);
         }
+        // The restored mode with the scene given here; a scene resolved later reaches set_scene_root().
+        update_terrain_walkability_view();
     }
 }
 
@@ -1369,6 +1371,7 @@ void Viewport_scene_view::queue_overdraw_mode(const Overdraw_mode mode)
 void Viewport_scene_view::set_shader_debug(erhe::scene_renderer::Shader_debug shader_debug)
 {
     m_shader_debug = shader_debug;
+    update_terrain_walkability_view();
     touch_settings();
 }
 

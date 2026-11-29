@@ -204,6 +204,11 @@ public:
     [[nodiscard]] auto get_settings_key() const -> const std::string& { return m_settings_key; }
 
     void set_scene_root    (const std::shared_ptr<Scene_root>& scene_root);
+    // Main thread, at each change of the view's shader debug mode or scene: the view is counted in its scene's
+    // Terrain_system while it shows Terrain Walkability (doc/editor/terrain.md "Walkability").
+    void update_terrain_walkability_view();
+    // Main thread, when the view is closed: it leaves the count for good.
+    void close_terrain_walkability_view();
     [[nodiscard]] auto get_scene_root        () const -> std::shared_ptr<Scene_root>;
     [[nodiscard]] auto get_reverse_depth     () const -> bool;
     [[nodiscard]] auto get_depth_range       () const -> erhe::math::Depth_range;
@@ -404,6 +409,9 @@ protected:
     bool                               m_hover_gated_by_load {false};
     std::weak_ptr<Scene_root>          m_scene_root;
     std::weak_ptr<erhe::scene::Camera> m_shadow_fit_override_camera;
+    // The scene whose Terrain_system counts this view as showing Terrain Walkability; a closed scene's count ends with it.
+    std::weak_ptr<Scene_root>          m_terrain_walkability_scene;
+    bool                               m_terrain_walkability_closed{false};
 
     // One Render_view per frame in flight, indexed by frame index modulo
     // their count; sized at the first snapshot.

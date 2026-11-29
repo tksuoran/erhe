@@ -37,6 +37,7 @@
 #include "erhe_terrain/terrain_surface.hpp"
 #include "erhe_terrain/terrain_texture_map.hpp"
 #include "erhe_terrain/terrain_walkability.hpp"
+#include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_primitive/indexed_edge_lines.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -452,7 +453,18 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         regions.push_back(json::array({coordinate.x, coordinate.y}));
     }
     json chunks = json::array();
+    // The chunks' vertex formats (doc/editor/terrain.md "Walkability"): the layer weight stream with a palette or the
+    // walkability class, else the plain format; the bytes are those of the CPU soups the GPU vertices are built from.
+    std::size_t layer_weight_chunk_count = 0;
+    std::size_t chunk_vertex_bytes       = 0;
     for (const auto& [coordinate, chunk] : terrain.get_chunks()) {
+        const std::shared_ptr<erhe::primitive::Triangle_soup>& soup = chunk.surface.soup;
+        if (soup) {
+            chunk_vertex_bytes += soup->vertex_data.size();
+            if (soup->vertex_format.find_attribute(erhe::dataformat::Vertex_attribute_usage::custom, erhe::dataformat::custom_attribute_layer_weights_low).attribute != nullptr) {
+                ++layer_weight_chunk_count;
+            }
+        }
         chunks.push_back({
             {"chunk", json::array({coordinate.x, coordinate.y})},
             {"id",    chunk.mesh->get_id()},
@@ -568,6 +580,12 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"palette",        palette},
         {"surface_rule",   surface_rule},
         {"chunk_count",    terrain.get_chunks().size()},
+        {"chunk_vertex_format", {
+            {"layer_weights_chunk_count", layer_weight_chunk_count},
+            {"vertex_bytes",              chunk_vertex_bytes}
+        }},
+        // The scene's views in Terrain Walkability; while any, the chunks carry the walkability class.
+        {"walkability_overlay_view_count", (system != nullptr) ? system->get_walkability_view_count() : std::size_t{0}},
         {"chunks_with_edge_lines", chunks_with_edge_lines},
         {"edge_list_count",        edge_lists.size()},
         {"scene_edge_list_count",  scene_edge_lists.size()},

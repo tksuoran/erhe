@@ -15,6 +15,7 @@
 #include "rendergraph/shadow_render_node.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/viewport_render_state.hpp"
+#include "terrain/terrain_system.hpp"
 #include "renderers/shader_analytics.hpp"
 #if defined(ERHE_SPIRV)
 #include "renderers/shader_analytics_service.hpp"
@@ -173,7 +174,33 @@ Scene_view::~Scene_view() noexcept
 void Scene_view::set_scene_root(const std::shared_ptr<Scene_root>& scene_root)
 {
     m_scene_root = scene_root;
+    update_terrain_walkability_view();
     touch_settings();
+}
+
+void Scene_view::update_terrain_walkability_view()
+{
+    const std::shared_ptr<Scene_root> wanted = (!m_terrain_walkability_closed && (get_shader_debug() == erhe::scene_renderer::Shader_debug::terrain_walkability))
+        ? get_scene_root()
+        : std::shared_ptr<Scene_root>{};
+    const std::shared_ptr<Scene_root> counted = m_terrain_walkability_scene.lock();
+    if (wanted == counted) {
+        return;
+    }
+    // Set before the calls: each rebuilds chunk meshes.
+    m_terrain_walkability_scene = wanted;
+    if (counted) {
+        counted->get_terrain_system().remove_walkability_view(m_context);
+    }
+    if (wanted) {
+        wanted->get_terrain_system().add_walkability_view(m_context);
+    }
+}
+
+void Scene_view::close_terrain_walkability_view()
+{
+    m_terrain_walkability_closed = true;
+    update_terrain_walkability_view();
 }
 
 void Scene_view::touch_settings() const

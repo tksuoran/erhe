@@ -86,6 +86,15 @@ public:
     // from those of the last build (doc/editor/terrain.md "Walkability"); main thread. Returns the chunks built.
     auto on_export_settings_changed(App_context& context) -> std::size_t;
 
+    // The views of the scene that show the Terrain Walkability debug mode, counted at their change sites
+    // (doc/editor/terrain.md "Walkability"): the first rebuilds every chunk mesh with the walkability class, the last
+    // one leaving rebuilds them without it, unless the scene is closing; main thread.
+    void add_walkability_view   (App_context& context);
+    void remove_walkability_view(App_context& context);
+    [[nodiscard]] auto get_walkability_view_count() const -> std::size_t;
+    // While a view shows the overlay the chunks carry the walkability class.
+    [[nodiscard]] auto is_walkability_class_built() const -> bool;
+
 private:
     [[nodiscard]] auto make_chunk_primitive(
         App_context&                                     context,
@@ -97,6 +106,8 @@ private:
         const erhe::primitive::Buffer_info& buffer_info,
         const erhe::terrain::Chunk_shape&   shape
     ) -> std::shared_ptr<const erhe::primitive::Indexed_edge_lines>;
+    // Rebuilds every chunk mesh of every terrain for the walkability class turning on or off.
+    auto rebuild_for_walkability_class(App_context& context) -> std::size_t;
     // A chunk the height rule dirties, without the walkability reach.
     [[nodiscard]] auto is_height_dirty_chunk(glm::ivec2 chunk, std::span<const erhe::terrain::Sample_rectangle> changed_samples) const -> bool;
     // The chunk's collision index list from the build buffers.
@@ -118,8 +129,10 @@ private:
     // Scratch of update_chunks(), cleared and reused.
     erhe::terrain::Chunk_mesh_buffers        m_chunk_buffers;
     std::vector<glm::ivec2>                  m_dirty_chunks;
-    // What the chunk builds use: taken when the first terrain enters and at each export settings change.
+    // What the chunk builds use while the class is built: taken when the first view shows the overlay, when the first
+    // terrain enters and at each export settings change.
     erhe::terrain::Walkability_parameters    m_walkability_parameters{};
+    std::size_t                              m_walkability_view_count{0};
     // The chunks update_collision() builds, with the surface their previous body was built from.
     class Built_chunk
     {

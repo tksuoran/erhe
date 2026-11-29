@@ -193,7 +193,9 @@ interpolated class weights mix green (0.05, 0.60, 0.05), orange (0.90, 0.35,
 0) and red (0.80, 0.02, 0.02), times 1 where painted and 0.35 where
 automatic. `standard.vert` passes the attribute as `v_terrain_walkability`
 (location 9) in this mode alone, gated on `ERHE_ATTRIBUTE_a_custom_11`; a
-mesh without the attribute draws black. The mode adds no key axis: the
+mesh without the attribute draws black. The editor's terrain chunks carry
+the class only while a view of their scene shows the mode
+(`doc/editor/terrain.md` "Walkability"). The mode adds no key axis: the
 attribute is in the layer weight format, which `ERHE_USE_LAYER_WEIGHT_STREAM`
 already keys. `Layer_height_blend_gpu_test` compiles it on the layered
 variants and, with a plain material, on the layer weight formats and the

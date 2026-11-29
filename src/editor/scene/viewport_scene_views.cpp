@@ -247,6 +247,8 @@ void Scene_views::destroy_viewport_scene_view(
     if (!viewport_scene_view) {
         return;
     }
+    // Before the lock: leaving the count may rebuild terrain chunk meshes.
+    viewport_scene_view->close_terrain_walkability_view();
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
     // Drop any cached references that point at this viewport. The

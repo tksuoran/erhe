@@ -358,6 +358,7 @@ Headset_view::~Headset_view()
 void Headset_view::attach_to_scene(std::shared_ptr<Scene_root> scene_root, erhe::scene_renderer::Mesh_memory& mesh_memory)
 {
     m_scene_root = scene_root;
+    update_terrain_walkability_view();
 
     setup_root_camera();
 
@@ -2795,6 +2796,7 @@ auto Headset_view::get_shader_debug() const -> erhe::scene_renderer::Shader_debu
 void Headset_view::set_shader_debug(const erhe::scene_renderer::Shader_debug shader_debug)
 {
     m_selected_shader_debug = static_cast<int>(shader_debug);
+    update_terrain_walkability_view();
 }
 
 auto Headset_view::get_overdraw_mode() const -> Overdraw_mode

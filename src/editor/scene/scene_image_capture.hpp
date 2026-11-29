@@ -143,6 +143,8 @@ public:
     auto get_shadow_render_node() const -> Shadow_render_node*                  override;
     auto get_drawn_mesh_form   () const -> Mesh_form                            override { return m_mesh_form; }
     auto get_camera_viewport   () const -> erhe::math::Viewport                 override { return m_viewport; }
+    // The request's mode: a capture in Terrain Walkability is a view of the overlay until its chain is destroyed.
+    auto get_shader_debug      () const -> erhe::scene_renderer::Shader_debug   override { return m_shader_debug; }
 
     // Implements Rendergraph_node
     auto get_type_name           () const -> std::string_view override { return "Scene_image_view"; }

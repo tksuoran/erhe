@@ -159,7 +159,7 @@ auto are_navigation_inputs_equal(const std::span<const Navigation_input_entry> l
         if ((entry.item_id == 0) || !entry.shapes_known) {
             return false;
         }
-        const auto i = rhs_entries.find(entry.item_id);
+        const std::unordered_map<std::size_t, const Navigation_input_entry*>::const_iterator i = rhs_entries.find(entry.item_id);
         if (
             (i == rhs_entries.end()) ||
             !i->second->shapes_known ||
@@ -421,7 +421,7 @@ void Scene_navigation::observe_seeds_locked()
 template <typename F>
 void Scene_navigation::change_input_locked(const std::size_t item_id, F&& change)
 {
-    const auto i = m_input_states.find(item_id);
+    const std::unordered_map<std::size_t, Input_state>::iterator i = m_input_states.find(item_id);
     if (i == m_input_states.end()) {
         return;
     }
