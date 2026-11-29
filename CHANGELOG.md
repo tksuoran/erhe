@@ -27,6 +27,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `get_layer_height_blend()`, `set_layer_height_blend()`, `Material_values::layer_height_blend`
   (`doc/erhe/primitive.md` "Layer materials").
 - `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND` (`doc/erhe/shader_variants.md` "Layer materials").
+- `erhe::terrain`: area transport (`doc/erhe/terrain.md` "Area transport") - `Terrain_density`,
+  `make_terrain_density()`, `Transport_iteration`, `c_str(Transport_iteration)`, `Transport_progress`,
+  `Transport_parameters`, `Area_error`, `Transport_level_report`, `Transport_result`, `is_valid_density_grid()`,
+  `solve_area_transport()`, `measure_area_error()`, `Fourier_transform` and `Cosine_transform`.
 - `erhe::terrain`: resampling (`doc/erhe/terrain.md` "Resampling") - `Resample_direction`, `c_str(Resample_direction)`,
   `Resample_problem`, `get_resampled_sample_spacing()`, `get_resampled_region_size()`, `get_resampled_sample_count()`,
   `get_resample_problem()` and `make_resampled_terrain()`.

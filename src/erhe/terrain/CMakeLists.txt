@@ -4,6 +4,10 @@ add_library(erhe::terrain ALIAS ${_target})
 
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_terrain/area_transport.cpp
+    erhe_terrain/area_transport.hpp
+    erhe_terrain/cosine_transform.cpp
+    erhe_terrain/cosine_transform.hpp
     erhe_terrain/region_bytes.cpp
     erhe_terrain/region_bytes.hpp
     erhe_terrain/sample_rectangle.hpp
@@ -12,6 +16,8 @@ erhe_target_sources_grouped(
     erhe_terrain/terrain_chunk.cpp
     erhe_terrain/terrain_chunk.hpp
     erhe_terrain/terrain_data.cpp
+    erhe_terrain/terrain_density.cpp
+    erhe_terrain/terrain_density.hpp
     erhe_terrain/terrain_data.hpp
     erhe_terrain/terrain_fill.cpp
     erhe_terrain/terrain_fill.hpp

@@ -7,7 +7,7 @@ Stability: experimental
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
 and normal queries, the surface map with its brush and rule, the chunk mesh
-builder, resampling and the byte forms of a region. It
+builder, resampling, the area preserving texture map solver and the byte forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
 into a scene. Every function runs on whichever thread owns the
 `Terrain_data`; the library holds no global state besides its logger.
@@ -406,6 +406,140 @@ its own sample limit.
 - The new data is built once, region by region; it holds 8 bytes per new
   sample (128 MiB at 4096 x 4096 samples) beside the source.
 
+## Area transport
+
+The map of `doc/plans/terrain_area_preserving_uv.md` "The method": from the
+rectangle onto itself, it gives each cell texture area in proportion to its
+surface area, as the gradient of a convex u (optimal transport), solved
+coarse to fine.
+
+- `make_terrain_density(terrain, out)` (`terrain_density.hpp`): over the
+  bounding rectangle of the regions (`get_allocated_bounds()`), whose samples
+  are the grid points, a quad drawn by the chunk mesh gets the area of its
+  two triangles (the split of "Coordinates") over its plan area; any other
+  quad, unallocated or beside an unallocated sample, gets 1 (flat). The sum
+  of the densities times the cell area is the drawn surface area plus the
+  plan area of the undrawn quads.
+- `solve_area_transport(densities, cells_x, cells_z, parameters)`
+  (`area_transport.hpp`) takes any positive grid (`is_valid_density_grid()`,
+  `ERHE_VERIFY`) and returns a `Transport_result`: the displacement of each
+  grid point in grid spacings ((cells_x + 1) x (cells_z + 1), row major with
+  z as the row), the area error of the zero displacement and of the result,
+  a `Transport_level_report` per level (size, iterations, inner iterations,
+  defect corrections, error at start and end, whether the tolerance was
+  reached, seconds), `tolerance_reached` and `cancelled`. A cancelled result
+  has no displacements.
+- `Area_error` over the triangles: each triangle of a quad is due half the
+  quad's share of the texture area (the density's resolution is the quad);
+  `max_abs_log` and `rms_log` of log(image area / due area), infinity when
+  a triangle folds, with `folded_triangle_count`; `max_abs_quad_log` is the
+  same per quad. `measure_area_error()` measures any displacements.
+- `Transport_parameters`: `tolerance` (largest triangle error, default 0.1),
+  `max_iterations_per_level` (50), `coarsest_cells` (32), `iteration`
+  (`Transport_iteration::newton`, the default, or `fixed_point`) and
+  `cancel_requested`, a `std::function` called on the solving thread before
+  each iteration with a `Transport_progress` (level, level count,
+  iteration); true cancels. The library holds no flag of its own: the
+  caller's function reads whatever its thread shares.
+
+### Discretization
+
+- u = (x^2 + z^2) / 2 + v, v at the cell centres in cell units. The map of
+  grid point (a, b) is its position plus the gradient of v there: the mean
+  of the two differences of v across the point along each axis, with even
+  reflection of v at the sides (v of the ghost cell is v of the cell
+  inside). The reflection makes the normal displacement exactly zero on
+  every side, so each side maps to itself and the corners stay, for any v.
+- The equation of a cell: det(H) = target, H the cell Hessian of u from
+  compact second differences and the mixed difference over the diagonals,
+  with the same reflection; the targets are the densities scaled to sum to
+  the cell count. This discretization does not conserve the sum of det, so
+  the residual is taken against the targets scaled to the sum of det.
+- The exact image area of a quad, the determinant of the 2 x 2 averaged
+  Hessian, is not the equation: its kernel holds the hourglass modes (grid
+  points alternating along the quad diagonal), which do not change any quad
+  area, so a solve of it builds a zig-zag map that folds when prolonged.
+- Defect correction: once the equation is solved, each cell's target is
+  scaled by its due area over the area of its image quad (by at most 2 per
+  round), the targets are renormalized and the equation is solved again;
+  rounds go on while the largest triangle error falls, and the best v is
+  kept.
+- The Poisson solves (L v = r, L the five point Laplacian with the
+  reflection) are diagonal in the cosine basis of the cells: a DCT-II along
+  each axis (`Cosine_transform`, from a complex transform of twice the
+  length; `Fourier_transform` is radix 2 for powers of two and Bluestein
+  over a power of two otherwise), so every grid size works.
+
+### Levels
+
+- The densities are restricted by 2 x 2 means while both sides have more
+  than `coarsest_cells` cells. An odd side of n cells coarsens to (n + 1) / 2
+  cells, the last mean repeating the last fine cell, so the coarse grid
+  covers one fine cell more than the fine one (3 x 5 regions of 128: 383 x
+  639 cells, then 192 x 320, 96 x 160, 48 x 80, 24 x 40).
+- The coarsest level starts from v = 0, the identity map. A finer level
+  starts from 4 times the bilinear interpolation of the coarse v between
+  coarse cell centres (u scales with the square of the cell size), which is
+  the bilinear interpolation of the coarse map at the fine grid points.
+- A level ends when the triangle error is under the tolerance, at the
+  iteration limit, or when the equation is solved to a tenth of the
+  tolerance and a correction round no longer lowers the error.
+
+### Iteration
+
+- Newton: the step solves J d = r, J the derivative of det(H) (cofactor of
+  H applied to the second differences of d) projected to zero mean, by
+  BiCGStab to a relative residual of 0.01 with the Poisson solve as
+  preconditioner; the step halves until H stays positive definite in every
+  cell, the residual falls and no triangle folds.
+- Fixed point of Benamou, Froese and Oberman: L v_new = sqrt(H_xx^2 + H_zz^2
+  + 2 H_xz^2 + 2 target) - 2, one Poisson solve per step; no fold check.
+- Measured (`Area_transport.DISABLED_benchmark_small`, the table below):
+  both reach the same map to three digits. Newton takes 2 to 9 iterations
+  per level with 2 to 3 inner iterations each; the fixed point takes 6 to
+  36, and 50 (the limit) on the finest level of the rough noise. Newton is
+  faster on the noise fields (256: 0.37 s against 0.63 s) and as fast on
+  the others, so it is the default.
+
+### Measured (U4.2)
+
+One thread, Release build; Newton, default parameters. Fields over square terrains of 64 sample regions: smooth noise
+(10 m, 64 m features, 3 octaves), rough noise (12 m, 40 m, 5 octaves: the
+finest octave has 2.5 m features and slopes near 2), a wavy cliff of 25 m
+height over 4 m (about 80 degrees, density near 6) over half that noise.
+Errors are the largest / rms triangle |log|; iterations per level coarsest
+first.
+
+| Samples | Field | Time | Iterations | Planar error | Error | Reached |
+|---|---|---|---|---|---|---|
+| 64 | smooth noise | 0.010 s | 2, 2 | 0.57 / 0.18 | 0.065 / 0.016 | yes |
+| 64 | rough noise | 0.024 s | 4, 6 | 0.99 / 0.34 | 0.34 / 0.088 | no |
+| 64 | cliff | 0.025 s | 6, 4 | 1.48 / 0.52 | 0.19 / 0.050 | no |
+| 128 | smooth noise | 0.031 s | 3, 3, 2 | 0.62 / 0.18 | 0.077 / 0.015 | yes |
+| 128 | rough noise | 0.075 s | 5, 4, 6 | 1.00 / 0.33 | 0.35 / 0.089 | no |
+| 128 | cliff | 0.060 s | 8, 5, 3 | 1.62 / 0.39 | 0.27 / 0.052 | no |
+| 256 | smooth noise | 0.092 s | 3, 4, 3, 2 | 0.76 / 0.18 | 0.084 / 0.016 | yes |
+| 256 | rough noise | 0.37 s | 4, 6, 4, 7 | 1.07 / 0.33 | 0.41 / 0.089 | no |
+| 256 | cliff | 0.42 s | 9, 6, 5, 5 | 1.77 / 0.32 | 0.22 / 0.050 | no |
+
+- 1024 and 4096 samples per side are not measured yet
+  (`Area_transport.DISABLED_benchmark_1024` runs 1024). The cost per
+  iteration is a few Poisson solves of O(n log n) per level.
+- Where it degrades: the map is smooth, so density that varies at the
+  sample scale (the rough noise, the cliff's edges) leaves an error no
+  gradient map at the grid points removes: about 0.2 to 0.4 largest and 0.05
+  to 0.09 rms, against 1 to 1.8 and 0.3 to 0.5 for the planar map. No map
+  folded in any run. The start error of a finer level is up to about 4.5
+  times the tolerance on the smooth noise and up to 13 times on the rough
+  fields, where the finer level adds density detail the coarser one did
+  not see.
+- Memory: about 20 doubles per finest cell (v twice, the best v, the
+  equation targets, the transform scratch, two grid point maps, seven inner
+  solve vectors, the level targets and the result): about 2.7 GB at 4096 x
+  4096, allocated once per solve.
+- The same input gives the same result bit for bit on one machine: one
+  thread and a fixed order of every sum.
+
 ## Region byte form
 
 `write_region_bytes()` writes, all little endian: the magic `ERTR` (u32
@@ -475,7 +609,14 @@ is the original bit for bit, a downsample keeps every second sample,
 `get_height()` of the upsample at 8 x 8 positions of every quad and its
 edges, region borders and the edge beside unallocated regions included,
 the samples without a partner at an edge, a three-of-four corner and a
-diagonal neighbour region, the surface map, the limits), and the ray query (flat hits, the back
+diagonal neighbour region, the surface map, the limits), area transport
+(the Fourier and cosine transforms against their sums, the density of a
+plane and of undrawn quads, zero displacement for flat and tilted fields,
+the normalized arc length of a field varying along x, smooth noise on 3 x 5
+regions of 64 reaching the tolerance without a fold with the sides kept,
+each finer level starting under 5 times the tolerance and a second solve
+equal bit for bit, the cliff unfolded and below its planar error, and
+cancel), and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,
 sparse regions, the quad diagonal, a plane at negative coordinates, and

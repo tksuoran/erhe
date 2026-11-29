@@ -1,6 +1,7 @@
 set(_target "erhe_terrain_tests")
 add_executable(${_target}
     main.cpp
+    test_area_transport.cpp
     test_brush.cpp
     test_chunk.cpp
     test_raycast.cpp

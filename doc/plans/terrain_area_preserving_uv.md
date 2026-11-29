@@ -9,7 +9,8 @@ a low resolution version of the height field toward the full resolution. It
 extends `doc/editor/terrain.md` and `doc/erhe/terrain.md`.
 
 This document states the rulings, where the code stands, the method, the
-requirements (U-numbers) and the build order. Nothing is built.
+requirements (U-numbers) and the build order. Step 1, the solver, is built
+(`doc/erhe/terrain.md` "Area transport"); steps 2 and 3 are not.
 
 ## Rulings
 
@@ -92,7 +93,11 @@ User, 2026-11-29, on the questions of the first version of this plan:
   step one Poisson solve with the boundary condition above, done by a
   cosine transform. Step 1 measures it against a damped Newton iteration
   on the same grids and keeps the one that reaches the tolerance on the
-  test terrains in less time; the choice is written here.
+  test terrains in less time. Choice: the damped Newton iteration; both
+  reach the same map, Newton in 2 to 9 iterations per level where the fixed
+  point needs 6 to 50, and in less time on the noise fields
+  (`doc/erhe/terrain.md` "Area transport" has the measurements). A defect
+  correction of the targets follows the solve of each level.
 - Result: per sample the texture coordinate phi(sample position), stored
   as its displacement from the planar coordinate, so a terrain without the
   data is one with zero displacement.
@@ -150,6 +155,9 @@ User, 2026-11-29, on the questions of the first version of this plan:
 ## Build order
 
 1. U1 with U4.1 and U4.2: the solver alone, and the choice of iteration.
+   Built; U4.2 measured up to 256 samples per side, 1024 and 4096 not yet.
+   The default tolerance is 0.1: the triangle error has a floor of 0.2 to
+   0.4 where the density varies at the sample scale.
 2. U2: the data, the chunk build, storage, resample
    (after `doc/plans/terrain_resample.md` is built).
 3. U3 with U4.3: the operation, Properties and MCP.
