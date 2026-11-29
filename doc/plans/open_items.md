@@ -684,10 +684,12 @@ carrying 1,000 items.
   scripts do not isolate the viewport.
 - `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
   bake keeps every mesh with node physics in node space.
-- `scripts/terrain_verify.py` whole: the collision and regions groups
-  report the Hotbar rendertarget node's scene-close leak lines, with no
-  Hotbar slot key pressed ("The Hotbar's rendertarget node outlives its
-  scene" above); the surface group filters them.
+- `scripts/terrain_verify.py` whole: the collision and uv groups (regions
+  in some runs) report the Hotbar rendertarget node's scene-close leak
+  lines, with no Hotbar slot key pressed ("The Hotbar's rendertarget node
+  outlives its scene" above); the surface group filters them.
+- `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
+  the script attaches to whatever editor holds port 3743.
 - `Mcp_test.property_row_is_addressable_by_its_label` fails in the
   Windows headless Debug `ctest -L editor` when the working tree has the
   user's own edits of `config/editor/desktop_windows.json` /

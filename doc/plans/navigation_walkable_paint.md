@@ -211,8 +211,18 @@ Measured on 1024 x 1024 samples without a palette: GPU vertex memory
 edit with it off 4 ms and no rebuild. Not exercised: the headset view's
 path. A hidden viewport window in mode 43 keeps the class built.
 
-5. The user's windowed test, then the final pass (the whole suites; the
-   validation run with the overlay on showed no error).
+The whole suites ran after step 4 (2026-11-29, the headless Vulkan
+Release tree): the build of every target clean; `ctest` without the gpu
+and editor labels 3248 of 3248, `-L editor` 108 of 108, `-L gpu` 4 of 5
+(the known RADV failure); `scripts/terrain_verify.py` whole 607 of 610
+(the Hotbar leak lines of `doc/plans/open_items.md`); navigation 76 of
+76, level_tools 2461 of 2461 and the other verify scripts as in the
+terrain final pass. A Vulkan validation run with the overlay on showed no
+error.
+
+5. The user's windowed test ("User test"); a fix it leads to runs its own
+   group, and the whole suites run again only when such a fix touches
+   shared code.
 
 ## User test
 
