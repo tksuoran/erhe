@@ -264,10 +264,12 @@ void Terrain_resample_operation::collect_item_references(std::unordered_set<cons
 
 Terrain_texture_coordinates_operation::Terrain_texture_coordinates_operation(
     const std::shared_ptr<Terrain>&          terrain,
-    erhe::terrain::Texture_displacements&&   displacements
+    erhe::terrain::Texture_displacements&&   displacements,
+    const std::shared_ptr<Texture_map_job>&  job
 )
     : m_terrain      {terrain}
     , m_displacements{std::move(displacements)}
+    , m_job          {job}
 {
     for (const auto& [coordinate, values] : m_displacements.regions) {
         m_regions.push_back(coordinate);
@@ -285,25 +287,53 @@ void Terrain_texture_coordinates_operation::swap(App_context& context)
     m_rebuilt_chunks = m_terrain->swap_texture_displacements(context, m_displacements);
 }
 
+void Terrain_texture_coordinates_operation::refuse(const Texture_map_job_outcome outcome, const std::string& reason)
+{
+    set_refused(reason);
+    if (m_job) {
+        m_job->finish(outcome, reason, 0);
+        m_job.reset();
+    }
+}
+
 void Terrain_texture_coordinates_operation::execute(App_context& context)
 {
     // A queued operation runs later than the request that made it: the terrain may have left its scene or changed.
     if (find_terrain_system(*m_terrain) == nullptr) {
-        set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
+        refuse(Texture_map_job_outcome::refused, fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
         return;
     }
     if (!m_executed) {
+        if (m_job) {
+            const std::optional<std::string> cancel_reason = m_job->get_cancel_reason();
+            if (cancel_reason.has_value()) {
+                refuse(Texture_map_job_outcome::cancelled, cancel_reason.value());
+                return;
+            }
+            // A stroke open when the result was queued ends before this execute.
+            if (m_terrain->get_height_serial() != m_job->get_height_serial()) {
+                refuse(
+                    Texture_map_job_outcome::discarded,
+                    fmt::format("the heights or the regions of terrain '{}' changed while the solve ran", m_terrain->get_name())
+                );
+                return;
+            }
+        }
         const std::optional<std::string> refusal = m_displacements.record.has_value()
             ? terrain_texture_coordinates_apply_refusal(*m_terrain, m_regions)
             : terrain_texture_coordinates_clear_refusal(*m_terrain);
         if (refusal.has_value()) {
-            set_refused(refusal.value());
+            refuse(Texture_map_job_outcome::refused, refusal.value());
             return;
         }
         m_executed = true;
     }
     swap(context);
     log_terrain->info("{}: {} chunks rebuilt", describe(), m_rebuilt_chunks);
+    if (m_job) {
+        m_job->finish(Texture_map_job_outcome::applied, {}, m_rebuilt_chunks);
+        m_job.reset();
+    }
 }
 
 void Terrain_texture_coordinates_operation::undo(App_context& context)

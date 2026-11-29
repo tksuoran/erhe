@@ -118,8 +118,8 @@ the user's review.
     (`doc/plans/terrain_design_2_3.md` "Build order").
     Upsample and Downsample operations are built; the user's windowed
     test is next (`doc/plans/terrain_resample.md`). Area preserving
-    texture coordinates follow, rulings given
-    (`doc/plans/terrain_area_preserving_uv.md` "Build order").
+    texture coordinates are built; the review of step 3, then the user's
+    windowed test (`doc/plans/terrain_area_preserving_uv.md` "User test").
     The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working
     notes: `memory-bank/topics/terrain.md`.

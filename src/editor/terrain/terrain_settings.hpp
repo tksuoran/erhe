@@ -147,6 +147,15 @@ static constexpr int         max_texture_map_iterations     = 1000;
 [[nodiscard]] auto texture_map_parameters_refusal         (double tolerance, int max_iterations_per_level) -> std::optional<std::string>;
 [[nodiscard]] auto terrain_texture_coordinates_apply_refusal(const Terrain& terrain, std::span<const glm::ivec2> regions) -> std::optional<std::string>;
 [[nodiscard]] auto terrain_texture_coordinates_clear_refusal(const Terrain& terrain) -> std::optional<std::string>;
+// A generate solves over the bounding rectangle of the regions at about 20 doubles per cell (doc/erhe/terrain.md
+// "Area transport"); a solve estimated above max_texture_map_solve_bytes is refused.
+static constexpr std::size_t texture_map_solve_bytes_per_cell = 20 * sizeof(double);
+static constexpr std::size_t max_texture_map_solve_bytes      = std::size_t{2} << 30;
+[[nodiscard]] auto get_texture_map_solve_bytes(const Terrain& terrain) -> std::size_t;
+// The memory bound and one job per terrain at a time. The writer fills `buffer` (truncated to it) and returns the
+// reason, empty when a generate starts; it allocates nothing.
+[[nodiscard]] auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, std::span<char> buffer) -> std::string_view;
+[[nodiscard]] auto terrain_texture_coordinates_generate_refusal      (const Terrain& terrain) -> std::optional<std::string>;
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
 [[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;

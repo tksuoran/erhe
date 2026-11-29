@@ -31,6 +31,7 @@ namespace editor {
 
 class App_context;
 class Terrain_system;
+class Texture_map_job;
 
 // The triangles of a chunk's collision surface: a chunk mesh's soup and the surface indices of one level.
 class Terrain_collision_surface
@@ -186,6 +187,12 @@ public:
     // without coordinates; the change's undo hands it to restore_texture_map_freshness().
     [[nodiscard]] auto mark_texture_map_out_of_date() -> std::optional<erhe::terrain::Texture_map_freshness>;
     void restore_texture_map_freshness(std::optional<erhe::terrain::Texture_map_freshness> freshness);
+    // Counts the changes of the heights and of the region set; a texture coordinate job applies only at the serial it
+    // was solved from (doc/editor/terrain.md "Texture coordinates").
+    [[nodiscard]] auto get_height_serial() const -> std::uint64_t;
+    // The terrain's texture coordinate job, running or the last one; null before the first. Main thread.
+    [[nodiscard]] auto get_texture_map_job() const -> const std::shared_ptr<Texture_map_job>&;
+    void set_texture_map_job(const std::shared_ptr<Texture_map_job>& job);
 
     // Adds or removes a region of the data and updates the region layout; the caller then calls update_chunks().
     void add_region   (glm::ivec2 region, const erhe::terrain::Region_fill& fill);
@@ -250,6 +257,8 @@ private:
     Terrain_dirty_regions                        m_dirty_surface_regions;
     Terrain_dirty_regions                        m_dirty_texcoord_regions;
     std::uint64_t                                m_change_serial{0};
+    std::uint64_t                                m_height_serial{0};
+    std::shared_ptr<Texture_map_job>             m_texture_map_job;
     std::filesystem::path                        m_stored_container;
     std::vector<glm::ivec2>                      m_unread_regions;
     std::vector<glm::ivec2>                      m_overlap_scratch;

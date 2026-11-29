@@ -2,6 +2,7 @@
 
 #include "operations/operation.hpp"
 #include "terrain/terrain_settings.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
@@ -115,8 +116,13 @@ class Terrain_texture_coordinates_operation : public Operation
 {
 public:
     // An already computed result (erhe::terrain::make_texture_displacements() of the terrain's current regions), or
-    // an empty Texture_displacements to clear.
-    Terrain_texture_coordinates_operation(const std::shared_ptr<Terrain>& terrain, erhe::terrain::Texture_displacements&& displacements);
+    // an empty Texture_displacements to clear. With a job, the first execute also refuses a cancelled job and heights
+    // changed since its snapshot, and sets the job's outcome.
+    Terrain_texture_coordinates_operation(
+        const std::shared_ptr<Terrain>&         terrain,
+        erhe::terrain::Texture_displacements&&  displacements,
+        const std::shared_ptr<Texture_map_job>& job = {}
+    );
 
     // Implements Operation
     void execute(App_context& context) override;
@@ -127,7 +133,8 @@ public:
     [[nodiscard]] auto get_rebuilt_chunks() const -> std::size_t;
 
 private:
-    void swap(App_context& context);
+    void swap  (App_context& context);
+    void refuse(Texture_map_job_outcome outcome, const std::string& reason);
 
     std::shared_ptr<Terrain>             m_terrain;
     // The displacements the terrain does not hold: the new ones before execute, the replaced ones after it.
@@ -136,6 +143,8 @@ private:
     std::vector<glm::ivec2>              m_regions;
     bool                                 m_executed{false};
     std::size_t                          m_rebuilt_chunks{0};
+    // The generate's job until the first execute sets its outcome.
+    std::shared_ptr<Texture_map_job>     m_job;
 };
 
 // Sets the changed palette entries and the rule of a terrain (doc/editor/terrain.md "Surface materials").

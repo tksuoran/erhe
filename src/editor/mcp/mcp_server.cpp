@@ -725,7 +725,7 @@ auto Mcp_server::process_queued_requests() -> int
 // batch among them, is refused. validate_tool_list_against_dispatch() verifies each name is a dispatched tool.
 auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
 {
-    static constexpr std::array<std::string_view, 35> tools{
+    static constexpr std::array<std::string_view, 36> tools{
         "get_async_status",
         "wait_frames",
         "list_scenes",
@@ -760,6 +760,8 @@ auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
         "terrain_get_height",
         "terrain_raycast",
         "terrain_get_tool_settings",
+        // Stops a background solve; changes no scene, undo or asset state.
+        "terrain_cancel_texture_coordinates",
         // A shutdown abandons an open live edit (~Editor()), as closing the window does.
         "request_exit"
     };
@@ -845,6 +847,8 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "terrain_resample",               &Mcp_server::action_terrain_resample              },
         { "terrain_generate_texture_coordinates", &Mcp_server::action_terrain_generate_texture_coordinates },
         { "terrain_clear_texture_coordinates",    &Mcp_server::action_terrain_clear_texture_coordinates    },
+        { "terrain_cancel_texture_coordinates",   &Mcp_server::action_terrain_cancel_texture_coordinates   },
+        { "terrain_release_texture_coordinates_hold", &Mcp_server::action_terrain_release_texture_coordinates_hold },
         { "terrain_set_palette",            &Mcp_server::action_terrain_set_palette           },
         { "terrain_stroke",                 &Mcp_server::action_terrain_stroke                },
         { "terrain_get_tool_settings",      &Mcp_server::query_terrain_get_tool_settings      },

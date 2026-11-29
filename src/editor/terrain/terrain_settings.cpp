@@ -1,5 +1,6 @@
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "scene/scene_root.hpp"
 #include "content_library/content_library.hpp"
 
@@ -155,6 +156,46 @@ auto terrain_texture_coordinates_clear_refusal(const Terrain& terrain) -> std::o
         return fmt::format("terrain '{}' has no generated texture coordinates to clear", terrain.get_name());
     }
     return {};
+}
+
+auto get_texture_map_solve_bytes(const Terrain& terrain) -> std::size_t
+{
+    const erhe::terrain::Sample_rectangle bounds = terrain.get_data().get_allocated_bounds();
+    const std::size_t cells_x = static_cast<std::size_t>(std::max(bounds.width()  - 1, 0));
+    const std::size_t cells_z = static_cast<std::size_t>(std::max(bounds.height() - 1, 0));
+    return cells_x * cells_z * texture_map_solve_bytes_per_cell;
+}
+
+auto write_terrain_texture_coordinates_generate_refusal(const Terrain& terrain, const std::span<char> buffer) -> std::string_view
+{
+    ERHE_VERIFY(!buffer.empty());
+    const auto write = [&buffer]<typename... Args>(fmt::format_string<Args...> format, Args&&... args) -> std::string_view {
+        const fmt::format_to_n_result<char*> end = fmt::format_to_n(buffer.data(), buffer.size(), format, std::forward<Args>(args)...);
+        return std::string_view{buffer.data(), static_cast<std::size_t>(end.out - buffer.data())};
+    };
+    const std::shared_ptr<Texture_map_job>& job = terrain.get_texture_map_job();
+    if (job && (job->get_state() != Texture_map_job_state::finished)) {
+        return write("a texture coordinate job of terrain '{}' is running; cancel it first", terrain.get_name());
+    }
+    const std::size_t bytes = get_texture_map_solve_bytes(terrain);
+    if (bytes > max_texture_map_solve_bytes) {
+        const double gib = 1.0 / static_cast<double>(std::size_t{1} << 30);
+        return write(
+            "the solve would need about {:.1f} GB ({} bytes per cell of the regions' bounding rectangle), more than the {:.0f} GB limit",
+            static_cast<double>(bytes) * gib, texture_map_solve_bytes_per_cell, static_cast<double>(max_texture_map_solve_bytes) * gib
+        );
+    }
+    return {};
+}
+
+auto terrain_texture_coordinates_generate_refusal(const Terrain& terrain) -> std::optional<std::string>
+{
+    std::array<char, 256> buffer{};
+    const std::string_view refusal = write_terrain_texture_coordinates_generate_refusal(terrain, std::span<char>{buffer});
+    if (refusal.empty()) {
+        return {};
+    }
+    return std::string{refusal};
 }
 
 auto write_terrain_resample_refusal(const Terrain& terrain, const erhe::terrain::Resample_direction direction, const std::span<char> buffer) -> std::string_view

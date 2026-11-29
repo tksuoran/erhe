@@ -1536,7 +1536,7 @@
     "name": "terrain_create"
   },
   {
-    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, dirty_surface_region_count, unread_regions ([i, j] whose heights or surface map did not read when the scene opened)}, position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), height_blend (whether the palette materials meet by their heights), blend_width (0 .. 1), height_influence (0 .. 1), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), surface_hash (XXH3-128 of every region's coordinate and surface map samples), painted_sample_count, palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes), chunks_with_edge_lines (chunks whose original variant holds a shared edge list), edge_list_count (the distinct edge lists of this terrain's chunks) and scene_edge_list_count (the distinct edge lists of every terrain of the scene; chunks of one shape share one list across terrains).",
+    "description": "The state of a terrain item (doc/editor/terrain.md): name, id, storage_id (the 16 hex digit id the terrain container keys its items with), visible, storage {stored_container (file name of the container the terrain was last stored to or loaded from, or null), container_unreadable (why the scene's container is not written, or null), dirty_region_count, dirty_surface_region_count, dirty_texcoord_region_count, unread_regions ([i, j] whose heights or surface map did not read when the scene opened)}, texture_coordinates (null without generated coordinates, else {out_of_date, max_abs_log, rms_log (the solver's area error), hash}), texture_coordinates_job (null before the terrain's first generate, else its running or last job: state solving, applying (the result queued as an undo entry) or finished; outcome null while it runs, then applied, cancelled, discarded (the heights or regions changed while it solved), refused or failed; reason; cancel_requested; rebuilt_chunks; progress {started, held, level_index, level_count, iteration, fraction (a monotone estimate 0 .. 1)}; solver once solved {cancelled, planar_error, error (each max_abs_log, rms_log, folded_triangle_count), tolerance, tolerance_reached, levels coarsest first [{cells, iterations, tolerance_reached, end_error}], seconds}), position (world translation), sample_spacing, region_size, snow_height, checker_cells (checker cells along each region side), checker_cell_size (metres), collision_level (0 .. 4, the chunk level of detail the collision bodies are built from), height_blend (whether the palette materials meet by their heights), blend_width (0 .. 1), height_influence (0 .. 1), collision_body_count (chunks with a static body; 0 in a scene without physics), collision_dirty_count (chunks whose heights changed since their body was built; 0 outside a stroke), region_count, regions ([i, j] in region order), sample_count, sample_bounds {min, max} (the allocated samples, max exclusive), height_min, height_max (a pass over the samples; null without regions), kept_height_range ([min, max] the terrain item keeps from its chunks, equal to them; null without chunks), hash (XXH3-128 of every region's coordinate and heights in region order, 32 hex digits; equal hashes mean bit-equal heights), surface_hash (XXH3-128 of every region's coordinate and surface map samples), painted_sample_count, palette [{entry, material_name, material_id}] (8 entries; null name and id for an empty one), surface_rule {flat, steep, snow} (palette entry or null for unset), chunk_count and chunks [{chunk [cx, cz], id, name}] (the chunk mesh nodes), chunks_with_edge_lines (chunks whose original variant holds a shared edge list), edge_list_count (the distinct edge lists of this terrain's chunks) and scene_edge_list_count (the distinct edge lists of every terrain of the scene; chunks of one shape share one list across terrains).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -1885,9 +1885,13 @@
     "name": "terrain_resample"
   },
   {
-    "description": "Generate area preserving texture coordinates for a terrain (doc/editor/terrain.md \"Texture coordinates\") as ONE undo entry, executed at once: the density of the current heights, the area transport solve (doc/erhe/terrain.md \"Area transport\") run synchronously on this frame, and its displacements stored per sample, which every chunk's texcoord 0 adds to the region UV; every chunk is rebuilt. Generating again replaces the coordinates. Refused with an MCP error for a tolerance outside 0.001 .. 10, an iteration limit outside 1 .. 1000, a terrain_id that names no terrain (a chunk's id among them), an unknown argument, or a solved map that folds a triangle. Undo restores the previous coordinates (or none) bit for bit. The reply is the terrain_get reply plus scene_name, rebuilt_chunks and solver (planar_error and error, each max_abs_log, rms_log and folded_triangle_count; tolerance, tolerance_reached, levels coarsest first with cells, iterations, tolerance_reached and end_error, and seconds).",
+    "description": "Start generating area preserving texture coordinates for a terrain (doc/editor/terrain.md \"Texture coordinates\") in a background job and return at once: the density of the current heights is taken on this frame, the area transport solve (doc/erhe/terrain.md \"Area transport\") runs on a worker, and the result is applied as ONE undo entry that rebuilds every chunk when the job completes, unless it was cancelled or the heights or regions changed meanwhile (then discarded). Wait for it by reading terrain_get texture_coordinates_job until its state is finished, then read its outcome; get_async_status background lists the job as the owner terrain_texture_coordinates. Generating again replaces the coordinates. Refused with an MCP error while a job of the terrain runs, for a solve estimated above 2 GB (160 bytes per cell of the regions' bounding rectangle), a tolerance outside 0.001 .. 10, an iteration limit outside 1 .. 1000, a terrain_id that names no terrain (a chunk's id among them) and an unknown argument. Undo restores the previous coordinates (or none) bit for bit. The reply is the terrain_get reply plus scene_name.",
     "inputSchema": {
       "properties": {
+        "hold": {
+          "description": "Test hook: the worker waits at the solver's first iteration until terrain_release_texture_coordinates_hold or a cancel (default false); makes a job deterministically still running for cancel, discard and shutdown checks",
+          "type": "boolean"
+        },
         "max_iterations_per_level": {
           "description": "Iteration limit of each solver level, 1 .. 1000 (default 50)",
           "type": "integer"
@@ -1939,6 +1943,54 @@
       "type": "object"
     },
     "name": "terrain_clear_texture_coordinates"
+  },
+  {
+    "description": "Cancel the running texture coordinate job of a terrain (doc/editor/terrain.md \"Texture coordinates\"), as the Properties window's Cancel button does: the solve stops at its next iteration (a held job at once) and the job finishes with outcome cancelled and reason 'cancelled over MCP'; nothing is applied and the terrain keeps its coordinates (or none). A job whose result is already queued (state applying) is cancelled at its execute. Refused with an MCP error when no job of the terrain runs. Served while a live edit is open. The reply is the terrain_get reply plus scene_name; wait for texture_coordinates_job.state finished.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_cancel_texture_coordinates"
+  },
+  {
+    "description": "Test hook: release a texture coordinate job started with hold true (doc/editor/terrain.md \"Texture coordinates\"), so its solve goes on from the first iteration. Refused with an MCP error when no job of the terrain runs; a job without a hold is unchanged. The reply is the terrain_get reply plus scene_name.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_release_texture_coordinates_hold"
   },
   {
     "description": "Sculpt or paint a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the samples from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). paint gives the samples whose weight passes one half the palette entry; unpaint returns them to the rule; spray blends the entry in by strength * weight * time_step full blends (doc/erhe/terrain.md \"Surface map\"). The surface operations edit the surface map only: no height and no collision body changes. The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten, paint, spray, unpaint; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100 (sculpt) or 0.01 .. 10 (spray; paint and unpaint ignore it); falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad; paint and spray need entry, a palette entry that holds a material. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made), rebuilt_chunks (the chunks the stroke rebuilt) and rebuilt_bodies (the collision bodies its end built; 0 for a surface stroke).",

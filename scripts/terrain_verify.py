@@ -152,7 +152,11 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   image bit for bit and redo the generated one; a stroke and a region add or remove set out of date and their undos
   clear it with the coordinates bit for bit; Upsample then Downsample keeps them bit for bit; save, undo, save, redo,
   save writes, removes and writes the items; the reopened terrain has them bit for bit and draws the same image, and a
-  save of it writes nothing; clear and the refusals; the log has no warning or error;
+  save of it writes nothing; clear and the refusals; the generate returns with the job solving and the job applies;
+  jobs held at the first iteration (the hold argument): a second generate is refused, a cancel finishes cancelled with
+  nothing recorded, a stroke before the release discards the result; the Properties buttons (Generate, Clear, the job
+  row's Cancel) by item label; a scene closed and the editor exited (request_exit) with a held job; the log has no
+  warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
@@ -168,6 +172,7 @@ import os
 import shutil
 import sqlite3
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -4983,6 +4988,36 @@ def uv_border_rates(checker, positions):
     return border, gap, cell_edge, pairs
 
 
+def uv_job(state):
+    return state.get("texture_coordinates_job") or {}
+
+
+def uv_wait_job(editor, scene, name=UV_NAME, predicate=None, timeout=300.0):
+    """The terrain's state once its texture coordinate job reports finished (or `predicate` of the job holds), read
+    from terrain_get frame by frame; a finished job's queued apply has settled."""
+    predicate = predicate or (lambda job: job.get("state") == "finished")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        state = terrain_get_named(editor, scene, name)
+        if predicate(uv_job(state)):
+            if uv_job(state).get("state") == "finished":
+                editor.wait_idle()
+                state = terrain_get_named(editor, scene, name)
+            return state
+        editor.wait_frames(1)
+    raise RuntimeError(f"the texture coordinate job of {name} did not reach the awaited state")
+
+
+def uv_wait_held(editor, scene, name=UV_NAME):
+    return uv_wait_job(editor, scene, name, predicate=lambda job: job.get("progress", {}).get("held") is True)
+
+
+def uv_generate(editor, scene, name=UV_NAME, **extra):
+    """Starts a job; returns the reply of the start and the state once the job finished."""
+    started = editor.call("terrain_generate_texture_coordinates", dict({"scene_name": scene, "terrain_name": name}, **extra))
+    return started, uv_wait_job(editor, scene, name)
+
+
 def uv_texcoord_items(path):
     items, _records = pav.read_store(container_of(path))
     return sorted(json.loads(meta)["region"] for (kind, _target, _stamp, meta, _payload, _info) in items.values() if kind == 13)
@@ -5008,20 +5043,27 @@ def run_uv(editor):
     clear_none = editor.refusal("terrain_clear_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
     check("uv: clearing a terrain without texture coordinates is refused with the reason", (clear_none is not None) and ("no generated texture coordinates" in clear_none), str(clear_none))
 
-    # Generate.
+    # Generate: the call returns with the job solving, the terrain unchanged; the job applies one undo entry.
     depth = undo_depth(editor)
-    generated = editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
-    editor.wait_idle()
-    solver = generated.get("solver", {})
+    started, generated = uv_generate(editor, scene)
+    check("uv: generate returns at once with the job solving and the terrain without coordinates",
+          (uv_job(started).get("state") == "solving") and (uv_texture(started) is None) and (uv_job(started).get("outcome") is None),
+          json.dumps(uv_job(started))[:300])
+    job = uv_job(generated)
+    solver = job.get("solver") or {}
     texture = uv_texture(generated) or {}
     print(f"uv solver: {json.dumps(solver)[:600]}", flush=True)
+    progress = job.get("progress", {})
+    check("uv: the job finishes applied, its progress at 1 after the last of its levels",
+          (job.get("outcome") == "applied") and (job.get("reason") == "") and (progress.get("fraction") == 1.0)
+          and (progress.get("level_count", 0) >= 2) and (progress.get("level_index") == progress.get("level_count", 0) - 1), json.dumps(job)[:300])
     check("uv: generate stores coordinates as one undo entry that rebuilds every chunk, current, with the solver's area error far below the planar one",
-          (texture.get("out_of_date") is False) and (undo_depth(editor) == depth + 1) and (generated.get("rebuilt_chunks") == 16)
+          (texture.get("out_of_date") is False) and (undo_depth(editor) == depth + 1) and (job.get("rebuilt_chunks") == 16)
           and (texture.get("max_abs_log") == solver.get("error", {}).get("max_abs_log")) and (texture.get("rms_log") == solver.get("error", {}).get("rms_log"))
           and (solver["error"]["max_abs_log"] < 0.5 * solver["planar_error"]["max_abs_log"]) and (solver["error"]["rms_log"] < 0.5 * solver["planar_error"]["rms_log"])
           and (solver["error"]["folded_triangle_count"] == 0) and (generated["storage"]["dirty_texcoord_region_count"] == 4)
           and (generated.get("hash") == planar.get("hash")),
-          f"texture {texture}, rebuilt {generated.get('rebuilt_chunks')}, depth {undo_depth(editor)} after {depth}")
+          f"texture {texture}, rebuilt {job.get('rebuilt_chunks')}, depth {undo_depth(editor)} after {depth}")
     generated_hash = texture.get("hash")
     after_path, after = uv_render(editor, scene, "uv_after.pfm", SHADER_DEBUG_TERRAIN_CHECKER)
     after_png = uv_png(editor, scene, "uv_after.png")
@@ -5149,10 +5191,170 @@ def run_uv(editor):
           and ("no terrain with id" in refusals["chunk id"]) and ("no terrain with id" in refusals["clear chunk id"]) and (undo_depth(editor) == depth)
           and (uv_texture(uv_state(editor, reopened)) is None),
           json.dumps({k: (v or "")[:100] for k, v in refusals.items()}))
+
+    run_uv_jobs(editor, reopened)
     editor.close(reopened)
+    run_uv_properties(editor)
+    run_uv_close(editor)
 
     warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
     check("uv: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+    run_uv_exit(editor)
+
+
+def run_uv_jobs(editor, scene):
+    """Cancel and discard, made deterministic by the hold: the worker waits at the solver's first iteration."""
+    depth = undo_depth(editor)
+    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME, "hold": True})
+    held = uv_wait_held(editor, scene)
+    held_job = uv_job(held)
+    second = editor.refusal("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
+    status = editor.call("get_async_status")
+    owner = (status.get("background") or {}).get("terrain_texture_coordinates") or {}
+    check("uv: a held job runs at its first iteration, a second generate is refused with the reason, and get_async_status lists it as running background work",
+          (held_job.get("state") == "solving") and held_job.get("progress", {}).get("started") and (held_job["progress"]["level_index"] == 0)
+          and (held_job["progress"]["iteration"] == 0) and (second is not None) and ("is running" in second) and (owner.get("running") == 1)
+          and (status.get("background_idle") is False),
+          f"{json.dumps(held_job.get('progress'))}, second {second}, owner {owner}")
+    editor.call("terrain_cancel_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
+    cancelled = uv_wait_job(editor, scene)
+    cancelled_job = uv_job(cancelled)
+    status = editor.call("get_async_status")
+    no_job = editor.refusal("terrain_cancel_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
+    check("uv: a cancelled job finishes cancelled with the reason, applies nothing and records nothing; a cancel without a job is refused",
+          (cancelled_job.get("outcome") == "cancelled") and (cancelled_job.get("reason") == "cancelled over MCP") and (uv_texture(cancelled) is None)
+          and (undo_depth(editor) == depth) and ((cancelled_job.get("solver") or {}).get("cancelled") is True)
+          and (status.get("background_idle") is True) and (no_job is not None) and ("no texture coordinate job" in no_job),
+          f"{json.dumps(cancelled_job)[:300]}, refusal {no_job}")
+
+    # A stroke while the job runs: the result is discarded with the reason, the stroke stays.
+    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME, "hold": True})
+    uv_wait_held(editor, scene)
+    stroke_reply = stroke(editor, scene, UV_NAME, "raise", [[-20.0, 30.0]], radius=10.0, strength=4.0, time_step=0.5)
+    editor.call("terrain_release_texture_coordinates_hold", {"scene_name": scene, "terrain_name": UV_NAME})
+    discarded = uv_wait_job(editor, scene)
+    discarded_job = uv_job(discarded)
+    check("uv: a stroke while the job solves discards the result with the reason; the terrain has no coordinates and only the stroke is recorded",
+          (stroke_reply.get("recorded") is True) and (discarded_job.get("outcome") == "discarded")
+          and ("changed while the solve ran" in discarded_job.get("reason", "")) and (uv_texture(discarded) is None)
+          and (undo_depth(editor) == depth + 1) and ((discarded_job.get("solver") or {}).get("cancelled") is False),
+          json.dumps(discarded_job)[:300])
+    editor.call("undo")
+    editor.wait_idle()
+
+
+def uv_properties_item(editor, label):
+    return item_by_label(editor, "Properties", label)
+
+
+def run_uv_properties(editor):
+    """The Properties Terrain group: Generate, the job row with its Cancel, Clear; the screenshot is kept with --keep."""
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    created = editor.call("terrain_create", dict(UV_ARGS, scene_name=scene))
+    editor.wait_idle()
+    properties = "Properties"
+    editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
+    editor.call("select_items", {"scene_name": scene, "ids": [created["id"]]})
+    editor.wait_idle()
+    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
+               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
+    if headers and not headers[-1].get("status", {}).get("opened"):
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
+        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
+        editor.wait_idle()
+    generate = uv_properties_item(editor, "Texture Coordinates.generate")
+    clear = uv_properties_item(editor, "Texture Coordinates.clear")
+    check("uv: the Properties Texture Coordinates row has Generate enabled and Clear disabled on a terrain without coordinates, and no job row",
+          (generate is not None) and (clear is not None) and (not generate["status"]["disabled"]) and clear["status"]["disabled"]
+          and (uv_properties_item(editor, "Texture Job.cancel") is None),
+          f"{(generate or {}).get('status')}, {(clear or {}).get('status')}")
+    depth = undo_depth(editor)
+    if generate is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": generate["id"]})
+        editor.call("imgui_click", {"window": properties, "id": generate["id"]})
+    clicked = uv_wait_job(editor, scene)
+    clear = uv_properties_item(editor, "Texture Coordinates.clear")
+    check("uv: a click on Generate starts a job that applies the coordinates as one undo entry; Clear is then enabled",
+          (uv_job(clicked).get("outcome") == "applied") and (uv_texture(clicked) is not None) and (undo_depth(editor) == depth + 1)
+          and (clear is not None) and (not clear["status"]["disabled"]), json.dumps(uv_job(clicked))[:200])
+    if clear is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": clear["id"], "align": "center"})
+    screenshot = os.path.join(OUTPUT_DIR, "uv_properties.png")
+    editor.call("capture_screenshot", {"path": screenshot})
+    print(f"uv properties screenshot: {screenshot}", flush=True)
+
+    # A held job shows the progress row with Cancel, Generate disabled; a click on Cancel cancels it.
+    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME, "hold": True})
+    uv_wait_held(editor, scene)
+    editor.wait_frames(2)
+    cancel = uv_properties_item(editor, "Texture Job.cancel")
+    generate = uv_properties_item(editor, "Texture Coordinates.generate")
+    if cancel is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": cancel["id"], "align": "center"})
+    held_screenshot = os.path.join(OUTPUT_DIR, "uv_properties_held.png")
+    editor.call("capture_screenshot", {"path": held_screenshot})
+    if cancel is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": cancel["id"]})
+        editor.call("imgui_click", {"window": properties, "id": cancel["id"]})
+    cancelled = uv_wait_job(editor, scene)
+    check("uv: while a job runs the row shows Cancel and Generate is disabled; a click on Cancel finishes it cancelled by the user, the coordinates kept",
+          (cancel is not None) and (not cancel["status"]["disabled"]) and (generate is not None) and generate["status"]["disabled"]
+          and (uv_job(cancelled).get("outcome") == "cancelled") and (uv_job(cancelled).get("reason") == "cancelled by the user")
+          and ((uv_texture(cancelled) or {}).get("hash") == (uv_texture(clicked) or {}).get("hash")),
+          f"{(cancel or {}).get('status')}, {(generate or {}).get('status')}, {json.dumps(uv_job(cancelled))[:200]}")
+    clear = uv_properties_item(editor, "Texture Coordinates.clear")
+    depth = undo_depth(editor)
+    if clear is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": clear["id"]})
+        editor.call("imgui_click", {"window": properties, "id": clear["id"]})
+    editor.wait_idle()
+    check("uv: a click on Clear removes the coordinates as one undo entry",
+          (uv_texture(uv_state(editor, scene)) is None) and (undo_depth(editor) == depth + 1), str(undo_depth(editor)))
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+    editor.wait_idle()
+    editor.close(scene)
+
+
+def run_uv_close(editor):
+    """A scene closed with a job running: the job is cancelled, the editor keeps running."""
+    log_start = len(pav.read_log())
+    scene = create_scene(editor)
+    editor.call("terrain_create", dict(UV_ARGS, scene_name=scene, name="Close Terrain"))
+    editor.wait_idle()
+    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": "Close Terrain", "hold": True})
+    uv_wait_held(editor, scene, "Close Terrain")
+    editor.close(scene)
+    deadline = time.monotonic() + 120.0
+    while editor.call("get_async_status").get("background_idle") is not True:
+        if time.monotonic() > deadline:
+            break
+        editor.wait_frames(1)
+    lines = pav.read_log()[log_start:].splitlines()
+    cancelled = [line for line in lines if ("Texture coordinate job of 'Close Terrain': cancelled" in line)]
+    check("uv: closing a scene with a held job cancels the job, the background work ends and the editor keeps answering",
+          (len(cancelled) == 1) and (editor.call("get_async_status").get("background_idle") is True), "; ".join(cancelled)[:300])
+
+
+def run_uv_exit(editor):
+    """A held job at the shutdown: request_exit, as closing the window does; the editor process ends. Runs last."""
+    log_start = len(pav.read_log())
+    scene = create_scene(editor)
+    editor.call("terrain_create", dict(UV_ARGS, scene_name=scene, name="Exit Terrain"))
+    editor.wait_idle()
+    editor.call("terrain_generate_texture_coordinates", {"scene_name": scene, "terrain_name": "Exit Terrain", "hold": True})
+    held = uv_job(uv_wait_held(editor, scene, "Exit Terrain"))
+    editor.call("request_exit")
+    try:
+        return_code = editor.process.wait(300)
+    except subprocess.TimeoutExpired:
+        return_code = None
+    lines = pav.read_log()[log_start:].splitlines()
+    errors = [line for line in lines if ("] [E] [" in line) or (("] [W] [" in line) and ("GPU timer slot pool exhausted" not in line))]
+    stopped = [line for line in lines if "Texture coordinate jobs: 1 cancelled at shutdown" in line]
+    check("uv: the editor exits with a held job: the job is cancelled at the shutdown, the process ends with 0 and logs no warning or error",
+          (held.get("progress", {}).get("held") is True) and (return_code == 0) and (len(stopped) == 1) and (errors == []),
+          f"return code {return_code}, {stopped}, {'; '.join(errors[:3])[:300]}")
 
 
 def main():

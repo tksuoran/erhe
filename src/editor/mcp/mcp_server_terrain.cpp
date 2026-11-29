@@ -1,6 +1,7 @@
 // Terrain MCP tools (doc/editor/terrain.md "MCP"): terrain_create, terrain_get, terrain_get_height, terrain_raycast, terrain_add_region,
 // terrain_remove_region, terrain_set_surface, terrain_set_palette, terrain_resample, terrain_generate_texture_coordinates,
-// terrain_clear_texture_coordinates, terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
+// terrain_clear_texture_coordinates, terrain_cancel_texture_coordinates, terrain_release_texture_coordinates_hold,
+// terrain_stroke, terrain_get_tool_settings, terrain_set_tool_settings.
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
@@ -15,6 +16,7 @@
 #include "terrain/terrain_store.hpp"
 #include "terrain/terrain_stroke.hpp"
 #include "terrain/terrain_system.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "terrain/terrain_tool.hpp"
 #include "tools/tools.hpp"
 #include "config/generated/editor_settings_config.hpp"
@@ -284,6 +286,66 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
     return chunks_with_edge_lines;
 }
 
+[[nodiscard]] auto area_error_to_json(const erhe::terrain::Area_error& error) -> json
+{
+    const auto finite_or_null = [](const double value) -> json {
+        return std::isfinite(value) ? json(value) : json();
+    };
+    return json{
+        {"max_abs_log",           finite_or_null(error.max_abs_log)},
+        {"rms_log",               finite_or_null(error.rms_log)},
+        {"folded_triangle_count", error.folded_triangle_count}
+    };
+}
+
+// The terrain's texture coordinate job, running or the last one (doc/editor/terrain.md "Texture coordinates").
+[[nodiscard]] auto texture_map_job_to_json(const Terrain& terrain) -> json
+{
+    const std::shared_ptr<Texture_map_job>& job = terrain.get_texture_map_job();
+    if (!job) {
+        return json();
+    }
+    const Texture_map_job_progress progress = job->get_progress();
+    json reply{
+        {"state",          c_str(job->get_state())},
+        {"outcome",        (job->get_outcome() == Texture_map_job_outcome::none) ? json() : json(c_str(job->get_outcome()))},
+        {"reason",         job->get_reason()},
+        {"cancel_requested", job->is_cancel_requested()},
+        {"rebuilt_chunks", job->get_rebuilt_chunks()},
+        {"progress", {
+            {"started",     progress.started},
+            {"held",        progress.held},
+            {"level_index", progress.level_index},
+            {"level_count", progress.level_count},
+            {"iteration",   progress.iteration},
+            {"fraction",    progress.fraction}
+        }},
+        {"solver",         json()}
+    };
+    if (job->get_state() != Texture_map_job_state::solving) {
+        const erhe::terrain::Transport_result& result = job->get_result();
+        json levels = json::array();
+        for (const erhe::terrain::Transport_level_report& level : result.levels) {
+            levels.push_back({
+                {"cells",             json::array({level.cells_x, level.cells_z})},
+                {"iterations",        level.iterations},
+                {"tolerance_reached", level.tolerance_reached},
+                {"end_error",         area_error_to_json(level.end_error)}
+            });
+        }
+        reply["solver"] = json{
+            {"cancelled",         result.cancelled},
+            {"planar_error",      area_error_to_json(result.planar_error)},
+            {"error",             area_error_to_json(result.error)},
+            {"tolerance",         job->get_tolerance()},
+            {"tolerance_reached", result.tolerance_reached},
+            {"levels",            levels},
+            {"seconds",           job->get_solve_seconds()}
+        };
+    }
+    return reply;
+}
+
 [[nodiscard]] auto terrain_to_json(const Terrain& terrain) -> json
 {
     const erhe::terrain::Terrain_data& data = terrain.get_data();
@@ -362,6 +424,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
     return json{
         {"storage",        storage},
         {"texture_coordinates", texture_coordinates},
+        {"texture_coordinates_job", texture_map_job_to_json(terrain)},
         {"name",           terrain.get_name()},
         {"id",             terrain.get_id()},
         {"storage_id",     fmt::format("{:016x}", terrain.get_storage_id())},
@@ -836,26 +899,10 @@ auto Mcp_server::action_terrain_resample(const json& args) -> std::string
     return make_json_content(reply).dump();
 }
 
-namespace {
-
-[[nodiscard]] auto area_error_to_json(const erhe::terrain::Area_error& error) -> json
-{
-    const auto finite_or_null = [](const double value) -> json {
-        return std::isfinite(value) ? json(value) : json();
-    };
-    return json{
-        {"max_abs_log",           finite_or_null(error.max_abs_log)},
-        {"rms_log",               finite_or_null(error.rms_log)},
-        {"folded_triangle_count", error.folded_triangle_count}
-    };
-}
-
-} // anonymous namespace
-
 auto Mcp_server::action_terrain_generate_texture_coordinates(const json& args) -> std::string
 {
     constexpr std::string_view tool = "terrain_generate_texture_coordinates";
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "tolerance", "max_iterations_per_level"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "tolerance", "max_iterations_per_level", "hold"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("{}: unknown argument '{}'", tool, unknown.value()));
     }
@@ -881,64 +928,85 @@ auto Mcp_server::action_terrain_generate_texture_coordinates(const json& args) -
     ) {
         return make_error_content(fmt::format("{}: {}", tool, error));
     }
+    Texture_map_job_hold hold = Texture_map_job_hold::none;
+    if (args.contains("hold")) {
+        if (!args.at("hold").is_boolean()) {
+            return make_error_content(fmt::format("{}: 'hold' must be a boolean", tool));
+        }
+        hold = args.at("hold").get<bool>() ? Texture_map_job_hold::before_first_iteration : Texture_map_job_hold::none;
+    }
     parameters.tolerance = static_cast<double>(tolerance);
     const std::optional<std::string> refusal = texture_map_parameters_refusal(parameters.tolerance, parameters.max_iterations_per_level);
     if (refusal.has_value()) {
         return make_error_content(fmt::format("{}: {}", tool, refusal.value()));
     }
-
-    // Synchronous on this frame: the density of the current heights, then the solve.
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-    const erhe::terrain::Terrain_data& data = terrain->get_data();
-    erhe::terrain::Terrain_density density;
-    erhe::terrain::make_terrain_density(data, density);
-    const erhe::terrain::Transport_result result = erhe::terrain::solve_area_transport(density.densities, density.cells_x, density.cells_z, parameters);
-    const double solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    if ((result.error.folded_triangle_count > 0) || !std::isfinite(result.error.max_abs_log) || !std::isfinite(result.error.rms_log)) {
-        return make_error_content(fmt::format("{}: the solved map folds {} triangles; nothing is applied", tool, result.error.folded_triangle_count));
-    }
-    const erhe::terrain::Texture_map_record record{
-        .freshness   = erhe::terrain::Texture_map_freshness::current,
-        .max_abs_log = result.error.max_abs_log,
-        .rms_log     = result.error.rms_log
-    };
-    erhe::terrain::Texture_displacements displacements = erhe::terrain::make_texture_displacements(data, result.displacements, record);
-    log_terrain->info(
-        "{} '{}': {} x {} cells, error {} / {} (planar {} / {}), {} levels, {:.3f} s",
-        tool, terrain->get_name(), density.cells_x, density.cells_z, result.error.max_abs_log, result.error.rms_log,
-        result.planar_error.max_abs_log, result.planar_error.rms_log, result.levels.size(), solve_seconds
-    );
-
     const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
-    const std::shared_ptr<Terrain_texture_coordinates_operation> operation = std::make_shared<Terrain_texture_coordinates_operation>(
-        terrain_shared, std::move(displacements)
-    );
-    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
-    if (outcome == Operation_outcome::refused) {
-        return make_error_content(fmt::format("{}: {}", tool, operation->get_error()));
-    }
-    if (outcome == Operation_outcome::deferred) {
-        return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
-    }
-    json levels = json::array();
-    for (const erhe::terrain::Transport_level_report& level : result.levels) {
-        levels.push_back({
-            {"cells",             json::array({level.cells_x, level.cells_z})},
-            {"iterations",        level.iterations},
-            {"tolerance_reached", level.tolerance_reached},
-            {"end_error",         area_error_to_json(level.end_error)}
-        });
+    const std::optional<std::string> start_refusal = m_context.terrain_texture_map_jobs->start(terrain_shared, parameters, hold);
+    if (start_refusal.has_value()) {
+        return make_error_content(fmt::format("{}: {}", tool, start_refusal.value()));
     }
     json reply = terrain_to_json(*terrain);
-    reply["rebuilt_chunks"] = operation->get_rebuilt_chunks();
-    reply["solver"] = json{
-        {"planar_error",      area_error_to_json(result.planar_error)},
-        {"error",             area_error_to_json(result.error)},
-        {"tolerance",         parameters.tolerance},
-        {"tolerance_reached", result.tolerance_reached},
-        {"levels",            levels},
-        {"seconds",           solve_seconds}
-    };
+    reply["scene_name"] = scene_name;
+    return make_json_content(reply).dump();
+}
+
+namespace {
+
+// The running job of the terrain the args name, or the refusal; for the cancel and release tools.
+[[nodiscard]] auto find_running_texture_map_job(Terrain& terrain, std::string& out_error) -> std::shared_ptr<Texture_map_job>
+{
+    const std::shared_ptr<Texture_map_job>& job = terrain.get_texture_map_job();
+    if (!job || (job->get_state() == Texture_map_job_state::finished)) {
+        out_error = fmt::format("no texture coordinate job of terrain '{}' is running", terrain.get_name());
+        return {};
+    }
+    return job;
+}
+
+} // anonymous namespace
+
+auto Mcp_server::action_terrain_cancel_texture_coordinates(const json& args) -> std::string
+{
+    return texture_map_job_action(args, Texture_map_job_request::cancel);
+}
+
+auto Mcp_server::action_terrain_release_texture_coordinates_hold(const json& args) -> std::string
+{
+    return texture_map_job_action(args, Texture_map_job_request::release_hold);
+}
+
+auto Mcp_server::texture_map_job_action(const json& args, const Texture_map_job_request request) -> std::string
+{
+    const std::string_view tool = (request == Texture_map_job_request::cancel)
+        ? std::string_view{"terrain_cancel_texture_coordinates"}
+        : std::string_view{"terrain_release_texture_coordinates_hold"};
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("{}: unknown argument '{}'", tool, unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    const std::shared_ptr<Texture_map_job> job = find_running_texture_map_job(*terrain, error);
+    if (!job) {
+        return make_error_content(fmt::format("{}: {}", tool, error));
+    }
+    if (request == Texture_map_job_request::cancel) {
+        job->request_cancel("cancelled over MCP");
+    } else {
+        job->release_hold();
+    }
+    json reply = terrain_to_json(*terrain);
     reply["scene_name"] = scene_name;
     return make_json_content(reply).dump();
 }

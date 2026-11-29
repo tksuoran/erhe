@@ -1408,7 +1408,7 @@ Returns: `{pending, running, queued_operations, pending_scene_commits, asset_loa
 clears it. `background` reports each owner of background work
 (`brush_geometry`, `scene_payload_release`, `asset_browser`,
 `kit_thumbnails`, `texture_file_loader`, `lightmap_streamer`,
-`pvs_page_streamer`, and `shader_analytics` and `shader_session_programs` when
+`terrain_texture_coordinates`, `pvs_page_streamer`, and `shader_analytics` and `shader_session_programs` when
 the session analyzes shaders) as `{queued, running, ready}`, `ready`
 being results waiting to be applied on the main thread;
 `background_idle` is true when every owner reports 0 for all three.

@@ -110,6 +110,13 @@ enum class Imgui_scroll_to_item_phase
     report
 };
 
+// The two MCP requests on a running texture coordinate job (doc/editor/terrain.md "MCP").
+enum class Texture_map_job_request : unsigned int
+{
+    cancel = 0,
+    release_hold
+};
+
 // Represents a single MCP tool descriptor
 struct Mcp_tool_info
 {
@@ -305,6 +312,9 @@ private:
     auto action_terrain_resample              (const nlohmann::json& args) -> std::string;
     auto action_terrain_generate_texture_coordinates(const nlohmann::json& args) -> std::string;
     auto action_terrain_clear_texture_coordinates   (const nlohmann::json& args) -> std::string;
+    auto action_terrain_cancel_texture_coordinates  (const nlohmann::json& args) -> std::string;
+    auto action_terrain_release_texture_coordinates_hold(const nlohmann::json& args) -> std::string;
+    auto texture_map_job_action                     (const nlohmann::json& args, Texture_map_job_request request) -> std::string;
     auto action_terrain_set_palette           (const nlohmann::json& args) -> std::string;
     auto action_terrain_stroke                (const nlohmann::json& args) -> std::string;
     auto query_terrain_get_tool_settings      (const nlohmann::json& args) -> std::string;

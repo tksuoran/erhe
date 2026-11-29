@@ -69,6 +69,7 @@
 #include "assets/asset_fetch.hpp"
 #include "level/foliage_paint_tool.hpp"
 #include "terrain/terrain_tool.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "level/kit_layout_region_tool.hpp"
 #include "level/level_kit_window.hpp"
 #include "level/kit_thumbnails.hpp"
@@ -3977,6 +3978,12 @@ public:
                     *m_icon_set.get(),
                     *m_tools.get()
                 );
+                m_terrain_texture_map_jobs = std::make_unique<Terrain_texture_map_jobs>(
+                    m_app_context,
+                    *m_app_message_bus.get(),
+                    *m_executor_status.get(),
+                    *m_background_executor.get()
+                );
             }
             ERHE_INIT_STEP_END
 
@@ -4582,6 +4589,10 @@ public:
         if (m_level_kits) {
             m_level_kits->get_thumbnails().stop();
         }
+        // A held or running solve returns at its next iteration.
+        if (m_terrain_texture_map_jobs) {
+            m_terrain_texture_map_jobs->stop();
+        }
 #if defined(ERHE_SPIRV)
         if (m_shader_session_programs) {
             m_shader_session_programs->stop();
@@ -4673,6 +4684,7 @@ public:
         m_app_context.brush_tool               = m_brush_tool            .get();
         m_app_context.foliage_paint_tool       = m_foliage_paint_tool    .get();
         m_app_context.terrain_tool             = m_terrain_tool          .get();
+        m_app_context.terrain_texture_map_jobs = m_terrain_texture_map_jobs.get();
         m_app_context.clipboard                = m_clipboard             .get();
         m_app_context.viewport_context_menu    = m_viewport_context_menu .get();
         m_app_context.clipboard_window         = m_clipboard_window      .get();
@@ -6170,6 +6182,7 @@ public:
     std::unique_ptr<Brush_tool         >                     m_brush_tool;
     std::unique_ptr<Foliage_paint_tool >                     m_foliage_paint_tool;
     std::unique_ptr<Terrain_tool       >                     m_terrain_tool;
+    std::unique_ptr<Terrain_texture_map_jobs>                m_terrain_texture_map_jobs;
     std::unique_ptr<Create             >                     m_create;
     std::unique_ptr<Grid_tool          >                     m_grid_tool;
     std::unique_ptr<Material_paint_tool>                     m_material_paint_tool;

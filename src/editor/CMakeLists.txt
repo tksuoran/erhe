@@ -906,6 +906,8 @@ erhe_target_sources_grouped(
     terrain/terrain_store_result.hpp
     terrain/terrain_system.cpp
     terrain/terrain_system.hpp
+    terrain/terrain_texture_map_job.cpp
+    terrain/terrain_texture_map_job.hpp
     terrain/terrain_tool.cpp
     terrain/terrain_tool.hpp
     terrain/terrain_ui.cpp

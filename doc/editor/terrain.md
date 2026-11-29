@@ -461,7 +461,14 @@ before the library sees a value (the library aborts on invalid input):
 - `texture_map_parameters_refusal()`: the solver's tolerance finite in
   0.001 .. 10 and its iteration limit per level 1 .. 1000;
   `terrain_texture_coordinates_apply_refusal()` and
-  `terrain_texture_coordinates_clear_refusal()` ("Operations").
+  `terrain_texture_coordinates_clear_refusal()` ("Operations");
+  `terrain_texture_coordinates_generate_refusal()`: no job of the terrain
+  runs, and the solve's estimate, `texture_map_solve_bytes_per_cell` (160:
+  the 20 doubles per cell of `doc/erhe/terrain.md` "Area transport") times
+  the cells of the regions' bounding rectangle, is at most
+  `max_texture_map_solve_bytes` (2 GiB, about 3660 x 3660 cells; a terrain
+  of 4096 x 4096 samples is refused). `write_terrain_texture_coordinates_generate_refusal()`
+  writes the reason into a caller's buffer without allocating.
 - `snow_height_refusal()`: finite, within +-1e5 m.
 - `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
   to the terrain's region size.
@@ -542,7 +549,10 @@ before the library sees a value (the library aborts on invalid input):
   back bit for bit. Its first execute refuses when the terrain left its
   scene, when a generated result's regions are no longer the terrain's
   (`terrain_texture_coordinates_apply_refusal()`) and when a clear finds no
-  coordinates (`terrain_texture_coordinates_clear_refusal()`).
+  coordinates (`terrain_texture_coordinates_clear_refusal()`). Made by a
+  job ("Texture coordinates"), the first execute also refuses a job with a
+  cancel request and a terrain whose height serial is no longer the job's,
+  and sets the job's outcome (applied, or the refusal's).
   `get_rebuilt_chunks()` holds the chunks the last side built.
 - A `Terrain_region_operation` execute, undo or redo sends
   `Terrain_regions_changed_message` (the terrain's id) on the
@@ -557,12 +567,59 @@ texcoord 0 of every chunk adds to the region UV (`doc/erhe/terrain.md`
 area error the solver reported. The record lives in the terrain's
 `Terrain_data`, so it travels with the data a resample swaps.
 
-- Generate: the density of the current heights, `solve_area_transport()`
-  and `make_texture_displacements()` give a `Texture_displacements`, which
-  `Terrain_texture_coordinates_operation` applies ("Operations"); a clear
-  applies an empty one. MCP `terrain_generate_texture_coordinates` runs the
-  density and the solve synchronously on the calling frame (about 0.1 s for
-  256 x 256 samples of smooth noise).
+- Generate is a background job (R6 of
+  `doc/plans/terrain_area_preserving_uv.md`), `Texture_map_job` of
+  `terrain/terrain_texture_map_job.hpp`, started by
+  `Terrain_texture_map_jobs::start()` (an editor part,
+  `App_context::terrain_texture_map_jobs`) after
+  `terrain_texture_coordinates_generate_refusal()`. It follows the pattern
+  of `Kit_thumbnails`: a job object shared by the main thread and one task
+  on the background executor, its shared members behind a mutex, and a
+  `Background_work_owner` (`terrain_texture_coordinates`, `doc/editor/editor.md`
+  "Worker executors"). A clear applies an empty `Texture_displacements` at once.
+- Snapshot: on the main thread at the start, `make_terrain_density()` of the
+  current heights (a pass over the bounding rectangle) moves into the job
+  with the terrain's height serial, a weak reference to the terrain and its
+  scene (compared, never dereferenced). The worker reads the snapshot and
+  writes the job only.
+- Worker: `solve_area_transport()` with `Transport_parameters` defaults (the
+  MCP tool may set the tolerance and the iteration limit; the Properties
+  window exposes none) and a cancel query that writes the progress (level,
+  level count, iteration) under the job's mutex and returns whether a
+  cancel was requested. The progress fraction is monotone: level k of n
+  weighs 4^k of (4^n - 1) / 3, and within a level iteration i counts
+  i / (i + 4) of its weight; a finished solve reads 1. Then the worker
+  queues a commit on `Scene_commit_queue`, which `Editor::tick()` runs on the
+  main thread.
+- Commit (`on_solved()`): a cancel request, a terrain that is gone or out of
+  its scene give `cancelled`; a map that folds a triangle `failed`; a height
+  serial other than the snapshot's `discarded` ("the heights or the regions
+  of terrain '<name>' changed while the solve ran"). Otherwise
+  `make_texture_displacements()` of the result is queued as one
+  `Terrain_texture_coordinates_operation` (state `applying`): it waits behind
+  a live edit or a save hold, and its first execute checks the serial again,
+  so a stroke open at the commit discards the result at its end.
+- `Terrain::get_height_serial()` counts the changes of the heights and of
+  the region set: `update_chunks()` (every dab, stroke execute, undo and
+  cancel), `add_region()`, `insert_region()`, `remove_region()` and
+  `swap_data()` (a resample). No data is compared.
+- One job per terrain: a generate while one runs is refused with the
+  reason. The terrain keeps its running or last job
+  (`Terrain::get_texture_map_job()`), which MCP and the Properties window
+  read. A clear while a job runs is applied; the job's result applies after
+  it.
+- Cancel: the Properties window's Cancel, MCP
+  `terrain_cancel_texture_coordinates`, `Terrain_system::unregister_terrain()`
+  (a delete, the undo of a create: "the terrain left its scene"), a
+  `Close_scene_message` for the job's scene ("the scene closed") and
+  `Terrain_texture_map_jobs::stop()` at the shutdown before the executors
+  drain ("the editor exits"). The solver returns at its next iteration; the
+  shutdown drops the commit with the queue.
+- Hold (a test hook, MCP `hold`): the worker waits on a condition variable
+  at the solver's first iteration until the release or a cancel, so a check
+  finds the job running at any later point.
+- The solve of 256 x 256 samples of smooth noise takes about 0.1 s on the
+  worker; the density pass on the main thread is one pass over the cells.
 - Out of date: the change sites of the heights call
   `Terrain::mark_texture_map_out_of_date()`, which sets the record's
   freshness and returns the one it replaced, empty for a terrain without
@@ -650,6 +707,19 @@ A single selected terrain shows the Terrain group in the Properties window
   drawn in a frame, a selection or target change, the window hidden), without
   a change or with a refused value writes the committed settings back to the
   material and records nothing.
+- Texture Coordinates, last in the group so the rows above the region grid
+  keep it in the pane: the stored state (none, current or out of date, with
+  the area error largest and rms), a Generate button that starts a job with
+  the solver's defaults and a Clear button that queues one clear. Generate
+  is disabled with the reason of `write_terrain_texture_coordinates_generate_refusal()`
+  under it, Clear with "no generated texture coordinates". MCP addresses
+  them as `Texture Coordinates.generate` and `Texture Coordinates.clear`.
+- Texture Job, once the terrain has a job: while it solves a progress bar
+  (queued, held, or the level and iteration) with a Cancel button
+  (`Texture Job.cancel`); "solved; applying as one undo entry" while its
+  operation is queued; then the last outcome, with the rebuilt chunk count
+  when applied and the reason otherwise. The bar reads the job's progress
+  under its mutex, which the worker holds only for a progress write.
 
 A palette material gets its height texture in its own Properties, "Detail
 Blend" group: the Height Texture and Height Channel rows always show, and
@@ -1055,7 +1125,7 @@ addresses a terrain takes `terrain_id` (a non-negative integer) or
 argument is checked for its type and range and refused with an MCP error.
 The editing tools (`terrain_create`, `terrain_add_region`,
 `terrain_remove_region`, `terrain_set_surface`, `terrain_set_palette`, `terrain_resample`,
-`terrain_generate_texture_coordinates`, `terrain_clear_texture_coordinates`) run their operation through
+`terrain_clear_texture_coordinates`) run their operation through
 `Operation_stack::execute_now()`: during a live edit (a drag held open) the
 operation is refused and the reply is the reason; behind a scene save hold
 it is queued and the reply is the scene name, the terrain's id and `queued:
@@ -1090,6 +1160,15 @@ not met in practice).
   counts and the unread regions; "Storage"), `texture_coordinates` (null,
   or `out_of_date`, `max_abs_log`, `rms_log` and `hash`, the
   `hash_texture_displacements()` as 32 hex digits; "Texture coordinates"),
+  `texture_coordinates_job` (null before the first job, else `state`
+  `solving`, `applying` or `finished`, `outcome` (null while it runs, then
+  `applied`, `cancelled`, `discarded`, `refused` or `failed`), `reason`,
+  `cancel_requested`, `rebuilt_chunks`, `progress` (`started`, `held`,
+  `level_index`, `level_count`, `iteration`, `fraction`) and, once solved,
+  `solver` (`cancelled`, `planar_error` and `error`, each `max_abs_log`,
+  `rms_log` and `folded_triangle_count`; `tolerance`, `tolerance_reached`,
+  `levels` coarsest first with `cells`, `iterations`, `tolerance_reached`
+  and `end_error`, and `seconds`)),
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
   `height_blend` (boolean), `blend_width`, `height_influence`,
@@ -1140,15 +1219,18 @@ not met in practice).
   plus `rebuilt_chunks` and `rebuilt_bodies`.
 - `terrain_generate_texture_coordinates`: optional `tolerance` (default
   0.1) and `max_iterations_per_level` (default 50), checked by
-  `texture_map_parameters_refusal()`; a missing terrain (a chunk's id among
-  them) and an unknown argument are refused with an MCP error, and so is a
-  solved map that folds a triangle. Runs the density and the solver on the
-  calling frame ("Texture coordinates"), executes one
-  `Terrain_texture_coordinates_operation` and replies with the
-  `terrain_get` fields plus `rebuilt_chunks` and `solver` (`planar_error`
-  and `error`, each `max_abs_log`, `rms_log` and `folded_triangle_count`;
-  `tolerance`, `tolerance_reached`, `levels` coarsest first with `cells`,
-  `iterations`, `tolerance_reached` and `end_error`, and `seconds`).
+  `texture_map_parameters_refusal()`, and `hold` (boolean, the test hook of
+  "Texture coordinates"); a missing terrain (a chunk's id among them), an
+  unknown argument and `terrain_texture_coordinates_generate_refusal()` are
+  refused with an MCP error. Starts a job and replies at once with the
+  `terrain_get` fields, the job `solving`. A caller waits by reading
+  `terrain_get` until `texture_coordinates_job.state` is `finished`; there
+  is no synchronous form.
+- `terrain_cancel_texture_coordinates`: requests the cancel of the
+  terrain's running job ("cancelled over MCP"); refused with an MCP error
+  when none runs. Served during a live edit.
+  `terrain_release_texture_coordinates_hold`: releases a held job; refused
+  when none runs. Both reply with the `terrain_get` fields.
 - `terrain_clear_texture_coordinates`: refused by
   `terrain_texture_coordinates_clear_refusal()` and for a missing terrain;
   executes one `Terrain_texture_coordinates_operation` that clears and
@@ -1173,8 +1255,9 @@ not met in practice).
   `terrain_set_tool_settings` sets operation, radius, strength, falloff,
   `entry` and `spray_strength` as the widgets do, each argument type-checked
   and range-checked before any changes; both replies carry the six values.
-- `terrain_get`, `terrain_get_height`, `terrain_raycast` and
-  `terrain_get_tool_settings` are reads the MCP server serves
+- `terrain_get`, `terrain_get_height`, `terrain_raycast`,
+  `terrain_cancel_texture_coordinates` and
+  `terrain_get_tool_settings` are the terrain tools the MCP server serves
   while a live edit is open, so a check reads the heights during a held
   stroke.
 - `set_active_tool` and `get_input_state` name the tool `terrain`.
@@ -1461,7 +1544,9 @@ the next save rewrites them at 128 and reopens as the original, and the
 upsampled terrain saved elsewhere reopens as it was; no warning or error
 besides the GPU timer pool warning) and `--only-uv` (texture coordinates
 on a noise terrain of 2 x 2 regions of 128 at 1 m: a new terrain has none
-and a clear is refused; generate is one undo entry rebuilding the 16 chunks
+and a clear is refused; generate returns with the job solving and no
+coordinates, and the job finishes applied with its progress at 1; generate
+is one undo entry rebuilding the 16 chunks
 with the solver's area error recorded and under half the planar one; in a
 straight-down Terrain Checker render the image differs from the planar one,
 and the pixel pairs across the chunk and region borders straddle a cell edge
@@ -1479,8 +1564,21 @@ terrain has the hash, the freshness and the area error and renders the
 generated image byte for byte, a save of it writes nothing and the next
 reopen has the same hash; clear is one undo entry rebuilding every chunk;
 the refusals (a second clear, a tolerance of 0, an iteration limit of 0, an
-unknown argument, a chunk id) change nothing; no warning or error besides
-the GPU timer pool warning). `--keep`
+unknown argument, a chunk id) change nothing; a job held at the first
+iteration is listed running in `get_async_status`, a second generate is
+refused with the reason, a cancel finishes it cancelled with nothing
+recorded and the background idle, a cancel without a job is refused, a
+stroke before the release discards the result with the reason and records
+the stroke only; the Properties window, driven by item label: Generate
+enabled and Clear disabled without coordinates, a click on Generate
+applies one undo entry, Cancel shown and Generate disabled while a held
+job runs and a click on Cancel finishes it cancelled by the user with the
+coordinates kept, a click on Clear one undo entry (the row texts are read
+from the kept `uv_properties.png`, since text runs are not recorded items);
+a scene closed with a held job logs it cancelled ("the scene closed") and
+the background work ends; no warning or error besides the GPU timer pool
+warning; last, `request_exit` with a held job: the job is cancelled at the
+shutdown, the process ends with 0 and logs no warning or error). `--keep`
 keeps the work directory with the images.
 
 ## Future work

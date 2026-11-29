@@ -1050,7 +1050,9 @@ described in the document of the site above), `kit_thumbnails`
 the finished builds not yet rendered), `texture_file_loader`
 (decode tasks queued and running, finished decodes not yet published),
 `lightmap_streamer` (the tile read queued or running, a finished read not
-yet uploaded) and `pvs_page_streamer` (registered by `App_scenes`: the page
+yet uploaded), `terrain_texture_coordinates` (texture coordinate solves
+queued, running, or solved and not yet taken by the main thread,
+`doc/editor/terrain.md` "Texture coordinates") and `pvs_page_streamer` (registered by `App_scenes`: the page
 streamers of the open scenes summed, from
 `Draw_list_scene::get_pvs_page_streamer_counts()`). The queued and running
 counts of a task-spawning owner come from a shared
@@ -1061,7 +1063,8 @@ own work whichever executor or thread runs it. Background work stays out of
 Shutdown stops the owners of pending background work (the shader analytics
 service, which waits for its running jobs; `Brush_geometry_queue`;
 `Kit_thumbnails`, which drops its finished builds on the main thread; the
-shader session programs), waits for the foreground executor and then the background
+shader session programs; `Terrain_texture_map_jobs`, which cancels its
+solves), waits for the foreground executor and then the background
 executor (a foreground task may spawn background work, never the reverse),
 waits for `Scene_payload_release`, clears `Item_async_task_guard` and
 `Scene_commit_queue` and destroys both executors.

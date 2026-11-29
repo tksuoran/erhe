@@ -1,4 +1,5 @@
 #include "terrain/terrain_system.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "terrain/terrain.hpp"
 
 #include "app_context.hpp"
@@ -144,6 +145,11 @@ void Terrain_system::unregister_terrain(Terrain& terrain)
 {
     std::erase(m_terrains, &terrain);
     terrain.forget_stored();
+    // A result would land in a terrain outside every scene; the removal's undo brings it back without the job.
+    const std::shared_ptr<Texture_map_job>& job = terrain.get_texture_map_job();
+    if (job && (job->get_state() != Texture_map_job_state::finished)) {
+        job->request_cancel("the terrain left its scene");
+    }
 }
 
 void Terrain_system::set_unreadable_container(const std::filesystem::path& container, const std::string_view reason)

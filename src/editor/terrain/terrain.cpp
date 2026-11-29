@@ -1,6 +1,7 @@
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_system.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 
@@ -422,6 +423,21 @@ auto Terrain::mark_texture_map_out_of_date() -> std::optional<erhe::terrain::Tex
     return replaced;
 }
 
+auto Terrain::get_height_serial() const -> std::uint64_t
+{
+    return m_height_serial;
+}
+
+auto Terrain::get_texture_map_job() const -> const std::shared_ptr<Texture_map_job>&
+{
+    return m_texture_map_job;
+}
+
+void Terrain::set_texture_map_job(const std::shared_ptr<Texture_map_job>& job)
+{
+    m_texture_map_job = job;
+}
+
 void Terrain::restore_texture_map_freshness(const std::optional<erhe::terrain::Texture_map_freshness> freshness)
 {
     // The undo order of the stack puts back the data the change was made on: coordinates exactly when it saw them.
@@ -433,6 +449,7 @@ void Terrain::restore_texture_map_freshness(const std::optional<erhe::terrain::T
 
 auto Terrain::update_chunks(App_context& context, const std::span<const erhe::terrain::Sample_rectangle> changed_samples) -> std::size_t
 {
+    ++m_height_serial;
     for (const erhe::terrain::Sample_rectangle& rectangle : changed_samples) {
         m_data->get_overlapping_regions(rectangle, m_overlap_scratch);
         for (const glm::ivec2 region : m_overlap_scratch) {
@@ -486,6 +503,7 @@ auto Terrain::rebuild_chunks(
 void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fill& fill)
 {
     static_cast<void>(m_data->add_region(region));
+    ++m_height_serial;
     erhe::terrain::fill_region(*m_data, region, fill);
     // Unpainted: a save removes a surface item the container may still hold for that coordinate.
     mark_region_dirty(region);
@@ -497,6 +515,7 @@ void Terrain::add_region(const glm::ivec2 region, const erhe::terrain::Region_fi
 void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terrain::Region> heights)
 {
     static_cast<void>(m_data->insert_region(region, std::move(heights)));
+    ++m_height_serial;
     mark_region_dirty(region);
     mark_surface_dirty(region);
     mark_texcoord_dirty(region);
@@ -506,6 +525,7 @@ void Terrain::insert_region(const glm::ivec2 region, std::unique_ptr<erhe::terra
 auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::terrain::Region>
 {
     std::unique_ptr<erhe::terrain::Region> heights = m_data->remove_region(region);
+    ++m_height_serial;
     // A save deletes the items of a region the terrain does not hold.
     m_dirty_regions.erase(region);
     m_dirty_surface_regions.erase(region);
@@ -523,6 +543,7 @@ auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Ter
     // The chunk grid follows the sample spacing, so no chunk is kept; the detached ones hold the surface bodies rested on.
     const Terrain_chunk_map previous_chunks = system->detach_chunks(context, *this);
     std::swap(m_data, data);
+    ++m_height_serial;
     // The container holds the regions at the other resolution.
     for (const auto& [coordinate, region] : m_data->get_regions()) {
         mark_region_dirty(coordinate);

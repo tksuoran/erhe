@@ -75,6 +75,7 @@ class Brush_preview;
 class Brush_tool;
 class Foliage_paint_tool;
 class Terrain_tool;
+class Terrain_texture_map_jobs;
 class Clipboard;
 class Viewport_context_menu;
 class Clipboard_window;
@@ -352,6 +353,7 @@ public:
     Brush_tool*                        brush_tool           {nullptr};
     Foliage_paint_tool*                foliage_paint_tool   {nullptr};
     Terrain_tool*                      terrain_tool         {nullptr};
+    Terrain_texture_map_jobs*          terrain_texture_map_jobs{nullptr};
     Clipboard*                         clipboard            {nullptr};
     Viewport_context_menu*             viewport_context_menu{nullptr};
     Clipboard_window*                  clipboard_window     {nullptr};

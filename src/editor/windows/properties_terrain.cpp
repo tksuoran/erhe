@@ -6,6 +6,7 @@
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_region_operation.hpp"
 #include "terrain/terrain_settings.hpp"
+#include "terrain/terrain_texture_map_job.hpp"
 #include "terrain/terrain_ui.hpp"
 #include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
@@ -256,6 +257,25 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         },
         "How far the heights move the boundary: 0 is the linear blend, as with Height Blend off"
     );
+    // Last, below the region grid, which rows above it push out of the pane.
+    add_entry(
+        Property_row_id::properties_terrain_texture_coordinates, "Texture Coordinates",
+        [this, terrain]() {
+            terrain_texture_coordinate_buttons(terrain);
+        },
+        "Generate gives every part of the surface texture area in proportion to its surface area, in a background job;\n"
+        "the terrain stays editable, and a height or region change before it completes discards the result.\n"
+        "Generate and Clear are each one undo entry."
+    );
+    if (terrain->get_texture_map_job()) {
+        add_entry(
+            Property_row_id::properties_terrain_texture_job, "Texture Job",
+            [this, terrain]() {
+                terrain_texture_job_row(terrain);
+            },
+            "The running or the last texture coordinate job of this terrain"
+        );
+    }
 }
 
 namespace {
@@ -498,6 +518,107 @@ void Properties::terrain_resample_buttons(const std::shared_ptr<Terrain>& terrai
         if (clicked) {
             // The change site: one operation per click, run outside the ImGui iteration (the chunk build uploads buffers).
             m_context.operation_stack->queue(std::make_shared<Terrain_resample_operation>(terrain, direction));
+        }
+    }
+}
+
+void Properties::terrain_texture_coordinate_buttons(const std::shared_ptr<Terrain>& terrain)
+{
+    const erhe::terrain::Terrain_data& data = terrain->get_data();
+    const std::optional<erhe::terrain::Texture_map_record>& record = data.get_texture_map_record();
+    // Into stack buffers: the state and the reasons are formatted every frame.
+    char text[192];
+    char reason[256];
+    if (!record.has_value()) {
+        ImGui::TextUnformatted("none: the planar region UV");
+    } else {
+        const bool out_of_date = (record->freshness == erhe::terrain::Texture_map_freshness::out_of_date);
+        const fmt::format_to_n_result<char*> end = fmt::format_to_n(
+            text, sizeof(text) - 1, "{}, area error {:.3f} largest, {:.3f} rms",
+            out_of_date ? "out of date (the heights changed since)" : "current", record->max_abs_log, record->rms_log
+        );
+        *end.out = '\0';
+        ImGui::TextUnformatted(text);
+    }
+    const std::string_view refusal = write_terrain_texture_coordinates_generate_refusal(*terrain, std::span<char>{reason, sizeof(reason) - 1});
+    reason[refusal.size()] = '\0';
+    ImGui::BeginDisabled(!refusal.empty());
+    const bool generate = ImGui::Button("Generate");
+    ImGui::EndDisabled();
+    // MCP addresses the buttons as "Texture Coordinates.generate" and "Texture Coordinates.clear".
+    erhe::imgui::set_item_debug_role("generate");
+    ImGui::SameLine();
+    const bool has_coordinates = data.has_texture_displacements();
+    ImGui::BeginDisabled(!has_coordinates);
+    const bool clear = ImGui::Button("Clear");
+    ImGui::EndDisabled();
+    erhe::imgui::set_item_debug_role("clear");
+    if (!refusal.empty()) {
+        ImGui::TextWrapped("Generate: %s", reason);
+    }
+    if (!has_coordinates) {
+        ImGui::TextUnformatted("Clear: no generated texture coordinates");
+    }
+    // The change sites: a click starts one job, or queues one clear (the chunk build uploads buffers).
+    if (generate) {
+        const std::optional<std::string> start_refusal = m_context.terrain_texture_map_jobs->start(terrain, erhe::terrain::Transport_parameters{}, Texture_map_job_hold::none);
+        if (start_refusal.has_value()) {
+            log_terrain->info("Generate texture coordinates refused: {}", start_refusal.value());
+        }
+    }
+    if (clear) {
+        m_context.operation_stack->queue(std::make_shared<Terrain_texture_coordinates_operation>(terrain, erhe::terrain::Texture_displacements{}));
+    }
+}
+
+void Properties::terrain_texture_job_row(const std::shared_ptr<Terrain>& terrain)
+{
+    const std::shared_ptr<Texture_map_job>& job = terrain->get_texture_map_job();
+    if (!job) {
+        return;
+    }
+    char text[320];
+    const auto show = [&text](const fmt::format_to_n_result<char*> end) {
+        *end.out = '\0';
+        ImGui::TextWrapped("%s", text);
+    };
+    switch (job->get_state()) {
+        case Texture_map_job_state::solving: {
+            // Display only: the worker holds the job's lock for a progress write, never across a solve step.
+            const Texture_map_job_progress progress = job->get_progress();
+            const bool cancelling = job->is_cancel_requested();
+            const fmt::format_to_n_result<char*> end = cancelling
+                ? fmt::format_to_n(text, sizeof(text) - 1, "cancelling")
+                : !progress.started
+                    ? fmt::format_to_n(text, sizeof(text) - 1, "queued")
+                    : progress.held
+                        ? fmt::format_to_n(text, sizeof(text) - 1, "held at the first iteration")
+                        : fmt::format_to_n(text, sizeof(text) - 1, "level {} of {}, iteration {}", progress.level_index + 1, progress.level_count, progress.iteration);
+            *end.out = '\0';
+            ImGui::ProgressBar(progress.fraction, ImVec2{ImGui::GetContentRegionAvail().x * 0.6f, 0.0f}, text);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(cancelling);
+            const bool cancel = ImGui::Button("Cancel");
+            ImGui::EndDisabled();
+            // MCP addresses the button as "Texture Job.cancel".
+            erhe::imgui::set_item_debug_role("cancel");
+            if (cancel) {
+                job->request_cancel("cancelled by the user");
+            }
+            break;
+        }
+        case Texture_map_job_state::applying: {
+            ImGui::TextUnformatted("solved; applying as one undo entry");
+            break;
+        }
+        case Texture_map_job_state::finished:
+        default: {
+            if (job->get_outcome() == Texture_map_job_outcome::applied) {
+                show(fmt::format_to_n(text, sizeof(text) - 1, "last generate applied: {} chunks rebuilt", job->get_rebuilt_chunks()));
+            } else {
+                show(fmt::format_to_n(text, sizeof(text) - 1, "last generate {}: {}", c_str(job->get_outcome()), job->get_reason()));
+            }
+            break;
         }
     }
 }

@@ -12,7 +12,9 @@ This document states the rulings, where the code stands, the method, the
 requirements (U-numbers) and the build order. Step 1, the solver, is built
 (`doc/erhe/terrain.md` "Area transport"); step 2, the data, is built
 (`doc/erhe/terrain.md` "Texture displacements", `doc/editor/terrain.md`
-"Texture coordinates"); step 3 is not.
+"Texture coordinates"); step 3, the background operation with Properties
+and MCP, is built (`doc/editor/terrain.md` "Texture coordinates",
+"Properties", "MCP"); its review and the user test are next.
 
 ## Rulings
 
@@ -164,7 +166,8 @@ User, 2026-11-29, on the questions of the first version of this plan:
    (after `doc/plans/terrain_resample.md` is built). Built, with a
    synchronous MCP generate and clear for its checks
    (`scripts/terrain_verify.py --only-uv`); "State of step 2".
-3. U3 with U4.3: the operation, Properties and MCP.
+3. U3 with U4.3: the operation, Properties and MCP. Built; "State of
+   step 3".
 
 Each step: an Opus coder and a review of the diff; a step runs its own
 checks only.
@@ -196,6 +199,69 @@ chose, each written into the document that holds the behavior:
   `terrain_clear_texture_coordinates` run the solve synchronously; step 3
   moves it to a background task and adds Properties, keeping the tool names
   and `Terrain_texture_coordinates_operation`.
+
+## State of step 3
+
+Built; the review is next, then the user test. Where the requirements were
+silent the coder chose, each written into `doc/editor/terrain.md` "Texture
+coordinates":
+
+- The job follows `Kit_thumbnails`: a shared job object, one task on the
+  background executor, a mutex for the shared members, the result taken on
+  the main thread through `Scene_commit_queue` (no per-frame poll), a
+  `Background_work_owner`.
+- The snapshot is the density, made on the main thread at the start; the
+  discard rule is a height serial of the terrain, checked at the commit and
+  again at the operation's first execute.
+- A second generate while a job runs is refused with the reason; a clear
+  while a job runs is applied.
+- The MCP generate starts the job and returns; a caller reads
+  `terrain_get` `texture_coordinates_job`; no synchronous form stays. The
+  `hold` argument and `terrain_release_texture_coordinates_hold` are the
+  test hook that keeps a job running for the cancel, discard, close and
+  exit checks.
+- The Properties window exposes no solver parameter; MCP takes the
+  tolerance and the iteration limit.
+- A solve estimated above 2 GiB (160 bytes per cell) is refused.
+- The Properties rows' texts are not readable over MCP (text runs are not
+  recorded items); the verify script drives the buttons by label and keeps
+  a screenshot of the rows.
+
+## User test
+
+Windowed build, a new scene (File > New Scene or the Create window).
+
+1. Create window > Nodes > Terrain: Fill Noise, Amplitude 16 m, Feature
+   Size 80 m, Region Count 2 x 2, Region Size 128; Create Terrain.
+2. Select the terrain; in Properties open the Terrain group. The Texture
+   Coordinates row reads "none: the planar region UV", Generate is
+   enabled, Clear disabled with "Clear: no generated texture coordinates".
+3. Turn on the Terrain Checker shader debug view of the viewport (the
+   shader debug combo of the viewport toolbar, which reads None) and look down
+   at the terrain from above: the planar checker has square cells in the
+   plan view, and the cell edges run straight along the region borders.
+4. Click Generate. The Texture Job row shows the progress bar with the
+   level and iteration and a Cancel button for a moment, then "last
+   generate applied: 16 chunks rebuilt". The Texture Coordinates row reads
+   "current, area error ..." with both numbers well under the planar ones.
+   In the checker view, cells on slopes shrink in the plan view and cells
+   on flat ground grow; no line of cell edges follows a region or chunk
+   border. Edit > Undo returns the planar checker, Redo the generated one.
+5. Sculpt a raise stroke with the Terrain tool: the row reads "out of date
+   (the heights changed since)", the checker keeps its look; undo the
+   stroke and it reads "current" again.
+6. Click Generate and, while the bar shows, sculpt a stroke: the job row
+   reads "last generate discarded: the heights or the regions ... changed
+   while the solve ran" (on a small terrain the solve may finish before the
+   stroke; a terrain of 4 x 4 regions of 256 takes long enough).
+7. Click Generate and then Cancel while the bar shows: "last generate
+   cancelled: cancelled by the user", the coordinates as before.
+8. Save the scene, close it, open it: the row reads as before the save and
+   the checker shows the generated coordinates. Click Clear: the planar
+   checker returns as one undo entry.
+9. Start a Generate on the large terrain of step 6 and close the scene, and
+   again and exit the editor while the bar shows: no crash, no error in
+   `logs/log.txt`.
 
 ## Later
 
