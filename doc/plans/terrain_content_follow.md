@@ -252,17 +252,22 @@ mechanism is option B.
 One step is one commit and one coder brief; a step runs its own test
 cases and verify group only.
 
-1. The follow at a height stroke's end: the before height of a stroke
-   record (`erhe::terrain`), the standing test (F3 a), the moves in the
-   stroke's undo entry, the connector rule (F9 a), the Move Content switch
-   and `terrain_stroke` `move_content` with the moved count, the per item
-   Y translation lock (F8 a). `scripts/terrain_verify.py`, a group
-   `follow`: a mesh resting on the ground, one sunk into it and a child of
-   a resting one follow a raise and a lower by the rise under the origin;
-   one hovering clear stays; one with the Y lock stays; undo and redo
-   restore poses and heights together; a cancelled stroke moves nothing;
-   with the switch off nothing moves; a dynamic body is moved by the lift
-   rule alone; the cost of the walk in a scene of 2,000 nodes is logged.
+Step 1 is built (`doc/editor/terrain.md` "Following a height stroke"). As
+built, where it adds to the rulings:
+
+- F9 a: the pieces joined by connector records, transitively, are one
+  unit that moves rigidly by the rise under its root, the piece no join
+  places (of several, the lowest item id). A raise under a middle piece
+  alone moves nothing and buries that piece by the rise. The author's own
+  vertical move of one joined wall still parts the joins (the wall fit).
+- F8 a: `lock_translation_y` and `lock_edit` each keep the node itself
+  where it is; the walk still tests its children. Properties shows the Y
+  lock under Channel Locks.
+- A prefab instance follows as one node by the rise under its carrier's
+  origin; no sealed part moves on its own.
+- Measured in a scene of 2,156 nodes: the walk 1.4 to 2.1 ms, the moves
+  of 42 nodes 1.2 to 1.9 ms.
+
 2. The user's windowed test ("Recommendation"), then the final pass.
 
 ## Later

@@ -660,6 +660,14 @@ carrying 1,000 items.
 - `erhe.raytrace.geometry` logs one info line per mesh at load ("BVH
   build ... in 0 ms"): one line per foliage item.
 
+## Terrain
+
+- The collision lift rule on redo of a raise: a dynamic box already lifted
+  at the stroke's end is lifted by the full rise a second time. It had
+  settled about 0.004 m into the contact, so its underside starts below
+  the new surface (seen in `scripts/terrain_verify.py --only-follow`, box
+  y 5.496 to 7.496).
+
 ## Verify scripts
 
 - The fastgltf pin does not define `FASTGLTF_ENABLE_KHR_PHYSICS_RIGID_BODIES`,
