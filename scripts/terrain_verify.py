@@ -5108,12 +5108,10 @@ PAINT_BOX    = [40.0, 10.0]    # region 1: a sleeping box
 PAINT_S3     = [30.0, 15.0]    # region 1: the paint stroke of the paint-only save
 
 
-# The GPU timer pool of several open scenes and the Hotbar's rendertarget node outliving its scene once the tool was
-# activated (both doc/plans/open_items.md), the box generator's normal fallback and the Hotbar quad material's glTF
-# export warning.
+# The GPU timer pool of several open scenes (doc/plans/open_items.md), the box generator's normal fallback and the
+# Hotbar quad material's glTF export warning.
 PAINT_KNOWN_WARNINGS = ("GPU timer slot pool exhausted", "Used fallback smooth normal",
-                        "glTF export: reference material 'Rendertarget Node' has no file-scope asset key",
-                        "scene-close leak: Xform 'Hotbar imgui host RT node'", "scene-close leak: Rendertarget_mesh 'Rendertarget Node'")
+                        "glTF export: reference material 'Rendertarget Node' has no file-scope asset key")
 
 
 def paint_call(editor, scene, tool, **arguments):

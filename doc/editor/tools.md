@@ -105,6 +105,12 @@ its materials) are content of that scene, and the headset renders it.
   `editor_settings.json`) is resolved the same way: once a scene of that
   name is open, the tools are homed in it.
 
+On the desktop the Hotbar quad (and the radial menu) follows the hovered
+view, so its node sits under the root of that view's scene, which need not
+be the home scene; the Hotbar takes it out of a scene when that scene
+closes (`Hotbar::on_close_scene()`), so a close never counts it as the
+closed scene's content.
+
 `Headset_view::detach_from_scene()` keeps its camera objects (a frame in
 flight may still read the pointer pick camera) and reparents them on the
 next attach. The frame of a move renders no headset layers. The render phase

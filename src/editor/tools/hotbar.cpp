@@ -41,6 +41,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/item.hpp"
+#include "erhe_item/item_host.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_rendergraph/rendergraph.hpp"
@@ -394,6 +395,11 @@ Hotbar::Hotbar(
             on_tool_select_message(message);
         }
     );
+    m_close_scene_subscription = app_message_bus.close_scene.subscribe(
+        [this](Close_scene_message& message) {
+            on_close_scene(static_cast<const erhe::Item_host*>(message.scene_root.get()));
+        }
+    );
 }
 
 Hotbar::~Hotbar() noexcept = default;
@@ -685,6 +691,20 @@ void Hotbar::on_hover_scene_view_message(Hover_scene_view_message& message)
                 m_connected_consumer_node = new_node;
             }
         }
+    }
+}
+
+// The quad and the radial menu follow the hovered view into any open scene
+// (update_node_transform()); a closing scene gives them back, so they never
+// count as its content (doc/editor/tools.md "Headset scene").
+void Hotbar::on_close_scene(const erhe::Item_host* const closing_host)
+{
+    erhe::scene::Node* const quad_node = (m_quad_view != nullptr) ? m_quad_view->get_node() : nullptr;
+    if ((quad_node != nullptr) && (quad_node->get_item_host() == closing_host)) {
+        quad_node->set_parent(std::shared_ptr<erhe::scene::Node>{});
+    }
+    if (m_radial_menu_node && (m_radial_menu_node->get_item_host() == closing_host)) {
+        m_radial_menu_node->set_parent(std::shared_ptr<erhe::scene::Node>{});
     }
 }
 

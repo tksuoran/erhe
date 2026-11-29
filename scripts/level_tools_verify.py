@@ -14478,11 +14478,8 @@ def close_without_leak(editor, scene, label):
     # The watchdog writes all lines of one check in one frame: once a frame has passed after the verdict, they are all in the log.
     editor.wait_frames()
     leaks = [line for line in pav.read_log()[log_start:].splitlines() if ("scene-close leak" in line) and (marker in line)]
-    # The Hotbar's rendertarget node outlives any scene the Hotbar was shown in (found in passing; not the snap's).
-    hotbar = ("'Hotbar imgui host RT node'", "'Rendertarget Node'")
-    others = [line for line in leaks if not any(name in line for name in hotbar)]
-    check(f"closing the {label} scene after snapped drags: the scene-close watchdog names no leaked item but the Hotbar's rendertarget",
-          (verdict is not None) and not others, f"{verdict} {others[:3]}")
+    check(f"closing the {label} scene after snapped drags: the scene-close watchdog names no leaked item",
+          (verdict == "released") and not leaks, f"{verdict} {leaks[:3]}")
 
 
 def check_connector_snap(editor):
