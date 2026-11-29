@@ -5,6 +5,7 @@ add_executable(${_target}
     test_chunk.cpp
     test_raycast.cpp
     test_region_bytes.cpp
+    test_resample.cpp
     test_surface.cpp
     test_terrain_data.cpp
 )

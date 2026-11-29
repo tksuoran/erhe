@@ -92,7 +92,31 @@ The choices below are the orchestrator's, made to start simple
 
 One step: S1 with S4.1, then S2, S3 and S4.2, and the documents
 (`doc/erhe/terrain.md`, `doc/editor/terrain.md`, `CHANGELOG.md`). Opus
-coder; the orchestrator reviews the diff.
+coder; the orchestrator reviews the diff. The checks are
+`erhe_terrain_tests --gtest_filter=Terrain_resample.*` and
+`scripts/terrain_verify.py --only-resample`.
+
+## State
+
+Built, in one step: S1 to S4 as specified; the orchestrator's review and
+the user's windowed test are next. Where the requirements were silent the
+coder chose, each written into the document that holds the behavior:
+
+- The partner rule of S1.2 is per new sample: (2i + 1, 2j), (2i, 2j + 1)
+  and (2i + 1, 2j + 1) take the mean of old (i, j) with (i + 1, j), (i,
+  j + 1) or (i + 1, j + 1) when that one is allocated, else old (i, j); the
+  mean is `(a + b) * 0.5f`. The `get_height()` comparison of S4.1 allows 8
+  epsilon of the quad's largest height (`doc/erhe/terrain.md` "Resampling").
+- The operation swaps whole `Terrain_data` objects and rebuilds every chunk
+  and body, since the chunk grid follows the spacing; the bodies the new
+  surface buried are lifted against the detached chunks' surfaces
+  (`doc/editor/terrain.md` "Operations", "Collision").
+- Storage: each swap marks every region dirty in both stored sets
+  (`doc/editor/terrain.md` "Storage").
+- The sample limit is the editor's (`terrain_resample_refusal()`); the
+  library reports only its own spacing and region size limits.
+- The Properties buttons are the Resolution row, addressed over MCP by the
+  item roles `Resolution.upsample` and `Resolution.downsample`.
 
 ## Later
 

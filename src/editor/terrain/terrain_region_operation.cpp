@@ -11,6 +11,7 @@
 
 #include <fmt/format.h>
 
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -194,6 +195,66 @@ auto Terrain_surface_operation::get_rebuild() const -> const Terrain_surface_reb
 }
 
 void Terrain_surface_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
+{
+    out_items.insert(m_terrain.get());
+}
+
+Terrain_resample_operation::Terrain_resample_operation(const std::shared_ptr<Terrain>& terrain, const erhe::terrain::Resample_direction direction)
+    : m_terrain  {terrain}
+    , m_direction{direction}
+{
+    set_description(fmt::format("[{}] Terrain {} of {}", get_serial(), erhe::terrain::c_str(direction), terrain->get_name()));
+}
+
+void Terrain_resample_operation::swap(App_context& context)
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    m_rebuild = m_terrain->swap_data(context, m_data);
+    const double elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    log_terrain->info(
+        "{}: spacing {} m, region size {}, {} chunks and {} bodies built in {:.1f} ms",
+        describe(), m_terrain->get_data().get_sample_spacing(), m_terrain->get_data().get_region_size(), m_rebuild.chunks, m_rebuild.bodies, elapsed_ms
+    );
+}
+
+void Terrain_resample_operation::execute(App_context& context)
+{
+    // A queued operation runs later than the click that made it: the terrain may have left its scene or changed.
+    if (find_terrain_system(*m_terrain) == nullptr) {
+        set_refused(fmt::format("terrain '{}' is not in a scene", m_terrain->get_name()));
+        return;
+    }
+    if (!m_data) {
+        const std::optional<std::string> refusal = terrain_resample_refusal(*m_terrain, m_direction);
+        if (refusal.has_value()) {
+            set_refused(refusal.value());
+            return;
+        }
+        m_data = erhe::terrain::make_resampled_terrain(m_terrain->get_data(), m_direction);
+    }
+    swap(context);
+    const int region_size = m_terrain->get_data().get_region_size();
+    m_replaced_checker_cells.reset();
+    if (m_terrain->get_checker_cells() > region_size) {
+        m_replaced_checker_cells = m_terrain->get_checker_cells();
+        m_terrain->set_checker_cells(region_size);
+    }
+}
+
+void Terrain_resample_operation::undo(App_context& context)
+{
+    swap(context);
+    if (m_replaced_checker_cells.has_value()) {
+        m_terrain->set_checker_cells(m_replaced_checker_cells.value());
+    }
+}
+
+auto Terrain_resample_operation::get_rebuild() const -> const Terrain_surface_rebuild&
+{
+    return m_rebuild;
+}
+
+void Terrain_resample_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const
 {
     out_items.insert(m_terrain.get());
 }

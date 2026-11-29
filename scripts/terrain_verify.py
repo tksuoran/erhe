@@ -135,10 +135,21 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   and the near quarter at least 0.7; after a stroke the rebuilt chunks still share their shape's list and the lines
   change where the surface rose; both styles' edge lines, color and width are restored; the log has no warning or
   error, and the whole run none of the indexed ribbon variants;
+- resample: on a painted noise terrain of 2 x 2 regions of 128 at 1 m with a flat fifth region, terrain_resample
+  upsample after a paint stroke undoes before the stroke's undo, and redo brings both back; an upsample halves the
+  spacing, doubles the region size, keeps the regions, quadruples samples, chunks and painted
+  samples as one undo entry, builds every body, marks every region dirty for the store, keeps the kept height range,
+  terrain_get_height at 15 points and the world positions a view draws (a downsample's positions, the control, differ);
+  a stroke works on it; a box asleep on the flat region stays at rest; undo and redo restore the states; a downsample
+  after the upsample is the original bit for bit; a downsample of the original clamps the checker cells and its undo
+  restores them; the refusals (spacing, region size, direction, unknown argument, a chunk id, the sample limit) change
+  nothing; the Properties buttons are disabled where refused and a click upsamples; a save after the upsample rewrites
+  every region at 256 and reopens as the upsampled terrain, and save, undo, save at 128 reopens as the original; the log
+  has no warning or error;
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -4564,6 +4575,323 @@ def run_paint_unpainted_container(editor, names):
     editor.close(reopened)
 
 
+# --- resample -----------------------------------------------------------------------------------
+
+RESAMPLE_NAME   = "Resample Terrain"
+RESAMPLE_ORIGIN = [-128.0, 0.0, -128.0]
+# 2 x 2 noise regions of 128 at 1 m (local 0 .. 255 m) of short features, so a downsample changes the drawn surface.
+RESAMPLE_ARGS   = {"name": RESAMPLE_NAME, "position": RESAMPLE_ORIGIN, "sample_spacing": 1.0, "region_size": 128,
+                   "region_min": [0, 0], "region_count": [2, 2],
+                   "fill": {"kind": "noise", "height": 20.0, "amplitude": 6.0, "feature_size": 24.0, "octave_count": 4, "seed": 11}}
+# A flat region beside them (local x 256 .. 383 m) where a box rests.
+RESAMPLE_FLAT_REGION = [2, 0]
+RESAMPLE_FLAT_HEIGHT = 5.0
+RESAMPLE_BOX_POINT   = (RESAMPLE_ORIGIN[0] + 320.0, RESAMPLE_ORIGIN[2] + 64.0)
+RESAMPLE_PAINT_POINT = [RESAMPLE_ORIGIN[0] + 60.0, RESAMPLE_ORIGIN[2] + 60.0]
+RESAMPLE_EYE    = [0.0, 110.0, -150.0]
+RESAMPLE_TARGET = [0.0, 0.0, 40.0]
+
+
+def resample(editor, scene, direction, name=RESAMPLE_NAME):
+    reply = editor.call("terrain_resample", {"scene_name": scene, "terrain_name": name, "direction": direction})
+    editor.wait_idle()
+    return reply
+
+
+def resample_state(state):
+    return (state.get("sample_spacing"), state.get("region_size"), state.get("chunk_count"), state.get("hash"), state.get("surface_hash"))
+
+
+def position_difference(first, second):
+    """The fraction of pixels whose world positions differ by more than 5 cm, and the mean difference in metres."""
+    _w, _h, a = read_linear(first)
+    _w, _h, b = read_linear(second)
+    far_count = 0
+    total = 0.0
+    count = len(a) // 4
+    for i in range(count):
+        a_empty = any(math.isnan(a[4 * i + c]) for c in range(3))
+        b_empty = any(math.isnan(b[4 * i + c]) for c in range(3))
+        if a_empty or b_empty:
+            # The background without a sky reads NaN: a pixel the terrain covers in one image only is far off.
+            far_count += 1 if (a_empty != b_empty) else 0
+            continue
+        d = max(abs(a[4 * i + c] - b[4 * i + c]) for c in range(3))
+        total += d
+        if d > 0.05:
+            far_count += 1
+    return far_count / count, total / count
+
+
+def payload_region_sizes(regions, storage_id, save):
+    """The region size field (bytes 8 .. 11) of the storage id's region payloads written by `save`."""
+    return sorted(struct.unpack("<I", payload[8:12])[0] for (owner, _region), (payload, saved) in regions.items() if (owner == storage_id) and (saved == save))
+
+
+def wait_resampled(editor, scene, spacing):
+    deadline = time.monotonic() + 120.0
+    while time.monotonic() < deadline:
+        editor.wait_frames(2)
+        state = terrain_get_named(editor, scene, RESAMPLE_NAME)
+        if state.get("sample_spacing") == spacing:
+            editor.wait_idle()
+            return state
+    return terrain_get_named(editor, scene, RESAMPLE_NAME)
+
+
+def run_resample(editor):
+    """Upsample and downsample (doc/editor/terrain.md "Operations"): MCP with undo and redo, the drawn surface, a box at
+    rest, the Properties buttons, the refusals, save and reopen."""
+    log_start = len(pav.read_log())
+    scene = create_scene(editor)
+    add_sun(editor, scene)
+    editor.call("terrain_create", dict(RESAMPLE_ARGS, scene_name=scene))
+    editor.wait_idle()
+    editor.call("terrain_add_region", {"scene_name": scene, "terrain_name": RESAMPLE_NAME, "region": RESAMPLE_FLAT_REGION,
+                                       "fill": {"kind": "flat", "height": RESAMPLE_FLAT_HEIGHT}})
+    editor.wait_idle()
+    editor.call("create_material", {"scene_name": scene, "name": "Resample Paint", "base_color": [0.8, 0.2, 0.1], "roughness": [0.7, 0.7], "metallic": 0.0})
+    editor.wait_idle()
+    editor.call("terrain_set_palette", {"scene_name": scene, "terrain_name": RESAMPLE_NAME, "entries": ["Resample Paint"]})
+    editor.wait_idle()
+    stroke(editor, scene, RESAMPLE_NAME, "paint", [RESAMPLE_PAINT_POINT], radius=10.0, falloff=0.0, entry=0)
+    editor.call("terrain_set_surface", {"scene_name": scene, "terrain_name": RESAMPLE_NAME, "checker_cells": 128})
+    editor.wait_idle()
+    original = terrain_get_named(editor, scene, RESAMPLE_NAME)
+    terrain_id = original["id"]
+    region_count = original["region_count"]
+    probes = [[RESAMPLE_ORIGIN[0] + 3.0 + 17.3 * k, RESAMPLE_ORIGIN[2] + 250.0 - 19.1 * k] for k in range(13)]
+    probes += [[RESAMPLE_ORIGIN[0] + 127.5, RESAMPLE_ORIGIN[2] + 40.25], [RESAMPLE_ORIGIN[0] + 255.0, RESAMPLE_ORIGIN[2] + 200.0]]
+    heights_before = [named_height(editor, scene, RESAMPLE_NAME, x, z) for x, z in probes]
+    check("resample: the terrain is 5 regions of 128 at 1 m with 20 chunks, painted and with 128 checker cells",
+          (original["sample_spacing"] == 1.0) and (original["region_size"] == 128) and (original["chunk_count"] == 20)
+          and (original["painted_sample_count"] > 200) and (original["checker_cells"] == 128) and (None not in heights_before),
+          f"{resample_state(original)}, painted {original['painted_sample_count']}")
+
+    # The stroke recorded before a resample is undone after the resample's undo, on the data it was made on, and redone.
+    resample(editor, scene, "upsample")
+    for _ in range(3):
+        editor.call("undo")
+        editor.wait_idle()
+    unpainted = terrain_get_named(editor, scene, RESAMPLE_NAME)
+    for _ in range(3):
+        editor.call("redo")
+        editor.wait_idle()
+    repainted = terrain_get_named(editor, scene, RESAMPLE_NAME)
+    editor.call("undo")
+    editor.wait_idle()
+    check("resample: the paint stroke recorded before an upsample undoes after it on the original data, and redo upsamples the painted terrain again",
+          (unpainted.get("painted_sample_count") == 0) and (unpainted.get("sample_spacing") == 1.0) and (unpainted.get("checker_cells") == 16)
+          and (unpainted.get("hash") == original["hash"]) and (repainted.get("sample_spacing") == 0.5)
+          and (repainted.get("painted_sample_count") == 4 * original["painted_sample_count"])
+          and (resample_state(terrain_get_named(editor, scene, RESAMPLE_NAME)) == resample_state(original)),
+          f"undone painted {unpainted.get('painted_sample_count')} spacing {unpainted.get('sample_spacing')}, redone {resample_state(repainted)}")
+
+    # A box resting on the flat region.
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("advance_time", {"mode": "manual"})
+    try:
+        box = drop_box(editor, scene, "resample box", RESAMPLE_BOX_POINT[0], RESAMPLE_FLAT_HEIGHT + 3.0, RESAMPLE_BOX_POINT[1])
+        settle(editor, 3.0)
+        rest = body_state(editor, scene, box)
+        check("resample: the box rests asleep on the flat region",
+              (abs(rest["position"][1] - (RESAMPLE_FLAT_HEIGHT + BOX_HALF)) < 0.05) and (rest.get("is_active") is False), str(rest)[:200])
+
+        render_camera(editor, scene, "resample_before.png", {"eye": RESAMPLE_EYE, "target": RESAMPLE_TARGET}, shader_debug=SHADER_DEBUG_NONE)
+        positions_before, _ = render_camera(editor, scene, "resample_positions_before.pfm", {"eye": RESAMPLE_EYE, "target": RESAMPLE_TARGET},
+                                            shader_debug=SHADER_DEBUG_WORLD_POSITION)
+        depth = undo_depth(editor)
+
+        # Upsample.
+        up = resample(editor, scene, "upsample")
+        heights_up = [named_height(editor, scene, RESAMPLE_NAME, x, z) for x, z in probes]
+        height_error = max(abs(a - b) for a, b in zip(heights_before, heights_up)) if None not in heights_up else None
+        check("resample: upsample halves the spacing, doubles the region size, keeps the regions and quadruples the samples and chunks, as one undo entry",
+              (up.get("sample_spacing") == 0.5) and (up.get("region_size") == 256) and (up.get("regions") == original["regions"])
+              and (up.get("sample_count") == 4 * original["sample_count"]) and (up.get("chunk_count") == 4 * original["chunk_count"])
+              and (up.get("rebuilt_chunks") == up.get("chunk_count")) and (undo_depth(editor) == depth + 1),
+              f"{resample_state(up)}, rebuilt {up.get('rebuilt_chunks')}, depth {undo_depth(editor)} after {depth}")
+        check("resample: after the upsample every chunk has a body, none is dirty, every region is dirty for the store and the kept height range is the original's",
+              (up.get("collision_body_count") == up.get("chunk_count")) and (up.get("rebuilt_bodies") == up.get("chunk_count")) and (up.get("collision_dirty_count") == 0)
+              and (up["storage"]["dirty_region_count"] == region_count) and (up["storage"]["dirty_surface_region_count"] == region_count)
+              and (up.get("kept_height_range") == original.get("kept_height_range")) and (up.get("kept_height_range") == [up.get("height_min"), up.get("height_max")]),
+              f"bodies {up.get('collision_body_count')}, dirty {up.get('collision_dirty_count')}, storage {up.get('storage')}, range {up.get('kept_height_range')} {original.get('kept_height_range')}")
+        check("resample: the upsample keeps terrain_get_height at 15 points within 0.1 mm, keeps the painting (4 samples per painted sample) and the checker cells",
+              (height_error is not None) and (height_error < 1.0e-4) and (up.get("painted_sample_count") == 4 * original["painted_sample_count"])
+              and (up.get("checker_cells") == 128), f"height error {height_error}, painted {up.get('painted_sample_count')}")
+        up_png, _ = render_camera(editor, scene, "resample_up.png", {"eye": RESAMPLE_EYE, "target": RESAMPLE_TARGET}, shader_debug=SHADER_DEBUG_NONE)
+        positions_up, _ = render_camera(editor, scene, "resample_positions_up.pfm", {"eye": RESAMPLE_EYE, "target": RESAMPLE_TARGET},
+                                        shader_debug=SHADER_DEBUG_WORLD_POSITION)
+        print(f"images: {os.path.join(OUTPUT_DIR, 'resample_before.png')} {up_png}", flush=True)
+        far_fraction, mean_difference = position_difference(positions_before, positions_up)
+        check("resample: the world positions the view draws are those from before the upsample (at most 0.5% of the pixels 5 cm off, mean under 5 mm)",
+              (far_fraction <= 0.005) and (mean_difference < 0.005), f"far {far_fraction:.5f}, mean {mean_difference:.5f} m")
+        stroke_reply = stroke(editor, scene, RESAMPLE_NAME, "raise", [[RESAMPLE_ORIGIN[0] + 200.0, RESAMPLE_ORIGIN[2] + 200.0]], radius=8.0, strength=2.0, time_step=0.5)
+        check("resample: a stroke on the upsampled terrain is recorded and its undo restores the hash",
+              stroke_reply.get("recorded") is True, str(stroke_reply.get("rebuilt_chunks")))
+        editor.call("undo")
+        editor.wait_idle()
+        check("resample: (the stroke's undo gives the upsampled hash back)", terrain_get_named(editor, scene, RESAMPLE_NAME).get("hash") == up.get("hash"))
+
+        settle(editor, 2.0)
+        after = body_state(editor, scene, box)
+        moved = max(abs(a - b) for a, b in zip(after["position"], rest["position"]))
+        check("resample: the box resting on the terrain stays at rest over the upsample (within 1 cm, asleep again)",
+              (moved < 0.01) and (after.get("is_active") is False), f"moved {moved:.5f} m, {str(after)[:160]}")
+
+        # Undo, redo, then downsample after the upsample gives the original back bit for bit.
+        editor.call("undo")
+        editor.wait_idle()
+        undone = terrain_get_named(editor, scene, RESAMPLE_NAME)
+        check("resample: undo of the upsample restores the spacing, region size, chunks, bodies, hashes and checker cells",
+              (resample_state(undone) == resample_state(original)) and (undone.get("collision_body_count") == original["chunk_count"])
+              and (undone.get("checker_cells") == 128) and (undone.get("kept_height_range") == original.get("kept_height_range")),
+              f"{resample_state(undone)} vs {resample_state(original)}")
+        editor.call("redo")
+        editor.wait_idle()
+        redone = terrain_get_named(editor, scene, RESAMPLE_NAME)
+        check("resample: redo gives the upsampled terrain again", resample_state(redone) == resample_state(up), f"{resample_state(redone)}")
+        down_of_up = resample(editor, scene, "downsample")
+        check("resample: a downsample after the upsample is the original bit for bit (heights and surface map)",
+              resample_state(down_of_up) == resample_state(original), f"{resample_state(down_of_up)} vs {resample_state(original)}")
+        editor.call("undo")
+        editor.call("undo")
+        editor.wait_idle()
+        check("resample: two undos return to the original", resample_state(terrain_get_named(editor, scene, RESAMPLE_NAME)) == resample_state(original))
+
+        # Downsample of the original: the surface changes (the control of the image checks), the checker cells are clamped.
+        down = resample(editor, scene, "downsample")
+        check("resample: downsample doubles the spacing, halves the region size, keeps a quarter of the samples and clamps the checker cells to 64",
+              (down.get("sample_spacing") == 2.0) and (down.get("region_size") == 64) and (down.get("sample_count") * 4 == original["sample_count"])
+              and (down.get("chunk_count") == 5) and (down.get("checker_cells") == 64) and (down.get("hash") != original["hash"])
+              and (down.get("collision_body_count") == 5),
+              f"{resample_state(down)}, checker {down.get('checker_cells')}, bodies {down.get('collision_body_count')}")
+        positions_down, _ = render_camera(editor, scene, "resample_positions_down.pfm", {"eye": RESAMPLE_EYE, "target": RESAMPLE_TARGET},
+                                          shader_debug=SHADER_DEBUG_WORLD_POSITION)
+        down_fraction, down_mean = position_difference(positions_before, positions_down)
+        check("resample: (control) the positions drawn after a downsample differ from before beyond the upsample's tolerance",
+              (down_fraction > 0.005) or (down_mean >= 0.005), f"far {down_fraction:.5f}, mean {down_mean:.5f} m")
+        editor.call("undo")
+        editor.wait_idle()
+        restored = terrain_get_named(editor, scene, RESAMPLE_NAME)
+        check("resample: undo of the downsample restores the original and its 128 checker cells",
+              (resample_state(restored) == resample_state(original)) and (restored.get("checker_cells") == 128), f"{resample_state(restored)}")
+    finally:
+        editor.call("toggle_physics", {"enabled": False})
+        editor.call("advance_time", {"mode": "wall_clock"})
+        editor.wait_idle()
+
+    # Refusals: the limits, the arguments and a chunk id; nothing changes.
+    editor.call("terrain_create", {"scene_name": scene, "name": "Fine Terrain", "position": [600.0, 0.0, 0.0], "sample_spacing": 0.25,
+                                   "region_size": 64, "region_count": [1, 1], "fill": {"kind": "flat", "height": 0.0}})
+    editor.wait_idle()
+    fine_before = terrain_get_named(editor, scene, "Fine Terrain")
+    chunk_id = original["chunks"][0]["id"] if original.get("chunks") else None
+    depth = undo_depth(editor)
+    refusals = {
+        "spacing": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_name": "Fine Terrain", "direction": "upsample"}),
+        "region size": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_name": "Fine Terrain", "direction": "downsample"}),
+        "direction": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_name": RESAMPLE_NAME, "direction": "sideways"}),
+        "no direction": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_name": RESAMPLE_NAME}),
+        "direction type": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_name": RESAMPLE_NAME, "direction": 1}),
+        "unknown": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_name": RESAMPLE_NAME, "direction": "upsample", "factor": 2}),
+        "chunk id": editor.refusal("terrain_resample", {"scene_name": scene, "terrain_id": chunk_id, "direction": "upsample"}),
+    }
+    check("resample: terrain_resample refuses a spacing below 0.25 m, a region size below 64, a bad or missing direction, an unknown argument and a chunk id, with the reason, changing nothing",
+          all(refusals.values()) and ("sample spacing" in refusals["spacing"]) and ("region size" in refusals["region size"])
+          and ("no terrain with id" in refusals["chunk id"]) and ("unknown argument" in refusals["unknown"])
+          and (undo_depth(editor) == depth) and (terrain_get_named(editor, scene, "Fine Terrain").get("hash") == fine_before.get("hash"))
+          and (resample_state(terrain_get_named(editor, scene, RESAMPLE_NAME)) == resample_state(original)),
+          json.dumps({k: (v or "")[:100] for k, v in refusals.items()}))
+
+    # The Properties window's buttons: disabled with the reason on the fine terrain, a click upsamples the other.
+    properties = "Properties"
+    editor.call("set_window_visibility", {"title": properties, "visible": True, "focus": True})
+    editor.call("select_items", {"scene_name": scene, "ids": [fine_before["id"]]})
+    editor.wait_idle()
+    headers = [i for i in editor.call("get_imgui_items", {"window": properties, "limit": 3000, "visible_only": False, "label_contains": "Terrain"}).get("items", [])
+               if (i.get("display_label") == "Terrain") and i.get("status", {}).get("openable")]
+    if headers and not headers[-1].get("status", {}).get("opened"):
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": headers[-1]["id"]})
+        editor.call("imgui_click", {"window": properties, "id": headers[-1]["id"]})
+        editor.wait_idle()
+    fine_up = item_by_label(editor, properties, "Resolution.upsample")
+    fine_down = item_by_label(editor, properties, "Resolution.downsample")
+    editor.call("select_items", {"scene_name": scene, "ids": [terrain_id]})
+    editor.wait_idle()
+    button = item_by_label(editor, properties, "Resolution.upsample")
+    check("resample: the Properties buttons are disabled on the 0.25 m terrain of 64 and enabled on the other",
+          (fine_up is not None) and (fine_down is not None) and (button is not None) and fine_up["status"]["disabled"] and fine_down["status"]["disabled"]
+          and (not button["status"]["disabled"]),
+          f"{(fine_up or {}).get('status')}, {(fine_down or {}).get('status')}, {(button or {}).get('status')}")
+    depth = undo_depth(editor)
+    if button is not None:
+        editor.call("imgui_scroll_to_item", {"window": properties, "id": button["id"]})
+        editor.call("imgui_click", {"window": properties, "id": button["id"]})
+    clicked = wait_resampled(editor, scene, 0.5)
+    check("resample: a click on Upsample upsamples the terrain as one undo entry",
+          (resample_state(clicked) == resample_state(up)) and (undo_depth(editor) == depth + 1), f"{resample_state(clicked)}, depth {undo_depth(editor)}")
+    editor.call("undo")
+    editor.wait_idle()
+    editor.call("select_items", {"scene_name": scene, "ids": []})
+    editor.wait_idle()
+
+    # Save and reopen: the regions stored before a resample are rewritten at the new resolution, and again after its undo.
+    storage_id = original["storage_id"]
+    path = os.path.join(OUTPUT_DIR, "resample.glb")
+    path_up = os.path.join(OUTPUT_DIR, "resample_up.glb")
+    save_scene(editor, scene, path)
+    _terrains, regions, _records = read_container(container_of(path))
+    first_sizes = payload_region_sizes(regions, storage_id, 1)
+    resample(editor, scene, "upsample")
+    save_scene(editor, scene, path)
+    _terrains, regions, _records = read_container(container_of(path))
+    up_sizes = payload_region_sizes(regions, storage_id, 2)
+    editor.call("undo")
+    editor.wait_idle()
+    undone_dirty = terrain_get_named(editor, scene, RESAMPLE_NAME)["storage"]
+    save_scene(editor, scene, path)
+    _terrains, regions, _records = read_container(container_of(path))
+    undo_sizes = payload_region_sizes(regions, storage_id, 3)
+    editor.call("redo")
+    editor.wait_idle()
+    save_scene(editor, scene, path_up)
+    editor.close(scene)
+    reopened = editor.load(path_up)
+    stored_up = terrain_get_named(editor, reopened, RESAMPLE_NAME)
+    editor.close(reopened)
+    reopened = editor.load(path)
+    stored_undo = terrain_get_named(editor, reopened, RESAMPLE_NAME)
+    editor.close(reopened)
+    check("resample: a save after the upsample rewrites every region at 256 over the regions of 128",
+          (first_sizes == [128] * region_count) and (up_sizes == [256] * region_count), f"first {first_sizes}, after the upsample {up_sizes}")
+    check("resample: its undo marks every region dirty, and the save after it rewrites every region at 128; that container reopens as the original",
+          (undone_dirty.get("dirty_region_count") == region_count) and (undone_dirty.get("dirty_surface_region_count") == region_count)
+          and (undo_sizes == [128] * region_count) and (resample_state(stored_undo) == resample_state(original)) and (stored_undo.get("checker_cells") == 128)
+          and (stored_undo.get("storage", {}).get("unread_regions") == []),
+          f"dirty {undone_dirty}, after the undo {undo_sizes}, reopened {resample_state(stored_undo)}")
+    check("resample: the upsampled terrain saved and reopened is the upsampled one",
+          (resample_state(stored_up) == resample_state(up)) and (stored_up.get("storage", {}).get("unread_regions") == []), f"reopened {resample_state(stored_up)}")
+
+    # The sample limit: 17 regions of 512 would become more than 4096 x 4096 samples.
+    big_scene = create_scene(editor)
+    big = editor.call("terrain_create", {"scene_name": big_scene, "name": "Big Terrain", "sample_spacing": 1.0, "region_size": 512,
+                                         "region_count": [17, 1], "fill": {"kind": "flat", "height": 0.0}})
+    editor.wait_idle()
+    big_refusal = editor.refusal("terrain_resample", {"scene_name": big_scene, "terrain_name": "Big Terrain", "direction": "upsample"})
+    check("resample: an upsample past 4096 x 4096 samples is refused with the reason, the terrain unchanged",
+          (big_refusal is not None) and ("samples" in big_refusal) and (terrain_get_named(editor, big_scene, "Big Terrain").get("hash") == big.get("hash")),
+          str(big_refusal)[:200])
+    editor.close(big_scene)
+
+    # The scene image capture beside the open scenes' viewports exhausts the GPU timer pool (doc/plans/open_items.md "GPU timer slot pool exhausted").
+    warnings = [line for line in group_warnings(log_start) if "GPU timer slot pool exhausted" not in line]
+    check("resample: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
+    timings = re.findall(r"Terrain (?:up|down)sample of " + RESAMPLE_NAME + r": spacing \S+ m, region size \d+, (\d+) chunks and (\d+) bodies built in ([0-9.]+) ms",
+                         pav.read_log()[log_start:])
+    print(f"resample timings (chunks, bodies, ms): {timings}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -4580,10 +4908,11 @@ def main():
     parser.add_argument("--only-navigation", action="store_true", help="run only the navigation group (chunks as navigation input)")
     parser.add_argument("--only-surface", action="store_true", help="run only the surface group (palette, rule and painting)")
     parser.add_argument("--only-edges",  action="store_true", help="run only the edges group (edge lines on the chunks)")
+    parser.add_argument("--only-resample", action="store_true", help="run only the resample group (upsample and downsample)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
-                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges)
+                   or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -4652,6 +4981,8 @@ def main():
             run_save(editor)
         if run_all or args.only_surface:
             run_surface(editor)
+        if run_all or args.only_resample:
+            run_resample(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

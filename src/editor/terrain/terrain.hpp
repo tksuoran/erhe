@@ -167,6 +167,11 @@ public:
     [[nodiscard]] auto get_unread_regions() const -> const std::vector<glm::ivec2>&;
     void set_unread_regions(std::vector<glm::ivec2> unread_regions);
 
+    // Swaps the terrain's data with `data` (a resample, doc/editor/terrain.md "Operations"): every chunk and body is made
+    // anew as for a terrain made with the new data, the bodies the new surface buried rise, and every region is marked
+    // dirty in both stored sets. Returns the chunks and bodies built.
+    auto swap_data(App_context& context, std::unique_ptr<erhe::terrain::Terrain_data>& data) -> Terrain_surface_rebuild;
+
     // Adds or removes a region of the data and updates the region layout; the caller then calls update_chunks().
     void add_region   (glm::ivec2 region, const erhe::terrain::Region_fill& fill);
     void insert_region(glm::ivec2 region, std::unique_ptr<erhe::terrain::Region> heights);

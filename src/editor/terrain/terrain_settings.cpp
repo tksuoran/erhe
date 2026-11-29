@@ -10,9 +10,11 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <mutex>
+#include <utility>
 
 namespace editor {
 
@@ -122,6 +124,48 @@ auto terrain_region_remove_refusal(const Terrain& terrain, const glm::ivec2 regi
         return fmt::format("region ({}, {}) is the last region of terrain '{}'; delete the terrain instead", region.x, region.y, terrain.get_name());
     }
     return {};
+}
+
+auto write_terrain_resample_refusal(const Terrain& terrain, const erhe::terrain::Resample_direction direction, const std::span<char> buffer) -> std::string_view
+{
+    ERHE_VERIFY(!buffer.empty());
+    const erhe::terrain::Terrain_data& data         = terrain.get_data();
+    const float                        spacing      = erhe::terrain::get_resampled_sample_spacing(data.get_sample_spacing(), direction);
+    const int                          region_size  = erhe::terrain::get_resampled_region_size(data.get_region_size(), direction);
+    const std::size_t                  sample_count = erhe::terrain::get_resampled_sample_count(data, direction);
+    const auto write = [&buffer]<typename... Args>(fmt::format_string<Args...> format, Args&&... args) -> std::string_view {
+        const fmt::format_to_n_result<char*> end = fmt::format_to_n(buffer.data(), buffer.size(), format, std::forward<Args>(args)...);
+        return std::string_view{buffer.data(), static_cast<std::size_t>(end.out - buffer.data())};
+    };
+    switch (erhe::terrain::get_resample_problem(data, direction)) {
+        case erhe::terrain::Resample_problem::sample_spacing: {
+            return write(
+                "the {} sample spacing {} m is outside {} .. {} m",
+                erhe::terrain::c_str(direction), spacing, erhe::terrain::min_sample_spacing, erhe::terrain::max_sample_spacing
+            );
+        }
+        case erhe::terrain::Resample_problem::region_size: {
+            return write("the {} region size {} is not 64, 128, 256, 512 or 1024", erhe::terrain::c_str(direction), region_size);
+        }
+        case erhe::terrain::Resample_problem::none:
+        default: {
+            break;
+        }
+    }
+    if (sample_count > max_terrain_sample_count) {
+        return write("the {} terrain would have {} samples, more than the {} of a terrain", erhe::terrain::c_str(direction), sample_count, max_terrain_sample_count);
+    }
+    return {};
+}
+
+auto terrain_resample_refusal(const Terrain& terrain, const erhe::terrain::Resample_direction direction) -> std::optional<std::string>
+{
+    std::array<char, 256> buffer{};
+    const std::string_view refusal = write_terrain_resample_refusal(terrain, direction, std::span<char>{buffer});
+    if (refusal.empty()) {
+        return {};
+    }
+    return std::string{refusal};
 }
 
 auto snow_height_refusal(const float snow_height) -> std::optional<std::string>

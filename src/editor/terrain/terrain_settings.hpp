@@ -4,6 +4,7 @@
 #include "erhe_terrain/terrain_brush.hpp"
 #include "erhe_terrain/terrain_data.hpp"
 #include "erhe_terrain/terrain_fill.hpp"
+#include "erhe_terrain/terrain_resample.hpp"
 #include "erhe_terrain/terrain_surface.hpp"
 
 #include <glm/glm.hpp>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -133,6 +135,10 @@ public:
 [[nodiscard]] auto terrain_region_add_refusal   (const Terrain& terrain, glm::ivec2 region, const erhe::terrain::Region_fill& fill) -> std::optional<std::string>;
 // The last region is not removed: a terrain without regions has nothing to select or sculpt.
 [[nodiscard]] auto terrain_region_remove_refusal(const Terrain& terrain, glm::ivec2 region) -> std::optional<std::string>;
+// The new sample spacing and region size are valid and the terrain stays within max_terrain_sample_count. The writer
+// fills `buffer` (truncated to it) and returns the reason, empty when the terrain resamples; it allocates nothing.
+[[nodiscard]] auto write_terrain_resample_refusal(const Terrain& terrain, erhe::terrain::Resample_direction direction, std::span<char> buffer) -> std::string_view;
+[[nodiscard]] auto terrain_resample_refusal     (const Terrain& terrain, erhe::terrain::Resample_direction direction) -> std::optional<std::string>;
 [[nodiscard]] auto snow_height_refusal          (float snow_height) -> std::optional<std::string>;
 [[nodiscard]] auto checker_cells_refusal        (int checker_cells, int region_size) -> std::optional<std::string>;
 [[nodiscard]] auto collision_level_refusal      (int collision_level) -> std::optional<std::string>;

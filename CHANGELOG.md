@@ -27,6 +27,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `get_layer_height_blend()`, `set_layer_height_blend()`, `Material_values::layer_height_blend`
   (`doc/erhe/primitive.md` "Layer materials").
 - `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND` (`doc/erhe/shader_variants.md` "Layer materials").
+- `erhe::terrain`: resampling (`doc/erhe/terrain.md` "Resampling") - `Resample_direction`, `c_str(Resample_direction)`,
+  `Resample_problem`, `get_resampled_sample_spacing()`, `get_resampled_region_size()`, `get_resampled_sample_count()`,
+  `get_resample_problem()` and `make_resampled_terrain()`.
 - `erhe::terrain`: `Chunk_shape`, `is_valid_chunk_shape()`, `Chunk_mesh_buffers::shape`, and the edge lists of a chunk
   shape - `make_chunk_edge_list()`, `Chunk_edge_list`, `Chunk_edge`, `Chunk_edge_range`, `chunk_edge_no_vertex`
   (`doc/erhe/terrain.md` "Chunk meshes").

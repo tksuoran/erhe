@@ -465,6 +465,27 @@ auto Terrain::remove_region(const glm::ivec2 region) -> std::unique_ptr<erhe::te
     return heights;
 }
 
+auto Terrain::swap_data(App_context& context, std::unique_ptr<erhe::terrain::Terrain_data>& data) -> Terrain_surface_rebuild
+{
+    ERHE_VERIFY(data);
+    Terrain_system* const system = find_terrain_system(*this);
+    ERHE_VERIFY(system != nullptr);
+    const float previous_spacing = m_data->get_sample_spacing();
+    // The chunk grid follows the sample spacing, so no chunk is kept; the detached ones hold the surface bodies rested on.
+    const Terrain_chunk_map previous_chunks = system->detach_chunks(context, *this);
+    std::swap(m_data, data);
+    // The container holds the regions at the other resolution.
+    for (const auto& [coordinate, region] : m_data->get_regions()) {
+        mark_region_dirty(coordinate);
+        mark_surface_dirty(coordinate);
+    }
+    update_region_layout();
+    Terrain_surface_rebuild rebuild{};
+    rebuild.chunks = update_all_chunks(context);
+    rebuild.bodies = system->update_swapped_collision(context, *this, previous_chunks, previous_spacing);
+    return rebuild;
+}
+
 auto Terrain::get_region_layout() const -> const Terrain_region_layout&
 {
     return m_region_layout;

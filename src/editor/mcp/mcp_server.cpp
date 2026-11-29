@@ -842,6 +842,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "terrain_add_region",             &Mcp_server::action_terrain_add_region            },
         { "terrain_remove_region",          &Mcp_server::action_terrain_remove_region         },
         { "terrain_set_surface",            &Mcp_server::action_terrain_set_surface           },
+        { "terrain_resample",               &Mcp_server::action_terrain_resample              },
         { "terrain_set_palette",            &Mcp_server::action_terrain_set_palette           },
         { "terrain_stroke",                 &Mcp_server::action_terrain_stroke                },
         { "terrain_get_tool_settings",      &Mcp_server::query_terrain_get_tool_settings      },

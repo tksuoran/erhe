@@ -152,6 +152,7 @@ private:
     // A terrain's "Terrain" group (doc/editor/terrain.md "Properties"): settings, snow height and the region grid.
     void terrain_properties           (const std::shared_ptr<Terrain>& terrain);
     void terrain_region_grid          (const std::shared_ptr<Terrain>& terrain);
+    void terrain_resample_buttons     (const std::shared_ptr<Terrain>& terrain);
     void terrain_palette_rows         (const std::shared_ptr<Terrain>& terrain);
     void terrain_surface_rule_rows    (const std::shared_ptr<Terrain>& terrain);
     void terrain_blend_slider         (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);

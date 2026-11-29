@@ -1852,6 +1852,39 @@
     "name": "terrain_set_surface"
   },
   {
+    "description": "Change a terrain's sample resolution (doc/editor/terrain.md \"Operations\") as ONE undo entry, executed at once, as the Properties window's Upsample and Downsample buttons do. The terrain keeps its place, extent and region coordinates. upsample halves the sample spacing and doubles the region size: the old samples stay and the new ones subdivide the drawn triangles, so the surface is unchanged. downsample doubles the sample spacing and halves the region size, keeping every second sample, so a downsample after an upsample gives the terrain back bit for bit. Every chunk and collision body is made anew; the checker cells are clamped to the new region size. Refused when the new sample spacing is outside 0.25 .. 16 m, the new region size is not 64 .. 1024, or the terrain would exceed 4096 x 4096 samples. Undo puts the previous data back bit for bit. The reply is the terrain_get reply plus scene_name, rebuilt_chunks and rebuilt_bodies.",
+    "inputSchema": {
+      "properties": {
+        "direction": {
+          "description": "upsample or downsample",
+          "enum": [
+            "upsample",
+            "downsample"
+          ],
+          "type": "string"
+        },
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "terrain_id": {
+          "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "type": "integer"
+        },
+        "terrain_name": {
+          "description": "Name of the terrain item (alternative to terrain_id)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "direction",
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "terrain_resample"
+  },
+  {
     "description": "Sculpt or paint a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the samples from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). paint gives the samples whose weight passes one half the palette entry; unpaint returns them to the rule; spray blends the entry in by strength * weight * time_step full blends (doc/erhe/terrain.md \"Surface map\"). The surface operations edit the surface map only: no height and no collision body changes. The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten, paint, spray, unpaint; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100 (sculpt) or 0.01 .. 10 (spray; paint and unpaint ignore it); falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad; paint and spray need entry, a palette entry that holds a material. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made), rebuilt_chunks (the chunks the stroke rebuilt) and rebuilt_bodies (the collision bodies its end built; 0 for a surface stroke).",
     "inputSchema": {
       "properties": {

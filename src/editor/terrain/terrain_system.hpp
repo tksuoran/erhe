@@ -64,6 +64,12 @@ public:
         Terrain_chunk_change                         change
     ) -> std::size_t;
 
+    // Takes every chunk out of the terrain and its mesh out of the scene, its body with it; returns the chunks.
+    [[nodiscard]] auto detach_chunks(App_context& context, Terrain& terrain) -> Terrain_chunk_map;
+    // update_collision() after Terrain::swap_data(): a body's previous surface is that of `previous_chunks`, the detached
+    // chunks of the previous sample spacing.
+    auto update_swapped_collision(App_context& context, Terrain& terrain, const Terrain_chunk_map& previous_chunks, float previous_spacing) -> std::size_t;
+
     // Takes every chunk's surface indices of the terrain's collision level and marks its collision dirty.
     void set_collision_indices(Terrain& terrain);
     // The collision build of Terrain::update_collision(); main thread. Returns the number of bodies built.
@@ -84,8 +90,12 @@ private:
     void take_collision_indices(const Terrain& terrain, Terrain_chunk& chunk) const;
     // The world box over changed chunk samples, at every height.
     [[nodiscard]] auto get_changed_bounds(const Terrain& terrain, const erhe::terrain::Sample_rectangle& changed) const -> erhe::math::Aabb;
-    // Lifts the dynamic bodies a rebuilt surface rose under by its rise; returns how many.
-    auto lift_buried_bodies(const Terrain& terrain) -> std::size_t;
+    // Builds the dirty chunks' bodies, then lifts the dynamic bodies the new surface rose under by its rise over
+    // previous_height(local x, z), empty where no previous surface is. Returns the number of bodies built.
+    template <typename Previous_height>
+    auto build_collision(Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
+    template <typename Previous_height>
+    auto lift_buried_bodies(const Terrain& terrain, const Previous_height& previous_height) -> std::size_t;
 
     Scene_root&                              m_scene_root;
     std::vector<Terrain*>                    m_terrains;

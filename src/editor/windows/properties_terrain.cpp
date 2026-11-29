@@ -69,6 +69,14 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
     add_entry(Property_row_id::properties_terrain_region_size, "Region Size", [terrain]() {
         ImGui::Text("%d x %d samples", terrain->get_data().get_region_size(), terrain->get_data().get_region_size());
     });
+    add_entry(
+        Property_row_id::properties_terrain_resolution, "Resolution",
+        [this, terrain]() {
+            terrain_resample_buttons(terrain);
+        },
+        "Upsample doubles the samples along both axes and keeps the drawn surface; downsample keeps every second sample.\n"
+        "The terrain keeps its place and extent; each is one undo entry."
+    );
     add_entry(Property_row_id::properties_terrain_counts, "Counts", [terrain]() {
         ImGui::Text(
             "%zu regions, %zu samples, %zu chunks",
@@ -408,6 +416,8 @@ void Properties::terrain_palette_rows(const std::shared_ptr<Terrain>& terrain)
         change.entries[entry] = material;
         m_context.operation_stack->queue(std::make_shared<Terrain_palette_operation>(terrain, change));
     }
+    // The capacity stays; the references go, so a closed scene's materials are not held past the frame.
+    m_terrain_palette_candidates.clear();
 }
 
 void Properties::terrain_surface_rule_rows(const std::shared_ptr<Terrain>& terrain)
@@ -455,6 +465,40 @@ void Properties::terrain_surface_rule_rows(const std::shared_ptr<Terrain>& terra
         Terrain_palette_change change{};
         change.rule = after;
         m_context.operation_stack->queue(std::make_shared<Terrain_palette_operation>(terrain, change));
+    }
+}
+
+void Properties::terrain_resample_buttons(const std::shared_ptr<Terrain>& terrain)
+{
+    const erhe::terrain::Terrain_data& data = terrain->get_data();
+    // Into stack buffers: the labels and reasons are formatted every frame.
+    char text[160];
+    char reason[256];
+    for (const erhe::terrain::Resample_direction direction : {erhe::terrain::Resample_direction::upsample, erhe::terrain::Resample_direction::downsample}) {
+        const bool             upsample = (direction == erhe::terrain::Resample_direction::upsample);
+        const std::string_view refusal  = write_terrain_resample_refusal(*terrain, direction, std::span<char>{reason, sizeof(reason) - 1});
+        reason[refusal.size()] = '\0';
+        ImGui::BeginDisabled(!refusal.empty());
+        const bool clicked = ImGui::Button(upsample ? "Upsample" : "Downsample");
+        ImGui::EndDisabled();
+        // MCP addresses the buttons as "Resolution.upsample" and "Resolution.downsample".
+        erhe::imgui::set_item_debug_role(erhe::terrain::c_str(direction));
+        ImGui::SameLine();
+        const fmt::format_to_n_result<char*> end = fmt::format_to_n(
+            text, sizeof(text) - 1, "{:.3g} m, {} -> {:.3g} m, {} samples per region side",
+            data.get_sample_spacing(), data.get_region_size(),
+            erhe::terrain::get_resampled_sample_spacing(data.get_sample_spacing(), direction),
+            erhe::terrain::get_resampled_region_size(data.get_region_size(), direction)
+        );
+        *end.out = '\0';
+        ImGui::TextUnformatted(text);
+        if (!refusal.empty()) {
+            ImGui::TextWrapped("%s", reason);
+        }
+        if (clicked) {
+            // The change site: one operation per click, run outside the ImGui iteration (the chunk build uploads buffers).
+            m_context.operation_stack->queue(std::make_shared<Terrain_resample_operation>(terrain, direction));
+        }
     }
 }
 

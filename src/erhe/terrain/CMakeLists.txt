@@ -19,6 +19,8 @@ erhe_target_sources_grouped(
     erhe_terrain/terrain_log.hpp
     erhe_terrain/terrain_raycast.cpp
     erhe_terrain/terrain_raycast.hpp
+    erhe_terrain/terrain_resample.cpp
+    erhe_terrain/terrain_resample.hpp
     erhe_terrain/terrain_surface.cpp
     erhe_terrain/terrain_surface.hpp
 )

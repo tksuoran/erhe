@@ -7,7 +7,7 @@ Stability: experimental
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
 and normal queries, the surface map with its brush and rule, the chunk mesh
-builder and the byte forms of a region. It
+builder, resampling and the byte forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
 into a scene. Every function runs on whichever thread owns the
 `Terrain_data`; the library holds no global state besides its logger.
@@ -367,6 +367,45 @@ into a scene. Every function runs on whichever thread owns the
   / 64) on each axis, `max` exclusive. Weights read no neighbour sample, so
   the rectangle is narrower than the height rule's.
 
+## Resampling
+
+`make_resampled_terrain(terrain, direction)` (`terrain_resample.hpp`) makes a
+new `Terrain_data` at twice (`Resample_direction::upsample`) or half
+(`downsample`) the sample resolution along both axes. The regions keep their
+coordinates and their extent in the local frame: the sample spacing halves
+or doubles and the region size doubles or halves, so new region R holds the
+samples of old region R. `get_resample_problem()` names a new spacing or
+region size outside the limits of "Key Types" (`Resample_problem::
+sample_spacing`, `region_size`), which `make_resampled_terrain()` asserts
+with `ERHE_VERIFY`; `get_resampled_sample_spacing()`, `get_resampled_region_size()`
+and `get_resampled_sample_count()` give the new values, so a caller checks
+its own sample limit.
+
+- Upsample: new sample (2i, 2j) is old sample (i, j). New samples (2i + 1,
+  2j), (2i, 2j + 1) and (2i + 1, 2j + 1) are the means of old (i, j) and its
+  partner (i + 1, j), (i, j + 1) or (i + 1, j + 1); where the partner is not
+  allocated (the edge of the allocated area, the missing corner where three
+  of four regions exist) the new sample is old (i, j) itself. Old (i, j) is
+  always allocated, since it lies in the new sample's region. The quad split
+  of "Coordinates" runs along the diagonal (i, j) .. (i + 1, j + 1), so the
+  four new quads of an old quad lie in its two triangles and the drawn
+  surface stays where old quads exist; the new region reaches half an old
+  spacing past the old one's last sample, so beside an unallocated region
+  the terrain gains a strip whose samples are copies of the old edge.
+- The mean is `(a + b) * 0.5f`: the sum rounds once and the halving is exact
+  (no height is subnormal), so a new sample is the correctly rounded value
+  of the old surface at its position, and the same in either order. The new
+  `get_height()` interpolates other weights over these rounded samples than
+  the old one: the two agree to a few units of rounding of the quad's
+  largest height (the test allows 8 epsilon and measures about 2).
+- Downsample: new sample (i, j) is old sample (2i, 2j), so a downsample
+  after an upsample is the original bit for bit, heights and surface map.
+- The surface map follows the heights: upsample gives new samples (2i + a,
+  2j + b), a and b in {0, 1}, the surface sample of old (i, j); downsample
+  keeps that of old (2i, 2j).
+- The new data is built once, region by region; it holds 8 bytes per new
+  sample (128 MiB at 4096 x 4096 samples) beside the source.
+
 ## Region byte form
 
 `write_region_bytes()` writes, all little endian: the magic `ERTR` (u32
@@ -431,7 +470,12 @@ the deviation, negative chunk coordinates, a known bump, skirts, the
 surface indices ending where the skirt begins, the edge list of every
 reachable shape and level against the edges of a built chunk of that
 shape), the dirty
-chunk rule, the region byte form, and the ray query (flat hits, the back
+chunk rule, the region byte form, resampling (a downsample of an upsample
+is the original bit for bit, a downsample keeps every second sample,
+`get_height()` of the upsample at 8 x 8 positions of every quad and its
+edges, region borders and the edge beside unallocated regions included,
+the samples without a partner at an edge, a three-of-four corner and a
+diagonal neighbour region, the surface map, the limits), and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,
 sparse regions, the quad diagonal, a plane at negative coordinates, and
@@ -444,3 +488,4 @@ to the grid lines and vertical).
 - [plans/terrain_implementation.md](../plans/terrain_implementation.md)
 - [plans/terrain.md](../plans/terrain.md)
 - [plans/terrain_edge_lines.md](../plans/terrain_edge_lines.md)
+- [plans/terrain_resample.md](../plans/terrain_resample.md)

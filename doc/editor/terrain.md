@@ -251,8 +251,8 @@ opening the file loads them ("Storage").
   change sites call it directly: a stroke's end (`Terrain_stroke::end()`,
   the Terrain tool's release and MCP `terrain_stroke` alike), the execute
   and undo of a stroke and of a region add or remove, the first execute of
-  a create, a collision level change and the open of a scene from its
-  container. During a stroke no body is rebuilt, so bodies rest on the
+  a create, a collision level change, the execute and undo of a resample and
+  the open of a scene from its container. During a stroke no body is rebuilt, so bodies rest on the
   surface of the stroke's start; a cancel or an abandon writes the heights
   of the start back and drops the dirty marks without a build
   (`discard_collision_changes()`), and a stroke's begin asserts that no
@@ -284,6 +284,11 @@ opening the file loads them ("Storage").
   its own underside. The bodies over the changed samples, grown by one
   cell of the collision level, are woken at every height. Each
   build logs at info the chunk count, its time and the lifted body count.
+  After a resample every chunk is new, so the previous surface under a body
+  is that of the detached chunk of the previous grid, at the previous
+  spacing (`update_swapped_collision()`): an upsample keeps the surface and
+  lifts nothing, a downsample lifts what its surface buried as a stroke
+  would; the bodies the removed chunks held up wake as the chunks leave.
 - A terrain item carries no rigid body: `physics_body_refusal()`
   (`prefabs/instance_structure.hpp`, `read_only_part_refusal()` plus the
   terrain rule) refuses MCP `create_physics_body`, `edit_physics_body` and
@@ -440,6 +445,11 @@ before the library sees a value (the library aborts on invalid input):
   region is allocated and is not the terrain's last one; a terrain without
   regions has nothing to select or sculpt, so the last region goes with the
   terrain.
+- `terrain_resample_refusal()`: the new sample spacing and region size are
+  valid (`erhe::terrain::get_resample_problem()`) and the terrain stays
+  within 4096 x 4096 samples; `write_terrain_resample_refusal()` writes the
+  same reason into a caller's buffer without allocating (the Properties
+  row formats it every frame).
 - `snow_height_refusal()`: finite, within +-1e5 m.
 - `checker_cells_refusal()`: a power of two from `min_checker_cells` (2)
   to the terrain's region size.
@@ -490,6 +500,28 @@ before the library sees a value (the library aborts on invalid input):
   (`Terrain_stroke_application::applied_live`), its first execute changes
   nothing and rebuilds nothing; redo writes the after side. A later
   execute refuses when the terrain left its scene.
+- `Terrain_resample_operation` (`terrain/terrain_region_operation.hpp`)
+  upsamples or downsamples the terrain (`erhe::terrain::Resample_direction`,
+  `doc/erhe/terrain.md` "Resampling"); it keeps its place, extent and region
+  coordinates. Its first execute checks `terrain_resample_refusal()` again
+  and makes the resampled data once; each side then swaps the data the
+  operation keeps with the terrain's (`Terrain::swap_data()`), so undo puts
+  the previous data back bit for bit and nothing is copied a second time.
+  The chunk grid follows the sample spacing, so a swap detaches every chunk
+  (`Terrain_system::detach_chunks()`: the meshes leave the scene and their
+  bodies the world) and builds the chunks of the new data as a new terrain's
+  (`update_all_chunks()`), then every body (`update_swapped_collision()`,
+  "Collision"); the height range and the region layout follow, navigation
+  sees the chunks leave and enter its input, and the content on the terrain
+  stays where it is, as over a height stroke. Execute clamps the checker
+  cells to the new region size and its undo restores them. A stroke open
+  when the operation is queued holds it back as it holds any operation
+  ("Strokes"), and the stroke and region operations recorded before it are
+  undone after its undo, on the data they were made on. `get_rebuild()`
+  holds the chunks and bodies built. A swap logs at info its time: in the
+  Release headless build about 10 ms per chunk with its body (the verify
+  script's 5 regions of 128 samples: 80 chunks in 0.8 s for the upsample,
+  20 in 0.2 s for its undo).
 - A `Terrain_region_operation` execute, undo or redo sends
   `Terrain_regions_changed_message` (the terrain's id) on the
   `App_message_bus`.
@@ -513,6 +545,12 @@ A single selected terrain shows the Terrain group in the Properties window
 
 - Sample Spacing, Region Size, Counts (regions, samples, chunks) and Height
   Range, read-only; the range is the item's kept height range.
+- Resolution: an Upsample and a Downsample button, each followed by the
+  current and the resulting sample spacing and region size; a click queues
+  one `Terrain_resample_operation`. A button the terrain refuses
+  (`write_terrain_resample_refusal()`) is disabled with the reason under
+  it. MCP addresses them as `Resolution.upsample` and
+  `Resolution.downsample` (item roles).
 - Snow Height: the drag edits a copy, and its release queues one
   `Terrain_surface_operation`, so the chunks are rebuilt once per
   committed edit.
@@ -641,7 +679,9 @@ without the section, or without the version 2 fields, reads the defaults.
   gives a brush wherever its surface is hovered. During a stroke only the
   stroke's terrain gives a brush.
   The brush radius is the configured radius within the hovered terrain's
-  `get_max_brush_radius()`.
+  `get_max_brush_radius()`, read at each brush update and each stroke's
+  begin, so a resample's new spacing applies from the next hover and the
+  next stroke.
 - `tool_render()` draws two circles of 64 segments laid on the terrain
   surface, each point at the terrain's height (a segment whose end has no
   quad under it is left out): the radius and the falloff start, radius * (1
@@ -771,7 +811,11 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
   The surface map has its own set (`get_dirty_surface_regions()`), marked by
   `update_surface_chunks()` (surface strokes, their undo and redo) and by
   `add_region()` and `insert_region()`: a height stroke leaves it, a surface
-  stroke leaves the heights' set. `remove_region()` drops both marks. `update_all_chunks()` (a new
+  stroke leaves the heights' set. `remove_region()` drops both marks. `swap_data()` (a resample and its
+  undo) marks every region in both sets, since the container holds them at
+  the other resolution: the next save rewrites every region and surface map
+  and removes the surface items of unpainted regions, and a save, an undo
+  and a save rewrite them again. `update_all_chunks()` (a new
   terrain, the snow height) rebuilds without marking. The terrain item
   itself (name, translation, visibility, the surface settings, palette,
   rule, region list) is
@@ -933,7 +977,7 @@ addresses a terrain takes `terrain_id` (a non-negative integer) or
 `terrain_name`, or none when the scene has exactly one terrain. Every
 argument is checked for its type and range and refused with an MCP error.
 The editing tools (`terrain_create`, `terrain_add_region`,
-`terrain_remove_region`, `terrain_set_surface`, `terrain_set_palette`) run their operation through
+`terrain_remove_region`, `terrain_set_surface`, `terrain_set_palette`, `terrain_resample`) run their operation through
 `Operation_stack::execute_now()`: during a live edit (a drag held open) the
 operation is refused and the reply is the reason; behind a scene save hold
 it is queued and the reply is the scene name, the terrain's id and `queued:
@@ -1008,6 +1052,12 @@ not met in practice).
   the `terrain_get` fields plus `recorded`, `rebuilt_chunks` (every chunk
   for a snow height change, none otherwise) and `rebuilt_bodies` (every
   chunk's body for a collision level change, none otherwise).
+- `terrain_resample`: `direction` (`upsample` or `downsample`); refused by
+  `terrain_resample_refusal()` with the reason, and a missing or other
+  direction, an unknown argument, or a `terrain_id` that names no terrain (a
+  chunk's id among them) is refused with an MCP error. Executes one
+  `Terrain_resample_operation` and replies with the `terrain_get` fields
+  plus `rebuilt_chunks` and `rebuilt_bodies`.
 - `terrain_stroke`: `operation` (raise, lower, smooth, flatten, paint,
   spray, unpaint), `radius`, `strength` (default 5, spray 1), `falloff`,
   `points` (world [x, z], 1 .. 4096), `time_step` (default 1/60 s) and, for
@@ -1292,7 +1342,29 @@ line pixels of level 0 at the coarser levels, every quarter keeps at least
 0.1 of them and the near quarter at least 0.7;
 a raise stroke leaves every chunk with a list and the list count unchanged,
 and the lines change where the surface rose; no warning or error in the
-log, and none of the indexed ribbon variants in the whole run). `--keep`
+log, and none of the indexed ribbon variants in the whole run) and
+`--only-resample` (a painted noise terrain of 2 x 2 regions of 128 at 1 m with
+a flat fifth region and 128 checker cells: the paint stroke recorded before
+an upsample undoes after its undo on the original data and redo upsamples
+the painted terrain again; an upsample halves the spacing,
+doubles the region size, keeps the regions and quadruples the samples, chunks
+and painted samples as one undo entry, builds a body per chunk with none
+dirty, marks every region dirty in both sets and keeps the kept height
+range; `terrain_get_height` at 15 points agrees within 0.1 mm and the world
+positions of a down-angled view (Shader Debug 36) within 5 cm in all but
+0.5% of the pixels, while those after a downsample, the control, do not; a
+stroke records on the upsampled terrain; a box asleep on the flat region
+stays within 1 cm and asleep again; undo and redo restore the states; a
+downsample after the upsample is the original bit for bit; a downsample of
+the original clamps the checker cells to 64 and its undo restores 128; the
+refusals of a 0.25 m spacing, a region size of 64, a bad or missing
+direction, an unknown argument, a chunk id and 17 regions of 512 (the
+sample limit) change nothing; the Properties buttons are disabled on the
+refused terrain and a click upsamples; a save after the upsample rewrites
+every region at 256 over those of 128, its undo marks every region dirty,
+the next save rewrites them at 128 and reopens as the original, and the
+upsampled terrain saved elsewhere reopens as it was; no warning or error
+besides the GPU timer pool warning). `--keep`
 keeps the work directory with the images.
 
 ## Future work

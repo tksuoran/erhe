@@ -769,6 +769,56 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     return make_json_content(reply).dump();
 }
 
+auto Mcp_server::action_terrain_resample(const json& args) -> std::string
+{
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "direction"});
+    if (unknown.has_value()) {
+        return make_error_content(fmt::format("terrain_resample: unknown argument '{}'", unknown.value()));
+    }
+    std::string error;
+    std::string scene_name;
+    if (!read_string(args, "scene_name", "", scene_name, error)) {
+        return make_error_content("terrain_resample: " + error);
+    }
+    Scene_root* const scene_root = find_scene(scene_name);
+    if (scene_root == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    // A part id (a chunk, the material) names no terrain and is refused here.
+    Terrain* const terrain = find_terrain(*scene_root, args, error);
+    if (terrain == nullptr) {
+        return make_error_content("terrain_resample: " + error);
+    }
+    std::string direction_name;
+    if (!args.contains("direction") || !read_string(args, "direction", "", direction_name, error)) {
+        return make_error_content("terrain_resample: give 'direction' as \"upsample\" or \"downsample\"");
+    }
+    erhe::terrain::Resample_direction direction = erhe::terrain::Resample_direction::upsample;
+    if (direction_name == erhe::terrain::c_str(erhe::terrain::Resample_direction::downsample)) {
+        direction = erhe::terrain::Resample_direction::downsample;
+    } else if (direction_name != erhe::terrain::c_str(erhe::terrain::Resample_direction::upsample)) {
+        return make_error_content(fmt::format("terrain_resample: 'direction' must be \"upsample\" or \"downsample\", not '{}'", direction_name));
+    }
+    const std::optional<std::string> refusal = terrain_resample_refusal(*terrain, direction);
+    if (refusal.has_value()) {
+        return make_error_content("terrain_resample: " + refusal.value());
+    }
+    const std::shared_ptr<Terrain> terrain_shared = std::static_pointer_cast<Terrain>(terrain->shared_from_this());
+    const std::shared_ptr<Terrain_resample_operation> operation = std::make_shared<Terrain_resample_operation>(terrain_shared, direction);
+    const Operation_outcome outcome = m_context.operation_stack->execute_now(operation);
+    if (outcome == Operation_outcome::refused) {
+        return make_error_content("terrain_resample: " + operation->get_error());
+    }
+    if (outcome == Operation_outcome::deferred) {
+        return make_json_content({{"scene_name", scene_name}, {"terrain_id", terrain->get_id()}, {"queued", true}}).dump();
+    }
+    json reply = terrain_to_json(*terrain);
+    reply["rebuilt_chunks"] = operation->get_rebuild().chunks;
+    reply["rebuilt_bodies"] = operation->get_rebuild().bodies;
+    reply["scene_name"]     = scene_name;
+    return make_json_content(reply).dump();
+}
+
 auto Mcp_server::action_terrain_set_palette(const json& args) -> std::string
 {
     const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "entries", "rule"});
