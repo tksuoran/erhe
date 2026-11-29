@@ -189,7 +189,10 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 - follow: on a flat terrain a raise under a resting box, a static box, a box sunk into the ground in the brush's
   falloff band and a child of the resting box (on the ground beside it) moves the three boxes by the rise under each
   origin and the child once with its parent, in the stroke's one undo entry (moved_content 3); a box hovering 2.5 m
-  above the ground, a resting box with lock_translation_y, a box beyond the stroke and an empty stay; the static box's
+  above the ground, a resting box with lock_translation_y, a box locked by lock_items (its unlocked child on the ground
+  follows), a box beyond the stroke and an empty stay; joined blocks and a row of three joined walls move rigidly with
+  their first piece, joins kept, and a raise under the middle wall alone moves none; a prefab instance with an empty
+  root follows as one node with its parts' local transforms unchanged; the static box's
   body follows its node; a dynamic box is lifted by the lift rule alone; undo and redo put the heights and every pose
   back together; a lower moves the same boxes back; move_content false and a walkability stroke move nothing; the
   Terrain tool's release follows, its Escape and Move Content off move nothing; the walk over about 2,000 meshes is
@@ -7495,13 +7498,17 @@ def run_follow(editor):
     nodes["hover"]  = follow_box(editor, scene, "hover box", cx - 3.0, s + 3.0, cz)                  # clear of the ground
     nodes["locked"] = follow_box(editor, scene, "locked box", cx, s + 0.5, cz + 3.0)
     nodes["far"]    = follow_box(editor, scene, "far box", 100.0, s + 0.5, 100.0)                    # outside the stroke
+    nodes["edit locked"] = follow_box(editor, scene, "edit locked box", cx, s + 0.5, cz - 6.0)        # lock_items: it stays
+    # Per node, as the edit lock is elsewhere: an unlocked child standing on the ground follows its own rise.
+    nodes["locked child"] = follow_box(editor, scene, "locked child box", cx + 0.75, s + 0.25, cz - 6.0, size=0.5, parent=nodes["edit locked"])
     empty = editor.call("create_node", {"scene_name": scene, "name": "empty", "position": [cx - 1.0, s, cz - 1.0]})
     editor.wait_idle()
     nodes["empty"] = empty.get("node_id", empty.get("id"))
     editor.call("set_item_flags", {"scene_name": scene, "ids": [nodes["locked"]], "flags": ["lock_translation_y"]})
+    editor.call("lock_items", {"scene_name": scene, "ids": [nodes["edit locked"]]})
     editor.wait_idle()
-    followers = ("rest", "static", "sunk")
-    stayers   = ("hover", "locked", "far", "empty")
+    followers = ("rest", "static", "sunk", "locked child")
+    stayers   = ("hover", "locked", "far", "empty", "edit locked")
 
     editor.call("toggle_physics", {"enabled": True})
     editor.call("advance_time", {"mode": "manual"})
@@ -7520,8 +7527,8 @@ def run_follow(editor):
         h1 = {name: follow_height(editor, scene, p0[name][0], p0[name][2]) for name in nodes}
         rise = {name: h1[name] - h0[name] for name in nodes}
         entries = undo_entries(editor)
-        check("follow: a raise records one undo entry and replies moved_content 3 (the resting, the static and the sunk box)",
-              raised.get("recorded") and (raised.get("moved_content") == 3) and (len(entries) == depth + 1),
+        check("follow: a raise records one undo entry and replies moved_content 4 (the resting, the static, the sunk box and the edit locked box's child)",
+              raised.get("recorded") and (raised.get("moved_content") == 4) and (len(entries) == depth + 1),
               f"moved {raised.get('moved_content')}, depth {len(entries)} / {depth + 1}")
         check("follow: the raise lifted the ground 2 m under the resting box and less, but some, under the sunk box in the falloff band",
               (abs(rise["rest"] - 2.0) <= 1.0e-4) and (0.05 < rise["sunk"] < 1.95), f"rises {rise['rest']}, {rise['sunk']}")
@@ -7540,7 +7547,7 @@ def run_follow(editor):
         check("follow: the dynamic box was lifted by the lift rule alone, by the rise under it and not twice",
               (dynamic_y1 is not None) and (abs(dynamic_y1 - (dynamic_y0 + 2.0)) <= 0.05), f"y {dynamic_y0} -> {dynamic_y1}")
         line = follow_last_line(log_start)
-        check("follow: the stroke's end logs the walk with its node count, candidates and 3 moved", ("3 moved" in line) and ("nodes walked" in line), line[-200:])
+        check("follow: the stroke's end logs the walk with its node count, candidates and 4 moved", ("4 moved" in line) and ("nodes walked" in line), line[-200:])
 
         editor.call("undo")
         editor.wait_idle()
@@ -7560,7 +7567,7 @@ def run_follow(editor):
         p2 = follow_positions(editor, scene, nodes)
         h2 = {name: follow_height(editor, scene, p0[name][0], p0[name][2]) for name in nodes}
         fall = {name: h2[name] - h1[name] for name in nodes}
-        check("follow: a lower moves the same three boxes", lowered.get("recorded") and (lowered.get("moved_content") == 3), str(lowered.get("moved_content")))
+        check("follow: a lower moves the same four boxes", lowered.get("recorded") and (lowered.get("moved_content") == 4), str(lowered.get("moved_content")))
         for name in followers:
             check(f"follow: the {name} box sank by the rise under its origin, back to its first height",
                   (abs(p2[name][1] - (p1[name][1] + fall[name])) <= 1.0e-4) and (abs(p2[name][1] - p0[name][1]) <= 1.0e-3) and (fall[name] < -0.05),
@@ -7606,7 +7613,7 @@ def run_follow(editor):
         joined_links = editor.call("level_get_connections", {"scene_name": scene, "node_id": walls["joined"]}).get("connections", [])
         check("follow: of two blocks joined by a connector the first follows the rise under its origin and the joined one moves with its join, "
               "not by the different rise under its own origin, and stays joined",
-              (wall_stroke.get("moved_content") == 1) and (abs(first_delta[1] - (wh1["first"] - wh0["first"])) <= 1.0e-4)
+              (wall_stroke.get("moved_content") == 2) and (abs(first_delta[1] - (wh1["first"] - wh0["first"])) <= 1.0e-4)
               and all(abs(a - b) <= 1.0e-4 for a, b in zip(first_delta, joined_delta))
               and (abs((wh1["joined"] - wh0["joined"]) - first_delta[1]) > 0.05) and all(c.get("joined") for c in joined_links) and joined_links,
               f"moved {wall_stroke.get('moved_content')}, first {w0['first']} -> {w1['first']}, joined {w0['joined']} -> {w1['joined']}, "
@@ -7615,11 +7622,104 @@ def run_follow(editor):
         editor.wait_idle()
         check("follow: undo puts both blocks back", follow_positions(editor, scene, walls) == w0, json.dumps(follow_positions(editor, scene, walls)))
 
+        run_follow_walls(editor, scene)
+        run_follow_instance(editor, scene)
+
         run_follow_tool(editor, scene, nodes)
     finally:
         editor.call("toggle_physics", {"enabled": False})
         editor.call("advance_time", {"mode": "wall_clock"})
     run_follow_cost(editor)
+
+
+def follow_links_joined(editor, scene, ids):
+    links = [c for node_id in ids for c in editor.call("level_get_connections", {"scene_name": scene, "node_id": node_id}).get("connections", [])]
+    return bool(links) and all(c.get("joined") for c in links), links
+
+
+def run_follow_walls(editor, scene):
+    """F9 a: a connector-joined row of walls is one unit, moved rigidly by the rise under its first wall."""
+    s = FOLLOW_SURFACE
+    first = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "architecture.wall", "name": "wall 1", "position": [70.0, s, 80.0]}]})["pieces"][0]
+    editor.wait_idle()
+    ids = [first["id"]]
+    for name in ("wall 2", "wall 3"):
+        placed = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": "architecture.wall", "name": name,
+                                                    "connect": {"connector": "start", "to_piece_id": ids[-1], "to_connector": "end"}}]})["pieces"][0]
+        editor.wait_idle()
+        ids.append(placed["id"])
+    walls = {f"wall {i + 1}": node_id for i, node_id in enumerate(ids)}
+    w0 = follow_positions(editor, scene, walls)
+    joined0, _ = follow_links_joined(editor, scene, ids)
+    # A full falloff: the rise differs under each wall's origin.
+    reply = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[[72.0, 80.0]], radius=14.0, strength=2.0, falloff=1.0, time_step=1.0, shape="circle")
+    w1 = follow_positions(editor, scene, walls)
+    rises = {name: follow_height(editor, scene, w0[name][0], w0[name][2]) - s for name in walls}
+    deltas = {name: [b - a for a, b in zip(w0[name], w1[name])] for name in walls}
+    joined1, links = follow_links_joined(editor, scene, ids)
+    check("follow walls: a row of three joined walls over a raised area moves rigidly with its first wall, by the rise under it, every join still joined",
+          joined0 and joined1 and (reply.get("moved_content") == 3) and (abs(deltas["wall 1"][1] - rises["wall 1"]) <= 1.0e-4)
+          and all(abs(a - b) <= 1.0e-4 for name in walls for a, b in zip(deltas[name], deltas["wall 1"]))
+          and (abs(rises["wall 3"] - rises["wall 1"]) > 0.05),
+          f"moved {reply.get('moved_content')}, deltas {json.dumps(deltas)}, rises {json.dumps(rises)}, links {json.dumps(links)[:300]}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("follow walls: undo puts the row back", follow_positions(editor, scene, walls) == w0, json.dumps(follow_positions(editor, scene, walls)))
+    # Only the middle wall's ground: the row's first wall stands on unchanged ground, so the row stays and keeps its joins.
+    reply = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[[76.0, 80.0]], radius=2.5, strength=0.5, falloff=0.0, time_step=1.0, shape="circle")
+    w2 = follow_positions(editor, scene, walls)
+    middle_rise = follow_height(editor, scene, w0["wall 2"][0], w0["wall 2"][2]) - s
+    joined2, links = follow_links_joined(editor, scene, ids)
+    check("follow walls: a raise under the middle wall alone moves no wall of the row (it follows its first wall, whose ground is unchanged) and keeps every join",
+          (reply.get("moved_content") == 0) and (w2 == w0) and joined2 and (middle_rise > 0.1),
+          f"moved {reply.get('moved_content')}, middle rise {middle_rise}, links {json.dumps(links)[:300]}")
+    editor.call("undo")
+    editor.wait_idle()
+
+
+def run_follow_instance(editor, scene):
+    """A prefab instance is one unit: its root follows by the rise under its origin, its sealed parts ride it."""
+    s = FOLLOW_SURFACE
+    point = [20.0, 100.0]
+    before = {n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
+    editor.call("instantiate_prefab", {"scene_name": scene, "path": "res/editor/assets/SM_Deccer_Cubes_Textured.glb", "position": [point[0], s, point[1]]})
+    carrier = None
+    for _ in range(600):
+        editor.wait_frames(2)
+        added = [n for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if n["id"] not in before]
+        carriers = [n for n in added if editor.call("get_node_details", {"scene_name": scene, "node_id": n["id"]}).get("composition_arcs")]
+        if carriers:
+            carrier = carriers[0]["id"]
+            break
+    editor.wait_idle()
+    check("follow instance setup: instantiate_prefab made an instance carrier", carrier is not None, "")
+    if carrier is None:
+        return
+    details = editor.call("get_node_details", {"scene_name": scene, "node_id": carrier})
+    # The instance's lowest point 5 cm into the ground.
+    low = details["subtree_world_aabb"]["min"][1]
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": carrier, "translation": [point[0], details["world_position"][1] + (s - 0.05 - low), point[1]]})
+    editor.wait_idle()
+    parts = [n["id"] for n in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if (n["id"] not in before) and (n["id"] != carrier)]
+
+    def locals_of():
+        return {i: editor.call("get_node_details", {"scene_name": scene, "node_id": i}).get("local_transform") for i in parts}
+
+    c0 = follow_position(editor, scene, carrier)
+    l0 = locals_of()
+    h0 = follow_height(editor, scene, c0[0], c0[2])
+    reply = follow_call(editor, scene, "terrain_stroke", operation="raise", points=[point], **FOLLOW_STROKE)
+    c1 = follow_position(editor, scene, carrier)
+    l1 = locals_of()
+    rise = follow_height(editor, scene, c0[0], c0[2]) - h0
+    check("follow instance: an instance whose root is an empty, standing on the ground, follows as one node: its root rises by the rise under its origin, "
+          "one moved node, no part's local transform changed",
+          details.get("mesh") is None and parts and (reply.get("moved_content") == 1) and (abs(c1[1] - (c0[1] + rise)) <= 1.0e-4) and (rise > 1.0) and (l1 == l0),
+          f"root mesh {details.get('mesh') is not None}, parts {len(parts)}, moved {reply.get('moved_content')}, root {c0} -> {c1}, rise {rise}, "
+          f"changed parts {[i for i in parts if l0[i] != l1[i]][:5]}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("follow instance: undo puts the root back with the parts unchanged", (follow_position(editor, scene, carrier) == c0) and (locals_of() == l0), "")
 
 
 def run_follow_tool(editor, scene, nodes):

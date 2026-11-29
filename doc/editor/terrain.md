@@ -401,19 +401,35 @@ stroke, region operations, a resample and a moved terrain move no content.
   runs once, before the stroke's record moves into its operation, over the
   stroke's scene from the root's children down. It does not enter a
   `session_only`, render proxy or draw mode proxy node, a terrain, a kit
-  layout node (its generated elements stay, F10 a), a kit piece with a
-  connector attachment record or a surface attached piece (each moves with
-  what places it, F9 a), or a node with a dynamic body (the lift rule of
-  "Collision" and the simulation move it). Every other node is tested, and
-  the walk descends only below a node that does not follow: a node that
+  layout node (its generated elements stay, F10 a), a surface attached
+  piece (it rides its support) or a node with a dynamic body (the lift rule
+  of "Collision" and the simulation move it). Every other node is tested,
+  and the walk descends only below a node that does not follow: a node that
   follows carries its subtree along the scene graph.
 - A node follows when it is a content mesh (`Item_flags::content`) without
-  `lock_translation_y` (F8 a; the Properties window's Channel Locks group,
-  MCP `set_item_flags`), its world origin lies over a quad touching the
-  record's tiles, the height there changed, and the surface under the origin
-  before the stroke lies within the mesh's world bounds in height grown by
-  0.1 m (F3 a): content resting on the ground or sunk into it follows,
-  content clear above it stays. Empties, lights and cameras do not follow.
+  `lock_translation_y` or `lock_edit` (F8 a; the Properties window's
+  Channel Locks group, MCP `set_item_flags` and `lock_items`), its world
+  origin lies over a quad touching the record's tiles, the height there
+  changed, and the surface under the origin before the stroke lies within
+  the mesh's world bounds in height grown by 0.1 m (F3 a): content resting
+  on the ground or sunk into it follows, content clear above it stays.
+  Empties, lights and cameras do not follow. A lock holds the node alone,
+  as the edit lock does elsewhere (a bone pose write skips the locked bone):
+  the walk descends below a locked node and tests its children.
+- A prefab instance (a prim carrying a composition arc,
+  `is_instance_carrier()`) is one unit: the standing test reads the world
+  bounds of every mesh of its subtree and the carrier's origin, the carrier
+  alone moves, and the walk never enters it, so no sealed part moves.
+- Pieces joined by connector records (`Kit_piece.attachment`, every record
+  of the scene, joined transitively) are one unit, moved rigidly (F9 a): its
+  root is the piece no join places (of several, or in a closed cycle, the
+  one of the lowest item id); the root's own standing test and the rise
+  under its origin decide, and every member not below another member moves
+  by that rise, so no join is fitted or detached. A unit stays when a record
+  does not resolve (its target missing or ambiguous) or a member is locked,
+  sealed, below a kit layout node or a terrain, or has a dynamic body. Raised
+  under a middle wall alone, a row stays with its joins, the ground buried
+  under that wall.
 - The before height is `erhe::terrain::get_before_height()` of the record
   and the after height `Terrain_data::get_height()`, both over the level 0
   triangles the chunk mesh draws. A follower's translation moves along the
@@ -434,7 +450,8 @@ stroke, region operations, a resample and a moved terrain move no content.
   with the nodes walked, the candidates (content meshes over the record),
   the moved count and the times of the walk and of the moves. Measured in
   the Release headless build: 2156 nodes (2025 boxes on a 128 x 128 m
-  terrain), 529 candidates, 42 moved: walk 1.5 ms, moves 1.8 ms.
+  terrain, no connection records), 529 candidates, 42 moved: walk 1.4 -
+  2.1 ms, moves 1.2 - 1.9 ms over several runs.
 
 ## Navigation
 
@@ -2138,13 +2155,20 @@ a static box, a box sunk into the ground in the falloff band and a child of
 the resting box standing on the ground beside it moves the three boxes by
 the rise under each origin and the child once with its parent, one undo
 entry with `moved_content` 3; a box 2.5 m clear above the ground, a resting
-box with `lock_translation_y`, a box beyond the stroke and an empty stay;
+box with `lock_translation_y`, a box beyond the stroke, an empty and a box
+locked by `lock_items` stay, while that box's unlocked child standing on
+the ground follows its own rise;
 the static box's body follows its node; a dynamic box rises by the lift rule
 alone, once; undo and redo give the heights and every pose back together;
 a lower moves the same boxes back; `move_content` false and a walkability
 stroke move nothing, a non-boolean `move_content` is refused; of two blocks
 joined by a connector, the first follows its own rise and the joined one
-moves with its join, staying joined, and undo puts both back; the Terrain
+moves with its join, staying joined, and undo puts both back; a row of
+three joined walls over a raise of full falloff moves rigidly by the rise
+under its first wall with every join joined, and a raise under the middle
+wall alone moves no wall and keeps the joins; a Deccer cubes prefab
+instance (an empty root) sunk 5 cm into the ground follows as one node,
+none of its parts' local transforms changing; the Terrain
 tool: Move Content on by default and shown in Tool Properties, a release
 moves the resting box by the rise under it, Escape and Move Content off move
 nothing; the walk over about 2,000 meshes is logged with its time; no
