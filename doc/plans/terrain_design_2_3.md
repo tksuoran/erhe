@@ -258,6 +258,12 @@ worktree at its own checks; the user's windowed test is open:
   (`doc/plans/terrain_height_blend.md` R6 - R8).
 - The isotropic map solver, library only (the same plan as the texture
   coordinates, increment 2 step 1).
+- The brush shape (Sphere, the default, or Circle) with the sphere drawn
+  at the cursor, and Smudge and Material Smudge carrying a brush-sized
+  patch of samples with the "Anchor Smudge Patch to Samples" option
+  (`doc/editor/terrain.md` "Terrain tool", `doc/erhe/terrain.md`
+  "Smudge"). `--only-sculpt` passes in the worktree; the cursor drawing
+  has not been looked at.
 
 Built on the user's instruction "skip testing, I'll test myself": the
 editor compiles (the merged `main` was built once in the headless tree),
@@ -292,6 +298,10 @@ Choices the orchestrator made that the user has not ruled on:
   Smudge read Spray Strength.
 - Upsample subdivides the drawn triangles; Downsample keeps every second
   sample (`doc/plans/terrain_resample.md` C1 - C3).
+- The sphere's centre is the terrain under the brush centre at each dab;
+  the single carried value of the smudges is removed, not kept as a
+  mode; a smudge's pickup covers the whole patch square; MCP
+  `terrain_stroke` defaults to the sphere.
 
 For the final pass, besides the list under "Build order":
 
@@ -304,6 +314,12 @@ For the final pass, besides the list under "Build order":
   methods (`--only-uv`); their numeric thresholds are estimates.
 - `--only-regions` after the Method combo and the Isotropy slider went
   into the Texture Coordinates row.
+- `--only-surface` fails 5 of 79 checks (worktree run of 2026-11-29),
+  none about the brush shape or the smudges: a scene saved after a
+  palette material was deleted reopens with "palette entry 2 names
+  material 'Surface Snow', which the scene does not have" (3 checks and
+  the log check), and "material smooth blends the boundary on both
+  sides" (entry 3 at sample -39 falls below one half after 30 dabs).
 - The layered shader variant compile test with the three debug modes.
 - The Vulkan validation run with edge lines on (the indexed ribbon
   variants), with the Terrain UV source, with a height map, and with each
