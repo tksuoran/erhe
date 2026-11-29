@@ -98,8 +98,9 @@ coder; the orchestrator reviews the diff. The checks are
 
 ## State
 
-Built, in one step: S1 to S4 as specified; the orchestrator's review and
-the user's windowed test are next. Where the requirements were silent the
+Built, in one step: S1 to S4 as specified, and reviewed by the
+orchestrator; the user's windowed test is next. A body buried by a
+downsampled surface being lifted has no check. Where the requirements were silent the
 coder chose, each written into the document that holds the behavior:
 
 - The partner rule of S1.2 is per new sample: (2i + 1, 2j), (2i, 2j + 1)

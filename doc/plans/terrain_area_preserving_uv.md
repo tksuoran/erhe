@@ -403,7 +403,7 @@ Build order of increment 2:
 
 ### State of increment 2 step 1
 
-Built in `erhe::terrain` with unit tests; the review is next, then step 2.
+Built in `erhe::terrain` with unit tests.
 Where the rulings were silent the coder chose, each stated with its reason in
 `doc/erhe/terrain.md` "Isotropic map":
 
@@ -427,7 +427,8 @@ Where the rulings were silent the coder chose, each stated with its reason in
 
 ### State of increment 2 step 2
 
-Built; the review is next, then the user test. The verify checks of
+Built and compiled, cherry-picked without a review of the diff; the user
+test is next. The verify checks of
 `scripts/terrain_verify.py --only-uv` for the methods are written and not
 yet run. Where the rulings were silent the coder chose, each written into
 `doc/editor/terrain.md` "Texture coordinates" and "Properties":

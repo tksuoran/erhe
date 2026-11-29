@@ -30,6 +30,26 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
 - A design choice a review forces mid-build is made, written into the plan
   and told to the user with the alternatives, not parked as a question
   (the height share rule of height blending, 2026-11-29).
+- In a fast build-and-test round the user tests every change himself
+  right away: "skip testing, I'll test myself" (user, 2026-11-29). The
+  coder then makes the editor compile, runs only fast unit tests of its
+  own change, writes the verify checks without running them, and commits
+  on its worktree branch; the orchestrator cherry-picks and says plainly
+  what was not run. The unrun checks are listed for the final pass
+  (`doc/plans/terrain_design_2_3.md` "State on 2026-11-29").
+- The user may ask for a change "yourself, no additional agent" (user,
+  2026-11-29, the shader debug modes and the per button tool settings):
+  the orchestrator then edits the main checkout directly.
+- While the user builds and runs the editor from the main clone, coders
+  work in a worktree with its own build tree ("if you use worktree then
+  you can code", user, 2026-11-29); the main clone's sources change only
+  by a cherry-pick, which the orchestrator announces since it makes the
+  user's next build incremental over new sources.
+- When the Fable reviewer is not available (the usage limit, 2026-11-29)
+  the orchestrator reviews the diff itself: "use opus coder, you review
+  yourself" (user, 2026-11-29).
+- The user answers a plan's questions in one line ("proceed with your
+  suggestions"): write the plan's questions with a recommendation each.
 - The orchestrator applies a review's last small fixes itself when the
   coder is out of context, reruns the step's group and says in the report
   that the change was not reviewed again.
@@ -68,6 +88,26 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   callbacks queued in one frame run in reverse.
 - A step that adds Properties rows runs `--only-regions` (the region grid
   is clicked by position) besides its own group.
+
+- A brief for a step that adds or widens a Properties row names
+  `--only-regions` among its runs: two coders in a row left it out and the
+  Terrain group's rows pushed the region grid out of the pane (found at
+  the review on 2026-11-29). New rows go at the end of the group, below
+  the grid.
+- Two coders in two worktrees edit shared files safely when each brief
+  names the other's files and tells the coder to keep its edits local
+  (the terrain MCP file, `mcp_tools.json`, the terrain document); the only
+  cherry-pick conflicts then are `CHANGELOG.md` and the plan documents the
+  orchestrator also edits. The merged `main` is compiled once afterwards.
+- A coder's design that reads right can rest on a wrong premise about the
+  existing code (chunk texcoords restarting at 0 per region, which would
+  have put a texture seam on every region border): the brief's "check the
+  design against the code and report where it does not hold" is what made
+  the coder find it.
+- A fold in a multi-level solver came from the level scheme (an odd grid
+  side coarsened to cover one cell more than the fine grid), not from the
+  step control: ask for the stage that first shows the defect before
+  asking for a guard.
 
 ## Verify script traps
 

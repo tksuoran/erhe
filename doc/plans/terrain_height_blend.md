@@ -171,6 +171,10 @@ Invert switch is a one-line change.
 The remaining step is one commit and one coder brief, its diff reviewed
 before the commit (`doc/agents/orchestration_harness.md`).
 
+The shared height map (R6 - R8) is built and its verify checks ran in a
+worktree; the user's windowed test of it is open, and the user has not
+ruled on the order's polarity.
+
 4. After the user's test of the shared height map: the measurement of
    H4.4, and the final pass of `doc/plans/terrain_design_2_3.md` (whole
    suites, validation run, measurements, the Box3D build), run once for

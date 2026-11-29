@@ -231,6 +231,93 @@ What no step has checked, for the final pass to cover:
   navigation mesh stale; the open of a 1024 x 1024 sample terrain takes
   about 2.2 s on the main thread (1.7 s chunks, 0.46 s collision bodies).
 
+## State on 2026-11-29
+
+The handoff of the session of 2026-11-29: what is on `main` (unpushed),
+who has looked at it, what is open. Each feature's own state is in its
+plan.
+
+Tested windowed by the user and accepted:
+
+- Increments 2 and 3, and height blending with per material heights
+  (since replaced by the shared height map).
+- Edge lines on terrain (`doc/plans/terrain_edge_lines.md`).
+- The crease shadow lines: a preset combination removes them
+  (`doc/plans/open_items.md` "Rendering features").
+
+Built, each diff reviewed by the orchestrator or a reviewer and run in a
+worktree at its own checks; the user's windowed test is open:
+
+- The edge line depth bias and ribbon depth, every mesh
+  (`doc/erhe/scene_renderer.md` "Edge line depth").
+- Upsample and Downsample (`doc/plans/terrain_resample.md`).
+- Generated texture coordinates by the area transport map, the background
+  job, the fold fix (`doc/plans/terrain_area_preserving_uv.md`).
+- The Terrain UV texture source (the same plan, step 4).
+- One shared height map per terrain, palette order blend
+  (`doc/plans/terrain_height_blend.md` R6 - R8).
+- The isotropic map solver, library only (the same plan as the texture
+  coordinates, increment 2 step 1).
+
+Built on the user's instruction "skip testing, I'll test myself": the
+editor compiles (the merged `main` was built once in the headless tree),
+unit tests ran where the change has them, no editor run, no verify group,
+and the commits were cherry-picked without a review of the diff:
+
+- Three shader debug modes: Terrain Height Map, Terrain Layer Weights,
+  Terrain Layer Blend Weights (`doc/erhe/shader_variants.md` "Terrain
+  layer debug modes"). Their shader code has never been compiled.
+- A scene save keeps every library texture and material
+  (`doc/editor/scene_serialization.md`).
+- The Terrain tool: an operation and a palette entry per mouse button;
+  Smudge, Material Smooth, Material Smudge (`doc/editor/terrain.md`
+  "Terrain tool").
+- The isotropic map as a method of Generate Texture Coordinates, the
+  default (`doc/plans/terrain_area_preserving_uv.md` increment 2 step 2).
+
+Choices the orchestrator made that the user has not ruled on:
+
+- Height blend order: a later palette entry shows first where the height
+  map is low (`doc/plans/terrain_height_blend.md`); the polarity is one
+  function.
+- The isotropic map is the default method and its balance defaults to
+  0.3; the method and the balance are remembered for the session only.
+- The area error floor of the area transport map on rough terrain
+  (largest 0.2 to 0.4 per triangle) is accepted or measured over small
+  neighbourhoods instead.
+- A solve estimated above 2 GiB is refused: a 4096 x 4096 terrain with
+  either method, smaller ones with the isotropic method (560 bytes per
+  sample).
+- Smudge pushes at a fixed 10 per second; Material Smooth and Material
+  Smudge read Spray Strength.
+- Upsample subdivides the drawn triangles; Downsample keeps every second
+  sample (`doc/plans/terrain_resample.md` C1 - C3).
+
+For the final pass, besides the list under "Build order":
+
+- Nothing was run on `main` after the cherry-picks; every verify group
+  and unit test of the list above ran in a worktree at the commit's own
+  state, or not at all.
+- Verify checks written and never run: the three debug modes
+  (`--only-surface`), the right button's own operation and entry and the
+  three new operations (`--only-sculpt`, `--only-surface`), the generate
+  methods (`--only-uv`); their numeric thresholds are estimates.
+- `--only-regions` after the Method combo and the Isotropy slider went
+  into the Texture Coordinates row.
+- The layered shader variant compile test with the three debug modes.
+- The Vulkan validation run with edge lines on (the indexed ribbon
+  variants), with the Terrain UV source, with a height map, and with each
+  debug mode.
+- Solver times and memory above 256 samples per side, both methods; the
+  frame time of height blending (H4.4) and of the edge line vertex shader.
+- The skinned and wind variants of the edge line shader with the new
+  depth code: compiled at start-up, drawn by no test.
+- `terrain_generate_texture_coordinates` does not report the relaxed cell
+  counts of the area transport solver.
+- A USD save drops library textures no material slot names
+  (`doc/plans/open_items.md`); a texture without retained source bytes (a
+  texture graph bake) is dropped by a glTF save with a warning.
+
 ## User test
 
 Everything of increments 2 and 3 to look at by hand, windowed, before the

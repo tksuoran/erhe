@@ -111,23 +111,12 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: increments 2 and 3 and height blending are built and tested
-    by the user; edge lines are built. The user's windowed test of the edge
-    lines is next (`doc/plans/terrain_edge_lines.md` "User test"), then one
-    final pass for increments 2, 3, height blending and edge lines
-    (`doc/plans/terrain_design_2_3.md` "Build order").
-    Upsample and Downsample operations are built; the user's windowed
-    test is next (`doc/plans/terrain_resample.md`). Generated texture
-    coordinates are built with both methods (the area transport map and
-    the isotropic map, increment 2); the review of increment 2 step 2,
-    then the user's windowed test comparing the methods
-    (`doc/plans/terrain_area_preserving_uv.md` "User test").
-    The terrain's texture coordinate source and one shared height map per
-    terrain are built; the review, then the user's windowed test of the
-    shared height map (`doc/plans/terrain_height_blend.md` "User test").
-    The user's rulings on increment 1 are open
-    (`doc/plans/terrain_implementation.md` "User test"). Working
-    notes: `memory-bank/topics/terrain.md`.
+29. Terrain: everything asked for up to 2026-11-29 is built and unpushed;
+    the user tests windowed and reports in a fresh session, then one final
+    pass. What is built, what the user has and has not tested, the open
+    rulings and what the final pass has to run:
+    `doc/plans/terrain_design_2_3.md` "State on 2026-11-29". Working notes:
+    `memory-bank/topics/terrain.md`.
 
 ## Quest session follow-ups
 
@@ -695,6 +684,10 @@ carrying 1,000 items.
   the first `ctest -L editor` run after a shader source change in Debug:
   the shader module stats are recomputed on the cold SPIR-V cache and
   keep `background_idle` false. The second run passes.
+- `scripts/terrain_verify.py --only-uv`: the check "a cancelled job ...
+  background_idle" failed once on 2026-11-29 and passed on every rerun; a
+  timing dependence in the cancel path of the texture coordinate job or in
+  the check, not looked into.
 - `scripts/mesh_modeling_verify.py` has no section selection, so its
   component box and paint select checks run only with the whole script.
 - `scripts/undo_reference_clearing_smoke_test.py` fails 1 of 58 on the

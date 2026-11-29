@@ -26,8 +26,12 @@ User, 2026-11-29:
 
 ## Where the code stands
 
-Steps 1 .. 3 of the build order are built; the user's test is next, then
-the terrain final pass.
+Steps 1 .. 3 of the build order are built and the user tested them
+windowed on 2026-11-29 ("it looks good"); the terrain final pass is next
+(`doc/plans/terrain_design_2_3.md` "State on 2026-11-29"). The depth bias
+and the ribbon depth of the lines changed afterwards for every mesh
+(`doc/erhe/scene_renderer.md` "Edge line depth"); the user's test of that
+is open.
 
 - `erhe::terrain` reports a chunk's `Chunk_shape` in
   `Chunk_mesh_buffers::shape` and makes the edge list of a shape,
