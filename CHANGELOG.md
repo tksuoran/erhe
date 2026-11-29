@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: `Shader_bool::USE_LAYER_WEIGHT_STREAM` - the layer weight vertex format is a shader key
+  axis, kept by the shadow key (`doc/erhe/shader_variants.md`).
 - `erhe::terrain`: smudge carries a patch of samples (`doc/erhe/terrain.md` "Smudge") - `Smudge_patch<Value>`,
   `Height_smudge_patch`, `Surface_smudge_patch`, `Smudge_patch_anchor` (`sample_grid`, `brush_center`) with
   `is_valid_smudge_patch_anchor()`, `Smudge_patch_frame` and `get_smudge_patch_frame()`, `Smudge_taps`,
