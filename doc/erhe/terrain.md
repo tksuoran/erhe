@@ -7,8 +7,9 @@ Stability: experimental
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
 and normal queries, the surface map with its brush and rule, the chunk mesh
-builder, resampling, the area preserving texture map solver, the texture
-displacements and the byte forms of a region. It
+builder, resampling, the area preserving texture map solver, the isotropic
+texture map with its curvature pass, the texture displacements and the byte
+forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
 into a scene. Every function runs on whichever thread owns the
 `Terrain_data`; the library holds no global state besides its logger.
@@ -630,6 +631,260 @@ relaxation.
 - The same input gives the same result bit for bit on one machine: one
   thread and a fixed order of every sum.
 
+## Isotropic map
+
+The second map of `doc/plans/terrain_area_preserving_uv.md` "Increment 2":
+texture coordinates close to area preserving and isotropic where the surface
+is not curved. Its domain is free: the texture border follows the surface,
+and the map is fixed only against translation and rotation (R11).
+
+- `make_height_grid(terrain, out)` (`height_grid.hpp`): over
+  `get_allocated_bounds()`, the heights in metres at the grid points (0 at an
+  unallocated sample, which takes no part), the sample spacing, and per quad
+  whether the chunk mesh draws it (its four samples allocated). Tests build a
+  `Height_grid` directly (`is_valid_height_grid()`).
+- `compute_curvature(grid, parameters, out)` (`terrain_curvature.hpp`): pass
+  1, "Curvature pass".
+- `solve_isotropic_map(grid, parameters)` (`isotropic_map.hpp`; the grid
+  passes `is_valid_height_grid()` and the parameters
+  `is_valid_isotropic_map_parameters()`, `ERHE_VERIFY`) returns an
+  `Isotropic_map_result`: the displacement of each grid point from its planar
+  position in grid spacings, in the layout of `Transport_result::displacements`,
+  so `make_texture_displacements()` takes it as it is; the `Curvature_field`
+  of pass 1; the `Texture_map_quality` of the planar map and of the result;
+  an `Isotropic_level_report` per level (size, iterations, conjugate gradient
+  iterations, energy per square metre at start and end, `repair_scale`,
+  `converged`, `stalled`, seconds); `pinning_rotation`, `pinning_residual`;
+  `converged` (on every level) and `cancelled`. A cancelled result has no
+  displacements; any other has no folded triangle.
+- `measure_texture_map(grid, flatness, displacements)`: the
+  `Texture_map_quality` of any grid point displacements in grid spacings, over
+  the drawn triangles, each against its true shape on the surface: the area
+  error |log(texture area share / surface area share)| (shares of the totals
+  over the drawn triangles), the anisotropy log(s1 / s2) of the two stretches,
+  each as the largest and the root mean square over the triangles, the
+  largest flatness * log(s1 / s2) and the root mean square of log(s1 / s2)
+  weighted by the flatness (the triangle's flatness is the mean of its three
+  grid points'), and `folded_triangle_count` (all figures infinite when it is
+  not 0). It measures the area transport map's displacements as they are, so
+  the planar map, the transport map and this map compare by one metric; it
+  differs from `Area_error`, which compares each triangle with half its
+  quad's density.
+
+### Curvature pass
+
+- The angle defect of an interior grid point whose six triangles are drawn:
+  2 pi less the sum of the angles of its triangles on the surface (the split
+  of "Coordinates"); its area share is a third of the area of those
+  triangles. A border point and a point beside an undrawn quad have no defect
+  (`Curvature_field::defined` 0).
+- Smoothing, a normalized diffusion along the surface: the defects and the
+  area shares (both 0 where no defect is defined) each take ceil(4 r^2 / s^2)
+  Jacobi sweeps x <- (x + sum c x_neighbour) / (1 + sum c) over the four grid
+  neighbours, r the smoothing radius and s the spacing, c = (s / L)^2 / 4 for
+  an edge of length L on the surface (the plan length where neither quad
+  beside it is drawn); the curvature is the smoothed defect over the smoothed
+  area (0 where that is 0). A sweep spreads a value by a variance of about
+  s^2 / 4 measured along the surface, so the sweeps are a Gaussian of standard
+  deviation r along the surface: across a steep wall the coupling is weak, so
+  the top rim of a mesa (positive) and its foot (negative) do not cancel,
+  while along a straight crease the defects of the grid's zig-zag, which
+  alternate in sign, do. A border point takes the curvature of its
+  neighbourhood.
+- The signed curvature is smoothed and the flatness takes its magnitude:
+  flatness = floor + (1 - floor) / (1 + |K| R^2), R the turning radius.
+- `Curvature_parameters`: `smoothing_radius` 3 m, `turning_radius` 16 m (a
+  sphere of radius 16 m has the flatness halfway to the floor),
+  `flatness_floor` 0.05. The smoothing radius is 3 m because at 2 m a straight
+  crease of slope 0.7 at 37 degrees to the grid keeps 0.005 / m^2 of its
+  zig-zag, which reads as curved at the turning radius; at 3 m it keeps
+  0.0016 / m^2 (flatness 0.73).
+- Noise at the sample scale bends every sample in its own direction; the
+  smoothing does not cancel it, so the flatness of such a field is near the
+  floor (mean 0.27 for white noise of 1.5 m per sample) and the map there
+  tends to the area term alone.
+
+### Energy
+
+Per triangle, J is the map from the rest triangle in its own plane to the
+texture triangle, s1 >= s2 its two stretches, n = |J|^2 = s1^2 + s2^2 and d =
+det J = s1 s2. The energy is the sum over the triangles of
+
+A w ((log d)^2 + lambda f (n / d - 2) + log(m / 50)^2 where m > 50)
+
+- A the area of the rest triangle: the true triangle on the surface for a
+  drawn quad, the plan triangle for an undrawn one; w 1 for a drawn quad and
+  0.001 for an undrawn one.
+- The area term (log(s1 s2))^2 is zero where the texture area equals the
+  surface area: texture coordinates are metres at scale 1, an isometric
+  unfolding where one exists.
+- The isotropy term (s1 - s2)^2 / (s1 s2) = n / d - 2 is zero where the map
+  is isotropic; f is the mean flatness of the triangle's three grid points and
+  lambda the balance of R10 (`isotropy_weight`, default 0.3).
+- The barrier log(m / 50)^2 for m = (1 / s1^2 + 1 / s2^2) / 2 = n / (2 d^2)
+  over 50 (s2 under about 0.1) grows without bound as s2 tends to 0, also for
+  a sliver whose area stays; the area term does as d tends to 0. The energy
+  is infinite at every fold, so a step that crosses one is never taken.
+- An undrawn quad keeps its plan shape (no height of an unallocated sample is
+  used, so no cliff appears at the border of the allocated area) and holds
+  the grid together as one sheet; at weight 0.001 it bends the unfolding of a
+  plane beside it by under 0.3 % (an L of three regions on a plane of 50
+  degrees: largest |log s| 0.0024).
+- Where an isometry exists (a plane, a crease along a grid line) it is the
+  minimum for any weights; the weights decide where the stretch goes where
+  none exists.
+- lambda 0.3 is the default because on the user's terrain ("Measured") the map
+  then beats the area transport map in all six figures, where at lambda 1 its
+  area error exceeds the transport map's.
+
+### Levels
+
+- While both sides have more than `coarsest_cells` (16) cells, a side of n
+  cells coarsens to m = (n + 1) / 2; every coarse level is built from the
+  finest one, coarse cell k covering finest cells [k n / m, (k + 1) n / m]
+  exactly, so an odd side's coarse grid ends where the fine grid ends.
+- The metric of a coarse cell keeps the length of fine detail: per finest
+  triangle the length per plan length along the coarse cell's x, z and
+  diagonal, sqrt(1 + (g . u)^2) for its height gradient g (0 where not
+  drawn), averaged over the coarse cell with the overlap shares; the coarse
+  triangles are the triangles with those three side lengths (means of side
+  lengths keep the triangle inequality). Subsampled heights would lose the
+  length of a fold narrower than a coarse cell; here a cliff one sample wide
+  counts in full, spread over its coarse cell (a wall of 44 m in a coarse
+  cell of 2 samples makes a cell about 45 m long across it). The drawn weight
+  and the flatness of a coarse cell are overlap means of the finest cells'.
+- The coarsest level starts from the planar map (zero displacement): with a
+  free domain the area transport map, which keeps the rectangle, gives no
+  better start.
+- A finer level starts from the coarse map evaluated at its grid points,
+  linear on each coarse triangle; this is exact for an affine map, so a plane
+  starts converged. Where a fine triangle across coarse triangles folds under
+  a strong compression of the coarse map, the start is scaled toward the
+  planar map, which is always valid: t times the displacements, t 0.9 of the
+  least first crossing of zero area over the triangles and halved until no
+  triangle folds (`repair_scale`; the levels are pinned, so the scale is
+  toward the plan).
+
+### Minimizer
+
+- Projected Newton: per triangle the 4 x 4 Hessian of its energy in the
+  entries of J (from the derivatives in n and d), its negative eigenvalues set
+  to 0 (cyclic Jacobi rotations, skipped where a Cholesky test passes), mapped
+  to the triangle's six coordinates and summed into 2 x 2 blocks per grid
+  point (diagonal, +x, +z, +x+z); each diagonal block is regularized by 1e-8 of
+  its mean eigenvalue.
+- The step: conjugate gradients preconditioned by a symmetric block
+  Gauss-Seidel sweep in row order, to a relative residual of 0.1, 400
+  iterations, or once the predicted decrease is negligible against the
+  convergence test. Every iterate is a descent direction; the null space
+  (translation and rotation) needs no constraint, as the gradient is
+  orthogonal to it.
+- Step control: the largest step that keeps every triangle unfolded is exact,
+  per triangle the first root of det(T + a dT), a quadratic in a; the line
+  search starts at the lesser of 1 and 0.9 of it and halves, up to 40 times,
+  until the energy falls by 1e-4 of the predicted decrease. No such step ends
+  the level (`stalled`).
+- A level converges when the predicted decrease -g . step is under
+  `tolerance` (1e-6) times (E + 1e-4 W), E the energy and W the level's
+  weighted surface area, so the test stays relative on a terrain and still
+  ends on an isometry where E tends to 0; `max_iterations_per_level` is 100.
+- `cancel_requested`: as `Transport_parameters::cancel_requested`, called
+  before each iteration with the level, the level count and the iteration.
+- One thread and a fixed order of every sum: the same input gives the same
+  result bit for bit.
+
+### Pinning
+
+After each level the map is fitted onto the planar positions by the rigid
+motion of least squares over the grid points of drawn quads (rotation from
+the weighted sums of the cross and dot products of the centred positions, no
+reflection; translation to the weighted mean), applied to the displacements
+so that zero stays exactly zero: a flat field gives zero displacement bit for
+bit. `pinning_rotation` is the finest level's rotation; `pinning_residual`
+the root mean square distance from the planar positions after the fit, in
+grid spacings: the domain's growth (a plane of 60 degrees over 64 samples:
+about 19).
+
+### Measured
+
+One thread, Release build, processor time; default parameters. Area error
+and anisotropy are largest / rms over the drawn triangles by
+`measure_texture_map()`; flat is the flatness weighted anisotropy;
+iterations are per level, coarsest first.
+
+The user's terrain (2026-11-29): one region of 64 samples at 1 m, a flat
+field with a plateau of 44 m whose rim drops in one sample.
+
+| Map | Area error | Anisotropy | Flat | Time | Iterations |
+|---|---|---|---|---|---|
+| planar | 3.29 / 0.909 | 4.06 / 0.677 | 3.80 / 0.623 | - | - |
+| area transport | 2.59 / 0.266 | 4.83 / 1.127 | 3.58 / 1.040 | 0.15 s | 21, 20 |
+| isotropic, lambda 0.3 | 1.69 / 0.181 | 3.46 / 0.830 | 1.55 / 0.715 | 0.21 s | 18, 25, 53 |
+| isotropic, lambda 1 | 4.45 / 0.431 | 4.08 / 0.579 | 2.33 / 0.471 | 0.41 s | 33, 28, 100 (limit) |
+
+The finest level of lambda 0.3 starts from a repaired prolongation (scale
+0.80). The largest figures of the isotropic map sit at the plateau's corners
+("Limits").
+
+`Isotropic_map.DISABLED_benchmark`, square grids of 1 m: a plane of 60
+degrees, a mesa (radius 0.3 of the side, a wall of 15 m over 3 m), the smooth
+and rough noise and the wavy cliff of "Measured (U4.2)".
+
+| Samples | Field | Map | Area error | Anisotropy | Flat | Time |
+|---|---|---|---|---|---|---|
+| 64 | plane 60 | planar | 0 / 0 | 0.693 / 0.693 | 0.693 / 0.693 | - |
+| 64 | plane 60 | transport | 0 / 0 | 0.693 / 0.693 | 0.693 / 0.693 | 0.001 s |
+| 64 | plane 60 | isotropic | 0 / 0 | 0 / 0 | 0 / 0 | 0.015 s |
+| 64 | mesa | planar | 1.36 / 0.465 | 1.65 / 0.464 | 1.51 / 0.423 | - |
+| 64 | mesa | transport | 0.56 / 0.055 | 1.10 / 0.431 | 0.90 / 0.402 | 0.045 s |
+| 64 | mesa | isotropic | 0.27 / 0.077 | 1.10 / 0.347 | 0.44 / 0.309 | 0.052 s |
+| 256 | mesa | planar | 1.55 / 0.237 | 1.63 / 0.235 | 1.60 / 0.211 | - |
+| 256 | mesa | transport | 0.53 / 0.024 | 1.26 / 0.140 | 0.81 / 0.133 | 0.66 s |
+| 256 | mesa | isotropic | 0.19 / 0.028 | 0.53 / 0.101 | 0.37 / 0.097 | 1.13 s |
+| 256 | smooth noise | transport | 0.13 / 0.017 | 0.84 / 0.277 | 0.78 / 0.283 | 0.055 s |
+| 256 | smooth noise | isotropic | 0.24 / 0.035 | 0.99 / 0.173 | 0.44 / 0.166 | 1.00 s |
+| 256 | rough noise | planar | 1.21 / 0.368 | 1.95 / 0.764 | 1.63 / 0.795 | - |
+| 256 | rough noise | transport | 0.83 / 0.137 | 1.73 / 0.685 | 1.42 / 0.704 | 0.39 s |
+| 256 | rough noise | isotropic | 0.50 / 0.081 | 2.23 / 0.456 | 0.86 / 0.425 | 2.32 s |
+| 256 | cliff | planar | 1.79 / 0.330 | 2.21 / 0.478 | 2.18 / 0.535 | - |
+| 256 | cliff | transport | 0.42 / 0.073 | 2.08 / 0.376 | 1.90 / 0.390 | 0.41 s |
+| 256 | cliff | isotropic | 0.32 / 0.046 | 1.27 / 0.213 | 0.47 / 0.204 | 1.52 s |
+
+- Time: 0.015 to 0.13 s at 64 samples per side, 0.03 to 0.47 s at 128, 0.08
+  to 2.3 s at 256: 1.2 to 18 times the transport map's on the curved fields; about 60 % in the
+  conjugate gradients and 30 % in the Hessians. Larger grids are not measured.
+- Memory: about 70 doubles per finest grid point at the peak (the work
+  vectors and the Hessian blocks of the Newton step, the finest and coarse
+  rest triangles, the fine cells while the coarse levels are built, the
+  curvature field and the result): about 36 MB at 256 x 256, 9 GB at 4096 x
+  4096, allocated once per solve.
+
+### Limits
+
+- A steep wall around a curved top pushes the ground out when it is
+  unfolded, and the ground's anisotropy falls with the distance from it, not
+  at once: a mesa of top radius 10 m and a wall of 12 m over 3 m has 0.99 at
+  the foot, 0.59 at 4 to 8 m, under 0.2 beyond 20 m and under 0.1 beyond 30 m.
+  The curvature sits in the rims, but the stretch it forces reaches as far as
+  the unfolded wall is wide. The flatness weighting moves the anisotropy
+  toward the rim and lowers the area error (0.99 at the rim against 0.87 with
+  one isotropy weight everywhere, area rms 0.048 against 0.063), the far
+  ground unchanged.
+- The corners of a plateau with a sheer wall are points of concentrated
+  curvature whose stretch does not fall with the distance within the wall's
+  height: on the user's terrain the ground at the two lower corners carries
+  the largest anisotropy and area error.
+- Sample scale noise tends to the area term: the rms anisotropy halves, the
+  largest can exceed the planar map's (rough noise at 256: 2.23 against 1.95).
+- On fields far outside a terrain's range (a spike of 350 m on one sample, a
+  needle of 5000 m) the map does not fold, but the area term gives the tall
+  walls their texture area at the cost of the ground, and the rms area error
+  over the triangles exceeds the planar map's.
+- A straight crease not aligned with the grid is not developable on the
+  grid's zig-zag: its triangles within a sample of the crease take an
+  anisotropy of up to 0.24 (a ridge of slope 0.7), and the stretch beyond 2 m
+  stays under 0.03.
+
 ## Texture displacements
 
 The coordinates of `doc/plans/terrain_area_preserving_uv.md` are stored as
@@ -758,7 +1013,17 @@ fields that folded before the fix without fold or triangle under the floor,
 relaxation or last resort and with the sides kept (a user's plateau rim,
 vertical steps, a spike, a pit, one extreme quad, terraces with Newton and
 the fixed point, a rim), a grid whose relaxation stays local and one that
-needs the last resort, each deterministic), texture displacements (written in region units from a grid field
+needs the last resort, each deterministic), the curvature pass (zero on
+planes, a sphere's integral and smoothed value, a saddle negative, a straight
+crease under the turning radius's curvature after smoothing), the isotropic
+map (zero displacement for a flat field, planes of 10 to 80 degrees in three
+directions and creases along grid lines unfolded without stretch, creases
+across the grid without stretch away from them, a dome and a mesa with an
+isotropic top, ground whose anisotropy falls with the distance and a rim that
+takes more than with one isotropy weight, the fields that folded the
+transport map without fold, sample scale noise near the floor of the
+flatness, an L of regions, odd sizes and a long thin strip, determinism,
+cancel, the measure of a planar map and a fold), texture displacements (written in region units from a grid field
 over an L of regions, cleared and swapped back bit for bit, the freshness,
 zero displacements for a region added to a terrain that has them and a
 region taken out and inserted back, chunk texcoords as the terrain UV plus

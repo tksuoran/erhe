@@ -16,7 +16,8 @@ requirements (U-numbers) and the build order. Step 1, the solver, is built
 and MCP, is built (`doc/editor/terrain.md` "Texture coordinates",
 "Properties", "MCP"); step 4, the texture source of the palette materials,
 is built (`doc/editor/terrain.md` "Surface materials", "Properties");
-their review and the user test are next.
+their review and the user test are next. Increment 2 step 1, the isotropic
+map, is built (`doc/erhe/terrain.md` "Isotropic map"); its review is next.
 
 ## Rulings
 
@@ -326,7 +327,8 @@ and optimal transport moves area by the least displacement without
 reducing that stretch; and it maps the terrain's rectangle onto the same
 rectangle, which leaves no room to give a slope its true length.
 
-The method proposed, nothing of it built:
+The method (step 1 below is built; `doc/erhe/terrain.md` "Isotropic map"
+states it as built):
 
 - Pass 1, curvature: the Gaussian curvature of the drawn surface per
   sample (the angle defect, 2 pi less the sum of the triangle angles at
@@ -375,6 +377,30 @@ Build order of increment 2:
    same input gives the same output.
 2. The method as a choice of the generate job, Properties and MCP, the
    area and anisotropy figures of the result, and the verify group.
+
+### State of increment 2 step 1
+
+Built in `erhe::terrain` with unit tests; the review is next, then step 2.
+Where the rulings were silent the coder chose, each stated with its reason in
+`doc/erhe/terrain.md` "Isotropic map":
+
+- The input is a `Height_grid` (heights, spacing, drawn quads) made from a
+  terrain by `make_height_grid()`; an undrawn quad keeps its plan shape at
+  weight 0.001, so the grid is one sheet and no height of an unallocated
+  sample is used.
+- Pass 1 smooths the signed angle defect along the surface (3 m) and takes
+  the magnitude for the flatness (turning radius 16 m, floor 0.05).
+- The energy: (log s1 s2)^2 + lambda f (s1 - s2)^2 / (s1 s2) + a barrier in
+  1 / s2, weighted by the true triangle area; lambda defaults to 0.3.
+- Levels as increment 1's exact coverage of odd sides, each coarse level from
+  the finest one with the mean edge lengths per cell; the coarsest starts
+  from the planar map; a folded prolongation is scaled toward the plan.
+- Projected Newton with conjugate gradients (symmetric Gauss-Seidel) and an
+  exact largest unfolded step; pinning by a rigid fit onto the plan after each
+  level.
+- The figures of `measure_texture_map()` measure the planar, the transport and
+  the isotropic map by one metric; the user's terrain compares in
+  "Measured".
 
 ## Later
 

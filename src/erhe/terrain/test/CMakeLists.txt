@@ -4,6 +4,7 @@ add_executable(${_target}
     test_area_transport.cpp
     test_brush.cpp
     test_chunk.cpp
+    test_isotropic_map.cpp
     test_raycast.cpp
     test_region_bytes.cpp
     test_resample.cpp

@@ -8,6 +8,10 @@ erhe_target_sources_grouped(
     erhe_terrain/area_transport.hpp
     erhe_terrain/cosine_transform.cpp
     erhe_terrain/cosine_transform.hpp
+    erhe_terrain/height_grid.cpp
+    erhe_terrain/height_grid.hpp
+    erhe_terrain/isotropic_map.cpp
+    erhe_terrain/isotropic_map.hpp
     erhe_terrain/region_bytes.cpp
     erhe_terrain/region_bytes.hpp
     erhe_terrain/sample_rectangle.hpp
@@ -15,6 +19,8 @@ erhe_target_sources_grouped(
     erhe_terrain/terrain_brush.hpp
     erhe_terrain/terrain_chunk.cpp
     erhe_terrain/terrain_chunk.hpp
+    erhe_terrain/terrain_curvature.cpp
+    erhe_terrain/terrain_curvature.hpp
     erhe_terrain/terrain_data.cpp
     erhe_terrain/terrain_density.cpp
     erhe_terrain/terrain_density.hpp
