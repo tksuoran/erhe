@@ -1293,7 +1293,7 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
     }
     const std::optional<Terrain_operation> operation = find_terrain_operation(operation_name);
     if (!operation.has_value()) {
-        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, paint, spray or unpaint", operation_name));
+        return make_error_content(fmt::format("terrain_stroke: operation '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth or material_smudge", operation_name));
     }
     const Terrain_layer layer = get_layer(operation.value());
     Terrain_brush_settings settings{
@@ -1360,7 +1360,8 @@ auto Mcp_server::action_terrain_stroke(const json& args) -> std::string
                 .time_step   = time_step,
                 .entry       = settings.entry,
                 .rule        = terrain->get_surface_rule(),
-                .snow_height = terrain->get_snow_height()
+                .snow_height = terrain->get_snow_height(),
+                .set_entries = terrain->get_set_entries()
             });
         }
         if (!valid) {
@@ -1435,7 +1436,7 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
         }
         *argument.second = find_terrain_operation(name);
         if (!argument.second->has_value()) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, paint, spray or unpaint", argument.first, name));
+            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth or material_smudge", argument.first, name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();

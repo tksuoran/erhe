@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: smudge brushes (`doc/erhe/terrain.md` "Brush dabs", "Surface map") - `Brush_operation::smudge`
+  (pushes toward `Brush_dab::reference_height`, the carried height), `Surface_operation::smooth` and `smudge`,
+  `Surface_dab::set_entries` and `smudge_weights`, `Surface_dab_scratch::weights`, `smudge_push_rate`,
+  `get_smudge_pickup_share()`, `update_smudge_height()`, `update_smudge_weights()` and `encode_surface_weights()`.
 - `erhe::scene_renderer`: `Shader_debug::terrain_height_map` (40), `terrain_layer_weights` (41) and
   `terrain_layer_blend_weights` (42): the shared height map of a layered material, and one color per layer mixed
   by the interpolated and by the height blended weights (`doc/erhe/shader_variants.md` "Terrain layer debug modes").

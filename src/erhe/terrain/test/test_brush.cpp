@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <vector>
@@ -108,6 +109,72 @@ TEST(Terrain_brush, smooth_and_flatten)
     flatten.reference_height = 0.0f;
     flatten.center           = glm::vec2{40.0f, 40.0f};
     EXPECT_TRUE(erhe::terrain::apply_dab(terrain, flatten, scratch, nullptr).is_empty());
+}
+
+TEST(Terrain_brush, smudge_pushes_as_flatten_toward_the_carried_height)
+{
+    // A noise-like field: every sample of the brush differs from the carried height.
+    const auto fill = [](Terrain_data& terrain) {
+        erhe::terrain::Region& region = terrain.add_region(glm::ivec2{0, 0});
+        for (int j = 0; j < 64; ++j) {
+            for (int i = 0; i < 64; ++i) {
+                region.set_height(i, j, std::sin(0.37f * static_cast<float>(i)) + std::cos(0.23f * static_cast<float>(j)));
+            }
+        }
+    };
+    Terrain_data flattened{1.0f, 64};
+    Terrain_data smudged  {1.0f, 64};
+    fill(flattened);
+    fill(smudged);
+    Dab_scratch scratch;
+    const float time_step = 1.0f / 60.0f;
+    // Flatten at the push rate is smudge's arithmetic: the same heights bit for bit.
+    const Brush_dab flatten{
+        .operation = Brush_operation::flatten, .center = {20.0f, 20.0f}, .radius = 6.0f,
+        .strength = erhe::terrain::smudge_push_rate, .falloff = 0.5f, .time_step = time_step, .reference_height = 3.0f
+    };
+    Brush_dab smudge = flatten;
+    smudge.operation = Brush_operation::smudge;
+    smudge.strength  = 0.25f; // the pickup rate: the dab does not read it
+    EXPECT_EQ(erhe::terrain::apply_dab(flattened, flatten, scratch, nullptr), erhe::terrain::apply_dab(smudged, smudge, scratch, nullptr));
+    EXPECT_TRUE(same_bits(copy_heights(flattened), copy_heights(smudged)));
+
+    // The carried height moves toward the height under the centre: the next dab differs from flatten's.
+    const float target = height_at(smudged, 20, 20);
+    smudge.reference_height = erhe::terrain::update_smudge_height(smudge.reference_height, target, 5.0f, time_step);
+    EXPECT_LT(smudge.reference_height, 3.0f);
+    EXPECT_GT(smudge.reference_height, target);
+    static_cast<void>(erhe::terrain::apply_dab(flattened, flatten, scratch, nullptr));
+    static_cast<void>(erhe::terrain::apply_dab(smudged, smudge, scratch, nullptr));
+    EXPECT_FALSE(same_bits(copy_heights(flattened), copy_heights(smudged)));
+    EXPECT_LT(height_at(smudged, 20, 20), height_at(flattened, 20, 20));
+
+    // A zero time step pushes nothing.
+    smudge.time_step = 0.0f;
+    EXPECT_TRUE(erhe::terrain::apply_dab(smudged, smudge, scratch, nullptr).is_empty());
+}
+
+TEST(Terrain_brush, smudge_pickup_is_frame_rate_independent_and_converges)
+{
+    const float carried = 10.0f;
+    const float target  = -2.0f;
+    const float rate    = 5.0f;
+    for (const float step : {1.0f / 120.0f, 1.0f / 60.0f, 0.05f, 0.5f}) {
+        const float one  = erhe::terrain::update_smudge_height(carried, target, rate, step);
+        const float half = erhe::terrain::update_smudge_height(
+            erhe::terrain::update_smudge_height(carried, target, rate, 0.5f * step), target, rate, 0.5f * step
+        );
+        // Float rounding of two updates: within 1e-5 of the 12 m between carried and target.
+        EXPECT_NEAR(one, half, 1.0e-5f * 12.0f) << "step " << step;
+        EXPECT_NEAR(one, target + ((carried - target) * std::exp(-rate * step)), 1.0e-5f * 12.0f) << "step " << step;
+    }
+    EXPECT_EQ(erhe::terrain::get_smudge_pickup_share(rate, 0.0f), 0.0f);
+    float value = carried;
+    for (int i = 0; i < 600; ++i) {
+        value = erhe::terrain::update_smudge_height(value, target, rate, 1.0f / 60.0f);
+    }
+    // Ten seconds at 5 per second: exp(-50) of the distance is below float rounding of the target.
+    EXPECT_NEAR(value, target, 1.0e-5f);
 }
 
 TEST(Terrain_brush, smooth_at_the_edge_of_the_allocated_area)

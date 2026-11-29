@@ -40,11 +40,13 @@ namespace {
 constexpr float brush_line_width = -2.0f; // pixels
 
 // Tool Properties labels in Terrain_brush_operation order.
-constexpr const char* c_operation_labels[] = {"Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint"};
+constexpr const char* c_operation_labels[] = {
+    "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge"
+};
 
 [[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
 {
-    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::unpaint);
+    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::material_smudge);
 }
 
 void fill_circle(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
@@ -63,13 +65,16 @@ void fill_circle(const Terrain& terrain, const glm::vec3 center, const float rad
 auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_operation
 {
     switch (operation) {
-        case Terrain_brush_operation::raise:   return Terrain_operation::raise;
-        case Terrain_brush_operation::lower:   return Terrain_operation::lower;
-        case Terrain_brush_operation::smooth:  return Terrain_operation::smooth;
-        case Terrain_brush_operation::flatten: return Terrain_operation::flatten;
-        case Terrain_brush_operation::paint:   return Terrain_operation::paint;
-        case Terrain_brush_operation::spray:   return Terrain_operation::spray;
-        case Terrain_brush_operation::unpaint: return Terrain_operation::unpaint;
+        case Terrain_brush_operation::raise:           return Terrain_operation::raise;
+        case Terrain_brush_operation::lower:           return Terrain_operation::lower;
+        case Terrain_brush_operation::smooth:          return Terrain_operation::smooth;
+        case Terrain_brush_operation::flatten:         return Terrain_operation::flatten;
+        case Terrain_brush_operation::paint:           return Terrain_operation::paint;
+        case Terrain_brush_operation::spray:           return Terrain_operation::spray;
+        case Terrain_brush_operation::unpaint:         return Terrain_operation::unpaint;
+        case Terrain_brush_operation::smudge:          return Terrain_operation::smudge;
+        case Terrain_brush_operation::material_smooth: return Terrain_operation::material_smooth;
+        case Terrain_brush_operation::material_smudge: return Terrain_operation::material_smudge;
     }
     return Terrain_operation::raise;
 }
@@ -77,13 +82,16 @@ auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_op
 auto to_config_operation(const Terrain_operation operation) -> Terrain_brush_operation
 {
     switch (operation) {
-        case Terrain_operation::raise:   return Terrain_brush_operation::raise;
-        case Terrain_operation::lower:   return Terrain_brush_operation::lower;
-        case Terrain_operation::smooth:  return Terrain_brush_operation::smooth;
-        case Terrain_operation::flatten: return Terrain_brush_operation::flatten;
-        case Terrain_operation::paint:   return Terrain_brush_operation::paint;
-        case Terrain_operation::spray:   return Terrain_brush_operation::spray;
-        case Terrain_operation::unpaint: return Terrain_brush_operation::unpaint;
+        case Terrain_operation::raise:           return Terrain_brush_operation::raise;
+        case Terrain_operation::lower:           return Terrain_brush_operation::lower;
+        case Terrain_operation::smooth:          return Terrain_brush_operation::smooth;
+        case Terrain_operation::flatten:         return Terrain_brush_operation::flatten;
+        case Terrain_operation::paint:           return Terrain_brush_operation::paint;
+        case Terrain_operation::spray:           return Terrain_brush_operation::spray;
+        case Terrain_operation::unpaint:         return Terrain_brush_operation::unpaint;
+        case Terrain_operation::smudge:          return Terrain_brush_operation::smudge;
+        case Terrain_operation::material_smooth: return Terrain_brush_operation::material_smooth;
+        case Terrain_operation::material_smudge: return Terrain_brush_operation::material_smudge;
     }
     return Terrain_brush_operation::raise;
 }
@@ -702,13 +710,14 @@ void Terrain_tool::palette_entry_imgui()
         *end.out = '\0';
         return text;
     };
-    // Each button whose operation puts an entry on the surface has its own entry.
+    // Each button whose operation puts an entry on the surface has its own entry; each that reads the palette its problem.
     for (const Terrain_stroke_button button : {Terrain_stroke_button::left, Terrain_stroke_button::right}) {
-        if (!uses_palette_entry(get_operation(button))) {
+        if (!uses_palette(get_operation(button))) {
             continue;
         }
         const int selected = get_entry(button);
-        if (ImGui::BeginCombo((button == Terrain_stroke_button::left) ? "Left Palette Entry" : "Right Palette Entry", entry_text(selected))) {
+        if (uses_palette_entry(get_operation(button)) &&
+            ImGui::BeginCombo((button == Terrain_stroke_button::left) ? "Left Palette Entry" : "Right Palette Entry", entry_text(selected))) {
             for (int entry = 0; entry < erhe::terrain::surface_entry_count; ++entry) {
                 if (ImGui::Selectable(entry_text(entry), entry == selected)) {
                     set_entry(button, static_cast<std::uint8_t>(entry));
@@ -734,8 +743,8 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     ERHE_PROFILE_FUNCTION();
 
     // The widgets are the change site: each edit updates the open stroke and the brush once.
-    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::unpaint) + 1));
-    const int last_operation = static_cast<int>(Terrain_brush_operation::unpaint);
+    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::material_smudge) + 1));
+    const int last_operation = static_cast<int>(Terrain_brush_operation::material_smudge);
     int left_operation = static_cast<int>(m_config.operation);
     if (ImGui::Combo("Left Operation", &left_operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
         m_config.operation = static_cast<Terrain_brush_operation>(std::clamp(left_operation, 0, last_operation));
@@ -759,7 +768,7 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
             set_strength(strength);
         }
     }
-    if ((left == Terrain_operation::spray) || (right == Terrain_operation::spray)) {
+    if (uses_spray_strength(left) || uses_spray_strength(right)) {
         float spray_strength = m_config.spray_strength;
         if (ImGui::SliderFloat("Spray Strength", &spray_strength, min_spray_strength, max_spray_strength, "%.2f / s", ImGuiSliderFlags_Logarithmic)) {
             set_spray_strength(spray_strength);
@@ -769,7 +778,7 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     if (ImGui::SliderFloat("Falloff", &falloff, 0.0f, 1.0f, "%.2f")) {
         set_falloff(falloff);
     }
-    if (uses_palette_entry(left) || uses_palette_entry(right)) {
+    if (uses_palette(left) || uses_palette(right)) {
         palette_entry_imgui();
     }
     if (m_brush.has_value() && (m_brush->radius < m_config.radius)) {

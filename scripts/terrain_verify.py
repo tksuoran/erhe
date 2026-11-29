@@ -59,11 +59,13 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   the samples of a noise area to the height under the first point; raycast after a stroke meets the new surface; a
   stroke across a chunk border leaves the shared samples at one height in terrain_get_height and in rays on both
   chunks; terrain_stroke refuses invalid arguments (types included) and changes nothing; a stroke beside the terrain
-  records nothing; the Terrain tool: set_active_tool terrain, a held left drag over the terrain changes the heights
+  records nothing; a smudge drag from a 5 m plateau into flat ground carries height beyond the plateau but not to the
+  end, as one undo entry of the heights only, and undo restores it; the Terrain tool: set_active_tool terrain, a held left drag over the terrain changes the heights
   while held (terrain_get answers during the live edit, terrain_stroke is refused), the release records one undo
   entry, Escape during a drag restores the heights and records nothing, a held right drag with the right operation lower lowers
   the height while held and records one lower entry at the release with the camera unmoved, a right drag whose
-  operation the terrain refuses changes nothing, a left press while that right button is held begins nothing, Escape before the first
+  operation the terrain refuses changes nothing, smudge on the left and on the right button records one smudge entry
+  each, material smooth on the right without a palette begins nothing, a left press while that right button is held begins nothing, Escape before the first
   motion of a left press cancels its stroke, Alt + right drag moves the camera, a right drag beside the terrain turns the camera and
   begins no stroke, a capture_screenshot with the tool active shows the brush circle in the brush color, after the
   cancelled strokes no chunk is collision dirty and a dropped box stays on the surface; the group logs no warning or
@@ -124,7 +126,11 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   palette or an entry that holds no material (with the reason) and bad entries; paint gives the entry weight 1 inside the
   brush (weights and base color pixels), changes the surface hash only and rebuilds no body; spray at 0.05 per second
   blends to 0.2 in 4 s and 0.4 with a second stroke, a weak spray of 1/60 s dabs reaches 0.2 too; unpaint gives the rule
-  back; undo and redo of each restore the surface hash; the Terrain tool refuses an empty entry, strokes nothing on a
+  back; undo and redo of each restore the surface hash; material smooth and material smudge are refused with an empty
+  palette, at strength 20 and (smudge) off the terrain, material smooth blends an entry boundary on both sides and
+  material smudge dragged from one entry into another leaves the first entry's weight falling along the drag, each as
+  one undo entry of the surface map only; the Terrain tool refuses an empty entry, runs material smudge on the left
+  and material smooth on the right button as one entry each, strokes nothing on a
   right drag, Escape restores the surface, a release records one paint entry; a cleared palette entry draws its
   samples by the rule; region remove and undo keep the painting; a height stroke keeps the surface hash; painting under
   a sleeping box leaves it asleep; saves write surface items by their own dirty set, remove the item of an unpainted
@@ -1861,6 +1867,29 @@ def run_sculpt(editor, scene):
     editor.call("undo")
     editor.wait_idle()
 
+    # Smudge: a 5 m plateau dragged out into flat ground; the carried height follows the ground, so it does not reach the end.
+    plateau = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(24.0, 96.0)], radius=10.0, strength=5.0, falloff=0.0, time_step=1.0)
+    start_height, end_before = sculpt_height(editor, scene, 24.0, 96.0), sculpt_height(editor, scene, 100.0, 96.0)
+    before_smudge = terrain_get_named(editor, scene, SCULPT_NAME)
+    depth = len(undo_entries(editor))
+    drag = [sculpt_world(24.0 + float(k), 96.0) for k in range(0, 77)]
+    smudged = stroke(editor, scene, SCULPT_NAME, "smudge", drag, radius=4.0, strength=5.0, falloff=0.5, time_step=1.0 / 60.0)
+    after_smudge = terrain_get_named(editor, scene, SCULPT_NAME)
+    beyond, end_after = sculpt_height(editor, scene, 38.0, 96.0), sculpt_height(editor, scene, 100.0, 96.0)
+    entries = undo_entries(editor)
+    check("sculpt: a smudge drag from a 5 m plateau into flat ground carries height beyond the plateau and not to the end: the end stays "
+          "nearer its own height than the start's; it changes the height hash only, as one undo entry",
+          plateau.get("recorded") and smudged.get("recorded") and (abs(start_height - 5.0) <= 1.0e-4) and (beyond > 0.5)
+          and (abs(end_after - end_before) < abs(end_after - start_height)) and (after_smudge["hash"] != before_smudge["hash"])
+          and (after_smudge["surface_hash"] == before_smudge["surface_hash"]) and (len(entries) == depth + 1)
+          and ("Terrain stroke smudge" in entries[-1].get("description", "")),
+          f"start {start_height}, 14 m beyond the start {beyond}, end {end_before} -> {end_after}, depth {len(entries)} / {depth + 1}")
+    editor.call("undo")
+    editor.wait_idle()
+    check("sculpt: undo of the smudge restores the height hash", terrain_get_named(editor, scene, SCULPT_NAME).get("hash") == before_smudge["hash"])
+    editor.call("undo")
+    editor.wait_idle()
+
     # A stroke across the chunk border at local x = 64: both chunks are rebuilt and draw the shared samples at one height.
     border = stroke(editor, scene, SCULPT_NAME, "raise", [sculpt_world(64.0, 32.0)], radius=6.0, strength=2.0, falloff=1.0, time_step=0.5)
     shared = sculpt_height(editor, scene, 64.0, 32.0)
@@ -1901,6 +1930,9 @@ def run_sculpt(editor, scene):
         ("an unknown argument",                 {"bogus": 1}),
         ("points that is not an array",         {"points": "here"}),
         ("a flatten whose first point has no quad", {"operation": "flatten", "points": [[SCULPT_ORIGIN[0] - 500.0, 0.0]]}),
+        ("a smudge whose first point has no quad", {"operation": "smudge", "points": [[SCULPT_ORIGIN[0] - 500.0, 0.0]]}),
+        ("a material smooth on a terrain with an empty palette", {"operation": "material_smooth"}),
+        ("a material smudge on a terrain with an empty palette", {"operation": "material_smudge"}),
         ("no radius",                           {"radius": None}),
         ("a radius above 256 sample spacings (64 m at 0.25 m)", {"terrain_name": "Fine Terrain", "radius": 100.0, "points": [[1.0, 3001.0]]})
     ):
@@ -2118,6 +2150,37 @@ def run_tool(editor, scene):
         check("tool: a right drag whose operation the terrain refuses (paint, no palette) begins no stroke, changes no height, records nothing and leaves the camera",
               (held_open is False) and (len(undo_entries(editor)) == depth) and (terrain_get(editor, scene).get("hash") == hash0) and (camera1 == camera0),
               f"stroke open while held {held_open}, depth {len(undo_entries(editor))} / {depth}, camera {camera0} -> {camera1}")
+
+        # Smudge on the left and on the right button; material smooth needs a palette, which this terrain lacks.
+        for button, settings in (("left", {"operation": "smudge"}), ("right", {"right_operation": "smudge"})):
+            editor.call("terrain_set_tool_settings", settings)
+            depth = len(undo_entries(editor))
+            drag_arguments = {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "hold": True}
+            if button == "right":
+                drag_arguments["button"] = "right"
+            editor.call("mouse_drag", drag_arguments)
+            held_tool = tool_state(editor)
+            editor.call("mouse_release", {"button": button} if (button == "right") else {})
+            editor.wait_idle()
+            entries = undo_entries(editor)
+            changed = terrain_get(editor, scene).get("hash")
+            check(f"tool: a {button} drag with smudge opens a {button} smudge stroke and its release records one smudge entry that changed the heights",
+                  held_tool.get("stroke_open") and (held_tool.get("stroke_button") == button) and (held_tool.get("stroke_operation") == "smudge")
+                  and (len(entries) == depth + 1) and ("Terrain stroke smudge" in entries[-1].get("description", "")) and (changed != hash0),
+                  f"stroke {held_tool.get('stroke_button')} {held_tool.get('stroke_operation')}, depth {len(entries)} / {depth + 1}")
+            editor.call("undo")
+            editor.wait_idle()
+            check(f"tool: undo of the {button} smudge restores the hash", terrain_get(editor, scene).get("hash") == hash0)
+        editor.call("terrain_set_tool_settings", {"operation": "smooth", "right_operation": "material_smooth"})
+        depth = len(undo_entries(editor))
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 30.0, cy], "frames": 20, "button": "right", "hold": True})
+        held_open = tool_state(editor).get("stroke_open")
+        editor.call("mouse_release", {"button": "right"})
+        editor.wait_idle()
+        check("tool: a right drag with material smooth on a terrain without a palette begins no stroke and records nothing",
+              (held_open is False) and (len(undo_entries(editor)) == depth) and (terrain_get(editor, scene).get("hash") == hash0),
+              f"stroke open while held {held_open}, depth {len(undo_entries(editor))} / {depth}")
+        editor.call("terrain_set_tool_settings", {"right_operation": "paint"})
 
         # A left press while the right button is held without a stroke is the tool's and begins nothing; the
         # motion after it ends nothing either.
@@ -4609,6 +4672,8 @@ def run_surface_paint(editor):
     # Painting needs a palette entry that holds a material.
     refusals = {}
     refusals["an empty palette"] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": PAINT_NAME, "operation": "paint", "entry": 0, "radius": 6.0, "points": [PAINT_P]})
+    for operation in ("material_smooth", "material_smudge"):
+        refusals[f"{operation} with an empty palette"] = editor.refusal("terrain_stroke", {"scene_name": scene, "terrain_name": PAINT_NAME, "operation": operation, "radius": 6.0, "points": [PAINT_P]})
     paint_call(editor, scene, "terrain_set_palette", entries=names[:3], rule={"flat": 0, "steep": 1, "snow": 2})
     for label, arguments in (
         ("an entry that holds no material", {"entry": 3}),
@@ -4616,6 +4681,9 @@ def run_surface_paint(editor):
         ("an entry that is not an integer", {"entry": "x"}),
         ("paint without an entry",          {"entry": None}),
         ("spray strength 20",               {"operation": "spray", "entry": 0, "strength": 20.0}),
+        ("material smooth strength 20",     {"operation": "material_smooth", "strength": 20.0}),
+        ("material smudge strength 20",     {"operation": "material_smudge", "strength": 20.0}),
+        ("a material smudge whose first point has no quad", {"operation": "material_smudge", "points": [[-500.0, 0.0]]}),
     ):
         merged = {"scene_name": scene, "terrain_name": PAINT_NAME, "operation": "paint", "entry": 0, "radius": 6.0, "points": [PAINT_P]}
         merged.update(arguments)
@@ -4623,6 +4691,7 @@ def run_surface_paint(editor):
     state = terrain_get_named(editor, scene, PAINT_NAME)
     check("paint: terrain_stroke refuses painting with an empty palette and with an entry that holds no material (with the reason), a bad entry and spray strength, and changes nothing",
           all(refusals.values()) and ("empty palette" in refusals["an empty palette"]) and ("holds no material" in refusals["an entry that holds no material"])
+          and ("empty palette" in refusals["material_smooth with an empty palette"]) and ("empty palette" in refusals["material_smudge with an empty palette"])
           and (state["surface_hash"] == unpainted_hash) and (state["painted_sample_count"] == 0),
           json.dumps({k: (v or "")[:90] for k, v in refusals.items()}))
     paint_call(editor, scene, "terrain_set_palette", entries=names)
@@ -4692,6 +4761,7 @@ def run_surface_paint(editor):
     check("paint: undo of the unpaint restores the painting's hash, redo the unpainted one",
           (undone == unpaint_before) and (terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == unpainted["surface_hash"]))
 
+    run_paint_material(editor, scene)
     run_paint_tool(editor, scene)
 
     # Removing an entry painted samples use: those samples draw by the rule (E5).
@@ -4734,6 +4804,53 @@ def run_surface_paint(editor):
                 if (("] [W] [" in line) or ("] [E] [" in line)) and not any(known in line for known in PAINT_KNOWN_WARNINGS)]
     check("paint: the group logs no warning or error besides the unreadable surface block's and the known ones (GPU timer pool, the box's normals, "
           "the Hotbar's)", warnings == [], "; ".join(warnings[:3])[:400])
+
+
+def run_paint_material(editor, scene):
+    """Material smooth and material smudge over MCP: entry 2 up to x = -40 on the row z = -26, entry 3 from x = -39."""
+    row = -26.0
+    west = paint_stroke(editor, scene, "paint", [[-60.0, row]], entry=2, radius=24.0)
+    east = paint_stroke(editor, scene, "paint", [[-20.0, row]], entry=3, radius=19.0)
+    boundary = terrain_get_named(editor, scene, PAINT_NAME)
+    west_side, east_side = paint_weights(editor, scene, [-40.0, row]), paint_weights(editor, scene, [-39.0, row])
+    check("material: the two paint strokes meet on the row: entry 2 at x -40, entry 3 at -39",
+          west.get("recorded") and east.get("recorded") and (abs(west_side[2] - 1.0) < 1.0e-6) and (abs(east_side[3] - 1.0) < 1.0e-6),
+          f"-40 {west_side}, -39 {east_side}")
+
+    # Material smooth: the boundary blends on both sides, the samples away from it stay; the surface map only.
+    depth = len(undo_entries(editor))
+    smoothed = paint_stroke(editor, scene, "material_smooth", [[-39.5, row]] * 30, radius=4.0, falloff=0.5, strength=5.0, time_step=1.0 / 60.0)
+    after = terrain_get_named(editor, scene, PAINT_NAME)
+    west_side, east_side = paint_weights(editor, scene, [-40.0, row]), paint_weights(editor, scene, [-39.0, row])
+    far_west, far_east = paint_weights(editor, scene, [-50.0, row]), paint_weights(editor, scene, [-29.0, row])
+    entries = undo_entries(editor)
+    check("material: material smooth blends the boundary on both sides (each side keeps its entry above one half and takes some of the other), "
+          "leaves the samples beyond the radius, changes the surface hash only, rebuilds no body, as one undo entry",
+          smoothed.get("recorded") and (0.5 < west_side[2] < 0.99) and (west_side[3] > 0.01) and (0.5 < east_side[3] < 0.99) and (east_side[2] > 0.01)
+          and (abs(far_west[2] - 1.0) < 1.0e-6) and (abs(far_east[3] - 1.0) < 1.0e-6) and (after["surface_hash"] != boundary["surface_hash"])
+          and (after["hash"] == boundary["hash"]) and (smoothed.get("rebuilt_bodies") == 0) and (len(entries) == depth + 1)
+          and ("Terrain stroke material_smooth" in entries[-1].get("description", "")),
+          f"-40 {[round(w, 3) for w in west_side[:4]]}, -39 {[round(w, 3) for w in east_side[:4]]}, depth {len(entries)} / {depth + 1}")
+    paint_call(editor, scene, "undo")
+    check("material: undo of the material smooth restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == boundary["surface_hash"])
+
+    # Material smudge from entry 2 into entry 3: the carried weights follow the ground, so entry 2 falls along the drag.
+    depth = len(undo_entries(editor))
+    drag = [[-56.0 + float(k), row] for k in range(0, 43)]
+    smudged = paint_stroke(editor, scene, "material_smudge", drag, radius=4.0, falloff=0.5, strength=2.0, time_step=1.0 / 60.0)
+    after = terrain_get_named(editor, scene, PAINT_NAME)
+    carried = [mean_weights(editor, scene, [x, row])[2] for x in (-36.0, -28.0, -20.0)]
+    entries = undo_entries(editor)
+    check("material: a material smudge dragged from entry 2 into entry 3 leaves entry 2's weight falling along the drag (at x -36, -28, -20), "
+          "changes the surface hash only, as one undo entry",
+          smudged.get("recorded") and (carried[0] > carried[1] > carried[2] > 0.02) and (carried[0] - carried[2] > 0.1)
+          and (after["surface_hash"] != boundary["surface_hash"]) and (after["hash"] == boundary["hash"]) and (len(entries) == depth + 1)
+          and ("Terrain stroke material_smudge" in entries[-1].get("description", "")),
+          f"entry 2 along the drag {[round(w, 3) for w in carried]}, depth {len(entries)} / {depth + 1}")
+    paint_call(editor, scene, "undo")
+    check("material: undo of the material smudge restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == boundary["surface_hash"])
+    paint_call(editor, scene, "undo")
+    paint_call(editor, scene, "undo")
 
 
 def run_paint_tool(editor, scene):
@@ -4799,6 +4916,32 @@ def run_paint_tool(editor, scene):
         paint_call(editor, scene, "undo")
         check("paint tool: undo of the tool's paint stroke restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == hash0)
 
+        # Material smudge on the left button and material smooth on the right, over a spot of entry 3 under the pointer.
+        brush = (tool_state(editor).get("brush") or {}).get("center", [PAINT_TOOL[0], 0.0, PAINT_TOOL[1]])
+        spot = paint_stroke(editor, scene, "paint", [[brush[0], brush[2]]], entry=3, radius=2.0)
+        spot_hash = spot["surface_hash"]
+        editor.call("terrain_set_tool_settings", {"operation": "material_smudge", "right_operation": "material_smooth", "spray_strength": 2.0})
+        for button, operation in (("left", "material_smudge"), ("right", "material_smooth")):
+            depth = len(undo_entries(editor))
+            drag_arguments = {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "hold": True}
+            if button == "right":
+                drag_arguments["button"] = "right"
+            editor.call("mouse_drag", drag_arguments)
+            held_tool = tool_state(editor)
+            editor.call("mouse_release", {"button": button} if (button == "right") else {})
+            editor.wait_idle()
+            entries = undo_entries(editor)
+            after = terrain_get_named(editor, scene, PAINT_NAME)
+            check(f"paint tool: a {button} drag with {operation} opens that stroke and its release records one entry that changed the surface only",
+                  held_tool.get("stroke_open") and (held_tool.get("stroke_button") == button) and (held_tool.get("stroke_operation") == operation)
+                  and (len(entries) == depth + 1) and (f"Terrain stroke {operation}" in entries[-1].get("description", ""))
+                  and (after["surface_hash"] != spot_hash) and (after["hash"] == heights0),
+                  f"stroke {held_tool.get('stroke_button')} {held_tool.get('stroke_operation')}, depth {len(entries)} / {depth + 1}")
+            paint_call(editor, scene, "undo")
+            check(f"paint tool: undo of the tool's {operation} stroke restores the surface hash", terrain_get_named(editor, scene, PAINT_NAME)["surface_hash"] == spot_hash)
+        paint_call(editor, scene, "undo")
+        editor.call("terrain_set_tool_settings", {"operation": "paint", "right_operation": "paint"})
+
         # The palette list names the terrain it belongs to; a deleted terrain leaves it, a hover after the undo brings it back.
         terrain_id = terrain_get_named(editor, scene, PAINT_NAME)["id"]
         listed = tool_state(editor).get("palette_terrain_id")
@@ -4813,7 +4956,7 @@ def run_paint_tool(editor, scene):
         for button in editor.call("get_input_state").get("buttons", []):
             editor.call("mouse_release", {"button": button})
         editor.call("set_active_tool", {"tool": None})
-        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "radius", "strength", "falloff", "entry", "spray_strength")})
+        editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "right_operation", "radius", "strength", "falloff", "entry", "spray_strength")})
         editor.wait_idle()
 
 

@@ -2026,7 +2026,7 @@
     "name": "terrain_release_texture_coordinates_hold"
   },
   {
-    "description": "Sculpt or paint a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the samples from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step). paint gives the samples whose weight passes one half the palette entry; unpaint returns them to the rule; spray blends the entry in by strength * weight * time_step full blends (doc/erhe/terrain.md \"Surface map\"). The surface operations edit the surface map only: no height and no collision body changes. The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten, paint, spray, unpaint; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100 (sculpt) or 0.01 .. 10 (spray; paint and unpaint ignore it); falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten stroke's first point over a quad; paint and spray need entry, a palette entry that holds a material. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made), rebuilt_chunks (the chunks the stroke rebuilt) and rebuilt_bodies (the collision bodies its end built; 0 for a surface stroke).",
+    "description": "Sculpt or paint a terrain (doc/editor/terrain.md \"Strokes\") through the Terrain tool's stroke: one dab per point, in order, each with the time step; the chunks the dabs dirtied are rebuilt once after the last dab (each chunk once), then the stroke is recorded as ONE undo entry (none when no sample changed); undo writes the samples from before the stroke back, redo those after it. raise and lower add or subtract strength * weight * time_step metres; smooth moves a sample toward the mean of its 3 x 3 neighbourhood and flatten toward the height under the first point, each by weight * min(1, strength * time_step); smudge moves it toward a carried height by weight * min(1, 10 * time_step), the carried height starting as the height under the first point and moving at each dab, before the push, toward the height under that dab's point by 1 - exp(-strength * time_step), so it carries from point to point. paint gives the samples whose weight passes one half the palette entry; unpaint returns them to the rule; spray blends the entry in by strength * weight * time_step full blends; material_smooth moves a sample's material weights toward the mean of its 3 x 3 neighbourhood by weight * min(1, strength * time_step); material_smudge moves them toward carried weights by weight * min(1, 10 * time_step), the carried weights following the weights under each point as smudge's height does (doc/erhe/terrain.md \"Surface map\"). The surface operations edit the surface map only: no height and no collision body changes. The weight is 1 inside radius * (1 - falloff) and falls to 0 at the radius by smoothstep. Every argument is checked before the first dab and a refused call changes nothing: operation one of raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge; radius 0.5 .. 200 m and at most 256 sample spacings of the terrain; strength 0.01 .. 100 (sculpt) or 0.01 .. 10 (spray, material_smooth, material_smudge; paint and unpaint ignore it); falloff 0 .. 1; time_step in (0, 1] s; 1 .. 4096 points; a flatten, smudge or material_smudge stroke's first point over a quad; paint and spray need entry, a palette entry that holds a material; every surface operation but unpaint needs a non-empty palette. Refused while a live edit (a tool stroke) is open. The reply is the terrain_get reply plus scene_name, dab_count, recorded (whether an undo entry was made), rebuilt_chunks (the chunks the stroke rebuilt) and rebuilt_bodies (the collision bodies its end built; 0 for a surface stroke).",
     "inputSchema": {
       "properties": {
         "falloff": {
@@ -2034,7 +2034,7 @@
           "type": "number"
         },
         "operation": {
-          "description": "raise, lower, smooth or flatten (the heights), paint, spray or unpaint (the surface map)",
+          "description": "raise, lower, smooth, flatten or smudge (the heights), paint, spray, unpaint, material_smooth or material_smudge (the surface map)",
           "enum": [
             "raise",
             "lower",
@@ -2042,7 +2042,10 @@
             "flatten",
             "paint",
             "spray",
-            "unpaint"
+            "unpaint",
+            "smudge",
+            "material_smooth",
+            "material_smudge"
           ],
           "type": "string"
         },
@@ -2072,7 +2075,7 @@
           "type": "integer"
         },
         "strength": {
-          "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 .. 100, default 5); spray: full blends per second (0.01 .. 10, default 1); paint and unpaint ignore it",
+          "description": "Raise and lower: metres per second; smooth and flatten: share per second; smudge: the carried height's pickup rate per second (0.01 .. 100, default 5); spray: full blends per second; material_smooth: share per second; material_smudge: the carried weights' pickup rate per second (0.01 .. 10, default 1); paint and unpaint ignore it",
           "type": "number"
         },
         "terrain_id": {
@@ -2099,7 +2102,7 @@
     "name": "terrain_stroke"
   },
   {
-    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, paint, spray, unpaint), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (full blends per second, 0.01 - 10), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (0.01 - 10: spray's full blends per second, material_smooth's share per second, material_smudge's pickup rate per second), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the drawn circle's horizontal radius about the centre)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -2123,12 +2126,15 @@
             "flatten",
             "paint",
             "spray",
-            "unpaint"
+            "unpaint",
+            "smudge",
+            "material_smooth",
+            "material_smudge"
           ],
           "type": "string"
         },
         "operation": {
-          "description": "The left button's operation: raise, lower, smooth or flatten (the heights), paint, spray or unpaint (the surface map)",
+          "description": "The left button's operation: raise, lower, smooth, flatten or smudge (the heights), paint, spray, unpaint, material_smooth or material_smudge (the surface map)",
           "enum": [
             "raise",
             "lower",
@@ -2136,7 +2142,10 @@
             "flatten",
             "paint",
             "spray",
-            "unpaint"
+            "unpaint",
+            "smudge",
+            "material_smooth",
+            "material_smudge"
           ],
           "type": "string"
         },
@@ -2145,7 +2154,7 @@
           "type": "number"
         },
         "spray_strength": {
-          "description": "Spray: full blends per second at brush weight 1, 0.01 - 10",
+          "description": "Spray: full blends per second at brush weight 1; material_smooth: share per second; material_smudge: the carried weights' pickup rate per second; 0.01 - 10",
           "type": "number"
         },
         "entry": {
@@ -2157,7 +2166,7 @@
           "type": "integer"
         },
         "strength": {
-          "description": "Raise and lower: metres per second; smooth and flatten: share per second (0.01 - 100)",
+          "description": "Raise and lower: metres per second; smooth and flatten: share per second; smudge: the carried height's pickup rate per second (0.01 - 100)",
           "type": "number"
         }
       },

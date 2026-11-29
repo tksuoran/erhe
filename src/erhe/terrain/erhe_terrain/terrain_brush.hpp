@@ -91,7 +91,8 @@ enum class Brush_operation : unsigned int
     raise = 0,
     lower,
     smooth,
-    flatten
+    flatten,
+    smudge
 };
 
 // One application of a brush at a local position (doc/plans/terrain_design.md D4).
@@ -101,11 +102,19 @@ public:
     Brush_operation operation       {Brush_operation::raise};
     glm::vec2       center          {0.0f, 0.0f}; // local (x, z) in metres
     float           radius          {1.0f};       // metres
-    float           strength        {1.0f};       // metres per second for raise and lower
+    float           strength        {1.0f};       // metres per second for raise and lower; unused by smudge
     float           falloff         {0.5f};       // share of the radius over which the weight falls to 0
     float           time_step       {1.0f / 60.0f};
-    float           reference_height{0.0f};       // flatten target: the height under the stroke's first dab
+    float           reference_height{0.0f};       // flatten: the height under the stroke's first dab; smudge: the carried height
 };
+
+// The share per second of a smudge's push toward its carried value, of the heights and of the surface map.
+static constexpr float smudge_push_rate = 10.0f;
+
+// 1 - exp(-rate * time_step): the share a smudge's carried value moves toward the value under the brush centre.
+[[nodiscard]] auto get_smudge_pickup_share(float rate, float time_step) -> float;
+// The carried height after one dab: moved toward `target` by get_smudge_pickup_share().
+[[nodiscard]] auto update_smudge_height(float carried, float target, float rate, float time_step) -> float;
 
 // A dab's radius is at most this many sample spacings, which bounds the scratch of apply_dab().
 static constexpr int max_dab_radius_samples = 256;

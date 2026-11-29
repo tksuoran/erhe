@@ -9,5 +9,8 @@ enum("Terrain_brush_operation",
     value("paint",   4, short_desc="Paint: the palette entry, where the brush weight passes one half"),
     value("spray",   5, short_desc="Spray: blend toward the palette entry at the spray strength"),
     value("unpaint", 6, short_desc="Unpaint: back to the rule, where the brush weight passes one half"),
+    value("smudge",  7, short_desc="Smudge: toward a carried height that follows the height under the brush centre at the strength"),
+    value("material_smooth", 8, short_desc="Material Smooth: the material weights toward the mean of the 3 x 3 neighbourhood"),
+    value("material_smudge", 9, short_desc="Material Smudge: the material weights toward carried weights that follow those under the brush centre"),
     underlying_type=UInt,
 )

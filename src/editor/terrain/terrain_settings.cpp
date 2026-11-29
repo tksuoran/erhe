@@ -366,13 +366,16 @@ auto Terrain_palette_change::is_empty() const -> bool
 auto c_str(const Terrain_operation operation) -> const char*
 {
     switch (operation) {
-        case Terrain_operation::raise:   return "raise";
-        case Terrain_operation::lower:   return "lower";
-        case Terrain_operation::smooth:  return "smooth";
-        case Terrain_operation::flatten: return "flatten";
-        case Terrain_operation::paint:   return "paint";
-        case Terrain_operation::spray:   return "spray";
-        case Terrain_operation::unpaint: return "unpaint";
+        case Terrain_operation::raise:           return "raise";
+        case Terrain_operation::lower:           return "lower";
+        case Terrain_operation::smooth:          return "smooth";
+        case Terrain_operation::flatten:         return "flatten";
+        case Terrain_operation::paint:           return "paint";
+        case Terrain_operation::spray:           return "spray";
+        case Terrain_operation::unpaint:         return "unpaint";
+        case Terrain_operation::smudge:          return "smudge";
+        case Terrain_operation::material_smooth: return "material_smooth";
+        case Terrain_operation::material_smudge: return "material_smudge";
     }
     return "";
 }
@@ -381,7 +384,8 @@ auto find_terrain_operation(const std::string_view name) -> std::optional<Terrai
 {
     for (const Terrain_operation operation : {
         Terrain_operation::raise, Terrain_operation::lower, Terrain_operation::smooth, Terrain_operation::flatten,
-        Terrain_operation::paint, Terrain_operation::spray, Terrain_operation::unpaint
+        Terrain_operation::paint, Terrain_operation::spray, Terrain_operation::unpaint, Terrain_operation::smudge,
+        Terrain_operation::material_smooth, Terrain_operation::material_smudge
     }) {
         if (name == c_str(operation)) {
             return operation;
@@ -395,8 +399,10 @@ auto get_layer(const Terrain_operation operation) -> Terrain_layer
     switch (operation) {
         case Terrain_operation::paint:
         case Terrain_operation::spray:
-        case Terrain_operation::unpaint: return Terrain_layer::surface;
-        default:                         return Terrain_layer::heights;
+        case Terrain_operation::unpaint:
+        case Terrain_operation::material_smooth:
+        case Terrain_operation::material_smudge: return Terrain_layer::surface;
+        default:                                 return Terrain_layer::heights;
     }
 }
 
@@ -407,6 +413,7 @@ auto to_brush_operation(const Terrain_operation operation) -> erhe::terrain::Bru
         case Terrain_operation::lower:   return erhe::terrain::Brush_operation::lower;
         case Terrain_operation::smooth:  return erhe::terrain::Brush_operation::smooth;
         case Terrain_operation::flatten: return erhe::terrain::Brush_operation::flatten;
+        case Terrain_operation::smudge:  return erhe::terrain::Brush_operation::smudge;
         default: break;
     }
     ERHE_FATAL("%s is not a sculpt operation", c_str(operation));
@@ -415,9 +422,11 @@ auto to_brush_operation(const Terrain_operation operation) -> erhe::terrain::Bru
 auto to_surface_operation(const Terrain_operation operation) -> erhe::terrain::Surface_operation
 {
     switch (operation) {
-        case Terrain_operation::paint:   return erhe::terrain::Surface_operation::paint;
-        case Terrain_operation::spray:   return erhe::terrain::Surface_operation::spray;
-        case Terrain_operation::unpaint: return erhe::terrain::Surface_operation::unpaint;
+        case Terrain_operation::paint:           return erhe::terrain::Surface_operation::paint;
+        case Terrain_operation::spray:           return erhe::terrain::Surface_operation::spray;
+        case Terrain_operation::unpaint:         return erhe::terrain::Surface_operation::unpaint;
+        case Terrain_operation::material_smooth: return erhe::terrain::Surface_operation::smooth;
+        case Terrain_operation::material_smudge: return erhe::terrain::Surface_operation::smudge;
         default: break;
     }
     ERHE_FATAL("%s is not a surface operation", c_str(operation));
@@ -428,14 +437,35 @@ auto uses_palette_entry(const Terrain_operation operation) -> bool
     return (operation == Terrain_operation::paint) || (operation == Terrain_operation::spray);
 }
 
+auto uses_palette(const Terrain_operation operation) -> bool
+{
+    return (get_layer(operation) == Terrain_layer::surface) && (operation != Terrain_operation::unpaint);
+}
+
+auto uses_spray_strength(const Terrain_operation operation) -> bool
+{
+    return
+        (operation == Terrain_operation::spray) ||
+        (operation == Terrain_operation::material_smooth) ||
+        (operation == Terrain_operation::material_smudge);
+}
+
+auto is_smudge(const Terrain_operation operation) -> bool
+{
+    return (operation == Terrain_operation::smudge) || (operation == Terrain_operation::material_smudge);
+}
+
 auto get_surface_paint_problem(const Terrain& terrain, const Terrain_operation operation, const std::uint8_t entry) -> Surface_paint_problem
 {
-    if (!uses_palette_entry(operation)) {
+    if (!uses_palette(operation)) {
         return Surface_paint_problem::none;
     }
     const Terrain_palette& palette = terrain.get_palette();
     if (!has_palette_entry(palette)) {
         return Surface_paint_problem::no_palette;
+    }
+    if (!uses_palette_entry(operation)) {
+        return Surface_paint_problem::none;
     }
     if ((entry >= palette.size()) || !palette[entry]) {
         return Surface_paint_problem::entry_empty;
@@ -458,9 +488,9 @@ auto terrain_brush_refusal(const Terrain& terrain, const Terrain_brush_settings&
         if (!std::isfinite(settings.strength) || (settings.strength < min_brush_strength) || (settings.strength > max_brush_strength)) {
             return fmt::format("strength {} is outside {} .. {}", settings.strength, min_brush_strength, max_brush_strength);
         }
-    } else if (settings.operation == Terrain_operation::spray) {
+    } else if (uses_spray_strength(settings.operation)) {
         if (!std::isfinite(settings.strength) || (settings.strength < min_spray_strength) || (settings.strength > max_spray_strength)) {
-            return fmt::format("spray strength {} is outside {} .. {} per second", settings.strength, min_spray_strength, max_spray_strength);
+            return fmt::format("{} strength {} is outside {} .. {} per second", c_str(settings.operation), settings.strength, min_spray_strength, max_spray_strength);
         }
     }
     if (!std::isfinite(settings.falloff) || (settings.falloff < 0.0f) || (settings.falloff > 1.0f)) {

@@ -72,7 +72,10 @@ enum class Terrain_operation : unsigned int
     flatten,
     paint,
     spray,
-    unpaint
+    unpaint,
+    smudge,
+    material_smooth,
+    material_smudge
 };
 
 // The sample layer a stroke edits.
@@ -88,8 +91,14 @@ enum class Terrain_layer : unsigned int
 // The library operation of a sculpt or a surface operation; the operation is of that layer.
 [[nodiscard]] auto to_brush_operation    (Terrain_operation operation) -> erhe::terrain::Brush_operation;
 [[nodiscard]] auto to_surface_operation  (Terrain_operation operation) -> erhe::terrain::Surface_operation;
-// Paint and spray put a palette entry on the samples; unpaint and the sculpt operations take none.
+// Paint and spray put a palette entry on the samples; unpaint, material smooth and smudge and the sculpt operations take none.
 [[nodiscard]] auto uses_palette_entry    (Terrain_operation operation) -> bool;
+// The surface operations but unpaint read the palette: a terrain with an empty palette takes none of them.
+[[nodiscard]] auto uses_palette          (Terrain_operation operation) -> bool;
+// Spray, material smooth and material smudge read the spray strength; the sculpt operations the strength.
+[[nodiscard]] auto uses_spray_strength   (Terrain_operation operation) -> bool;
+// Smudge and material smudge carry a value from dab to dab.
+[[nodiscard]] auto is_smudge             (Terrain_operation operation) -> bool;
 
 // One stroke's brush: what each of its dabs applies.
 class Terrain_brush_settings
@@ -97,12 +106,12 @@ class Terrain_brush_settings
 public:
     Terrain_operation operation{Terrain_operation::raise};
     float             radius   {20.0f};
-    float             strength {5.0f}; // sculpt: of the operation; spray: full blends per second; paint, unpaint: unused
+    float             strength {5.0f}; // sculpt: of the operation; spray, material smooth and smudge: per second; paint, unpaint: unused
     float             falloff  {0.5f};
     std::uint8_t      entry    {0};    // paint and spray: the palette entry
 };
 
-// Why a terrain takes no paint or spray stroke of a palette entry.
+// Why a terrain takes no stroke of an operation that reads the palette (uses_palette()).
 enum class Surface_paint_problem : unsigned int
 {
     none = 0,
@@ -113,7 +122,8 @@ enum class Surface_paint_problem : unsigned int
 [[nodiscard]] auto get_surface_paint_problem(const Terrain& terrain, Terrain_operation operation, std::uint8_t entry) -> Surface_paint_problem;
 // The largest brush radius on the terrain: max_brush_radius, and at most get_max_dab_radius() of its spacing.
 [[nodiscard]] auto get_max_brush_radius(const Terrain& terrain) -> float;
-// The brush limits, the entry range and, for paint and spray, a palette entry that holds a material.
+// The brush limits, the entry range, a non-empty palette for uses_palette() and, for paint and spray, a palette entry
+// that holds a material.
 [[nodiscard]] auto terrain_brush_refusal(const Terrain& terrain, const Terrain_brush_settings& settings) -> std::optional<std::string>;
 [[nodiscard]] auto brush_time_step_refusal(float time_step) -> std::optional<std::string>;
 

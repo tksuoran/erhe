@@ -51,17 +51,20 @@ into a scene. Every function runs on whichever thread owns the
   local position, so regions filled with the same parameters join
   continuously.
 - `Brush_dab` -- operation (`Brush_operation::raise`, `lower`, `smooth`,
-  `flatten`), centre, radius, strength, falloff, time step and the
-  reference height of flatten.
+  `flatten`, `smudge`), centre, radius, strength, falloff, time step and the
+  reference height: flatten's target, or smudge's carried height.
 - `Dab_scratch` -- caller-owned buffers of `apply_dab()`.
 - `Tile_record<Layer>` -- one layer's samples before and after one stroke,
   per tile of 32 x 32 samples: `Stroke_record` over the heights
   (`Height_layer`), `Surface_stroke_record` over the surface map
   (`Surface_layer`). A stroke edits one of the two.
 - `Surface_dab` -- operation (`Surface_operation::paint`, `spray`,
-  `unpaint`), centre, radius, strength, falloff and time step as in
-  `Brush_dab`, the palette entry, and the rule and snow height a spray over
-  an unpainted sample starts from. `Surface_dab_scratch` holds its buffers.
+  `unpaint`, `smooth`, `smudge`), centre, radius, strength, falloff and time
+  step as in `Brush_dab`, the palette entry, the rule and snow height (a
+  spray over an unpainted sample starts from them; smooth and smudge read an
+  unpainted sample's weights from them), the entries that hold a material
+  (`set_entries`) and the carried weights of smudge (`smudge_weights`).
+  `Surface_dab_scratch` holds its buffers.
 - `Surface_rule` -- the palette entries of the rule (flat, steep, snow), each
   a `std::optional`; one that is not set counts as entry 0.
 - `Chunk_mesh_buffers` -- caller-owned output and scratch of
@@ -164,8 +167,20 @@ into a scene. Every function runs on whichever thread owns the
   samples of its 3 x 3 neighbourhood (read before the dab) by `weight *
   min(1, strength * time_step)`, a share in (0, 1]; flatten moves it toward
   `reference_height` by the same share. The caller sets the reference
-  height from `get_height()` under the stroke's first dab. The dab returns
-  the rectangle of samples whose value changed and allocates nothing.
+  height from `get_height()` under the stroke's first dab. Smudge moves a
+  sample toward `reference_height`, the carried height, by `weight *
+  min(1, smudge_push_rate * time_step)` (`smudge_push_rate` 10 per second,
+  one rate for the heights and the surface map): flatten's arithmetic with
+  the fixed rate in place of the strength, which the smudge dab does not
+  read. The dab returns the rectangle of samples whose value changed and
+  allocates nothing.
+- The carried value of a smudge is the caller's state of the stroke.
+  `update_smudge_height(carried, target, rate, time_step)` moves it toward
+  `target` by `get_smudge_pickup_share(rate, time_step)` = 1 - exp(-rate *
+  time_step) (computed with `expm1`): two half steps equal one step up to
+  rounding, and it converges to the target. The caller picks the value up
+  under the stroke's first point and updates it toward the value under the
+  centre of each dab before that dab.
 - With a record, the dab first hands the changed rectangle to
   `Stroke_record::capture_before()`, which copies each allocated tile it
   does not hold yet (the only allocation of a stroke, one tile the first
@@ -327,10 +342,27 @@ into a scene. Every function runs on whichever thread owns the
   `Surface_stroke_record` it captures the tiles first, as `apply_dab()`
   does. `is_valid_surface_dab()` is its precondition (`ERHE_VERIFY`): the
   dab shape valid, the entry and the rule's set entries below 8, the snow
-  height finite.
+  height finite, the smudge weights finite and not negative. The heights
+  are gathered with a border of two samples, so the normals of the 3 x 3
+  neighbourhood of every sample are those of the terrain.
   - `paint`: a sample whose weight is above one half becomes painted with
     the entry as base and overlay, blend 0.
   - `unpaint`: a sample whose weight is above one half becomes zero.
+  - `smooth` and `smudge` treat a sample's material assignment as its eight
+    weights, `get_surface_weights()` with the dab's rule, snow height and
+    `set_entries` at the sample's normal and height (a painted share of an
+    entry that holds no material counts as the rule's weights, so such an
+    entry is never spread). A sample with a positive weight moves its
+    weights by the share `weight * min(1, rate * time_step)`, rate the
+    strength for smooth and `smudge_push_rate` for smudge: smooth toward the
+    mean of the allocated samples of its 3 x 3 neighbourhood, read before
+    the dab (each sample's own weights plus the mean of the neighbours'
+    differences from them, so equal neighbours give exactly no move), smudge
+    toward `smudge_weights`. Weights that do not move leave the sample bit
+    for bit, also an unpainted one; moved weights are written by
+    `encode_surface_weights()` with the dither of spray, and a sample
+    becomes painted exactly when its weights moved and the encoding differs
+    from it. A dab whose `rate * time_step` is not positive changes nothing.
   - `spray`: a sample with a positive weight takes `spray_surface_sample()`
     of `get_spray_units()` = floor(min(strength * weight * time_step * 255,
     510) + dither) blend units (strength in full blends per second). The
@@ -359,6 +391,27 @@ into a scene. Every function runs on whichever thread owns the
     then falls by the units, and the units left when it reaches 0 make the
     sprayed entry the overlay at that blend. The look changes continuously,
     with no reset of the blend.
+- `encode_surface_weights(weights, previous, dither)` writes eight weights as
+  one painted sample:
+  - The two largest entries are kept, ties to the lower entry. The weight of
+    every other entry is lost, and it comes out of the second: the pair is
+    (w1, w2 - rest), as a sprayed third entry fades the lesser share out
+    first, so an entry that grows from third place takes over the second in
+    later dabs instead of being dropped at every dab. Where three entries
+    meet, the third is lost and the second weakened (4/9, 3/9, 2/9 gives the
+    first and second at 4 : 1); where w2 - rest is not positive (equal
+    thirds), the first entry alone is written.
+  - The base is the larger of the two, unless `previous` is painted with the
+    other one as base: then the roles are kept, so a sample whose two
+    weights cross or tie does not flip between equivalent encodings.
+  - The blend is floor(255 * overlay / (base + overlay) + dither), a number
+    within 1e-3 of a whole number taken as that number (the dither cannot
+    add a unit to an unmoved blend); a blend of 0 writes the base alone, one
+    of 255 the overlay alone. The result is canonical; the same input gives
+    the same sample.
+- `update_smudge_weights(carried, target, rate, time_step)` moves each of the
+  carried weights as `update_smudge_height()` moves the height; the caller
+  picks them up with `get_surface_weights_at()`.
 - The rule: `get_ramp_factors(normal, height, snow_height)` gives the slope
   factor (smoothstep from 25 to 45 degrees) and the snow factor (smoothstep
   over the 10 m below the snow height); `get_rule_weights(rule, ramp)` gives
@@ -973,7 +1026,9 @@ debug level.
 `erhe_terrain_tests` (`src/erhe/terrain/test/`) covers region lookup with
 negative coordinates, quad existence at region borders, the fills and the
 noise across a region border, every dab operation with its rectangle,
-dabs over a region border and over unallocated samples, the stroke record
+dabs over a region border and over unallocated samples, smudge against
+flatten at the push rate and the carried height's update (frame rate
+independent, converging), the stroke record
 round trip, captures over unallocated tiles, the dab limits, height and
 normal on a plane, a pinned value of `hash_heights()`, the noise limits,
 the surface map (new regions unpainted, paint and unpaint at the half
@@ -981,7 +1036,14 @@ weight, the spray rule's arithmetic with saturation, promotion, the third
 entry and the start from the rule, entries 0 and 7, dabs outside the
 allocated area and across a region seam, the dithered rate of a weak
 spray, its falloff edge and its determinism, the spray start from a two
-entry rule mix, the refusal of non-canonical samples, the surface stroke
+entry rule mix, material smooth and smudge (no change bit for bit on
+uniform painted and unpainted areas and at a zero rate, a straight boundary
+widened symmetrically with each row's total weight kept, every sample the
+mean of the state before the dab, the smudge limit equal to paint where paint
+paints, a carried two entry mix written with the roles kept, three entries
+meeting, an entry without a material not spread), the encoding (the tie
+rule, the roles, the share of a third entry, whole blends and the dither,
+canonical results), the refusal of non-canonical samples, the surface stroke
 record round trip with the heights untouched, quantized weights summing to
 255, the rule weights against the ramp's factors and colors, the weights
 option leaving positions, normals, texcoords, indices and skirts as without

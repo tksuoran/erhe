@@ -6,12 +6,28 @@
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
 
+#include "erhe_terrain/terrain_surface.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
+#include <optional>
 #include <span>
 
 namespace editor {
+
+namespace {
+
+// What the terrain draws at local (x, z): the weights of its palette's set entries, the rule for the rest.
+auto get_surface_weights_at(const Terrain& terrain, const glm::vec2 center) -> std::optional<erhe::terrain::Surface_weights>
+{
+    return erhe::terrain::get_surface_weights_at(
+        terrain.get_data(), terrain.get_surface_rule(), terrain.get_snow_height(), terrain.get_set_entries(), center
+    );
+}
+
+}
 
 auto c_str(const Terrain_stroke_end end) -> const char*
 {
@@ -55,9 +71,15 @@ auto Terrain_stroke::begin(
     if (m_context.operation_stack == nullptr) {
         return "there is no undo stack";
     }
-    const std::optional<float> height = terrain->get_data().get_height(terrain->get_local_position(world_position));
-    if (!height.has_value() && (settings.operation == Terrain_operation::flatten)) {
-        return "a flatten stroke begins on the terrain: no quad is under its first point";
+    const glm::vec2                                     center  = terrain->get_local_position(world_position);
+    const std::optional<float>                          height  = terrain->get_data().get_height(center);
+    const std::optional<erhe::terrain::Surface_weights> weights = get_surface_weights_at(*terrain, center);
+    const bool needs_height = (settings.operation == Terrain_operation::flatten) || (settings.operation == Terrain_operation::smudge);
+    if (!height.has_value() && needs_height) {
+        return fmt::format("a {} stroke begins on the terrain: no quad is under its first point", c_str(settings.operation));
+    }
+    if (!weights.has_value() && (settings.operation == Terrain_operation::material_smudge)) {
+        return "a material_smudge stroke begins on the terrain: no quad is under its first point";
     }
     std::string refusal;
     m_token = m_context.operation_stack->begin_live_edit(
@@ -72,6 +94,7 @@ auto Terrain_stroke::begin(
     m_settings         = settings;
     m_layer            = get_layer(settings.operation);
     m_reference_height = height.value_or(0.0f);
+    m_smudge_weights   = weights.value_or(erhe::terrain::Surface_weights{});
     m_chunk_rebuild      = chunk_rebuild;
     m_dab_count          = 0;
     m_max_rebuild_chunks = 0;
@@ -98,6 +121,18 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
     erhe::terrain::Terrain_data& data   = m_terrain->get_data();
     const glm::vec2              center = m_terrain->get_local_position(world_position);
     erhe::terrain::Sample_rectangle changed{};
+    // The pickup comes before the push: it reads the samples as the earlier dabs left them, at the rate of Strength alone.
+    if (m_settings.operation == Terrain_operation::smudge) {
+        const std::optional<float> height = data.get_height(center);
+        if (height.has_value()) {
+            m_reference_height = erhe::terrain::update_smudge_height(m_reference_height, height.value(), m_settings.strength, time_step);
+        }
+    } else if (m_settings.operation == Terrain_operation::material_smudge) {
+        const std::optional<erhe::terrain::Surface_weights> weights = get_surface_weights_at(*m_terrain, center);
+        if (weights.has_value()) {
+            m_smudge_weights = erhe::terrain::update_smudge_weights(m_smudge_weights, weights.value(), m_settings.strength, time_step);
+        }
+    }
     if (m_layer == Terrain_layer::heights) {
         const erhe::terrain::Brush_dab brush_dab{
             .operation        = to_brush_operation(m_settings.operation),
@@ -114,16 +149,18 @@ auto Terrain_stroke::dab(const glm::vec3 world_position, const float time_step) 
         changed = erhe::terrain::apply_dab(data, brush_dab, m_scratch, &m_record);
     } else {
         const erhe::terrain::Surface_dab surface_dab{
-            .operation   = to_surface_operation(m_settings.operation),
-            .center      = center,
-            .radius      = m_settings.radius,
-            .strength    = m_settings.strength,
-            .falloff     = m_settings.falloff,
-            .time_step   = time_step,
-            .entry       = m_settings.entry,
-            .rule        = m_terrain->get_surface_rule(),
-            .snow_height = m_terrain->get_snow_height(),
-            .sequence    = static_cast<std::uint32_t>(m_dab_count) // seeds the spray dither
+            .operation      = to_surface_operation(m_settings.operation),
+            .center         = center,
+            .radius         = m_settings.radius,
+            .strength       = m_settings.strength,
+            .falloff        = m_settings.falloff,
+            .time_step      = time_step,
+            .entry          = m_settings.entry,
+            .rule           = m_terrain->get_surface_rule(),
+            .snow_height    = m_terrain->get_snow_height(),
+            .sequence       = static_cast<std::uint32_t>(m_dab_count), // seeds the spray and encoding dither
+            .set_entries    = m_terrain->get_set_entries(),
+            .smudge_weights = m_smudge_weights
         };
         if (!erhe::terrain::is_valid_surface_dab(data, surface_dab)) {
             return "the dab is outside the brush limits";

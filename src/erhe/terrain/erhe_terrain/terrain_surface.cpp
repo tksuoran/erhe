@@ -237,11 +237,67 @@ auto get_surface_dirty_chunk_rectangle(const Sample_rectangle& changed_samples) 
 
 auto is_valid_surface_dab(const Terrain_data& terrain, const Surface_dab& dab) -> bool
 {
+    const bool valid_weights = std::all_of(
+        dab.smudge_weights.begin(), dab.smudge_weights.end(), [](const float weight) { return std::isfinite(weight) && (weight >= 0.0f); }
+    );
     return
         is_valid_dab_shape(terrain, dab.center, dab.radius, dab.strength, dab.falloff, dab.time_step) &&
         (dab.entry < surface_entry_count) &&
         is_valid_surface_rule(dab.rule) &&
-        std::isfinite(dab.snow_height);
+        std::isfinite(dab.snow_height) &&
+        valid_weights;
+}
+
+auto update_smudge_weights(const Surface_weights& carried, const Surface_weights& target, const float rate, const float time_step) -> Surface_weights
+{
+    const float     share = get_smudge_pickup_share(rate, time_step);
+    Surface_weights result{};
+    for (std::size_t i = 0; i < result.size(); ++i) {
+        result[i] = carried[i] + ((target[i] - carried[i]) * share);
+    }
+    return result;
+}
+
+auto encode_surface_weights(const Surface_weights& weights, const Surface_sample previous, const double dither) -> Surface_sample
+{
+    const std::size_t first  = get_largest_entry(weights, surface_entry_count);
+    const std::size_t second = get_largest_entry(weights, first);
+    double rest = 0.0;
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        if ((i != first) && (i != second)) {
+            rest += static_cast<double>(std::max(weights[i], 0.0f));
+        }
+    }
+    // The other entries' share comes out of the second, as a sprayed third entry fades the lesser share out first.
+    const double first_weight  = static_cast<double>(weights[first]);
+    const double second_weight = static_cast<double>(weights[second]) - rest;
+    if (!(second_weight > 0.0)) {
+        return make_painted(static_cast<std::uint8_t>(first));
+    }
+    // The previous base keeps its role when it is one of the two, so an equivalent encoding never flips.
+    const bool        swapped        = previous.is_painted() && (previous.base == second);
+    const std::size_t base           = swapped ? second : first;
+    const std::size_t overlay        = swapped ? first : second;
+    const double      overlay_weight = swapped ? first_weight : second_weight;
+    double            units          = (255.0 * overlay_weight) / (first_weight + second_weight);
+    // A whole number of units up to rounding is that number, so the dither cannot add a unit to an unmoved blend.
+    const double nearest = std::round(units);
+    if (std::abs(units - nearest) < 1.0e-3) {
+        units = nearest;
+    }
+    const double blend = std::floor(units + dither);
+    if (blend <= 0.0) {
+        return make_painted(static_cast<std::uint8_t>(base));
+    }
+    if (blend >= 255.0) {
+        return make_painted(static_cast<std::uint8_t>(overlay));
+    }
+    return Surface_sample{
+        .base    = static_cast<std::uint8_t>(base),
+        .overlay = static_cast<std::uint8_t>(overlay),
+        .blend   = static_cast<std::uint8_t>(blend),
+        .flags   = surface_flag_painted
+    };
 }
 
 auto spray_surface_sample(
@@ -301,28 +357,70 @@ auto apply_surface_dab(
 ) -> Sample_rectangle
 {
     ERHE_VERIFY(is_valid_surface_dab(terrain, dab));
-    if ((dab.operation == Surface_operation::spray) && !((dab.strength * dab.time_step) > 0.0f)) {
+    const bool  smudge          = (dab.operation == Surface_operation::smudge);
+    const float rate_per_second = smudge ? smudge_push_rate : dab.strength;
+    const float rate_step       = rate_per_second * dab.time_step;
+    const bool  takes_rate      = (dab.operation == Surface_operation::spray) || (dab.operation == Surface_operation::smooth) || smudge;
+    if (takes_rate && !(rate_step > 0.0f)) {
         return {};
     }
+    const float rate = std::min(1.0f, rate_step);
     const Sample_rectangle candidates = get_dab_sample_rectangle(terrain, dab.center, dab.radius);
     if (candidates.is_empty()) {
         return {};
     }
-    // One sample of border for the normals the rule of an unpainted sprayed sample reads.
-    const Sample_rectangle layout = candidates.expand(1);
-    terrain.gather_heights(layout, scratch.heights, scratch.valid);
+    // One sample of border for the 3 x 3 neighbourhood of smooth, two of heights for the normals of that border.
+    const Sample_rectangle layout        = candidates.expand(1);
+    const Sample_rectangle height_layout = candidates.expand(2);
+    terrain.gather_heights(height_layout, scratch.heights, scratch.valid);
     terrain.gather_surface(layout, scratch.samples);
     scratch.results.assign(scratch.samples.begin(), scratch.samples.end());
 
-    const float      spacing = terrain.get_sample_spacing();
-    const float      units   = dab.strength * dab.time_step * 255.0f;
+    const float spacing = terrain.get_sample_spacing();
+    const auto is_valid_sample = [&](const int i, const int j) -> bool {
+        return scratch.valid[layout_index(i, j, height_layout)] != 0;
+    };
+    const auto sample_height = [&](const int i, const int j) -> float {
+        return scratch.heights[layout_index(i, j, height_layout)];
+    };
+    const auto sample_normal = [&](const int i, const int j) -> glm::vec3 {
+        const std::size_t x_minus = layout_index(i - 1, j, height_layout);
+        const std::size_t x_plus  = layout_index(i + 1, j, height_layout);
+        const std::size_t z_minus = layout_index(i, j - 1, height_layout);
+        const std::size_t z_plus  = layout_index(i, j + 1, height_layout);
+        return make_sample_normal(
+            sample_height(i, j),
+            (scratch.valid[x_minus] != 0) ? &scratch.heights[x_minus] : nullptr,
+            (scratch.valid[x_plus ] != 0) ? &scratch.heights[x_plus ] : nullptr,
+            (scratch.valid[z_minus] != 0) ? &scratch.heights[z_minus] : nullptr,
+            (scratch.valid[z_plus ] != 0) ? &scratch.heights[z_plus ] : nullptr,
+            spacing
+        );
+    };
+    const auto sample_weights = [&](const int i, const int j, const Surface_sample sample) -> Surface_weights {
+        return get_surface_weights(sample, dab.rule, sample_normal(i, j), sample_height(i, j), dab.snow_height, dab.set_entries);
+    };
+    if (dab.operation == Surface_operation::smooth) {
+        // Read before the dab: the result does not depend on the sample order.
+        scratch.weights.resize(static_cast<std::size_t>(layout.width()) * static_cast<std::size_t>(layout.height()));
+        for (int j = layout.min.y; j < layout.max.y; ++j) {
+            for (int i = layout.min.x; i < layout.max.x; ++i) {
+                if (is_valid_sample(i, j)) {
+                    const std::size_t index = layout_index(i, j, layout);
+                    scratch.weights[index] = sample_weights(i, j, scratch.samples[index]);
+                }
+            }
+        }
+    }
+
+    const float      units = dab.strength * dab.time_step * 255.0f;
     Sample_rectangle changed{};
     for (int j = candidates.min.y; j < candidates.max.y; ++j) {
         for (int i = candidates.min.x; i < candidates.max.x; ++i) {
-            const std::size_t index = layout_index(i, j, layout);
-            if (scratch.valid[index] == 0) {
+            if (!is_valid_sample(i, j)) {
                 continue;
             }
+            const std::size_t index = layout_index(i, j, layout);
             const glm::vec2 position{static_cast<float>(i) * spacing, static_cast<float>(j) * spacing};
             const float     weight = get_brush_weight(glm::distance(position, dab.center), dab.radius, dab.falloff);
             const Surface_sample sample = scratch.samples[index];
@@ -347,22 +445,46 @@ auto apply_surface_dab(
                     const int      amount = get_spray_units(units * weight, glm::ivec2{i, j}, dab.sequence);
                     Surface_sample start{};
                     if (!sample.is_painted() && (amount > 0)) {
-                        const std::size_t x_minus = layout_index(i - 1, j, layout);
-                        const std::size_t x_plus  = layout_index(i + 1, j, layout);
-                        const std::size_t z_minus = layout_index(i, j - 1, layout);
-                        const std::size_t z_plus  = layout_index(i, j + 1, layout);
-                        const float       height  = scratch.heights[index];
-                        const glm::vec3   normal  = make_sample_normal(
-                            height,
-                            (scratch.valid[x_minus] != 0) ? &scratch.heights[x_minus] : nullptr,
-                            (scratch.valid[x_plus ] != 0) ? &scratch.heights[x_plus ] : nullptr,
-                            (scratch.valid[z_minus] != 0) ? &scratch.heights[z_minus] : nullptr,
-                            (scratch.valid[z_plus ] != 0) ? &scratch.heights[z_plus ] : nullptr,
-                            spacing
-                        );
-                        start = get_spray_start_sample(get_rule_weights(dab.rule, get_ramp_factors(normal, height, dab.snow_height)));
+                        start = get_spray_start_sample(get_rule_weights(dab.rule, get_ramp_factors(sample_normal(i, j), sample_height(i, j), dab.snow_height)));
                     }
                     result = spray_surface_sample(sample, dab.entry, amount, start);
+                    break;
+                }
+                case Surface_operation::smooth:
+                case Surface_operation::smudge: {
+                    if (!(weight > 0.0f)) {
+                        break;
+                    }
+                    const float           share = weight * rate; // in (0, 1]
+                    const Surface_weights own   = smudge ? sample_weights(i, j, sample) : scratch.weights[index];
+                    Surface_weights       moved = own;
+                    if (smudge) {
+                        for (std::size_t e = 0; e < moved.size(); ++e) {
+                            moved[e] = own[e] + ((dab.smudge_weights[e] - own[e]) * share);
+                        }
+                    } else {
+                        // The mean as a sum of differences: equal neighbours give exactly no move.
+                        Surface_weights difference{};
+                        int             count = 0;
+                        for (int dj = -1; dj <= 1; ++dj) {
+                            for (int di = -1; di <= 1; ++di) {
+                                if (!is_valid_sample(i + di, j + dj)) {
+                                    continue;
+                                }
+                                const Surface_weights& neighbour = scratch.weights[layout_index(i + di, j + dj, layout)];
+                                for (std::size_t e = 0; e < difference.size(); ++e) {
+                                    difference[e] += neighbour[e] - own[e];
+                                }
+                                ++count;
+                            }
+                        }
+                        for (std::size_t e = 0; e < moved.size(); ++e) {
+                            moved[e] = own[e] + ((difference[e] / static_cast<float>(count)) * share);
+                        }
+                    }
+                    if (moved != own) {
+                        result = encode_surface_weights(moved, sample, get_spray_dither(glm::ivec2{i, j}, dab.sequence));
+                    }
                     break;
                 }
             }

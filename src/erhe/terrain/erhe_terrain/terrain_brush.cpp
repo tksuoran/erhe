@@ -22,6 +22,17 @@ auto get_brush_weight(const float distance, const float radius, const float fall
     return 1.0f - s;
 }
 
+auto get_smudge_pickup_share(const float rate, const float time_step) -> float
+{
+    // expm1 keeps the small shares of short time steps exact.
+    return static_cast<float>(-std::expm1(-static_cast<double>(rate) * static_cast<double>(time_step)));
+}
+
+auto update_smudge_height(const float carried, const float target, const float rate, const float time_step) -> float
+{
+    return carried + ((target - carried) * get_smudge_pickup_share(rate, time_step));
+}
+
 auto get_max_dab_radius(const float sample_spacing) -> float
 {
     return static_cast<float>(max_dab_radius_samples) * sample_spacing;
@@ -85,7 +96,8 @@ auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch
     ERHE_VERIFY(is_valid_brush_dab(terrain, dab));
     const float spacing = terrain.get_sample_spacing();
 
-    const float rate_step = dab.strength * dab.time_step;
+    const float rate_per_second = (dab.operation == Brush_operation::smudge) ? smudge_push_rate : dab.strength;
+    const float rate_step       = rate_per_second * dab.time_step;
     if (!(rate_step > 0.0f)) {
         return {};
     }
@@ -141,7 +153,8 @@ auto apply_dab(Terrain_data& terrain, const Brush_dab& dab, Dab_scratch& scratch
                     new_height = height + delta;
                     break;
                 }
-                case Brush_operation::flatten: {
+                case Brush_operation::flatten:
+                case Brush_operation::smudge: {
                     const float share = weight * rate;
                     const float delta = (dab.reference_height - height) * share;
                     new_height = height + delta;
