@@ -22,6 +22,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/terrain_tool_config.hpp"
 
+#include "erhe_graphics/texture.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
@@ -346,6 +347,18 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
     return reply;
 }
 
+// The shared height map: texture null for none, rotation in radians.
+[[nodiscard]] auto height_map_to_json(const Terrain_height_map& height_map) -> json
+{
+    return json{
+        {"texture",  height_map.texture ? json(height_map.texture->get_name()) : json()},
+        {"channel",  get_height_channel_identifier(height_map.channel)},
+        {"rotation", height_map.rotation},
+        {"scale",    {height_map.scale.x, height_map.scale.y}},
+        {"offset",   {height_map.offset.x, height_map.offset.y}}
+    };
+}
+
 [[nodiscard]] auto terrain_to_json(const Terrain& terrain) -> json
 {
     const erhe::terrain::Terrain_data& data = terrain.get_data();
@@ -440,6 +453,7 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"blend_width",          terrain.get_blend_width()},
         {"height_influence",     terrain.get_height_influence()},
         {"texture_source",       erhe::primitive::get_identifier(terrain.get_texture_source())},
+        {"height_map",           height_map_to_json(terrain.get_height_map())},
         {"collision_body_count", terrain.get_collision_body_count()},
         {"collision_dirty_count", terrain.get_collision_dirty_count()},
         {"region_count",   data.get_region_count()},
@@ -758,7 +772,7 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
 
 auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source", "height_map", "height_channel", "height_map_rotation", "height_map_scale", "height_map_offset"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
     }
@@ -806,6 +820,53 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
         }
         after.texture_source = mode.value();
     }
+    if (args.contains("height_map")) {
+        const json& height_map = args.at("height_map");
+        if (height_map.is_null() || (height_map.is_string() && height_map.get<std::string>().empty())) {
+            after.height_map.texture.reset();
+        } else if (!height_map.is_string()) {
+            return make_error_content("terrain_set_surface: 'height_map' must be a texture name, or null or \"\" for none");
+        } else {
+            const std::string name = height_map.get<std::string>();
+            std::shared_ptr<erhe::graphics::Texture> texture;
+            const std::shared_ptr<Content_library>& library = scene_root->get_content_library();
+            if (library) {
+                const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> library_lock{library->mutex};
+                for (const std::shared_ptr<erhe::graphics::Texture>& candidate : library->get_all<erhe::graphics::Texture>()) {
+                    if (candidate->get_name() == name) {
+                        texture = candidate;
+                        break;
+                    }
+                }
+            }
+            if (!texture) {
+                return make_error_content(fmt::format("terrain_set_surface: the scene's library has no texture named '{}'", name));
+            }
+            after.height_map.texture = texture;
+        }
+    }
+    if (args.contains("height_channel")) {
+        const json& channel = args.at("height_channel");
+        const std::string name = channel.is_string() ? channel.get<std::string>() : std::string{};
+        const std::optional<erhe::primitive::Texture_channel> parsed = parse_height_channel(name);
+        if (!parsed.has_value()) {
+            return make_error_content("terrain_set_surface: 'height_channel' must be one of \"r\", \"g\", \"b\", \"a\"");
+        }
+        after.height_map.channel = parsed.value();
+    }
+    if (!read_float(args, "height_map_rotation", after.height_map.rotation, after.height_map.rotation, error)) {
+        return make_error_content("terrain_set_surface: " + error);
+    }
+    for (const std::pair<const char*, glm::vec2*> field : {std::pair<const char*, glm::vec2*>{"height_map_scale", &after.height_map.scale}, std::pair<const char*, glm::vec2*>{"height_map_offset", &after.height_map.offset}}) {
+        if (!args.contains(field.first)) {
+            continue;
+        }
+        const json& value = args.at(field.first);
+        if (!value.is_array() || (value.size() != 2) || !value[0].is_number() || !value[1].is_number()) {
+            return make_error_content(fmt::format("terrain_set_surface: '{}' must be an array of two numbers", field.first));
+        }
+        *field.second = glm::vec2{value[0].get<float>(), value[1].get<float>()};
+    }
     std::optional<std::string> refusal = snow_height_refusal(after.snow_height);
     if (!refusal.has_value()) {
         refusal = checker_cells_refusal(after.checker_cells, terrain->get_data().get_region_size());
@@ -818,6 +879,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     }
     if (!refusal.has_value()) {
         refusal = height_influence_refusal(after.height_influence);
+    }
+    if (!refusal.has_value()) {
+        refusal = height_map_refusal(after.height_map);
     }
     if (refusal.has_value()) {
         return make_error_content("terrain_set_surface: " + refusal.value());
@@ -843,6 +907,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     }
     if (after.texture_source != before.texture_source) {
         change.texture_source = after.texture_source;
+    }
+    if (after.height_map != before.height_map) {
+        change.height_map = after.height_map;
     }
     const bool changed = !change.is_empty();
     Terrain_surface_rebuild rebuild{};

@@ -167,8 +167,8 @@ public:
     float                     detail_blend_noise_amount         {0.0f};
     float                     detail_blend_noise_scale          {1.0f};
     Detail_blend_noise_space  detail_blend_noise_space          {Detail_blend_noise_space::node};
-    // A layered material's layers meet by their detail blend heights (doc/erhe/primitive.md "Layer materials"); the
-    // blend's transition width and height influence are detail_blend_transition_width and _height_influence above.
+    // A layered material's layers meet in their order by the height of its own detail blend slot (doc/erhe/primitive.md
+    // "Layer materials"); the transition width and height influence are detail_blend_transition_width and _height_influence.
     bool                      layer_height_blend                {false};
 };
 

@@ -13,6 +13,7 @@
 #include "windows/item_reference.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_graphics/texture.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_profile/profile.hpp"
@@ -120,7 +121,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}})
                     );
                 }
             }
@@ -157,7 +158,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Checker cells edit refused: {}", refusal.value());
                 } else if (after != terrain->get_checker_cells()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}})
                     );
                 }
             }
@@ -185,7 +186,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Collision level edit refused: {}", refusal.value());
                 } else if (after != terrain->get_collision_level()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}})
                     );
                 }
             }
@@ -240,8 +241,8 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                 m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
             }
         },
-        "Palette materials meet by the heights of their Detail Blend height textures.\n"
-        "A material without a height texture blends linearly."
+        "Palette entries meet by the Height Map: an entry lies over the entries before it and shows first\n"
+        "where the height map is low. Without a height map the entries blend linearly."
     );
     add_entry(
         Property_row_id::properties_terrain_blend_width, "Blend Width",
@@ -256,6 +257,42 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
             terrain_blend_slider(terrain, Terrain_blend_slider::height_influence);
         },
         "How far the heights move the boundary: 0 is the linear blend, as with Height Blend off"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_height_map, "Height Map",
+        [this, terrain]() {
+            terrain_height_map_texture(terrain);
+        },
+        "A texture of the scene's library the palette entries meet by, sampled at the Texture Source\n"
+        "in its own UV transform. Drop a texture, pick one, or clear it; none blends linearly."
+    );
+    add_entry(
+        Property_row_id::properties_terrain_height_channel, "Height Channel",
+        [this, terrain]() {
+            terrain_height_map_channel(terrain);
+        },
+        "The channel of the height map read as the height (alpha for a texture that holds the height in alpha)"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_height_map_rotation, "Height Map Rotation",
+        [this, terrain]() {
+            terrain_height_map_drag(terrain, Terrain_blend_slider::height_map_rotation);
+        },
+        "Rotation of the height map's texture coordinate, in degrees"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_height_map_scale, "Height Map Scale",
+        [this, terrain]() {
+            terrain_height_map_drag(terrain, Terrain_blend_slider::height_map_scale);
+        },
+        "Height map repeats per unit of the Texture Source (per metre): 0.1 repeats every 10 m"
+    );
+    add_entry(
+        Property_row_id::properties_terrain_height_map_offset, "Height Map Offset",
+        [this, terrain]() {
+            terrain_height_map_drag(terrain, Terrain_blend_slider::height_map_offset);
+        },
+        "Offset of the height map's texture coordinate, in repeats"
     );
     add_entry(
         Property_row_id::properties_terrain_texture_source, "Texture Source",
@@ -336,9 +373,30 @@ void queue_blend_restore(App_context& context, const std::shared_ptr<Terrain>& t
             const std::shared_ptr<Terrain> locked = weak_terrain.lock();
             if (locked) {
                 locked->preview_height_blend(locked->get_blend_width(), locked->get_height_influence());
+                locked->preview_height_map(locked->get_height_map());
             }
         }
     );
+}
+
+// Deferred as queue_blend_preview(): the height map's slot only.
+void queue_height_map_preview(App_context& context, const std::shared_ptr<Terrain>& terrain, const Terrain_height_map& height_map)
+{
+    context.imgui_windows->queue(
+        [weak_terrain = std::weak_ptr<Terrain>{terrain}, height_map]() {
+            const std::shared_ptr<Terrain> locked = weak_terrain.lock();
+            if (locked) {
+                locked->preview_height_map(height_map);
+            }
+        }
+    );
+}
+
+void queue_height_map_change(App_context& context, const std::shared_ptr<Terrain>& terrain, const Terrain_height_map& height_map)
+{
+    Terrain_surface_change change{};
+    change.height_map = height_map;
+    context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
 }
 
 } // anonymous namespace
@@ -391,6 +449,129 @@ void Properties::terrain_blend_slider(const std::shared_ptr<Terrain>& terrain, c
         change.height_influence = after;
     }
     m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
+}
+
+void Properties::terrain_height_map_texture(const std::shared_ptr<Terrain>& terrain)
+{
+    const Scene_root* const scene_root = dynamic_cast<const Scene_root*>(terrain->get_item_host());
+    if (scene_root == nullptr) {
+        return;
+    }
+    const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+    // Copied under the lock, as the palette rows do.
+    m_terrain_palette_candidates.clear();
+    if (library) {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> library_lock{library->mutex};
+        for (const std::shared_ptr<erhe::graphics::Texture>& texture : library->get_all<erhe::graphics::Texture>()) {
+            m_terrain_palette_candidates.push_back(texture);
+        }
+    }
+    Item_reference_options options{};
+    options.candidates = m_terrain_palette_candidates;
+    const Terrain_height_map& current = terrain->get_height_map();
+    std::shared_ptr<erhe::Item_base> value = current.texture;
+    const bool changed = item_reference_imgui(m_context, "height map", value, erhe::graphics::Texture::get_static_type(), options);
+    m_terrain_palette_candidates.clear();
+    if (!changed) {
+        return;
+    }
+    // The change site: one operation per committed edit.
+    const std::shared_ptr<erhe::graphics::Texture> texture = std::dynamic_pointer_cast<erhe::graphics::Texture>(value);
+    if (texture == current.texture) {
+        return;
+    }
+    bool listed = false;
+    if (texture && library) {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> library_lock{library->mutex};
+        listed = library->has_item(*texture);
+    }
+    if (texture && !listed) {
+        log_terrain->info("Height map refused: texture '{}' is not in the scene's texture library", texture->get_name());
+        return;
+    }
+    Terrain_height_map after = current;
+    after.texture = texture;
+    queue_height_map_change(m_context, terrain, after);
+}
+
+void Properties::terrain_height_map_channel(const std::shared_ptr<Terrain>& terrain)
+{
+    const Terrain_height_map& current = terrain->get_height_map();
+    if (!ImGui::BeginCombo("##", erhe::primitive::c_str(current.channel))) {
+        return;
+    }
+    for (const erhe::primitive::Texture_channel channel : {erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g, erhe::primitive::Texture_channel::b, erhe::primitive::Texture_channel::a}) {
+        const bool selected = (channel == current.channel);
+        // The change site: one operation per pick.
+        if (ImGui::Selectable(erhe::primitive::c_str(channel), selected) && !selected) {
+            Terrain_height_map after = current;
+            after.channel = channel;
+            queue_height_map_change(m_context, terrain, after);
+        }
+        if (selected) {
+            ImGui::SetItemDefaultFocus();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void Properties::terrain_height_map_drag(const std::shared_ptr<Terrain>& terrain, const Terrain_blend_slider slider)
+{
+    // As terrain_blend_slider(): the drag previews on the terrain material, the release records one operation.
+    const bool editing = (m_terrain_blend_edit_id == terrain->get_id()) && (m_terrain_blend_edit_slider == slider);
+    Terrain_height_map value = editing ? m_terrain_height_map_edit : terrain->get_height_map();
+    bool changed = false;
+    switch (slider) {
+        case Terrain_blend_slider::height_map_rotation: {
+            float degrees = glm::degrees(value.rotation);
+            changed = ImGui::DragFloat("##", &degrees, 0.5f, -360.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+            value.rotation = glm::radians(degrees);
+            break;
+        }
+        case Terrain_blend_slider::height_map_scale: {
+            changed = ImGui::DragFloat2("##", &value.scale.x, 0.001f, 0.001f, 100.0f, "%.4f", ImGuiSliderFlags_AlwaysClamp);
+            break;
+        }
+        case Terrain_blend_slider::height_map_offset:
+        default: {
+            changed = ImGui::DragFloat2("##", &value.offset.x, 0.01f, -1000.0f, 1000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            break;
+        }
+    }
+    if (ImGui::IsItemActivated()) {
+        cancel_terrain_blend_preview();
+        m_terrain_blend_edit_id     = terrain->get_id();
+        m_terrain_blend_edit_slider = slider;
+        m_terrain_height_map_edit   = terrain->get_height_map();
+        m_terrain_blend_target      = terrain;
+    }
+    const bool owner = (m_terrain_blend_edit_id == terrain->get_id()) && (m_terrain_blend_edit_slider == slider);
+    if (!owner) {
+        return;
+    }
+    m_terrain_blend_seen_frame = ImGui::GetFrameCount();
+    if (changed) {
+        m_terrain_height_map_edit = value;
+    }
+    if (!ImGui::IsItemDeactivated()) {
+        if (changed && !height_map_refusal(value).has_value()) {
+            queue_height_map_preview(m_context, terrain, value);
+        }
+        return;
+    }
+    const Terrain_height_map after  = m_terrain_height_map_edit;
+    const bool               commit = ImGui::IsItemDeactivatedAfterEdit() && (after != terrain->get_height_map());
+    m_terrain_blend_edit_id = 0;
+    m_terrain_blend_target.reset();
+    const std::optional<std::string> refusal = height_map_refusal(after);
+    if (!commit || refusal.has_value()) {
+        if (refusal.has_value()) {
+            log_terrain->info("Height map edit refused: {}", refusal.value());
+        }
+        queue_blend_restore(m_context, terrain);
+        return;
+    }
+    queue_height_map_change(m_context, terrain, after);
 }
 
 void Properties::cancel_terrain_blend_preview()

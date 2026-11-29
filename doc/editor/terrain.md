@@ -188,24 +188,33 @@ opening the file loads them ("Storage").
   so the samples painted with an entry removed from the palette draw by the
   rule. A rule entry that names an empty entry contributes the terrain
   material's own factors: white, roughness 0.9, non-metal.
-- Height blending: where palette materials meet, the boundary follows their
-  heights (stones stand out of sand) in place of the linear cross-fade. The
-  terrain's three surface settings Height Blend (on or off), Blend Width
+- Height blending: where palette entries meet, the boundary follows one
+  height map of the terrain in place of the linear cross-fade
+  (`doc/plans/terrain_height_blend.md` R6 - R8). The palette order is the
+  order of the blend: an entry lies over the entries before it and shows
+  first where the height map is low, filling the low parts as its weight
+  grows, so swapping two entries inverts which of them fills the low parts.
+  The terrain's surface settings Height Blend (on or off), Blend Width
   (0 .. 1, default 0.2) and Height Influence (0 .. 1, default 1)
   (`Terrain::set_height_blend()`) are written to the terrain material as its
   `layer_height_blend` switch and its detail blend transition width and
-  height influence (`doc/erhe/primitive.md` "Layer materials"; the shading is
-  `doc/erhe/shader_variants.md` "Layer materials"). The height of a palette
-  material is the texture in its own Detail Blend Height Texture slot, read
-  in its Height Channel at the texture coordinate of its base color, whether or not
-  that material's Detail Blend switch is on; a material without a height
-  texture blends linearly, and a palette without height textures draws the
-  linear mix. A Blend Width near 0 gives a hard boundary, 1 a soft one; a
-  Height Influence of 0 draws as Height Blend off. The settings act only
-  with a palette entry set (the variant needs the layer materials); with an
-  empty palette they are kept on the material and act once an entry is set.
-  A new terrain has Height Blend on; an edit of the three rebuilds no chunk
-  and no body.
+  height influence; the Height Map (`Terrain_height_map`: a texture of the
+  scene's library or none, its Height Channel, and its own rotation, scale,
+  default 0.1, and offset; `Terrain::set_height_map()`) is written to the
+  terrain material's own Detail Blend texture slot, its height channel and
+  the slot's UV transform (`doc/erhe/primitive.md` "Layer materials"; the
+  shading is `doc/erhe/shader_variants.md` "Layer materials"). The height
+  map is sampled at the Texture Source below, through its own transform.
+  The terrain never turns its material's Detail Blend switch on: on a
+  layered material the slot is the layers' height map. The palette
+  materials' own Detail Blend slots are not read by the terrain; they keep
+  working on an ordinary mesh. Without a height map, with Height Blend off
+  or at a Height Influence of 0 the entries blend linearly; a Blend Width
+  near 0 gives a hard boundary, 1 a soft one. The settings act only with a
+  palette entry set (the variant needs the layer materials); with an empty
+  palette they are kept on the material and act once an entry is set. A new
+  terrain has Height Blend on and no height map; an edit of any of them
+  rebuilds no chunk and no body.
 - Texture source: the texture coordinate the palette materials sample at,
   a texgen mode (`erhe::primitive::Texgen_mode`, `doc/erhe/primitive.md`
   "Texgen modes") that `Terrain::set_texture_source()` writes as the terrain
@@ -488,7 +497,14 @@ before the library sees a value (the library aborts on invalid input):
 - `collision_level_refusal()`: 0 .. `max_collision_level` (4).
 - `blend_width_refusal()` and `height_influence_refusal()`: finite, 0 .. 1.
   The defaults are `default_height_blend` (on), `default_blend_width` (0.2)
-  and `default_height_influence` (1). Every texgen mode is a valid texture
+  and `default_height_influence` (1).
+- `height_map_refusal()`: a channel r, g, b or a; a finite rotation up to
+  1000 radians; a scale of magnitude 1e-6 .. `max_height_map_scale` (1e4)
+  and an offset within `max_height_map_offset` (1e6) on each axis. A new
+  height map has no texture, channel r, rotation 0, offset 0 and scale
+  `default_height_map_scale` (0.1, one repeat per 10 m).
+  `get_height_channel_identifier()` / `parse_height_channel()` spell the
+  channel "r" .. "a" for MCP and the container. Every texgen mode is a valid texture
   source; `default_texture_source` is World XZ.
 - `make_filled_terrain()` makes the item from valid settings: the regions
   filled and the world translation set.
@@ -513,14 +529,14 @@ before the library sees a value (the library aborts on invalid input):
   operation the Properties window queues runs on a later frame.
 - `Terrain_surface_operation` sets the fields of the surface look
   (`Terrain_surface`: snow height, checker cells, collision level, height
-  blend, blend width, height influence and texture source) that one edit changes
+  blend, blend width, height influence, texture source and height map) that one edit changes
   (`Terrain_surface_change`). Execute reads the terrain's surface, keeps the
   changed fields' values it replaces and writes the change over the rest;
   undo writes those values back and leaves the other fields as they are, so two
   edits queued before either runs keep both changes. A snow height change
   rebuilds every chunk, since the ramp's colors are vertex data; a checker
-  cells change, a change of the three height blend fields and a texture
-  source change rebuild none
+  cells change, a change of the three height blend fields, of the height map
+  and of the texture source rebuild none
   (the material record only); a collision level change rebuilds every body
   and no chunk; `get_rebuild()` holds the chunk and body counts of the last
   execute or undo. The Properties window records one per committed edit of
@@ -712,8 +728,8 @@ A single selected terrain shows the Terrain group in the Properties window
   eight entries by material name; a pick queues one `Terrain_palette_operation`
   of the rule.
 - Height Blend: a checkbox; a click queues one `Terrain_surface_operation`.
-  Its tooltip says that it follows the palette materials' Detail Blend height
-  textures and that a material without one blends linearly.
+  Its tooltip states the order rule and that without a height map the
+  entries blend linearly.
 - Blend Width and Height Influence: sliders 0 .. 1 whose drag writes the
   terrain material only (`Terrain::preview_height_blend()`, deferred to the
   next frame's start; the values rebuild nothing), so the look follows it
@@ -723,6 +739,15 @@ A single selected terrain shows the Terrain group in the Properties window
   drawn in a frame, a selection or target change, the window hidden), without
   a change or with a refused value writes the committed settings back to the
   material and records nothing.
+- Height Map: an `item_reference_imgui()` field of the library's textures
+  (drop a texture, pick one, clear); a change queues one
+  `Terrain_surface_operation` of the height map, and a texture not in the
+  scene's library is refused and logged at info. Height Channel: a combo of
+  r, g, b and a; a pick queues one operation. Height Map Rotation (degrees),
+  Height Map Scale and Height Map Offset (two components each): drags that
+  preview on the terrain material as Blend Width does
+  (`Terrain::preview_height_map()`) and record one operation at the release.
+  The rows follow Height Influence, below the region grid.
 - Texture Source: a combo of the texgen modes ("World XZ", "Terrain UV",
   ...), below the region grid; a pick queues one
   `Terrain_surface_operation`.
@@ -740,10 +765,6 @@ A single selected terrain shows the Terrain group in the Properties window
   when applied and the reason otherwise. The bar reads the job's progress
   under its mutex, which the worker holds only for a progress write.
 
-A palette material gets its height texture in its own Properties, "Detail
-Blend" group: the Height Texture and Height Channel rows always show, and
-the terrain reads them whether or not the material's Detail Blend switch is
-on.
 
 ## Strokes
 
@@ -908,15 +929,18 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     `region_size`, `snow_height`, `checker_cells`, `collision_level`,
     `height_blend` (a boolean), `blend_width`, `height_influence`,
     `texture_source` (a texgen mode identifier, `get_identifier()`),
+    `height_map` (`texture`: a texture name or null, `channel` "r" .. "a",
+    `rotation` in radians, `scale` and `offset` as [x, y]),
     `palette` (8 material names or null), `surface_rule` (`flat`, `steep`,
     `snow`: a palette entry or null), `texture_coordinates` (null, or the
     record of "Texture coordinates": `out_of_date`, `max_abs_log`,
     `rms_log`) and `regions` (the coordinate list).
     `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
-    `height_influence`, `texture_source`, `palette`, `surface_rule` and
-    `texture_coordinates` are optional: a meta without them reads as 16, 0,
-    height blend off, 0.2, 1, World XZ, an empty palette, an unset rule and
-    no texture coordinates, so a
+    `height_influence`, `texture_source`, `height_map` (and each of its
+    fields), `palette`, `surface_rule` and `texture_coordinates` are
+    optional: a meta without them reads as 16, 0, height blend off, 0.2, 1,
+    World XZ, no height map, an empty palette, an unset rule and no texture
+    coordinates, so a
     container written before the fields opens, and a build
     that does not know them ignores them, which is why the format version
     stays 1. A palette material is named by its material name, the identity a
@@ -928,7 +952,13 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     there takes the first material of that name, a name not found is logged
     as a warning and its entry left empty. A palette that does not read (not
     an array of at most 8 names or nulls) or a rule entry outside 0 .. 7
-    makes the terrain item unreadable;
+    makes the terrain item unreadable. The height map's texture is named by
+    its texture name in the same way: the save writes it as a glTF texture
+    also when no material uses it (`Gltf_export_arguments::extra_textures`;
+    the open keeps an image that `ERHE_texture_properties` lists, `doc/erhe/gltf.md`),
+    a name not found at the open is logged as a warning and the terrain has
+    no height map, and a height map that does not read or fails
+    `height_map_refusal()` makes the terrain item unreadable;
   - one `Item_kind::terrain_region` item per region, its payload the region
     byte form of `erhe::terrain` (`doc/erhe/terrain.md`), its `meta` the
     format version, the storage id, the coordinate and `payload_hash` (the
@@ -1193,7 +1223,8 @@ not met in practice).
   `visible`, position, sample spacing, region size, snow
   height, `checker_cells` and `checker_cell_size` (metres), `collision_level`,
   `height_blend` (boolean), `blend_width`, `height_influence`,
-  `texture_source` (the texgen mode identifier),
+  `texture_source` (the texgen mode identifier), `height_map` (`texture`
+  name or null, `channel`, `rotation`, `scale`, `offset`),
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
   pass over the surface maps),
   `collision_body_count` (chunks with a body) and `collision_dirty_count`
@@ -1225,12 +1256,16 @@ not met in practice).
   Executes at once and replies with the `terrain_get` fields.
 - `terrain_set_surface`: `snow_height`, `checker_cells`,
   `collision_level`, `height_blend` (boolean), `blend_width`,
-  `height_influence` and `texture_source` (a texgen mode identifier,
-  `parse_texgen_mode()`), each optional, type-checked and checked by
+  `height_influence`, `texture_source` (a texgen mode identifier,
+  `parse_texgen_mode()`), `height_map` (a texture name of the scene's
+  library, null or "" for none), `height_channel` ("r" .. "a"),
+  `height_map_rotation` (radians), `height_map_scale` and
+  `height_map_offset` ([x, y]), each optional, type-checked and checked by
   `snow_height_refusal()`, `checker_cells_refusal()`,
-  `collision_level_refusal()`, `blend_width_refusal()` and
-  `height_influence_refusal()` (an unknown `texture_source` is refused with
-  the list of names) before anything changes; executes one
+  `collision_level_refusal()`, `blend_width_refusal()`,
+  `height_influence_refusal()` and `height_map_refusal()` (an unknown
+  `texture_source` is refused with the list of names, a texture name the
+  library lacks with that name) before anything changes; executes one
   `Terrain_surface_operation` of the values that change and replies with
   the `terrain_get` fields plus `recorded`, `rebuilt_chunks` (every chunk
   for a snow height change, none otherwise) and `rebuilt_bodies` (every
@@ -1499,7 +1534,25 @@ material no mesh uses (a texture of the imported
 10 m of world x at UV scale 0.1 and every 4 m at 0.25 (Shader Debug 37 along
 a pixel row), also across a chunk border; no warning or error in the log
 besides the GPU timer pool warning of three open scenes,
-`doc/plans/open_items.md`; then painting, on a flat terrain of two regions
+`doc/plans/open_items.md`; then the height map, on a flat terrain of a
+written `hb_source.gltf` (two textured layer materials and a material
+showing the height texture, sine stripes along u, which no mesh uses) with
+entry 1 sprayed in by a falloff brush: the share of the upper entry per
+pixel is read against the two layers drawn alone, and the height against
+the height texture drawn as a base color; with the height map the image
+differs from the linear mix and among the mixed pixels the upper entry
+gains where the height is below 0.3 and loses where it is above 0.7 (each
+by more than 0.1); Height Influence 0 equals the linear mix within 2e-3 and
+Height Blend off exactly; with the palette entries swapped the same
+material loses among low heights and gains among high ones; the height
+map's scale and its rotation each change the image and undo restores it bit
+for bit; at the terrain UV texture source the height reference moves and
+the boundary follows the moved reference; the palette materials' own Detail
+Blend height textures change nothing; without a height map the image is the
+linear mix with Height Blend on, and undo and redo of the clear; the
+refusals; save and open keep every height map field, the container names
+the texture and the reopened library holds it, a container without
+`height_map` opens without one; no warning or error; then painting, on a flat terrain of two regions
 with a palette of four materials: `terrain_stroke` refuses paint with an
 empty palette and with an entry that holds no material, with the reason, a
 bad entry and a spray strength of 20, changing nothing; a paint stroke gives

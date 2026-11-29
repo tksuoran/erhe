@@ -294,67 +294,33 @@ layout(location = 28) in vec4 v_layer_weights_low;
 layout(location = 29) in vec4 v_layer_weights_high;
 
 #  if defined(ERHE_USE_LAYER_HEIGHT_BLEND)
-// The height blend of the interpolated weights (doc/erhe/shader_variants.md "Layer materials"). Called in uniform
-// control flow: the pixel width is the greatest fwidth() of an active layer's score.
+// The height blend of the interpolated weights (doc/erhe/shader_variants.md "Layer materials"): one height from the
+// layered material's own detail blend slot, the shared height map. Called in uniform control flow for the fwidth()s.
 void erhe_layer_height_blend_weights(uint material_index, vec2 p, vec2 dpdx, vec2 dpdy, out float weights[8])
 {
+    float w[8];
     for (uint i = 0u; i < 8u; ++i) {
-        weights[i] = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
+        w[i] = (i < 4u) ? v_layer_weights_low[i] : v_layer_weights_high[i - 4u];
     }
-    // Bit i: layer i is active and has a height texture.
-    uint  active_count = 0u;
-    uint  height_mask  = 0u;
-    float w_max        = 0.0;
+    vec4 texel = sample_texture_grad(
+        material.materials[material_index].detail_blend_texture,
+        p,
+        vec4(material.materials[material_index].detail_blend_rotation_scale),
+        vec2(material.materials[material_index].detail_blend_offset),
+        dpdx,
+        dpdy
+    );
+    float h = texture_channel_value(texel, material.materials[material_index].detail_blend_channels.y);
+    float r[8];
+    erhe_layer_coverages(w, r);
+    // Each mask's pixel width is the change of its score difference across the pixel.
+    float pixel_width[8];
     for (uint i = 0u; i < 8u; ++i) {
-        if (weights[i] > 0.0) {
-            ++active_count;
-            w_max = max(w_max, weights[i]);
-            uint layer = (i < 4u)
-                ? material.materials[material_index].layer_materials_low[i]
-                : material.materials[material_index].layer_materials_high[i - 4u];
-            if ((layer != max_u32) && (material.materials[layer].detail_blend_texture.x != max_u32)) {
-                height_mask |= (1u << i);
-            }
-        }
-    }
-    bool  blend_heights = (active_count >= 2u) && (height_mask != 0u);
-    // A height not fetched (no texture, an inactive layer, a fragment not blended) is 0.5.
-    float heights[8];
-    for (uint i = 0u; i < 8u; ++i) {
-        heights[i] = 0.5;
-        if (blend_heights && ((height_mask & (1u << i)) != 0u)) {
-            uint layer = (i < 4u)
-                ? material.materials[material_index].layer_materials_low[i]
-                : material.materials[material_index].layer_materials_high[i - 4u];
-            vec4 texel = sample_texture_grad(
-                material.materials[layer].detail_blend_texture,
-                p,
-                vec4(material.materials[layer].detail_blend_rotation_scale),
-                vec2(material.materials[layer].detail_blend_offset),
-                dpdx,
-                dpdy
-            );
-            heights[i] = texture_channel_value(texel, material.materials[layer].detail_blend_channels.y);
-        }
-    }
-    // Every layer's score is defined in every invocation, so each fwidth() is taken over the whole quad. A layer
-    // that fades out within the quad is left out: its neighbours read the unfetched height.
-    float pixel_width = 0.0;
-    for (uint i = 0u; i < 8u; ++i) {
-        float score_width  = fwidth(erhe_layer_height_blend_score(weights[i], heights[i], w_max));
-        float weight_width = fwidth(weights[i]);
-        if (weights[i] > weight_width) {
-            pixel_width = max(pixel_width, score_width);
-        }
-    }
-    if (!blend_heights) {
-        return;
+        pixel_width[i] = fwidth(erhe_layer_height_score_difference(r[i], h));
     }
     // parameters: height influence, transition width, noise amount, noise scale.
-    vec4  parameters = vec4(material.materials[material_index].detail_blend_parameters);
-    float blend[8];
-    erhe_layer_height_blend(weights, heights, height_mask, parameters.x, parameters.y, pixel_width, blend);
-    weights = blend;
+    vec4 parameters = vec4(material.materials[material_index].detail_blend_parameters);
+    erhe_layer_height_blend(r, h, parameters.x, parameters.y, pixel_width, weights);
 }
 #  endif
 

@@ -6,6 +6,7 @@
 #include "app_message_bus.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_graphics/texture.hpp"
 #include "erhe_terrain/sample_rectangle.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -135,6 +136,10 @@ auto format_surface_change(const Terrain_surface_change& change) -> std::string
     if (change.texture_source.has_value()) {
         text += fmt::format("{}texture source {}", text.empty() ? "" : ", ", erhe::primitive::c_str(change.texture_source.value()));
     }
+    if (change.height_map.has_value()) {
+        const Terrain_height_map& height_map = change.height_map.value();
+        text += fmt::format("{}height map {}", text.empty() ? "" : ", ", height_map.texture ? height_map.texture->get_name() : std::string{"none"});
+    }
     return text;
 }
 
@@ -161,6 +166,9 @@ auto apply_surface_change(Terrain_surface surface, const Terrain_surface_change&
     }
     if (change.texture_source.has_value()) {
         surface.texture_source = change.texture_source.value();
+    }
+    if (change.height_map.has_value()) {
+        surface.height_map = change.height_map.value();
     }
     return surface;
 }
@@ -189,7 +197,8 @@ void Terrain_surface_operation::execute(App_context& context)
         .height_blend     = m_change.height_blend    .has_value() ? std::optional<Terrain_height_blend>{current.height_blend} : std::optional<Terrain_height_blend>{},
         .blend_width      = m_change.blend_width     .has_value() ? std::optional<float>{current.blend_width}      : std::optional<float>{},
         .height_influence = m_change.height_influence.has_value() ? std::optional<float>{current.height_influence} : std::optional<float>{},
-        .texture_source   = m_change.texture_source  .has_value() ? std::optional<erhe::primitive::Texgen_mode>{current.texture_source} : std::optional<erhe::primitive::Texgen_mode>{}
+        .texture_source   = m_change.texture_source  .has_value() ? std::optional<erhe::primitive::Texgen_mode>{current.texture_source} : std::optional<erhe::primitive::Texgen_mode>{},
+        .height_map       = m_change.height_map      .has_value() ? std::optional<Terrain_height_map>{current.height_map} : std::optional<Terrain_height_map>{}
     };
     m_rebuild = m_terrain->set_surface(context, apply_surface_change(current, m_change));
 }

@@ -122,7 +122,8 @@ public:
     [[nodiscard]] auto get_blend_width     () const -> float;
     [[nodiscard]] auto get_height_influence() const -> float;
     // Writes the material's layer height blend, transition width and height influence; rebuilds nothing. The values
-    // must pass blend_width_refusal() and height_influence_refusal(); the switch acts once the palette has an entry.
+    // must pass blend_width_refusal() and height_influence_refusal(); the switch acts once the palette has an entry
+    // and the terrain has a height map.
     void set_height_blend(Terrain_height_blend height_blend, float blend_width, float height_influence);
     // Writes the material's transition width and height influence only, the settings unchanged (a Properties drag's
     // preview); the values must pass the refusals. set_height_blend() or this call with the settings restores it.
@@ -130,6 +131,13 @@ public:
     [[nodiscard]] auto get_texture_source() const -> erhe::primitive::Texgen_mode;
     // Writes the material's base color texgen mode, which the palette materials sample with; rebuilds nothing.
     void set_texture_source(erhe::primitive::Texgen_mode texture_source);
+    [[nodiscard]] auto get_height_map() const -> const Terrain_height_map&;
+    // Writes the material's own detail blend slot, the layers' shared height map; rebuilds nothing. Must pass
+    // height_map_refusal().
+    void set_height_map(const Terrain_height_map& height_map);
+    // Writes the material's slot only, the setting unchanged (a Properties drag's preview); must pass
+    // height_map_refusal(). set_height_map() or this call with the setting restores it.
+    void preview_height_map(const Terrain_height_map& height_map);
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
 
@@ -251,6 +259,7 @@ private:
     float                                        m_blend_width{default_blend_width};
     float                                        m_height_influence{default_height_influence};
     erhe::primitive::Texgen_mode                 m_texture_source{default_texture_source};
+    Terrain_height_map                           m_height_map{};
     Terrain_palette                              m_palette{};
     erhe::terrain::Surface_rule                  m_surface_rule{};
     std::optional<glm::vec2>                     m_height_range;

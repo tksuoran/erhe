@@ -19,6 +19,7 @@
 #include <string_view>
 
 namespace erhe { class Hierarchy; }
+namespace erhe::graphics { class Texture; }
 
 namespace editor {
 
@@ -40,6 +41,10 @@ static constexpr int         max_collision_level      = 4;
 // The layer height blend of the palette materials (doc/editor/terrain.md "Surface materials").
 static constexpr float       default_blend_width      = 0.2f;
 static constexpr float       default_height_influence = 1.0f;
+// The shared height map's UV scale: texture repeats per metre of the texture source (one repeat per 10 m).
+static constexpr float       default_height_map_scale = 0.1f;
+static constexpr float       max_height_map_scale     = 1.0e4f;
+static constexpr float       max_height_map_offset    = 1.0e6f;
 
 // The brush limits of the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md "Terrain tool").
 static constexpr float       min_brush_radius         = 0.5f;
@@ -162,6 +167,25 @@ static constexpr std::size_t max_texture_map_solve_bytes      = std::size_t{2} <
 [[nodiscard]] auto blend_width_refusal          (float blend_width) -> std::optional<std::string>;
 [[nodiscard]] auto height_influence_refusal     (float height_influence) -> std::optional<std::string>;
 
+// The height map the palette materials meet by (doc/editor/terrain.md "Surface materials"): a texture of the scene's
+// library, the channel read as the height, and its own UV transform over the terrain's texture source.
+class Terrain_height_map
+{
+public:
+    std::shared_ptr<erhe::graphics::Texture> texture {};
+    erhe::primitive::Texture_channel         channel {erhe::primitive::Texture_channel::r};
+    float                                    rotation{0.0f}; // radians
+    glm::vec2                                scale   {default_height_map_scale, default_height_map_scale};
+    glm::vec2                                offset  {0.0f, 0.0f};
+
+    [[nodiscard]] auto operator==(const Terrain_height_map& other) const -> bool = default;
+};
+
+[[nodiscard]] auto height_map_refusal(const Terrain_height_map& height_map) -> std::optional<std::string>;
+// "r", "g", "b", "a": the height channel as MCP and the terrain container spell it.
+[[nodiscard]] auto get_height_channel_identifier(erhe::primitive::Texture_channel channel) -> const char*;
+[[nodiscard]] auto parse_height_channel(std::string_view identifier) -> std::optional<erhe::primitive::Texture_channel>;
+
 // Whether the palette materials meet by their heights or by the linear cross-fade.
 enum class Terrain_height_blend : unsigned int
 {
@@ -196,6 +220,7 @@ public:
     float                blend_width     {default_blend_width};
     float                height_influence{default_height_influence};
     erhe::primitive::Texgen_mode texture_source{default_texture_source};
+    Terrain_height_map           height_map{};
 };
 
 // What one surface change rebuilt.
@@ -217,6 +242,7 @@ public:
     std::optional<float>                blend_width;
     std::optional<float>                height_influence;
     std::optional<erhe::primitive::Texgen_mode> texture_source;
+    std::optional<Terrain_height_map>           height_map;
 
     [[nodiscard]] auto is_empty() const -> bool;
 };

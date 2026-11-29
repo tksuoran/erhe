@@ -9,6 +9,7 @@
 #include "scene/scene_root.hpp"
 #include "content_library/content_library.hpp"
 
+#include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/material.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
@@ -146,8 +147,18 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
             {"rms_log",     texture_map->rms_log}
         }
         : nlohmann::json();
+    // The height map's texture by name, as the palette names its materials.
+    const Terrain_height_map& height_map = terrain.get_height_map();
+    const nlohmann::json height_map_json{
+        {"texture",  height_map.texture ? nlohmann::json(height_map.texture->get_name()) : nlohmann::json()},
+        {"channel",  get_height_channel_identifier(height_map.channel)},
+        {"rotation", height_map.rotation},
+        {"scale",    nlohmann::json::array({height_map.scale.x, height_map.scale.y})},
+        {"offset",   nlohmann::json::array({height_map.offset.x, height_map.offset.y})}
+    };
     return nlohmann::json{
         {"texture_coordinates", texture_coordinates},
+        {"height_map",     height_map_json},
         {"palette",        palette},
         {"surface_rule",   {{"flat", rule_entry(rule.flat_entry)}, {"steep", rule_entry(rule.steep_entry)}, {"snow", rule_entry(rule.snow_entry)}}},
         {"format_version", terrain_store_format_version},
@@ -219,6 +230,9 @@ public:
     float                   blend_width{default_blend_width};
     float                   height_influence{default_height_influence};
     erhe::primitive::Texgen_mode texture_source{default_texture_source};
+    // A terrain stored before the height map opens without one; the texture is found by name.
+    Terrain_height_map          height_map{};
+    std::optional<std::string>  height_map_texture_name;
     std::array<std::optional<std::string>, erhe::terrain::surface_entry_count> palette_names{};
     erhe::terrain::Surface_rule surface_rule{};
     // Empty: the regions have no texture displacements (a container written before them included).
@@ -352,6 +366,46 @@ public:
         }
         out.texture_source = mode.value();
     }
+    const nlohmann::json::const_iterator height_map = meta.find("height_map");
+    if (height_map != meta.end()) {
+        if (!height_map->is_object()) {
+            return "the height map is not an object";
+        }
+        const nlohmann::json::const_iterator texture = height_map->find("texture");
+        if (texture != height_map->end()) {
+            if (texture->is_string()) {
+                out.height_map_texture_name = texture->get<std::string>();
+            } else if (!texture->is_null()) {
+                return "the height map texture is neither a texture name nor null";
+            }
+        }
+        const nlohmann::json::const_iterator channel = height_map->find("channel");
+        if (channel != height_map->end()) {
+            const std::optional<erhe::primitive::Texture_channel> parsed = channel->is_string()
+                ? parse_height_channel(channel->get<std::string>())
+                : std::optional<erhe::primitive::Texture_channel>{};
+            if (!parsed.has_value()) {
+                return "the height map channel does not read";
+            }
+            out.height_map.channel = parsed.value();
+        }
+        const nlohmann::json::const_iterator rotation = height_map->find("rotation");
+        if ((rotation != height_map->end()) && !read_finite(*rotation, out.height_map.rotation)) {
+            return "the height map rotation does not read";
+        }
+        for (const std::pair<const char*, glm::vec2*> field : {std::pair<const char*, glm::vec2*>{"scale", &out.height_map.scale}, std::pair<const char*, glm::vec2*>{"offset", &out.height_map.offset}}) {
+            const nlohmann::json::const_iterator value = height_map->find(field.first);
+            if (value == height_map->end()) {
+                continue;
+            }
+            if (!value->is_array() || (value->size() != 2) || !read_finite((*value)[0], field.second->x) || !read_finite((*value)[1], field.second->y)) {
+                return fmt::format("the height map {} does not read", field.first);
+            }
+        }
+        if (height_map_refusal(out.height_map).has_value()) {
+            return "the height map is outside its limits";
+        }
+    }
     const nlohmann::json::const_iterator palette = meta.find("palette");
     if (palette != meta.end()) {
         if (!palette->is_array() || (palette->size() > erhe::terrain::surface_entry_count)) {
@@ -460,6 +514,34 @@ public:
         }
     }
     return palette;
+}
+
+// The height map of a loaded terrain, its texture from the scene's library by name; a name not found is reported and
+// the terrain has no height map.
+[[nodiscard]] auto find_height_map(const Scene_root& scene_root, const Loaded_terrain& loaded, const std::string& container_text) -> Terrain_height_map
+{
+    Terrain_height_map height_map = loaded.height_map;
+    if (!loaded.height_map_texture_name.has_value()) {
+        return height_map;
+    }
+    const std::string& name = loaded.height_map_texture_name.value();
+    const std::shared_ptr<Content_library> library = scene_root.get_content_library();
+    if (library) {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+        for (const std::shared_ptr<erhe::graphics::Texture>& texture : library->get_all<erhe::graphics::Texture>()) {
+            if (texture->get_name() == name) {
+                height_map.texture = texture;
+                break;
+            }
+        }
+    }
+    if (!height_map.texture) {
+        log_terrain->warn(
+            "Terrain container '{}': terrain '{}' height map names texture '{}', which the scene does not have; the terrain has no height map",
+            container_text, loaded.name, name
+        );
+    }
+    return height_map;
 }
 
 // The terrain and region items of a container, by kind, with their meta.
@@ -1185,6 +1267,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             terrain->set_checker_cells(loaded.checker_cells);
             terrain->set_height_blend(loaded.height_blend, loaded.blend_width, loaded.height_influence);
             terrain->set_texture_source(loaded.texture_source);
+            terrain->set_height_map(find_height_map(scene_root, loaded, container_text));
             terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
             // Before the chunks, which take its vertex format: the scene file's materials are in the library by now.
             static_cast<void>(terrain->set_palette(context, find_palette_materials(scene_root, loaded, container_text), loaded.surface_rule));

@@ -1,7 +1,7 @@
 // The layer height blend variant of standard.vert / standard.frag (doc/erhe/shader_variants.md "Layer materials")
-// compiles and links for a layered material on the layer weight vertex format, with the layers sampled at World XZ
-// and at the terrain UV, with the shader debug modes that read the mix and with the fp16 paths where the device has
-// them.
+// compiles and links for a layered material with a shared height map on the layer weight vertex format, with the
+// layers sampled at World XZ and at the terrain UV, with the shader debug modes that read the mix and with the fp16
+// paths where the device has them.
 
 #include "gpu_test_fixture.hpp"
 #include "scene_renderer_test_logging.hpp"
@@ -14,6 +14,8 @@
 
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/shader_stages.hpp"
+#include "erhe_graphics/texture_reference.hpp"
+#include "erhe_item/item.hpp"
 #include "erhe_primitive/material.hpp"
 
 #include <gtest/gtest.h>
@@ -26,6 +28,22 @@
 namespace erhe::scene_renderer::test {
 
 using erhe::graphics::test::Gpu_test;
+
+namespace {
+
+// A Texture_reference that is an item but not a GPU texture: binds the shared height map slot for the key.
+class Height_map_texture
+    : public erhe::Item<erhe::Item_base, erhe::Item_base, Height_map_texture, erhe::Item_kind::not_clonable>
+    , public erhe::graphics::Texture_reference
+{
+public:
+    explicit Height_map_texture(const std::string_view name) : Item{name} {}
+    static constexpr std::string_view static_type_name{"Height_map_texture"};
+    [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return erhe::Item_type::texture; }
+    auto get_referenced_texture() const -> const erhe::graphics::Texture* override { return nullptr; }
+};
+
+} // anonymous namespace
 
 class Layer_height_blend_gpu_test : public Gpu_test
 {
@@ -65,6 +83,7 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
     layers[0] = std::make_shared<Material>(std::string_view{"sand"});
     layers[3] = std::make_shared<Material>(std::string_view{"rock"});
     layered->set_layer_materials(layers);
+    layered->set_detail_blend_texture(std::make_shared<Height_map_texture>("height map"));
 
     std::vector<Shader_debug> debug_modes{Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color};
     std::vector<uint32_t>     fp16_masks{0u};

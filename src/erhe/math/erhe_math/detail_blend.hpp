@@ -1,9 +1,7 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <span>
 
 namespace erhe::math {
@@ -26,57 +24,64 @@ namespace erhe::math {
 
 inline constexpr std::size_t max_layer_height_blend_count = 8;
 
-// The score a layer's blend compares (doc/erhe/math.md "Layer height blend").
-[[nodiscard]] constexpr auto layer_height_blend_score(const float w, const float h, const float w_max) -> float
+// The coverage of each layer relative to the layers below it, r_k = w_k / (w_0 + .. + w_k), 0 where that sum is 0
+// (doc/erhe/math.md "Layer height blend"). The CPU twin of erhe_layer_coverages().
+constexpr void layer_coverages(
+    const std::span<const float, max_layer_height_blend_count> weights,
+    const std::span<float, max_layer_height_blend_count>       out_coverages
+)
 {
-    return h + (w / w_max);
+    float below = 0.0f;
+    for (std::size_t k = 0; k < max_layer_height_blend_count; ++k) {
+        below += weights[k];
+        out_coverages[k] = (below > 0.0f) ? (weights[k] / below) : 0.0f;
+    }
 }
 
-// The blend weights of 8 layers of weights summing to 1 and heights in [0, 1]; bit i of height_mask is set when
-// layer i has a height texture (doc/erhe/math.md "Layer height blend"). The CPU twin of erhe_layer_height_blend()
-// in res/shaders/erhe_detail_blend.glsl, in the same arithmetic.
+// The upper side's height: the polarity of the order rule (a layer shows first where the height map is low).
+[[nodiscard]] constexpr auto layer_upper_height(const float h) -> float
+{
+    return 1.0f - h;
+}
+
+// The score of the upper side minus that of the lower side, the input the pixel width is taken of.
+[[nodiscard]] constexpr auto layer_height_score_difference(const float r, const float h) -> float
+{
+    const float w_max = std::max(r, 1.0f - r);
+    return (layer_upper_height(h) + (r / w_max)) - (h + ((1.0f - r) / w_max));
+}
+
+// The mask of a layer of relative coverage r over the layers below it at the shared height h. The CPU twin of
+// erhe_layer_height_mask().
+[[nodiscard]] constexpr auto layer_height_mask(const float r, const float h, const float influence, const float width, const float pixel_width) -> float
+{
+    const float s       = std::max(std::max(width, pixel_width), 1.0e-4f);
+    const float w_max   = std::max(r, 1.0f - r);
+    const float x_lower = h + ((1.0f - r) / w_max);
+    const float x_upper = layer_upper_height(h) + (r / w_max);
+    const float m       = std::max(x_lower, x_upper);
+    const float d_lower = (1.0f - r) * std::max(x_lower - m + s, 0.0f);
+    const float d_upper = r * std::max(x_upper - m + s, 0.0f);
+    return r + (((d_upper / (d_lower + d_upper)) - r) * influence);
+}
+
+// The blend weights of 8 layers of relative coverages r (layer_coverages()) at the shared height h: each layer's mask
+// over the layers above it, W_k = m_k * prod_{j > k} (1 - m_j). The CPU twin of erhe_layer_height_blend().
 constexpr void layer_height_blend(
-    const std::span<const float, max_layer_height_blend_count> weights,
-    const std::span<const float, max_layer_height_blend_count> heights,
-    const uint32_t                                             height_mask,
+    const std::span<const float, max_layer_height_blend_count> coverages,
+    const float                                                h,
     const float                                                influence,
     const float                                                width,
-    const float                                                pixel_width,
+    const std::span<const float, max_layer_height_blend_count> pixel_widths,
     const std::span<float, max_layer_height_blend_count>       out_blend
 )
 {
-    constexpr std::size_t count = max_layer_height_blend_count;
-    // The heights act as far as the layers that have one cover the fragment.
-    float height_share = 0.0f;
-    float w_max        = 0.0f;
-    for (std::size_t i = 0; i < count; ++i) {
-        w_max = std::max(w_max, weights[i]);
-        if ((weights[i] > 0.0f) && ((height_mask & (1u << i)) != 0u)) {
-            height_share += weights[i];
-        }
-    }
-    if (height_share <= 0.0f) {
-        for (std::size_t i = 0; i < count; ++i) {
-            out_blend[i] = weights[i];
-        }
-        return;
-    }
-    const float k = influence * height_share;
-    const float s = std::max(std::max(width, pixel_width), 1.0e-4f);
-    float m = 0.0f;
-    for (std::size_t i = 0; i < count; ++i) {
-        if (weights[i] > 0.0f) {
-            m = std::max(m, layer_height_blend_score(weights[i], heights[i], w_max));
-        }
-    }
-    std::array<float, max_layer_height_blend_count> d{};
-    float d_sum = 0.0f;
-    for (std::size_t i = 0; i < count; ++i) {
-        d[i] = weights[i] * std::max(layer_height_blend_score(weights[i], heights[i], w_max) - m + s, 0.0f);
-        d_sum += d[i];
-    }
-    for (std::size_t i = 0; i < count; ++i) {
-        out_blend[i] = weights[i] + (((d[i] / d_sum) - weights[i]) * k);
+    float rest = 1.0f;
+    for (std::size_t i = max_layer_height_blend_count; i > 0; --i) {
+        const std::size_t k = i - 1;
+        const float       m = layer_height_mask(coverages[k], h, influence, width, pixel_widths[k]);
+        out_blend[k] = m * rest;
+        rest *= (1.0f - m);
     }
 }
 

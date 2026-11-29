@@ -620,9 +620,11 @@ The layer height blend (`doc/plans/terrain_height_blend.md`) is the layered
 material's registered property `layer_height_blend` (`get_layer_height_blend()`,
 `set_layer_height_blend()`, `Material_values::layer_height_blend`, default off,
 in the Properties window's "Detail Blend" group while the material has a layer
-material): with it on, the layers meet by the heights of their own detail blend
-height texture slots, and the layered material's own detail blend transition
-width and height influence (shown while either switch is on) are the blend's.
+material): with it on and the layered material's own detail blend slot bound,
+the layers meet in their order by that slot's texture, the shared height map
+(its height channel and UV transform), and the layered material's own detail
+blend transition width and height influence (shown while either switch is on)
+are the blend's. The layer materials' own detail blend slots take no part.
 It is an `affects_shader_variant` property. The layers sample their
 textures at the layered material's own base color slot texgen mode, bound
 texture or not (`doc/erhe/shader_variants.md` "Layer materials"). The editor's

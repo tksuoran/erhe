@@ -29,12 +29,17 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (`Content_wide_line_view_indexed`, a new parameter of `write_view_block()`), `Content_wide_line_level_edges::
   is_indexed()` and `Mesh_memory::vertex_format_indexed_edge_line`.
 - `erhe::dataformat`: `custom_attribute_edge_vertices` (10), the attribute of an indexed edge list element.
-- `erhe::math`: `layer_height_blend()`, `layer_height_blend_score()` and `max_layer_height_blend_count`, the blend
-  weights of up to 8 layers meeting by height (`doc/erhe/math.md` "Layer height blend").
+- `erhe::math`: `layer_coverages()`, `layer_upper_height()`, `layer_height_score_difference()`,
+  `layer_height_mask()`, `layer_height_blend()` and `max_layer_height_blend_count`, the blend weights of up to 8
+  ordered layers meeting by one shared height (`doc/erhe/math.md` "Layer height blend").
 - `erhe::primitive`: the layer height blend switch of a layered material - `Material::layer_height_blend_property`,
-  `get_layer_height_blend()`, `set_layer_height_blend()`, `Material_values::layer_height_blend`
-  (`doc/erhe/primitive.md` "Layer materials").
-- `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND` (`doc/erhe/shader_variants.md` "Layer materials").
+  `get_layer_height_blend()`, `set_layer_height_blend()`, `Material_values::layer_height_blend`; the layers meet by
+  the layered material's own detail blend slot (`doc/erhe/primitive.md` "Layer materials").
+- `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND`, set for a layered material with the switch on and
+  its detail blend slot bound (`doc/erhe/shader_variants.md` "Layer materials").
+- `erhe::gltf`: `Gltf_export_arguments::extra_textures`, textures written although no exported material references
+  them; a parse loads an image no material uses when `ERHE_texture_properties` lists it (`doc/erhe/gltf.md`
+  "Texture properties").
 - `erhe::terrain`: texture displacements (`doc/erhe/terrain.md` "Texture displacements", "Displacement byte form") -
   `Region_displacements`, `Region::has_texture_displacements()`, `get_texture_displacements()`,
   `get_texture_displacement()`, `set_texture_displacement()`, `Texture_map_freshness`, `Texture_map_record`,

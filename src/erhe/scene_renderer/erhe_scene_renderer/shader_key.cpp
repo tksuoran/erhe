@@ -606,7 +606,8 @@ auto Shader_key::derive(
         // Layer materials mixed by the mesh's weights (doc/erhe/shader_variants.md "Layer materials").
         if (use_layer_materials) {
             key.set(Shader_bool::USE_LAYER_MATERIALS, true);
-            if (material->get_layer_height_blend()) {
+            // The layers meet by the shared height map of the layered material's own detail blend slot.
+            if (material->get_layer_height_blend() && sampler_is_bound(samplers.detail_blend)) {
                 key.set(Shader_bool::USE_LAYER_HEIGHT_BLEND, true);
             }
         }

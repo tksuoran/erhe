@@ -871,6 +871,11 @@ void add_gltf_editor_state(
                     add_extra_material(material);
                 }
             }
+            // The height map is named by its texture's name too; no material may reference it.
+            const std::shared_ptr<erhe::graphics::Texture>& height_map = terrain->get_height_map().texture;
+            if (height_map && (std::find(arguments.extra_textures.begin(), arguments.extra_textures.end(), height_map) == arguments.extra_textures.end())) {
+                arguments.extra_textures.push_back(height_map);
+            }
         }
     }
 

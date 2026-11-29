@@ -116,7 +116,11 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
   from the library keeps the entry and the look, and its undo lists the material in the library again; the refusals;
   save and reopen keep the palette and the rule and draw them; a textured palette material no mesh uses (a texture of
   an imported glTF file) tiles the flat terrain by world (x, z) with its UV scale (10 m at 0.1, 4 m at 0.25) without a
-  seam at a chunk border; the group logs no warning or error; then painting: terrain_stroke refuses paint with an empty
+  seam at a chunk border; the group logs no warning or error; then the height map: with one height texture the
+  boundary between two textured palette entries follows the height (the upper entry gains among low heights and loses
+  among high ones), Height Influence 0, Height Blend off and no height map draw the linear mix, swapping the entries
+  inverts which fills the low parts, the height map's scale and rotation and the texture source move the pattern, the
+  materials' own height textures change nothing, undo and redo, the refusals, save and open; then painting: terrain_stroke refuses paint with an empty
   palette or an entry that holds no material (with the reason) and bad entries; paint gives the entry weight 1 inside the
   brush (weights and base color pixels), changes the surface hash only and rebuilds no body; spray at 0.05 per second
   blends to 0.2 in 4 s and 0.4 with a second stroke, a weak spray of 1/60 s dabs reaches 0.2 too; unpaint gives the rule
@@ -4077,6 +4081,7 @@ def run_surface(editor):
     check("surface: the reopened terrain draws its palette", worst_opened < 0.03, f"worst error {worst_opened:.4f} at {at_opened}")
     editor.close(reopened)
     run_surface_texture(editor)
+    run_surface_height_blend(editor)
     # Three open scenes exhaust the GPU timer pool (doc/plans/open_items.md "GPU timer slot pool exhausted").
     warnings = [line for line in log_problems(log_start) if "GPU timer slot pool exhausted" not in line]
     check("surface: the group logs no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
@@ -4142,6 +4147,296 @@ def run_surface_texture(editor):
               (same_count > 50) and (seam_count > 5) and (same < 0.25 * wrong) and (seam < 0.25 * wrong) and (wrong > 0.02),
               f"difference at {period:g} m {same:.4f} ({same_count} pairs), at {other:g} m {wrong:.4f}, across the border {seam:.4f} ({seam_count} pairs)")
     editor.close(scene)
+
+
+# --- surface height blend -----------------------------------------------------------------------
+
+HB_NAME  = "Height Blend Terrain"
+# Four flat regions of 64 samples at 1 m: world x and z -64 .. 63.
+HB_ARGS  = {"name": HB_NAME, "position": [-64.0, 0.0, -64.0], "sample_spacing": 1.0, "region_size": 64,
+            "region_min": [0, 0], "region_count": [2, 2], "fill": {"kind": "flat", "height": 0.0}}
+HB_EYE   = [0.0, 60.0, 0.0]
+HB_SCALE = 0.1   # the layer textures and the height map repeat every 10 m of world x and z
+HB_SIZE  = 64    # texels per side of the written textures
+# The height map's shade per texel: sine stripes along u, so a rotation by 90 degrees turns them.
+HB_HEIGHT_TEXTURE = "hb_height"
+HB_LAYERS = ("HB Lower", "HB Upper")
+HB_HEIGHT_MATERIAL = "HB Height"
+
+
+def hb_write_source(directory):
+    """hb_source.gltf: two textured layer materials of distinct tints and a material whose base color is the height
+    texture, no mesh; the height texture is used by no mesh, so a Save Scene writes it for the terrain alone."""
+    def write(name, shade):
+        rows = [[c for x in range(HB_SIZE) for c in (shade(x, y),) * 3 + (255,)] for y in range(HB_SIZE)]
+        with open(os.path.join(directory, f"{name}.png"), "wb") as handle:
+            handle.write(pav.png_bytes(HB_SIZE, HB_SIZE, rows))
+    write("hb_layer_lower", lambda x, y: 230 if (((x // 8) + (y // 8)) % 2) == 0 else 150)
+    write("hb_layer_upper", lambda x, y: 220 if (((x + y) // 6) % 2) == 0 else 130)
+    write(HB_HEIGHT_TEXTURE, lambda x, y: int(round(255.0 * (0.5 + (0.5 * math.sin((2.0 * math.pi * x) / HB_SIZE))))))
+    names = ["hb_layer_lower", "hb_layer_upper", HB_HEIGHT_TEXTURE]
+    document = {
+        "asset":     {"version": "2.0"},
+        "scene":     0,
+        "scenes":    [{"nodes": []}],
+        "images":    [{"name": name, "uri": f"{name}.png"} for name in names],
+        "samplers":  [{"wrapS": 10497, "wrapT": 10497}],
+        "textures":  [{"name": name, "source": i, "sampler": 0} for i, name in enumerate(names)],
+        "materials": [
+            {"name": HB_LAYERS[0], "pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.35, 0.3, 1.0], "baseColorTexture": {"index": 0}}},
+            {"name": HB_LAYERS[1], "pbrMetallicRoughness": {"baseColorFactor": [0.3, 1.0, 0.35, 1.0], "baseColorTexture": {"index": 1}}},
+            {"name": HB_HEIGHT_MATERIAL, "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 1.0], "baseColorTexture": {"index": 2}}}
+        ]
+    }
+    path = os.path.join(directory, "hb_source.gltf")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(document, handle)
+    return path
+
+
+def hb_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": HB_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def hb_image(editor, scene, name):
+    return render_down(editor, scene, name, HB_EYE, shader_debug=SHADER_DEBUG_BASE_COLOR)[1]
+
+
+def hb_pixels(world):
+    """The pixel indices whose world position is on the terrain, 2 m inside its border."""
+    width, height, values = world
+    inside = []
+    for i in range(width * height):
+        x, z = values[4 * i], values[4 * i + 2]
+        if not (math.isnan(x) or math.isnan(z)) and (-62.0 < x < 61.0) and (-62.0 < z < 61.0):
+            inside.append(i)
+    return inside
+
+
+def hb_share(image, lower, upper, pixels):
+    """Per pixel, the share of the upper reference in the image: the projection of image - lower on upper - lower;
+    None where the references are within 0.05 of each other."""
+    result = {}
+    for i in pixels:
+        d = [upper[2][4 * i + c] - lower[2][4 * i + c] for c in range(3)]
+        n = sum(v * v for v in d)
+        if n < 0.0025:
+            continue
+        result[i] = sum((image[2][4 * i + c] - lower[2][4 * i + c]) * d[c] for c in range(3)) / n
+    return result
+
+
+def hb_mean_difference(first, second, pixels):
+    return sum(abs(first[2][4 * i + c] - second[2][4 * i + c]) for i in pixels for c in range(3)) / max(3 * len(pixels), 1)
+
+
+def hb_largest_difference(first, second, pixels):
+    return max((abs(first[2][4 * i + c] - second[2][4 * i + c]) for i in pixels for c in range(3)), default=math.inf)
+
+
+def hb_follow(share, linear, heights, pixels):
+    """(mean of share - linear over the mixed pixels of low height, over those of high height, the two counts): the
+    upper entry gains where the height is low and loses where it is high when the boundary follows the height."""
+    low, high = [], []
+    for i in pixels:
+        if (i not in share) or (i not in linear) or not (0.15 < linear[i] < 0.85):
+            continue
+        h = heights[2][4 * i]
+        if h < 0.3:
+            low.append(share[i] - linear[i])
+        elif h > 0.7:
+            high.append(share[i] - linear[i])
+    mean = lambda values: (sum(values) / len(values)) if values else 0.0  # noqa: E731
+    return mean(low), mean(high), len(low), len(high)
+
+
+def run_surface_height_blend(editor):
+    """The terrain's height map (doc/editor/terrain.md "Surface materials"): the palette entries meet by one height map
+    in palette order; Height Influence 0, Height Blend off and no height map draw the linear mix; the order, the
+    height map's transform and the texture source move the pattern; undo, redo, save and open; a palette material's
+    own height texture takes no part."""
+    log_start = len(pav.read_log())
+    source = hb_write_source(OUTPUT_DIR)
+    scene = editor.open_foreign(source)
+    add_sun(editor, scene)
+    textures = [t.get("name") for t in editor.call("get_scene_textures", {"scene_name": scene}).get("textures", [])]
+    check("height blend: the written file gives the layer and height textures", HB_HEIGHT_TEXTURE in textures, str(textures))
+    if HB_HEIGHT_TEXTURE not in textures:
+        editor.close(scene)
+        return
+    created = editor.call("terrain_create", dict(HB_ARGS, scene_name=scene))
+    editor.wait_idle()
+    check("height blend: a new terrain has no height map, Height Blend on",
+          (created.get("height_map", {}).get("texture") is None) and (created.get("height_blend") is True)
+          and all(abs(v - HB_SCALE) < 1.0e-6 for v in created.get("height_map", {}).get("scale", [])) and (len(created.get("height_map", {}).get("scale", [])) == 2),
+          json.dumps(created.get("height_map")))
+    for name in HB_LAYERS + (HB_HEIGHT_MATERIAL,):
+        editor.call("edit_material", {"scene_name": scene, "material_name": name, "texture_samplers": {"base_color": {"scale": [HB_SCALE, HB_SCALE]}}})
+        editor.wait_idle()
+    hb_call(editor, scene, "terrain_set_palette", entries=list(HB_LAYERS), rule={"flat": 0})
+    # Entry 1 sprayed in with a falloff brush: its weight falls from 0.9 at the centre to 0 at 56 m.
+    hb_call(editor, scene, "terrain_stroke", operation="spray", entry=1, points=[[0.0, 0.0]], radius=56.0, falloff=1.0, strength=0.9, time_step=1.0)
+
+    world  = render_down(editor, scene, "hb_world.pfm", HB_EYE, shader_debug=SHADER_DEBUG_WORLD_POSITION)[1]
+    pixels = hb_pixels(world)
+    # References: each layer alone (both entries the same material) and the height texture as a base color.
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_LAYERS[0], HB_LAYERS[0]])
+    lower = hb_image(editor, scene, "hb_lower.pfm")
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_LAYERS[1], HB_LAYERS[1]])
+    upper = hb_image(editor, scene, "hb_upper.pfm")
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_HEIGHT_MATERIAL, HB_HEIGHT_MATERIAL])
+    heights = hb_image(editor, scene, "hb_heights.pfm")
+    hb_call(editor, scene, "terrain_set_palette", entries=list(HB_LAYERS))
+
+    linear_image = hb_image(editor, scene, "hb_linear.pfm")
+    linear = hb_share(linear_image, lower, upper, pixels)
+    mixed = [i for i in pixels if (i in linear) and (0.15 < linear[i] < 0.85)]
+    height_values = [heights[2][4 * i] for i in pixels]
+    check("height blend: (control) the view holds mixed pixels and the height reference spans low and high heights",
+          (len(mixed) > 2000) and (min(height_values) < 0.1) and (max(height_values) > 0.9),
+          f"{len(pixels)} terrain pixels, {len(mixed)} mixed, heights {min(height_values):.3f} .. {max(height_values):.3f}")
+
+    # The height map: one undo entry that rebuilds nothing; the boundary follows the height pattern.
+    depth = undo_depth(editor)
+    set_map = hb_call(editor, scene, "terrain_set_surface", height_map=HB_HEIGHT_TEXTURE)
+    check("height blend: terrain_set_surface height_map is one undo entry that rebuilds nothing and terrain_get reports it",
+          set_map.get("recorded") and (set_map.get("rebuilt_chunks") == 0) and (set_map.get("rebuilt_bodies") == 0) and (undo_depth(editor) == depth + 1)
+          and (set_map.get("height_map", {}).get("texture") == HB_HEIGHT_TEXTURE) and (set_map.get("height_map", {}).get("channel") == "r"),
+          json.dumps({"recorded": set_map.get("recorded"), "chunks": set_map.get("rebuilt_chunks"), "height_map": set_map.get("height_map")}))
+    blended = hb_image(editor, scene, "hb_blended.pfm")
+    print(f"height blend images: {render_camera(editor, scene, 'hb_blended.png', down_camera(HB_EYE), shader_debug=SHADER_DEBUG_BASE_COLOR)[0]}", flush=True)
+    share = hb_share(blended, lower, upper, pixels)
+    on_off = hb_mean_difference(blended, linear_image, pixels)
+    low, high, low_count, high_count = hb_follow(share, linear, heights, mixed)
+    check("height blend: with the height map the image differs from the linear mix",
+          on_off > 0.01, f"mean difference {on_off:.4f}")
+    check("height blend: the boundary follows the height map: the upper entry gains among mixed pixels of low height and loses among those of high height",
+          (low > 0.1) and (high < -0.1) and (low_count > 200) and (high_count > 200),
+          f"upper share minus linear: low height {low:+.3f} ({low_count}), high height {high:+.3f} ({high_count})")
+
+    # Height Influence 0 and Height Blend off: the linear mix.
+    hb_call(editor, scene, "terrain_set_surface", height_influence=0.0)
+    zero = hb_image(editor, scene, "hb_influence_zero.pfm")
+    hb_call(editor, scene, "undo")
+    hb_call(editor, scene, "terrain_set_surface", height_blend=False)
+    off = hb_image(editor, scene, "hb_off.pfm")
+    hb_call(editor, scene, "undo")
+    check("height blend: Height Influence 0 draws the linear mix, as Height Blend off does (largest difference under 2e-3)",
+          (hb_largest_difference(zero, linear_image, pixels) < 2.0e-3) and (hb_largest_difference(off, linear_image, pixels) < 1.0e-6),
+          f"influence 0 {hb_largest_difference(zero, linear_image, pixels):.3g}, off {hb_largest_difference(off, linear_image, pixels):.3g}")
+
+    # The order: the palette entries swapped, the painted weights kept; the upper material is now HB Lower.
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_LAYERS[1], HB_LAYERS[0]])
+    swapped = hb_image(editor, scene, "hb_swapped.pfm")
+    print(f"height blend swapped image: {render_camera(editor, scene, 'hb_swapped.png', down_camera(HB_EYE), shader_debug=SHADER_DEBUG_BASE_COLOR)[0]}", flush=True)
+    swapped_share = hb_share(swapped, lower, upper, pixels)          # the share of HB Upper, now entry 0
+    swapped_linear = {i: 1.0 - v for i, v in linear.items()}       # HB Upper's linear share, now 1 - the painted weight
+    swapped_low, swapped_high, swapped_low_count, swapped_high_count = hb_follow(swapped_share, swapped_linear, heights, mixed)
+    check("height blend: swapping the two palette entries inverts which material fills the low parts: HB Upper loses among low heights and gains among high ones",
+          (swapped_low < -0.1) and (swapped_high > 0.1) and (swapped_low_count > 200) and (swapped_high_count > 200),
+          f"HB Upper share minus linear: low height {swapped_low:+.3f} (unswapped {low:+.3f}), high height {swapped_high:+.3f} (unswapped {high:+.3f})")
+    hb_call(editor, scene, "undo")
+
+    # The height map's scale and rotation change the pattern; each is one undo entry.
+    scaled_reply = hb_call(editor, scene, "terrain_set_surface", height_map_scale=[2.0 * HB_SCALE, 2.0 * HB_SCALE])
+    scaled = hb_image(editor, scene, "hb_scaled.pfm")
+    hb_call(editor, scene, "undo")
+    rotated_reply = hb_call(editor, scene, "terrain_set_surface", height_map_rotation=0.5 * math.pi)
+    rotated = hb_image(editor, scene, "hb_rotated.pfm")
+    hb_call(editor, scene, "undo")
+    restored = hb_image(editor, scene, "hb_restored.pfm")
+    check("height blend: the height map's scale and its rotation each change the pattern; undo restores it bit for bit",
+          (hb_mean_difference(scaled, blended, pixels) > 0.01) and (hb_mean_difference(rotated, blended, pixels) > 0.01)
+          and (hb_largest_difference(restored, blended, pixels) == 0.0) and all(abs(v - (2.0 * HB_SCALE)) < 1.0e-6 for v in scaled_reply.get("height_map", {}).get("scale", [0.0]))
+          and (abs(rotated_reply.get("height_map", {}).get("rotation", 0.0) - (0.5 * math.pi)) < 1.0e-6),
+          f"scaled {hb_mean_difference(scaled, blended, pixels):.4f}, rotated {hb_mean_difference(rotated, blended, pixels):.4f}, restored {hb_largest_difference(restored, blended, pixels):.3g}")
+
+    # The texture source moves the height pattern with the layers' textures: the follow holds on the moved references.
+    hb_call(editor, scene, "terrain_set_surface", texture_source="terrain_uv")
+    uv_blended = hb_image(editor, scene, "hb_uv_blended.pfm")
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_HEIGHT_MATERIAL, HB_HEIGHT_MATERIAL])
+    uv_heights = hb_image(editor, scene, "hb_uv_heights.pfm")
+    hb_call(editor, scene, "undo")
+    # The layer references move too: the share is read against references taken at the terrain UV.
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_LAYERS[0], HB_LAYERS[0]])
+    uv_lower = hb_image(editor, scene, "hb_uv_lower.pfm")
+    hb_call(editor, scene, "undo")
+    hb_call(editor, scene, "terrain_set_palette", entries=[HB_LAYERS[1], HB_LAYERS[1]])
+    uv_upper = hb_image(editor, scene, "hb_uv_upper.pfm")
+    hb_call(editor, scene, "undo")
+    uv_low, uv_high, uv_low_count, uv_high_count = hb_follow(hb_share(uv_blended, uv_lower, uv_upper, pixels), linear, uv_heights, mixed)
+    hb_call(editor, scene, "undo")
+    check("height blend: the terrain UV texture source moves the height pattern with the layer textures (the boundary follows the moved height reference)",
+          (hb_mean_difference(uv_heights, heights, pixels) > 0.05) and (uv_low > 0.1) and (uv_high < -0.1) and (uv_low_count > 200) and (uv_high_count > 200),
+          f"height reference moved {hb_mean_difference(uv_heights, heights, pixels):.4f}, follow low {uv_low:+.3f} ({uv_low_count}), high {uv_high:+.3f} ({uv_high_count})")
+
+    # A palette material's own Detail Blend height texture takes no part.
+    for name in HB_LAYERS:
+        editor.call("edit_material", {"scene_name": scene, "material_name": name, "detail_blend_height_channel": "g",
+                                      "texture_samplers": {"detail_blend": {"texture": "hb_layer_lower", "scale": [0.37, 0.37]}}})
+        editor.wait_idle()
+    own_heights = hb_image(editor, scene, "hb_own_heights.pfm")
+    check("height blend: the palette materials' own Detail Blend height textures change nothing",
+          hb_largest_difference(own_heights, blended, pixels) == 0.0, f"largest difference {hb_largest_difference(own_heights, blended, pixels):.3g}")
+
+    # No height map: the linear mix, Height Blend still on; undo and redo.
+    cleared = hb_call(editor, scene, "terrain_set_surface", height_map=None)
+    no_map = hb_image(editor, scene, "hb_no_map.pfm")
+    hb_call(editor, scene, "undo")
+    undone_map = terrain_get_named(editor, scene, HB_NAME).get("height_map", {})
+    undone_image = hb_image(editor, scene, "hb_no_map_undone.pfm")
+    hb_call(editor, scene, "redo")
+    redone_map = terrain_get_named(editor, scene, HB_NAME).get("height_map", {})
+    redone_image = hb_image(editor, scene, "hb_no_map_redone.pfm")
+    check("height blend: without a height map the terrain draws the linear mix with Height Blend on; undo gives the height map and its image back, redo clears it",
+          (cleared.get("height_blend") is True) and (cleared.get("height_map", {}).get("texture") is None) and (hb_largest_difference(no_map, linear_image, pixels) < 1.0e-6)
+          and (undone_map.get("texture") == HB_HEIGHT_TEXTURE) and (hb_largest_difference(undone_image, blended, pixels) == 0.0)
+          and (redone_map.get("texture") is None) and (hb_largest_difference(redone_image, linear_image, pixels) < 1.0e-6),
+          f"no map {hb_largest_difference(no_map, linear_image, pixels):.3g}, undone {undone_map.get('texture')}, redone {redone_map.get('texture')}")
+    hb_call(editor, scene, "undo")
+
+    # Refusals.
+    refusals = {
+        "unknown texture": editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": HB_NAME, "height_map": "No Such Texture"}),
+        "channel":         editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": HB_NAME, "height_channel": "x"}),
+        "scale 0":         editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": HB_NAME, "height_map_scale": [0.0, 1.0]}),
+        "offset shape":    editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": HB_NAME, "height_map_offset": [1.0]}),
+        "texture type":    editor.refusal("terrain_set_surface", {"scene_name": scene, "terrain_name": HB_NAME, "height_map": 3})
+    }
+    after_refusals = terrain_get_named(editor, scene, HB_NAME).get("height_map", {})
+    check("height blend: terrain_set_surface refuses an unknown texture, a bad channel, a zero scale, a bad offset and a texture of another type, and changes nothing",
+          all(refusals.values()) and (after_refusals.get("texture") == HB_HEIGHT_TEXTURE),
+          json.dumps({k: (v or "")[:80] for k, v in refusals.items()}))
+
+    # Save and open: the container names the texture; the scene file writes it although no mesh uses it.
+    hb_call(editor, scene, "terrain_set_surface", height_channel="g", height_map_rotation=0.25, height_map_scale=[0.12, 0.08], height_map_offset=[0.3, -0.2])
+    saved_state = terrain_get_named(editor, scene, HB_NAME)
+    saved_image = hb_image(editor, scene, "hb_saved.pfm")
+    path = os.path.join(OUTPUT_DIR, "height_blend.glb")
+    save_scene(editor, scene, path)
+    stored = read_container(container_of(path))[0].get(HB_NAME, (None, {}, None))[1].get("height_map")
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened_state = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": HB_NAME})
+    opened_textures = [t.get("name") for t in editor.call("get_scene_textures", {"scene_name": reopened}).get("textures", [])]
+    opened_image = hb_image(editor, reopened, "hb_opened.pfm")
+    check("height blend: save and open keep the height map (texture by name, channel, rotation, scale, offset) and draw it",
+          (stored is not None) and (stored.get("texture") == HB_HEIGHT_TEXTURE) and (HB_HEIGHT_TEXTURE in opened_textures)
+          and (opened_state.get("height_map") == saved_state.get("height_map")) and (hb_mean_difference(opened_image, saved_image, pixels) < 0.01),
+          f"stored {stored}, opened {opened_state.get('height_map')}, mean difference {hb_mean_difference(opened_image, saved_image, pixels):.4g}")
+    editor.close(reopened)
+    path_legacy = os.path.join(OUTPUT_DIR, "height_blend_legacy.glb")
+    shutil.copyfile(path, path_legacy)
+    edit_terrain_meta(container_of(path), container_of(path_legacy), HB_NAME, lambda meta: {k: v for k, v in meta.items() if k != "height_map"})
+    legacy = editor.load(path_legacy)
+    legacy_state = editor.call("terrain_get", {"scene_name": legacy, "terrain_name": HB_NAME})
+    check("height blend: a container whose terrain meta lacks height_map opens without a height map",
+          legacy_state.get("height_map", {}).get("texture") is None, json.dumps(legacy_state.get("height_map")))
+    editor.close(legacy)
+    warnings = [line for line in log_problems(log_start) if "GPU timer slot pool exhausted" not in line]
+    check("height blend: the checks log no warning or error besides the GPU timer pool warning", warnings == [], "; ".join(warnings[:3])[:400])
 
 
 def height_at_surface(editor, scene, position):

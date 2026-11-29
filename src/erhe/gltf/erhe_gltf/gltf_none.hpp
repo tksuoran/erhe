@@ -455,6 +455,7 @@ public:
     uint64_t excluded_item_type_bits{0};
     std::vector<Gltf_export_extra_mesh> extra_meshes;
     std::vector<std::shared_ptr<erhe::primitive::Material>> extra_materials;
+    std::vector<std::shared_ptr<erhe::graphics::Texture>>   extra_textures;
     std::function<std::vector<std::pair<std::string, std::string>>(const Gltf_export_index_lookup&)> asset_extensions_builder;
     // The kind of document (Prepared_mesh_data): none (the default) for a
     // scene file, write for a Scene item.

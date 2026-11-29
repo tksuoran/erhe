@@ -4571,6 +4571,13 @@ private:
             texture_info.textureIndex = detail_blend_texture.texture_index;
             mark_texture(texture_info, Slot::other_data);
         }
+        // An image no material uses that ERHE_texture_properties lists (an exported extra texture) is loaded too.
+        for (const auto& [image_index, stored_properties] : m_stored_texture_properties) {
+            static_cast<void>(stored_properties);
+            if ((image_index < image_count) && image_uses[image_index].empty()) {
+                image_uses[image_index].push_back(erhe::graphics::Texture_use{.slot = Slot::other_data});
+            }
+        }
 
         std::vector<erhe::graphics::Texture_properties> image_properties(image_count);
         std::vector<std::uint8_t>                       image_stored    (image_count, std::uint8_t{0});
@@ -14064,6 +14071,12 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     for (const std::shared_ptr<erhe::primitive::Material>& extra_material : m_arguments.extra_materials) {
         if (extra_material) {
             static_cast<void>(process_material(extra_material.get()));
+        }
+    }
+    // Unreferenced textures, written as a texture of the default sampler; one a material wrote is shared.
+    for (const std::shared_ptr<erhe::graphics::Texture>& extra_texture : m_arguments.extra_textures) {
+        if (extra_texture) {
+            static_cast<void>(process_texture(extra_texture.get(), erhe::primitive::Material_sampler_state{}));
         }
     }
 

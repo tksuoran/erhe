@@ -5,6 +5,8 @@
 #include "erhe_scene_renderer/shader_key.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
+#include "erhe_graphics/texture_reference.hpp"
+#include "erhe_item/item.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_primitive/material.hpp"
 
@@ -473,9 +475,21 @@ TEST(Shader_key_layer_materials, base_color_texgen_mode_is_the_layer_coordinate)
     EXPECT_FALSE(plain_key.get(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0));
 }
 
-// USE_LAYER_HEIGHT_BLEND is the layered material's switch under USE_LAYER_MATERIALS (doc/erhe/shader_variants.md
-// "Layer materials"); with the switch off the key is the one without the feature.
-TEST(Shader_key_layer_materials, height_blend_axis_follows_the_switch_under_the_layer_axis)
+// A Texture_reference that is an item but not a GPU texture: binds a slot for the key.
+class Height_map_texture
+    : public erhe::Item<erhe::Item_base, erhe::Item_base, Height_map_texture, erhe::Item_kind::not_clonable>
+    , public erhe::graphics::Texture_reference
+{
+public:
+    explicit Height_map_texture(const std::string_view name) : Item{name} {}
+    static constexpr std::string_view static_type_name{"Height_map_texture"};
+    [[nodiscard]] static constexpr auto get_static_type() -> uint64_t { return erhe::Item_type::texture; }
+    auto get_referenced_texture() const -> const erhe::graphics::Texture* override { return nullptr; }
+};
+
+// USE_LAYER_HEIGHT_BLEND is the layered material's switch with its detail blend slot (the shared height map) bound,
+// under USE_LAYER_MATERIALS (doc/erhe/shader_variants.md "Layer materials"); else the key is the one without it.
+TEST(Shader_key_layer_materials, height_blend_axis_follows_the_switch_and_the_height_map_under_the_layer_axis)
 {
     Vertex_format layer_format = make_format(true);
     layer_format.streams.push_back(
@@ -498,6 +512,8 @@ TEST(Shader_key_layer_materials, height_blend_axis_follows_the_switch_under_the_
     EXPECT_FALSE(off.get(Shader_bool::USE_LAYER_HEIGHT_BLEND));
 
     layered->set_layer_height_blend(true);
+    EXPECT_EQ(Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest), off);
+    layered->set_detail_blend_texture(std::make_shared<Height_map_texture>("height map"));
     const Shader_key on = Shader_key{}.derive(layered.get(), &layer_format, Vertex_space::node, Vertex_motion::rest);
     EXPECT_TRUE(on.get(Shader_bool::USE_LAYER_MATERIALS));
     EXPECT_TRUE(on.get(Shader_bool::USE_LAYER_HEIGHT_BLEND));

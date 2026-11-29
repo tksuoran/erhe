@@ -3,6 +3,7 @@
 #include "app_message.hpp"
 #include "level/kit_layout_editor.hpp"
 #include "level/kit_parameter_rows.hpp"
+#include "terrain/terrain_settings.hpp"
 #include "windows/property_editor.hpp"
 #include "windows/dependency_property_rows.hpp"
 
@@ -69,7 +70,10 @@ enum class Kit_detach_row : unsigned int {
 // The Terrain group's previewed sliders: the drag writes the terrain, the release records one operation.
 enum class Terrain_blend_slider : unsigned int {
     blend_width = 0,
-    height_influence
+    height_influence,
+    height_map_rotation,
+    height_map_scale,
+    height_map_offset
 };
 
 class Properties : public erhe::imgui::Imgui_window, public Property_editor
@@ -158,6 +162,9 @@ private:
     void terrain_palette_rows         (const std::shared_ptr<Terrain>& terrain);
     void terrain_surface_rule_rows    (const std::shared_ptr<Terrain>& terrain);
     void terrain_blend_slider         (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
+    void terrain_height_map_texture   (const std::shared_ptr<Terrain>& terrain);
+    void terrain_height_map_channel   (const std::shared_ptr<Terrain>& terrain);
+    void terrain_height_map_drag      (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
     // Writes the pre-drag value back when a previewed drag ends without its release.
     void cancel_terrain_blend_preview ();
     // After the rows are drawn: a drag whose row was not drawn this frame is given up (ImGui reports no deactivation).
@@ -268,6 +275,7 @@ private:
     std::size_t                m_terrain_blend_edit_id{0}; // terrain id while a previewed drag is active
     Terrain_blend_slider       m_terrain_blend_edit_slider{Terrain_blend_slider::blend_width};
     float                      m_terrain_blend_edit_value{0.0f};
+    Terrain_height_map         m_terrain_height_map_edit{}; // the height map rows' previewed value
     int                        m_terrain_blend_seen_frame{0};
     std::weak_ptr<Terrain>     m_terrain_blend_target;
     std::vector<std::shared_ptr<erhe::Item_base>> m_terrain_palette_candidates; // scratch of the palette rows

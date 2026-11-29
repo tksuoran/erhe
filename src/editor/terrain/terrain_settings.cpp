@@ -281,11 +281,54 @@ auto height_influence_refusal(const float height_influence) -> std::optional<std
     return {};
 }
 
+auto height_map_refusal(const Terrain_height_map& height_map) -> std::optional<std::string>
+{
+    if (height_map.channel == erhe::primitive::Texture_channel::none) {
+        return std::string{"the height channel is not one of r, g, b, a"};
+    }
+    if (!std::isfinite(height_map.rotation) || (std::abs(height_map.rotation) > 1.0e3f)) {
+        return fmt::format("height map rotation {} is not a finite angle up to 1000 radians", height_map.rotation);
+    }
+    for (int i = 0; i < 2; ++i) {
+        const float scale = height_map.scale[i];
+        if (!std::isfinite(scale) || (std::abs(scale) < 1.0e-6f) || (std::abs(scale) > max_height_map_scale)) {
+            return fmt::format("height map scale {} is not 1e-6 .. {} in magnitude", scale, max_height_map_scale);
+        }
+        const float offset = height_map.offset[i];
+        if (!std::isfinite(offset) || (std::abs(offset) > max_height_map_offset)) {
+            return fmt::format("height map offset {} is not within {}", offset, max_height_map_offset);
+        }
+    }
+    return {};
+}
+
+auto get_height_channel_identifier(const erhe::primitive::Texture_channel channel) -> const char*
+{
+    switch (channel) {
+        case erhe::primitive::Texture_channel::r: return "r";
+        case erhe::primitive::Texture_channel::g: return "g";
+        case erhe::primitive::Texture_channel::b: return "b";
+        case erhe::primitive::Texture_channel::a: return "a";
+        default:                                  return "none";
+    }
+}
+
+auto parse_height_channel(const std::string_view identifier) -> std::optional<erhe::primitive::Texture_channel>
+{
+    for (const erhe::primitive::Texture_channel channel : {erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g, erhe::primitive::Texture_channel::b, erhe::primitive::Texture_channel::a}) {
+        if (identifier == get_height_channel_identifier(channel)) {
+            return channel;
+        }
+    }
+    return {};
+}
+
 auto Terrain_surface_change::is_empty() const -> bool
 {
     return
         !snow_height.has_value() && !checker_cells.has_value() && !collision_level.has_value() &&
-        !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value() && !texture_source.has_value();
+        !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value() && !texture_source.has_value() &&
+        !height_map.has_value();
 }
 
 auto has_palette_entry(const Terrain_palette& palette) -> bool

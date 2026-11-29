@@ -289,7 +289,7 @@ public:
     }
     if ((material != nullptr) && material->has_layer_materials()) {
         hash = erhe::hash::hash(static_cast<uint8_t>(2u), hash);
-        if (material->get_layer_height_blend()) {
+        if (material->get_layer_height_blend() && material->get_detail_blend_texture()) {
             hash = erhe::hash::hash(static_cast<uint8_t>(3u), hash);
         }
         hash = erhe::hash::hash(static_cast<uint64_t>(erhe::primitive::to_uint32(material->get_data().texture_samplers.base_color.texgen_mode)), hash);

@@ -1106,6 +1106,9 @@ public:
     // materials). R7 make-external writes single-material asset container
     // files through this.
     std::vector<std::shared_ptr<erhe::primitive::Material>> extra_materials{};
+    // Textures to export even when no exported material references them (an application's own reference, such as a
+    // terrain's height map); an importer keeps such an image through its ERHE_texture_properties entry.
+    std::vector<std::shared_ptr<erhe::graphics::Texture>> extra_textures{};
     // Called after all objects are emitted (glTF indices known); returns
     // (extension name, extension JSON value) pairs to attach to the asset
     // root, e.g. ("ERHE_brushes", "{\"brushes\":[...]}"). Each returned

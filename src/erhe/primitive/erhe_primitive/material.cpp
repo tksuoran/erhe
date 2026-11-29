@@ -292,7 +292,7 @@ const Property<Detail_blend_noise_space> Material::detail_blend_noise_space_prop
 );
 // The layer height blend (doc/plans/terrain_height_blend.md H3.1) selects a shader variant of a layered material.
 const Property<bool> Material::layer_height_blend_property = Property<bool>::register_property(
-    "layer_height_blend", c_owner, Property_metadata{.default_value = false, .inherits = true, .flags = c_variant, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Layers meet by the heights of their detail blend height textures", .label = "Layer Height Blend", .visible_when = is_layered}}
+    "layer_height_blend", c_owner, Property_metadata{.default_value = false, .inherits = true, .flags = c_variant, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Layers meet in their order by the height of this material's Height Texture", .label = "Layer Height Blend", .visible_when = is_layered}}
 );
 
 // Texture slots (D28): entry-store object references that inherit (a
@@ -332,7 +332,7 @@ const Property<Object_reference> Material::emissive_texture_property = Property<
 // "Detail Blend" group.
 const Property<Object_reference> Material::detail_blend_texture_property = Property<Object_reference>::register_property(
     "detail_blend_texture", c_owner,
-    Property_metadata{.inherits = true, .flags = c_variant_native, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Height of the detail blend, and of this material as a layer of a layered material", .label = "Height Texture", .reference_item_types = c_texture_types}},
+    Property_metadata{.inherits = true, .flags = c_variant_native, .ui = Property_ui{.group = c_detail_blend_group, .tooltip = "Height of the detail blend; on a layered material, the height map its layers meet by", .label = "Height Texture", .reference_item_types = c_texture_types}},
     Slot_traits::validate
 );
 

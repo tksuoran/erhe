@@ -120,9 +120,9 @@ the user's review.
     test is next (`doc/plans/terrain_resample.md`). Area preserving
     texture coordinates are built; the review of step 3, then the user's
     windowed test (`doc/plans/terrain_area_preserving_uv.md` "User test").
-    Next: the terrain's texture coordinate source for the layer materials
-    (being built), then one shared height map per terrain
-    (`doc/plans/terrain_height_blend.md` R6 - R8).
+    The terrain's texture coordinate source and one shared height map per
+    terrain are built; the review, then the user's windowed test of the
+    shared height map (`doc/plans/terrain_height_blend.md` "User test").
     The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working
     notes: `memory-bank/topics/terrain.md`.
