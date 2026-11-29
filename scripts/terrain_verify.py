@@ -7517,8 +7517,6 @@ def main():
             run_surface(editor)
         if run_all or args.only_resample:
             run_resample(editor)
-        if run_all or args.only_uv:
-            run_uv(editor)
         if run_all or args.only_walkability:
             log_start = len(pav.read_log())
             run_walkability(editor)
@@ -7529,6 +7527,9 @@ def main():
             run_walkability_tool(editor)
             warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
             check("walkability tool: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
+        # Last: its exit check stops the shared editor.
+        if run_all or args.only_uv:
+            run_uv(editor)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:
