@@ -117,8 +117,9 @@ the user's review.
     final pass for increments 2, 3, height blending and edge lines
     (`doc/plans/terrain_design_2_3.md` "Build order").
     Upsample and Downsample operations are being built
-    (`doc/plans/terrain_resample.md`); a plan for area preserving region
-    texture coordinates follows them.
+    (`doc/plans/terrain_resample.md`); area preserving texture
+    coordinates wait for the user's answers Q1 - Q6
+    (`doc/plans/terrain_area_preserving_uv.md`).
     The user's rulings on increment 1 are open
     (`doc/plans/terrain_implementation.md` "User test"). Working
     notes: `memory-bank/topics/terrain.md`.
