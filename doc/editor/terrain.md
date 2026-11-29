@@ -910,6 +910,13 @@ A single selected terrain shows the Terrain group in the Properties window
   0 .. 1 that preview on the terrain material while dragged
   (`Terrain::preview_wetness()`) and record one `Terrain_surface_operation`
   at the release, as Blend Width does.
+- Macro Variation ("Macro variation"), after them: a checkbox (one
+  operation per click), Macro Color 1 and 2 (`ColorEdit3` of the linear
+  values without the picker popup, in a group so the three fields are one
+  edit), Macro Scale 1 and 2 (drags in metres) and Macro Strength (a slider
+  0 .. 1); each previews on the terrain material while edited
+  (`Terrain::preview_macro_variation()`) and records one
+  `Terrain_surface_operation` at the release.
 
 ## Strokes
 
@@ -1156,6 +1163,53 @@ under a palette, and without one it is stored and carried but not drawn.
 - The Terrain tool takes Tint, Wet and Dry on either button ("Terrain
   tool"); MCP `terrain_stroke` and `terrain_set_tool_settings` take them.
 
+## Macro variation
+
+Large soft color patches over the ground that break the repetition of a
+tiled texture seen from far away (`doc/plans/terrain_materials.md` D5).
+
+- The settings (`Terrain_macro_variation`, `Terrain::set_macro_variation()`,
+  checked by `macro_variation_refusal()`): Macro Variation (off by default),
+  Macro Color 1 and 2 (linear 0 .. 1 per channel, defaults (0.80, 0.75,
+  0.65) and (0.75, 0.85, 0.75)), Macro Scale 1 and 2 (the noise cell sizes
+  in metres, 0.1 .. 10000, defaults 20 and 120) and Macro Strength (0 .. 1,
+  default 1). They are written to the terrain material's macro variation
+  (`erhe::primitive::Macro_variation`, `doc/erhe/primitive.md`) and from there
+  to its material record; an edit rebuilds no chunk and no body.
+- The base color, after the layer mix (or the vertex color ramp without a
+  palette), the vertex color and the wetness, is multiplied by
+  `erhe_macro_variation()` of `standard.frag` at the fragment's world
+  position p:
+
+  ```
+  n1 = erhe_surface_noise(p / scale_1)
+  n2 = erhe_surface_noise(p / scale_2)
+  m  = mix(color_1, 1, n1) * mix(color_2, 1, n2)
+  factor = mix(1, m, strength)
+  ```
+
+  `erhe_surface_noise()` (`erhe_detail_blend.glsl`) is 3D value noise in
+  [0, 1): eight integer hashes of the cell corners blended by smoothstep, no
+  texture fetch. Each color shows where the noise at its own scale is low,
+  so the two scales give patches of two sizes; strength 0 gives exactly 1.
+  Color and scale 1 and 2 are `macro_color_0` / `macro_scale_0` and
+  `macro_color_1` / `macro_scale_1` of MCP and the store.
+  The cost is two noise evaluations (16 hashes) per fragment while the
+  switch is on, and nothing while it is off (`ERHE_USE_MACRO_VARIATION`,
+  `doc/erhe/shader_variants.md` "Macro variation").
+- It acts with and without a palette: the multiply is one line on the base
+  color either way, so the unlayered terrain takes it at the same cost.
+- The pattern is tied to the world position, not to the terrain: a terrain
+  keeps the world axes and moves only by translation, and World XZ, the
+  default texture source, also samples the world, so moving a terrain
+  leaves the patches where they lie in the world (as its World XZ textures
+  do) and two terrains side by side show one continuous pattern.
+- `Terrain_surface_operation` edits the settings as one field
+  (`macro_variation` of `Terrain_surface_change`), the store keeps them in
+  the terrain record's `macro_variation` object (a record without it opens
+  with the switch off), the Properties rows set them and
+  `terrain_set_surface` / `terrain_get` carry them ("MCP").
+
 ## Terrain tool
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
@@ -1319,10 +1373,12 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     area error is the transport solver's own.
     `checker_cells`, `collision_level`, `height_blend`, `blend_width`,
     `height_influence`, `texture_source`, `height_map` (and each of its
-    fields), `wet_roughness`, `wet_darkening`, `palette`, `surface_rule` and
+    fields), `wet_roughness`, `wet_darkening`, `macro_variation` (an object
+    of `on`, `color_0`, `color_1`, `scale_0`, `scale_1`, `strength`, each
+    optional), `palette`, `surface_rule` and
     `texture_coordinates` are optional: a meta without them reads as 16, 0,
     height blend off, 0.2, 1, World XZ, no height map, wet roughness 0.15,
-    wet darkening 0.4, an empty palette, an unset rule and no texture
+    wet darkening 0.4, the macro variation's defaults (off), an empty palette, an unset rule and no texture
     coordinates, so a
     container written before the fields opens, and a build
     that does not know them ignores them, which is why the format version
@@ -1660,7 +1716,8 @@ not met in practice).
   `height_blend` (boolean), `blend_width`, `height_influence`,
   `texture_source` (the texgen mode identifier), `height_map` (`texture`
   name or null, `channel`, `rotation`, `scale`, `offset`),
-  `wet_roughness`, `wet_darkening`,
+  `wet_roughness`, `wet_darkening`, `macro_variation`, `macro_color_0`,
+  `macro_color_1`, `macro_scale_0`, `macro_scale_1`, `macro_strength`,
   `surface_hash` (`Terrain_data::hash_surface()`), `painted_sample_count` (a
   pass over the surface maps), `walkability_hash`
   (`Terrain_data::hash_walkability()`), `walkable_sample_count` and
@@ -1707,11 +1764,14 @@ not met in practice).
   `parse_texgen_mode()`), `height_map` (a texture name of the scene's
   library, null or "" for none), `height_channel` ("r" .. "a"),
   `height_map_rotation` (radians), `height_map_scale` and
-  `height_map_offset` ([x, y]), `wet_roughness` and `wet_darkening`, each
+  `height_map_offset` ([x, y]), `wet_roughness`, `wet_darkening`,
+  `macro_variation` (boolean), `macro_color_0`, `macro_color_1` ([r, g, b]
+  in 0 .. 1), `macro_scale_0`, `macro_scale_1` and `macro_strength`, each
   optional, type-checked and checked by `snow_height_refusal()`,
   `checker_cells_refusal()`, `collision_level_refusal()`,
   `blend_width_refusal()`, `height_influence_refusal()`,
-  `height_map_refusal()` and `wetness_refusal()` (an unknown
+  `height_map_refusal()`, `wetness_refusal()` and
+  `macro_variation_refusal()` (an unknown
   `texture_source` is refused with the list of names, a texture name the
   library lacks with that name) before anything changes; executes one
   `Terrain_surface_operation` of the values that change and replies with
@@ -2330,8 +2390,20 @@ stroke stores wetness 255 while the alpha stays 1 and every capture,
 the lit one included, stays bit for bit; the Terrain tool takes wet and dry,
 shows one empty palette line per wetting button on that terrain, and a
 drag records one wet entry with wetness 255 under the pointer; no warning or
-error besides the known ones). `--keep` keeps the work directory with the
-images.
+error besides the known ones) and `--only-macro` (the same flat terrain
+without a palette, Shader Debug Base Color captures of a straight-down
+camera: a new terrain has the switch off; scales outside 0.1 .. 10000 m, a
+strength or a color outside 0 .. 1 and a switch that is not a boolean are
+refused and record nothing; the switch on is one undo entry, rebuilds no
+chunk and changes every terrain pixel, not to black, and its undo gives the
+off capture bit for bit; strength 0 equals off bit for bit; after the
+terrain moves 8 m along x the color at each world point stays within 1e-3
+while the color 8 m on differs; with one color white the middle row crosses
+its mean more than twice as often at a scale of 4 m as at 16 m, for both
+scales; under a palette the switch changes the capture, off gives the
+entry's color, on again the first capture bit for bit; save, close and open
+keep the six settings and the capture; no warning or error besides the
+known ones). `--keep` keeps the work directory with the images.
 
 ## Future work
 

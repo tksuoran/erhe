@@ -318,6 +318,28 @@ auto wetness_refusal(const Terrain_wetness& wetness) -> std::optional<std::strin
     return {};
 }
 
+auto macro_variation_refusal(const Terrain_macro_variation& macro_variation) -> std::optional<std::string>
+{
+    const auto is_unit = [](const float value) -> bool { return std::isfinite(value) && (value >= 0.0f) && (value <= 1.0f); };
+    for (const glm::vec3& color : {macro_variation.color_0, macro_variation.color_1}) {
+        if (!is_unit(color.r) || !is_unit(color.g) || !is_unit(color.b)) {
+            return fmt::format("macro color ({}, {}, {}) is not 0 .. 1 per channel", color.r, color.g, color.b);
+        }
+    }
+    for (const float scale : {macro_variation.scale_0, macro_variation.scale_1}) {
+        if (!std::isfinite(scale) || (scale < min_macro_scale) || (scale > max_macro_scale)) {
+            return fmt::format("macro scale {} is not {} .. {} m", scale, min_macro_scale, max_macro_scale);
+        }
+    }
+    if (!is_unit(macro_variation.strength)) {
+        return fmt::format("macro strength {} is not 0 .. 1", macro_variation.strength);
+    }
+    if ((macro_variation.mode != erhe::primitive::Macro_variation_mode::off) && (macro_variation.mode != erhe::primitive::Macro_variation_mode::on)) {
+        return "macro variation mode is not off or on";
+    }
+    return {};
+}
+
 auto height_map_refusal(const Terrain_height_map& height_map) -> std::optional<std::string>
 {
     if (height_map.channel == erhe::primitive::Texture_channel::none) {
@@ -365,7 +387,8 @@ auto Terrain_surface_change::is_empty() const -> bool
     return
         !snow_height.has_value() && !checker_cells.has_value() && !collision_level.has_value() &&
         !height_blend.has_value() && !blend_width.has_value() && !height_influence.has_value() && !texture_source.has_value() &&
-        !height_map.has_value() && !wet_roughness.has_value() && !wet_darkening.has_value();
+        !height_map.has_value() && !wet_roughness.has_value() && !wet_darkening.has_value() &&
+        !macro_variation.has_value();
 }
 
 auto has_palette_entry(const Terrain_palette& palette) -> bool

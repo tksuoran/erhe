@@ -27,7 +27,7 @@
 #if defined(ERHE_USE_DDGI)
 #include "erhe_ddgi.glsl"
 #endif
-#if defined(ERHE_USE_LAYER_HEIGHT_BLEND) || (defined(ERHE_USE_DETAIL_BLEND) && (ERHE_SHADER_DEBUG == 38))
+#if defined(ERHE_USE_LAYER_HEIGHT_BLEND) || defined(ERHE_USE_MACRO_VARIATION) || (defined(ERHE_USE_DETAIL_BLEND) && (ERHE_SHADER_DEBUG == 38))
 #include "erhe_detail_blend.glsl"
 #endif
 #endif
@@ -373,6 +373,18 @@ void erhe_layer_material_mix(uint material_index, vec2 p, out vec3 out_base_colo
         out_roughness  += w * vec2(material.materials[layer].roughness);
         out_metallic   += w * float(material.materials[layer].metallic);
     }
+}
+#endif
+
+#if defined(ERHE_USE_MACRO_VARIATION) && !defined(ERHE_VARIANT_POSITION_PASS)
+// The macro variation factor of the base color at world position p (doc/editor/terrain.md "Macro variation"): each color
+// shows where the surface noise at its scale (metres, in .w) is low; strength 0 gives exactly 1.
+vec3 erhe_macro_variation(vec3 p, vec4 color_scale_0, vec4 color_scale_1, float strength)
+{
+    float n0 = erhe_surface_noise(p / color_scale_0.w);
+    float n1 = erhe_surface_noise(p / color_scale_1.w);
+    vec3  m  = mix(color_scale_0.rgb, vec3(1.0), n0) * mix(color_scale_1.rgb, vec3(1.0), n1);
+    return mix(vec3(1.0), m, strength);
 }
 #endif
 
@@ -779,6 +791,14 @@ void main()
         base_color *= mat_vec3(base_color_sample.rgb);
 #endif
     }
+#if defined(ERHE_USE_MACRO_VARIATION)
+    base_color *= mat_vec3(erhe_macro_variation(
+        v_position.xyz,
+        vec4(material.macro_color_scale_0),
+        vec4(material.macro_color_scale_1),
+        float(material.macro_strength)
+    ));
+#endif
 
     // Sampled fragment alpha for alpha-test / screen-door discards and
     // for the alpha_blend pass, taken as soon as its inputs are known: the

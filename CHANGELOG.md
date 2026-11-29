@@ -9,6 +9,12 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::primitive`: a material's macro variation (`doc/erhe/primitive.md` "Layer materials") - `Macro_variation_mode`
+  (`off`, `on`), `Macro_variation` with `operator==`, `Material::set_macro_variation()` and `get_macro_variation()`.
+- `erhe::scene_renderer`: `Shader_bool::USE_MACRO_VARIATION`; the material record fields `macro_strength`,
+  `macro_color_scale_0` and `macro_color_scale_1` (`doc/erhe/scene_renderer.md` "Macro variation of a material
+  record"); a 32-bit record is 496 bytes, a half record 304.
+
 - `erhe::primitive`: a layered material's wetness (`doc/erhe/primitive.md` "Layer materials") - `Layer_wetness_source`
   (`none`, `vertex_alpha`), `Layer_wetness` with `operator==`, `Material::set_layer_wetness()` and
   `get_layer_wetness()`.

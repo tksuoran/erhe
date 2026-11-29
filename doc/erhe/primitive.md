@@ -619,6 +619,15 @@ values are record fields (`doc/erhe/scene_renderer.md` "Wetness of a
 material record"). The editor's terrain sets the source on its material
 (`doc/editor/terrain.md` "Color layer").
 
+A material's macro variation (`Macro_variation`, `set_macro_variation()`,
+`get_macro_variation()`) is runtime state of the same kind, for any
+material: a mode (`Macro_variation_mode::off`, the default, or `on`), two
+linear colors in 0 .. 1, two noise scales in metres (finite, above 0) and a
+strength in 0 .. 1. The mode selects the shader variant
+(`doc/erhe/shader_variants.md` "Macro variation"), the values are record
+fields; the editor's terrain writes its Macro Variation settings to it
+(`doc/editor/terrain.md` "Macro variation").
+
 A mesh drawn with a layered material carries the weights in two custom
 attributes, `custom_attribute_layer_weights_low` (layers 0 .. 3) and
 `custom_attribute_layer_weights_high` (layers 4 .. 7), unorm8 x 4 each, that

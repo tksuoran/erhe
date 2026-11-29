@@ -229,6 +229,25 @@ public:
 
 [[nodiscard]] auto wetness_refusal(const Terrain_wetness& wetness) -> std::optional<std::string>;
 
+// The macro variation of a terrain (doc/editor/terrain.md "Macro variation"): off by default; two linear colors
+// 0 .. 1, two noise scales in metres, a strength 0 .. 1.
+static constexpr float min_macro_scale = 0.1f;
+static constexpr float max_macro_scale = 10000.0f;
+class Terrain_macro_variation
+{
+public:
+    erhe::primitive::Macro_variation_mode mode{erhe::primitive::Macro_variation_mode::off};
+    glm::vec3 color_0 {0.80f, 0.75f, 0.65f};
+    glm::vec3 color_1 {0.75f, 0.85f, 0.75f};
+    float     scale_0 {20.0f};
+    float     scale_1 {120.0f};
+    float     strength{1.0f};
+
+    [[nodiscard]] auto operator==(const Terrain_macro_variation& other) const -> bool = default;
+};
+
+[[nodiscard]] auto macro_variation_refusal(const Terrain_macro_variation& macro_variation) -> std::optional<std::string>;
+
 // The height map the palette materials meet by (doc/editor/terrain.md "Surface materials"): a texture of the scene's
 // library, the channel read as the height, and its own UV transform over the terrain's texture source.
 class Terrain_height_map
@@ -286,6 +305,7 @@ public:
     erhe::primitive::Texgen_mode texture_source{default_texture_source};
     Terrain_height_map           height_map{};
     Terrain_wetness              wetness{};
+    Terrain_macro_variation      macro_variation{};
 };
 
 // What one surface change rebuilt.
@@ -310,6 +330,7 @@ public:
     std::optional<Terrain_height_map>           height_map;
     std::optional<float>                        wet_roughness;
     std::optional<float>                        wet_darkening;
+    std::optional<Terrain_macro_variation>      macro_variation;
 
     [[nodiscard]] auto is_empty() const -> bool;
 };

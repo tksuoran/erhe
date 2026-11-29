@@ -55,6 +55,7 @@ and flags:
 | `ERHE_USE_DETAIL_BLEND_NOISE` | `ERHE_USE_DETAIL_BLEND` and `material.detail_blend_noise_amount > 0` |
 | `ERHE_USE_LAYER_MATERIALS` | the material has a layer material (`has_layer_materials()`) AND the vertex format has both layer weight attributes ("Layer materials" below) |
 | `ERHE_USE_LAYER_HEIGHT_BLEND` | `ERHE_USE_LAYER_MATERIALS` AND `material.layer_height_blend` AND the material's detail blend slot bound ("Layer materials" below) |
+| `ERHE_USE_MACRO_VARIATION` | the material's macro variation mode is `on`, with or without layer materials ("Macro variation" below) |
 | `ERHE_USE_LAYER_WETNESS` | `ERHE_USE_LAYER_MATERIALS` AND the material's layer wetness source is `vertex_alpha` AND the vertex format has a color ("Layer materials" below) |
 
 The bool axes are bits of a `Shader_bool_mask` (`uint64_t`): the force
@@ -153,6 +154,24 @@ identity hash folds the source in. It costs a multiply, a min and a mix per
 fragment, no fetch. `Layer_height_blend_gpu_test` compiles the layered
 variants with and without the axis, also in the depth, ID and shadow
 distance passes.
+
+### Macro variation
+
+`ERHE_USE_MACRO_VARIATION` (variant code `MaV`) multiplies the resolved base
+color (after the input source, the layer mix, the vertex color, the base
+color texture and the wetness) by `erhe_macro_variation()` of the world
+position `v_position` and the record's `macro_color_scale_0`,
+`macro_color_scale_1` (color, scale in metres) and `macro_strength`
+(`doc/erhe/scene_renderer.md` "Macro variation of a material record"); the
+formula is `doc/editor/terrain.md` "Macro variation". It reads
+`erhe_surface_noise()` of `erhe_detail_blend.glsl`, which the axis includes:
+two noise evaluations, no fetch. `derive()` sets it from
+`Material::get_macro_variation()` with no vertex attribute gate, so the draw
+lists' identity hash sees it through `derive(material, nullptr)`. Position
+passes compile none of it. `Layer_height_blend_gpu_test.macro_variation_variants_compile`
+compiles it on a layered and a plain material, on the layer weight and the
+plain formats, with the base color debug modes, the fp16 paths and the depth
+pass.
 
 ### Texgen modes
 

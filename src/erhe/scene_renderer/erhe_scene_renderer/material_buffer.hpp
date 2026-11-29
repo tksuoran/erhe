@@ -102,6 +102,8 @@ public:
     // (back base color, back roughness); (diffuse transmission color,
     // diffuse transmission).
     std::size_t back_reflectance;                  // float
+    // The macro variation's strength (erhe::primitive::Macro_variation), in the padding after back_reflectance.
+    std::size_t macro_strength;                    // float
     std::size_t back_base_color_roughness;         // vec4
     std::size_t diffuse_transmission;              // vec4
     std::size_t thickness;                         // float
@@ -117,6 +119,9 @@ public:
     // wet_darkening.
     std::size_t layer_materials_low;               // uvec4
     std::size_t layer_materials_high;              // uvec4
+    // The macro variation's (color, scale in metres) of its two noise scales.
+    std::size_t macro_color_scale_0;               // vec4
+    std::size_t macro_color_scale_1;               // vec4
 };
 
 // The texture half of one material record, resolved: the exact texture and
@@ -163,6 +168,7 @@ public:
     // (height influence, transition width, noise amount, noise scale)
     glm::vec4  detail_blend_parameters   {0.0f, 0.0f, 0.0f, 0.0f};
     float      back_reflectance          {0.0f};
+    float      macro_strength            {0.0f};
     // (back base color, back roughness)
     glm::vec4  back_base_color_roughness {0.0f, 0.0f, 0.0f, 0.0f};
     // (diffuse transmission color, diffuse transmission)
@@ -174,6 +180,8 @@ public:
     // The layer materials' slots in the set the record is written for; not gathered from the material.
     glm::uvec4 layer_materials_low       {0xffffffffu};
     glm::uvec4 layer_materials_high      {0xffffffffu};
+    glm::vec4  macro_color_scale_0       {1.0f, 1.0f, 1.0f, 1.0f};
+    glm::vec4  macro_color_scale_1       {1.0f, 1.0f, 1.0f, 1.0f};
 
     Material_texture_record_inputs base_color_texture        {};
     Material_texture_record_inputs metallic_roughness_texture{};

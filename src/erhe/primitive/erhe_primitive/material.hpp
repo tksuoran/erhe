@@ -202,6 +202,29 @@ public:
 [[nodiscard]] auto operator==(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool;
 [[nodiscard]] auto operator!=(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool;
 
+// Whether a material's base color is multiplied by the macro variation (doc/erhe/primitive.md "Macro variation").
+enum class Macro_variation_mode : unsigned int
+{
+    off = 0,
+    on
+};
+
+// Two colors driven by surface noise of the world position at two scales: colors linear 0 .. 1, scales in metres
+// (finite, above 0), strength 0 .. 1.
+class Macro_variation
+{
+public:
+    Macro_variation_mode mode    {Macro_variation_mode::off};
+    glm::vec3            color_0 {1.0f, 1.0f, 1.0f};
+    glm::vec3            color_1 {1.0f, 1.0f, 1.0f};
+    float                scale_0 {1.0f};
+    float                scale_1 {1.0f};
+    float                strength{1.0f};
+};
+
+[[nodiscard]] auto operator==(const Macro_variation& lhs, const Macro_variation& rhs) -> bool;
+[[nodiscard]] auto operator!=(const Macro_variation& lhs, const Macro_variation& rhs) -> bool;
+
 class Material_create_info
 {
 public:
@@ -520,6 +543,9 @@ public:
     // The wetness of a layered material: runtime state like the layer materials; a change advances the change serial.
     void               set_layer_wetness(const Layer_wetness& wetness);
     [[nodiscard]] auto get_layer_wetness() const -> const Layer_wetness&;
+    // The macro variation: runtime state like the layer materials; a change advances the change serial.
+    void               set_macro_variation(const Macro_variation& macro_variation);
+    [[nodiscard]] auto get_macro_variation() const -> const Macro_variation&;
 
     // Implements erhe::graphics::Texture_reference_user: a slot's reference
     // resolves to a different texture now, so the record and the shader
@@ -544,6 +570,7 @@ private:
     Layer_materials m_layer_materials{};
     float           m_terrain_uv_scale{1.0f};
     Layer_wetness   m_layer_wetness  {};
+    Macro_variation m_macro_variation{};
     uint64_t        m_change_serial  {0};
 };
 

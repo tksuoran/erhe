@@ -217,6 +217,14 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
         {"texture_source", erhe::primitive::get_identifier(terrain.get_texture_source())},
         {"wet_roughness",  terrain.get_wetness().roughness},
         {"wet_darkening",  terrain.get_wetness().darkening},
+        {"macro_variation", {
+            {"on",       terrain.get_macro_variation().mode == erhe::primitive::Macro_variation_mode::on},
+            {"color_0",  nlohmann::json::array({terrain.get_macro_variation().color_0.r, terrain.get_macro_variation().color_0.g, terrain.get_macro_variation().color_0.b})},
+            {"color_1",  nlohmann::json::array({terrain.get_macro_variation().color_1.r, terrain.get_macro_variation().color_1.g, terrain.get_macro_variation().color_1.b})},
+            {"scale_0",  terrain.get_macro_variation().scale_0},
+            {"scale_1",  terrain.get_macro_variation().scale_1},
+            {"strength", terrain.get_macro_variation().strength}
+        }},
         {"regions",        regions}
     }.dump();
 }
@@ -277,6 +285,8 @@ public:
     std::optional<std::string>  height_map_texture_name;
     // A terrain stored before the wetness settings opens with the defaults (nothing could paint wetness then).
     Terrain_wetness             wetness{};
+    // A terrain stored before the macro variation opens with it off.
+    Terrain_macro_variation     macro_variation{};
     std::array<std::optional<std::string>, erhe::terrain::surface_entry_count> palette_names{};
     erhe::terrain::Surface_rule surface_rule{};
     // Empty: the regions have no texture displacements (a container written before them included).
@@ -503,6 +513,37 @@ public:
     }
     if (wetness_refusal(out.wetness).has_value()) {
         return "the wetness settings are outside their limits";
+    }
+    const nlohmann::json::const_iterator macro = meta.find("macro_variation");
+    if (macro != meta.end()) {
+        if (!macro->is_object()) {
+            return "the macro variation is not an object";
+        }
+        const nlohmann::json::const_iterator on = macro->find("on");
+        if (on != macro->end()) {
+            if (!on->is_boolean()) {
+                return "the macro variation switch does not read";
+            }
+            out.macro_variation.mode = on->get<bool>() ? erhe::primitive::Macro_variation_mode::on : erhe::primitive::Macro_variation_mode::off;
+        }
+        for (const std::pair<const char*, glm::vec3*> field : {std::pair<const char*, glm::vec3*>{"color_0", &out.macro_variation.color_0}, std::pair<const char*, glm::vec3*>{"color_1", &out.macro_variation.color_1}}) {
+            const nlohmann::json::const_iterator value = macro->find(field.first);
+            if (value == macro->end()) {
+                continue;
+            }
+            if (!value->is_array() || (value->size() != 3) || !read_finite((*value)[0], field.second->r) || !read_finite((*value)[1], field.second->g) || !read_finite((*value)[2], field.second->b)) {
+                return fmt::format("the macro variation {} does not read", field.first);
+            }
+        }
+        for (const std::pair<const char*, float*> field : {std::pair<const char*, float*>{"scale_0", &out.macro_variation.scale_0}, std::pair<const char*, float*>{"scale_1", &out.macro_variation.scale_1}, std::pair<const char*, float*>{"strength", &out.macro_variation.strength}}) {
+            const nlohmann::json::const_iterator value = macro->find(field.first);
+            if ((value != macro->end()) && !read_finite(*value, *field.second)) {
+                return fmt::format("the macro variation {} does not read", field.first);
+            }
+        }
+        if (macro_variation_refusal(out.macro_variation).has_value()) {
+            return "the macro variation is outside its limits";
+        }
     }
     const nlohmann::json::const_iterator palette = meta.find("palette");
     if (palette != meta.end()) {
@@ -1561,6 +1602,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
             terrain->set_height_blend(loaded.height_blend, loaded.blend_width, loaded.height_influence);
             terrain->set_texture_source(loaded.texture_source);
             terrain->set_wetness(loaded.wetness);
+            terrain->set_macro_variation(loaded.macro_variation);
             terrain->set_height_map(find_height_map(scene_root, loaded, container_text));
             terrain->set_collision_level(context, loaded.collision_level); // before the chunks, which take its indices
             // Before the chunks, which take its vertex format: the scene file's materials are in the library by now.

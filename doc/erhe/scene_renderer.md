@@ -189,8 +189,8 @@ membership.
 `Material_interface` builds the `Material` struct of `material_block`
 (`material.materials[]`, binding 0, std430) at startup in one of two
 layouts with the same member names and order: every float field as a
-32-bit float (464 bytes per record), or as a 16-bit float (`float16_t`,
-`f16vec2`, `f16vec4`; 288 bytes) when `use_half_material_records()` holds
+32-bit float (496 bytes per record), or as a 16-bit float (`float16_t`,
+`f16vec2`, `f16vec4`; 304 bytes) when `use_half_material_records()` holds
 (`Material_interface::half_records`): the device reports
 `storage_buffer_16bit_access` and `shader_float16`, and
 `Graphics_config::material_record_half` is `on`, or `auto` on Android. The
@@ -234,9 +234,19 @@ by (`doc/erhe/shader_variants.md` "Texgen modes"); the default records hold 1.
 
 `wet_roughness` and `wet_darkening` (float or half each, after
 `terrain_uv_scale`, in the padding before the layer material fields, so the
-32-bit record stays 464 bytes) are the material's `Layer_wetness` values
+record size is that of the fields before them) are the material's `Layer_wetness` values
 (`doc/erhe/primitive.md` "Layer materials"), read under
 `ERHE_USE_LAYER_WETNESS`; the default records hold 0.15 and 0.4.
+
+### Macro variation of a material record
+
+`macro_strength` (float or half, after `back_reflectance`, in the padding
+before `back_base_color_roughness`) and `macro_color_scale_0`,
+`macro_color_scale_1` (vec4 or f16vec4 each, after the layer material fields:
+the color in rgb, the noise scale in metres in w) are the material's
+`Macro_variation` (`doc/erhe/primitive.md` "Layer materials"), read under
+`ERHE_USE_MACRO_VARIATION`. The two vec4s are the 32 bytes the feature adds
+to a 32-bit record (16 to a half record).
 
 ### Layer material fields of a material record
 

@@ -145,6 +145,11 @@ public:
     // Writes the material only, the settings unchanged (a Properties drag's preview); set_wetness() or this call with
     // the settings restores it.
     void preview_wetness(const Terrain_wetness& wetness);
+    // The macro variation (doc/editor/terrain.md "Macro variation"), written to the material; rebuilds nothing; must
+    // pass macro_variation_refusal(). preview_macro_variation() writes the material only (a Properties drag).
+    [[nodiscard]] auto get_macro_variation() const -> const Terrain_macro_variation&;
+    void set_macro_variation(const Terrain_macro_variation& macro_variation);
+    void preview_macro_variation(const Terrain_macro_variation& macro_variation);
     // Rebuilds the chunks only when the snow height changes, the bodies only when the collision level does.
     auto set_surface(App_context& context, const Terrain_surface& surface) -> Terrain_surface_rebuild;
 
@@ -287,6 +292,7 @@ private:
     erhe::primitive::Texgen_mode                 m_texture_source{default_texture_source};
     Terrain_height_map                           m_height_map{};
     Terrain_wetness                              m_wetness{};
+    Terrain_macro_variation                      m_macro_variation{};
     Terrain_palette                              m_palette{};
     erhe::terrain::Surface_rule                  m_surface_rule{};
     std::optional<glm::vec2>                     m_height_range;

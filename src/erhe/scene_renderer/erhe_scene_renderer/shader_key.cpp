@@ -611,6 +611,11 @@ auto Shader_key::derive(
             key.set(Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL, true);
         }
 
+        // The base color times the macro variation, with or without layers (doc/erhe/shader_variants.md "Macro variation").
+        if ((material != nullptr) && (material->get_macro_variation().mode == erhe::primitive::Macro_variation_mode::on)) {
+            key.set(Shader_bool::USE_MACRO_VARIATION, true);
+        }
+
         // Layer materials mixed by the mesh's weights (doc/erhe/shader_variants.md "Layer materials").
         if (use_layer_materials) {
             key.set(Shader_bool::USE_LAYER_MATERIALS, true);

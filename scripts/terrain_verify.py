@@ -208,7 +208,7 @@ Launches a headless editor (ERHE_AI_DRIVER=1, stopped by its own pid) and checks
 - (in create) closing the scene of the second terrain logs that all its tracked items were released.
 
 Usage: python3 scripts/terrain_verify.py [--editor <binary>] [--only-create] [--only-render] [--only-pick] [--only-query]
-       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--only-tint] [--only-wetness] [--keep]
+       [--only-collision] [--only-regions] [--only-sculpt] [--only-undo] [--only-save] [--only-place] [--only-navigation] [--only-surface] [--only-edges] [--only-resample] [--only-uv] [--only-walkability] [--only-walkability-tool] [--only-follow] [--only-tint] [--only-wetness] [--only-macro] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor)
 """
 
@@ -8573,6 +8573,159 @@ def tint_state_named(editor, scene, name):
     return terrain_get_named(editor, scene, name)
 
 
+# --- macro variation (doc/editor/terrain.md "Macro variation", doc/plans/terrain_materials.md step 4) ---
+MACRO_NAME = "Macro Terrain"
+MACRO_ARGS = dict(WALK_ARGS, name=MACRO_NAME)  # world x -64 .. 63, z -32 .. 31, flat at 0
+MACRO_EYE  = [0.0, 60.0, 0.0]
+MACRO_SHIFT = 8.0  # metres the terrain moves along x
+# World points inside the terrain before and after the shift, along z = 5.
+MACRO_POINTS = [[x, 5.0] for x in range(-50, 50, 3)]
+
+
+def macro_call(editor, scene, tool, **arguments):
+    reply = editor.call(tool, dict({"scene_name": scene, "terrain_name": MACRO_NAME}, **arguments))
+    editor.wait_idle()
+    return reply
+
+
+def macro_image(editor, scene, label):
+    return render_down(editor, scene, f"macro_{label}.pfm", MACRO_EYE, shader_debug=SHADER_DEBUG_BASE_COLOR)[1]
+
+
+def macro_sign_changes(image):
+    """Sign changes of the luminance about its mean along the image's middle row, over the terrain's finite pixels."""
+    width, height, pixels = image
+    y = height // 2
+    values = [luminance(pixels[4 * (y * width + x):4 * (y * width + x) + 3]) for x in range(width)]
+    values = [v for v in values if math.isfinite(v)]
+    if not values:
+        return 0
+    mean = sum(values) / len(values)
+    signs = [v > mean for v in values]
+    return sum(1 for a, b in zip(signs, signs[1:]) if a != b)
+
+
+def macro_points_difference(first, second, offset=0.0):
+    """The largest channel difference of the first image at each MACRO_POINT and the second at that point plus offset."""
+    worst = 0.0
+    for x, z in MACRO_POINTS:
+        a = pixel_rgb(first, *project_down(MACRO_EYE, [x, 0.0, z]))
+        b = pixel_rgb(second, *project_down(MACRO_EYE, [x + offset, 0.0, z]))
+        worst = max(worst, max(abs(u - v) for u, v in zip(a, b)))
+    return worst
+
+
+def run_macro(editor):
+    """The terrain's macro variation (doc/editor/terrain.md "Macro variation"): the settings, their refusals, undo and
+    storage; on against off, strength 0, the pattern tied to the world, the two scales' wavelengths, under a palette."""
+    scene = create_scene(editor)
+    created = editor.call("terrain_create", dict(MACRO_ARGS, scene_name=scene))
+    editor.wait_idle()
+    check("macro: a new terrain has Macro Variation off",
+          (created.get("macro_variation") is False) and (created.get("macro_strength") == 1.0) and (created.get("macro_scale_0", 0.0) > 0.0),
+          f"{created.get('macro_variation')}, strength {created.get('macro_strength')}, scales {created.get('macro_scale_0')} {created.get('macro_scale_1')}")
+    depth = len(undo_entries(editor))
+    refusals = {label: editor.refusal("terrain_set_surface", dict({"scene_name": scene, "terrain_name": MACRO_NAME}, **change)) for label, change in (
+        ("scale 0.05", {"macro_scale_0": 0.05}), ("scale 20000", {"macro_scale_1": 20000.0}), ("strength 1.5", {"macro_strength": 1.5}),
+        ("color 1.5", {"macro_color_0": [1.5, 0.5, 0.5]}), ("color of 2", {"macro_color_1": [0.5, 0.5]}), ("switch text", {"macro_variation": "on"}),
+    )}
+    check("macro: terrain_set_surface refuses a scale outside 0.1 .. 10000 m, a strength outside 0 .. 1, a color outside 0 .. 1 or not of 3 "
+          "numbers and a switch that is not a boolean; nothing is recorded",
+          all(value is not None for value in refusals.values()) and (len(undo_entries(editor)) == depth)
+          and (macro_call(editor, scene, "terrain_get").get("macro_variation") is False),
+          json.dumps({k: (v or "")[:60] for k, v in refusals.items()}))
+
+    off = macro_image(editor, scene, "off")
+    on_reply = macro_call(editor, scene, "terrain_set_surface", macro_variation=True)
+    on = macro_image(editor, scene, "on")
+    entries = undo_entries(editor)
+    width, height, pixels = on
+    changed = sum(1 for i in range(0, len(pixels), 4) if math.isfinite(pixels[i]) and (abs(pixels[i] - off[2][i]) > 1.0e-3))
+    finite = sum(1 for i in range(0, len(pixels), 4) if math.isfinite(pixels[i]))
+    macro_call(editor, scene, "undo")
+    undone = macro_image(editor, scene, "undone")
+    check("macro: Macro Variation on is one undo entry that rebuilds no chunk and changes the base color capture over most of the terrain "
+          "(not black); its undo gives the capture with it off bit for bit",
+          on_reply.get("recorded") and (on_reply.get("rebuilt_chunks") == 0) and (len(entries) == depth + 1)
+          and (changed > finite // 2) and (min(luminance(pixel_rgb(on, x, y)) for x, y in ((40, 90), (160, 90), (280, 90))) > 0.01)
+          and (terrain_image_difference(undone, off) == 0.0),
+          f"recorded {on_reply.get('recorded')}, chunks {on_reply.get('rebuilt_chunks')}, entries {len(entries)} / {depth + 1}, "
+          f"changed {changed} / {finite}, undone {terrain_image_difference(undone, off)}")
+
+    macro_call(editor, scene, "terrain_set_surface", macro_variation=True, macro_strength=0.0)
+    zero = macro_image(editor, scene, "zero")
+    macro_call(editor, scene, "terrain_set_surface", macro_strength=1.0)
+    check("macro: Macro Strength 0 with the switch on gives the capture with it off bit for bit",
+          terrain_image_difference(zero, off) == 0.0, f"difference {terrain_image_difference(zero, off)}")
+
+    # The pattern stays in the world: the terrain moved along x keeps the color at each world point, and the color does not
+    # follow the terrain (the pattern at the shifted point differs).
+    before = macro_image(editor, scene, "unmoved")
+    position = created.get("position", [-64.0, 0.0, -32.0])
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": MACRO_NAME, "translation": [position[0] + MACRO_SHIFT, position[1], position[2]]})
+    editor.wait_idle()
+    moved = macro_image(editor, scene, "moved")
+    moved_position = macro_call(editor, scene, "terrain_get").get("position")
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": MACRO_NAME, "translation": position})
+    editor.wait_idle()
+    stays, follows = macro_points_difference(before, moved), macro_points_difference(before, moved, MACRO_SHIFT)
+    check("macro: the pattern is tied to the world position: after the terrain moves 8 m along x the base color at each world point is the "
+          "same (within 1e-3, the interpolated position's rounding), while the color 8 m on differs",
+          (moved_position is not None) and (abs(moved_position[0] - (position[0] + MACRO_SHIFT)) < 1.0e-4) and (stays < 1.0e-3) and (follows > 0.02),
+          f"position {moved_position}, same point {stays:.6f}, shifted point {follows:.4f}")
+
+    # The two scales set the wavelengths: the sign changes along a row grow as a scale shrinks.
+    counts = {}
+    for label, change in (
+        ("scale_0 4", {"macro_color_0": [0.2, 0.2, 0.2], "macro_color_1": [1.0, 1.0, 1.0], "macro_scale_0": 4.0}),
+        ("scale_0 16", {"macro_scale_0": 16.0}),
+        ("scale_1 4", {"macro_color_0": [1.0, 1.0, 1.0], "macro_color_1": [0.2, 0.2, 0.2], "macro_scale_1": 4.0}),
+        ("scale_1 16", {"macro_scale_1": 16.0}),
+    ):
+        macro_call(editor, scene, "terrain_set_surface", **change)
+        counts[label] = macro_sign_changes(macro_image(editor, scene, label.replace(" ", "_")))
+    check("macro: each scale sets its color's wavelength: along the middle row the noise at 4 m crosses its mean more than twice as often as at "
+          "16 m, for Macro Scale 1 and Macro Scale 2 (a constant image crosses it never)",
+          (counts["scale_0 4"] > 2 * counts["scale_0 16"]) and (counts["scale_0 16"] >= 2)
+          and (counts["scale_1 4"] > 2 * counts["scale_1 16"]) and (counts["scale_1 16"] >= 2),
+          json.dumps(counts))
+
+    # Under a palette: on changes the image, off restores it bit for bit.
+    names = ["Macro Flat"]
+    editor.call("create_material", {"scene_name": scene, "name": names[0], "base_color": list(TINT_FLAT), "roughness": [0.7, 0.7], "metallic": 0.0})
+    editor.wait_idle()
+    macro_call(editor, scene, "terrain_set_palette", entries=names, rule={"flat": 0, "steep": 0, "snow": 0})
+    palette_on = macro_image(editor, scene, "palette_on")
+    macro_call(editor, scene, "terrain_set_surface", macro_variation=False)
+    palette_off = macro_image(editor, scene, "palette_off")
+    macro_call(editor, scene, "terrain_set_surface", macro_variation=True)
+    palette_on_again = macro_image(editor, scene, "palette_on_again")
+    flat = pixel_rgb(palette_off, *project_down(MACRO_EYE, [0.0, 0.0, 5.0]))
+    check("macro under a palette: the switch changes the base color capture of the palette entry, off gives the entry's color, and on again "
+          "gives the first on capture bit for bit",
+          (terrain_image_difference(palette_on, palette_off) > 0.02) and tint_close(flat, TINT_FLAT, 0.02)
+          and (terrain_image_difference(palette_on_again, palette_on) == 0.0),
+          f"on / off {terrain_image_difference(palette_on, palette_off):.4f}, flat {fmt_point(flat)}, again {terrain_image_difference(palette_on_again, palette_on)}")
+
+    # Save, close and open keep the settings and the capture.
+    macro_call(editor, scene, "terrain_set_surface", macro_color_0=[0.3, 0.6, 0.9], macro_scale_0=7.5, macro_scale_1=33.0, macro_strength=0.75)
+    stored = macro_call(editor, scene, "terrain_get")
+    stored_image = macro_image(editor, scene, "stored")
+    path = os.path.join(OUTPUT_DIR, "macro.glb")
+    saved = store_reply(save_scene(editor, scene, path))
+    editor.close(scene)
+    reopened = editor.load(path)
+    opened = editor.call("terrain_get", {"scene_name": reopened, "terrain_name": MACRO_NAME})
+    opened_image = macro_image(editor, reopened, "opened")
+    keys = ("macro_variation", "macro_color_0", "macro_color_1", "macro_scale_0", "macro_scale_1", "macro_strength")
+    check("macro storage: save, close and open keep the switch, both colors, both scales and the strength, and the capture bit for bit",
+          (saved.get("outcome") == "stored") and all(opened.get(key) == stored.get(key) for key in keys) and (stored.get("macro_scale_0") == 7.5)
+          and (terrain_image_difference(opened_image, stored_image) == 0.0),
+          f"save {saved.get('outcome')}, {json.dumps({key: (stored.get(key), opened.get(key)) for key in keys})[:300]}, "
+          f"image {terrain_image_difference(opened_image, stored_image)}")
+    editor.close(reopened)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -8595,13 +8748,14 @@ def main():
     parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations and the overlay)")
     parser.add_argument("--only-follow", action="store_true", help="run only the follow group (content following a height stroke)")
     parser.add_argument("--only-tint", action="store_true", help="run only the tint group (the color layer's tint)")
+    parser.add_argument("--only-macro", action="store_true", help="run only the macro group (the terrain's macro variation)")
     parser.add_argument("--only-wetness", action="store_true", help="run only the wetness group (the color layer's wetness and its settings)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory with the rendered images")
     args = parser.parse_args()
     run_all = not (args.only_create or args.only_render or args.only_pick or args.only_query or args.only_collision or args.only_regions or args.only_sculpt or args.only_undo or args.only_save
                    or args.only_place or args.only_navigation or args.only_surface or args.only_edges or args.only_resample or args.only_uv
                    or args.only_walkability or args.only_walkability_tool or args.only_follow or args.only_tint
-                   or args.only_wetness)
+                   or args.only_wetness or args.only_macro)
 
     start = time.monotonic()
     global OUTPUT_DIR
@@ -8698,6 +8852,11 @@ def main():
             run_wetness(editor)
             warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
             check("wetness: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_macro:
+            log_start = len(pav.read_log())
+            run_macro(editor)
+            warnings = [line for line in group_warnings(log_start) if not any(known in line for known in PAINT_KNOWN_WARNINGS)]
+            check("macro: the group logs no warning or error besides the known ones", warnings == [], "; ".join(warnings[:3])[:400])
         # Last: its exit check stops the shared editor.
         if run_all or args.only_uv:
             run_uv(editor)

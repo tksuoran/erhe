@@ -121,7 +121,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Snow height edit refused: {}", refusal.value());
                 } else if (after != before) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = after, .checker_cells = {}, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}, .macro_variation = {}})
                     );
                 }
             }
@@ -158,7 +158,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Checker cells edit refused: {}", refusal.value());
                 } else if (after != terrain->get_checker_cells()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = after, .collision_level = {}, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}, .macro_variation = {}})
                     );
                 }
             }
@@ -186,7 +186,7 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
                     log_terrain->info("Collision level edit refused: {}", refusal.value());
                 } else if (after != terrain->get_collision_level()) {
                     m_context.operation_stack->queue(
-                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}})
+                        std::make_shared<Terrain_surface_operation>(terrain, Terrain_surface_change{.snow_height = {}, .checker_cells = {}, .collision_level = after, .height_blend = {}, .blend_width = {}, .height_influence = {}, .texture_source = {}, .height_map = {}, .wet_roughness = {}, .wet_darkening = {}, .macro_variation = {}})
                     );
                 }
             }
@@ -355,6 +355,40 @@ void Properties::terrain_properties(const std::shared_ptr<Terrain>& terrain)
         },
         "The share of the base color fully wet ground removes. Drawn under a palette only."
     );
+    add_entry(
+        Property_row_id::properties_terrain_macro_variation, "Macro Variation",
+        [this, terrain]() {
+            bool enabled = (terrain->get_macro_variation().mode == erhe::primitive::Macro_variation_mode::on);
+            if (ImGui::Checkbox("##", &enabled)) {
+                Terrain_surface_change change{};
+                Terrain_macro_variation after = terrain->get_macro_variation();
+                after.mode = enabled ? erhe::primitive::Macro_variation_mode::on : erhe::primitive::Macro_variation_mode::off;
+                change.macro_variation = after;
+                m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
+            }
+        },
+        "Multiplies the base color by two colors driven by noise of the world position at two scales,\n"
+        "with and without a palette; breaks the repetition of tiled textures seen from far away."
+    );
+    for (const std::pair<Property_row_id, Terrain_blend_slider> row : {
+        std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_color_0, Terrain_blend_slider::macro_color_0},
+        std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_color_1, Terrain_blend_slider::macro_color_1},
+        std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_scale_0, Terrain_blend_slider::macro_scale_0},
+        std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_scale_1, Terrain_blend_slider::macro_scale_1},
+        std::pair<Property_row_id, Terrain_blend_slider>{Property_row_id::properties_terrain_macro_strength, Terrain_blend_slider::macro_strength}
+    }) {
+        const Terrain_blend_slider slider = row.second;
+        const char* label = "Macro Strength";
+        const char* tooltip = "0 leaves the base color as it is, 1 applies the colors fully";
+        switch (slider) {
+            case Terrain_blend_slider::macro_color_0: label = "Macro Color 1"; tooltip = "The color shown where the noise at Macro Scale 1 is low (linear)"; break;
+            case Terrain_blend_slider::macro_color_1: label = "Macro Color 2"; tooltip = "The color shown where the noise at Macro Scale 2 is low (linear)"; break;
+            case Terrain_blend_slider::macro_scale_0: label = "Macro Scale 1"; tooltip = "The noise cell size of Macro Color 1, in metres"; break;
+            case Terrain_blend_slider::macro_scale_1: label = "Macro Scale 2"; tooltip = "The noise cell size of Macro Color 2, in metres"; break;
+            default: break;
+        }
+        add_entry(row.first, label, [this, terrain, slider]() { terrain_macro_edit(terrain, slider); }, tooltip);
+    }
 }
 
 namespace {
@@ -436,6 +470,7 @@ void queue_blend_restore(App_context& context, const std::shared_ptr<Terrain>& t
                 locked->preview_height_blend(locked->get_blend_width(), locked->get_height_influence());
                 locked->preview_height_map(locked->get_height_map());
                 locked->preview_wetness(locked->get_wetness());
+                locked->preview_macro_variation(locked->get_macro_variation());
             }
         }
     );
@@ -635,6 +670,69 @@ void Properties::terrain_height_map_drag(const std::shared_ptr<Terrain>& terrain
         return;
     }
     queue_height_map_change(m_context, terrain, after);
+}
+
+void Properties::terrain_macro_edit(const std::shared_ptr<Terrain>& terrain, const Terrain_blend_slider slider)
+{
+    // As terrain_height_map_drag(): the edit previews on the terrain material, the release records one operation. The
+    // group makes a color's three fields one item for the activation and the release; no picker popup, which is a
+    // window of its own outside the group.
+    const bool editing = (m_terrain_blend_edit_id == terrain->get_id()) && (m_terrain_blend_edit_slider == slider);
+    Terrain_macro_variation value = editing ? m_terrain_macro_edit : terrain->get_macro_variation();
+    const ImGuiColorEditFlags color_flags = ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoPicker;
+    bool changed = false;
+    ImGui::BeginGroup();
+    switch (slider) {
+        case Terrain_blend_slider::macro_color_0: changed = ImGui::ColorEdit3("##", &value.color_0.x, color_flags); break;
+        case Terrain_blend_slider::macro_color_1: changed = ImGui::ColorEdit3("##", &value.color_1.x, color_flags); break;
+        case Terrain_blend_slider::macro_scale_0: changed = ImGui::DragFloat("##", &value.scale_0, 0.5f, min_macro_scale, max_macro_scale, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic); break;
+        case Terrain_blend_slider::macro_scale_1: changed = ImGui::DragFloat("##", &value.scale_1, 0.5f, min_macro_scale, max_macro_scale, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic); break;
+        default:                                  changed = ImGui::SliderFloat("##", &value.strength, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp); break;
+    }
+    ImGui::EndGroup();
+    if (ImGui::IsItemActivated()) {
+        cancel_terrain_blend_preview();
+        m_terrain_blend_edit_id     = terrain->get_id();
+        m_terrain_blend_edit_slider = slider;
+        m_terrain_macro_edit        = terrain->get_macro_variation();
+        m_terrain_blend_target      = terrain;
+    }
+    const bool owner = (m_terrain_blend_edit_id == terrain->get_id()) && (m_terrain_blend_edit_slider == slider);
+    if (!owner) {
+        return;
+    }
+    m_terrain_blend_seen_frame = ImGui::GetFrameCount();
+    if (changed) {
+        m_terrain_macro_edit = value;
+    }
+    if (!ImGui::IsItemDeactivated()) {
+        if (changed && !macro_variation_refusal(value).has_value()) {
+            m_context.imgui_windows->queue(
+                [weak_terrain = std::weak_ptr<Terrain>{terrain}, value]() {
+                    const std::shared_ptr<Terrain> locked = weak_terrain.lock();
+                    if (locked) {
+                        locked->preview_macro_variation(value);
+                    }
+                }
+            );
+        }
+        return;
+    }
+    const Terrain_macro_variation after  = m_terrain_macro_edit;
+    const bool                    commit = (after != terrain->get_macro_variation());
+    m_terrain_blend_edit_id = 0;
+    m_terrain_blend_target.reset();
+    const std::optional<std::string> refusal = macro_variation_refusal(after);
+    if (!commit || refusal.has_value()) {
+        if (refusal.has_value()) {
+            log_terrain->info("Macro variation edit refused: {}", refusal.value());
+        }
+        queue_blend_restore(m_context, terrain);
+        return;
+    }
+    Terrain_surface_change change{};
+    change.macro_variation = after;
+    m_context.operation_stack->queue(std::make_shared<Terrain_surface_operation>(terrain, change));
 }
 
 void Properties::cancel_terrain_blend_preview()

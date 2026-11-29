@@ -149,6 +149,13 @@ auto format_surface_change(const Terrain_surface_change& change) -> std::string
     if (change.wet_darkening.has_value()) {
         text += fmt::format("{}wet darkening {}", text.empty() ? "" : ", ", change.wet_darkening.value());
     }
+    if (change.macro_variation.has_value()) {
+        const Terrain_macro_variation& macro = change.macro_variation.value();
+        text += fmt::format(
+            "{}macro variation {}, scales {} {} m, strength {}", text.empty() ? "" : ", ",
+            (macro.mode == erhe::primitive::Macro_variation_mode::on) ? "on" : "off", macro.scale_0, macro.scale_1, macro.strength
+        );
+    }
     return text;
 }
 
@@ -185,6 +192,9 @@ auto apply_surface_change(Terrain_surface surface, const Terrain_surface_change&
     if (change.wet_darkening.has_value()) {
         surface.wetness.darkening = change.wet_darkening.value();
     }
+    if (change.macro_variation.has_value()) {
+        surface.macro_variation = change.macro_variation.value();
+    }
     return surface;
 }
 
@@ -215,7 +225,8 @@ void Terrain_surface_operation::execute(App_context& context)
         .texture_source   = m_change.texture_source  .has_value() ? std::optional<erhe::primitive::Texgen_mode>{current.texture_source} : std::optional<erhe::primitive::Texgen_mode>{},
         .height_map       = m_change.height_map      .has_value() ? std::optional<Terrain_height_map>{current.height_map} : std::optional<Terrain_height_map>{},
         .wet_roughness    = m_change.wet_roughness   .has_value() ? std::optional<float>{current.wetness.roughness} : std::optional<float>{},
-        .wet_darkening    = m_change.wet_darkening   .has_value() ? std::optional<float>{current.wetness.darkening} : std::optional<float>{}
+        .wet_darkening    = m_change.wet_darkening   .has_value() ? std::optional<float>{current.wetness.darkening} : std::optional<float>{},
+        .macro_variation  = m_change.macro_variation .has_value() ? std::optional<Terrain_macro_variation>{current.macro_variation} : std::optional<Terrain_macro_variation>{}
     };
     m_rebuild = m_terrain->set_surface(context, apply_surface_change(current, m_change));
 }

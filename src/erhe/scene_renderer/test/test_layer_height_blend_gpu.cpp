@@ -156,4 +156,42 @@ TEST_F(Layer_height_blend_gpu_test, terrain_walkability_variants_compile)
     }
 }
 
+// The macro variation variants (doc/erhe/shader_variants.md "Macro variation") on a layered and a plain material, on the
+// layer weight and the plain formats, with the debug modes that show the base color and with the fp16 paths.
+TEST_F(Layer_height_blend_gpu_test, macro_variation_variants_compile)
+{
+    using erhe::primitive::Material;
+    const std::shared_ptr<Material> layered = std::make_shared<Material>(std::string_view{"layered"});
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = std::make_shared<Material>(std::string_view{"sand"});
+    layered->set_layer_materials(layers);
+    layered->set_layer_wetness(erhe::primitive::Layer_wetness{.source = erhe::primitive::Layer_wetness_source::vertex_alpha});
+    const std::shared_ptr<Material> plain = std::make_shared<Material>(std::string_view{"plain"});
+    std::vector<uint32_t> fp16_masks{0u};
+    if (device().get_info().shader_float16) {
+        fp16_masks.push_back(fp16_paths_all);
+    }
+    const erhe::dataformat::Vertex_format* const formats[] = {&m_mesh_memory->vertex_format_layer_weights, &m_mesh_memory->vertex_format_not_skinned};
+    for (const std::shared_ptr<Material>& material : {layered, plain}) {
+        material->set_macro_variation(erhe::primitive::Macro_variation{.mode = erhe::primitive::Macro_variation_mode::on, .scale_0 = 20.0f, .scale_1 = 120.0f});
+        for (const erhe::dataformat::Vertex_format* const format : formats) {
+            for (const Shader_debug debug_mode : {Shader_debug::none, Shader_debug::base_color, Shader_debug::terrain_checker}) {
+                for (const uint32_t fp16_mask : fp16_masks) {
+                    Shader_key environment{};
+                    environment.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(debug_mode));
+                    environment.set(Shader_int::FP16_PATHS,   fp16_mask);
+                    const Shader_key key = environment.derive(material.get(), format, Vertex_space::node, Vertex_motion::rest);
+                    ASSERT_TRUE(key.get(Shader_bool::USE_MACRO_VARIATION));
+                    EXPECT_NE(m_shader_variant_cache->get(key, format), nullptr)
+                        << material->get_name() << " format " << (format == formats[0] ? "layer weights" : "plain")
+                        << " debug " << static_cast<uint32_t>(debug_mode) << " fp16 " << fp16_mask;
+                }
+            }
+            Shader_key depth_key = Shader_key{}.derive(material.get(), format, Vertex_space::node, Vertex_motion::rest);
+            depth_key.set(Shader_bool::VARIANT_DEPTH_ONLY, true);
+            EXPECT_NE(m_shader_variant_cache->get(depth_key, format), nullptr) << material->get_name() << " depth";
+        }
+    }
+}
+
 } // namespace erhe::scene_renderer::test

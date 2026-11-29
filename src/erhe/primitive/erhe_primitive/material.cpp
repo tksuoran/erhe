@@ -721,6 +721,7 @@ Material::Material(const Material& other)
     , m_layer_materials{other.m_layer_materials}
     , m_terrain_uv_scale{other.m_terrain_uv_scale}
     , m_layer_wetness{other.m_layer_wetness}
+    , m_macro_variation{other.m_macro_variation}
 {
     register_slot_texture_users();
 }
@@ -736,6 +737,7 @@ Material& Material::operator=(const Material& other)
     m_layer_materials = other.m_layer_materials;
     m_terrain_uv_scale = other.m_terrain_uv_scale;
     m_layer_wetness    = other.m_layer_wetness;
+    m_macro_variation  = other.m_macro_variation;
     register_slot_texture_users();
     ++m_change_serial;
     return *this;
@@ -813,6 +815,38 @@ void Material::set_layer_wetness(const Layer_wetness& wetness)
 auto Material::get_layer_wetness() const -> const Layer_wetness&
 {
     return m_layer_wetness;
+}
+
+void Material::set_macro_variation(const Macro_variation& macro_variation)
+{
+    const auto is_unit = [](const float value) -> bool { return std::isfinite(value) && (value >= 0.0f) && (value <= 1.0f); };
+    const auto is_scale = [](const float value) -> bool { return std::isfinite(value) && (value > 0.0f); };
+    for (const glm::vec3& color : {macro_variation.color_0, macro_variation.color_1}) {
+        ERHE_VERIFY(is_unit(color.r) && is_unit(color.g) && is_unit(color.b));
+    }
+    ERHE_VERIFY(is_scale(macro_variation.scale_0) && is_scale(macro_variation.scale_1) && is_unit(macro_variation.strength));
+    if (macro_variation == m_macro_variation) {
+        return;
+    }
+    m_macro_variation = macro_variation;
+    ++m_change_serial;
+}
+
+auto Material::get_macro_variation() const -> const Macro_variation&
+{
+    return m_macro_variation;
+}
+
+auto operator==(const Macro_variation& lhs, const Macro_variation& rhs) -> bool
+{
+    return
+        (lhs.mode == rhs.mode) && (lhs.color_0 == rhs.color_0) && (lhs.color_1 == rhs.color_1) &&
+        (lhs.scale_0 == rhs.scale_0) && (lhs.scale_1 == rhs.scale_1) && (lhs.strength == rhs.strength);
+}
+
+auto operator!=(const Macro_variation& lhs, const Macro_variation& rhs) -> bool
+{
+    return !(lhs == rhs);
 }
 
 auto operator==(const Layer_wetness& lhs, const Layer_wetness& rhs) -> bool
@@ -1221,6 +1255,7 @@ auto Material::to_property_set(const Material_values& values) -> erhe::property:
         (lhs.get_data() == rhs.get_data()) &&
         (lhs.get_layer_materials() == rhs.get_layer_materials()) &&
         (lhs.get_layer_wetness() == rhs.get_layer_wetness()) &&
+        (lhs.get_macro_variation() == rhs.get_macro_variation()) &&
         (lhs.get_style() == rhs.get_style()) && // D25: the same shared style, or none
         (erhe::property::Property_set::read_local_values(lhs) == erhe::property::Property_set::read_local_values(rhs));
 }

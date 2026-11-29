@@ -109,6 +109,7 @@ Material_interface::Material_interface(erhe::graphics::Device& graphics_device, 
         // The leaf BxDF: back_reflectance completes the 16 bytes of
         // detail_blend_offset; the two vec4s stay vec4-aligned.
         .back_reflectance            = add_f1("back_reflectance"           )->get_offset_in_parent(),
+        .macro_strength              = add_f1("macro_strength"             )->get_offset_in_parent(),
         .back_base_color_roughness   = add_f4("back_base_color_roughness"  )->get_offset_in_parent(),
         .diffuse_transmission        = add_f4("diffuse_transmission"       )->get_offset_in_parent(),
         .thickness                   = add_f1("thickness"                  )->get_offset_in_parent(),
@@ -119,6 +120,8 @@ Material_interface::Material_interface(erhe::graphics::Device& graphics_device, 
         // The layer materials' record indices; 32-bit in both layouts, each uvec4 vec4-aligned.
         .layer_materials_low         = material_struct.add_uvec4("layer_materials_low"        )->get_offset_in_parent(),
         .layer_materials_high        = material_struct.add_uvec4("layer_materials_high"       )->get_offset_in_parent(),
+        .macro_color_scale_0         = add_f4("macro_color_scale_0"        )->get_offset_in_parent(),
+        .macro_color_scale_1         = add_f4("macro_color_scale_1"        )->get_offset_in_parent(),
     };
     material_block.add_struct("materials", &material_struct, erhe::graphics::Shader_resource::unsized_array);
     log_startup->info(
@@ -217,6 +220,10 @@ auto gather_material_record_inputs(
     const erhe::primitive::Layer_wetness& wetness = material.get_layer_wetness();
     inputs.wet_roughness             = wetness.roughness;
     inputs.wet_darkening             = wetness.darkening;
+    const erhe::primitive::Macro_variation& macro = material.get_macro_variation();
+    inputs.macro_strength            = macro.strength;
+    inputs.macro_color_scale_0       = glm::vec4{macro.color_0, macro.scale_0};
+    inputs.macro_color_scale_1       = glm::vec4{macro.color_1, macro.scale_1};
 
     const auto gather_texture = [&sampler_cache](
         const erhe::primitive::Material_texture_sampler& texture_sampler
@@ -413,6 +420,7 @@ void Material_buffer::write_record(
     write(gpu_data, write_offset + offsets.detail_blend_texture,              as_span(detail_blend_handle));
     write_floats(offsets.detail_blend_offset,         inputs.detail_blend_texture.offset,         2);
     write_floats(offsets.back_reflectance,            &inputs.back_reflectance,                   1);
+    write_floats(offsets.macro_strength,              &inputs.macro_strength,                     1);
     write_floats(offsets.back_base_color_roughness,   &inputs.back_base_color_roughness.x,        4);
     write_floats(offsets.diffuse_transmission,        &inputs.diffuse_transmission.x,             4);
     write_floats(offsets.thickness,                   &inputs.thickness,                          1);
@@ -421,6 +429,8 @@ void Material_buffer::write_record(
     write_floats(offsets.wet_darkening,               &inputs.wet_darkening,                      1);
     write(gpu_data, write_offset + offsets.layer_materials_low,               as_span(inputs.layer_materials_low));
     write(gpu_data, write_offset + offsets.layer_materials_high,              as_span(inputs.layer_materials_high));
+    write_floats(offsets.macro_color_scale_0,         &inputs.macro_color_scale_0.x,              4);
+    write_floats(offsets.macro_color_scale_1,         &inputs.macro_color_scale_1.x,              4);
 }
 
 void Material_buffer::write_records(

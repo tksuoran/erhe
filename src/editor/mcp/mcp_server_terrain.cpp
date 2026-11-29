@@ -583,6 +583,12 @@ auto collect_edge_lists(const Terrain& terrain, std::vector<const erhe::primitiv
         {"texture_source",       erhe::primitive::get_identifier(terrain.get_texture_source())},
         {"wet_roughness",        terrain.get_wetness().roughness},
         {"wet_darkening",        terrain.get_wetness().darkening},
+        {"macro_variation",      terrain.get_macro_variation().mode == erhe::primitive::Macro_variation_mode::on},
+        {"macro_color_0",        json::array({terrain.get_macro_variation().color_0.r, terrain.get_macro_variation().color_0.g, terrain.get_macro_variation().color_0.b})},
+        {"macro_color_1",        json::array({terrain.get_macro_variation().color_1.r, terrain.get_macro_variation().color_1.g, terrain.get_macro_variation().color_1.b})},
+        {"macro_scale_0",        terrain.get_macro_variation().scale_0},
+        {"macro_scale_1",        terrain.get_macro_variation().scale_1},
+        {"macro_strength",       terrain.get_macro_variation().strength},
         {"height_map",           height_map_to_json(terrain.get_height_map())},
         {"collision_body_count", terrain.get_collision_body_count()},
         {"collision_dirty_count", terrain.get_collision_dirty_count()},
@@ -932,7 +938,7 @@ auto Mcp_server::change_terrain_region(const json& args, const Terrain_region_ch
 
 auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
 {
-    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source", "height_map", "height_channel", "height_map_rotation", "height_map_scale", "height_map_offset", "wet_roughness", "wet_darkening"});
+    const std::optional<std::string> unknown = find_unknown_key(args, {"scene_name", "terrain_id", "terrain_name", "snow_height", "checker_cells", "collision_level", "height_blend", "blend_width", "height_influence", "texture_source", "height_map", "height_channel", "height_map_rotation", "height_map_scale", "height_map_offset", "wet_roughness", "wet_darkening", "macro_variation", "macro_color_0", "macro_color_1", "macro_scale_0", "macro_scale_1", "macro_strength"});
     if (unknown.has_value()) {
         return make_error_content(fmt::format("terrain_set_surface: unknown argument '{}'", unknown.value()));
     }
@@ -958,7 +964,12 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
         !read_float(args, "blend_width",     after.blend_width,     after.blend_width,     error) ||
         !read_float(args, "height_influence", after.height_influence, after.height_influence, error) ||
         !read_float(args, "wet_roughness",    after.wetness.roughness, after.wetness.roughness, error) ||
-        !read_float(args, "wet_darkening",    after.wetness.darkening, after.wetness.darkening, error)
+        !read_float(args, "wet_darkening",    after.wetness.darkening, after.wetness.darkening, error) ||
+        !read_float(args, "macro_scale_0",    after.macro_variation.scale_0, after.macro_variation.scale_0, error) ||
+        !read_float(args, "macro_scale_1",    after.macro_variation.scale_1, after.macro_variation.scale_1, error) ||
+        !read_float(args, "macro_strength",   after.macro_variation.strength, after.macro_variation.strength, error) ||
+        !read_tint_color(args, "macro_color_0", after.macro_variation.color_0, error) ||
+        !read_tint_color(args, "macro_color_1", after.macro_variation.color_1, error)
     ) {
         return make_error_content("terrain_set_surface: " + error);
     }
@@ -968,6 +979,13 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
             return make_error_content("terrain_set_surface: 'height_blend' must be a boolean");
         }
         after.height_blend = height_blend.get<bool>() ? Terrain_height_blend::on : Terrain_height_blend::off;
+    }
+    if (args.contains("macro_variation")) {
+        const json& macro_variation = args.at("macro_variation");
+        if (!macro_variation.is_boolean()) {
+            return make_error_content("terrain_set_surface: 'macro_variation' must be a boolean");
+        }
+        after.macro_variation.mode = macro_variation.get<bool>() ? erhe::primitive::Macro_variation_mode::on : erhe::primitive::Macro_variation_mode::off;
     }
     if (args.contains("texture_source")) {
         const json& texture_source = args.at("texture_source");
@@ -1048,6 +1066,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     if (!refusal.has_value()) {
         refusal = wetness_refusal(after.wetness);
     }
+    if (!refusal.has_value()) {
+        refusal = macro_variation_refusal(after.macro_variation);
+    }
     if (refusal.has_value()) {
         return make_error_content("terrain_set_surface: " + refusal.value());
     }
@@ -1081,6 +1102,9 @@ auto Mcp_server::action_terrain_set_surface(const json& args) -> std::string
     }
     if (after.wetness.darkening != before.wetness.darkening) {
         change.wet_darkening = after.wetness.darkening;
+    }
+    if (after.macro_variation != before.macro_variation) {
+        change.macro_variation = after.macro_variation;
     }
     const bool changed = !change.is_empty();
     Terrain_surface_rebuild rebuild{};

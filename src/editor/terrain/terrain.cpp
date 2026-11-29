@@ -150,8 +150,37 @@ auto Terrain::get_surface() const -> Terrain_surface
         .height_influence = m_height_influence,
         .texture_source   = m_texture_source,
         .height_map       = m_height_map,
-        .wetness          = m_wetness
+        .wetness          = m_wetness,
+        .macro_variation  = m_macro_variation
     };
+}
+
+auto Terrain::get_macro_variation() const -> const Terrain_macro_variation&
+{
+    return m_macro_variation;
+}
+
+void Terrain::set_macro_variation(const Terrain_macro_variation& macro_variation)
+{
+    m_macro_variation = macro_variation;
+    preview_macro_variation(macro_variation);
+}
+
+void Terrain::preview_macro_variation(const Terrain_macro_variation& macro_variation)
+{
+    ERHE_VERIFY(!macro_variation_refusal(macro_variation).has_value());
+    m_material->set_lock_edit(false);
+    m_material->set_macro_variation(
+        erhe::primitive::Macro_variation{
+            .mode     = macro_variation.mode,
+            .color_0  = macro_variation.color_0,
+            .color_1  = macro_variation.color_1,
+            .scale_0  = macro_variation.scale_0,
+            .scale_1  = macro_variation.scale_1,
+            .strength = macro_variation.strength
+        }
+    );
+    m_material->set_lock_edit(true);
 }
 
 auto Terrain::get_wetness() const -> const Terrain_wetness&
@@ -272,6 +301,7 @@ auto Terrain::set_surface(App_context& context, const Terrain_surface& surface) 
     set_texture_source(surface.texture_source);
     set_height_map(surface.height_map);
     set_wetness(surface.wetness);
+    set_macro_variation(surface.macro_variation);
     if (surface.collision_level != m_collision_level) {
         rebuild.bodies = set_collision_level(context, surface.collision_level);
     }
@@ -819,6 +849,7 @@ auto make_terrain(const std::string_view name, const float sample_spacing, const
     terrain->set_texture_source(default_texture_source);
     terrain->set_height_map(Terrain_height_map{});
     terrain->set_wetness(Terrain_wetness{});
+    terrain->set_macro_variation(Terrain_macro_variation{});
     terrain->write_terrain_uv_scale();
     // Node to mesh resolution (erhe::scene::get_mesh()) looks at direct children: the terrain has no mesh child.
     std::shared_ptr<erhe::scene::Node> chunk_root = std::make_shared<erhe::scene::Xform>("chunks");

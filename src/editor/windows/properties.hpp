@@ -78,7 +78,12 @@ enum class Terrain_blend_slider : unsigned int {
     height_map_scale,
     height_map_offset,
     wet_roughness,
-    wet_darkening
+    wet_darkening,
+    macro_color_0,
+    macro_color_1,
+    macro_scale_0,
+    macro_scale_1,
+    macro_strength
 };
 
 class Properties : public erhe::imgui::Imgui_window, public Property_editor
@@ -169,6 +174,7 @@ private:
     void terrain_blend_slider         (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
     void terrain_height_map_texture   (const std::shared_ptr<Terrain>& terrain);
     void terrain_height_map_channel   (const std::shared_ptr<Terrain>& terrain);
+    void terrain_macro_edit           (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
     void terrain_height_map_drag      (const std::shared_ptr<Terrain>& terrain, Terrain_blend_slider slider);
     // Writes the pre-drag value back when a previewed drag ends without its release.
     void cancel_terrain_blend_preview ();
@@ -284,6 +290,7 @@ private:
     Terrain_blend_slider       m_terrain_blend_edit_slider{Terrain_blend_slider::blend_width};
     float                      m_terrain_blend_edit_value{0.0f};
     Terrain_height_map         m_terrain_height_map_edit{}; // the height map rows' previewed value
+    Terrain_macro_variation    m_terrain_macro_edit{};
     int                        m_terrain_blend_seen_frame{0};
     std::weak_ptr<Terrain>     m_terrain_blend_target;
     std::vector<std::shared_ptr<erhe::Item_base>> m_terrain_palette_candidates; // scratch of the palette rows

@@ -609,3 +609,26 @@ TEST(Shader_key_layer_materials, wetness_axis_follows_the_source_under_the_layer
     layered->set_layer_materials(erhe::primitive::Layer_materials{});
     EXPECT_FALSE(Shader_key{}.derive(layered.get(), &colored_format, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_LAYER_WETNESS));
 }
+
+// USE_MACRO_VARIATION follows the material's macro variation mode with and without layers (doc/erhe/shader_variants.md
+// "Macro variation"); with the mode off the key is the one without the feature, and the values do not reach the key.
+TEST(Shader_key_macro_variation, axis_follows_the_mode)
+{
+    const Vertex_format             format   = make_format(true);
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
+    const Shader_key off = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_FALSE(off.get(Shader_bool::USE_MACRO_VARIATION));
+
+    const uint64_t serial = material->get_change_serial();
+    material->set_macro_variation(erhe::primitive::Macro_variation{.mode = erhe::primitive::Macro_variation_mode::on, .scale_0 = 5.0f, .scale_1 = 50.0f});
+    EXPECT_NE(material->get_change_serial(), serial);
+    const Shader_key on = Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest);
+    EXPECT_TRUE(on.get(Shader_bool::USE_MACRO_VARIATION));
+    Shader_key on_without_axis = on;
+    on_without_axis.set(Shader_bool::USE_MACRO_VARIATION, false);
+    EXPECT_EQ(on_without_axis, off);
+    material->set_macro_variation(erhe::primitive::Macro_variation{.mode = erhe::primitive::Macro_variation_mode::on, .strength = 0.0f});
+    EXPECT_EQ(Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest), on);
+    // The draw lists' identity sees it through derive() without a format.
+    EXPECT_TRUE(Shader_key{}.derive(material.get(), nullptr, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_MACRO_VARIATION));
+}
