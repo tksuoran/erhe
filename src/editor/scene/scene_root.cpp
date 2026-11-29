@@ -1799,6 +1799,11 @@ auto Scene_root::get_navigation_seed_count() const -> std::size_t
     return m_navigation_seed_nodes.size();
 }
 
+void Scene_root::on_terrain_walkability_changed(const Terrain& terrain)
+{
+    with_navigation(*this, [&terrain](auto& navigation) { navigation.on_terrain_walkability_changed(terrain); });
+}
+
 void Scene_root::on_navigation_seed_changed(const std::shared_ptr<erhe::scene::Node>& node)
 {
     // A node outside this scene (removed, kept for undo) re-enters through register_node.
