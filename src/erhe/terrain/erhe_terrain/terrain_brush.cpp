@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace erhe::terrain {
@@ -347,8 +348,10 @@ auto apply_smudge_dab(
             bool  valid  = true;
             for (int tz = 0; valid && (tz < z_taps.count); ++tz) {
                 for (int tx = 0; tx < x_taps.count; ++tx) {
-                    const std::size_t cell = cell_index(x_taps.index[tx], z_taps.index[tz]);
-                    if (patch.valid[cell] == 0) {
+                    // A cell beyond the patch carries nothing: the dab rectangle and the frame round separately.
+                    const bool        inside = (std::abs(x_taps.index[tx]) <= frame.reach) && (std::abs(z_taps.index[tz]) <= frame.reach);
+                    const std::size_t cell   = inside ? cell_index(x_taps.index[tx], z_taps.index[tz]) : 0;
+                    if (!inside || (patch.valid[cell] == 0)) {
                         valid = false;
                         break;
                     }
