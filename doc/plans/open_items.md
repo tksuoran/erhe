@@ -670,21 +670,22 @@ carrying 1,000 items.
 
 ## Verify scripts
 
-- `scripts/joint_constraint_assets_verify.py` fails 3 of 176 checks, all
-  on P11 "Fixed off zero" (`backend exact == False on jolt`,
-  `box3d_compatible == False`, `backend level in range at rest`): the
-  expectations of the creation_23 station table
-  (`scripts/creations/creation_23_joint_constraint_test.py`) and the
-  script's exact-branch check predate the fold of a fixed axis set off
-  zero into frame A, since which both backends report it exact.
 - `erhe::scene::Physics_node_geometry::node` and the node-keyed path of
   `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
   port (its collider geometry has no node): remove them or keep them for
   a later format.
-- `scripts/skeleton_editing_verify.py` (G.1 - G.8) and
-  `scripts/ik_interactive_pass_verify.py` section 2 fail on Linux: a new
-  scene's viewport and hierarchy windows open as hidden dock tabs and the
-  scripts do not isolate the viewport.
+- `Transform_tool::update_target_nodes()` throws `std::out_of_range`
+  (`shared.entries.at(i)` with `entries` empty and `m_target_nodes` not,
+  `transform_tool.cpp`): the cached transform targets are not rebuilt
+  after the active scene changes. Reached from MCP `set_node_transform`
+  through `Node_touched_message`; repro: a full run of
+  `scripts/ik_interactive_pass_verify.py --launch` (after section 7 closed
+  its scenes). The fix belongs where the active scene changes.
+- `scripts/ik_interactive_pass_verify.py` section 8: checks 8.4 and 8.5
+  fail on Linux ("Previous Step back-at-start difference=0.00 deg; undo
+  steps 0 / 0"); not investigated. The section never ran on Linux before.
+- `scripts/joint_constraint_assets_verify.py` is verified on Jolt only
+  (179 checks, 2026-11-30); a Box3D run is open.
 - `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
   bake keeps every mesh with node physics in node space.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
@@ -702,6 +703,7 @@ carrying 1,000 items.
   starts depends on the window layout. Decide: drop the hover gate (ImGui's
   own `BeginDragDropSource` checks the active item), or keep the script's
   first drag step inside the row.
+  On Linux with the default layout it passes 17 of 17 (2026-11-30).
 - `scripts/scene_roundtrip_verify.py` on Windows passes its checks and
   then exits 1: its cleanup unlinks the `phase6_*.erhe_editor` files under
   `res/editor/scenes/` while the running editor still holds the stores
@@ -764,7 +766,7 @@ carrying 1,000 items.
   `shadow_verify.py`, `gi_verify.py`, `visible_entries_check.py`,
   `shader_fp16_verify.py`, `shadow_fit_ab.py`, `mesh_modeling_verify.py`,
   `mesh_ab_capture.py`, `lod_dolly_verify.py`, `lod_roundtrip_verify.py`,
-  `physics_node_pose_gate.py`, `ik_interactive_pass_verify.py`,
+  `physics_node_pose_gate.py`,
   `geometry_spreadsheet_verify.py`, `attr_encoding_ab.py`,
   `brush_geometry_queue_soak.py`, `usd_wg_asset_survey.py`. Scripts that
   drive an editor someone else started also sleep on editor waits:
@@ -772,7 +774,7 @@ carrying 1,000 items.
   `test_editor_mcp.py`, `texture_graph_smoke_test.py`, `overdraw_verify.py`,
   `rc_texel_verify.py`, `occlusion_wall_check.py`,
   `geometry_graph_zoom_harness.py`, `physics_drag_joint_sweep.py`,
-  `content_draws_verify.py`, `joint_constraint_assets_verify.py`,
+  `content_draws_verify.py`,
   `reloadable_asset_loads_smoke_test.py`, `undo_reference_clearing_smoke_test.py`,
   the `mcp_ragdoll_*.py` scripts and the creations. Wall-time measurements
   (`bistro_frame_bench.py`, `render_thread_bench.py`,
