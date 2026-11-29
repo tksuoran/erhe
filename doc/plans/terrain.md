@@ -269,7 +269,8 @@ with its requirements (`doc/plans/open_items.md` "Work order"):
 
 - Surface materials beyond the palette and the height blend: color map
   (tint) and wetness painting, macro variation, detiling, dual scaling,
-  projection on steep slopes, displacement and tessellation (G5).
+  projection on steep slopes, displacement and tessellation (G5):
+  `doc/plans/terrain_materials.md`.
 - Content placed on a terrain follows the terrain when the height under
   it is sculpted (`doc/plans/level_kit_surface_attachment.md`).
 

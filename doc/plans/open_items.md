@@ -121,9 +121,9 @@ promoted by the user and start with their requirements.
     (`doc/plans/navigation_walkable_paint.md` "Build order").
 31. Terrain surface materials beyond the palette and the height blend
     (tint and wetness painting, macro variation, detiling, dual scaling,
-    steep slope projection, displacement and tessellation): requirements
-    first, as questions for the user (`doc/plans/terrain.md` "Ready to
-    work on").
+    steep slope projection, displacement and tessellation): the user
+    answers the questions M1 - M12 of `doc/plans/terrain_materials.md`,
+    then the design and the build order.
 32. Content placed on a terrain follows the terrain when the height under
     it is sculpted: requirements first, as questions for the user
     (`doc/plans/terrain.md` "Ready to work on",
