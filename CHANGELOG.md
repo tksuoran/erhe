@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::asset_store`: `Item_kind::terrain_walkability` (14), the walkability layer of one terrain region
+  (`doc/erhe/asset_store.md`).
 - `erhe::terrain`: the walkability layer and navigation triangles (`doc/erhe/terrain.md` "Walkability layer",
   "Navigation triangles", "Walkability byte form") - `Walkability` with `is_valid_walkability()` and `c_str()`;
   `Region::get_walkability()`, `get_walkability_sample()`, `set_walkability_sample()` and
