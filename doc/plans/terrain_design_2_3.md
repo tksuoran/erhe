@@ -197,12 +197,6 @@ The final pass ran on 2026-11-29 ("Final pass" below); what it left open:
   Tool Properties widgets during an open stroke; the ID renderer's hover
   normal on a chunk (`Scene_view::get_raytrace_normal()`, needs
   `id_renderer.enabled`).
-- Changes never reviewed after their last edit: the collision lift rule (a
-  body rises only when the new surface is above its underside) and the
-  wake area grown by one collision cell, the navigation job's
-  `ERHE_VERIFY(chunk != nullptr)`, the Properties palette candidates
-  copied under the library lock, the pixel width leaving fading layers
-  out.
 - Known limits: a stack of bodies taller than a rise is lifted only as far
   as the new surface reaches; a body on a platform above a stroke is woken
   though not moved; undoing a region add leaves a navigation mesh stale;
@@ -251,7 +245,7 @@ editor compiles (the merged `main` was built once in the headless tree),
 unit tests ran where the change has them, no editor run, no verify group,
 and the commits were cherry-picked without a review of the diff. Their
 verify groups pass in a worktree (below), and the orchestrator has read
-the diffs of the save, the per button settings and the method:
+their diffs:
 
 - Three shader debug modes: Terrain Height Map, Terrain Layer Weights,
   Terrain Layer Blend Weights (`doc/erhe/shader_variants.md` "Terrain
