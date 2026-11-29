@@ -39,6 +39,7 @@ class Box3d_rigid_body;
 // | collision systems per world          | 64                        | interned into a uint64 bitset
 // | body woken without moving            | reported on first move    | synthesized from b3BodyMoveEvent
 // | resting body added with joints       | enters awake              | sleeping a body sleeps its whole island
+// | static shape change or removal       | wakes the touching bodies | b3DestroyShape() and b3DestroyBody() always wake them
 // | height fields                        | not exposed               | erhe has no height field shape type
 class Box3d_world : public IWorld
 {

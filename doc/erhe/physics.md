@@ -137,9 +137,11 @@ a specific engine.
   transform as an `erhe::math::Aabb` (Jolt: `Body::GetWorldSpaceBounds()`; Box3D: the union of
   its shapes' bounds at the body transform; null and a body without a shape: an invalid box)
 - `IWorld::activate_bodies_in_box(world_box)`: wakes the sleeping dynamic bodies whose bounds
-  overlap the box, outside `update_fixed_step()`. A static body that moves, changes its shape
-  or leaves the world does not wake what rests on it on either backend, so a caller that changes
-  one calls this with the body's old and new bounds (Jolt: `BodyInterface::ActivateBodiesInAABox()`
+  overlap the box, outside `update_fixed_step()`. On Jolt a static body that moves, changes its
+  shape or leaves the world does not wake what rests on it; on Box3D a shape change or a removal
+  wakes every body touching the static body (`b3DestroyShape()` and `b3DestroyBody()` always
+  do), a sleeping body woken that way without moving. A caller that changes a static body calls
+  this with the body's old and new bounds (Jolt: `BodyInterface::ActivateBodiesInAABox()`
   over every layer; Box3D: `b3World_OverlapAABB()` collects the bodies, then each sleeping dynamic
   one gets `b3Body_SetAwake()`; null: nothing). The Box3D implementation is built only in a Box3D
   tree.
@@ -243,6 +245,7 @@ anything non-trivial here.
 | body woken without moving            | reported on first move    | synthesized from `b3BodyMoveEvent` |
 | resting body added with joints       | enters awake              | sleeping a body sleeps its whole island |
 | six-DOF joint softness               | stiffest the step allows  | `constraintHertz` asks for more than Box3D's clamp (a quarter of the substep rate); Box3D's soft joints are stiff relative to the effective mass at the joint, which is tiny across the swing plane of a body hanging far from its joint, so the 60 Hz default gave way ~2 mm per newton there |
+| static shape change or removal       | wakes the touching bodies | `b3DestroyShape()` and `b3DestroyBody()` always wake them, so a terrain stroke wakes every body resting on a rebuilt chunk |
 | height fields                        | not exposed               | erhe has no height field shape type |
 
 Backend-specific design notes:
