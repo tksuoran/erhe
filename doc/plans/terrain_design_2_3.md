@@ -191,45 +191,26 @@ run once, after both increments are built and the user has tested them
 from this list and what it built is described in `doc/erhe/terrain.md`
 and `doc/editor/terrain.md`.
 
-7. Final pass: the whole suites, the validation run, collision and
-   surface measurements at the working size of T1.4, the Box3D build. It
-   runs after `doc/plans/terrain_height_blend.md` is built and tested by
-   the user, once for both (user, 2026-11-29).
+The final pass ran on 2026-11-29 ("Final pass" below); what it left open:
 
-What no step has checked, for the final pass to cover:
-
-- The Vulkan validation run with a palette, painting and height blending
-  on (the shader, the layer weight vertex format and the material record
-  changed without one).
-- The Box3D build: `IRigid_body::get_world_bounds()` and
-  `IWorld::activate_bodies_in_box()` of the Box3D backend have never been
-  compiled.
-- Height blending: no editor-driven check exists (H6.2 of
-  `doc/plans/terrain_height_blend.md`), the store round trip of its three
-  settings and the one-undo-entry-per-edit of its Properties rows have not
-  been run, and the last slider rework (the preview writes the material
-  only) has not been reviewed. A toggle of the layer height blend switch
-  re-registering the draw identity has no test.
-- The Properties palette rows, rule combos and the Tool Properties widgets
-  during an open stroke: the headless layout shows none of them, so they
-  were never driven.
-- The ID renderer's hover normal on a chunk
-  (`Scene_view::get_raytrace_normal()`): headless ID queries return no
-  id, so it needs a windowed run with `id_renderer.enabled`.
-- Changes made after their last review: the collision lift rule (a body
-  rises only when the new surface is above its underside) and the wake
-  area grown by one collision cell, the navigation job's
+- Windowed only, not run: the Properties palette rows, rule combos and the
+  Tool Properties widgets during an open stroke; the ID renderer's hover
+  normal on a chunk (`Scene_view::get_raytrace_normal()`, needs
+  `id_renderer.enabled`).
+- Changes never reviewed after their last edit: the collision lift rule (a
+  body rises only when the new surface is above its underside) and the
+  wake area grown by one collision cell, the navigation job's
   `ERHE_VERIFY(chunk != nullptr)`, the Properties palette candidates
   copied under the library lock, the pixel width leaving fading layers
   out.
-- `scripts/terrain_verify.py --only-save` once stopped on a 10 s
-  `list_scenes` timeout after `load_scene` and passed on the rerun; watch
-  for it.
-- Known limits to state or fix: a stack of bodies taller than a rise is
-  lifted only as far as the new surface reaches; a body on a platform
-  above a stroke is woken though not moved; undoing a region add leaves a
-  navigation mesh stale; the open of a 1024 x 1024 sample terrain takes
-  about 2.2 s on the main thread (1.7 s chunks, 0.46 s collision bodies).
+- Known limits: a stack of bodies taller than a rise is lifted only as far
+  as the new surface reaches; a body on a platform above a stroke is woken
+  though not moved; undoing a region add leaves a navigation mesh stale;
+  the open of a 1024 x 1024 sample terrain takes about 2.2 s on the main
+  thread (1.7 s chunks, 0.47 s collision bodies), which under machine
+  load passes the 5 s MCP timeout of `list_scenes` after `load_scene`;
+  the apply of a 2048 x 2048 Generate rebuilds 1024 chunks on the main
+  thread and holds it for several seconds.
 
 ## State on 2026-11-29
 
@@ -306,29 +287,54 @@ Choices the orchestrator made, accepted by the user ("all ok", user,
   mode; a smudge's pickup covers the whole patch square; MCP
   `terrain_stroke` defaults to the sphere.
 
-For the final pass, besides the list under "Build order":
+## Final pass
 
-- Nothing was run on `main` after the cherry-picks; every verify group
-  and unit test of the list above ran in a worktree at the commit's own
-  state, or not at all.
-- Passing in a worktree on 2026-11-29, each at its own commit, not yet
-  on the merged `main`: `--only-surface` 79 of 79 (the right paint check added after
-  it is 1 more), `--only-sculpt` 67 of 67, `--only-uv` 50 of 50,
-  `--only-regions` 53 of 53, and
-  `Layer_height_blend_gpu_test.standard_variants_compile` with the three
-  debug modes.
-- The Vulkan validation run with edge lines on (the indexed ribbon
-  variants), with the Terrain UV source, with a height map, and with each
-  debug mode.
-- Solver times and memory above 256 samples per side, both methods; the
-  frame time of height blending (H4.4) and of the edge line vertex shader.
-- The skinned and wind variants of the edge line shader with the new
-  depth code: compiled at start-up, drawn by no test.
-- `terrain_generate_texture_coordinates` does not report the relaxed cell
-  counts of the area transport solver.
-- A USD save drops library textures no material slot names
-  (`doc/plans/open_items.md`); a texture without retained source bytes (a
-  texture graph bake) is dropped by a glTF save with a warning.
+Run on 2026-11-29 in two worktrees at `main` (Radeon 890M, RADV, the
+headless Vulkan Release tree), after the user's windowed test.
+
+- Build of every target: clean. `ctest` without the gpu and editor
+  labels 3222 of 3222, `-L editor` 108 of 108, `-L gpu` 4 of 5 (the known
+  RADV failure of `Fragment_invocation_capture_test`).
+- `scripts/terrain_verify.py` whole on a quiet machine: 542 of 545; the
+  three are the Hotbar rendertarget node's scene-close leak lines in the
+  collision and regions groups (`doc/plans/open_items.md`). Every group
+  passes alone.
+- The other verify scripts: level_tools, foliage_wind, detail_blend,
+  navigation, prepared_asset, lod_roundtrip, lod_dolly, content_draws,
+  overdraw, shadow_tint, leaf_material, viewport_context_menu, the
+  geometry and mesh modeling ones, ik_effector, joint_visualization, gi and
+  rc_texel pass. The failures of scene_roundtrip, curve, skeleton_editing,
+  ik_interactive, joint_constraint_assets and pvs are in
+  `doc/plans/open_items.md` "Verify scripts"; one of them comes from this
+  round (a save now writes unused library materials, and a leaf preset's
+  front reflectance has no glTF carrier).
+- Vulkan validation with a textured palette, painting, a height map with
+  height blending, the Terrain UV source, edge lines (terrain, skinned and
+  wind) and each debug mode: no error.
+- Box3D: the editor and the physics tests build, 117 of 117 tests;
+  `--only-collision` 42 of 43: Box3D wakes every body touching a rebuilt
+  chunk (`doc/erhe/physics.md`), so the sleeping box of the slope check
+  is woken, without moving.
+- Generate Texture Coordinates, noise terrain at 1 m, solve time and peak
+  memory against the refusal estimate:
+
+  | Side | Method | Seconds | Peak MiB | Estimate MiB |
+  |---|---|---|---|---|
+  | 512 | isotropic | 21.0 | 140 | 139 |
+  | 512 | area transport | 1.4 | 36 | 40 |
+  | 1024 | isotropic | 198 | 520 | 559 |
+  | 1024 | area transport | 5.1 | 172 | 160 |
+  | 2048 | area transport | 23.9 | 719 | 639 |
+  | 2048 | isotropic | refused | - | 2236 |
+
+- Frame time at 1024 x 1024 samples, the terrain filling a 1334 x 1360
+  viewport (GPU time of the viewport pass, median): 2.146 ms, with height
+  blending 2.179 ms (H4.4), with edge lines too 2.703 ms. Collision build
+  of its 256 bodies: 0.47 to 0.53 s.
+
+For the user to decide: whether the slope check expects the wake on Box3D;
+whether the isotropic method stays the default at 198 s for a 1024 x 1024
+terrain.
 
 ## User test
 

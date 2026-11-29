@@ -111,11 +111,9 @@ the user's review.
     user's windowed test and rulings, then the push
     (`doc/plans/foliage_wind.md` "User test"). Working notes:
     `memory-bank/topics/foliage_wind.md`.
-29. Terrain: everything asked for up to 2026-11-29 is built, tested
-    windowed and accepted by the user, and unpushed; the final pass is
-    running, then the push. What it has to run:
-    `doc/plans/terrain_design_2_3.md` "Build order" and "State on
-    2026-11-29". Working notes: `memory-bank/topics/terrain.md`.
+29. Terrain: built, tested by the user and through its final pass
+    (`doc/plans/terrain_design_2_3.md` "Final pass"); unpushed. The user
+    decides the two points at the end of that section and the push.
 30. Navigation mesh on terrain: steep ground as an area, a smooth
     automatic border and painted walkability. The rulings are in; the
     build order starts at step 1, after the terrain final pass
@@ -661,6 +659,26 @@ carrying 1,000 items.
 
 ## Verify scripts
 
+- The fastgltf pin does not define `FASTGLTF_ENABLE_KHR_PHYSICS_RIGID_BODIES`,
+  which the guards of `gltf_fastgltf.cpp` test: the KHR physics export and
+  import are compiled out and a saved `.glb` has no physics data
+  (`scripts/scene_roundtrip_verify.py` 6 checks,
+  `scripts/joint_constraint_assets_verify.py` stops before its first
+  check; seen 2026-11-29 on Linux). Defining the macro changes saved
+  files: the user decides.
+- `scripts/scene_roundtrip_verify.py` `material_default_sources` fails
+  since a scene save writes every library material: the front reflectance
+  of a leaf preset has no glTF carrier and is lost by the save.
+- `scripts/skeleton_editing_verify.py` (G.1 - G.8) and
+  `scripts/ik_interactive_pass_verify.py` section 2 fail on Linux: a new
+  scene's viewport and hierarchy windows open as hidden dock tabs and the
+  scripts do not isolate the viewport.
+- `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
+  bake keeps every mesh with node physics in node space.
+- `scripts/terrain_verify.py` whole: the collision and regions groups
+  report the Hotbar rendertarget node's scene-close leak lines, with no
+  Hotbar slot key pressed ("The Hotbar's rendertarget node outlives its
+  scene" above); the surface group filters them.
 - `Mcp_test.property_row_is_addressable_by_its_label` fails in the
   Windows headless Debug `ctest -L editor` when the working tree has the
   user's own edits of `config/editor/desktop_windows.json` /
