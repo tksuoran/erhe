@@ -4875,7 +4875,8 @@ def run_paint_material(editor, scene):
     """Material smooth and material smudge over MCP: entry 2 up to x = -40 on the row z = -26, entry 3 from x = -39."""
     row = -26.0
     west = paint_stroke(editor, scene, "paint", [[-60.0, row]], entry=2, radius=24.0)
-    east = paint_stroke(editor, scene, "paint", [[-20.0, row]], entry=3, radius=19.0)
+    # The boundary is straight over rows z -32 .. -17: a small circle's edge would leave entry 3 at -39 on the row only.
+    east = paint_stroke(editor, scene, "paint", [[60.0, row]], entry=3, radius=99.5)
     boundary = terrain_get_named(editor, scene, PAINT_NAME)
     west_side, east_side = paint_weights(editor, scene, [-40.0, row]), paint_weights(editor, scene, [-39.0, row])
     check("material: the two paint strokes meet on the row: entry 2 at x -40, entry 3 at -39",
