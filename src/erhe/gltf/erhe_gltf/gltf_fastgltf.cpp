@@ -4025,9 +4025,7 @@ public:
         m_data_out.image_residency.decode_executor             = &m_arguments.executor;
         m_data_out.image_residency.parallel_decode             = m_arguments.parallel;
         const Clock::time_point image_start_time = Clock::now();
-        // Retain the encoded stream of every material-referenced image (in
-        // parallel when enabled); residency decodes them. Images referenced
-        // some other way fall back to the lazy path during material parsing.
+        // Retain the encoded stream of every image (in parallel when enabled); residency decodes them.
         parse_images();
         const long long image_ms = elapsed_ms(image_start_time);
 
@@ -4509,13 +4507,8 @@ private:
     }
 
 
-    // Prepare every image referenced by a material texture slot (retain its
-    // encoded stream), in parallel executor tasks when enabled. No GPU object
-    // is created and nothing is decoded here - Gltf_image_residency decodes
-    // and uploads. The slot determines the
-    // color space, exactly like the lazy bind_image() calls in
-    // parse_material() do (first referencing slot wins for images shared
-    // between slots).
+    // Prepare every image (retain its encoded stream), in parallel when enabled; Gltf_image_residency decodes and
+    // uploads. The first material slot using an image decides its properties when the file states none (R4.3).
     void parse_images()
     {
         ERHE_PROFILE_FUNCTION();
@@ -4571,20 +4564,11 @@ private:
             texture_info.textureIndex = detail_blend_texture.texture_index;
             mark_texture(texture_info, Slot::other_data);
         }
-        // An image no material uses that ERHE_texture_properties lists (an exported extra texture) is loaded too.
-        for (const auto& [image_index, stored_properties] : m_stored_texture_properties) {
-            static_cast<void>(stored_properties);
-            if ((image_index < image_count) && image_uses[image_index].empty()) {
-                image_uses[image_index].push_back(erhe::graphics::Texture_use{.slot = Slot::other_data});
-            }
-        }
 
+        // An image no material uses is prepared too, with the default properties when the file states none.
         std::vector<erhe::graphics::Texture_properties> image_properties(image_count);
         std::vector<std::uint8_t>                       image_stored    (image_count, std::uint8_t{0});
         for (std::size_t i = 0; i < image_count; ++i) {
-            if (image_uses[i].empty()) {
-                continue;
-            }
             const auto stored = m_stored_texture_properties.find(i);
             if (stored != m_stored_texture_properties.end()) {
                 image_properties[i] = stored->second;
@@ -4613,9 +4597,6 @@ private:
         if (m_arguments.parallel) {
             ::tf::Taskflow taskflow;
             for (std::size_t i = 0; i < image_count; ++i) {
-                if (image_uses[i].empty()) {
-                    continue;
-                }
                 const bool linear = is_linear(i);
                 taskflow.emplace(
                     [this, i, linear, &decoded_images]() {
@@ -4626,17 +4607,11 @@ private:
             erhe::task::run(m_arguments.executor, taskflow).wait();
         } else {
             for (std::size_t i = 0; i < image_count; ++i) {
-                if (image_uses[i].empty()) {
-                    continue;
-                }
                 decoded_images[i] = prepare_image(i, is_linear(i));
             }
         }
 
         for (std::size_t i = 0; i < image_count; ++i) {
-            if (image_uses[i].empty()) {
-                continue;
-            }
             decoded_images[i].texture_properties        = image_properties[i];
             decoded_images[i].texture_properties_stored = (image_stored[i] != 0);
             m_data_out.image_sources[i] = decoded_images[i].source;
@@ -14073,9 +14048,9 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             static_cast<void>(process_material(extra_material.get()));
         }
     }
-    // Unreferenced textures, written as a texture of the default sampler; one a material wrote is shared.
+    // Textures no written material references, each as an image and a texture of the default sampler.
     for (const std::shared_ptr<erhe::graphics::Texture>& extra_texture : m_arguments.extra_textures) {
-        if (extra_texture) {
+        if (extra_texture && !m_exported_images.contains(extra_texture.get())) {
             static_cast<void>(process_texture(extra_texture.get(), erhe::primitive::Material_sampler_state{}));
         }
     }

@@ -162,9 +162,8 @@ Headless, over `scripts/mcp_call.py` on a fresh editor:
    and no style reads it with source `inherited`; `undo` restores each step.
 3. `save_scene` and reopen: the folder, its local value and the moved resource
    are back, and `logs/log.txt` has no `library folder` warning. Use a
-   material a mesh uses (`Copper`): the scene file never carries unused
-   library materials, so an unused one is reported as not held by the kind on
-   reload.
+   material (`Copper`); the scene file carries every library material, used
+   or not.
 4. `close_scene`, wait, grep `logs/log.txt` for `scene-close leak`: clean.
 5. Kind properties (R7): `get_addable_item_properties` on a Materials folder
    lists `Material.base_color` and no `Material.*_texture` slot;

@@ -184,7 +184,7 @@ public:
 class Gltf_decoded_image
 {
 public:
-    bool                               requested{false}; // an image no material slot references is never decoded
+    bool                               requested{false}; // set by the parse, which prepares every image of the file
     bool                               linear   {false}; // color space of the first referencing slot
     bool                               decoded  {false}; // decode finished: info, pixels and ok are valid
     bool                               resident {false}; // texture created and upload recorded
@@ -1103,11 +1103,11 @@ public:
     std::vector<Gltf_export_material_variant> material_variants{};
     // Materials to export even when no exported mesh references them (the
     // exporter is otherwise lazy: process_material only runs for referenced
-    // materials). R7 make-external writes single-material asset container
-    // files through this.
+    // materials): a scene's library materials, and R7 make-external's
+    // single-material asset container files.
     std::vector<std::shared_ptr<erhe::primitive::Material>> extra_materials{};
-    // Textures to export even when no exported material references them (an application's own reference, such as a
-    // terrain's height map); an importer keeps such an image through its ERHE_texture_properties entry.
+    // Textures to export even when no exported material references them (a scene's library textures); a parse loads
+    // every image of a file, so each comes back as a texture.
     std::vector<std::shared_ptr<erhe::graphics::Texture>> extra_textures{};
     // Called after all objects are emitted (glTF indices known); returns
     // (extension name, extension JSON value) pairs to attach to the asset

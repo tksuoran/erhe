@@ -545,11 +545,9 @@ void Hotbar::init_radial_menu(erhe::scene_renderer::Mesh_memory& mesh_memory, Sc
             }
         }
     );
+    // Editor furniture: placed in the home scene's tree but not listed, so no save writes it.
+    disc_material->enable_flag_bits(erhe::Item_flags::session_only);
     {
-        // R5.2b explicit definition registration: the hotbar's home scene
-        // owns the disc material (the radial menu is rebuilt on re-home, so
-        // the material lives and dies with this scene); scenes the menu is
-        // shown in list it as a reference entry via register_mesh.
         const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{content_library->mutex};
         content_library->add(disc_material);

@@ -379,4 +379,88 @@ TEST_F(Gltf_texture_gpu_test, file_backed_image_source_re_exports_and_refuses_a_
     EXPECT_TRUE(export_with(first_source).empty());
 }
 
+[[nodiscard]] auto make_png_source() -> std::shared_ptr<erhe::gltf::Gltf_image_source>
+{
+    return make_source(
+        {
+            0x89u, 0x50u, 0x4Eu, 0x47u, 0x0Du, 0x0Au, 0x1Au, 0x0Au, 0x00u, 0x00u, 0x00u, 0x0Du, 0x49u, 0x48u, 0x44u, 0x52u,
+            0x00u, 0x00u, 0x00u, 0x01u, 0x00u, 0x00u, 0x00u, 0x01u, 0x08u, 0x06u, 0x00u, 0x00u, 0x00u, 0x1Fu, 0x15u, 0xC4u,
+            0x89u, 0x00u, 0x00u, 0x00u, 0x0Du, 0x49u, 0x44u, 0x41u, 0x54u, 0x78u, 0x9Cu, 0x63u, 0xF8u, 0xDFu, 0xE0u, 0xF0u,
+            0x1Fu, 0x00u, 0x07u, 0x00u, 0x02u, 0xBFu, 0x2Bu, 0xD7u, 0xC7u, 0xE2u, 0x00u, 0x00u, 0x00u, 0x00u, 0x49u, 0x45u,
+            0x4Eu, 0x44u, 0xAEu, 0x42u, 0x60u, 0x82u
+        },
+        "image/png"
+    );
+}
+
+// A scene's library (doc/erhe/gltf.md "Texture properties"): a texture and a material nothing uses are written and
+// parse back with their names and properties; a texture a written material uses and the library lists is written
+// once, as the texture of the material's sampler.
+TEST_F(Gltf_texture_gpu_test, unused_library_texture_and_material_round_trip)
+{
+    const std::shared_ptr<erhe::graphics::Texture> used_texture   = make_texture("used_texture");
+    const std::shared_ptr<erhe::graphics::Texture> unused_texture = make_texture("unused_texture");
+    const erhe::graphics::Texture_properties unused_properties{
+        .transfer_function = erhe::graphics::Texture_transfer_function::linear,
+        .normal_encoding   = erhe::graphics::Texture_normal_encoding::none,
+        .generate_mipmaps  = false,
+        .wrap_u            = erhe::graphics::Sampler_address_mode::mirrored_repeat,
+        .wrap_v            = erhe::graphics::Sampler_address_mode::clamp_to_edge
+    };
+    unused_texture->set_texture_properties(unused_properties);
+    std::map<const erhe::graphics::Texture*, std::shared_ptr<erhe::gltf::Gltf_image_source>> sources;
+    sources[used_texture.get()]   = make_png_source();
+    sources[unused_texture.get()] = make_png_source();
+
+    erhe::primitive::Material_create_info used_info{.name = "used_material"};
+    used_info.data.texture_samplers.base_color.texture_reference = used_texture;
+    used_info.data.texture_samplers.base_color.sampler.wrap_u    = erhe::graphics::Sampler_address_mode::clamp_to_edge;
+    erhe::primitive::Material_create_info unused_info{.name = "unused_material"};
+    unused_info.values.base_color = glm::vec3{0.25f, 0.5f, 0.75f};
+
+    erhe::scene::Scene scene{"source", nullptr};
+    const erhe::gltf::Gltf_export_arguments arguments{
+        .root_node             = *scene.get_root_node(),
+        .binary                = true,
+        .image_source_provider = [&sources](const erhe::graphics::Texture* texture) -> std::shared_ptr<const erhe::gltf::Gltf_image_source> {
+            const auto i = sources.find(texture);
+            return (i != sources.end()) ? i->second : std::shared_ptr<const erhe::gltf::Gltf_image_source>{};
+        },
+        .extra_materials = {std::make_shared<erhe::primitive::Material>(used_info), std::make_shared<erhe::primitive::Material>(unused_info)},
+        .extra_textures  = {used_texture, unused_texture}
+    };
+    const std::string glb = erhe::gltf::export_gltf(arguments);
+    ASSERT_FALSE(glb.empty());
+
+    const std::string            json_text = glb_json(glb);
+    simdjson::dom::parser        parser;
+    const simdjson::dom::element root = parser.parse(json_text);
+    const simdjson::dom::array images   = root["images"].get_array();
+    const simdjson::dom::array textures = root["textures"].get_array();
+    ASSERT_EQ(images.size(), 2u);
+    EXPECT_EQ(images.at(0)["name"].get_string().value(), "used_texture");
+    EXPECT_EQ(images.at(1)["name"].get_string().value(), "unused_texture");
+    EXPECT_EQ(textures.size(), 2u) << "the used texture is not written again with the default sampler";
+    EXPECT_EQ(root.at_pointer("/extensions/ERHE_texture_properties/images").get_array().size(), 2u);
+
+    erhe::scene::Scene          loaded{"loaded", nullptr};
+    const erhe::gltf::Gltf_data data = parse_file(write_temporary_file("unused_library_items.glb", glb), loaded);
+    ASSERT_EQ(data.materials.size(), 2u);
+    ASSERT_TRUE(data.materials[1]);
+    EXPECT_EQ(data.materials[1]->get_name(), "unused_material");
+    EXPECT_EQ(data.materials[1]->get_base_color(), (glm::vec3{0.25f, 0.5f, 0.75f}));
+    ASSERT_EQ(data.image_sources.size(), 2u);
+    EXPECT_TRUE(data.image_sources[0]);
+    ASSERT_TRUE(data.image_sources[1]) << "an image no material uses is a texture of the file";
+    const std::vector<erhe::gltf::Gltf_decoded_image>& decoded = data.image_residency.decoded_images;
+    ASSERT_EQ(decoded.size(), 2u);
+    EXPECT_TRUE(decoded[1].requested);
+    EXPECT_TRUE(decoded[1].texture_properties_stored);
+    EXPECT_TRUE(decoded[1].texture_properties == unused_properties);
+    const std::vector<erhe::gltf::Gltf_material_texture_binding>& bindings = data.image_residency.material_texture_bindings;
+    ASSERT_EQ(bindings.size(), 1u);
+    EXPECT_EQ(bindings[0].material_index, 0u);
+    EXPECT_EQ(bindings[0].image_index, 0u);
+}
+
 } // anonymous namespace

@@ -95,6 +95,10 @@ untouched - a move is not a removal. A prim that carries `Item_flags::session_on
 enters is not listed: the materials a render proxy owns (draw mode cards, the
 navigation mesh visualization) sit under their mesh and render through the
 material set's per-object membership, and are no resource of the scene.
+Editor furniture is session_only too: the Hotbar's radial menu disc and a
+`Rendertarget_mesh`'s material sit in the home scene's Materials scope
+unlisted, so the scene save, which writes every listed material and texture
+(`doc/editor/scene_serialization.md`), never writes them.
 
 `Resource_metadata` is what the library keeps beside a resource: where it came
 from (`gltf_source`, a texture's retained `image_source`) and how its defining

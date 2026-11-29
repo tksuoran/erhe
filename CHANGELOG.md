@@ -41,8 +41,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::scene_renderer`: `Shader_bool::USE_LAYER_HEIGHT_BLEND`, set for a layered material with the switch on and
   its detail blend slot bound (`doc/erhe/shader_variants.md` "Layer materials").
 - `erhe::gltf`: `Gltf_export_arguments::extra_textures`, textures written although no exported material references
-  them; a parse loads an image no material uses when `ERHE_texture_properties` lists it (`doc/erhe/gltf.md`
-  "Texture properties").
+  them (one a written material uses is not written again); a parse prepares every image of the file, also one no
+  material uses (`doc/erhe/gltf.md` "Texture properties").
 - `erhe::terrain`: texture displacements (`doc/erhe/terrain.md` "Texture displacements", "Displacement byte form") -
   `Region_displacements`, `Region::has_texture_displacements()`, `get_texture_displacements()`,
   `get_texture_displacement()`, `set_texture_displacement()`, `Texture_map_freshness`, `Texture_map_record`,

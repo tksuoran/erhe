@@ -221,6 +221,12 @@ The same functions write the Scene item of an Export
    (doc/editor/prepared_assets.md "Texture properties").
 5. **Animations** - `collect_gltf_export_animations()` exports every
    animation in the content library (samplers + channels, glTF-native).
+   **Library**: a scene file writes every material and every texture the
+   content library lists, used or not (`Gltf_export_arguments::extra_materials`,
+   `extra_textures`), and an open gives each back as a library item with its
+   name, its properties and its place (`library_folders`); session_only
+   items are not listed, so none is written. A texture that cannot be
+   written (no source bytes, item 4) logs as a material-used one does.
 6. **Editor state** - `add_gltf_editor_state()`
    (`parsers/gltf_extensions_export.cpp`) appends the editor-domain
    extension payloads and `extensionsUsed` entries:
@@ -495,14 +501,10 @@ keep their state on import.
 
 ## What is not persisted (known limitations)
 
-- **Content-library materials referenced by no mesh are not exported**
-  (glTF materials exist only where meshes reference them). Consequently a
-  graph-texture binding on an unused material is dropped at save with a
-  warning (`"binding dropped"`). Bind materials that meshes use.
 - Textures whose source cannot be reconstructed (embedded in a source
   .glb/.gltf imported before source retention, or graph bakes) do not embed
-  an image; graph bakes are re-derived on load, others lose the slot with a
-  warning.
+  an image (`"has no retained source image bytes"`); graph bakes are
+  re-derived on load, any other such texture is lost by the save.
 - **`Brush_placement.*` values are not persisted** (the brush *library*
   is, via `ERHE_brushes`): the three values are registered without the
   serialize flag, so a placed-brush node reloads as a plain mesh node

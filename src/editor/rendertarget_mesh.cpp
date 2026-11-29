@@ -75,15 +75,12 @@ Rendertarget_mesh::Rendertarget_mesh(
 
 Rendertarget_mesh::~Rendertarget_mesh() noexcept
 {
-    // Symmetric to the registration in resize_rendertarget(): remove the
-    // owning entry so dead materials do not accumulate in the home library
-    // when the mesh is rebuilt (e.g. the Hotbar / Hud quad on re-home).
-    // Locking fails during the home scene's own teardown, where the library
-    // dies with the scene and no removal is needed.
+    // Dead materials must not accumulate in the home scene's tree on a rebuild (the Hotbar / Hud quad on re-home);
+    // locking fails during the home scene's own teardown, where the tree dies with the scene.
     const std::shared_ptr<Content_library> material_home = m_material_home.lock();
     if (material_home && m_material) {
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{material_home->mutex};
-        material_home->remove(m_material);
+        m_material->erhe::Hierarchy::remove();
     }
 }
 
@@ -153,10 +150,8 @@ void Rendertarget_mesh::resize_rendertarget(
             }
         );
         m_material->disable_flag_bits(erhe::Item_flags::show_in_ui);
-        // R5.2b explicit definition registration: the home library stated at
-        // creation owns the material. Without this, the mesh registering
-        // into a scene would find an unhosted, unlisted material (loud
-        // register_mesh warning) instead of a definition.
+        // Editor furniture: the home scene's tree holds it (a home for register_mesh), unlisted, so no save writes it.
+        m_material->enable_flag_bits(erhe::Item_flags::session_only);
         const std::shared_ptr<Content_library> material_home = m_material_home.lock();
         ERHE_VERIFY(material_home);
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{material_home->mutex};

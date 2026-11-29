@@ -41,11 +41,8 @@ class Viewport_scene_view;
 class Rendertarget_mesh : public erhe::scene::Mesh
 {
 public:
-    // material_home: the content library that OWNS this mesh's material
-    // (R5.2b: ownership comes only from explicit registration, stated at
-    // creation). The material is registered at construction and the entry
-    // removed at destruction; scenes the mesh merely visits list it as a
-    // reference entry via register_mesh.
+    // material_home: the content library whose kind scope holds this mesh's session_only material, from
+    // construction to destruction (doc/editor/content_library.md "The index").
     Rendertarget_mesh(
         erhe::graphics::Device&                 graphics_device,
         erhe::graphics::Command_buffer&         command_buffer,

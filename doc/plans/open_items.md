@@ -217,6 +217,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- A USD scene save writes every library material but only the textures a
+  material slot names by source file: an unused library texture is lost
+  (`doc/editor/scene_serialization.md` "Library" covers glTF only).
+
 - An editor a verify script launches from the repository root writes the
   same `logs/log.txt` as a windowed editor the user runs there, and
   truncates it at its start; the scripts need a log path of their own.

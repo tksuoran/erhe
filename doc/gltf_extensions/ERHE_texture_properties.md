@@ -60,7 +60,8 @@ glTF) takes its properties, once, from the first material slot that uses it
 whose fields do not parse or whose index is out of range is skipped (the
 image then derives its properties) and counted in a warning; a `version`
 other than 1 makes the loader ignore the extension. The properties become
-the loaded `erhe::graphics::Texture`'s texture properties.
+the loaded `erhe::graphics::Texture`'s texture properties. Every image of a
+file is loaded, also one no material uses (a scene's library texture).
 
 ## Schema
 

@@ -956,16 +956,14 @@ it. The code is `terrain/terrain_store.{hpp,cpp}`.
     stays 1. A palette material is named by its material name, the identity a
     material keeps across Save Scene and open (its glTF material name, as the
     graph assets name their output materials); the scene file's save writes
-    every palette material as a glTF material also when no mesh uses it
-    (`Gltf_export_arguments::extra_materials`). At the open the scene file's
+    every library material, used or not (`doc/editor/scene_serialization.md`). At the open the scene file's
     materials are in the library before the terrain items apply; a name found
     there takes the first material of that name, a name not found is logged
     as a warning and its entry left empty. A palette that does not read (not
     an array of at most 8 names or nulls) or a rule entry outside 0 .. 7
     makes the terrain item unreadable. The height map's texture is named by
-    its texture name in the same way: the save writes it as a glTF texture
-    also when no material uses it (`Gltf_export_arguments::extra_textures`;
-    the open keeps an image that `ERHE_texture_properties` lists, `doc/erhe/gltf.md`),
+    its texture name in the same way: the save writes every library
+    texture, used or not, and the open loads every image (`doc/erhe/gltf.md`),
     a name not found at the open is logged as a warning and the terrain has
     no height map, and a height map that does not read or fails
     `height_map_refusal()` makes the terrain item unreadable;

@@ -362,9 +362,10 @@ Cross-container references serialize per
   the key recorded - **the key is re-emitted on every
   save, never silently dropped**, so a broken reference survives
   round-trips and resolves again once the container returns.
-- The exporter is otherwise **lazy**: only materials referenced by
-  exported meshes (plus brush materials and explicitly requested extras)
-  are written; unused library materials are not persisted.
+- A scene file writes every library material, used by a mesh or not
+  (`doc/editor/scene_serialization.md` "Library"); any other export is
+  lazy: only materials referenced by exported meshes (plus brush materials
+  and explicitly requested extras) are written.
 
 ## Workflow verbs
 

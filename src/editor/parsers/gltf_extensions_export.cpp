@@ -18,8 +18,6 @@
 #include "prefabs/instance_structure.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/variant_table.hpp"
-#include "terrain/terrain.hpp"
-#include "terrain/terrain_system.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 
@@ -32,6 +30,7 @@
 #include "scene/joint.hpp"
 #include "erhe_scene/physics_description.hpp"
 #include "erhe_graphics/sampler.hpp"
+#include "erhe_graphics/texture.hpp"
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/physics_joint_settings.hpp"
@@ -241,10 +240,15 @@ void add_material_asset_references(
         }
     };
     scene_root.get_scene().for_each_node(
-        [&consider_material](const std::shared_ptr<erhe::scene::Node>& node) {
+        [&consider_material, &arguments](const std::shared_ptr<erhe::scene::Node>& node) {
             const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node.get());
-            // A session_only mesh is not exported, so its materials are not candidates.
-            if (mesh && ((mesh->get_flag_bits() & erhe::Item_flags::session_only) == 0)) {
+            // A mesh the exporter does not write (session_only, no content, rendertarget) offers no candidates.
+            const uint64_t flags = mesh ? mesh->get_flag_bits() : uint64_t{0};
+            const bool written =
+                ((flags & erhe::Item_flags::session_only) == 0) &&
+                ((flags & erhe::Item_flags::content) != 0) &&
+                ((flags & arguments.excluded_item_flag_bits) == 0);
+            if (mesh && written) {
                 for (const erhe::scene::Mesh_primitive& primitive : mesh->get_primitives()) {
                     consider_material(primitive.material);
                 }
@@ -862,20 +866,13 @@ void add_gltf_editor_state(
         add_graph_output_materials(data->graph_textures, "Graph Texture");
     }
 
-    // A terrain's palette names its materials by name (doc/editor/terrain.md "Storage"); a palette material no mesh
-    // uses is written explicitly, or the open would not find it.
-    if (scene_file) {
-        for (const Terrain* const terrain : scene_root.get_terrain_system().get_terrains()) {
-            for (const std::shared_ptr<erhe::primitive::Material>& material : terrain->get_palette()) {
-                if (material) {
-                    add_extra_material(material);
-                }
-            }
-            // The height map is named by its texture's name too; no material may reference it.
-            const std::shared_ptr<erhe::graphics::Texture>& height_map = terrain->get_height_map().texture;
-            if (height_map && (std::find(arguments.extra_textures.begin(), arguments.extra_textures.end(), height_map) == arguments.extra_textures.end())) {
-                arguments.extra_textures.push_back(height_map);
-            }
+    // A scene file keeps its library: every library material and texture, used or not (doc/editor/scene_serialization.md).
+    if (scene_file && content_library) {
+        for (const std::shared_ptr<erhe::primitive::Material>& material : content_library->get_all<erhe::primitive::Material>()) {
+            add_extra_material(material);
+        }
+        for (const std::shared_ptr<erhe::graphics::Texture>& texture : content_library->get_all<erhe::graphics::Texture>()) {
+            arguments.extra_textures.push_back(texture);
         }
     }
 

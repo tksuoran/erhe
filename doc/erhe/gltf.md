@@ -607,14 +607,16 @@ The transfer function decides the color space the image is decoded in (the
 `linear` of the decode), and `generate_mipmaps` off creates the texture with
 the levels the image carries. The exporter writes `ERHE_texture_properties`
 with an entry for every image it writes, from the texture's properties.
-The parse prepares the images material slots use, and an image no material
-uses when `ERHE_texture_properties` lists it: the textures of
-`Gltf_export_arguments::extra_textures`, which the exporter writes with the
-default sampler although no exported material references them (the editor's
-terrain height map, `doc/editor/terrain.md` "Storage"), come back as
-textures of the parse.
+The parse prepares every image of the file, also one no material uses,
+which takes the default properties (sRGB, repeat, mipmaps made) when the file
+states none. `Gltf_export_arguments::extra_materials` and `extra_textures`
+are written although no exported mesh or material references them (the
+editor passes a scene's library through them); an extra texture no written
+material uses is written as its image and a texture of the default sampler,
+and one a written material uses is not written again.
 Tests: `test_gltf_texture_properties.cpp` (`derived_from_the_first_use`,
-`stored_properties_replace_the_derivation`).
+`stored_properties_replace_the_derivation`, `unused_images_are_prepared`),
+`test_gltf_texture_gpu.cpp` (`unused_library_texture_and_material_round_trip`).
 
 ## Texture items
 

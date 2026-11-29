@@ -102,6 +102,28 @@ TEST(Gltf_texture_properties, stored_properties_replace_the_derivation)
     EXPECT_EQ(images[1].texture_properties.normal_encoding, Texture_normal_encoding::three_component);
 }
 
+// An image no material uses - one a texture names and one nothing names - is a texture of the file: prepared with
+// the default properties (sRGB, repeat, mipmaps) when the file states none.
+TEST(Gltf_texture_properties, unused_images_are_prepared)
+{
+    write_fake_png("a.png");
+    write_fake_png("b.png");
+    const std::string json =
+        R"({"asset":{"version":"2.0"},"images":[{"uri":"a.png","name":"named"},{"uri":"b.png","name":"loose"}],)"
+        R"("textures":[{"source":0}],"materials":[{"name":"m"}]})";
+    erhe::scene::Scene scene{"texture_properties_unused", nullptr};
+    const erhe::gltf::Gltf_data data = parse_file(write_temporary_file("unused.gltf", json), scene);
+    const std::vector<erhe::gltf::Gltf_decoded_image>& images = data.image_residency.decoded_images;
+    ASSERT_EQ(images.size(), 2u);
+    ASSERT_EQ(data.image_sources.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_TRUE(images[i].requested) << "image " << i;
+        EXPECT_TRUE(data.image_sources[i]) << "image " << i;
+        EXPECT_FALSE(images[i].texture_properties_stored);
+        EXPECT_TRUE(images[i].texture_properties == Texture_properties{}) << "image " << i;
+    }
+}
+
 class Memory_reader : public erhe::gltf::Gltf_buffer_reader
 {
 public:
