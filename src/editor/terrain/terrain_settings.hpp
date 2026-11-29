@@ -105,6 +105,8 @@ enum class Terrain_layer : unsigned int
 [[nodiscard]] auto uses_palette          (Terrain_operation operation) -> bool;
 // Spray, material smooth and material smudge read the spray strength; the sculpt operations the strength.
 [[nodiscard]] auto uses_spray_strength   (Terrain_operation operation) -> bool;
+// The walkability operations write their value over the whole shape: they read no falloff.
+[[nodiscard]] auto uses_falloff          (Terrain_operation operation) -> bool;
 // Smudge and material smudge carry a patch of samples from dab to dab.
 [[nodiscard]] auto is_smudge             (Terrain_operation operation) -> bool;
 

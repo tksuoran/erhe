@@ -958,18 +958,18 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
   operation keeps while it is out of the terrain keeps its layer, and a
   resample carries it by the library's rule (an Upsample makes each sample a
   2 x 2 block, a Downsample keeps the even samples).
-- The Terrain tool does not take the walkability operations
-  (`to_config_operation()` aborts on one, and `terrain_set_tool_settings`
-  refuses them); MCP `terrain_stroke` runs them through `Terrain_stroke`.
+- The Terrain tool takes the three operations on either button ("Terrain
+  tool"); MCP `terrain_stroke` and `terrain_set_tool_settings` take them.
 
 ## Terrain tool
 
 `Terrain_tool` (`terrain/terrain_tool.hpp`) is a toolbox tool built after
 the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
-4), the `terrain_tool` section of the editor settings: the left button's
+5), the `terrain_tool` section of the editor settings: the left button's
 operation (raise, lower, smooth, flatten, paint, spray, unpaint, smudge,
-material smooth, material smudge, in this order of `Terrain_brush_operation`,
-so saved values keep their meaning; default raise) and the right button's
+material smooth, material smudge, mark walkable, mark blocked, clear
+walkability, in this order of `Terrain_brush_operation`, so saved values
+keep their meaning; default raise) and the right button's
 (`right_operation`, default lower), radius
 (default 20 m), strength (default 5), falloff (default 0.5), the palette
 entry of each button's paint and spray (`entry`, default 0, and
@@ -1013,7 +1013,10 @@ the section, or without the fields of a later version, reads the defaults.
   work, no allocation, computed where the brush updates, not per frame); on
   flat ground it is the circle. The sphere also draws the brush sphere
   itself with `Primitive_renderer::add_sphere()` (great circles and the
-  view silhouette, hidden arcs at half alpha) in the terrain's frame. The colors are
+  view silhouette, hidden arcs at half alpha) in the terrain's frame. The
+  falloff start outline is drawn when the open stroke's operation, or
+  without a stroke either button's, reads the falloff (`uses_falloff()`:
+  every operation but the walkability ones). The colors are
   `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
   Debug Visualizations style (Terrain Brush row).
 - A plain left press with a brush begins a stroke of the left button's
@@ -1054,9 +1057,10 @@ the section, or without the fields of a later version, reads the defaults.
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
-  Smudge), Radius, Strength (when either button sculpts), Spray Strength
-  (when either button sprays, material smooths or material smudges),
-  Falloff, Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
+  Smudge, Mark Walkable, Mark Blocked, Clear Walkability), Radius, Strength
+  (when either button sculpts), Spray Strength (when either button sprays,
+  material smooths or material smudges), Falloff (when either button's
+  operation is not a walkability one), Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
   to Samples (when either button smudges or material smudges: checked is
   sample_grid); for each button that paints or sprays a Left or Right Palette
   Entry combo listing
@@ -1550,8 +1554,7 @@ not met in practice).
   `terrain_set_tool_settings` sets `operation` and `entry` (the left
   button's), `right_operation` and `right_entry`, radius, strength, falloff
   `spray_strength`, `shape` and `patch_anchor` as the widgets do, each argument type-checked and
-  range-checked before any changes (the walkability operations are refused:
-  the tool does not take them); both replies carry the ten values.
+  range-checked before any changes; both replies carry the ten values.
 - `terrain_get`, `terrain_get_height`, `terrain_get_walkability`,
   `terrain_raycast`, `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
@@ -1973,8 +1976,7 @@ bad position, slope limit, smoothing radius and an unknown argument and
 replies `outside` beyond the samples; a save of the never painted terrain
 writes its region items and no walkability item; the refusals of
 `strength`, `falloff`, `time_step`, `entry`, `patch_anchor` and a small
-radius for a walkability operation, and of the operation in
-`terrain_set_tool_settings`, change nothing; `mark_walkable` makes the disk
+radius for a walkability operation change nothing; `mark_walkable` makes the disk
 walkable with score 1, its edge sample included and the sample beyond it
 automatic, also on the wall, and changes neither the heights, the surface
 map, a chunk nor a body; a navigation mesh built before the stroke is stale
@@ -1990,7 +1992,20 @@ hash; a save writes one walkability item per painted region in the byte
 form, a save after a stroke in one region writes that item alone, a region
 cleared of paint loses its item at the next save, and save, close and open
 keep the hash, the counts and the values; no warning or error besides the
-known ones). `--keep` keeps the work directory with the images.
+known ones) and `--only-walkability-tool` (the same terrain with a
+smoothstep hill 20 m high over 20 m, its flank 56 degrees: the Terrain
+tool's `terrain_set_tool_settings` takes the three operations for either
+button; Tool Properties shows Radius and no Strength, Spray Strength,
+Falloff, patch anchor or palette entry combo when both buttons hold
+walkability operations, and Strength, Spray Strength, Falloff and the
+palette entry combo for raise and spray (the combos carry no label: their
+count is compared with raise and lower's); a left and a right drag of each
+operation, in an order where each changes the value under the pointer,
+opens that button's stroke, makes the sample under the pointer the
+operation's value and records one entry, with the heights and the surface
+map unchanged; undo of the last drag restores the value; Escape during a
+drag gives the layer from before it back and records nothing; no warning or
+error besides the known ones). `--keep` keeps the work directory with the images.
 
 ## Future work
 

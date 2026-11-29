@@ -1691,8 +1691,8 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             return make_error_content("terrain_set_tool_settings: " + error);
         }
         *argument.second = find_terrain_operation(name);
-        if (!argument.second->has_value() || (get_layer(argument.second->value()) == Terrain_layer::walkability)) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth or material_smudge", argument.first, name));
+        if (!argument.second->has_value()) {
+            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked or clear_walkability", argument.first, name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();

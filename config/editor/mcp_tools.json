@@ -2183,7 +2183,7 @@
     "name": "terrain_stroke"
   },
   {
-    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (0.01 - 10: spray's full blends per second, material_smooth's share per second, material_smudge's pickup rate per second), shape (sphere or circle: the brush shape of both buttons), patch_anchor (sample_grid or brush_center: where smudge and material smudge lay their patch), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the horizontal distance of the drawn outer outline's first point from the centre: the radius for circle, where the sphere cuts the terrain for sphere)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (0.01 - 10: spray's full blends per second, material_smooth's share per second, material_smudge's pickup rate per second), shape (sphere or circle: the brush shape of both buttons), patch_anchor (sample_grid or brush_center: where smudge and material smudge lay their patch), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the horizontal distance of the drawn outer outline's first point from the centre: the radius for circle, where the sphere cuts the terrain for sphere)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -2210,12 +2210,15 @@
             "unpaint",
             "smudge",
             "material_smooth",
-            "material_smudge"
+            "material_smudge",
+            "mark_walkable",
+            "mark_blocked",
+            "clear_walkability"
           ],
           "type": "string"
         },
         "operation": {
-          "description": "The left button's operation: raise, lower, smooth, flatten or smudge (the heights), paint, spray, unpaint, material_smooth or material_smudge (the surface map)",
+          "description": "The left button's operation: raise, lower, smooth, flatten or smudge (the heights), paint, spray, unpaint, material_smooth or material_smudge (the surface map), mark_walkable, mark_blocked or clear_walkability (the walkability layer; they read radius and shape only)",
           "enum": [
             "raise",
             "lower",
@@ -2226,7 +2229,10 @@
             "unpaint",
             "smudge",
             "material_smooth",
-            "material_smudge"
+            "material_smudge",
+            "mark_walkable",
+            "mark_blocked",
+            "clear_walkability"
           ],
           "type": "string"
         },

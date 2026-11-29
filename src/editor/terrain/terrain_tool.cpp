@@ -41,7 +41,8 @@ constexpr float brush_line_width = -2.0f; // pixels
 
 // Tool Properties labels in Terrain_brush_operation order.
 constexpr const char* c_operation_labels[] = {
-    "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge"
+    "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge",
+    "Mark Walkable", "Mark Blocked", "Clear Walkability"
 };
 
 // Tool Properties labels in Terrain_brush_shape order.
@@ -52,7 +53,7 @@ constexpr int sphere_outline_bisection_steps = 12;
 
 [[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
 {
-    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::material_smudge);
+    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::clear_walkability);
 }
 
 void fill_circle(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
@@ -185,6 +186,9 @@ auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_op
         case Terrain_brush_operation::smudge:          return Terrain_operation::smudge;
         case Terrain_brush_operation::material_smooth: return Terrain_operation::material_smooth;
         case Terrain_brush_operation::material_smudge: return Terrain_operation::material_smudge;
+        case Terrain_brush_operation::mark_walkable:     return Terrain_operation::mark_walkable;
+        case Terrain_brush_operation::mark_blocked:      return Terrain_operation::mark_blocked;
+        case Terrain_brush_operation::clear_walkability: return Terrain_operation::clear_walkability;
     }
     return Terrain_operation::raise;
 }
@@ -202,11 +206,11 @@ auto to_config_operation(const Terrain_operation operation) -> Terrain_brush_ope
         case Terrain_operation::smudge:          return Terrain_brush_operation::smudge;
         case Terrain_operation::material_smooth: return Terrain_brush_operation::material_smooth;
         case Terrain_operation::material_smudge: return Terrain_brush_operation::material_smudge;
-        case Terrain_operation::mark_walkable:
-        case Terrain_operation::mark_blocked:
-        case Terrain_operation::clear_walkability: break; // terrain_set_tool_settings refuses them
+        case Terrain_operation::mark_walkable:     return Terrain_brush_operation::mark_walkable;
+        case Terrain_operation::mark_blocked:      return Terrain_brush_operation::mark_blocked;
+        case Terrain_operation::clear_walkability: return Terrain_brush_operation::clear_walkability;
     }
-    ERHE_FATAL("%s is not an operation of the Terrain tool", c_str(operation));
+    return Terrain_brush_operation::raise;
 }
 
 auto c_str(const Terrain_stroke_button button) -> const char*
@@ -654,6 +658,13 @@ void Terrain_tool::update_brush_circles()
         fill_circle(*terrain, m_brush->center, m_brush->radius, m_outer_circle);
         fill_circle(*terrain, m_brush->center, inner_radius, m_falloff_circle);
     }
+    // The falloff start shows when the open stroke's operation, or without a stroke either button's, reads it.
+    const bool falloff_read = m_stroke.is_open()
+        ? uses_falloff(m_stroke.get_settings().operation)
+        : (uses_falloff(get_operation(Terrain_stroke_button::left)) || uses_falloff(get_operation(Terrain_stroke_button::right)));
+    if (!falloff_read) {
+        m_falloff_circle.on_terrain.fill(0);
+    }
 }
 
 void Terrain_tool::on_settings_changed()
@@ -724,6 +735,7 @@ void Terrain_tool::begin_stroke(const Terrain_stroke_button button)
     m_stroke_button = button;
     m_last_stroke   = fmt::format("{} stroke open on '{}'", c_str(settings.operation), terrain->get_name());
     log_tools->info("Terrain tool: {} {} stroke began on '{}'", c_str(button), c_str(settings.operation), terrain->get_name());
+    update_brush_circles();
 }
 
 void Terrain_tool::apply_dab()
@@ -742,7 +754,7 @@ void Terrain_tool::apply_dab()
         log_tools->info("Terrain tool: a dab was refused: {}", refusal);
         return;
     }
-    if (get_layer(m_stroke.get_settings().operation) == Terrain_layer::surface) {
+    if (get_layer(m_stroke.get_settings().operation) != Terrain_layer::heights) {
         return; // the heights are unchanged: the brush stays
     }
     // The heights under the brush changed: its centre and circles follow the new surface.
@@ -775,6 +787,7 @@ void Terrain_tool::finish_stroke()
         c_str(operation), name, c_str(end), m_stroke.get_dab_count(), m_stroke.get_max_rebuild_chunks()
     );
     log_tools->info("Terrain tool: {}", m_last_stroke);
+    update_brush_circles();
 }
 
 auto Terrain_tool::cancel_stroke() -> bool
@@ -901,8 +914,8 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     ERHE_PROFILE_FUNCTION();
 
     // The widgets are the change site: each edit updates the open stroke and the brush once.
-    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::material_smudge) + 1));
-    const int last_operation = static_cast<int>(Terrain_brush_operation::material_smudge);
+    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::clear_walkability) + 1));
+    const int last_operation = static_cast<int>(Terrain_brush_operation::clear_walkability);
     int left_operation = static_cast<int>(m_config.operation);
     if (ImGui::Combo("Left Operation", &left_operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
         m_config.operation = static_cast<Terrain_brush_operation>(std::clamp(left_operation, 0, last_operation));
@@ -932,9 +945,11 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
             set_spray_strength(spray_strength);
         }
     }
-    float falloff = m_config.falloff;
-    if (ImGui::SliderFloat("Falloff", &falloff, 0.0f, 1.0f, "%.2f")) {
-        set_falloff(falloff);
+    if (uses_falloff(left) || uses_falloff(right)) {
+        float falloff = m_config.falloff;
+        if (ImGui::SliderFloat("Falloff", &falloff, 0.0f, 1.0f, "%.2f")) {
+            set_falloff(falloff);
+        }
     }
     static_assert(IM_ARRAYSIZE(c_shape_labels) == (static_cast<int>(Terrain_brush_shape::circle) + 1));
     int shape = static_cast<int>(m_config.shape);

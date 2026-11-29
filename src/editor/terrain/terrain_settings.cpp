@@ -494,6 +494,11 @@ auto uses_spray_strength(const Terrain_operation operation) -> bool
         (operation == Terrain_operation::material_smudge);
 }
 
+auto uses_falloff(const Terrain_operation operation) -> bool
+{
+    return get_layer(operation) != Terrain_layer::walkability;
+}
+
 auto is_smudge(const Terrain_operation operation) -> bool
 {
     return (operation == Terrain_operation::smudge) || (operation == Terrain_operation::material_smudge);
