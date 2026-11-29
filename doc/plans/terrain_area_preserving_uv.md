@@ -301,7 +301,7 @@ Windowed build, a new scene (File > New Scene or the Create window).
     On a terrain without generated coordinates the two sources draw the
     same texture at the same size, shifted by the terrain's position. Save, close and open the scene: the row keeps Terrain UV.
 
-## Increment 2: isotropy where the surface is not curved (proposed)
+## Increment 2: isotropy where the surface is not curved
 
 User, 2026-11-29: "Even when the texture coordinate generation succeeds,
 the resulting coordnates can be quite anisotropic." and "Add first pass
@@ -343,24 +343,28 @@ The method proposed, nothing of it built:
   level below, and on the coarsest from the planar map or from increment
   1's map.
 
-Questions for the user, each with a recommendation:
+Rulings (user, 2026-11-29: "proceed with your suggestions"):
 
-- Q7 The curvature of pass 1. Recommended: Gaussian curvature as above,
-  so that creases cost nothing. The alternative, any bending (mean
-  curvature), also relaxes isotropy along straight creases, where it is
-  not needed.
-- Q8 Area against isotropy. Recommended: area weighted everywhere and
-  isotropy weighted by flatness, one user value setting the balance; the
-  result is close to area preserving, no longer exactly. An exact area
-  constraint is the alternative, with a harder solver.
-- Q9 The free domain. Recommended: free, as above. Keeping the terrain's
-  rectangle keeps a uniformly tilted terrain stretched.
-- Q10 Relation to increment 1. Recommended: a second method beside the
-  optimal transport map, chosen per generate, until the comparison on real
-  terrains is made; then the weaker one goes.
-- Q11 The smoothing radius of the curvature and the weight's falloff:
-  two more user values, or fixed? Recommended: fixed defaults in metres,
-  exposed over MCP only, until terrains show what they should be.
+- R9 Pass 1 measures Gaussian curvature, so creases cost nothing.
+- R10 Area is weighted everywhere and isotropy by flatness, one user
+  value setting the balance; the result is close to area preserving, not
+  exactly.
+- R11 The texture domain is free.
+- R12 It is a second method beside the optimal transport map, chosen per
+  generate, until the two are compared on real terrains; then the weaker
+  one goes.
+- R13 The smoothing radius of the curvature and the weight's falloff are
+  fixed defaults in metres, exposed over MCP only.
+
+Build order of increment 2:
+
+1. The curvature pass and the solver in `erhe::terrain`, with unit tests:
+   a plane at any tilt and a straight crease unfold without stretch, a
+   dome and a round mesa keep their stretch at the curved parts, no
+   triangle folds on the fields that fold the optimal transport map, the
+   same input gives the same output.
+2. The method as a choice of the generate job, Properties and MCP, the
+   area and anisotropy figures of the result, and the verify group.
 
 ## Later
 
