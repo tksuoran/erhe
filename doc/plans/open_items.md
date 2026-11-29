@@ -598,7 +598,12 @@ Plans: `doc/plans/culling.md`, `doc/plans/occlusion_culling.md`.
   receiver plane extrapolated across an edge is compared against the
   neighbour triangle's depth; the mode needs a crease term
   (`doc/erhe/shadows.md`, the receiver plane taps). Accepted on terrain in
-  its first increment (`doc/plans/terrain.md` G10).
+  its first increment (`doc/plans/terrain.md` G10). A preset
+  combination that removes them on terrain (user, 2026-11-29):
+  `shadow_bias` `normal_offset` in place of slope scaled "hides most
+  issues", and with it a shadow depth bias constant of 1 and slope of -1
+  "removes remaining aliasing". The crease term stays open for the
+  default mode.
 - Radiance cascades remaining work and the change-driven refit for both
   probe producers (`doc/plans/radiance_cascades.md` "Remaining work",
   `doc/plans/ddgi.md`).
