@@ -519,6 +519,7 @@ flowchart TD
 - [plans/detail_blend_weight_design.md](plans/detail_blend_weight_design.md) (in progress): Detail blend weight: design (BD-numbers: material values and the sixth texture slot, record fields, shader variant axes, the GLSL blend and surface noise, the debug mode, the channel brush of the Paint tool, MCP tools, verification)
 - [plans/detail_blend_weight_implementation.md](plans/detail_blend_weight_implementation.md) (in progress): Detail blend weight: implementation steps (five steps, one commit each, with each step's checks, and the windowed user test)
 - [plans/navigation_mesh.md](plans/navigation_mesh.md) (in progress): Navigation mesh: outstanding work (triangle classification from walkable sample points, open items, unverified paths)
+- [plans/navigation_walkable_paint.md](plans/navigation_walkable_paint.md) (proposed): Navigation mesh on terrain: steep ground as an area with polygons, a smooth automatic walkable border, a walkability layer painted with the Terrain tool (rulings, design, build order, user test)
 - [plans/occlusion_culling.md](plans/occlusion_culling.md) (proposed): Raster occlusion culling
 - [plans/quest_fragment_shader.md](plans/quest_fragment_shader.md) (proposed): Quest fragment shader: the mobile shading variant (mobile shadow lookup, fp16 chain, 16-bit material record, measured Adreno 740 costs)
 - [plans/quest_performance.md](plans/quest_performance.md) (proposed): Quest 3 performance: baseline, ranking, items

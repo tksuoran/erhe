@@ -615,3 +615,4 @@ fountain are polygons that are not reachable.
 ## Future work
 
 - [../plans/navigation_mesh.md](../plans/navigation_mesh.md)
+- [../plans/navigation_walkable_paint.md](../plans/navigation_walkable_paint.md)

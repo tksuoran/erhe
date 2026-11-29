@@ -1205,3 +1205,4 @@ to the grid lines and vertical).
 - [plans/terrain.md](../plans/terrain.md)
 - [plans/terrain_edge_lines.md](../plans/terrain_edge_lines.md)
 - [plans/terrain_resample.md](../plans/terrain_resample.md)
+- [plans/navigation_walkable_paint.md](../plans/navigation_walkable_paint.md)

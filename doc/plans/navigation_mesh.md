@@ -90,7 +90,9 @@ What it reads from the landed subsystem:
 
 ## Later
 
-- A per-node "not walkable" mark and Recast area types (stairs, water).
+- A per-node "not walkable" mark and more Recast area types (stairs,
+  water); the steep area and painted walkability on terrain are
+  `doc/plans/navigation_walkable_paint.md`.
 - Off-mesh connections (ladders, jumps) so the flood crosses them.
 - Detour on Android / Quest (`ERHE_USE_DETOUR` on there) and the navigation
   mesh item named by the Scene item and copied into the prepared asset, for
