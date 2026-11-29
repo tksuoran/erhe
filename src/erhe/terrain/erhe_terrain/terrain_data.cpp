@@ -50,6 +50,7 @@ Region::Region(const int region_size, const Region_displacements displacements)
     : m_size   {region_size}
     , m_heights(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), 0.0f)
     , m_surface(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Surface_sample{})
+    , m_walkability(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Walkability::automatic)
 {
     ERHE_VERIFY(is_valid_region_size(region_size));
     if (displacements == Region_displacements::present) {
@@ -119,6 +120,47 @@ auto is_canonical_surface_sample(const Surface_sample sample) -> bool
         (sample.base < surface_entry_count) && (sample.overlay < surface_entry_count) &&
         (sample.blend < 255) &&
         ((sample.blend == 0) == (sample.overlay == sample.base));
+}
+
+auto is_valid_walkability(const Walkability value) -> bool
+{
+    return (value == Walkability::automatic) || (value == Walkability::walkable) || (value == Walkability::blocked);
+}
+
+auto c_str(const Walkability value) -> const char*
+{
+    switch (value) {
+        case Walkability::automatic: return "automatic";
+        case Walkability::walkable:  return "walkable";
+        case Walkability::blocked:   return "blocked";
+        default:                     return "?";
+    }
+}
+
+auto Region::get_walkability_storage() -> std::span<Walkability>
+{
+    return std::span<Walkability>{m_walkability};
+}
+
+auto Region::get_walkability() const -> std::span<const Walkability>
+{
+    return std::span<const Walkability>{m_walkability};
+}
+
+auto Region::get_walkability_sample(const int i, const int j) const -> Walkability
+{
+    return m_walkability[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)];
+}
+
+void Region::set_walkability_sample(const int i, const int j, const Walkability value)
+{
+    ERHE_VERIFY(is_valid_walkability(value));
+    m_walkability[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)] = value;
+}
+
+auto Region::is_walkability_automatic() const -> bool
+{
+    return std::all_of(m_walkability.begin(), m_walkability.end(), [](const Walkability value) { return value == Walkability::automatic; });
 }
 
 auto Region::get_surface_storage() -> std::span<Surface_sample>
@@ -295,6 +337,22 @@ auto Terrain_data::set_surface_sample(const glm::ivec2 sample, const Surface_sam
 {
     ERHE_VERIFY(is_canonical_surface_sample(value));
     Surface_sample* const target = find_sample_in<Surface_sample>(*this, sample, [](Region& region) { return region.get_surface_storage(); });
+    if (target == nullptr) {
+        return false;
+    }
+    *target = value;
+    return true;
+}
+
+auto Terrain_data::find_walkability_sample(const glm::ivec2 sample) const -> const Walkability*
+{
+    return find_sample_in<const Walkability>(*this, sample, [](const Region& region) { return region.get_walkability(); });
+}
+
+auto Terrain_data::set_walkability_sample(const glm::ivec2 sample, const Walkability value) -> bool
+{
+    ERHE_VERIFY(is_valid_walkability(value));
+    Walkability* const target = find_sample_in<Walkability>(*this, sample, [](Region& region) { return region.get_walkability_storage(); });
     if (target == nullptr) {
         return false;
     }
@@ -497,6 +555,17 @@ auto Terrain_data::hash_surface() const -> erhe::hash::Content_hash
     return hasher.finish();
 }
 
+auto Terrain_data::hash_walkability() const -> erhe::hash::Content_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+    for (const Region_map::value_type& entry : m_regions) {
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.x)));
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.y)));
+        hasher.update(std::as_bytes(entry.second->get_walkability()));
+    }
+    return hasher.finish();
+}
+
 template <typename Visit>
 void Terrain_data::for_each_region_overlap(const Sample_rectangle& rectangle, Visit&& visit) const
 {
@@ -614,6 +683,29 @@ void Terrain_data::write_surface(const Sample_rectangle& target, const Sample_re
         }
     }
     write_samples<Surface_sample>(target, source_rectangle, source, [](Region& region) { return region.get_surface_storage(); });
+}
+
+void Terrain_data::gather_walkability(const Sample_rectangle& rectangle, std::vector<Walkability>& out_samples) const
+{
+    const std::size_t count = static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height());
+    out_samples.assign(count, Walkability::automatic);
+    read_walkability(rectangle, std::span<Walkability>{out_samples});
+}
+
+void Terrain_data::read_walkability(const Sample_rectangle& rectangle, const std::span<Walkability> out) const
+{
+    read_samples<Walkability>(rectangle, out, [](const Region& region) { return region.get_walkability(); });
+}
+
+void Terrain_data::write_walkability(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const Walkability> source)
+{
+    const Sample_rectangle clipped = target.intersect(source_rectangle);
+    for (int j = clipped.min.y; j < clipped.max.y; ++j) {
+        for (int i = clipped.min.x; i < clipped.max.x; ++i) {
+            ERHE_VERIFY(is_valid_walkability(source[row_index(glm::ivec2{i, j}, source_rectangle)]));
+        }
+    }
+    write_samples<Walkability>(target, source_rectangle, source, [](Region& region) { return region.get_walkability_storage(); });
 }
 
 auto Terrain_data::has_texture_displacements() const -> bool

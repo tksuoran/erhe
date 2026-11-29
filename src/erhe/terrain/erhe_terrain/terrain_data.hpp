@@ -55,6 +55,17 @@ static_assert(std::is_trivially_copyable_v<Surface_sample>);
 // the overlay equal to the base exactly when the blend is 0.
 [[nodiscard]] auto is_canonical_surface_sample(Surface_sample sample) -> bool;
 
+// The walkability layer: a sample's painted navigation state (doc/erhe/terrain.md "Walkability layer").
+enum class Walkability : std::uint8_t
+{
+    automatic = 0, // the slope decides
+    walkable  = 1,
+    blocked   = 2
+};
+
+[[nodiscard]] auto is_valid_walkability(Walkability value) -> bool;
+[[nodiscard]] auto c_str(Walkability value) -> const char*;
+
 // Whether a region holds texture displacements (doc/erhe/terrain.md "Texture displacements").
 enum class Region_displacements : unsigned int
 {
@@ -62,8 +73,8 @@ enum class Region_displacements : unsigned int
     present
 };
 
-// The heights and surface map of one region: region size squared samples each, row major with j as the row; with
-// Region_displacements::present also as many texture displacements.
+// The heights, surface map and walkability layer of one region: region size squared samples each, row major with j
+// as the row; with Region_displacements::present also as many texture displacements.
 class Region
 {
 public:
@@ -82,6 +93,12 @@ public:
     void set_surface_sample(int i, int j, Surface_sample sample);
     [[nodiscard]] auto is_surface_unpainted() const -> bool;
 
+    [[nodiscard]] auto get_walkability       () const -> std::span<const Walkability>;
+    [[nodiscard]] auto get_walkability_sample(int i, int j) const -> Walkability;
+    // The value must be one of Walkability (ERHE_VERIFY).
+    void set_walkability_sample(int i, int j, Walkability value);
+    [[nodiscard]] auto is_walkability_automatic() const -> bool;
+
     // In region units; empty when the region holds none. Presence is fixed at construction, values are writable.
     [[nodiscard]] auto has_texture_displacements() const -> bool;
     [[nodiscard]] auto get_texture_displacements() const -> std::span<const glm::vec2>;
@@ -93,10 +110,12 @@ private:
     // Terrain_data writes rows of canonical samples it has checked, and swaps the displacements of its regions.
     friend class Terrain_data;
     [[nodiscard]] auto get_surface_storage() -> std::span<Surface_sample>;
+    [[nodiscard]] auto get_walkability_storage() -> std::span<Walkability>;
 
     int                         m_size{0};
     std::vector<float>          m_heights;
     std::vector<Surface_sample> m_surface;
+    std::vector<Walkability>    m_walkability;
     std::vector<glm::vec2>      m_texture_displacements;
 };
 
@@ -229,6 +248,9 @@ public:
     [[nodiscard]] auto find_surface_sample(glm::ivec2 sample) const -> const Surface_sample*;
     // False when the sample is not allocated; the value must be canonical (ERHE_VERIFY).
     auto set_surface_sample(glm::ivec2 sample, Surface_sample value) -> bool;
+    [[nodiscard]] auto find_walkability_sample(glm::ivec2 sample) const -> const Walkability*;
+    // False when the sample is not allocated; the value must be one of Walkability (ERHE_VERIFY).
+    auto set_walkability_sample(glm::ivec2 sample, Walkability value) -> bool;
     [[nodiscard]] auto is_allocated(glm::ivec2 sample) const -> bool;
     // Quad (i, j) spans samples (i, j) .. (i + 1, j + 1) and exists when all four are allocated.
     [[nodiscard]] auto has_quad    (glm::ivec2 quad) const -> bool;
@@ -255,6 +277,8 @@ public:
     [[nodiscard]] auto hash_heights() const -> erhe::hash::Content_hash;
     // XXH3-128 over every region in Region_map order: its coordinate, then its surface samples as 4 bytes each.
     [[nodiscard]] auto hash_surface() const -> erhe::hash::Content_hash;
+    // XXH3-128 over every region in Region_map order: its coordinate, then its walkability as 1 byte per sample.
+    [[nodiscard]] auto hash_walkability() const -> erhe::hash::Content_hash;
 
     // Texture displacements: every region holds them exactly when the terrain has a record.
     [[nodiscard]] auto has_texture_displacements() const -> bool;
@@ -283,6 +307,11 @@ public:
     void read_surface  (const Sample_rectangle& rectangle, std::span<Surface_sample> out) const;
     // The written source samples must be canonical (ERHE_VERIFY).
     void write_surface (const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const Surface_sample> source);
+    // The walkability counterparts; gather_walkability() gives unallocated samples automatic.
+    void gather_walkability(const Sample_rectangle& rectangle, std::vector<Walkability>& out_samples) const;
+    void read_walkability  (const Sample_rectangle& rectangle, std::span<Walkability> out) const;
+    // The written source values must be ones of Walkability (ERHE_VERIFY).
+    void write_walkability (const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const Walkability> source);
 
 private:
     template <typename Sample, typename Self, typename Get_span>

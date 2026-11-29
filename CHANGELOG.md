@@ -9,6 +9,18 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: the walkability layer and navigation triangles (`doc/erhe/terrain.md` "Walkability layer",
+  "Navigation triangles", "Walkability byte form") - `Walkability` with `is_valid_walkability()` and `c_str()`;
+  `Region::get_walkability()`, `get_walkability_sample()`, `set_walkability_sample()` and
+  `is_walkability_automatic()`; `Terrain_data::find_walkability_sample()`, `set_walkability_sample()`,
+  `gather_walkability()`, `read_walkability()`, `write_walkability()` and `hash_walkability()`; `Walkability_layer`
+  and `Walkability_stroke_record`; `Walkability_dab`, `Walkability_dab_scratch`, `is_valid_walkability_dab()` and
+  `apply_walkability_dab()`; `Walkability_parameters`, `max_walkability_smoothing_samples`,
+  `is_valid_walkability_parameters()`, `get_walkability_score()`, `Walkability_field`, `Walkability_scratch` and
+  `compute_walkability_field()`; `Walkability_area` with `c_str()`, `Navigation_triangles` and
+  `make_navigation_triangles()` (`terrain_walkability.hpp`); `write_walkability_bytes()`,
+  `read_walkability_bytes()`, `get_walkability_byte_size()` and `Walkability_read_result` (`region_bytes.hpp`). A
+  resample carries the layer.
 - `erhe::scene_renderer`: `Shader_bool::USE_LAYER_WEIGHT_STREAM` - the layer weight vertex format is a shader key
   axis, kept by the shadow key (`doc/erhe/shader_variants.md`).
 - `erhe::terrain`: smudge carries a patch of samples (`doc/erhe/terrain.md` "Smudge") - `Smudge_patch<Value>`,

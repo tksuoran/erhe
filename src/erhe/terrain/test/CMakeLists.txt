@@ -11,6 +11,7 @@ add_executable(${_target}
     test_surface.cpp
     test_terrain_data.cpp
     test_texture_map.cpp
+    test_walkability.cpp
 )
 
 target_link_libraries(${_target}

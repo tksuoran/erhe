@@ -6,8 +6,8 @@ Stability: experimental
 
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
-and normal queries, the surface map with its brush and rule, the chunk mesh
-builder, resampling, the area preserving texture map solver, the isotropic
+and normal queries, the surface map with its brush and rule, the walkability
+layer with its brush and the navigation triangles, the chunk mesh builder, resampling, the area preserving texture map solver, the isotropic
 texture map with its curvature pass, the texture displacements and the byte
 forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
@@ -35,11 +35,13 @@ into a scene. Every function runs on whichever thread owns the
 ## Key Types
 
 - `Region` -- region size squared `float` heights in metres and as many
-  `Surface_sample`s, both row major with j as the row; with
+  `Surface_sample`s and `Walkability` values, all row major with j as the row; with
   `Region_displacements::present` (fixed at construction) also as many
   texture displacements ("Texture displacements").
 - `Surface_sample` -- 4 bytes: base entry, overlay entry, blend, flags
   ("Surface map").
+- `Walkability` -- 1 byte: `automatic` (0), `walkable` (1), `blocked` (2)
+  ("Walkability layer").
 - `Terrain_data` -- sample spacing (0.25 to 16 m, default 1) and region size
   (64, 128, 256, 512 or 1024, default 256), both fixed at construction, and
   a `Region_map` (a `std::map` ordered by j, then i).
@@ -64,7 +66,8 @@ into a scene. Every function runs on whichever thread owns the
 - `Tile_record<Layer>` -- one layer's samples before and after one stroke,
   per tile of 32 x 32 samples: `Stroke_record` over the heights
   (`Height_layer`), `Surface_stroke_record` over the surface map
-  (`Surface_layer`). A stroke edits one of the two.
+  (`Surface_layer`), `Walkability_stroke_record` over the walkability layer
+  (`Walkability_layer`). A stroke edits one of the three.
 - `Surface_dab` -- operation (`Surface_operation::paint`, `spray`,
   `unpaint`, `smooth`, `smudge`), centre, radius, strength, falloff and time
   step as in `Brush_dab`, the palette entry, the rule and snow height (a
@@ -74,6 +77,13 @@ into a scene. Every function runs on whichever thread owns the
   `Brush_dab`. `Surface_dab_scratch` holds its buffers.
 - `Surface_rule` -- the palette entries of the rule (flat, steep, snow), each
   a `std::optional`; one that is not set counts as entry 0.
+- `Walkability_dab` -- centre, radius, shape, centre height and the value to
+  write; `Walkability_dab_scratch` holds its buffers.
+- `Walkability_parameters` -- the slope limit in radians and the smoothing
+  radius in metres; `Walkability_field` -- the slope and the score of each
+  sample; `Navigation_triangles` -- positions, indices and one
+  `Walkability_area` per triangle; `Walkability_scratch` -- the buffers of
+  both functions ("Navigation triangles").
 - `Chunk_mesh_buffers` -- caller-owned output and scratch of
   `build_chunk_mesh()`.
 - `Chunk_shape` -- the drawn quads of a chunk: `x_end`, `z_end`,
@@ -142,8 +152,14 @@ into a scene. Every function runs on whichever thread owns the
 - `gather_heights()`, `read_heights()`, `write_heights()`: copy a
   rectangle of samples between the regions and a row major buffer;
   `gather_surface()`, `read_surface()` and `write_surface()` do the same for
-  the surface map (unallocated samples gather as zero). `find_surface_sample()`
-  is nullptr where no region is allocated.
+  the surface map (unallocated samples gather as zero), and
+  `gather_walkability()`, `read_walkability()` and `write_walkability()` for
+  the walkability layer (unallocated samples gather as `automatic`).
+  `find_surface_sample()` and `find_walkability_sample()` are nullptr where
+  no region is allocated.
+- `hash_walkability()`: XXH3-128 over every region in `Region_map` order, each
+  as its coordinate (two 64-bit little endian integers) followed by its
+  walkability values as 1 byte each.
 - `fill_region(terrain, region, fill)` writes every sample of an allocated
   region; `sample_noise()` is the noise of one local position. The fill
   height is finite and the noise parameters pass
@@ -500,7 +516,113 @@ samples from dab to dab, so a drag moves the terrain's shape with the brush.
   / 64) on each axis, `max` exclusive. Weights read no neighbour sample, so
   the rectangle is narrower than the height rule's.
 
-## Resampling
+## Walkability layer
+
+The painted part of a terrain's walkability for the navigation mesh
+(`doc/plans/navigation_walkable_paint.md` A5); the slope decides the rest
+("Navigation triangles").
+
+- A `Walkability` value per sample: `automatic` (the slope decides),
+  `walkable` or `blocked`. The layer is allocated with the region, all
+  `automatic`, 1 byte per sample (64 KB for a region of 256);
+  `Region::is_walkability_automatic()` scans for a painted sample, so a store
+  skips a region without one. The writers `Region::set_walkability_sample()`,
+  `Terrain_data::set_walkability_sample()` (false where no region is
+  allocated) and `write_walkability()` refuse a value outside the enum with
+  `ERHE_VERIFY` (`is_valid_walkability()`).
+- The layer is part of the `Region`, so it follows the region through
+  `remove_region()` and `insert_region()`, and a resample carries it
+  ("Resampling").
+- `apply_walkability_dab(terrain, dab, scratch, record)` writes the dab's
+  value to every allocated sample the shape covers: `get_shape_weight()` with
+  falloff 0 positive, so the samples within the radius, the radius included,
+  by the 3D distance for `Brush_shape::sphere` and the horizontal one for
+  `circle` ("Brush dabs"). It has no strength and no falloff. It returns the
+  rectangle of samples whose value changed and, with a
+  `Walkability_stroke_record`, captures their tiles first, as `apply_dab()`
+  does. `is_valid_walkability_dab()` is its precondition (`ERHE_VERIFY`):
+  centre, radius and centre height finite, the radius in (0,
+  `get_max_dab_radius()`], the shape and the value of their enums.
+
+## Navigation triangles
+
+The terrain's input to the navigation mesh
+(`doc/plans/navigation_walkable_paint.md` A4): the level 0 surface split
+along the zero line of a per sample score, so the automatic border (the slope
+limit) and a painted border are straight segments across the quads.
+
+- `compute_walkability_field(terrain, parameters, scratch, out)` fills a
+  `Walkability_field` over `get_allocated_bounds()` (empty without regions):
+  - Smoothing: with a smoothing radius r of at least one sample spacing s,
+    the heights are convolved with a plan Gaussian of standard deviation r,
+    truncated at ceil(3 r / s) samples and normalized over the allocated
+    samples, so an unallocated sample takes no part (separable: a pass along
+    x of the weighted heights and the weights, then one along z, then the
+    division). A radius under one spacing leaves the heights as they are.
+  - Slope: the length of the gradient of the smoothed heights by central
+    differences, one sided where a neighbour is not allocated (as
+    `make_sample_normal()`).
+  - Score g, `get_walkability_score()`: +1 for a sample painted `walkable`,
+    -1 for `blocked`, else clamp((tan(limit) - slope) / tan(limit), -1, 1).
+  - `is_valid_walkability_parameters()` is the precondition (`ERHE_VERIFY`):
+    the limit in (0, pi / 2), the radius finite in [0,
+    `max_walkability_smoothing_samples` (64) spacings].
+- `make_navigation_triangles(terrain, parameters, scratch, out)` clears `out`
+  and writes, in the terrain's local frame, the two triangles (00, 01, 11)
+  and (00, 11, 10) of every drawn quad in row order (the split of
+  "Coordinates", the triangles level 0 of the chunk mesh draws, without
+  skirts), with the same winding, front faces up:
+  - A triangle with corners of g > 0 and of g < 0 is split along g = 0, g
+    linear along its edges: each side is the triangle clipped to it (a
+    corner with g = 0 belongs to both), a triangle or a convex quadrilateral,
+    written as a fan from its first vertex. A triangle without such a pair is
+    written whole, on the g > 0 side when a corner has g > 0, else on the g <
+    0 side (every corner 0 included).
+  - The area of a piece is a function of the corner states of its triangle:
+    on the g > 0 side `forced_walkable` when a corner is painted `walkable`,
+    else `walkable`; on the g < 0 side `blocked` when a corner is painted
+    `blocked`, else `steep`. A painted corner's score is +1 or -1, so it lies
+    on its own side: this is "a corner on that side" of the plan. Ground
+    painted `blocked` beside steep ground has no zero line between them, so
+    `blocked` reaches over the whole triangle beside a painted sample.
+  - The output is welded: one vertex per grid point and one per crossing of a
+    grid edge (x, z or diagonal), so the two triangles beside an edge and the
+    two pieces of a split triangle share their vertices, and every directed
+    edge occurs once. The crossing on an edge is its first endpoint (lower j,
+    then lower i) plus t = g0 / (g0 - g1) of the edge. The vertices are kept
+    in rolling rows of the bounds' width; the output and the field are
+    caller-owned and keep their capacity.
+  - `Walkability_area` has the values of the editor's navigation input:
+    `blocked` 0, `steep` 1, `forced_walkable` 2, `walkable` 3.
+  - One thread and a fixed order: the same input gives the same output bit
+    for bit.
+
+### Border accuracy
+
+A ring of slope 2 tan(30 degrees) from 8 m to 22 m around an off-grid centre
+on one region of 64 samples at 1 m, the limit 30 degrees: the slope is the
+limit at the ring's two border circles, g is -1 on the ring and +1 off it.
+Distance of the zero line's vertices from the nearer circle, in sample
+spacings (`Terrain_walkability.ring_border_lies_on_the_analytic_circles`):
+
+| Smoothing radius | Largest | Largest on x and z edges | Root mean square |
+|---|---|---|---|
+| 0 | 0.146 | 0.050 | 0.036 |
+| 1 m | 0.111 | 0.087 | 0.048 |
+| 1.5 m | 0.151 | 0.143 | 0.086 |
+| 2 m | 0.236 | 0.213 | 0.140 |
+
+- Without smoothing, central differences across a straight kink give a
+  slope linear in the distance from it over a band of s |n_x| and s |n_z|
+  on either side, n the kink's normal, and the limit at the kink itself. An x
+  or z edge across the kink lies within that band, so its crossing is exact
+  up to the kink's curvature; a quad diagonal spans as much of the distance
+  as the whole band and reaches the constant slope beyond it, so a crossing
+  on a diagonal where the gradient runs along it is off by up to 0.15 s.
+- Smoothing widens the band, and the zero line moves toward the inside of a
+  curved kink by a share of r^2 / R (R the circle's radius): the larger
+  figures above sit on the inner circle of 8 m.
+
 
 `make_resampled_terrain(terrain, direction)` (`terrain_resample.hpp`) makes a
 new `Terrain_data` at twice (`Resample_direction::upsample`) or half
@@ -535,7 +657,10 @@ its own sample limit.
   after an upsample is the original bit for bit, heights and surface map.
 - The surface map follows the heights: upsample gives new samples (2i + a,
   2j + b), a and b in {0, 1}, the surface sample of old (i, j); downsample
-  keeps that of old (2i, 2j).
+  keeps that of old (2i, 2j). The walkability layer follows the same rule.
+  Region sizes are even (64 to 1024), so every new region has exactly the
+  samples of its old one; a painted border moves by a quarter of an old
+  spacing toward +x and +z in an upsample.
 - Texture displacements follow the heights in region units, which a
   resample keeps (the region keeps its extent): upsample gives new sample
   (2i, 2j) old (i, j)'s displacement and the three others the mean of each
@@ -1083,6 +1208,18 @@ one (a painted sample with blend 255, or with blend 0 and another overlay,
 or with the base as overlay and a blend: "Surface map"), and logs the
 reason at debug level.
 
+## Walkability byte form
+
+The walkability layer of a region is a block of its own beside the height,
+surface and displacement blocks. `write_walkability_bytes()` writes, all little endian: the
+magic `ERWK` (u32 0x4b575245), the version (u32, 1), the region size (u32),
+then one byte per sample in row order. `read_walkability_bytes(bytes,
+expected_region_size, region)` writes the region's layer only when the result
+is `Walkability_read_result::ok`; it rejects a payload that is `truncated`,
+has a `bad_magic`, an `unsupported_version`, a `size_mismatch`,
+`trailing_bytes` or an `unknown_value` (a byte of 3 or more), and logs the
+reason at debug level.
+
 ## Displacement byte form
 
 The texture displacements of a region are a block of their own beside the
@@ -1191,7 +1328,21 @@ corners and the sides, the upsample's mean rule and partner rule, a
 downsample of the upsample bit for bit and the record out of date with its
 method and figures, the record of a measured transport map, the density of
 a height grid equal to the terrain's, the method identifiers, the
-displacement byte form and its rejections), and the ray query (flat hits, the back
+displacement byte form and its rejections), the walkability layer (new
+regions automatic and the layer kept through remove and insert, the dab
+writing the samples within the radius across a region seam and the sphere
+leaving out a cliff, a dab of the value already there changing nothing, the
+stroke record round trip with the heights and the surface map untouched, the
+byte form and its rejections, `hash_walkability()`, the upsample's four
+copies, a downsample of the upsample bit for bit and a downsample keeping
+every second sample), the navigation triangles (the score's arithmetic, the
+slope of a plane with and without smoothing, smoothing removing sample scale
+noise, the zero line on a ring of constant slope against the analytic
+circles, the triangle areas summing to the surface over an L of noise
+regions with every area present, front faces up, each directed edge once and
+a second run bit for bit, a painted disc of `blocked` on flat ground and of
+`walkable` on steep ground giving a closed border within a sample of the
+circle with the painted area inside it, no regions, and the refusals), and the ray query (flat hits, the back
 face, the maximum distance and invalid input, rays on grid lines and far
 edges, a ray entering from outside, unallocated quads and the corner quad,
 sparse regions, the quad diagonal, a plane at negative coordinates, and

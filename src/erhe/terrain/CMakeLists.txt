@@ -37,6 +37,8 @@ erhe_target_sources_grouped(
     erhe_terrain/terrain_surface.hpp
     erhe_terrain/terrain_texture_map.cpp
     erhe_terrain/terrain_texture_map.hpp
+    erhe_terrain/terrain_walkability.cpp
+    erhe_terrain/terrain_walkability.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

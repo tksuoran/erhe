@@ -17,7 +17,7 @@ namespace erhe::terrain {
 
 static constexpr int stroke_tile_size = 32;
 
-// The sample layers a stroke record holds: the heights or the surface map.
+// The sample layers a stroke record holds: the heights, the surface map or the walkability layer.
 class Height_layer
 {
 public:
@@ -30,6 +30,14 @@ class Surface_layer
 {
 public:
     using Sample = Surface_sample;
+    static void read (const Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<Sample> out);
+    static void write(Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<const Sample> source);
+};
+
+class Walkability_layer
+{
+public:
+    using Sample = Walkability;
     static void read (const Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<Sample> out);
     static void write(Terrain_data& terrain, const Sample_rectangle& rectangle, std::span<const Sample> source);
 };
@@ -81,10 +89,12 @@ private:
 
 extern template class Tile_record<Height_layer>;
 extern template class Tile_record<Surface_layer>;
+extern template class Tile_record<Walkability_layer>;
 
-// One stroke edits either the heights or the surface map.
-using Stroke_record         = Tile_record<Height_layer>;
-using Surface_stroke_record = Tile_record<Surface_layer>;
+// One stroke edits one layer.
+using Stroke_record             = Tile_record<Height_layer>;
+using Surface_stroke_record     = Tile_record<Surface_layer>;
+using Walkability_stroke_record = Tile_record<Walkability_layer>;
 
 enum class Brush_operation : unsigned int
 {

@@ -272,4 +272,76 @@ auto read_displacement_bytes(const std::span<const std::byte> bytes, const int e
     return result;
 }
 
+
+auto c_str(const Walkability_read_result result) -> const char*
+{
+    switch (result) {
+        case Walkability_read_result::ok:                  return "ok";
+        case Walkability_read_result::truncated:           return "truncated";
+        case Walkability_read_result::bad_magic:           return "bad magic";
+        case Walkability_read_result::unsupported_version: return "unsupported version";
+        case Walkability_read_result::size_mismatch:       return "region size mismatch";
+        case Walkability_read_result::trailing_bytes:      return "trailing bytes";
+        case Walkability_read_result::unknown_value:       return "unknown walkability value";
+    }
+    return "?";
+}
+
+auto get_walkability_byte_size(const int region_size) -> std::size_t
+{
+    const std::size_t sample_count = static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size);
+    return walkability_bytes_header_size + sample_count;
+}
+
+void write_walkability_bytes(const Region& region, std::vector<std::byte>& out)
+{
+    out.clear();
+    out.reserve(get_walkability_byte_size(region.get_size()));
+    put_u32(out, walkability_bytes_magic);
+    put_u32(out, walkability_bytes_version);
+    put_u32(out, static_cast<std::uint32_t>(region.get_size()));
+    for (const Walkability value : region.get_walkability()) {
+        out.push_back(static_cast<std::byte>(value));
+    }
+}
+
+auto read_walkability_bytes(const std::span<const std::byte> bytes, const int expected_region_size, Region& out) -> Walkability_read_result
+{
+    ERHE_VERIFY(out.get_size() == expected_region_size);
+    Walkability_read_result result = Walkability_read_result::ok;
+    if (bytes.size() < walkability_bytes_header_size) {
+        result = Walkability_read_result::truncated;
+    } else if (get_u32(bytes, 0) != walkability_bytes_magic) {
+        result = Walkability_read_result::bad_magic;
+    } else if (get_u32(bytes, 4) != walkability_bytes_version) {
+        result = Walkability_read_result::unsupported_version;
+    } else if (get_u32(bytes, 8) != static_cast<std::uint32_t>(expected_region_size)) {
+        result = Walkability_read_result::size_mismatch;
+    } else if (bytes.size() < get_walkability_byte_size(expected_region_size)) {
+        result = Walkability_read_result::truncated;
+    } else if (bytes.size() > get_walkability_byte_size(expected_region_size)) {
+        result = Walkability_read_result::trailing_bytes;
+    } else {
+        const std::size_t sample_count = out.get_walkability().size();
+        for (std::size_t i = 0; i < sample_count; ++i) {
+            if (!is_valid_walkability(static_cast<Walkability>(bytes[walkability_bytes_header_size + i]))) {
+                result = Walkability_read_result::unknown_value;
+                break;
+            }
+        }
+    }
+    if (result != Walkability_read_result::ok) {
+        log_terrain->debug("walkability bytes rejected: {} ({} bytes)", c_str(result), bytes.size());
+        return result;
+    }
+    const int size = out.get_size();
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            const std::size_t index = (static_cast<std::size_t>(j) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(i);
+            out.set_walkability_sample(i, j, static_cast<Walkability>(bytes[walkability_bytes_header_size + index]));
+        }
+    }
+    return result;
+}
+
 }
