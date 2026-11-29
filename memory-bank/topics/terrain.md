@@ -121,6 +121,17 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   covers the other worktree's build tree and sources
   (`<worktree>/(build_|src/)` with a bracketed character).
 
+- A group appended to `scripts/terrain_verify.py` goes before the uv
+  group, which stops the shared editor at its end: a group after it runs
+  alone and never in a whole run.
+- A coder that keeps derived data "always current" for a debug view puts
+  its cost on every user of the feature: ask for the cost measured against
+  the commit before, and gate the data on its use when it is above a
+  tenth (the walkability overlay, 2026-11-29).
+- Planner agents (read-only) write a requirements document's text with
+  the options and a recommendation per question; the orchestrator checks
+  the names it cites against the code and writes the file.
+
 ## Verify script traps
 
 - `scripts/terrain_verify.py` groups: create, render, pick, query, collision, regions,

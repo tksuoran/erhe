@@ -214,8 +214,8 @@ path. A hidden viewport window in mode 43 keeps the class built.
 The whole suites ran after step 4 (2026-11-29, the headless Vulkan
 Release tree): the build of every target clean; `ctest` without the gpu
 and editor labels 3248 of 3248, `-L editor` 108 of 108, `-L gpu` 4 of 5
-(the known RADV failure); `scripts/terrain_verify.py` whole 607 of 610
-(the Hotbar leak lines of `doc/plans/open_items.md`); navigation 76 of
+(the known RADV failure); `scripts/terrain_verify.py` whole 610 of 610
+(after the Hotbar's quad is given back at a scene close); navigation 76 of
 76, level_tools 2461 of 2461 and the other verify scripts as in the
 terrain final pass. A Vulkan validation run with the overlay on showed no
 error.
