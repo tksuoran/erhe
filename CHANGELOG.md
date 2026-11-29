@@ -9,6 +9,14 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::terrain`: the color layer, a tint and a wetness per sample (`doc/erhe/terrain.md` "Color layer", "Color
+  byte form") - `Color_sample`; `Region::get_color()`, `get_color_sample()`, `set_color_sample()` and
+  `is_color_neutral()`; `Terrain_data::find_color_sample()`, `set_color_sample()`, `gather_color()`, `read_color()`,
+  `write_color()` and `hash_color()`; `Color_layer` and `Color_stroke_record`; `Color_operation` (`tint`, `wet`, `dry`)
+  with `is_valid_color_operation()` and `c_str()`, `Color_dab`, `Color_dab_scratch`, `is_valid_color_dab()`,
+  `move_tint()` and `apply_color_dab()` (`terrain_color.hpp`); `color_bytes_magic`, `color_bytes_version`,
+  `color_bytes_header_size`, `Color_read_result` with `c_str()`, `get_color_byte_size()`, `write_color_bytes()` and
+  `read_color_bytes()`. `make_resampled_terrain()` carries the layer.
 - `erhe::terrain`: the walkability class of the chunk vertices (`doc/erhe/terrain.md` "Chunk meshes", "Navigation
   triangles") - `Chunk_walkability` (`none`, `emit`), `Chunk_build_settings::walkability` and
   `walkability_parameters`, `Chunk_mesh_buffers::walkability` and `walkability_scratch`; `get_walkability_reach()`,

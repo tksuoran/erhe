@@ -344,4 +344,77 @@ auto read_walkability_bytes(const std::span<const std::byte> bytes, const int ex
     return result;
 }
 
+auto c_str(const Color_read_result result) -> const char*
+{
+    switch (result) {
+        case Color_read_result::ok:                  return "ok";
+        case Color_read_result::truncated:           return "truncated";
+        case Color_read_result::bad_magic:           return "bad magic";
+        case Color_read_result::unsupported_version: return "unsupported version";
+        case Color_read_result::size_mismatch:       return "region size mismatch";
+        case Color_read_result::trailing_bytes:      return "trailing bytes";
+    }
+    return "?";
+}
+
+auto get_color_byte_size(const int region_size) -> std::size_t
+{
+    const std::size_t sample_count = static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size);
+    return color_bytes_header_size + (4 * sample_count);
+}
+
+void write_color_bytes(const Region& region, std::vector<std::byte>& out)
+{
+    out.clear();
+    out.reserve(get_color_byte_size(region.get_size()));
+    put_u32(out, color_bytes_magic);
+    put_u32(out, color_bytes_version);
+    put_u32(out, static_cast<std::uint32_t>(region.get_size()));
+    for (const Color_sample sample : region.get_color()) {
+        out.push_back(static_cast<std::byte>(sample.tint.r));
+        out.push_back(static_cast<std::byte>(sample.tint.g));
+        out.push_back(static_cast<std::byte>(sample.tint.b));
+        out.push_back(static_cast<std::byte>(sample.wetness));
+    }
+}
+
+auto read_color_bytes(const std::span<const std::byte> bytes, const int expected_region_size, Region& out) -> Color_read_result
+{
+    ERHE_VERIFY(out.get_size() == expected_region_size);
+    Color_read_result result = Color_read_result::ok;
+    if (bytes.size() < color_bytes_header_size) {
+        result = Color_read_result::truncated;
+    } else if (get_u32(bytes, 0) != color_bytes_magic) {
+        result = Color_read_result::bad_magic;
+    } else if (get_u32(bytes, 4) != color_bytes_version) {
+        result = Color_read_result::unsupported_version;
+    } else if (get_u32(bytes, 8) != static_cast<std::uint32_t>(expected_region_size)) {
+        result = Color_read_result::size_mismatch;
+    } else if (bytes.size() < get_color_byte_size(expected_region_size)) {
+        result = Color_read_result::truncated;
+    } else if (bytes.size() > get_color_byte_size(expected_region_size)) {
+        result = Color_read_result::trailing_bytes;
+    }
+    if (result != Color_read_result::ok) {
+        log_terrain->debug("color bytes rejected: {} ({} bytes)", c_str(result), bytes.size());
+        return result;
+    }
+    const int size = out.get_size();
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            const std::size_t offset = color_bytes_header_size + (4 * ((static_cast<std::size_t>(j) * static_cast<std::size_t>(size)) + static_cast<std::size_t>(i)));
+            const Color_sample sample{
+                .tint = glm::u8vec3{
+                    static_cast<std::uint8_t>(bytes[offset]),
+                    static_cast<std::uint8_t>(bytes[offset + 1]),
+                    static_cast<std::uint8_t>(bytes[offset + 2])
+                },
+                .wetness = static_cast<std::uint8_t>(bytes[offset + 3])
+            };
+            out.set_color_sample(i, j, sample);
+        }
+    }
+    return result;
+}
+
 }

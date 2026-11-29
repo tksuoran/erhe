@@ -5,6 +5,7 @@
 #include "erhe_hash/content_hash.hpp"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/type_precision.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -66,6 +67,22 @@ enum class Walkability : std::uint8_t
 [[nodiscard]] auto is_valid_walkability(Walkability value) -> bool;
 [[nodiscard]] auto c_str(Walkability value) -> const char*;
 
+// One sample of the color layer (doc/erhe/terrain.md "Color layer"); the default is neutral: white, dry.
+class Color_sample
+{
+public:
+    [[nodiscard]] auto is_neutral() const -> bool
+    {
+        return *this == Color_sample{};
+    }
+    auto operator==(const Color_sample& other) const -> bool = default;
+
+    glm::u8vec3  tint   {255, 255, 255}; // unorm8 factors of the base color
+    std::uint8_t wetness{0};             // unorm8
+};
+static_assert(sizeof(Color_sample) == 4);
+static_assert(std::is_trivially_copyable_v<Color_sample>);
+
 // Whether a region holds texture displacements (doc/erhe/terrain.md "Texture displacements").
 enum class Region_displacements : unsigned int
 {
@@ -73,8 +90,8 @@ enum class Region_displacements : unsigned int
     present
 };
 
-// The heights, surface map and walkability layer of one region: region size squared samples each, row major with j
-// as the row; with Region_displacements::present also as many texture displacements.
+// The heights, surface map, walkability layer and color layer of one region: region size squared samples each, row
+// major with j as the row; with Region_displacements::present also as many texture displacements.
 class Region
 {
 public:
@@ -99,6 +116,11 @@ public:
     void set_walkability_sample(int i, int j, Walkability value);
     [[nodiscard]] auto is_walkability_automatic() const -> bool;
 
+    [[nodiscard]] auto get_color       () const -> std::span<const Color_sample>;
+    [[nodiscard]] auto get_color_sample(int i, int j) const -> Color_sample;
+    void set_color_sample(int i, int j, Color_sample sample);
+    [[nodiscard]] auto is_color_neutral() const -> bool;
+
     // In region units; empty when the region holds none. Presence is fixed at construction, values are writable.
     [[nodiscard]] auto has_texture_displacements() const -> bool;
     [[nodiscard]] auto get_texture_displacements() const -> std::span<const glm::vec2>;
@@ -111,11 +133,13 @@ private:
     friend class Terrain_data;
     [[nodiscard]] auto get_surface_storage() -> std::span<Surface_sample>;
     [[nodiscard]] auto get_walkability_storage() -> std::span<Walkability>;
+    [[nodiscard]] auto get_color_storage() -> std::span<Color_sample>;
 
     int                         m_size{0};
     std::vector<float>          m_heights;
     std::vector<Surface_sample> m_surface;
     std::vector<Walkability>    m_walkability;
+    std::vector<Color_sample>   m_color;
     std::vector<glm::vec2>      m_texture_displacements;
 };
 
@@ -251,6 +275,9 @@ public:
     [[nodiscard]] auto find_walkability_sample(glm::ivec2 sample) const -> const Walkability*;
     // False when the sample is not allocated; the value must be one of Walkability (ERHE_VERIFY).
     auto set_walkability_sample(glm::ivec2 sample, Walkability value) -> bool;
+    [[nodiscard]] auto find_color_sample(glm::ivec2 sample) const -> const Color_sample*;
+    // False when the sample is not allocated.
+    auto set_color_sample(glm::ivec2 sample, Color_sample value) -> bool;
     [[nodiscard]] auto is_allocated(glm::ivec2 sample) const -> bool;
     // Quad (i, j) spans samples (i, j) .. (i + 1, j + 1) and exists when all four are allocated.
     [[nodiscard]] auto has_quad    (glm::ivec2 quad) const -> bool;
@@ -279,6 +306,8 @@ public:
     [[nodiscard]] auto hash_surface() const -> erhe::hash::Content_hash;
     // XXH3-128 over every region in Region_map order: its coordinate, then its walkability as 1 byte per sample.
     [[nodiscard]] auto hash_walkability() const -> erhe::hash::Content_hash;
+    // XXH3-128 over every region in Region_map order: its coordinate, then its color samples as 4 bytes each.
+    [[nodiscard]] auto hash_color() const -> erhe::hash::Content_hash;
 
     // Texture displacements: every region holds them exactly when the terrain has a record.
     [[nodiscard]] auto has_texture_displacements() const -> bool;
@@ -312,6 +341,10 @@ public:
     void read_walkability  (const Sample_rectangle& rectangle, std::span<Walkability> out) const;
     // The written source values must be ones of Walkability (ERHE_VERIFY).
     void write_walkability (const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const Walkability> source);
+    // The color layer counterparts; gather_color() gives unallocated samples the neutral sample.
+    void gather_color(const Sample_rectangle& rectangle, std::vector<Color_sample>& out_samples) const;
+    void read_color  (const Sample_rectangle& rectangle, std::span<Color_sample> out) const;
+    void write_color (const Sample_rectangle& target, const Sample_rectangle& source_rectangle, std::span<const Color_sample> source);
 
 private:
     template <typename Sample, typename Self, typename Get_span>

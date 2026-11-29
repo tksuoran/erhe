@@ -111,6 +111,11 @@ void upsample_region(const Terrain_data& source, const glm::ivec2 coordinate, Re
             target.set_walkability_sample((2 * i) + 1, (2 * j),     walkability);
             target.set_walkability_sample((2 * i),     (2 * j) + 1, walkability);
             target.set_walkability_sample((2 * i) + 1, (2 * j) + 1, walkability);
+            const Color_sample color = own->get_color_sample(i, j);
+            target.set_color_sample((2 * i),     (2 * j),     color);
+            target.set_color_sample((2 * i) + 1, (2 * j),     color);
+            target.set_color_sample((2 * i),     (2 * j) + 1, color);
+            target.set_color_sample((2 * i) + 1, (2 * j) + 1, color);
         }
     }
 }
@@ -123,6 +128,7 @@ void downsample_region(const Region& source, Region& target)
             target.set_height            (i, j, source.get_height            (2 * i, 2 * j));
             target.set_surface_sample    (i, j, source.get_surface_sample    (2 * i, 2 * j));
             target.set_walkability_sample(i, j, source.get_walkability_sample(2 * i, 2 * j));
+            target.set_color_sample      (i, j, source.get_color_sample      (2 * i, 2 * j));
             if (source.has_texture_displacements()) {
                 target.set_texture_displacement(i, j, source.get_texture_displacement(2 * i, 2 * j));
             }

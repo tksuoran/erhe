@@ -17,6 +17,8 @@ erhe_target_sources_grouped(
     erhe_terrain/sample_rectangle.hpp
     erhe_terrain/terrain_brush.cpp
     erhe_terrain/terrain_brush.hpp
+    erhe_terrain/terrain_color.cpp
+    erhe_terrain/terrain_color.hpp
     erhe_terrain/terrain_chunk.cpp
     erhe_terrain/terrain_chunk.hpp
     erhe_terrain/terrain_curvature.cpp

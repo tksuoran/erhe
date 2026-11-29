@@ -410,6 +410,16 @@ void Walkability_layer::write(Terrain_data& terrain, const Sample_rectangle& rec
     terrain.write_walkability(rectangle, rectangle, source);
 }
 
+void Color_layer::read(const Terrain_data& terrain, const Sample_rectangle& rectangle, const std::span<Sample> out)
+{
+    terrain.read_color(rectangle, out);
+}
+
+void Color_layer::write(Terrain_data& terrain, const Sample_rectangle& rectangle, const std::span<const Sample> source)
+{
+    terrain.write_color(rectangle, rectangle, source);
+}
+
 template <typename Layer>
 auto Tile_record<Layer>::get_tile_rectangle(const glm::ivec2 tile) -> Sample_rectangle
 {
@@ -539,5 +549,6 @@ auto Tile_record<Layer>::get_bounds() const -> Sample_rectangle
 template class Tile_record<Height_layer>;
 template class Tile_record<Surface_layer>;
 template class Tile_record<Walkability_layer>;
+template class Tile_record<Color_layer>;
 
 }

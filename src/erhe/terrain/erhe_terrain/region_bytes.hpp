@@ -120,4 +120,30 @@ void write_walkability_bytes(const Region& region, std::vector<std::byte>& out);
 // Reads a walkability layer of `expected_region_size` into `out` (of that size); written only when the result is ok.
 [[nodiscard]] auto read_walkability_bytes(std::span<const std::byte> bytes, int expected_region_size, Region& out) -> Walkability_read_result;
 
+// The byte form of a region's color layer (doc/erhe/terrain.md "Color byte form"): a 12 byte header, then per sample
+// red, green, blue and wetness.
+static constexpr std::uint32_t color_bytes_magic       = 0x4c435245u; // "ERCL" little endian
+static constexpr std::uint32_t color_bytes_version     = 1;
+static constexpr std::size_t   color_bytes_header_size = 12;
+
+enum class Color_read_result : unsigned int
+{
+    ok = 0,
+    truncated,           // shorter than the header or the samples
+    bad_magic,
+    unsupported_version,
+    size_mismatch,       // the header's region size is not the expected one
+    trailing_bytes
+};
+
+[[nodiscard]] auto c_str(Color_read_result result) -> const char*;
+
+[[nodiscard]] auto get_color_byte_size(int region_size) -> std::size_t;
+
+// Clears `out` and writes the byte form of the region's color layer into it.
+void write_color_bytes(const Region& region, std::vector<std::byte>& out);
+
+// Reads a color layer of `expected_region_size` into `out` (of that size); written only when the result is ok.
+[[nodiscard]] auto read_color_bytes(std::span<const std::byte> bytes, int expected_region_size, Region& out) -> Color_read_result;
+
 }

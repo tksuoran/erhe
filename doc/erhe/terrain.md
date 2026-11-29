@@ -7,7 +7,8 @@ Stability: experimental
 `erhe::terrain` is a height map terrain as data and arithmetic: the sample
 grid and its regions, region fills, brush dabs and the stroke record, height
 and normal queries, the surface map with its brush and rule, the walkability
-layer with its brush and the navigation triangles, the chunk mesh builder, resampling, the area preserving texture map solver, the isotropic
+layer with its brush and the navigation triangles, the color layer with its
+brush, the chunk mesh builder, resampling, the area preserving texture map solver, the isotropic
 texture map with its curvature pass, the texture displacements and the byte
 forms of a region. It
 is layer one of `doc/plans/terrain_design.md` D1; the editor puts a terrain
@@ -35,13 +36,15 @@ into a scene. Every function runs on whichever thread owns the
 ## Key Types
 
 - `Region` -- region size squared `float` heights in metres and as many
-  `Surface_sample`s and `Walkability` values, all row major with j as the row; with
+  `Surface_sample`s, `Walkability` values and `Color_sample`s, all row major with j as the row; with
   `Region_displacements::present` (fixed at construction) also as many
   texture displacements ("Texture displacements").
 - `Surface_sample` -- 4 bytes: base entry, overlay entry, blend, flags
   ("Surface map").
 - `Walkability` -- 1 byte: `automatic` (0), `walkable` (1), `blocked` (2)
   ("Walkability layer").
+- `Color_sample` -- 4 bytes: `tint` (red, green, blue, unorm8) and
+  `wetness` (unorm8); neutral is white and 0 ("Color layer").
 - `Terrain_data` -- sample spacing (0.25 to 16 m, default 1) and region size
   (64, 128, 256, 512 or 1024, default 256), both fixed at construction, and
   a `Region_map` (a `std::map` ordered by j, then i).
@@ -67,7 +70,8 @@ into a scene. Every function runs on whichever thread owns the
   per tile of 32 x 32 samples: `Stroke_record` over the heights
   (`Height_layer`), `Surface_stroke_record` over the surface map
   (`Surface_layer`), `Walkability_stroke_record` over the walkability layer
-  (`Walkability_layer`). A stroke edits one of the three.
+  (`Walkability_layer`), `Color_stroke_record` over the color layer
+  (`Color_layer`). A stroke edits one of the four.
 - `Surface_dab` -- operation (`Surface_operation::paint`, `spray`,
   `unpaint`, `smooth`, `smudge`), centre, radius, strength, falloff and time
   step as in `Brush_dab`, the palette entry, the rule and snow height (a
@@ -79,6 +83,10 @@ into a scene. Every function runs on whichever thread owns the
   a `std::optional`; one that is not set counts as entry 0.
 - `Walkability_dab` -- centre, radius, shape, centre height and the value to
   write; `Walkability_dab_scratch` holds its buffers.
+- `Color_dab` -- operation (`Color_operation::tint`, `wet`, `dry`), centre,
+  radius, strength, falloff and time step as in `Brush_dab`, the tint's
+  target `color`, the dither `sequence` as in `Surface_dab`, shape and centre
+  height; `Color_dab_scratch` holds its buffers.
 - `Walkability_parameters` -- the slope limit in radians and the smoothing
   radius in metres; `Walkability_field` -- the slope and the score of each
   sample; `Navigation_triangles` -- positions, indices and one
@@ -154,12 +162,17 @@ into a scene. Every function runs on whichever thread owns the
   `gather_surface()`, `read_surface()` and `write_surface()` do the same for
   the surface map (unallocated samples gather as zero), and
   `gather_walkability()`, `read_walkability()` and `write_walkability()` for
-  the walkability layer (unallocated samples gather as `automatic`).
-  `find_surface_sample()` and `find_walkability_sample()` are nullptr where
-  no region is allocated.
+  the walkability layer (unallocated samples gather as `automatic`), and
+  `gather_color()`, `read_color()` and `write_color()` for the color layer
+  (unallocated samples gather as neutral). `find_surface_sample()`,
+  `find_walkability_sample()` and `find_color_sample()` are nullptr where no
+  region is allocated.
 - `hash_walkability()`: XXH3-128 over every region in `Region_map` order, each
   as its coordinate (two 64-bit little endian integers) followed by its
   walkability values as 1 byte each.
+- `hash_color()`: XXH3-128 over every region in `Region_map` order, each as
+  its coordinate (two 64-bit little endian integers) followed by its color
+  samples as 4 bytes each (red, green, blue, wetness).
 - `fill_region(terrain, region, fill)` writes every sample of an allocated
   region; `sample_noise()` is the noise of one local position. The fill
   height is finite and the noise parameters pass
@@ -556,6 +569,46 @@ The painted part of a terrain's walkability for the navigation mesh
   centre, radius and centre height finite, the radius in (0,
   `get_max_dab_radius()`], the shape and the value of their enums.
 
+## Color layer
+
+A painted tint and wetness per sample, the data of
+`doc/plans/terrain_materials.md` F1 and F2 (D1, D2).
+
+- A `Color_sample` per sample: `tint`, three unorm8 factors of the base
+  color, and `wetness`, unorm8. The neutral sample is white and dry, the
+  look of an unpainted terrain; every bit pattern is a valid sample. The
+  layer is allocated with the region, all neutral, 4 bytes per sample (256 KB
+  for a region of 256); `Region::is_color_neutral()` scans for another
+  sample, so a store skips a region without one. The writers
+  `Region::set_color_sample()`, `Terrain_data::set_color_sample()` (false
+  where no region is allocated) and `write_color()` take any sample.
+- The layer is part of the `Region`, so it follows the region through
+  `remove_region()` and `insert_region()`, and a resample carries it
+  ("Resampling"). A sample reads no neighbour, so a changed rectangle dirties
+  the chunks of `get_surface_dirty_chunk_rectangle()`.
+- `apply_color_dab(terrain, dab, scratch, record)` changes the allocated
+  samples with a positive `get_shape_weight()` (shape, falloff, centre
+  height: "Brush dabs") and returns the rectangle of samples whose value
+  changed; with a `Color_stroke_record` it captures their tiles first, as
+  `apply_dab()` does. A sample of weight w takes `strength * w * time_step *
+  255` units, strength in full ranges per second as spray's, dithered by
+  `get_spray_dither(sample, dab.sequence)`, so a weak dab keeps its mean rate
+  and the same stroke gives the same result. A dab whose `strength *
+  time_step` is not positive changes nothing. `is_valid_color_dab()` is its
+  precondition (`ERHE_VERIFY`): the dab shape valid (`is_valid_dab_shape()`),
+  the centre height finite, the operation and the shape values of their
+  enums.
+  - `tint`: `move_tint(tint, dab.color, units, dither)`. The channel
+    farthest from the target steps floor(units + dither) toward it; each other
+    channel steps to the nearest whole point of the line from the tint to the
+    target at that step (round half up of span * step / distance), so the
+    color stays within half a unit of the line it started on and never
+    passes the target. Units at least the farthest distance give the target
+    exactly; a weak dab steps no channel until its dither carries a unit.
+    Painting white takes a tint off. The wetness is left as it is.
+  - `wet` and `dry`: the wetness rises or falls by `get_spray_units()` of
+    the units, saturating at 255 and 0. The tint is left as it is.
+
 ## Navigation triangles
 
 The terrain's input to the navigation mesh
@@ -677,7 +730,9 @@ its own sample limit.
   after an upsample is the original bit for bit, heights and surface map.
 - The surface map follows the heights: upsample gives new samples (2i + a,
   2j + b), a and b in {0, 1}, the surface sample of old (i, j); downsample
-  keeps that of old (2i, 2j). The walkability layer follows the same rule.
+  keeps that of old (2i, 2j). The walkability and color layers follow the
+  same rule: each new sample takes the nearest old sample, the tie between
+  two old samples going to old (i, j).
   Region sizes are even (64 to 1024), so every new region has exactly the
   samples of its old one; a painted border moves by a quarter of an old
   spacing toward +x and +z in an upsample.
@@ -690,8 +745,9 @@ its own sample limit.
   bit for bit whatever the rounding of the means. The new data's record is
   the old one with `out_of_date` freshness: the heights the map was solved
   for are gone.
-- The new data is built once, region by region; it holds 8 bytes per new
-  sample (128 MiB at 4096 x 4096 samples) beside the source.
+- The new data is built once, region by region; it holds 13 bytes per new
+  sample (heights, surface, walkability and color layers; 208 MiB at 4096 x
+  4096 samples), 8 more with texture displacements, beside the source.
 
 ## Area transport
 
@@ -1240,6 +1296,17 @@ has a `bad_magic`, an `unsupported_version`, a `size_mismatch`,
 `trailing_bytes` or an `unknown_value` (a byte of 3 or more), and logs the
 reason at debug level.
 
+## Color byte form
+
+The color layer of a region is a block of its own beside the other blocks.
+`write_color_bytes()` writes, all little endian: the magic `ERCL` (u32
+0x4c435245), the version (u32, 1), the region size (u32), then per sample in
+row order its red, green, blue and wetness bytes. `read_color_bytes(bytes,
+expected_region_size, region)` writes the region's layer only when the result
+is `Color_read_result::ok`; it rejects a payload that is `truncated`, has a
+`bad_magic`, an `unsupported_version`, a `size_mismatch` or `trailing_bytes`
+(every sample byte is valid), and logs the reason at debug level.
+
 ## Displacement byte form
 
 The texture displacements of a region are a block of their own beside the
@@ -1355,7 +1422,15 @@ leaving out a cliff, a dab of the value already there changing nothing, the
 stroke record round trip with the heights and the surface map untouched, the
 byte form and its rejections, `hash_walkability()`, the upsample's four
 copies, a downsample of the upsample bit for bit and a downsample keeping
-every second sample), the navigation triangles (the score's arithmetic, the
+every second sample), the color layer (new regions neutral and the layer
+kept through remove and insert, the tint step's arithmetic, a full range in
+60 dabs at strength 1, a weak tint keeping its mean rate, monotone and
+reaching its target exactly, the tint within half a unit of its line,
+falloff and a zero rate, wet and dry saturating and leaving the tint, the
+sphere leaving out a cliff, a dab across a region seam and beyond the
+allocated samples, determinism, the stroke record round trip with the other
+layers untouched, the byte form and its rejections, `hash_color()`, the
+upsample's four copies and the downsample), the navigation triangles (the score's arithmetic, the
 slope of a plane with and without smoothing, smoothing removing sample scale
 noise, the zero line on a ring of constant slope against the analytic
 circles, the triangle areas summing to the surface over an L of noise

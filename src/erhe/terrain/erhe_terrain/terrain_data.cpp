@@ -51,6 +51,7 @@ Region::Region(const int region_size, const Region_displacements displacements)
     , m_heights(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), 0.0f)
     , m_surface(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Surface_sample{})
     , m_walkability(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Walkability::automatic)
+    , m_color(static_cast<std::size_t>(region_size) * static_cast<std::size_t>(region_size), Color_sample{})
 {
     ERHE_VERIFY(is_valid_region_size(region_size));
     if (displacements == Region_displacements::present) {
@@ -161,6 +162,31 @@ void Region::set_walkability_sample(const int i, const int j, const Walkability 
 auto Region::is_walkability_automatic() const -> bool
 {
     return std::all_of(m_walkability.begin(), m_walkability.end(), [](const Walkability value) { return value == Walkability::automatic; });
+}
+
+auto Region::get_color_storage() -> std::span<Color_sample>
+{
+    return std::span<Color_sample>{m_color};
+}
+
+auto Region::get_color() const -> std::span<const Color_sample>
+{
+    return std::span<const Color_sample>{m_color};
+}
+
+auto Region::get_color_sample(const int i, const int j) const -> Color_sample
+{
+    return m_color[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)];
+}
+
+void Region::set_color_sample(const int i, const int j, const Color_sample sample)
+{
+    m_color[(static_cast<std::size_t>(j) * static_cast<std::size_t>(m_size)) + static_cast<std::size_t>(i)] = sample;
+}
+
+auto Region::is_color_neutral() const -> bool
+{
+    return std::all_of(m_color.begin(), m_color.end(), [](const Color_sample sample) { return sample.is_neutral(); });
 }
 
 auto Region::get_surface_storage() -> std::span<Surface_sample>
@@ -353,6 +379,21 @@ auto Terrain_data::set_walkability_sample(const glm::ivec2 sample, const Walkabi
 {
     ERHE_VERIFY(is_valid_walkability(value));
     Walkability* const target = find_sample_in<Walkability>(*this, sample, [](Region& region) { return region.get_walkability_storage(); });
+    if (target == nullptr) {
+        return false;
+    }
+    *target = value;
+    return true;
+}
+
+auto Terrain_data::find_color_sample(const glm::ivec2 sample) const -> const Color_sample*
+{
+    return find_sample_in<const Color_sample>(*this, sample, [](const Region& region) { return region.get_color(); });
+}
+
+auto Terrain_data::set_color_sample(const glm::ivec2 sample, const Color_sample value) -> bool
+{
+    Color_sample* const target = find_sample_in<Color_sample>(*this, sample, [](Region& region) { return region.get_color_storage(); });
     if (target == nullptr) {
         return false;
     }
@@ -566,6 +607,18 @@ auto Terrain_data::hash_walkability() const -> erhe::hash::Content_hash
     return hasher.finish();
 }
 
+auto Terrain_data::hash_color() const -> erhe::hash::Content_hash
+{
+    erhe::hash::Xxh3_128_hasher hasher;
+    for (const Region_map::value_type& entry : m_regions) {
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.x)));
+        hasher.update_u64_le(static_cast<std::uint64_t>(static_cast<std::int64_t>(entry.first.y)));
+        // Four single byte fields (red, green, blue, wetness): the same bytes on every byte order.
+        hasher.update(std::as_bytes(entry.second->get_color()));
+    }
+    return hasher.finish();
+}
+
 template <typename Visit>
 void Terrain_data::for_each_region_overlap(const Sample_rectangle& rectangle, Visit&& visit) const
 {
@@ -706,6 +759,23 @@ void Terrain_data::write_walkability(const Sample_rectangle& target, const Sampl
         }
     }
     write_samples<Walkability>(target, source_rectangle, source, [](Region& region) { return region.get_walkability_storage(); });
+}
+
+void Terrain_data::gather_color(const Sample_rectangle& rectangle, std::vector<Color_sample>& out_samples) const
+{
+    const std::size_t count = static_cast<std::size_t>(rectangle.width()) * static_cast<std::size_t>(rectangle.height());
+    out_samples.assign(count, Color_sample{});
+    read_color(rectangle, std::span<Color_sample>{out_samples});
+}
+
+void Terrain_data::read_color(const Sample_rectangle& rectangle, const std::span<Color_sample> out) const
+{
+    read_samples<Color_sample>(rectangle, out, [](const Region& region) { return region.get_color(); });
+}
+
+void Terrain_data::write_color(const Sample_rectangle& target, const Sample_rectangle& source_rectangle, const std::span<const Color_sample> source)
+{
+    write_samples<Color_sample>(target, source_rectangle, source, [](Region& region) { return region.get_color_storage(); });
 }
 
 auto Terrain_data::has_texture_displacements() const -> bool
