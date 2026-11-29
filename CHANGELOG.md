@@ -489,6 +489,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::terrain`: `Transport_parameters::cancel_requested` is also called at the start of each level, not only
+  before each iteration (`doc/erhe/terrain.md` "Area transport").
 - `erhe::terrain`: `Brush_dab::strength` of a smudge dab and `Surface_dab::strength` of a material smudge dab are the
   pickup rate of the carried patch; `apply_dab()` and `apply_surface_dab()` refuse a smudge dab (`ERHE_VERIFY`):
   `apply_smudge_dab()` and `apply_surface_smudge_dab()` apply it.

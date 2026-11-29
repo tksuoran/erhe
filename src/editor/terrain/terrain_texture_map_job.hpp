@@ -57,7 +57,7 @@ enum class Texture_map_job_outcome : unsigned int
 [[nodiscard]] auto c_str(Texture_map_job_state state) -> const char*;
 [[nodiscard]] auto c_str(Texture_map_job_outcome outcome) -> const char*;
 
-// The orchestrator's choice, for the user to overrule (doc/editor/terrain.md "Texture coordinates").
+// The method a generate uses when none is named (doc/editor/terrain.md "Texture coordinates").
 static constexpr erhe::terrain::Texture_map_method default_texture_map_method = erhe::terrain::Texture_map_method::isotropic;
 
 // What a generate solves with: the method and the parameters of each solver.

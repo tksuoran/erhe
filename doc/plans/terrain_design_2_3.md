@@ -268,11 +268,14 @@ worktree at its own checks; the user's windowed test is open:
 Built on the user's instruction "skip testing, I'll test myself": the
 editor compiles (the merged `main` was built once in the headless tree),
 unit tests ran where the change has them, no editor run, no verify group,
-and the commits were cherry-picked without a review of the diff:
+and the commits were cherry-picked without a review of the diff. Their
+verify groups pass in a worktree (below), and the orchestrator has read
+the diffs of the save, the per button settings and the method;
+the user's windowed test of all four is open:
 
 - Three shader debug modes: Terrain Height Map, Terrain Layer Weights,
   Terrain Layer Blend Weights (`doc/erhe/shader_variants.md` "Terrain
-  layer debug modes"). Their shader code has never been compiled.
+  layer debug modes").
 - A scene save keeps every library texture and material
   (`doc/editor/scene_serialization.md`).
 - The Terrain tool: an operation and a palette entry per mouse button;
@@ -308,19 +311,12 @@ For the final pass, besides the list under "Build order":
 - Nothing was run on `main` after the cherry-picks; every verify group
   and unit test of the list above ran in a worktree at the commit's own
   state, or not at all.
-- Verify checks written and never run: the three debug modes
-  (`--only-surface`), the right button's own operation and entry and the
-  three new operations (`--only-sculpt`, `--only-surface`), the generate
-  methods (`--only-uv`); their numeric thresholds are estimates.
-- `--only-regions` after the Method combo and the Isotropy slider went
-  into the Texture Coordinates row.
-- `--only-surface` fails 5 of 79 checks (worktree run of 2026-11-29),
-  none about the brush shape or the smudges: a scene saved after a
-  palette material was deleted reopens with "palette entry 2 names
-  material 'Surface Snow', which the scene does not have" (3 checks and
-  the log check), and "material smooth blends the boundary on both
-  sides" (entry 3 at sample -39 falls below one half after 30 dabs).
-- The layered shader variant compile test with the three debug modes.
+- Passing in a worktree on 2026-11-29, each at its own commit, not yet
+  on the merged `main`: `--only-surface` 79 of 79 (the right paint check added after
+  it is 1 more), `--only-sculpt` 67 of 67, `--only-uv` 50 of 50,
+  `--only-regions` 53 of 53, and
+  `Layer_height_blend_gpu_test.standard_variants_compile` with the three
+  debug modes.
 - The Vulkan validation run with edge lines on (the indexed ribbon
   variants), with the Terrain UV source, with a height map, and with each
   debug mode.
