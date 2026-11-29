@@ -34,6 +34,7 @@ import tempfile
 import time
 
 from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+from mcp_viewport_isolation import isolate_viewport
 
 REPO_ROOT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSET_PATH = "res/editor/assets/skin_test/skin_test_3_boxes.glb"
@@ -200,8 +201,13 @@ class Editor:
             self.advance(3)
             new = [n for n in self.scene_names() if n not in before]
             if new:
+                self.isolate(new[0])
                 return new[0]
         raise RuntimeError("create_scene produced no scene")
+
+    def isolate(self, scene):
+        """A new scene's viewport opens as a hidden dock tab: make it the only shown viewport."""
+        isolate_viewport(self.call, scene_name=scene)
 
     def close_scene(self, scene):
         try:
@@ -591,23 +597,31 @@ def launch_editor(editor_exe):
     except OSError:
         pass
     env = dict(os.environ, ERHE_AI_DRIVER="1")
+    # The deterministic clock and the default dock layout (doc/testing.md "Verify scripts").
+    env.setdefault("ERHE_DETERMINISTIC_CLOCK", "1")
+    env.setdefault("ERHE_DEFAULT_LAYOUT", "1")
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     process = subprocess.Popen([exe], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 180.0
-    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+)")
+    pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(f"editor exited with {process.returncode} during startup; see logs/log.txt")
         try:
             with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()
-            match = pattern.search(text)
-            if match and ("Main loop: completed frame 12" in text):
-                return process, int(match.group(1))
+            ports = [int(m.group(1)) for m in pattern.finditer(text) if int(m.group(2)) == process.pid]
+            if ports and ("Main loop: completed frame 12" in text):
+                return process, ports[0]
         except OSError:
             pass
-        time.sleep(1.0)
+        # Before the MCP server answers, the log is the only report: read it again once the
+        # process has run a while longer, or at once when it exits.
+        try:
+            process.wait(timeout=0.1)
+        except subprocess.TimeoutExpired:
+            pass
     process.kill()
     raise RuntimeError("editor did not become ready")
 
@@ -1071,8 +1085,10 @@ def is_chain_cyan(p):
 
 
 def is_root_orange(p):
+    # The hue of ik_root_color (1, 0.4, 0.1), not its full brightness: the marker width is distance-scaled and a
+    # line thinner than a pixel fades by alpha (doc/erhe/renderer.md); its brightest pixel measured (177, 116, 59).
     r, g, b = p
-    return (r > 170) and (70 < g < 170) and (b < 90) and ((r - g) > 60)
+    return (r > 120) and ((0.55 * r) < g < (0.8 * r)) and (b < (0.45 * r))
 
 
 def is_pole_magenta(p):
@@ -1680,8 +1696,20 @@ def load_scene_file(e: Editor, path):
         new = [n for n in e.scene_names() if n not in before]
         if new:
             e.wait_idle()
+            e.isolate(new[0])
             return new[0]
     raise RuntimeError(f"load_scene produced no scene for {path}")
+
+
+def usd_supported(e: Editor):
+    """False when the editor is built without USD (ERHE_USD_LIBRARY=none): its describe_usd_file says so."""
+    try:
+        e.call("describe_usd_file", {"path": USD_PATH})
+    except RuntimeError as error:
+        if "USD support not built" in str(error):
+            return False
+        raise
+    return True
 
 
 def persisted_state(e: Editor, scene):
@@ -1729,10 +1757,14 @@ def section_7(rig: Rig):
         check_true("7.2 importing the saved .glb into another scene binds the pole to the imported copy",
                    (s["pole_node"] is not None) and (s["pole_reference"] == s["pole_node"]), f"{s}")
 
-        usd_scene = load_scene_file(e, USD_PATH)
-        opened.append(usd_scene)
-        formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
-        if formats.get(usd_scene) != "usd":
+        usd = usd_supported(e)
+        if usd:
+            usd_scene = load_scene_file(e, USD_PATH)
+            opened.append(usd_scene)
+            formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
+        if not usd:
+            print("  [SKIP] 7.3 USD save warning (the editor is built without USD)")
+        elif formats.get(usd_scene) != "usd":
             print(f"  [SKIP] 7.3 USD save warning ({USD_PATH} did not open as a USD scene)")
         else:
             e.call("import_gltf", {"scene_name": usd_scene, "path": ASSET_PATH})
@@ -1751,9 +1783,8 @@ def section_7(rig: Rig):
         for scene in reversed(opened):
             e.close_scene(scene)
         opened.clear()
-        deadline = time.monotonic() + 4.0
-        while time.monotonic() < deadline:
-            e.advance(4)
+        # The scene-close leak watchdog reports 60 frames after a close (editor.cpp).
+        e.call("wait_frames", {"frames": 90})
         leaked = "scene-close leak" in log_since(offset)
         check_true("7.4 closing the scenes logs no 'scene-close leak'", not leaked)
     finally:

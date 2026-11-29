@@ -147,6 +147,13 @@ editor: no time-based sleeps"):
   false` answers `probe_points` alone, which the gizmo grab helper uses for
   its probe call.
 
+The rigging scripts (`scripts/ik_interactive_pass_verify.py`,
+`scripts/skeleton_editing_verify.py`, `scripts/viewport_input_focus_verify.py`)
+launch through `ik_interactive_pass_verify.launch_editor()`, which sets the
+same two environment variables, and their `Editor.create_scene()` isolates the
+new scene's viewport (`scripts/mcp_viewport_isolation.py`): a new scene's
+viewport opens as a hidden dock tab behind the Default Scene's.
+
 `--timings` (level_tools_verify, curve_verify; `scripts/verify_timings.py`)
 prints where a run's time went: wall time per top-level check group, the time
 in each `Editor` wait (startup, wait_idle, save, close, ...), the sleeps by
