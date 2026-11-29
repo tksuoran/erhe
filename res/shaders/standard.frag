@@ -462,7 +462,7 @@ vec3 erhe_layer_debug_color_mix(float w[8])
 #if (ERHE_SHADER_DEBUG == 39) && !defined(ERHE_VARIANT_POSITION_PASS)
 // The terrain checker (doc/erhe/shader_variants.md "Terrain checker").
 const float c_terrain_checker_light        = 0.75;
-const float c_terrain_checker_dark         = 0.65;
+const float c_terrain_checker_dark         = 0.45;
 const float c_terrain_checker_v_dot_n_min  = 0.30;
 const float c_terrain_checker_tint         = 0.25;
 const vec3  c_terrain_checker_slope_hue    = vec3(1.20, 0.98, 0.78);
