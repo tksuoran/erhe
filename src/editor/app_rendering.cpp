@@ -734,6 +734,22 @@ App_rendering::App_rendering(
             not_selected
         );
     };
+    // The kept span tops (doc/editor/navigation.md "Span tops"), before the polygon fills, which draw over them.
+    make_composition_pass(
+        "Navigation span tops",
+        Composition_pass_data{
+            .ignore_exposure      {true},
+            .mesh_layers          {Mesh_layer_id::navigation_span_tops},
+            .blending_mode_policy {Blending_mode_policy::translucent_primitives_only},
+            .primitive_mode       {Primitive_mode::polygon_fill},
+            .filter               {filter_navigation_own_layer},
+            .is_enabled           {[](const Render_context& context) -> bool {
+                return context.scene_view.get_debug_visualizations_settings().navigation_span_tops;
+            }},
+            .get_depth_pull       {navigation_depth_pull}
+        },
+        not_selected
+    );
     make_navigation_fill("Navigation mesh reachable",   Mesh_layer_id::navigation,       filter_navigation_reachable,   Navigation_mesh_visualization::reachable);
     make_navigation_fill("Navigation mesh unreachable", Mesh_layer_id::navigation,       filter_navigation_unreachable, Navigation_mesh_visualization::all);
     make_navigation_fill("Navigation mesh steep",       Mesh_layer_id::navigation_steep, filter_navigation_own_layer,       Navigation_mesh_visualization::all);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "navigation/navigation_build_settings.hpp"
+#include "navigation/navigation_span_tops.hpp"
 
 #include <glm/glm.hpp>
 
@@ -183,6 +184,9 @@ public:
     [[nodiscard]] auto get_reachable_island_count  () const -> std::size_t;
     [[nodiscard]] auto get_totals                  () const -> Navigation_totals;
     [[nodiscard]] auto get_polygon_centroid        (uint32_t polygon) const -> glm::vec3;
+    // The span tops the build kept; null for a build without keep_span_tops and for a read mesh.
+    [[nodiscard]] auto get_span_tops               () const -> const Navigation_span_tops*;
+    void set_span_tops(std::unique_ptr<const Navigation_span_tops> span_tops);
 
 private:
     void fill_islands();
@@ -204,6 +208,7 @@ private:
     std::vector<uint64_t>                               m_polygon_refs;
     std::vector<Navigation_island>                      m_islands;
     std::size_t                                         m_reachable_island_count{0};
+    std::unique_ptr<const Navigation_span_tops>         m_span_tops;
 };
 
 } // namespace editor

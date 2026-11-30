@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -110,6 +111,17 @@ public:
     std::uint64_t bytes{0};
 };
 
+// The span tops of the installed mesh (doc/editor/navigation.md "Span tops").
+class Navigation_span_top_summary
+{
+public:
+    bool                                                  kept      {false};
+    std::size_t                                           span_count{0};
+    std::array<std::size_t, c_navigation_span_area_count> area_counts{};
+    std::size_t                                           tile_count{0};
+    std::size_t                                           bytes     {0};
+};
+
 class Navigation_status
 {
 public:
@@ -120,6 +132,7 @@ public:
     std::size_t                 build_count{0}; // full builds installed since the scene opened
     std::size_t                 flood_count{0}; // floods installed, a build's included
     std::optional<Navigation_item_state> item;
+    Navigation_span_top_summary span_tops;
 };
 
 // The terrain content its navigation triangles read: sample spacing, region size, heights (with the allocated regions)
@@ -156,7 +169,8 @@ public:
     Scene_navigation(const Scene_navigation&) = delete;
     auto operator=(const Scene_navigation&) -> Scene_navigation& = delete;
 
-    // Replaces the mesh, everything built with it and its visualization node within one call.
+    // Replaces the mesh, everything built with it and its visualization node within one call; span_tops_mesh (null
+    // without span tops) stays with the mesh under each of its visualization nodes.
     void install(
         std::shared_ptr<Navigation_mesh>      mesh,
         std::vector<Navigation_seed_result>&& seed_results,
@@ -164,6 +178,7 @@ public:
         std::vector<Navigation_seed>&&        seeds,
         std::vector<Navigation_input_entry>&& input,
         Navigation_build_statistics&&         statistics,
+        std::shared_ptr<erhe::scene::Mesh>    span_tops_mesh,
         std::shared_ptr<erhe::scene::Node>    visualization
     );
     // A flood of the installed mesh; false (nothing changed) when `mesh` is no longer the installed one.
@@ -274,13 +289,15 @@ private:
     void update_status_text_locked();
     // The islands and the flood from the installed seeds after a paint; m_mutex held.
     void reflood_locked();
-    // Detaches the previous node and attaches `visualization` under the scene root; m_mutex not held (the mesh hooks take it).
+    // Detaches the previous node and attaches `visualization`, with the span tops mesh under it, under the scene root;
+    // m_mutex not held (the mesh hooks take it).
     void replace_visualization(std::shared_ptr<erhe::scene::Node> visualization);
 
     Scene_root&                                                 m_scene_root;
     mutable std::mutex                                          m_mutex;
     std::shared_ptr<Navigation_mesh>                            m_mesh;
     std::shared_ptr<erhe::scene::Node>                          m_visualization; // "Navigation Mesh" (doc/editor/navigation.md "Visualization")
+    std::shared_ptr<erhe::scene::Mesh>                          m_span_tops_mesh; // of m_mesh: a flood or paint moves it to the new node
     std::vector<Navigation_seed_result>                         m_seed_results;
     Navigation_build_settings                                   m_settings;
     std::vector<Navigation_seed>                                m_seeds;

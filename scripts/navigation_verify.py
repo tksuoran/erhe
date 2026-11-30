@@ -49,9 +49,15 @@ settings, marks a seed on the floor and checks over MCP:
   walkable gives the built totals back; a blocked strip across the floor splits the island and cuts the far side
   off, painting it walkable restores the totals, undo and redo of both strokes; a flood alone keeps the paint, a
   build drops it and the old stroke's undo changes nothing; Save Scene, close and open keep it; a right drag of the
-  Navigation Paint tool paints blocked and records one undo entry.
+  Navigation Paint tool paints blocked and records one undo entry;
+- span tops (doc/editor/navigation.md "Span tops"): a build with keep_span_tops off keeps none; turning it on makes the
+  mesh stale (settings changed) and the next build keeps them (counted by area, the same polygons, the status text names
+  them) with the "Navigation Span Tops" mesh under the "Navigation Mesh" node; render_scene_image with
+  navigation_span_tops differs from one without over most of the floor; navigation_set_visualization span_tops sets the
+  viewports' toggle; a paint and a flood alone keep the same span tops mesh; turning it off makes the mesh stale and the
+  next build keeps none.
 
-Usage: python3 scripts/navigation_verify.py [--editor <binary>] [--keep]
+Usage: python3 scripts/navigation_verify.py [--editor <binary>] [--keep] [--only-span-tops]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
 """
 
@@ -243,11 +249,14 @@ def view_rect(lo, hi, y, margin):
     return (min(c0, c1) - margin, min(r0, r1) - margin, max(c0, c1) + margin, max(r0, r1) + margin)
 
 
-def render_view(editor, scene, path, mode):
+def render_view(editor, scene, path, mode, span_tops=None):
     camera = {"eye": [0.0, VIEW_HEIGHT, 0.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 0.0, -1.0],
               "fov_y_degrees": VIEW_FOV_Y, "near": 0.1, "far": 100.0}
-    return editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": VIEW_SIZE, "height": VIEW_SIZE,
-                                              "output": "png", "path": path, "navigation_mesh": mode})
+    arguments = {"scene": scene, "camera": camera, "width": VIEW_SIZE, "height": VIEW_SIZE, "output": "png", "path": path,
+                 "navigation_mesh": mode}
+    if span_tops is not None:
+        arguments["navigation_span_tops"] = span_tops
+    return editor.call("render_scene_image", arguments)
 
 
 def differing_pixels(path_a, path_b, threshold=8):
@@ -1047,6 +1056,108 @@ def check_paint_tool(editor, navigation, scene):
         editor.call("set_active_tool", {"tool": None})
 
 
+SPAN_TOP_COUNTS = ("span_top_count", "span_top_walkable_count", "span_top_steep_count", "span_top_none_count")
+
+
+def span_tops_node(editor, scene):
+    """The "Navigation Span Tops" node: (its record, its parent's name), or (None, None)."""
+    nodes = scene_nodes(editor, scene)
+    for node in nodes:
+        if node.get("name") == "Navigation Span Tops":
+            return node, node.get("parent")
+    return None, None
+
+
+def check_span_tops(editor, work):
+    """doc/editor/navigation.md "Span tops": keep_span_tops, the status, the mesh, its image, its reuse at a paint."""
+    directory = os.path.join(work, "span_tops")
+    os.makedirs(directory, exist_ok=True)
+    scene = editor.open_foreign(write_scene(work))
+    navigation = Navigation(editor, scene)
+    editor.set_export_settings(scene, {"navigation": {"tile_size": PAINT_TILE_SIZE}})
+    editor.call("navigation_set_seed", {"scene_name": scene, "node": "seed"})
+    job = navigation.build()
+    off = navigation.status()
+    check("span tops: a build with keep_span_tops off (the default) keeps none and has no span tops mesh",
+          (job.get("state") == "done") and (off.get("span_tops_kept") is False) and (off.get("span_top_count") == 0)
+          and ("span tops" not in off.get("status_text", "")) and (span_tops_node(editor, scene)[0] is None),
+          json.dumps({k: off.get(k) for k in ("span_tops_kept",) + SPAN_TOP_COUNTS}))
+    settings = editor.scene_settings(scene).get("export_settings", {}).get("navigation", {})
+    check("span tops: get_scene_settings lists keep_span_tops false", settings.get("keep_span_tops") is False, json.dumps(settings)[:300])
+
+    navigation.set_navigation({"keep_span_tops": True})
+    editor.wait_idle()
+    stale = navigation.status()
+    check("span tops: turning keep_span_tops on makes the mesh stale (settings changed)", stale.get("stale_reasons") == ["settings changed"],
+          json.dumps(stale.get("stale_reasons")))
+    job = navigation.build()
+    kept = navigation.status()
+    floor_columns = (20.0 / 0.15) ** 2
+    check("span tops: the build with keep_span_tops keeps them: current, counted by area (the floor's columns at least), "
+          "named in the status text",
+          (job.get("state") == "done") and not kept.get("stale") and kept.get("span_tops_kept")
+          and (kept.get("span_top_count", 0) >= 0.9 * floor_columns)
+          and (kept.get("span_top_count") == kept.get("span_top_walkable_count", 0) + kept.get("span_top_steep_count", 0) + kept.get("span_top_none_count", 0))
+          and (kept.get("span_top_walkable_count", 0) > 0) and (kept.get("span_top_none_count", 0) > 0)
+          and (kept.get("span_top_bytes", 0) > 2 * kept.get("span_top_count", 0)) and (kept.get("span_top_tile_count", 0) > 1)
+          and ("span tops kept" in kept.get("status_text", ""))
+          and (kept.get("polygon_count") == off.get("polygon_count")) and (kept.get("reachable_area") == off.get("reachable_area")),
+          json.dumps({k: kept.get(k) for k in ("span_tops_kept", "span_top_tile_count", "span_top_bytes", "status_text") + SPAN_TOP_COUNTS}))
+    print(f"INFO: span tops of the verify scene: {kept.get('span_top_count')} in {kept.get('span_top_tile_count')} tiles, "
+          f"{kept.get('span_top_bytes')} bytes; build {off.get('build_ms', 0.0):.0f} ms without, {kept.get('build_ms', 0.0):.0f} ms with", flush=True)
+    node, parent = span_tops_node(editor, scene)
+    check("span tops: the 'Navigation Span Tops' mesh is under the 'Navigation Mesh' node, a render proxy, not content",
+          (node is not None) and (parent == "Navigation Mesh") and node.get("render_proxy") and not node.get("content"),
+          json.dumps(node)[:400])
+
+    images = {}
+    for label, span_tops in (("without", None), ("with", True)):
+        images[label] = os.path.join(directory, f"span_tops_{label}.png")
+        reply = render_view(editor, scene, images[label], "off", span_tops)
+    floor_rect   = view_rect((FLOOR[0], FLOOR[1]), (FLOOR[2], FLOOR[3]), 0.0, 0.0)
+    floor_pixels = (floor_rect[2] - floor_rect[0]) * (floor_rect[3] - floor_rect[1])
+    changed      = [p for p in differing_pixels(images["with"], images["without"]) if inside(p, floor_rect)]
+    check("span tops: render_scene_image with navigation_span_tops differs from one without over most of the floor (and reports it)",
+          (len(changed) >= 0.5 * floor_pixels) and (reply.get("navigation_span_tops") is True),
+          f"{len(changed)} of {floor_pixels:.0f} floor pixels differ ({images['with']})")
+    print(f"INFO: span tops images {images['without']}, {images['with']}", flush=True)
+
+    viewports = editor.call("navigation_set_visualization", {"span_tops": True}).get("viewports", [])
+    refused   = editor.refusal("navigation_set_visualization", {"span_tops": "yes"})
+    check("span tops: navigation_set_visualization span_tops sets the viewports' toggle and keeps the mode; a non-boolean is refused",
+          (len(viewports) > 0) and all((v.get("span_tops") is True) and (v.get("mode") == "reachable") for v in viewports) and (refused is not None),
+          json.dumps({"viewports": viewports, "refused": refused})[:400])
+    editor.call("navigation_set_visualization", {"span_tops": False})
+
+    # A paint and a flood alone change no span: the one span tops mesh moves to the new visualization node.
+    painted = paint(editor, scene, "blocked", [list(PAINT_POINT)], 1.0)
+    after_paint, after_paint_parent = span_tops_node(editor, scene)
+    check("span tops: a paint keeps the span tops mesh (the same node id) under the new 'Navigation Mesh' node and their count",
+          (painted.get("changed_polygon_count", 0) > 0) and (after_paint is not None) and (after_paint.get("id") == node.get("id"))
+          and (after_paint_parent == "Navigation Mesh") and (navigation.status().get("span_top_count") == kept.get("span_top_count")),
+          f"before {json.dumps(node)[:200]}, after {json.dumps(after_paint)[:200]}")
+    navigation.set_navigation({"seed_search_radius": 2.0})
+    job = navigation.build()
+    flooded = navigation.status()
+    after_flood, _ = span_tops_node(editor, scene)
+    check("span tops: a flood alone keeps the span tops mesh and the span tops",
+          (job.get("state") == "done") and (flooded.get("flood_count") == kept.get("flood_count") + 1) and (flooded.get("build_count") == kept.get("build_count"))
+          and (after_flood is not None) and (after_flood.get("id") == node.get("id")) and (flooded.get("span_top_count") == kept.get("span_top_count")),
+          f"flood_count {kept.get('flood_count')} -> {flooded.get('flood_count')}, node {json.dumps(after_flood)[:200]}")
+    navigation.set_navigation({"seed_search_radius": 1.0})
+
+    navigation.set_navigation({"keep_span_tops": False})
+    editor.wait_idle()
+    stale_again = navigation.status()
+    job = navigation.build()
+    dropped = navigation.status()
+    check("span tops: turning keep_span_tops off makes the mesh stale (settings changed), and the build after it keeps none",
+          (stale_again.get("stale_reasons") == ["settings changed"]) and (job.get("state") == "done") and not dropped.get("stale")
+          and (dropped.get("span_tops_kept") is False) and (dropped.get("span_top_count") == 0) and (span_tops_node(editor, scene)[0] is None),
+          json.dumps({"stale_reasons": stale_again.get("stale_reasons"), "kept": dropped.get("span_tops_kept"), "count": dropped.get("span_top_count")}))
+    editor.close(scene)
+
+
 HEADLESS_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
 DEBUG_EDITOR    = "build/Ninja_Vulkan_Debug/bin/editor"
 
@@ -1060,6 +1171,7 @@ def main():
     parser.add_argument("--editor", default=default_editor(), help="editor binary (relative to the repository root or absolute); "
                         "default: the Linux headless tree's editor when it is built, else the Linux Debug tree's")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
+    parser.add_argument("--only-span-tops", action="store_true", help="run the span tops checks alone")
     args = parser.parse_args()
 
     start = time.monotonic()
@@ -1068,9 +1180,11 @@ def main():
     editor = None
     try:
         editor = Editor(args.editor)
-        run(editor, work)
-        check_saving(editor, work)
-        check_painting(editor, work)
+        if not args.only_span_tops:
+            run(editor, work)
+            check_saving(editor, work)
+            check_painting(editor, work)
+        check_span_tops(editor, work)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

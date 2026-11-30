@@ -67,9 +67,10 @@ the editor UI.
   selected style equal to the unselected one. Nothing about the view persists
   (no settings store). The shadow fit gets its aspect ratio from
   `Scene_view::get_camera_viewport()`, which it overrides. Its Debug
-  Visualization settings are the defaults with `navigation_mesh` and
-  `navigation_mesh_depth_bias` set from the request (`navigation_mesh`,
-  default `off`; `navigation_depth_bias`, default the setting's default),
+  Visualization settings are the defaults with `navigation_mesh`,
+  `navigation_span_tops` and `navigation_mesh_depth_bias` set from the
+  request (`navigation_mesh`, default `off`; `navigation_span_tops`, default
+  false; `navigation_depth_bias`, default the setting's default),
   which the navigation passes read (`doc/editor/navigation.md` "Visualization"). The edge-line passes the
   view draws get their feed as a viewport's do: `prepare_composition()`
   prepares it (`App_rendering::prepare_wide_line_feed()`, which feeds only

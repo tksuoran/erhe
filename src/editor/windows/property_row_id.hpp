@@ -345,6 +345,7 @@ enum class Property_row_id : uint32_t
     debug_navigation_seeds,
     debug_navigation_mesh,
     debug_navigation_mesh_depth_bias,
+    debug_navigation_span_tops,
     debug_physics,
     debug_raytrace,
     debug_joint_constraints_2,

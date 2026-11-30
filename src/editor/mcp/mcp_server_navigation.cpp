@@ -165,6 +165,13 @@ namespace {
         {"item",                    status.item.has_value()
             ? json{{"key", status.item->key}, {"made", status.item->made}, {"bytes", status.item->bytes}}
             : json(nullptr)},
+        {"span_tops_kept",          status.span_tops.kept},
+        {"span_top_count",          status.span_tops.span_count},
+        {"span_top_walkable_count", status.span_tops.area_counts[static_cast<std::size_t>(Navigation_span_area::walkable)]},
+        {"span_top_steep_count",    status.span_tops.area_counts[static_cast<std::size_t>(Navigation_span_area::steep)]},
+        {"span_top_none_count",     status.span_tops.area_counts[static_cast<std::size_t>(Navigation_span_area::none)]},
+        {"span_top_tile_count",     status.span_tops.tile_count},
+        {"span_top_bytes",          status.span_tops.bytes},
         {"status_text",             navigation.get_status_text()}
     };
 }
@@ -469,9 +476,14 @@ auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::s
     }
     const bool has_mode       = args.contains("mode");
     const bool has_depth_bias = args.contains("depth_bias");
-    if (!has_mode && !has_depth_bias) {
-        return make_error_content("Give 'mode', 'depth_bias' or both");
+    const bool has_span_tops  = args.contains("span_tops");
+    if (!has_mode && !has_depth_bias && !has_span_tops) {
+        return make_error_content("Give 'mode', 'depth_bias', 'span_tops' or several");
     }
+    if (has_span_tops && !args.at("span_tops").is_boolean()) {
+        return make_error_content("'span_tops' must be true or false");
+    }
+    const bool span_tops = has_span_tops && args.at("span_tops").get<bool>();
     Navigation_mesh_visualization mode{Navigation_mesh_visualization::reachable};
     if (has_mode) {
         const std::string mode_name = args.at("mode").is_string() ? args.at("mode").get<std::string>() : std::string{};
@@ -501,10 +513,14 @@ auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::s
         if (has_depth_bias) {
             settings.navigation_mesh_depth_bias = depth_bias;
         }
+        if (has_span_tops) {
+            settings.navigation_span_tops = span_tops;
+        }
         viewports.push_back(json{
             {"viewport",   viewport_window->get_title()},
             {"mode",       std::string{to_string(settings.navigation_mesh)}},
-            {"depth_bias", settings.navigation_mesh_depth_bias}
+            {"depth_bias", settings.navigation_mesh_depth_bias},
+            {"span_tops",  settings.navigation_span_tops}
         });
     }
     if (viewports.empty()) {
@@ -515,9 +531,10 @@ auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::s
         );
     }
     log_mcp->info(
-        "navigation_set_visualization: {}{} in {} viewport(s)",
+        "navigation_set_visualization: {}{}{} in {} viewport(s)",
         has_mode ? std::string{to_string(mode)} : std::string{"mode kept"},
         has_depth_bias ? fmt::format(", depth bias {} m", depth_bias) : std::string{},
+        has_span_tops ? fmt::format(", span tops {}", span_tops ? "on" : "off") : std::string{},
         viewports.size()
     );
     return make_json_content(json{{"viewports", viewports}}).dump();

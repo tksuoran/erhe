@@ -8,6 +8,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_build.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_mesh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_mesh_io.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_span_tops.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp
     test_navigation.cpp
 )

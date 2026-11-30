@@ -4,7 +4,7 @@ from erhe_codegen import *
 # (doc/editor/navigation.md "Settings"). Lengths in meters, angles in degrees.
 struct("Navigation_settings",
     reflect=True,
-    version=2,
+    version=3,
     short_desc="Navigation",
     long_desc="Settings the navigation mesh of the scene is built with (Recast Navigation).",
     fields=[
@@ -80,6 +80,9 @@ struct("Navigation_settings",
             short_desc="Terrain Slope Radius (m)",
             long_desc="A terrain's slope is of its heights smoothed over this radius; 0 gives the slope of the unsmoothed heights.",
             ui_min="0.0f", ui_max="10.0f", hard_min="0.0f"),
+        field("keep_span_tops", Bool, added_in=3, default="false",
+            short_desc="Keep Span Tops",
+            long_desc="The build keeps the top of every voxel span after the span filters, with its area, for the Navigation Span Tops debug visualization; heavy on a large terrain. A build setting: an edit makes the navigation mesh stale."),
         field("seed_search_radius", Float, added_in=1, default="1.0f",
             short_desc="Seed Search Radius (m)",
             long_desc="Horizontal half extent of the search for the polygon of a seed.",

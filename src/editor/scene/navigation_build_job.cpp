@@ -180,6 +180,7 @@ private:
     std::shared_ptr<Navigation_mesh>    m_installed_mesh;
 
     std::shared_ptr<Navigation_mesh>    m_mesh;
+    std::shared_ptr<erhe::primitive::Triangle_soup> m_span_tops_soup; // made on the worker, its mesh at the finish
     std::vector<Navigation_seed_result> m_seed_results;
     std::vector<uint8_t>                m_reachable;
     Navigation_build_statistics         m_statistics;
@@ -525,6 +526,10 @@ auto Navigation_build_job::run() -> bool
         return false;
     }
     m_mesh->set_reachable(m_reachable);
+    const Navigation_span_tops* const span_tops = m_mesh->get_span_tops();
+    if (span_tops != nullptr) {
+        m_span_tops_soup = make_navigation_span_tops_soup(*span_tops);
+    }
     return true;
 }
 
@@ -545,6 +550,9 @@ void Navigation_build_job::finish(App_context& context, const bool ok, Scene_sav
     Scene_navigation& navigation = scene_root->get_navigation();
     // Built here, on the main thread with the upload command buffer recording: the flood changes which polygons each mesh holds.
     std::shared_ptr<erhe::scene::Node> visualization = make_navigation_visualization(context, m_installed_mesh ? *m_installed_mesh : *m_mesh, m_reachable);
+    // A flood alone keeps the installed span tops mesh.
+    std::shared_ptr<erhe::scene::Mesh> span_tops_mesh = m_span_tops_soup ? make_navigation_span_tops_mesh(context, m_span_tops_soup) : std::shared_ptr<erhe::scene::Mesh>{};
+    m_span_tops_soup.reset();
     if (m_installed_mesh) {
         if (!navigation.install_flood(m_installed_mesh, m_reachable, std::move(m_seed_results), m_settings, std::move(m_seeds), m_statistics.flood_ms, std::move(visualization))) {
             result.error = fmt::format("{}: the navigation mesh was replaced while its flood ran", m_error_prefix);
@@ -552,7 +560,7 @@ void Navigation_build_job::finish(App_context& context, const bool ok, Scene_sav
             return;
         }
     } else {
-        navigation.install(m_mesh, std::move(m_seed_results), m_settings, std::move(m_seeds), std::move(m_input), std::move(m_statistics), std::move(visualization));
+        navigation.install(m_mesh, std::move(m_seed_results), m_settings, std::move(m_seeds), std::move(m_input), std::move(m_statistics), std::move(span_tops_mesh), std::move(visualization));
     }
     // The flood changes the reachable flags, so a flood alone is stored too.
     static_cast<void>(store_navigation_item(context, *scene_root, scene_root->get_source_path(), scene_root->get_editor_asset_record()));

@@ -633,6 +633,7 @@ Scene_image_capture::Scene_image_capture(App_context& context, const Scene_image
     m_view->set_lod_capture_objects(create_info.lod_capture_objects);
     m_view->get_debug_visualizations().edit_settings().navigation_mesh = create_info.navigation_mesh;
     m_view->get_debug_visualizations().edit_settings().navigation_mesh_depth_bias = create_info.navigation_mesh_depth_bias;
+    m_view->get_debug_visualizations().edit_settings().navigation_span_tops = create_info.navigation_span_tops;
 
     m_shadow_render_node = m_context.app_rendering->create_shadow_node_for_scene_view(
         *m_context.graphics_device,

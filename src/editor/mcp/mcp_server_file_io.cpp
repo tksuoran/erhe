@@ -2180,6 +2180,13 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         }
         navigation_depth_bias = value.get<float>();
     }
+    bool navigation_span_tops = false;
+    if (args.contains("navigation_span_tops")) {
+        if (!args["navigation_span_tops"].is_boolean()) {
+            return make_error_content("render_scene_image: navigation_span_tops must be true or false");
+        }
+        navigation_span_tops = args["navigation_span_tops"].get<bool>();
+    }
     if (has_camera_node) {
         const json& selector = args["camera_node"];
         for (const std::shared_ptr<erhe::scene::Camera>& candidate : scene_root->get_scene().get_cameras()) {
@@ -2317,6 +2324,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
             .mesh_form          = mesh_form,
             .navigation_mesh    = navigation_mesh,
             .navigation_mesh_depth_bias = navigation_depth_bias,
+            .navigation_span_tops = navigation_span_tops,
             .lod_capture_objects = std::move(lod_objects)
         }
     );
@@ -2333,7 +2341,8 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         {"color_format", color_format_name},
         {"shader_debug", shader_debug_value},
         {"navigation_mesh", std::string{to_string(navigation_mesh)}},
-        {"navigation_depth_bias", navigation_depth_bias}
+        {"navigation_depth_bias", navigation_depth_bias},
+        {"navigation_span_tops", navigation_span_tops}
     };
     if (background == Scene_image_background::marked) {
         m_scene_image_header["background"] = json{{"marker", "nan"}};

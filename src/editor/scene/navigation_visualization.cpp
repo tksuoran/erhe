@@ -4,6 +4,7 @@
 #include "editor_item_bits.hpp"
 #include "editor_log.hpp"
 #include "navigation/navigation_mesh.hpp"
+#include "navigation/navigation_span_tops.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -11,6 +12,7 @@
 #include "erhe_primitive/build_info.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_primitive/triangle_soup.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
@@ -23,6 +25,8 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -262,7 +266,128 @@ public:
     return class_mesh;
 }
 
+[[nodiscard]] auto get_span_area_color(const Navigation_span_area area) -> glm::vec3
+{
+    switch (area) {
+        case Navigation_span_area::walkable: return glm::vec3{0.15f, 0.45f, 1.00f};
+        case Navigation_span_area::steep:    return glm::vec3{1.00f, 0.85f, 0.10f};
+        case Navigation_span_area::none:
+        default:                             return glm::vec3{0.85f, 0.85f, 0.85f};
+    }
+}
+
 } // anonymous namespace
+
+auto make_navigation_span_tops_soup(const Navigation_span_tops& span_tops) -> std::shared_ptr<erhe::primitive::Triangle_soup>
+{
+    ERHE_PROFILE_FUNCTION();
+
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    std::vector<Navigation_span_rectangle> rectangles;
+    make_navigation_span_rectangles(span_tops, rectangles);
+    if (rectangles.empty()) {
+        return {};
+    }
+
+    using erhe::dataformat::Format;
+    using erhe::dataformat::Vertex_attribute_usage;
+    std::shared_ptr<erhe::primitive::Triangle_soup> soup = std::make_shared<erhe::primitive::Triangle_soup>();
+    erhe::dataformat::Vertex_stream stream{0};
+    stream.emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::position, 0);
+    stream.emplace_back(Format::format_32_vec3_float, Vertex_attribute_usage::normal,   0);
+    stream.emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::color,    0);
+    stream.finalize_stride();
+    const std::size_t stride = stream.stride;
+    soup->vertex_format.streams.push_back(std::move(stream));
+    soup->vertex_data.resize(rectangles.size() * 4 * stride);
+    soup->index_data.reserve(rectangles.size() * 6);
+
+    const glm::vec3 normal{0.0f, 1.0f, 0.0f};
+    const float     cs = span_tops.cell_size;
+    std::uint8_t*   out = soup->vertex_data.data();
+    for (std::size_t r = 0, end = rectangles.size(); r < end; ++r) {
+        const Navigation_span_rectangle& rectangle = rectangles[r];
+        // Every other cell height is darker, so the steps of a slope read from above too.
+        const float     shade = ((rectangle.top & 1u) != 0) ? 0.7f : 1.0f;
+        const glm::vec4 color{get_span_area_color(rectangle.area) * shade, 1.0f};
+        const float     y  = span_tops.get_top_y(rectangle.top);
+        const float     x0 = span_tops.origin.x + (static_cast<float>(rectangle.x0)     * cs);
+        const float     x1 = span_tops.origin.x + (static_cast<float>(rectangle.x1 + 1) * cs);
+        const float     z0 = span_tops.origin.z + (static_cast<float>(rectangle.z0)     * cs);
+        const float     z1 = span_tops.origin.z + (static_cast<float>(rectangle.z1 + 1) * cs);
+        const std::array<glm::vec3, 4> corners{glm::vec3{x0, y, z0}, glm::vec3{x0, y, z1}, glm::vec3{x1, y, z1}, glm::vec3{x1, y, z0}};
+        for (const glm::vec3& corner : corners) {
+            std::memcpy(out,                                   &corner, sizeof(glm::vec3));
+            std::memcpy(out + sizeof(glm::vec3),               &normal, sizeof(glm::vec3));
+            std::memcpy(out + (2 * sizeof(glm::vec3)),         &color,  sizeof(glm::vec4));
+            out += stride;
+        }
+        const uint32_t base = static_cast<uint32_t>(r * 4);
+        soup->index_data.insert(soup->index_data.end(), {base + 0, base + 1, base + 2, base + 0, base + 2, base + 3});
+    }
+    log_navigation->info(
+        "Navigation span tops visualization: {} span tops as {} rectangles, {} triangles, soup {} bytes, {:.1f} ms",
+        span_tops.span_count, rectangles.size(), rectangles.size() * 2,
+        soup->vertex_data.size() + (soup->index_data.size() * sizeof(uint32_t)),
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
+    );
+    return soup;
+}
+
+auto make_navigation_span_tops_mesh(
+    App_context&                                           context,
+    const std::shared_ptr<erhe::primitive::Triangle_soup>& soup
+) -> std::shared_ptr<erhe::scene::Mesh>
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (!soup) {
+        return {};
+    }
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(soup);
+    // Fill triangles alone: no edge lines, no optimized variant.
+    erhe::primitive::Buffer_info buffer_info = context.mesh_memory->make_primitive_buffer_info();
+    buffer_info.edge_line_vertex_stream = nullptr;
+    buffer_info.edge_line_joint_stream  = nullptr;
+    buffer_info.edge_line_wind_stream   = nullptr;
+    buffer_info.optimize_meshes         = false;
+    if (!primitive->make_renderable_mesh(buffer_info)) {
+        log_navigation->warn("Navigation span tops visualization: the buffer mesh did not build");
+        return {};
+    }
+    primitive->render_shape->get_mutable_renderable_mesh().has_vertex_colors = true;
+
+    // White: the vertex colors are the areas'.
+    std::shared_ptr<erhe::primitive::Material> material = std::make_shared<erhe::primitive::Material>(
+        erhe::primitive::Material_create_info{
+            .name   = "Navigation Span Tops",
+            .values = {
+                .base_color    = glm::vec3{1.0f, 1.0f, 1.0f},
+                .opacity       = 0.6f,
+                .bxdf_model    = erhe::primitive::Bxdf_model::unlit,
+                .blending_mode = erhe::primitive::Material_blending_mode::alpha_blend,
+                .double_sided  = true
+            }
+        }
+    );
+    material->enable_flag_bits(erhe::Item_flags::session_only);
+    material->disable_flag_bits(erhe::Item_flags::show_in_ui);
+
+    std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("Navigation Span Tops");
+    mesh->add_primitive(primitive, material);
+    mesh->layer_id = Mesh_layer_id::navigation_span_tops;
+    mesh->set_value(erhe::scene::Mesh::shadow_cast_property, false);
+    mesh->enable_flag_bits(erhe::Item_flags::render_proxy | erhe::Item_flags::session_only | Editor_item_flags::navigation_mesh);
+    mesh->disable_flag_bits(erhe::Item_flags::show_in_ui);
+    material->set_parent(mesh);
+    log_navigation->info(
+        "Navigation span tops visualization: mesh of {} triangles built in {:.1f} ms",
+        soup->index_data.size() / 3,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
+    );
+    return mesh;
+}
 
 auto make_navigation_visualization(
     App_context&                   context,

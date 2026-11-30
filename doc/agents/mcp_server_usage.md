@@ -958,8 +958,11 @@ Export's navigation stage running), `stale` and `stale_reasons`, the
 totals, `tile_count`, `skipped_mesh_count`, `build_ms`, `build_count`,
 `flood_count`, `built_seeds` (with each seed's polygon or reason), the
 current `seeds` and `item` (`{key, made, bytes}` of the navigation mesh item in
-the editor asset - `doc/editor/navigation.md` "Saving" - or null); it is
-answered while a save or build runs.
+the editor asset - `doc/editor/navigation.md` "Saving" - or null) and the
+span tops a build with `keep_span_tops` kept (`span_tops_kept`,
+`span_top_count` and the counts by area, `span_top_bytes`;
+`doc/editor/navigation.md` "Span tops"); it is answered while a save or
+build runs.
 `get_navigation_mesh {scene_name, reachable_only, max_polygons}` returns the
 bounds and the polygons (vertices, area, `area_type` walkable, steep or
 blocked, reachable); `navigation_clear
@@ -969,11 +972,12 @@ within `radius` (0 .. 50 m; 0: the polygon under the point) of each point
 (scene root space) `walkable`, `blocked` or `steep` as one undoable stroke of
 the Navigation Paint tool and returns `changed_polygon_count`, `recorded` and
 the totals (`doc/editor/navigation.md` "Painting"); a build drops the paint.
-`navigation_set_visualization {mode, depth_bias, viewport}` sets the
-viewports' Navigation Mesh mode (`off`, `reachable`, `all`) and depth bias
-(meters the polygons are drawn nearer to the camera, default 0.5), either or
-both, and `render_scene_image` draws the navigation mesh with
-`navigation_mesh` (`reachable` or `all`, default `off`) and
+`navigation_set_visualization {mode, depth_bias, span_tops, viewport}` sets
+the viewports' Navigation Mesh mode (`off`, `reachable`, `all`), depth bias
+(meters the polygons are drawn nearer to the camera, default 0.5) and
+Navigation Span Tops toggle, any of them, and `render_scene_image` draws the
+navigation mesh with `navigation_mesh` (`reachable` or `all`, default `off`),
+the span tops with `navigation_span_tops` (default false) and
 `navigation_depth_bias` (`doc/editor/navigation.md` "Visualization"). An unknown or
 ambiguous scene or node name is an error. `scripts/navigation_verify.py`
 drives all of them.
@@ -1716,7 +1720,8 @@ Two tools write images; choose by what is being verified.
   shadow_visibility shows), `msaa_samples`, `color_format` (`rgba16f`
   default, `rgba32f` for `output: "linear"`), `navigation_mesh` (`off`
   default, `reachable`, `all`: the navigation mesh fills and borders,
-  `doc/editor/navigation.md` "Visualization"), `navigation_depth_bias`
+  `doc/editor/navigation.md` "Visualization"), `navigation_span_tops`
+  (default false: the kept span tops), `navigation_depth_bias`
   (meters, default 0.5). `shader_debug` 36
   world_position with `output: "linear"` reads back the per-pixel world
   position (use `rgba32f`: fp16 rounds by about 1 mm at 1 m). Linear

@@ -8,7 +8,7 @@ from erhe_codegen import *
 # Debug_visualizations_config, the per-viewport light/camera visualization
 # modes in Viewport_config_data.
 struct("Debug_visualizations_settings",
-    version=10,
+    version=11,
     short_desc="Debug Visualizations",
     long_desc="Settings for the Debug Visualizations window",
     developer=False,
@@ -29,6 +29,8 @@ struct("Debug_visualizations_settings",
         # Navigation mesh polygons (doc/editor/navigation.md "Visualization").
         field("navigation_mesh",             EnumRef("Navigation_mesh_visualization"), added_in=6, default="Navigation_mesh_visualization::reachable", short_desc="Navigation Mesh", long_desc="Polygons of the scene's navigation mesh: off, the reachable ones, or all"),
         field("navigation_mesh_depth_bias",  Float, added_in=10, default="0.5f", short_desc="Navigation Mesh Depth Bias", long_desc="Meters the navigation mesh polygons are drawn nearer to the camera, so polygons slightly under a surface show while those behind bigger features stay hidden", ui_min="0.0", ui_max="5.0", hard_min="0.0"),
+        # The span tops a build kept (doc/editor/navigation.md "Span tops").
+        field("navigation_span_tops",        Bool,  added_in=11, default="false", short_desc="Navigation Span Tops", long_desc="The voxel span tops the navigation mesh build kept (Keep Span Tops setting), coloured by area: walkable blue, steep yellow, no area grey"),
         # Curve prims (doc/editor/curves.md "Drawing"): the curve, its control points and handles.
         field("curves",                      EnumRef("Visualization_mode"), added_in=7, default="Visualization_mode::selected", short_desc="Curves", long_desc="Curve prims with their control points and handles: off, the selected curves, or all curves (unselected ones thin and dim)"),
         # Kit piece connector indicators (doc/editor/level_tools.md "Connector indicators").

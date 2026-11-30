@@ -175,6 +175,7 @@ public:
     static constexpr erhe::scene::Layer_id navigation   = 7;
     static constexpr erhe::scene::Layer_id navigation_steep = 8;
     static constexpr erhe::scene::Layer_id navigation_blocked = 9;
+    static constexpr erhe::scene::Layer_id navigation_span_tops = 10;
 };
 
 class Scene_layers
@@ -208,6 +209,7 @@ private:
     std::shared_ptr<erhe::scene::Mesh_layer>  m_navigation;
     std::shared_ptr<erhe::scene::Mesh_layer>  m_navigation_steep; // its steep polygons: no flag bit tells them from the unreachable ones
     std::shared_ptr<erhe::scene::Mesh_layer>  m_navigation_blocked; // its painted blocked polygons, likewise
+    std::shared_ptr<erhe::scene::Mesh_layer>  m_navigation_span_tops; // the kept span tops of its build, likewise
     std::shared_ptr<erhe::scene::Light_layer> m_light;
 };
 

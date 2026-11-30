@@ -42,7 +42,8 @@ and the editor log only, so `editor_navigation_tests`
   task running Recast's pipeline (heightfield, the triangle areas and
   rasterization, the span filters, compact heightfield, erosion by the agent
   radius, the region builder `partitioning` names, contours, polygon mesh,
-  detail mesh, Detour tile data; "Areas" has what the areas change). The tiles are added to the Detour
+  detail mesh, Detour tile data; "Areas" has what the areas change; with
+  `keep_span_tops` the tile also keeps its span tops, "Span tops"). The tiles are added to the Detour
   navigation mesh in tile grid order on the calling thread, so the result is
   a function of the input and the settings alone. Recast's log goes to the
   `editor.navigation` log category.
@@ -55,7 +56,8 @@ and the editor log only, so `editor_navigation_tests`
   Detour query ("Islands and queries"). `fill_from_detour()` fills them; the
   build and the read of the byte form call it. `set_polygon_area()`,
   `update_islands()` and `find_polygons_in_radius()` are the paint's
-  ("Painting").
+  ("Painting"). `get_span_tops()` returns the span tops the build kept, or
+  null ("Span tops").
   `mark_reachable()` finds per seed the nearest polygon within the seed
   search extents and floods from the found polygons across the Detour
   links; a seed without a polygon is reported with its reason in its
@@ -170,7 +172,7 @@ The queries run on the main thread, in the scene root's space:
 
 `Navigation_settings` (codegen, `src/editor/config/definitions/navigation_settings.py`)
 is the field `navigation` of the scene's export settings
-(version 2; `Scene_export_settings` version 6; `doc/editor/prepared_assets.md`
+(version 3; `Scene_export_settings` version 6; `doc/editor/prepared_assets.md`
 "Export settings"). The editor's default export settings carry the defaults
 below, so a scene gets them with "Add Export Settings", and export settings
 of an earlier version read them.
@@ -195,6 +197,7 @@ of an earlier version read them.
 | `tile_size` | Float | 19.2 | Tile edge, meters (128 cells at the default cell size) |
 | `region_min`, `region_max` | Vec3 | 0 | Build bounds in the input's space; both zero: the union of the input bounds |
 | `terrain_slope_radius` | Float | 0.3 | A terrain's slope is of its heights smoothed over this radius, meters; 0 (or under one sample spacing) gives the slope of the unsmoothed heights. Added in version 2 |
+| `keep_span_tops` | Bool | false | Each tile of the build keeps its span tops for the "Navigation Span Tops" visualization ("Span tops"); heavy on a large terrain. Added in version 3 |
 | `seed_search_radius` | Float | 1.0 | Horizontal half extent of a seed's polygon search, meters |
 | `seed_search_height` | Float | 3.0 | Vertical half extent of that search, meters |
 
@@ -418,8 +421,9 @@ item. A scene opens with the mesh its item holds; `build_count` and
 The Properties "Navigation" group shows the status text in its "Navigation
 Mesh" row: polygons and reachable polygons, islands and reachable islands,
 reachable and total area, tiles, time, the steep polygons and their area
-and the blocked ones and theirs (when there are any), skipped meshes and,
-when stale, the reasons. The text is made at each install and staleness change, not per frame.
+and the blocked ones and theirs (when there are any), skipped meshes, the
+span tops kept and their size (when kept, "Span tops") and, when stale, the
+reasons. The text is made at each install and staleness change, not per frame.
 
 ## Staleness
 
@@ -453,7 +457,9 @@ slope setting edit, a surface stroke, a palette) leaves the mesh current.
   (hover, selection) are ignored at the hook.
 - `Scene_root::on_export_settings_changed()`: a build setting that differs
   from the built ones, or removed export settings: "settings changed"; setting
-  the value back ends it. `seed_search_radius`, `seed_search_height` and
+  the value back ends it. `keep_span_tops` is a build setting: turning it on
+  or off makes the mesh stale, and the next build keeps the span tops or
+  drops them. `seed_search_radius`, `seed_search_height` and
   `mode` are not build settings: a search extent edit is applied by the next
   build request, which floods again ("Job").
 - `Scene_navigation::on_terrain_content_changed(terrain)`, which
@@ -514,6 +520,10 @@ nor a prepared asset carries it, and the Scene item does not name it.
   the polygon arrays of the installed mesh, so the next Save Scene or
   flood stores the painted mesh as a new item (another payload, another
   key).
+- The byte form holds no span tops and no `keep_span_tops` ("Span tops"):
+  a read mesh has none and its settings read `keep_span_tops` false, so a
+  scene saved with the setting on opens with its mesh stale ("settings
+  changed") until a build keeps the span tops again.
 - Clear removes the scene's `navigation_mesh` items and empties the record.
 - No drop removes the item the record names, and the prepared status counts
   it as asked; a `navigation_mesh` item no record names is unreferenced
@@ -539,6 +549,56 @@ installs nothing and logs one line; the scene opens without a navigation
 mesh until the next build. A build without `ERHE_USE_DETOUR` ignores
 the record and leaves the item alone.
 
+## Span tops
+
+With `keep_span_tops` ("Settings") each tile task of `build_navigation_mesh()`
+keeps the span tops of its voxelization, so the "Navigation Span Tops"
+visualization ("Visualization") shows how the voxels match the input
+surfaces (user ruling, `doc/plans/navigation_walkable_paint.md` "Span
+tops"). The data is `Navigation_span_tops` (`navigation_span_tops.hpp`),
+owned by the `Navigation_mesh` the build returns, immutable, and replaced
+with the mesh at an install; a paint and a flood keep it.
+
+- What is read: every span of the tile's `rcHeightfield` after the three span
+  filters (the ledge filter's area restore of `steep` and
+  `forced_walkable` spans done) and before the compact height field, so a
+  span top carries the area the region build reads: `forced_walkable` is
+  read as walkable (the compact height field merges the two), and the spans
+  without an area (`RC_NULL_AREA`: a wall the slope test rejected, a ledge,
+  a low ceiling, a terrain's blocked ground) are kept too, though the
+  compact height field leaves them out. The erosion by the agent radius
+  runs later on the compact height field, so the span tops show the ground
+  before the radius margin; the polygons show it after.
+- A span's top is Recast's `smax`: the highest point of the surfaces
+  rasterized into its column, rounded up to a cell height above the build
+  bounds' minimum. So a flat floor's tops lie up to one cell height above
+  it, and on a slope each column's top is at its uphill edge: a
+  staircase of level cells above the surface, each step the rise across
+  one cell.
+- The tile's border (padding) columns are left out, so each column belongs
+  to one tile and neighbouring tiles do not overlap.
+- Per tile (`Navigation_span_tile`, tiles with spans only, tile grid
+  order): one bit per column that has spans, and per span, bottom up, one
+  16-bit word: the top in cells (13 bits, Recast's span height), the area
+  (`Navigation_span_area`: `none`, `steep`, `walkable`; 2 bits) and a bit
+  for the column's highest span. That is 2 bytes a span and 2048 bytes of
+  column bits for a tile of 128 x 128 columns: a terrain of one span per
+  column takes about 2.1 bytes a column, so a 1 km square at 0.15 m cells
+  (44 million columns) about 94 MB. `Navigation_span_tops` adds the grid
+  origin (the build bounds' minimum), the cell size and height, the tile
+  size, the span count and the counts by area. `get_byte_count()` counts
+  the arrays.
+- A build without the setting reads nothing and keeps nothing.
+- The byte form does not hold them ("Saving").
+
+Measured on the bell of `scripts/terrain_verify.py --only-navigation` (64 x
+64 samples at 1 m, a 23 m bell of radius 20 m, default settings; 16 tiles;
+headless Metal Debug build): 176 400 span tops (139 282 walkable, 35 442
+steep, 1 676 without an area), 386 544 bytes (24 159 per tile); the build
+36 - 44 ms without, 42 - 47 ms with. Their visualization: 31 892 rectangles
+(63 784 triangles), the soup 67 ms on the worker, the mesh 136 ms on the
+main thread.
+
 ## Visualization
 
 `install()` and `install_flood()` take the "Navigation Mesh" node the job's
@@ -550,6 +610,20 @@ which polygons each of its meshes holds, so it gets a new node too, and so
 does a paint that changes a polygon ("Painting"). Nothing about it runs per
 frame.
 
+- With span tops ("Span tops") a fifth mesh, "Navigation Span Tops", in the
+  layer `Mesh_layer_id::navigation_span_tops`: per tile, the span tops of
+  one area at one top that neighbour each other merged into rectangles
+  (`make_navigation_span_rectangles()`: runs along x, then equal runs along
+  z), one level quad each at the top's height, coloured by vertex: walkable
+  blue, steep yellow, no area light grey, every other cell height darker so
+  the steps of a slope read from above too. Its material is white,
+  translucent (opacity 0.6), unlit and double-sided. The job's worker makes
+  its triangle soup (`make_navigation_span_tops_soup()`) after the flood and
+  the main-thread finish its mesh (`make_navigation_span_tops_mesh()`, fill
+  triangles from the soup, no edge lines). `Scene_navigation` keeps the mesh
+  with the installed `Navigation_mesh`: each new "Navigation Mesh" node (a
+  flood, a paint) gets the same mesh moved under it, so a paint rebuilds
+  the polygon meshes alone; `install_loaded()` and `clear()` drop it.
 - The node sits at the scene root, so it is in the scene root's space with
   the navigation mesh, at the mesh's own heights. It and its meshes carry `render_proxy | session_only`
   and `Editor_item_flags::navigation_mesh`, not `content`, `id` or
@@ -581,15 +655,16 @@ frame.
   trees (no `show_in_ui`) leave it out, and the input admission
   (`is_navigation_input_flag_admitted()`) never reads it. Attaching it
   touches neither the undo stack nor the node tree the user authored.
-- `App_rendering` draws it with eight composition passes of the three layers,
+- `App_rendering` draws it with nine composition passes of its layers,
   after the translucent content fills (`Composition_pass_kind::scene_content`,
-  camera exposure ignored): "Navigation mesh reachable", "Navigation mesh
+  camera exposure ignored): "Navigation span tops" (translucent fills, first,
+  so the polygons draw over the span tops), "Navigation mesh reachable", "Navigation mesh
   unreachable", "Navigation mesh steep" and "Navigation mesh blocked"
   (translucent fills) and their "... borders" (edge lines in dark green,
   dark magenta, dark orange and dark red, 1.5 px, through
   `Content_wide_line_renderer`; `prepare_wide_line_feed()` feeds them as
   the other edge-line passes).
-- The eight passes draw with the rendered view's
+- The nine passes draw with the rendered view's
   `Debug_visualizations_settings::navigation_mesh_depth_bias`, meters (default
   0.5) the polygons are drawn nearer to the camera along the view axis
   (`Composition_pass_data::get_depth_pull`, the fills' `depth_pull` and the
@@ -609,14 +684,17 @@ frame.
   passes draw unless it is `off`, the unreachable, steep and blocked ones
   when it is `all`. The
   combo writes the setting and the next frame draws by it; a newly installed
-  node draws by the same setting. Below it, while the mode is not `off`,
-  the "Navigation Depth Bias" slider (0 .. 5 m) writes the depth bias the
-  same way.
-- MCP `navigation_set_visualization {mode, depth_bias, viewport}` sets the
-  viewports' settings; `render_scene_image` draws the navigation mesh only
-  with `navigation_mesh` (`reachable` or `all`; default `off`), its fills and
-  its borders, with the depth bias `navigation_depth_bias` (default the
-  setting's default; `doc/editor/rendergraph.md` "Scene image capture").
+  node draws by the same setting. The "Navigation Span Tops" checkbox
+  below it writes `Debug_visualizations_settings::navigation_span_tops`
+  (per view, default off), which the span tops pass reads the same way.
+  Below them, while the mode is not `off` or the span tops are on, the
+  "Navigation Depth Bias" slider (0 .. 5 m) writes the depth bias.
+- MCP `navigation_set_visualization {mode, depth_bias, span_tops, viewport}`
+  sets the viewports' settings; `render_scene_image` draws the navigation
+  mesh only with `navigation_mesh` (`reachable` or `all`; default `off`), its
+  fills and its borders, and the span tops only with `navigation_span_tops`
+  true, with the depth bias `navigation_depth_bias` (default the setting's
+  default; `doc/editor/rendergraph.md` "Scene image capture").
 
 ## Painting
 
@@ -724,8 +802,11 @@ installed navigation mesh (`doc/plans/navigation_walkable_paint.md`
   `build_ms`, `flood_ms`, `build_count`, `flood_count`, `built_seeds` (per
   seed of the build: `node`, `uid`, `point` and `result` - `{found, polygon,
   snapped_point}` or `{found: false, reason}`), `item` (`{key, made, bytes}`
-  of the item last stored or read, "Saving"; null without one) and
-  `status_text`. It is answered while a save or build runs.
+  of the item last stored or read, "Saving"; null without one),
+  `span_tops_kept`, `span_top_count`, `span_top_walkable_count`,
+  `span_top_steep_count`, `span_top_none_count`, `span_top_tile_count` and
+  `span_top_bytes` (the installed mesh's span tops, "Span tops"; false and 0
+  without them) and `status_text`. It is answered while a save or build runs.
 - `get_navigation_mesh {scene_name, reachable_only, max_polygons}`
   (`ERHE_USE_DETOUR`): `available`, `bounds_min`, `bounds_max`,
   `polygon_count`, `steep_polygon_count`, `blocked_polygon_count`,
@@ -765,11 +846,12 @@ installed navigation mesh (`doc/plans/navigation_walkable_paint.md`
   `reachable_island_count`, `total_area`, `reachable_area`,
   `steep_polygon_count`, `steep_area`, `blocked_polygon_count` and
   `blocked_area`.
-- `navigation_set_visualization {mode, depth_bias, viewport}`
+- `navigation_set_visualization {mode, depth_bias, span_tops, viewport}`
   (`ERHE_USE_DETOUR`): sets the Navigation Mesh mode (`off`, `reachable`,
-  `all`), the depth bias (meters, not negative), or both, of every viewport,
-  or of the one titled `viewport`, and keeps the one not given; returns
-  `{viewports: [{viewport, mode, depth_bias}]}`.
+  `all`), the depth bias (meters, not negative), the Navigation Span Tops
+  toggle (a boolean), or several, of every viewport, or of the one titled
+  `viewport`, and keeps those not given; returns `{viewports: [{viewport,
+  mode, depth_bias, span_tops}]}`.
 
 `search_extents` are half extents `[x, y, z]` in meters, by default the
 scene's `seed_search_radius`, `seed_search_height`, `seed_search_radius` (the
@@ -843,8 +925,28 @@ changes nothing; that Save Scene, close and open keep the painted areas;
 and that a right drag of the Navigation Paint tool paints blocked polygons
 while held, records one undo entry at the release, and its undo gives the
 totals back. Skipping the islands and the flood after a paint fails seven
-of these checks. It prints one line per check and exits non-zero on a
+of these checks. For "Span tops" (`--only-span-tops` runs them alone), on
+the scene built with 2.4 m tiles, it checks that a build with
+`keep_span_tops` off keeps none; that turning it on makes the mesh stale
+("settings changed") and the next build keeps them (counted by area, at
+least the floor's columns, the same polygons, the status text naming them)
+with the "Navigation Span Tops" mesh under the "Navigation Mesh" node; that
+`render_scene_image` with `navigation_span_tops` differs from one without
+over most of the floor; that `navigation_set_visualization` `span_tops`
+sets the viewports' toggle and refuses a non-boolean; that a paint and a
+flood alone keep the same span tops mesh (its node id) and count; and that
+turning the setting off makes the mesh stale and the next build keeps
+none. Moving the span tops mesh to the new node only at an install fails
+the paint check. It prints one line per check and exits non-zero on a
 failure.
+
+`editor_navigation_tests` checks the span tops on a floor with a blocked
+patch and a steep ramp, built with 2.4 m tiles: the floor's tops within a
+cell height above it, the ramp's within a cell height above its highest
+point in the column, the patch without an area, the ramp steep, the floor's
+outer edge (a ledge) without an area, no column in two tiles; a build
+without the setting keeps none and writes the same bytes; the rectangles
+of the visualization cover every span top once.
 
 A terrain as input is checked by `scripts/terrain_verify.py --only-navigation`
 (`doc/editor/terrain.md` "Verification").

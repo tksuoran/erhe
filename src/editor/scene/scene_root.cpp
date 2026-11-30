@@ -129,6 +129,7 @@ Scene_layers::Scene_layers()
     m_navigation   = std::make_shared<Mesh_layer>("navigation",   editor::Editor_item_flags::navigation_mesh, Mesh_layer_id::navigation);
     m_navigation_steep = std::make_shared<Mesh_layer>("navigation steep", editor::Editor_item_flags::navigation_mesh, Mesh_layer_id::navigation_steep);
     m_navigation_blocked = std::make_shared<Mesh_layer>("navigation blocked", editor::Editor_item_flags::navigation_mesh, Mesh_layer_id::navigation_blocked);
+    m_navigation_span_tops = std::make_shared<Mesh_layer>("navigation span tops", editor::Editor_item_flags::navigation_mesh, Mesh_layer_id::navigation_span_tops);
 
     m_light        = std::make_shared<Light_layer>("lights", 0);
 }
@@ -144,6 +145,7 @@ void Scene_layers::add_layers_to_scene(erhe::scene::Scene& scene)
     scene.add_mesh_layer(m_navigation);
     scene.add_mesh_layer(m_navigation_steep);
     scene.add_mesh_layer(m_navigation_blocked);
+    scene.add_mesh_layer(m_navigation_span_tops);
 
     scene.add_light_layer(m_light);
 }

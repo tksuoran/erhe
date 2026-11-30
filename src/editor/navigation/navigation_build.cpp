@@ -13,6 +13,7 @@
 #include <taskflow/taskflow.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <mutex>
@@ -88,9 +89,10 @@ class Poly_mesh_detail_deleter    { public: void operator()(rcPolyMeshDetail*   
 class Tile_result
 {
 public:
-    unsigned char* data     {nullptr}; // dtAlloc'd; null for a tile without walkable spans
-    int            data_size{0};
-    std::string    error;
+    unsigned char*       data     {nullptr}; // dtAlloc'd; null for a tile without walkable spans
+    int                  data_size{0};
+    std::string          error;
+    Navigation_span_tile span_tops;          // with keep_span_tops
 };
 
 class Tile_job
@@ -122,6 +124,39 @@ public:
     return
         (area == static_cast<unsigned char>(Navigation_area::steep)) ||
         (area == static_cast<unsigned char>(Navigation_area::forced_walkable));
+}
+
+[[nodiscard]] auto get_span_area(const unsigned char area) -> Navigation_span_area
+{
+    switch (area) {
+        case static_cast<unsigned char>(Navigation_area::walkable):
+        case static_cast<unsigned char>(Navigation_area::forced_walkable): return Navigation_span_area::walkable;
+        case static_cast<unsigned char>(Navigation_area::steep):           return Navigation_span_area::steep;
+        default:                                                           return Navigation_span_area::none;
+    }
+}
+
+// Every span of the tile's columns, the border columns left out, as the filters left it (doc/editor/navigation.md "Span tops").
+void read_span_tops(const rcHeightfield& heightfield, const int border, const int tile_size, Navigation_span_tile& out_tile)
+{
+    const int column_count = tile_size * tile_size;
+    out_tile.column_mask.assign(static_cast<std::size_t>((column_count + 7) / 8), uint8_t{0});
+    out_tile.spans.clear();
+    for (int z = 0; z < tile_size; ++z) {
+        for (int x = 0; x < tile_size; ++x) {
+            const rcSpan* span = heightfield.spans[(x + border) + ((z + border) * heightfield.width)];
+            if (span == nullptr) {
+                continue;
+            }
+            const int column = (z * tile_size) + x;
+            out_tile.column_mask[static_cast<std::size_t>(column >> 3)] |= static_cast<uint8_t>(1u << (column & 7));
+            for (; span != nullptr; span = span->next) {
+                out_tile.spans.push_back(Navigation_span_tile::pack(static_cast<uint16_t>(span->smax), get_span_area(static_cast<unsigned char>(span->area))));
+            }
+            out_tile.spans.back() |= Navigation_span_tile::last_bit;
+        }
+    }
+    out_tile.spans.shrink_to_fit();
 }
 
 [[nodiscard]] auto get_polygon_flags(const unsigned char area) -> unsigned short
@@ -195,6 +230,11 @@ void build_tile(
         kept.span->area = kept.area;
     }
     rcFilterWalkableLowHeightSpans(&context, config.walkableHeight, *heightfield);
+    if (settings.keep_span_tops) {
+        result.span_tops.tile_x = job.tile_x;
+        result.span_tops.tile_y = job.tile_y;
+        read_span_tops(*heightfield, config.borderSize, config.tileSize, result.span_tops);
+    }
 
     std::unique_ptr<rcCompactHeightfield, Compact_heightfield_deleter> compact{rcAllocCompactHeightfield()};
     if (!compact || !rcBuildCompactHeightfield(&context, config.walkableHeight, config.walkableClimb, *heightfield, *compact)) {
@@ -600,6 +640,35 @@ auto build_navigation_mesh(
     navigation_mesh->fill_from_detour();
     if (navigation_mesh->get_totals().polygon_count == 0) {
         return fail(out_error, "the build produced no walkable polygon");
+    }
+    if (settings.keep_span_tops) {
+        std::unique_ptr<Navigation_span_tops> span_tops = std::make_unique<Navigation_span_tops>();
+        span_tops->origin      = bounds_min;
+        span_tops->cell_size   = base_config.cs;
+        span_tops->cell_height = base_config.ch;
+        span_tops->tile_size   = tile_size;
+        for (Tile_result& result : results) {
+            if (!result.span_tops.spans.empty()) {
+                span_tops->tiles.push_back(std::move(result.span_tops));
+            }
+        }
+        span_tops->tiles.shrink_to_fit();
+        std::array<std::size_t, c_navigation_span_area_count> area_counts{};
+        span_tops->for_each_span([&area_counts](const Navigation_span_top& top) {
+            ++area_counts[static_cast<std::size_t>(top.area)];
+        });
+        span_tops->area_counts = area_counts;
+        span_tops->span_count  = area_counts[0] + area_counts[1] + area_counts[2];
+        log_navigation->info(
+            "kept span tops: {} spans ({} walkable, {} steep, {} without an area) in {} tiles, {} bytes ({} per tile)",
+            span_tops->span_count,
+            span_tops->area_counts[static_cast<std::size_t>(Navigation_span_area::walkable)],
+            span_tops->area_counts[static_cast<std::size_t>(Navigation_span_area::steep)],
+            span_tops->area_counts[static_cast<std::size_t>(Navigation_span_area::none)],
+            span_tops->tiles.size(), span_tops->get_byte_count(),
+            span_tops->tiles.empty() ? std::size_t{0} : (span_tops->get_byte_count() / span_tops->tiles.size())
+        );
+        navigation_mesh->set_span_tops(std::move(span_tops));
     }
     log_navigation->info(
         "built navigation mesh: {} x {} tiles ({} with polygons), {} polygons, {} triangles in",

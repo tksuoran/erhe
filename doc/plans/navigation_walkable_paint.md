@@ -227,7 +227,11 @@ and the Terrain tool without walkability operations
 tool"). The byte form stays version 3: a painted area and its flag are in
 the tile data and the polygon arrays it already holds.
 
-6. The user's windowed test ("User test"); a fix it leads to runs its own
+Step 6 is built too: the span tops ("Span tops"), the setting
+`keep_span_tops` and the "Navigation Span Tops" visualization
+(`doc/editor/navigation.md` "Span tops" and "Visualization").
+
+7. The user's windowed test ("User test"); a fix it leads to runs its own
    group, and the whole suites run again only when such a fix touches
    shared code.
 
@@ -250,6 +254,14 @@ Windowed, on a terrain with a sculpted plateau and a seed on the ground:
 - Save Scene, close and open: the paint is there. Build Navigation Mesh
   after a geometry change: a new mesh without the paint.
 - The Terrain tool's operation combos list no walkability operation.
+- Properties > Navigation > Keep Span Tops on: the status row says stale
+  (settings changed); Build Navigation Mesh: the row names the span tops
+  kept. Debug Visualization > Navigation Span Tops: level quads over the
+  terrain, blue on walkable ground, yellow on the steep wall, grey at the
+  terrain's edge, every other cell height darker; from a low view they sit
+  as a staircase just above the surface, under the translucent polygons. A
+  paint changes the polygons and leaves the span tops as they are. Keep
+  Span Tops off and a build: the span tops are gone.
 
 ## Polygon painting
 
@@ -291,6 +303,22 @@ reviews them at the windowed test.
 Open point for the user: whether the terrain's walkability layer (A4, A5,
 A7's MCP strokes, A8's overlay) is removed, or kept as the way a paint
 survives a build later.
+
+## Span tops
+
+User, 2026-11-30, asked whether Recast's voxelization can be visualized "to
+see how it matches with the height field", then ruled: "Make the 'Keep span
+tops' a navigation setting, and add debug visualization for the span top".
+Two choices were accepted ("Choices ok as is"): the setting defaults to off,
+since keeping the spans of every tile is heavy on a large terrain; toggling
+it makes the navigation mesh stale ("settings changed") like the other build
+settings, so the span tops appear at the next build.
+
+Built as `doc/editor/navigation.md` "Span tops" describes: the spans after
+the span filters, every area including none, a 16-bit word a span; the
+visualization merges them into rectangles per tile. Not built: the compact
+height field, the contours, a rebuild of one tile on demand, saving the span
+tops.
 
 ## Later
 

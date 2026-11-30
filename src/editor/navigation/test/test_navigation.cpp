@@ -1,6 +1,7 @@
 #include "navigation/navigation_build.hpp"
 #include "navigation/navigation_mesh.hpp"
 #include "navigation/navigation_mesh_io.hpp"
+#include "navigation/navigation_span_tops.hpp"
 
 #include <DetourNavMesh.h>
 #include <Recast.h>
@@ -10,11 +11,16 @@
 #include <taskflow/taskflow.hpp>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <set>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1124,4 +1130,175 @@ TEST(Navigation, byte_form_round_trip_keeps_painted_blocked_polygons)
     EXPECT_EQ(actual_totals.island_count,          expected_totals.island_count);
     EXPECT_EQ(actual_totals.reachable_area,        expected_totals.reachable_area);
     EXPECT_EQ(editor::write_navigation_mesh(*read_back, record), bytes);
+}
+
+namespace {
+
+enum class Span_tops : unsigned int
+{
+    not_kept = 0,
+    kept
+};
+
+// A 6 m floor (x -6..0, z -3..3, y 0) with a blocked 2 m patch (x -4..-2, z -1..1) and a steep 30 degree ramp of
+// 1.5 m rise along +x from its edge, built with 2.4 m tiles.
+class Floor_with_span_tops
+{
+public:
+    static constexpr float height = 1.5f;
+
+    explicit Floor_with_span_tops(const Span_tops span_tops)
+    {
+        run = height / std::tan(glm::radians(30.0f));
+        Test_geometry geometry;
+        geometry.add_floor(-6.0f, -3.0f, -4.0f,  3.0f, 0.0f);
+        geometry.add_floor(-2.0f, -3.0f,  0.0f,  3.0f, 0.0f);
+        geometry.add_floor(-4.0f, -3.0f, -2.0f, -1.0f, 0.0f);
+        geometry.add_floor(-4.0f,  1.0f, -2.0f,  3.0f, 0.0f);
+        const std::size_t patch_triangle = geometry.get_triangle_count();
+        geometry.add_floor(-4.0f, -1.0f, -2.0f,  1.0f, 0.0f);
+        geometry.set_areas_from(patch_triangle, Navigation_triangle_area::blocked);
+        const std::size_t ramp_triangle = geometry.get_triangle_count();
+        geometry.add_quad({0.0f, 0.0f, -3.0f}, {0.0f, 0.0f, 3.0f}, {run, height, 3.0f}, {run, height, -3.0f});
+        geometry.set_areas_from(ramp_triangle, Navigation_triangle_area::steep);
+        settings.tile_size      = 2.4f;
+        settings.keep_span_tops = (span_tops == Span_tops::kept);
+        mesh = build(geometry, settings);
+    }
+
+    float                            run{0.0f};
+    Navigation_build_settings        settings{};
+    std::unique_ptr<Navigation_mesh> mesh;
+};
+
+[[nodiscard]] auto make_span_key(const int32_t x, const int32_t z, const uint16_t top, const editor::Navigation_span_area area) -> std::tuple<int32_t, int32_t, uint16_t, uint8_t>
+{
+    return std::tuple<int32_t, int32_t, uint16_t, uint8_t>{x, z, top, static_cast<uint8_t>(area)};
+}
+
+} // anonymous namespace
+
+TEST(Navigation, kept_span_tops_lie_on_the_floor_and_the_ramp_with_their_areas)
+{
+    using editor::Navigation_span_area;
+    using editor::Navigation_span_top;
+    Floor_with_span_tops level{Span_tops::kept};
+    ASSERT_TRUE(level.mesh);
+    const editor::Navigation_span_tops* const span_tops = level.mesh->get_span_tops();
+    ASSERT_NE(span_tops, nullptr);
+    EXPECT_GT(span_tops->tiles.size(), 4u);
+    const float cs = span_tops->cell_size;
+    const float ch = span_tops->cell_height;
+
+    std::size_t span_count = 0;
+    std::array<std::size_t, editor::c_navigation_span_area_count> area_counts{};
+    std::set<std::pair<int32_t, int32_t>> columns;
+    std::size_t floor_tops       = 0;
+    std::size_t floor_walkable   = 0;
+    std::size_t floor_other      = 0;
+    std::size_t ramp_tops        = 0;
+    std::size_t ramp_steep       = 0;
+    std::size_t patch_tops       = 0;
+    std::size_t patch_none       = 0;
+    int32_t     outer_x          = std::numeric_limits<int32_t>::max();
+    Navigation_span_area outer_area{Navigation_span_area::walkable};
+    span_tops->for_each_span([&](const Navigation_span_top& top) {
+        ++span_count;
+        ++area_counts[static_cast<std::size_t>(top.area)];
+        columns.insert({top.x, top.z});
+        const float x_center = span_tops->origin.x + ((static_cast<float>(top.x) + 0.5f) * cs);
+        const float z_center = span_tops->origin.z + ((static_cast<float>(top.z) + 0.5f) * cs);
+        const float top_y    = span_tops->get_top_y(top.top);
+        // Recast's span top is the highest surface point of the column rounded up to a cell height.
+        if ((x_center < -0.3f) && (std::abs(z_center) < 2.7f)) {
+            ++floor_tops;
+            EXPECT_GE(top_y, -1.0e-3f);
+            EXPECT_LE(top_y, ch + 1.0e-3f);
+            const bool in_patch = (x_center > -3.7f) && (x_center < -2.3f) && (std::abs(z_center) < 0.7f);
+            const bool on_floor = (x_center > -5.6f) && (x_center < -4.4f);
+            patch_tops     += in_patch ? 1 : 0;
+            patch_none     += (in_patch && (top.area == Navigation_span_area::none)) ? 1 : 0;
+            floor_walkable += (on_floor && (top.area == Navigation_span_area::walkable)) ? 1 : 0;
+            floor_other    += (on_floor && (top.area != Navigation_span_area::walkable)) ? 1 : 0;
+        }
+        if ((x_center > 0.3f) && (x_center < (level.run - 0.3f)) && (std::abs(z_center) < 2.7f)) {
+            ++ramp_tops;
+            const float x_max       = span_tops->origin.x + (static_cast<float>(top.x + 1) * cs);
+            const float surface_max = std::tan(glm::radians(30.0f)) * std::min(x_max, level.run);
+            EXPECT_GE(top_y, surface_max - 1.0e-3f) << x_center;
+            EXPECT_LE(top_y, surface_max + ch + 1.0e-3f) << x_center;
+            ramp_steep += (top.area == Navigation_span_area::steep) ? 1 : 0;
+        }
+        if ((std::abs(z_center) < 0.1f) && (top.x < outer_x)) {
+            outer_x    = top.x;
+            outer_area = top.area;
+        }
+    });
+    EXPECT_EQ(span_count, span_tops->span_count);
+    EXPECT_EQ(area_counts, span_tops->area_counts);
+    // One surface per column, and no column twice: the tiles leave their border columns out.
+    EXPECT_EQ(columns.size(), span_count);
+    EXPECT_GT(floor_tops, 1300u); // 38 by 36 columns
+    EXPECT_GT(floor_walkable, 280u); // 8 by 36
+    EXPECT_EQ(floor_other, 0u);
+    EXPECT_GT(patch_tops, 50u);
+    EXPECT_EQ(patch_none, patch_tops);
+    EXPECT_GT(ramp_tops, 300u);
+    EXPECT_EQ(ramp_steep, ramp_tops); // the ledge filter keeps the steep area
+    EXPECT_EQ(outer_area, Navigation_span_area::none); // the floor's outer edge is a ledge
+    EXPECT_GT(span_tops->area_counts[static_cast<std::size_t>(Navigation_span_area::walkable)], 0u);
+    EXPECT_GT(span_tops->area_counts[static_cast<std::size_t>(Navigation_span_area::steep)], 0u);
+    EXPECT_GT(span_tops->area_counts[static_cast<std::size_t>(Navigation_span_area::none)], 0u);
+    // Two bytes a span and a bit a column, besides the tile records.
+    const std::size_t columns_per_tile = static_cast<std::size_t>(span_tops->tile_size * span_tops->tile_size);
+    EXPECT_LE(span_tops->get_byte_count(), sizeof(editor::Navigation_span_tops) + (span_tops->tiles.size() * (sizeof(editor::Navigation_span_tile) + (columns_per_tile / 8))) + (2 * span_count));
+}
+
+TEST(Navigation, build_without_keep_span_tops_keeps_none_and_the_mesh_is_the_same)
+{
+    Floor_with_span_tops with   {Span_tops::kept};
+    Floor_with_span_tops without{Span_tops::not_kept};
+    ASSERT_TRUE(with.mesh);
+    ASSERT_TRUE(without.mesh);
+    EXPECT_NE(with.mesh->get_span_tops(), nullptr);
+    EXPECT_EQ(without.mesh->get_span_tops(), nullptr);
+    EXPECT_EQ(editor::write_navigation_mesh(*with.mesh, editor::Navigation_build_record{}), editor::write_navigation_mesh(*without.mesh, editor::Navigation_build_record{}));
+
+    // The byte form holds no span tops: a read mesh has none.
+    std::string                      error;
+    editor::Navigation_build_record  record;
+    std::unique_ptr<Navigation_mesh> read_back = editor::read_navigation_mesh(editor::write_navigation_mesh(*with.mesh, editor::Navigation_build_record{}), record, error);
+    ASSERT_TRUE(read_back) << error;
+    EXPECT_EQ(read_back->get_span_tops(), nullptr);
+    EXPECT_FALSE(read_back->get_settings().keep_span_tops);
+}
+
+TEST(Navigation, span_rectangles_cover_every_span_top_once)
+{
+    using editor::Navigation_span_rectangle;
+    Floor_with_span_tops level{Span_tops::kept};
+    ASSERT_TRUE(level.mesh);
+    const editor::Navigation_span_tops* const span_tops = level.mesh->get_span_tops();
+    ASSERT_NE(span_tops, nullptr);
+    std::vector<std::tuple<int32_t, int32_t, uint16_t, uint8_t>> expected;
+    span_tops->for_each_span([&expected](const editor::Navigation_span_top& top) {
+        expected.push_back(make_span_key(top.x, top.z, top.top, top.area));
+    });
+    std::vector<Navigation_span_rectangle> rectangles;
+    editor::make_navigation_span_rectangles(*span_tops, rectangles);
+    std::vector<std::tuple<int32_t, int32_t, uint16_t, uint8_t>> covered;
+    for (const Navigation_span_rectangle& rectangle : rectangles) {
+        ASSERT_LE(rectangle.x0, rectangle.x1);
+        ASSERT_LE(rectangle.z0, rectangle.z1);
+        for (int32_t z = rectangle.z0; z <= rectangle.z1; ++z) {
+            for (int32_t x = rectangle.x0; x <= rectangle.x1; ++x) {
+                covered.push_back(make_span_key(x, z, rectangle.top, rectangle.area));
+            }
+        }
+    }
+    std::sort(expected.begin(), expected.end());
+    std::sort(covered.begin(), covered.end());
+    EXPECT_EQ(covered, expected);
+    // The floor merges: far fewer rectangles than span tops.
+    EXPECT_LT(rectangles.size() * 4, expected.size());
 }

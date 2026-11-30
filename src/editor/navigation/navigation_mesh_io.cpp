@@ -111,6 +111,7 @@ private:
     std::size_t              m_offset{0};
 };
 
+// keep_span_tops is not written: a read mesh holds no span tops, so it reads false.
 void write_settings(Byte_writer& writer, const Navigation_build_settings& settings)
 {
     writer.write(settings.cell_size);

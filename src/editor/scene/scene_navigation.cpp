@@ -143,7 +143,8 @@ auto are_navigation_build_settings_equal(const Navigation_build_settings& lhs, c
         (lhs.tile_size               == rhs.tile_size              ) &&
         (lhs.region_min              == rhs.region_min             ) &&
         (lhs.region_max              == rhs.region_max             ) &&
-        (lhs.terrain_slope_radius    == rhs.terrain_slope_radius   );
+        (lhs.terrain_slope_radius    == rhs.terrain_slope_radius   ) &&
+        (lhs.keep_span_tops          == rhs.keep_span_tops         );
 }
 
 auto are_navigation_inputs_equal(const std::span<const Navigation_input_entry> lhs, const std::span<const Navigation_input_entry> rhs) -> bool
@@ -232,12 +233,14 @@ void Scene_navigation::install(
     std::vector<Navigation_seed>&&        seeds,
     std::vector<Navigation_input_entry>&& input,
     Navigation_build_statistics&&         statistics,
+    std::shared_ptr<erhe::scene::Mesh>    span_tops_mesh,
     std::shared_ptr<erhe::scene::Node>    visualization
 )
 {
     {
         std::lock_guard<std::mutex> lock{m_mutex};
-        m_mesh         = std::move(mesh);
+        m_mesh           = std::move(mesh);
+        m_span_tops_mesh = std::move(span_tops_mesh);
         m_seed_results = std::move(seed_results);
         m_settings     = settings;
         m_seeds        = std::move(seeds);
@@ -275,6 +278,7 @@ void Scene_navigation::install_loaded(
     {
         std::lock_guard<std::mutex> lock{m_mutex};
         m_mesh         = std::move(mesh);
+        m_span_tops_mesh.reset(); // a read mesh holds no span tops
         m_seed_results = std::move(seed_results);
         m_settings     = settings;
         m_seeds        = std::move(seeds);
@@ -355,6 +359,7 @@ void Scene_navigation::clear()
     {
         std::lock_guard<std::mutex> lock{m_mutex};
         m_mesh.reset();
+        m_span_tops_mesh.reset();
         m_seed_results.clear();
         m_settings = Navigation_build_settings{};
         m_seeds.clear();
@@ -460,10 +465,12 @@ void Scene_navigation::clear_item()
 void Scene_navigation::replace_visualization(std::shared_ptr<erhe::scene::Node> visualization)
 {
     std::shared_ptr<erhe::scene::Node> previous;
+    std::shared_ptr<erhe::scene::Mesh> span_tops_mesh;
     {
         std::lock_guard<std::mutex> lock{m_mutex};
         previous        = std::move(m_visualization);
         m_visualization = visualization;
+        span_tops_mesh  = m_span_tops_mesh;
     }
     if (!previous && !visualization) {
         return;
@@ -472,6 +479,10 @@ void Scene_navigation::replace_visualization(std::shared_ptr<erhe::scene::Node> 
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{m_scene_root.item_host_mutex};
     if (previous) {
         previous->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    }
+    // The span tops do not change with a flood or a paint: the one mesh moves to the new node.
+    if (span_tops_mesh) {
+        erhe::scene::set_mesh_parent(span_tops_mesh, visualization);
     }
     if (visualization && root) {
         visualization->set_parent(root);
@@ -732,6 +743,13 @@ void Scene_navigation::update_status_text_locked()
     if (m_statistics.skipped_mesh_count > 0) {
         m_status_text += fmt::format(", {} meshes without triangles", m_statistics.skipped_mesh_count);
     }
+    const Navigation_span_tops* const span_tops = m_mesh->get_span_tops();
+    if (span_tops != nullptr) {
+        const double kib = static_cast<double>(span_tops->get_byte_count()) / 1024.0;
+        m_status_text += (kib < 1024.0)
+            ? fmt::format(", {} span tops kept ({:.0f} KB)", span_tops->span_count, kib)
+            : fmt::format(", {} span tops kept ({:.1f} MB)", span_tops->span_count, kib / 1024.0);
+    }
     if (m_staleness.is_stale()) {
         std::string reasons;
         const std::array<bool, 3>        holds  {m_staleness.geometry_changed, m_staleness.settings_changed, m_staleness.seeds_changed};
@@ -760,6 +778,7 @@ auto Scene_navigation::get_visualization() const -> std::shared_ptr<erhe::scene:
 auto Scene_navigation::get_status() const -> Navigation_status
 {
     std::lock_guard<std::mutex> lock{m_mutex};
+    const Navigation_span_tops* const span_tops = m_mesh ? m_mesh->get_span_tops() : nullptr;
     return Navigation_status{
         .available   = static_cast<bool>(m_mesh),
         .staleness   = m_staleness,
@@ -767,7 +786,16 @@ auto Scene_navigation::get_status() const -> Navigation_status
         .statistics  = m_statistics,
         .build_count = m_build_count,
         .flood_count = m_flood_count,
-        .item        = m_item
+        .item        = m_item,
+        .span_tops   = (span_tops != nullptr)
+            ? Navigation_span_top_summary{
+                .kept        = true,
+                .span_count  = span_tops->span_count,
+                .area_counts = span_tops->area_counts,
+                .tile_count  = span_tops->tiles.size(),
+                .bytes       = span_tops->get_byte_count()
+            }
+            : Navigation_span_top_summary{}
     };
 }
 

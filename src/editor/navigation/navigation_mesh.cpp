@@ -643,6 +643,16 @@ auto Navigation_mesh::get_detour_nav_mesh() const -> const dtNavMesh*
     return m_nav_mesh.get();
 }
 
+auto Navigation_mesh::get_span_tops() const -> const Navigation_span_tops*
+{
+    return m_span_tops.get();
+}
+
+void Navigation_mesh::set_span_tops(std::unique_ptr<const Navigation_span_tops> span_tops)
+{
+    m_span_tops = std::move(span_tops);
+}
+
 auto Navigation_mesh::get_settings() const -> const Navigation_build_settings&
 {
     return m_settings;

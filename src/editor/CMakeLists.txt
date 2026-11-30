@@ -1146,6 +1146,8 @@ if (ERHE_USE_DETOUR)
         navigation/navigation_mesh.hpp
         navigation/navigation_mesh_io.cpp
         navigation/navigation_mesh_io.hpp
+        navigation/navigation_span_tops.cpp
+        navigation/navigation_span_tops.hpp
         scene/navigation_paint_stroke.cpp
         scene/navigation_paint_stroke.hpp
         scene/navigation_visualization.cpp
