@@ -68,10 +68,10 @@ Content_wide_line_interface::Content_wide_line_interface(
     offsets.viewport               = view_camera_struct.add_vec4("viewport"              )->get_offset_in_parent();
     offsets.fov                    = view_camera_struct.add_vec4("fov"                   )->get_offset_in_parent();
     offsets.view_position_in_world = view_camera_struct.add_vec4("view_position_in_world")->get_offset_in_parent();
-    // Camera_view_input::pixel_scale; the three pad words keep the struct a
-    // whole number of 16-byte slots so the cameras[] array stride matches std140.
+    // Camera_view_input::pixel_scale and the projection's near plane depth (erhe_depth_pull.glsl); the two pad
+    // words keep the struct a whole number of 16-byte slots so the cameras[] array stride matches std140.
     offsets.pixel_scale            = view_camera_struct.add_float("pixel_scale"          )->get_offset_in_parent();
-    view_camera_struct.add_float("_padding0");
+    offsets.view_depth_near        = view_camera_struct.add_float("view_depth_near"      )->get_offset_in_parent();
     view_camera_struct.add_float("_padding1");
     view_camera_struct.add_float("_padding2");
     offsets.camera_stride          = view_camera_struct.get_size_bytes();
@@ -90,6 +90,7 @@ Content_wide_line_interface::Content_wide_line_interface(
     //   ...                                 // wind and indexed fields
     //   float  line_bias_margin;            // per-frame surface line depth bias
     //   float  window_to_ndc_scale;
+    //   float  depth_pull;                  // per-dispatch
     //
     // Per-eye data is grouped into cameras[]; the multiview vertex shader
     // indexes it by gl_ViewIndex.
@@ -118,7 +119,8 @@ Content_wide_line_interface::Content_wide_line_interface(
     // The surface line depth bias of erhe_line_surface_bias.glsl (doc/erhe/scene_renderer.md "Edge line depth").
     offsets.line_bias_margin      = view_block.add_float("line_bias_margin"    )->get_offset_in_parent();
     offsets.window_to_ndc_scale   = view_block.add_float("window_to_ndc_scale" )->get_offset_in_parent();
-    view_block.add_uint("_padding0");
+    // Per dispatch: the record's depth pull in meters (doc/erhe/scene_renderer.md "Depth pull").
+    offsets.depth_pull            = view_block.add_float("depth_pull"          )->get_offset_in_parent();
     view_block.add_uint("_padding1");
     view_block.add_uint("_padding2");
 

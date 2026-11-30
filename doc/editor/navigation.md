@@ -536,8 +536,7 @@ which polygons each of its meshes holds, so it gets a new node too. Nothing
 about it runs per frame.
 
 - The node sits at the scene root, so it is in the scene root's space with
-  the navigation mesh, lifted 5 cm along the root's Y so its polygons do not
-  z-fight the floor. It and its meshes carry `render_proxy | session_only`
+  the navigation mesh, at the mesh's own heights. It and its meshes carry `render_proxy | session_only`
   and `Editor_item_flags::navigation_mesh`, not `content`, `id` or
   `show_in_ui`, and no shadow cast.
 - Three meshes: "Navigation Mesh Reachable" (also
@@ -572,6 +571,17 @@ about it runs per frame.
   "... borders" (edge lines in dark green, dark magenta and dark orange,
   1.5 px, through `Content_wide_line_renderer`; `prepare_wide_line_feed()`
   feeds them as the other edge-line passes).
+- The six passes draw with the rendered view's
+  `Debug_visualizations_settings::navigation_mesh_depth_bias`, meters (default
+  0.5) the polygons are drawn nearer to the camera along the view axis
+  (`Composition_pass_data::get_depth_pull`, the fills' `depth_pull` and the
+  borders' records' alike; `doc/erhe/scene_renderer.md` "Depth pull"). The
+  polygons keep their pixels; a polygon up to that far under the terrain or
+  another surface draws over it, one further behind it (behind a hill or a
+  wall) stays hidden, and the default keeps a polygon on a flat floor in
+  front of the floor. Recast lays the polygon vertices up to a cell height
+  above the walkable surface, and a detail triangle across a convex bump
+  dips under it; at 0 those parts are cut by the surface.
 - Which polygons a view draws is the view's
   `Debug_visualizations_settings::navigation_mesh`
   (`Navigation_mesh_visualization`: `off`, `reachable` - the default - or
@@ -581,11 +591,14 @@ about it runs per frame.
   passes draw unless it is `off`, the unreachable and steep ones when it is
   `all`. The
   combo writes the setting and the next frame draws by it; a newly installed
-  node draws by the same setting.
-- MCP `navigation_set_visualization {mode, viewport}` sets the viewports'
-  setting; `render_scene_image` draws the navigation mesh only with
-  `navigation_mesh` (`reachable` or `all`; default `off`), its fills and its
-  borders (`doc/editor/rendergraph.md` "Scene image capture").
+  node draws by the same setting. Below it, while the mode is not `off`,
+  the "Navigation Depth Bias" slider (0 .. 5 m) writes the depth bias the
+  same way.
+- MCP `navigation_set_visualization {mode, depth_bias, viewport}` sets the
+  viewports' settings; `render_scene_image` draws the navigation mesh only
+  with `navigation_mesh` (`reachable` or `all`; default `off`), its fills and
+  its borders, with the depth bias `navigation_depth_bias` (default the
+  setting's default; `doc/editor/rendergraph.md` "Scene image capture").
 
 ## MCP
 
@@ -637,9 +650,11 @@ about it runs per frame.
   "different islands" or "path search failed").
 - `navigation_clear {scene_name}` (`ERHE_USE_DETOUR`): removes the mesh, its
   visualization node and its item; returns `{scene_name, cleared}`.
-- `navigation_set_visualization {mode, viewport}` (`ERHE_USE_DETOUR`): sets
-  the Navigation Mesh mode (`off`, `reachable`, `all`) of every viewport, or
-  of the one titled `viewport`; returns `{viewports: [{viewport, mode}]}`.
+- `navigation_set_visualization {mode, depth_bias, viewport}`
+  (`ERHE_USE_DETOUR`): sets the Navigation Mesh mode (`off`, `reachable`,
+  `all`), the depth bias (meters, not negative), or both, of every viewport,
+  or of the one titled `viewport`, and keeps the one not given; returns
+  `{viewports: [{viewport, mode, depth_bias}]}`.
 
 `search_extents` are half extents `[x, y, z]` in meters, by default the
 scene's `seed_search_radius`, `seed_search_height`, `seed_search_radius` (the
@@ -678,7 +693,14 @@ a ray from above hits the floor, the saved glTF holds no
 navigation node, mesh or material, a build with the node present reads the
 same seven input meshes (the flood alone runs) and installs the node again,
 `navigation_clear` removes it, `navigation_set_visualization` sets the
-viewports, and closing the scene leaves nothing of it alive. For "Saving" it
+viewports' mode and depth bias (a negative bias refused), and closing the
+scene leaves nothing of it alive. From a level view 1 m above the floor
+toward the wall's face, `render_scene_image` with `navigation_mesh`
+`reachable` shows none of the floor's polygons behind the wall on the wall
+with the default depth bias, with 2 m those less than 2 m behind it and none
+further, with 5 m all of them (wall pixels changed from the `off` render,
+per row by the depth behind the wall at which that row's ray meets the
+floor's polygons). For "Saving" it
 saves the scene as an erhe scene in its work directory and checks that a build
 stores the item and the record and an unchanged build finds it; that a save,
 close and `load_scene` installs it with the same totals, seeds, seed results

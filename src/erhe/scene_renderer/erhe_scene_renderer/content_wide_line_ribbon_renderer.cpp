@@ -73,6 +73,7 @@ private:
         glm::mat4                         world_from_node         {1.0f};
         glm::vec4                         color                   {1.0f};
         float                             line_width              {1.0f};
+        float                             depth_pull              {0.0f};
         uint32_t                          group                   {0};
         Line_variant                      variant                 {Line_variant::plain};
         erhe::graphics::Buffer*           joint_buffer            {nullptr};
@@ -163,6 +164,7 @@ void Content_wide_line_ribbon_renderer::add_record(const Content_wide_line_recor
         .world_from_node          = record.world_from_node,
         .color                    = record.color,
         .line_width               = record.line_width,
+        .depth_pull               = record.depth_pull,
         .group                    = record.group,
         .variant                  = variant,
         .joint_buffer             = skinned ? record.joint_buffer : nullptr,
@@ -192,6 +194,7 @@ void Content_wide_line_ribbon_renderer::write_view(Draw_entry& entry)
         entry.world_from_node,
         entry.color,
         entry.line_width,
+        entry.depth_pull,
         static_cast<uint32_t>(entry.edge_count),
         entry.base_joint_index,
         // The edge-line stream is never quantized (doc/erhe/vertex_position_quantization.md 4.3).

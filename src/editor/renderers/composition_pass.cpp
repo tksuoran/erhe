@@ -180,6 +180,7 @@ void Composition_pass::prepare(const Render_context& context, const int64_t host
     out.overdraw           = erhe::scene_renderer::Overdraw_count::off;
     out.shader_debug       = erhe::scene_renderer::Shader_debug::none;
     out.primitive_settings = erhe::scene_renderer::Primitive_interface_settings{};
+    out.depth_pull         = data.get_depth_pull ? data.get_depth_pull(context) : 0.0f;
     // The grid pass takes this view's grid (Viewport_render_state::grid).
     const bool view_grid = (data.view_grid_use != View_grid_use::none) && (context.render_state != nullptr);
     const bool enabled   = (view_grid && (data.view_grid_use == View_grid_use::parameters_and_enable))
@@ -673,6 +674,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                     .depth_range       = view_parameters.depth_range,
                     .conventions       = view_parameters.conventions,
                     .wind_parameters   = scene_render_settings.wind_parameters,
+                    .depth_pull        = prepared.depth_pull,
                     .overdraw_count_buffer = counting ? context.overdraw_count_buffer : nullptr,
                     .debug_label       = get_name(),
                 },
@@ -758,6 +760,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                 .depth_range       = context.scene_view.get_depth_range(),
                 .conventions       = context.scene_view.get_conventions(),
                 .wind_parameters   = scene_render_settings.wind_parameters,
+                .depth_pull        = prepared.depth_pull,
                 .overdraw_count_buffer = counting ? context.overdraw_count_buffer : nullptr,
                 .debug_label       = get_name(),
             },

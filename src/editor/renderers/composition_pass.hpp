@@ -142,6 +142,9 @@ public:
     // get_render_style / is_primitive_mode_enabled, which gate on the pass's own
     // primitive_mode.
     std::function<bool(const Render_context& context)>                     is_enabled{};
+    // Optional: meters the pass's fills and edge lines are pulled toward the camera in the
+    // view of context, read in the prepare phase (doc/erhe/scene_renderer.md "Depth pull").
+    std::function<float(const Render_context& context)>                    get_depth_pull{};
     Composition_pass_kind                                                  kind{Composition_pass_kind::scene_content};
 };
 
@@ -207,6 +210,8 @@ public:
     // prepared bucket keys instead.
     erhe::scene_renderer::Shader_debug                 shader_debug      {erhe::scene_renderer::Shader_debug::none};
     erhe::scene_renderer::Primitive_interface_settings primitive_settings{};
+    // Composition_pass_data::get_depth_pull of the view, or 0.
+    float                                              depth_pull        {0.0f};
     // The fullscreen passes' camera UBO inputs: the grid's from the view's
     // render state (Grid::render(), per view), the sky's from the pass data
     // (App_rendering::update_sky_parameters), both on the main thread.

@@ -136,6 +136,7 @@ void Content_wide_line_renderer::prepare_mesh(
     const std::size_t                   lod_level,
     const Primitive_interface_settings& settings,
     const float                         line_width,
+    const float                         depth_pull,
     const uint32_t                      group,
     const Content_wide_line_draw_lists& draw_lists,
     Content_wide_line_feed&             out
@@ -297,6 +298,7 @@ void Content_wide_line_renderer::prepare_mesh(
             .world_from_node          = world_from_node,
             .color                    = color,
             .line_width               = line_width,
+            .depth_pull               = depth_pull,
             .group                    = group,
             .mesh_is_skinned          = mesh_is_skinned,
             .joint_buffer             = default_edges.joint_buffer,
@@ -370,13 +372,14 @@ void Content_wide_line_renderer::add_mesh(
     const std::size_t                   lod_level,
     const Primitive_interface_settings& settings,
     const float                         line_width,
+    const float                         depth_pull,
     const uint32_t                      group
 )
 {
     // Leaf scratch (AGENTS.md): add_feed() does not re-enter add_mesh().
     static thread_local Content_wide_line_feed s_feed;
     s_feed.clear();
-    prepare_mesh(mesh_memory, mesh, lod_level, settings, line_width, group, Content_wide_line_draw_lists{}, s_feed);
+    prepare_mesh(mesh_memory, mesh, lod_level, settings, line_width, depth_pull, group, Content_wide_line_draw_lists{}, s_feed);
     add_feed(s_feed, Content_wide_line_lod_view{});
     s_feed.clear();
 }

@@ -24,6 +24,7 @@ public:
     std::size_t fov                   {0};
     std::size_t view_position_in_world{0};
     std::size_t pixel_scale           {0};
+    std::size_t view_depth_near       {0};
     std::size_t camera_stride         {0};
 
     // Outer view block fields, after cameras[].
@@ -53,6 +54,8 @@ public:
     // Per frame: the depth bias headroom in depth buffer ULPs, and the NDC depth units per window depth unit.
     std::size_t line_bias_margin      {0};
     std::size_t window_to_ndc_scale   {0};
+    // Per dispatch: the record's depth pull in meters (Content_wide_line_record::depth_pull).
+    std::size_t depth_pull            {0};
 };
 
 // Field offsets inside the wind UBO of the wind variants: the frame's Wind_parameters, the camera block's

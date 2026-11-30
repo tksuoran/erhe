@@ -1,4 +1,5 @@
 #include "erhe_camera_view.glsl"
+#include "erhe_depth_pull.glsl"
 #include "erhe_line_surface_bias.glsl"
 #ifdef ERHE_USE_SKINNING
 #include "erhe_skinning.glsl"
@@ -264,6 +265,15 @@ void main()
 
     float width0 = get_line_width(v0_clipped, line_thickness, fov, viewport, pixel_scale);
     float width1 = get_line_width(v1_clipped, line_thickness, fov, viewport, pixel_scale);
+
+    // The record's depth pull (doc/erhe/scene_renderer.md "Depth pull"), as standard.vert pulls its fill.
+    if (view.depth_pull > 0.0) {
+        vec4  eye_clip    = clip_from_world * vec4(view_position_in_world, 1.0);
+        float z_per_meter = view.clip_depth_direction * length(vec3(clip_from_world[0][2], clip_from_world[1][2], clip_from_world[2][2]));
+        float z_near      = view.cameras[c_view_index].view_depth_near;
+        v0_clipped = erhe_depth_pull(v0_clipped, eye_clip, z_per_meter, z_near, view.depth_pull);
+        v1_clipped = erhe_depth_pull(v1_clipped, eye_clip, z_per_meter, z_near, view.depth_pull);
+    }
 
     vec3 v0_in_ndc = v0_clipped.xyz / v0_clipped.w;
     vec3 v1_in_ndc = v1_clipped.xyz / v1_clipped.w;

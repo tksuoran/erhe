@@ -1,4 +1,5 @@
 #include "erhe_camera_view.glsl"
+#include "erhe_depth_pull.glsl"
 #include "erhe_skinning.glsl"
 #include "erhe_standard_variant.glsl"
 #include "erhe_vertex_joint_weights.glsl"
@@ -360,6 +361,18 @@ void main()
     // view origin its vertex is), the translation with its own magnitude.
     float position_rounding     = get_vertex_position_rounding(mat3(world_from_node), moved_position, view_relative_translation);
 #endif // ERHE_WORLD_SPACE_VERTICES
+
+    // The pass's depth pull (doc/erhe/scene_renderer.md "Depth pull"), 0 for most passes.
+    if (camera.cameras[c_view_index].depth_pull > 0.0) {
+        mat4 clip_from_view_relative = camera.cameras[c_view_index].clip_from_view_relative;
+        gl_Position = erhe_depth_pull(
+            gl_Position,
+            clip_from_view_relative[3],
+            camera.cameras[c_view_index].clip_depth_direction * length(vec3(clip_from_view_relative[0][2], clip_from_view_relative[1][2], clip_from_view_relative[2][2])),
+            camera.cameras[c_view_index].view_depth_near,
+            camera.cameras[c_view_index].depth_pull
+        );
+    }
 
     // Object space tangent frame. Under the optimized variant's quaternion
     // encoding there is no a_normal attribute at all and both the normal and the

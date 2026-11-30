@@ -4,6 +4,7 @@
 #include "renderers/render_context.hpp"
 #include "rendergraph/overdraw_source.hpp"
 #include "scene/mesh_form.hpp"
+#include "config/generated/debug_visualizations_settings.hpp"
 #include "config/generated/navigation_mesh_visualization.hpp"
 #include "scene/scene_view.hpp"
 
@@ -360,6 +361,8 @@ public:
     Mesh_form                            mesh_form{Mesh_form::source};
     // The navigation mesh polygons the image draws (doc/editor/navigation.md "Visualization").
     Navigation_mesh_visualization        navigation_mesh{Navigation_mesh_visualization::off};
+    // Its depth bias in meters (Debug_visualizations_settings::navigation_mesh_depth_bias).
+    float                                navigation_mesh_depth_bias{Debug_visualizations_settings{}.navigation_mesh_depth_bias};
     // Draw-list objects whose LOD levels in the rendered frame are captured (empty: none).
     std::vector<erhe::scene_renderer::Draw_list_object_id> lod_capture_objects;
 };

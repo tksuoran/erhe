@@ -130,9 +130,10 @@ public:
     // primitive record writers (Primitive_interface_settings::get_pass_color():
     // the color source, the selected / hovered / active item colors); the
     // id_offset source, whose id the edge lines carry only in the id pass,
-    // writes the zero color the bucket path's edge-line records carry. group
-    // partitions dispatches across composition passes (selection outline,
-    // selected, not_selected, ...).
+    // writes the zero color the bucket path's edge-line records carry.
+    // depth_pull is the record's pull toward the camera in meters
+    // (doc/erhe/scene_renderer.md "Depth pull"). group partitions dispatches
+    // across composition passes (selection outline, selected, not_selected, ...).
     //
     // A primitive whose drawn variant has a LOD chain also gets the edge
     // lines of every level of the chain (level 0 the original variant's, a
@@ -146,6 +147,7 @@ public:
         std::size_t                         lod_level,
         const Primitive_interface_settings& settings,
         float                               line_width,
+        float                               depth_pull,
         uint32_t                            group,
         const Content_wide_line_draw_lists& draw_lists,
         Content_wide_line_feed&             out
@@ -171,6 +173,7 @@ public:
         std::size_t                         lod_level,
         const Primitive_interface_settings& settings,
         float                               line_width,
+        float                               depth_pull,
         uint32_t                            group
     );
 

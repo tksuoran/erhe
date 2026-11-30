@@ -9,6 +9,12 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::scene_renderer`: the depth pull (`doc/erhe/scene_renderer.md` "Depth pull") - `Base_render_parameters::depth_pull`,
+  the camera block field `depth_pull` (`Camera_struct::depth_pull`) and the trailing `depth_pull` argument of
+  `Camera_buffer::update()` and `update_views()`; `Content_wide_line_record::depth_pull`, the `depth_pull` argument of
+  `Content_wide_line_renderer::prepare_mesh()` and `add_mesh()` (after `line_width`), the content wide-line view
+  block's `depth_pull` and camera entry's `view_depth_near` (`Content_wide_line_view_offsets`); `erhe_depth_pull.glsl`.
+
 - `erhe::primitive`: a material's macro variation (`doc/erhe/primitive.md` "Layer materials") - `Macro_variation_mode`
   (`off`, `on`), `Macro_variation` with `operator==`, `Material::set_macro_variation()` and `get_macro_variation()`.
 - `erhe::scene_renderer`: `Shader_bool::USE_MACRO_VARIATION`; the material record fields `macro_strength`,

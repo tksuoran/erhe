@@ -53,6 +53,7 @@ Camera_interface::Camera_interface(erhe::graphics::Device& graphics_device, cons
         .sun_direction            = camera_struct.add_vec4 ("sun_direction"           )->get_offset_in_parent(),
         .atmosphere               = camera_struct.add_vec4 ("atmosphere"              )->get_offset_in_parent(),
         .frame_number             = camera_struct.add_uvec2("frame_number"            )->get_offset_in_parent(),
+        .depth_pull               = camera_struct.add_float("depth_pull"              )->get_offset_in_parent(),
         .view_origin              = camera_struct.add_vec4 ("view_origin"             )->get_offset_in_parent(),
         .clip_from_view_relative  = camera_struct.add_mat4 ("clip_from_view_relative" )->get_offset_in_parent(),
         .wind                     = camera_struct.add_vec4 ("wind"                    )->get_offset_in_parent(),
@@ -115,7 +116,8 @@ void write_camera_entry(
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
     const erhe::math::Coordinate_conventions& conventions,
-    const glm::vec3&                          view_origin
+    const glm::vec3&                          view_origin,
+    const float                               depth_pull
 )
 {
     const glm::mat4&              world_from_camera_node     = world_from_camera.get_matrix();
@@ -193,6 +195,7 @@ void write_camera_entry(
     write(gpu_data, write_offset + offsets.sun_direction,        as_span(sky_parameters.sun_direction        ));
     write(gpu_data, write_offset + offsets.atmosphere,           as_span(sky_parameters.atmosphere           ));
     write(gpu_data, write_offset + offsets.frame_number,         as_span(frame_number                        ));
+    write(gpu_data, write_offset + offsets.depth_pull,           as_span(depth_pull                          ));
     write(gpu_data, write_offset + offsets.view_origin,             as_span(view_origin_vec4       ));
     write(gpu_data, write_offset + offsets.clip_from_view_relative, as_span(clip_from_view_relative));
     write(gpu_data, write_offset + offsets.wind,                    as_span(wind_parameters.wind     ));
@@ -222,7 +225,8 @@ auto Camera_buffer::update(
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
-    const erhe::math::Coordinate_conventions& conventions
+    const erhe::math::Coordinate_conventions& conventions,
+    const float                               depth_pull
 ) -> erhe::graphics::Ring_buffer_range
 {
     ERHE_PROFILE_FUNCTION();
@@ -246,7 +250,8 @@ auto Camera_buffer::update(
         viewport,
         exposure, grid_parameters, sky_parameters, wind_parameters, frame_number,
         reverse_depth, depth_range, conventions,
-        get_view_origin(world_from_camera.get_matrix())
+        get_view_origin(world_from_camera.get_matrix()),
+        depth_pull
     );
     if (block_size > entry_size) {
         std::memset(gpu_data.data() + entry_size, 0, block_size - entry_size);
@@ -269,7 +274,8 @@ auto Camera_buffer::update(
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
-    const erhe::math::Coordinate_conventions& conventions
+    const erhe::math::Coordinate_conventions& conventions,
+    const float                               depth_pull
 ) -> erhe::graphics::Ring_buffer_range
 {
     ERHE_PROFILE_FUNCTION();
@@ -288,7 +294,8 @@ auto Camera_buffer::update(
         viewport,
         exposure, grid_parameters, sky_parameters, wind_parameters, frame_number,
         reverse_depth, depth_range, conventions,
-        get_view_origin(world_from_camera.get_matrix())
+        get_view_origin(world_from_camera.get_matrix()),
+        depth_pull
     );
     if (block_size > entry_size) {
         std::memset(gpu_data.data() + entry_size, 0, block_size - entry_size);
@@ -309,7 +316,8 @@ auto Camera_buffer::update_views(
     uint64_t                                  frame_number,
     const bool                                reverse_depth,
     const erhe::math::Depth_range             depth_range,
-    const erhe::math::Coordinate_conventions& conventions
+    const erhe::math::Coordinate_conventions& conventions,
+    const float                               depth_pull
 ) -> erhe::graphics::Ring_buffer_range
 {
     ERHE_PROFILE_FUNCTION();
@@ -341,7 +349,8 @@ auto Camera_buffer::update_views(
             view.viewport,
             exposure, grid_parameters, sky_parameters, wind_parameters, frame_number,
             reverse_depth, depth_range, conventions,
-            view_origin
+            view_origin,
+            depth_pull
         );
         write_offset += entry_size;
     }

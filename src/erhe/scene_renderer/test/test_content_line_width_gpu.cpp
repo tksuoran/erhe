@@ -230,7 +230,7 @@ protected:
                     .color_source    = Primitive_color_source::constant_color,
                     .constant_color0 = glm::vec4{1.0f, 1.0f, 1.0f, 1.0f}
                 };
-                m_renderer->add_mesh(*m_mesh_memory, *m_mesh, 0, line_settings, edge_case.line_width, 0);
+                m_renderer->add_mesh(*m_mesh_memory, *m_mesh, 0, line_settings, edge_case.line_width, 0.0f, 0);
                 {
                     erhe::graphics::Render_pass            render_pass{graphics_device, descriptor};
                     erhe::graphics::Render_command_encoder encoder = graphics_device.make_render_command_encoder(command_buffer);

@@ -25,8 +25,10 @@ settings, marks a seed on the floor and checks over MCP:
   with navigation_mesh all differs from off over most of the floor, reachable differs from all over
   the platform only; the id pass (get_visible_entries), a
   ray and a save (the glTF file) leave it out; a build with it present reads the same input (the
-  flood alone runs); navigation_clear removes it; navigation_set_visualization sets the viewports;
-  closing the scene leaves nothing alive;
+  flood alone runs); navigation_clear removes it; navigation_set_visualization sets the viewports'
+  mode and depth bias (a negative bias refused); from a level view through the wall, render_scene_image
+  with the default depth bias shows none of the floor polygons behind the wall, with 2 m those less than
+  2 m behind it and with 5 m all of them; closing the scene leaves nothing alive;
 - the walkable area reads: get_navigation_summary lists two islands (the floor with the ramp, reachable; the
   platform's top, not) largest first with bounds and points, matching get_navigation_status's counts;
   navigation_find_point by position and by node, over the platform and out of reach (and in wider search_extents);
@@ -239,13 +241,13 @@ def render_view(editor, scene, path, mode):
                                               "output": "png", "path": path, "navigation_mesh": mode})
 
 
-def differing_pixels(path_a, path_b):
-    """(column, row) of every pixel that differs by more than 8/255 in a channel (bloom spreads a few levels)."""
+def differing_pixels(path_a, path_b, threshold=8):
+    """(column, row) of every pixel that differs by more than threshold/255 in a channel (bloom spreads a few levels)."""
     wa, _, a = pav.decode_png(path_a)
     _, _, b = pav.decode_png(path_b)
     result = []
     for i in range(0, len(a), 4):
-        if max(abs(a[i + c] - b[i + c]) for c in range(3)) > 8:
+        if max(abs(a[i + c] - b[i + c]) for c in range(3)) > threshold:
             pixel = i // 4
             result.append((pixel % wa, pixel // wa))
     return result
@@ -253,6 +255,91 @@ def differing_pixels(path_a, path_b):
 
 def inside(pixel, rect):
     return (rect[0] <= pixel[0] <= rect[2]) and (rect[1] <= pixel[1] <= rect[3])
+
+
+# The depth bias view (doc/editor/navigation.md "Visualization"): level, along +z, in front of the wall's
+# front face (z 6), beside the ramp; the floor's polygons behind the wall are seen below the eye through the wall.
+BIAS_EYE     = (3.5, 1.0, 2.0)
+BIAS_FOV_Y   = 50.0
+BIAS_SIZE    = 640
+BIAS_COLUMNS = (2.5, 4.5)  # wall face x range checked
+# The floor's polygons behind the wall span z 6.7 .. 9.55 (WALL eroded by 0.3, the floor's edge by 0.45).
+BIAS_FLOOR_Z = (6.7, 9.55)
+
+
+def bias_view(editor, scene, path, mode, depth_bias):
+    camera = {"eye": list(BIAS_EYE), "target": [BIAS_EYE[0], BIAS_EYE[1], BIAS_EYE[2] + 4.0], "up": [0.0, 1.0, 0.0],
+              "fov_y_degrees": BIAS_FOV_Y, "near": 0.05, "far": 100.0}
+    arguments = {"scene": scene, "camera": camera, "width": BIAS_SIZE, "height": BIAS_SIZE, "output": "png", "path": path,
+                 "navigation_mesh": mode}
+    if depth_bias is not None:
+        arguments["navigation_depth_bias"] = depth_bias
+    return editor.call("render_scene_image", arguments)
+
+
+def bias_wall_rows(floor_y):
+    """Per image row of the wall's front face below the eye: (row, gap, z_hit) - the depth (m) by which the floor's
+    navigation polygon on that pixel lies behind the wall, and where the pixel's ray meets the polygons' height."""
+    wall_depth = WALL[0][2] - BIAS_EYE[2]
+    half = math.tan(math.radians(BIAS_FOV_Y) / 2.0) * wall_depth
+    rows = []
+    for row in range(BIAS_SIZE):
+        y = BIAS_EYE[1] - ((((row + 0.5) / (0.5 * BIAS_SIZE)) - 1.0) * half)
+        if not (WALL[0][1] < y < BIAS_EYE[1] - 0.05):
+            continue
+        hit_depth = wall_depth * (BIAS_EYE[1] - floor_y) / (BIAS_EYE[1] - y)
+        rows.append((row, hit_depth - wall_depth, BIAS_EYE[2] + hit_depth))
+    return rows
+
+
+def bias_wall_columns():
+    wall_depth = WALL[0][2] - BIAS_EYE[2]
+    half = math.tan(math.radians(BIAS_FOV_Y) / 2.0) * wall_depth
+    # Looking along +z with +y up, the image's right is world -x.
+    columns = [((-(x - BIAS_EYE[0]) / half) + 1.0) * 0.5 * BIAS_SIZE for x in BIAS_COLUMNS]
+    return int(min(columns)) + 2, int(max(columns)) - 2
+
+
+def check_depth_bias(editor, navigation, scene, work):
+    """The depth bias draws polygons up to that many meters behind a surface and hides those further behind."""
+    behind = [v[1] for polygon in navigation.mesh(reachable_only=True).get("polygons", []) for v in polygon["vertices"]
+              if (v[2] > WALL[1][2]) and (abs(v[0]) < 6.0)]
+    floor_y = (sum(behind) / len(behind)) if behind else 0.0
+    rows = bias_wall_rows(floor_y)
+    column_lo, column_hi = bias_wall_columns()
+    off_path = os.path.join(work, "navigation_bias_off.png")
+    bias_view(editor, scene, off_path, "off", None)
+    results = {}
+    for label, depth_bias in (("default", None), ("2m", 2.0), ("5m", 5.0)):
+        path = os.path.join(work, f"navigation_bias_{label}.png")
+        reply = bias_view(editor, scene, path, "reachable", depth_bias)
+        # The translucent fill changes the dark wall by far more than the bloom of the floor's fill beside it.
+        changed = set(differing_pixels(path, off_path, threshold=32))
+        bias = reply.get("navigation_depth_bias")
+        must_leak, leaked, must_hide, shown = 0, 0, 0, 0
+        for row, gap, z_hit in rows:
+            floor_there = (BIAS_FLOOR_Z[0] + 0.2) <= z_hit <= (BIAS_FLOOR_Z[1] - 0.2)
+            for column in range(column_lo, column_hi + 1):
+                if floor_there and (gap < (bias or 0.0) - 0.3):
+                    must_leak += 1
+                    leaked += (column, row) in changed
+                elif (gap > (bias or 0.0) + 0.3) or (z_hit > BIAS_FLOOR_Z[1] + 0.3):
+                    must_hide += 1
+                    shown += (column, row) in changed
+        results[label] = {"bias": bias, "path": path, "must_leak": must_leak, "leaked": leaked, "must_hide": must_hide, "shown": shown}
+    default = results["default"]
+    check("render_scene_image reports navigation_depth_bias: the given meters, the default without one",
+          (results["2m"]["bias"] == 2.0) and (results["5m"]["bias"] == 5.0) and isinstance(default["bias"], (int, float)) and (0.0 < default["bias"] < 0.7),
+          json.dumps({k: v["bias"] for k, v in results.items()}))
+    check("with the default depth bias no floor polygon behind the wall shows through it (all lie 0.7 m or more behind)",
+          (default["must_hide"] > 100) and (default["shown"] == 0), json.dumps(default))
+    check("a 2 m depth bias shows the floor polygons less than 2 m behind the wall through it and hides those further behind",
+          (results["2m"]["must_leak"] > 100) and (results["2m"]["leaked"] >= 0.9 * results["2m"]["must_leak"])
+          and (results["2m"]["must_hide"] > 100) and (results["2m"]["shown"] == 0), json.dumps(results["2m"]))
+    check("a 5 m depth bias shows every floor polygon behind the wall through it",
+          (results["5m"]["must_leak"] > results["2m"]["must_leak"]) and (results["5m"]["leaked"] >= 0.9 * results["5m"]["must_leak"]),
+          json.dumps(results["5m"]))
+    print(f"INFO: depth bias images {off_path}, {', '.join(v['path'] for v in results.values())}; floor polygons behind the wall at y {floor_y:.3f}", flush=True)
 
 
 def check_visualization(editor, navigation, scene, work, status):
@@ -317,7 +404,17 @@ def check_visualization(editor, navigation, scene, work, status):
     viewports = editor.call("navigation_set_visualization", {"mode": "all"}).get("viewports", [])
     check("navigation_set_visualization sets the viewports' Navigation Mesh mode",
           (len(viewports) > 0) and all(v.get("mode") == "all" for v in viewports), json.dumps(viewports)[:300])
-    editor.call("navigation_set_visualization", {"mode": "reachable"})
+    default_bias = viewports[0].get("depth_bias") if viewports else None
+    biased = editor.call("navigation_set_visualization", {"depth_bias": 1.5}).get("viewports", [])
+    refused = editor.refusal("navigation_set_visualization", {"depth_bias": -1.0})
+    kept = editor.call("navigation_set_visualization", {"mode": "reachable"}).get("viewports", [])
+    check("navigation_set_visualization depth_bias sets the viewports' depth bias and keeps the mode, a mode alone keeps the bias, "
+          "and a negative bias is refused",
+          (len(biased) > 0) and all((v.get("depth_bias") == 1.5) and (v.get("mode") == "all") for v in biased)
+          and all((v.get("depth_bias") == 1.5) and (v.get("mode") == "reachable") for v in kept) and (refused is not None),
+          json.dumps({"default": default_bias, "biased": biased, "kept": kept, "refused": refused})[:600])
+    editor.call("navigation_set_visualization", {"depth_bias": default_bias})
+    check_depth_bias(editor, navigation, scene, work)
 
 
 def distance(a, b):

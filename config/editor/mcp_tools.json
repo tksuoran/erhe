@@ -743,9 +743,13 @@
     "name": "navigation_clear"
   },
   {
-    "description": "Set the Navigation Mesh mode of the Debug Visualization popup (doc/editor/navigation.md \"Visualization\") in every viewport, or in the one titled 'viewport': off, reachable (the reachable polygons, green, the default) or all (the unreachable ones too, magenta, and the steep ones, orange). The setting is per view; the viewports draw the scene's \"Navigation Mesh\" node by it from the next frame. render_scene_image takes its own navigation_mesh argument. Returns {viewports: [{viewport, mode}]}.",
+    "description": "Set the Navigation Mesh mode and depth bias of the Debug Visualization popup (doc/editor/navigation.md \"Visualization\") in every viewport, or in the one titled 'viewport': mode off, reachable (the reachable polygons, green, the default) or all (the unreachable ones too, magenta, and the steep ones, orange); depth_bias the meters the polygons are drawn nearer to the camera (default 0.5), so polygons slightly under a surface show and those behind bigger features stay hidden. Give mode, depth_bias or both; what is not given is kept. The settings are per view; the viewports draw the scene's \"Navigation Mesh\" node by them from the next frame. render_scene_image takes its own navigation_mesh and navigation_depth_bias arguments. Returns {viewports: [{viewport, mode, depth_bias}]}.",
     "inputSchema": {
       "properties": {
+        "depth_bias": {
+          "description": "Meters (>= 0) the navigation mesh fills and borders are drawn nearer to the camera along the view axis; the Debug Visualization popup's \"Navigation Depth Bias\"",
+          "type": "number"
+        },
         "mode": {
           "description": "\"off\", \"reachable\" or \"all\"",
           "enum": [
@@ -760,9 +764,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "mode"
-      ],
       "type": "object"
     },
     "name": "navigation_set_visualization"
@@ -7719,6 +7720,10 @@
         "mesh_form": {
           "description": "\"source\" (default) or \"world_space\": the form of the world-space bake's mesh nodes the image draws (doc/editor/world_space_bake.md \"Two forms\"); world_space is refused while get_world_space_meshes reports it unavailable",
           "type": "string"
+        },
+        "navigation_depth_bias": {
+          "description": "Meters (>= 0) the navigation mesh is drawn nearer to the camera, as the viewports' \"Navigation Depth Bias\" (default 0.5); used with navigation_mesh reachable or all",
+          "type": "number"
         },
         "navigation_mesh": {
           "description": "\"off\" (default), \"reachable\" or \"all\": the scene's navigation mesh polygons the image draws, as the viewports' Debug Visualization \"Navigation Mesh\" mode does (doc/editor/navigation.md \"Visualization\"); the image is otherwise free of editor overlays",

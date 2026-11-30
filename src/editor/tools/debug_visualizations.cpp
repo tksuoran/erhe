@@ -3232,6 +3232,14 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
             ImGui::SetTooltip("Polygons of the scene's navigation mesh: the reachable ones (green), or all (unreachable in magenta).");
         }
     });
+    if (m_settings.navigation_mesh != Navigation_mesh_visualization::off) {
+        p.add_entry(Property_row_id::debug_navigation_mesh_depth_bias, "Navigation Depth Bias", [this](){
+            ImGui::SliderFloat("##", &m_settings.navigation_mesh_depth_bias, 0.0f, 5.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Meters the navigation mesh is drawn nearer to the camera:\npolygons up to this much under a surface show, those behind bigger features stay hidden.");
+            }
+        });
+    }
 #endif
     p.add_entry(Property_row_id::debug_physics, "Physics",     [this](){ make_combo("##", m_settings.physics  ); });
     p.add_entry(Property_row_id::debug_raytrace, "Raytrace",    [this](){ make_combo("##", m_settings.raytrace ); });

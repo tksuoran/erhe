@@ -31,6 +31,7 @@ public:
     glm::vec4 fov;
     glm::vec4 view_position_in_world;
     float     pixel_scale;
+    float     view_depth_near;
 };
 
 [[nodiscard]] inline auto build_per_view_camera(
@@ -58,7 +59,8 @@ public:
         },
         .fov                    = glm::vec4{fov.left, fov.right, fov.up, fov.down},
         .view_position_in_world = view_position_in_world,
-        .pixel_scale            = pixel_scale
+        .pixel_scale            = pixel_scale,
+        .view_depth_near        = projection.get_z_near()
     };
 }
 
@@ -99,6 +101,7 @@ inline void write_view_block(
     const glm::mat4&                      world_from_node,
     const glm::vec4&                      color,
     float                                 line_width,
+    float                                 depth_pull,
     uint32_t                              edge_count,
     uint32_t                              base_joint_index,
     // Vertex position dequantization affine for this dispatch. The compute
@@ -119,6 +122,7 @@ inline void write_view_block(
         write(view_data, base + offsets.fov,                    as_span(frame_params.per_view_cameras[v].fov                   ));
         write(view_data, base + offsets.view_position_in_world, as_span(frame_params.per_view_cameras[v].view_position_in_world));
         write(view_data, base + offsets.pixel_scale,            as_span(frame_params.per_view_cameras[v].pixel_scale           ));
+        write(view_data, base + offsets.view_depth_near,        as_span(frame_params.per_view_cameras[v].view_depth_near       ));
     }
 
     const glm::vec4 line_color_with_width{color.x, color.y, color.z, line_width};
@@ -141,6 +145,7 @@ inline void write_view_block(
     write(view_data, offsets.position_stride_words, as_span(indexed.position_stride_words  ));
     write(view_data, offsets.line_bias_margin,     as_span(frame_params.line_bias_margin    ));
     write(view_data, offsets.window_to_ndc_scale,  as_span(frame_params.window_to_ndc_scale ));
+    write(view_data, offsets.depth_pull,           as_span(depth_pull                       ));
 }
 
 } // namespace erhe::scene_renderer

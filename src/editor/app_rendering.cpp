@@ -669,6 +669,10 @@ App_rendering::App_rendering(
             return static_cast<unsigned int>(mode) >= static_cast<unsigned int>(shown_from);
         };
     };
+    // The fills and their borders take the view's depth bias alike, so the borders stay on their fills.
+    const auto navigation_depth_pull = [](const Render_context& context) -> float {
+        return context.scene_view.get_debug_visualizations_settings().navigation_mesh_depth_bias;
+    };
     const Item_filter filter_navigation_reachable{
         .require_all_bits_set         = Item_flags::visible | Item_flags::active | editor::Editor_item_flags::navigation_mesh | editor::Editor_item_flags::navigation_reachable,
         .require_at_least_one_bit_set = 0,
@@ -693,7 +697,8 @@ App_rendering::App_rendering(
                 .blending_mode_policy {Blending_mode_policy::translucent_primitives_only},
                 .primitive_mode       {Primitive_mode::polygon_fill},
                 .filter               {filter},
-                .is_enabled           {navigation_shown(shown_from)}
+                .is_enabled           {navigation_shown(shown_from)},
+                .get_depth_pull       {navigation_depth_pull}
             },
             not_selected
         );
@@ -723,7 +728,8 @@ App_rendering::App_rendering(
                         .constant_size   = 1.5f
                     }
                 },
-                .is_enabled              {navigation_shown(shown_from)}
+                .is_enabled              {navigation_shown(shown_from)},
+                .get_depth_pull          {navigation_depth_pull}
             },
             not_selected
         );
@@ -1274,6 +1280,7 @@ void App_rendering::prepare_wide_line_feed(
         }
         const erhe::scene_renderer::Primitive_interface_settings settings = get_pass_primitive_settings(data, context, host_system_time_ns);
         const float     line_width = settings.constant_size;
+        const float     depth_pull = data.get_depth_pull ? data.get_depth_pull(context) : 0.0f;
         const auto&     filter     = data.filter;
         const uint32_t  group      = data.content_wide_line_group;
 
@@ -1297,6 +1304,7 @@ void App_rendering::prepare_wide_line_feed(
                         lod_level,
                         settings,
                         line_width,
+                        depth_pull,
                         group,
                         draw_lists,
                         out

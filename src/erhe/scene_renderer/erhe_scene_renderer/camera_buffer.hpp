@@ -69,6 +69,7 @@ public:
     std::size_t sun_direction;        // vec4 xyz = world dir toward sun, w = sun illuminance
     std::size_t atmosphere;           // vec4 x = march steps, y = observer altitude (km), z = cos(sun angular radius), w = sun disc brightness
     std::size_t frame_number;         // uvec2
+    std::size_t depth_pull;           // float meters the pass's vertices are pulled toward the camera (erhe_depth_pull.glsl)
     // View-relative space (doc/erhe/shadows.md "View-relative positions"):
     // world space translated so that the pass's view origin is at the
     // origin. standard.vert computes its vertex positions in this space
@@ -250,7 +251,8 @@ public:
         uint64_t                                  frame_number,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,
-        const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{}
+        const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{},
+        float                                     depth_pull  = 0.0f
     ) -> erhe::graphics::Ring_buffer_range;
 
     // Overload taking a precomputed world<->camera Transform instead of
@@ -272,7 +274,8 @@ public:
         uint64_t                                  frame_number,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,
-        const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{}
+        const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{},
+        float                                     depth_pull  = 0.0f
     ) -> erhe::graphics::Ring_buffer_range;
 
     // Multi-view variant: writes one Camera_struct entry per view into
@@ -289,7 +292,8 @@ public:
         uint64_t                                  frame_number,
         bool                                      reverse_depth,
         erhe::math::Depth_range                   depth_range,
-        const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{}
+        const erhe::math::Coordinate_conventions& conventions = erhe::math::Coordinate_conventions{},
+        float                                     depth_pull  = 0.0f
     ) -> erhe::graphics::Ring_buffer_range;
 
 private:

@@ -431,7 +431,8 @@ void Forward_renderer::draw_primitives(
             base.frame_number,
             base.reverse_depth,
             base.depth_range,
-            base.conventions
+            base.conventions,
+            base.depth_pull
         );
         m_pass_resources.get_camera_buffer().bind(render_encoder, camera_range.value());
     } else if (!base.views.empty()) {
@@ -447,7 +448,8 @@ void Forward_renderer::draw_primitives(
             base.frame_number,
             base.reverse_depth,
             base.depth_range,
-            base.conventions
+            base.conventions,
+            base.depth_pull
         );
         m_pass_resources.get_camera_buffer().bind(render_encoder, camera_range.value());
     }

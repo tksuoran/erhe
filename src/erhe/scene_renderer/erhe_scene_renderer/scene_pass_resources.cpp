@@ -69,7 +69,8 @@ auto Scene_pass_resources::begin_pass(
             base.frame_number,
             base.reverse_depth,
             base.depth_range,
-            base.conventions
+            base.conventions,
+            base.depth_pull
         );
     } else {
         const Camera_view_input& view = base.views[0];
@@ -84,7 +85,8 @@ auto Scene_pass_resources::begin_pass(
             base.frame_number,
             base.reverse_depth,
             base.depth_range,
-            base.conventions
+            base.conventions,
+            base.depth_pull
         );
     }
     m_camera_buffer.bind(render_encoder, state.camera_range.value());

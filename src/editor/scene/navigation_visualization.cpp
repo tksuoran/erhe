@@ -18,7 +18,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 
 #include <geogram/mesh/mesh.h>
-#include <glm/gtc/matrix_transform.hpp>
+#include <glm/glm.hpp>
 
 #include <algorithm>
 #include <array>
@@ -30,9 +30,6 @@
 namespace editor {
 
 namespace {
-
-// Root-space Y offset above the walkable surface, so the polygons do not z-fight the floor.
-constexpr float c_navigation_visualization_lift = 0.05f;
 
 enum class Navigation_polygon_class : unsigned int {
     reachable = 0,
@@ -277,7 +274,6 @@ auto make_navigation_visualization(
         Editor_item_flags::lock_viewport_transform
     );
     group->disable_flag_bits(erhe::Item_flags::show_in_ui);
-    group->set_parent_from_node(glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, c_navigation_visualization_lift, 0.0f}));
     if (reachable_mesh) {
         erhe::scene::set_mesh_parent(reachable_mesh, group);
     }

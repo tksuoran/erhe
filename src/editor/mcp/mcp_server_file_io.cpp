@@ -2172,6 +2172,14 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
             return make_error_content("render_scene_image: navigation_mesh must be \"off\", \"reachable\" or \"all\"");
         }
     }
+    float navigation_depth_bias = Debug_visualizations_settings{}.navigation_mesh_depth_bias;
+    if (args.contains("navigation_depth_bias")) {
+        const json& value = args["navigation_depth_bias"];
+        if (!value.is_number() || !std::isfinite(value.get<double>()) || (value.get<double>() < 0.0)) {
+            return make_error_content("render_scene_image: navigation_depth_bias must be a non-negative number of meters");
+        }
+        navigation_depth_bias = value.get<float>();
+    }
     if (has_camera_node) {
         const json& selector = args["camera_node"];
         for (const std::shared_ptr<erhe::scene::Camera>& candidate : scene_root->get_scene().get_cameras()) {
@@ -2308,6 +2316,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
             .forward_pass_timer = m_scene_image_forward_timer.get(),
             .mesh_form          = mesh_form,
             .navigation_mesh    = navigation_mesh,
+            .navigation_mesh_depth_bias = navigation_depth_bias,
             .lod_capture_objects = std::move(lod_objects)
         }
     );
@@ -2323,7 +2332,8 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         {"msaa_samples", msaa_samples},
         {"color_format", color_format_name},
         {"shader_debug", shader_debug_value},
-        {"navigation_mesh", std::string{to_string(navigation_mesh)}}
+        {"navigation_mesh", std::string{to_string(navigation_mesh)}},
+        {"navigation_depth_bias", navigation_depth_bias}
     };
     if (background == Scene_image_background::marked) {
         m_scene_image_header["background"] = json{{"marker", "nan"}};

@@ -391,16 +391,31 @@ auto Mcp_server::action_navigation_clear(const json& args) -> std::string
     return make_json_content(json{{"scene_name", scene_root->get_name()}, {"cleared", was_available}}).dump();
 }
 
-// The per-view Navigation Mesh setting of the Debug Visualization popup (doc/editor/navigation.md "Visualization").
+// The per-view Navigation Mesh settings of the Debug Visualization popup (doc/editor/navigation.md "Visualization").
 auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::string
 {
     if (m_context.scene_views == nullptr) {
         return make_error_content("No scene views available");
     }
+    const bool has_mode       = args.contains("mode");
+    const bool has_depth_bias = args.contains("depth_bias");
+    if (!has_mode && !has_depth_bias) {
+        return make_error_content("Give 'mode', 'depth_bias' or both");
+    }
     Navigation_mesh_visualization mode{Navigation_mesh_visualization::reachable};
-    const std::string mode_name = (args.contains("mode") && args.at("mode").is_string()) ? args.at("mode").get<std::string>() : std::string{};
-    if (!from_string(mode_name, mode)) {
-        return make_error_content("'mode' must be \"off\", \"reachable\" or \"all\"");
+    if (has_mode) {
+        const std::string mode_name = args.at("mode").is_string() ? args.at("mode").get<std::string>() : std::string{};
+        if (!from_string(mode_name, mode)) {
+            return make_error_content("'mode' must be \"off\", \"reachable\" or \"all\"");
+        }
+    }
+    float depth_bias = 0.0f;
+    if (has_depth_bias) {
+        const json& value = args.at("depth_bias");
+        if (!value.is_number() || !std::isfinite(value.get<double>()) || (value.get<double>() < 0.0)) {
+            return make_error_content("'depth_bias' must be a non-negative number of meters");
+        }
+        depth_bias = value.get<float>();
     }
     const std::string viewport_title = args.value("viewport", std::string{});
     json viewports = json::array();
@@ -409,8 +424,18 @@ auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::s
         if (!scene_view || (!viewport_title.empty() && (viewport_window->get_title() != viewport_title))) {
             continue;
         }
-        scene_view->get_debug_visualizations().edit_settings().navigation_mesh = mode;
-        viewports.push_back(json{{"viewport", viewport_window->get_title()}, {"mode", std::string{to_string(mode)}}});
+        Debug_visualizations_settings& settings = scene_view->get_debug_visualizations().edit_settings();
+        if (has_mode) {
+            settings.navigation_mesh = mode;
+        }
+        if (has_depth_bias) {
+            settings.navigation_mesh_depth_bias = depth_bias;
+        }
+        viewports.push_back(json{
+            {"viewport",   viewport_window->get_title()},
+            {"mode",       std::string{to_string(settings.navigation_mesh)}},
+            {"depth_bias", settings.navigation_mesh_depth_bias}
+        });
     }
     if (viewports.empty()) {
         return make_error_content(
@@ -419,7 +444,12 @@ auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::s
                 : ("No viewport window titled '" + viewport_title + "' (see get_viewports)")
         );
     }
-    log_mcp->info("navigation_set_visualization: {} in {} viewport(s)", to_string(mode), viewports.size());
+    log_mcp->info(
+        "navigation_set_visualization: {}{} in {} viewport(s)",
+        has_mode ? std::string{to_string(mode)} : std::string{"mode kept"},
+        has_depth_bias ? fmt::format(", depth bias {} m", depth_bias) : std::string{},
+        viewports.size()
+    );
     return make_json_content(json{{"viewports", viewports}}).dump();
 }
 

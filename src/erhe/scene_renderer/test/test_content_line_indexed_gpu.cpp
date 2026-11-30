@@ -363,7 +363,7 @@ protected:
                     .color_source    = Primitive_color_source::constant_color,
                     .constant_color0 = glm::vec4{1.0f, 1.0f, 1.0f, 1.0f}
                 };
-                m_renderer->add_mesh(*m_mesh_memory, mesh, lod_level, line_settings, -3.0f, 0);
+                m_renderer->add_mesh(*m_mesh_memory, mesh, lod_level, line_settings, -3.0f, 0.0f, 0);
                 {
                     erhe::graphics::Render_pass            render_pass{graphics_device, descriptor};
                     erhe::graphics::Render_command_encoder encoder = graphics_device.make_render_command_encoder(command_buffer);
@@ -470,7 +470,7 @@ TEST_F(Content_line_indexed_gpu_test, chain_levels_take_the_list_levels)
     };
     for (const std::size_t lod_level : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
         Content_wide_line_feed feed;
-        Content_wide_line_renderer::prepare_mesh(*m_mesh_memory, *m_indexed_mesh, lod_level, line_settings, -3.0f, 0, Content_wide_line_draw_lists{}, feed);
+        Content_wide_line_renderer::prepare_mesh(*m_mesh_memory, *m_indexed_mesh, lod_level, line_settings, -3.0f, 0.0f, 0, Content_wide_line_draw_lists{}, feed);
         ASSERT_EQ(feed.records.size(), 1u);
         ASSERT_EQ(feed.level_edges.size(), 4u);
         for (std::size_t level = 0; level < 4; ++level) {

@@ -963,10 +963,12 @@ answered while a save or build runs.
 `get_navigation_mesh {scene_name, reachable_only, max_polygons}` returns the
 bounds and the polygons (vertices, area, reachable); `navigation_clear
 {scene_name}` removes the mesh, its "Navigation Mesh" node and its item.
-`navigation_set_visualization {mode, viewport}` sets the viewports'
-Navigation Mesh mode (`off`, `reachable`, `all`), and `render_scene_image`
-draws the navigation mesh with `navigation_mesh` (`reachable` or `all`,
-default `off`; `doc/editor/navigation.md` "Visualization"). An unknown or
+`navigation_set_visualization {mode, depth_bias, viewport}` sets the
+viewports' Navigation Mesh mode (`off`, `reachable`, `all`) and depth bias
+(meters the polygons are drawn nearer to the camera, default 0.5), either or
+both, and `render_scene_image` draws the navigation mesh with
+`navigation_mesh` (`reachable` or `all`, default `off`) and
+`navigation_depth_bias` (`doc/editor/navigation.md` "Visualization"). An unknown or
 ambiguous scene or node name is an error. `scripts/navigation_verify.py`
 drives all of them.
 
@@ -1706,7 +1708,8 @@ Two tools write images; choose by what is being verified.
   shadow_visibility shows), `msaa_samples`, `color_format` (`rgba16f`
   default, `rgba32f` for `output: "linear"`), `navigation_mesh` (`off`
   default, `reachable`, `all`: the navigation mesh fills and borders,
-  `doc/editor/navigation.md` "Visualization"). `shader_debug` 36
+  `doc/editor/navigation.md` "Visualization"), `navigation_depth_bias`
+  (meters, default 0.5). `shader_debug` 36
   world_position with `output: "linear"` reads back the per-pixel world
   position (use `rgba32f`: fp16 rounds by about 1 mm at 1 m). Linear
   debug renders mark uncovered pixels with NaN RGB (`background` in the

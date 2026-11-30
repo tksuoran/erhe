@@ -64,6 +64,8 @@ public:
     glm::mat4               world_from_node         {1.0f};
     glm::vec4               color                   {1.0f};
     float                   line_width              {1.0f};
+    // Meters the record's lines are pulled toward the camera (doc/erhe/scene_renderer.md "Depth pull").
+    float                   depth_pull              {0.0f};
     uint32_t                group                   {0};
     // The mesh has a skin. With joint_buffer non-null (the primitive has
     // per-endpoint joint data) and a renderer with the skinned compute
