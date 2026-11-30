@@ -77,6 +77,13 @@ auto Node_physics_system::get_rigid_body(const erhe::scene::Node& node) const ->
     return ((entry != nullptr) && entry->in_world) ? entry->rigid_body.get() : nullptr;
 }
 
+auto Node_physics_system::get_rigid_body_node(const IRigid_body& rigid_body) -> erhe::scene::Node*
+{
+    // create_body() names the entry as the owner of every body this system makes.
+    const Node_physics_entry* const entry = static_cast<const Node_physics_entry*>(rigid_body.get_owner());
+    return (entry != nullptr) ? entry->node : nullptr;
+}
+
 auto Node_physics_system::get_collision_shape(const erhe::scene::Node& node) const -> std::shared_ptr<ICollision_shape>
 {
     const Node_physics_entry* const entry = find(node);

@@ -98,6 +98,7 @@ class Draw_mode_system;
 class Rig_system;
 class Geometry_graph_mesh_system;
 class Node_physics_system;
+class Scene_characters;
 class Foliage_system;
 class Joint_system;
 class Terrain;
@@ -449,6 +450,11 @@ public:
     // (doc/editor/physics.md). The scene drives it from the node-system change
     // sites, so no pass scans the tree for bodies.
     [[nodiscard]] auto get_node_physics_system() -> Node_physics_system&;
+
+    // The scene's game characters and its play state (doc/editor/character_controller.md "Scene"),
+    // driven from the node-system change sites and stepped in the physics fixed step.
+    [[nodiscard]] auto get_scene_characters() -> Scene_characters&;
+    [[nodiscard]] auto get_scene_characters() const -> const Scene_characters&;
 
     // The scene's foliage index and the node system that feeds it (doc/editor/level_tools.md "Foliage paint").
     [[nodiscard]] auto get_foliage_system() -> Foliage_system&;
@@ -848,6 +854,7 @@ private:
     std::unique_ptr<Rig_system>                     m_rig_system;
     std::unique_ptr<Geometry_graph_mesh_system>     m_geometry_graph_mesh_system;
     std::unique_ptr<Node_physics_system>            m_node_physics_system;
+    std::unique_ptr<Scene_characters>               m_scene_characters;
     std::unique_ptr<Foliage_system>                 m_foliage_system;
     std::unique_ptr<Joint_system>                   m_joint_system;
     std::unique_ptr<Terrain_system>                 m_terrain_system;
@@ -977,6 +984,9 @@ void get_navigation_seed_points(const Scene_root& scene_root, std::vector<glm::v
 // Tells the hosting scene of `item` (a node) that its navigation_seed bit may have changed.
 void notify_navigation_seed_changed(const std::shared_ptr<erhe::Item_base>& item);
 
+// Empty unless the scene plays; then the one message that refuses a file write `action` of it
+// (doc/editor/character_controller.md "Play").
+[[nodiscard]] auto get_scene_play_refusal(const Scene_root& scene_root, std::string_view action) -> std::string;
 // Empty when the scene may be saved and exported; for a prepared run the
 // message that refuses `action` (R11.2).
 [[nodiscard]] auto get_prepared_run_refusal(const Scene_root& scene_root, std::string_view action) -> std::string;

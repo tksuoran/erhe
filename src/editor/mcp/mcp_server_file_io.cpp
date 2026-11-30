@@ -1093,6 +1093,11 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
     if (!refusal.empty()) {
         return make_error_content("export_gltf: " + refusal);
     }
+    const std::string play_refusal = get_scene_play_refusal(*sr, "glTF export");
+    if (!play_refusal.empty()) {
+        log_mcp->warn("{}", play_refusal);
+        return make_error_content("export_gltf: " + play_refusal);
+    }
     std::shared_ptr<erhe::scene::Node> root_node = sr->get_scene().get_root_node();
     if (!root_node) {
         json r = make_text_content("Scene has no root node: " + scene_name);

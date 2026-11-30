@@ -13,6 +13,7 @@ add_executable(${_target}
     test_rigid_body_shape_swap.cpp
     test_scene_queries.cpp
     test_six_dof_classifier.cpp
+    test_world_gravity.cpp
 )
 
 # The limits each backend enforces (erhe::physics::get_enforced_joint_limits).

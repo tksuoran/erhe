@@ -51,6 +51,8 @@ namespace erhe::scene {
 
 namespace editor {
 
+enum class Character_kind : unsigned int;
+
 class App_context;
 class App_message_bus;
 class Graph_mesh;
@@ -276,6 +278,8 @@ public:
     // prim lands under the active scene's root node.
     auto create_new_camera      (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<erhe::scene::Camera>;
     auto create_new_xform       (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<erhe::scene::Node>;
+    // An Xform carrying a game character of `kind` (doc/editor/character_controller.md "Scene").
+    auto create_new_character   (erhe::Hierarchy* parent, Character_kind kind) -> std::shared_ptr<erhe::scene::Node>;
     // An empty Mesh prim (no primitives).
     auto create_new_mesh        (erhe::Hierarchy* parent = nullptr) -> std::shared_ptr<erhe::scene::Mesh>;
     // A Scope prim: children and no transform, the prim resources are

@@ -59,6 +59,7 @@
 #include "rig/rigid_skin.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
+#include "game/scene_characters.hpp"
 #include "level/foliage_system.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_payload_release.hpp"
@@ -293,6 +294,8 @@ Scene_root::Scene_root(
     m_scene->add_node_system(*m_geometry_graph_mesh_system.get());
     m_node_physics_system = std::make_unique<Node_physics_system>(*this);
     m_scene->add_node_system(*m_node_physics_system.get());
+    m_scene_characters = std::make_unique<Scene_characters>(*this);
+    m_scene->add_node_system(*m_scene_characters.get());
     m_rig_system = std::make_unique<Rig_system>(m_app_message_bus);
     m_scene->add_node_system(*m_rig_system.get());
     m_foliage_system = std::make_unique<Foliage_system>();
@@ -479,6 +482,10 @@ Scene_root::~Scene_root() noexcept
     if (m_scene && (m_payload_release != nullptr)) {
         collect_mesh_primitives(released_primitives);
     }
+    // The scene goes away: its characters leave play without writing their nodes.
+    if (m_scene_characters) {
+        m_scene_characters->abandon_play();
+    }
     if (m_scene) {
         m_scene->sever_host();
         // The Scene may outlive this host, so the node systems this host owns
@@ -493,6 +500,9 @@ Scene_root::~Scene_root() noexcept
         if (m_node_physics_system) {
             m_scene->remove_node_system(*m_node_physics_system.get());
         }
+        if (m_scene_characters) {
+            m_scene->remove_node_system(*m_scene_characters.get());
+        }
         if (m_geometry_graph_mesh_system) {
             m_scene->remove_node_system(*m_geometry_graph_mesh_system.get());
         }
@@ -504,6 +514,8 @@ Scene_root::~Scene_root() noexcept
     m_foliage_system.reset();
     m_rig_system.reset();
     m_geometry_graph_mesh_system.reset();
+    // The characters' controllers live in the physics world.
+    m_scene_characters.reset();
     // The physics system tears its bodies down through the joint system, so
     // the joint system outlives it.
     m_node_physics_system.reset();
@@ -2637,6 +2649,16 @@ auto Scene_root::get_geometry_graph_mesh_system() -> Geometry_graph_mesh_system&
     return *m_geometry_graph_mesh_system.get();
 }
 
+auto Scene_root::get_scene_characters() -> Scene_characters&
+{
+    return *m_scene_characters.get();
+}
+
+auto Scene_root::get_scene_characters() const -> const Scene_characters&
+{
+    return *m_scene_characters.get();
+}
+
 auto Scene_root::get_node_physics_system() -> Node_physics_system&
 {
     return *m_node_physics_system.get();
@@ -2758,6 +2780,7 @@ void Scene_root::before_physics_simulation_steps()
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{m_physics_step_mutex};
     m_node_physics_system->apply_pending_node_poses();
+    m_scene_characters->apply_pending_teleports();
 }
 
 void Scene_root::update_physics_simulation_fixed_step(const double dt, const Physics_config& physics)
@@ -2770,6 +2793,8 @@ void Scene_root::update_physics_simulation_fixed_step(const double dt, const Phy
     for (Physics_drag_constraint* const drag : m_physics_drags) {
         drag->on_fixed_step(static_cast<float>(dt));
     }
+    // The characters push dynamic bodies, which the world step integrates (doc/editor/character_controller.md "Step order").
+    m_scene_characters->update_fixed_step(static_cast<float>(dt));
     // Activation events the step dispatches are queued for M2.
     m_node_physics_system->begin_simulation_steps();
     m_physics_world->update_fixed_step(dt);
@@ -2851,6 +2876,7 @@ void Scene_root::after_physics_simulation_steps()
             m_node_physics_system->after_physics_simulation(*entry);
         }
     }
+    m_scene_characters->write_node_transforms();
 }
 
 auto Scene_root::layers() -> Scene_layers&
@@ -3105,6 +3131,19 @@ void Scene_root::on_export_settings_changed()
     m_world_space_form->get_validity().on_export_settings_changed(make_world_space_settings_signature(m_scene_settings.export_settings));
     with_navigation(*this, [this](auto& navigation) { navigation.on_export_settings_changed(m_scene_settings.export_settings); });
     m_prepared_keys->on_change(Prepared_key_change::settings);
+    m_scene_characters->on_navigation_settings_changed();
+}
+
+auto get_scene_play_refusal(const Scene_root& scene_root, const std::string_view action) -> std::string
+{
+    if (!scene_root.get_scene_characters().is_playing()) {
+        return {};
+    }
+    return fmt::format(
+        "{} of '{}' refused: the scene is playing; stop play first, so the file holds the characters' start poses",
+        action,
+        scene_root.get_name()
+    );
 }
 
 auto get_prepared_run_refusal(const Scene_root& scene_root, const std::string_view action) -> std::string

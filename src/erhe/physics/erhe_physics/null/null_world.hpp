@@ -49,7 +49,7 @@ public:
     auto create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter> override;
 
 private:
-    glm::vec3                 m_gravity        {0.0f};
+    glm::vec3                 m_gravity        {0.0f, -9.81f, 0.0f}; // the simulating backends' default
 
     std::vector<IRigid_body*> m_rigid_bodies;
     std::vector<IConstraint*> m_constraints;

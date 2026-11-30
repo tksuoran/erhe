@@ -15,6 +15,7 @@
 #include "content_library/material_library.hpp"
 #include "content_library/style.hpp"
 #include "editor_log.hpp"
+#include "game/character_properties.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "windows/item_tree_window.hpp"
@@ -704,6 +705,27 @@ auto Scene_commands::create_new_xform(erhe::Hierarchy* parent) -> std::shared_pt
     );
 
     return new_xform;
+}
+
+auto Scene_commands::create_new_character(erhe::Hierarchy* parent, const Character_kind kind) -> std::shared_ptr<erhe::scene::Node>
+{
+    Scene_root* scene_root = get_scene_root(parent);
+    if (scene_root == nullptr) {
+        return {};
+    }
+    const std::shared_ptr<erhe::scene::Node> node = make_character_node((kind == Character_kind::bot) ? "Bot" : "Player", kind);
+    m_context.operation_stack->queue(
+        std::make_shared<Item_insert_remove_operation>(
+            Item_insert_remove_operation::Parameters{
+                .context         = m_context,
+                .item            = node,
+                .parent          = get_insert_parent(*scene_root, parent),
+                .mode            = Item_insert_remove_operation::Mode::insert,
+                .index_in_parent = std::numeric_limits<std::size_t>::max() // last child
+            }
+        )
+    );
+    return node;
 }
 
 auto Scene_commands::create_new_mesh(erhe::Hierarchy* parent) -> std::shared_ptr<erhe::scene::Mesh>

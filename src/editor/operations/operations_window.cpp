@@ -3716,6 +3716,11 @@ void Operations::export_callback(const char* const* filelist, int filter)
         log_operations->warn("{}", refusal);
         return;
     }
+    const std::string play_refusal = get_scene_play_refusal(*scene_root, "glTF export");
+    if (!play_refusal.empty()) {
+        log_operations->warn("{}", play_refusal);
+        return;
+    }
 
     const erhe::scene::Scene& scene = scene_root->get_scene();
     std::shared_ptr<erhe::scene::Node> root_node = scene.get_root_node();

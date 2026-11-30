@@ -602,6 +602,8 @@ Jolt_world::Jolt_world()
         m_collision_filter,
         m_collision_filter
     );
+    // The system's own default is the one gravity: get_gravity() reports what the steps use.
+    m_gravity = from_jolt(m_physics_system.GetGravity());
 
     m_physics_system.SetBodyActivationListener(this);
     m_physics_system.SetContactListener(this);

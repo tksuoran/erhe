@@ -471,6 +471,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::physics`: `IWorld::get_gravity()` of a fresh Jolt or null world reports (0, -9.81, 0), the gravity the Jolt
+  steps use (it reported 0); every backend's fresh world now reports the same gravity.
+  A USD file the editor saved from a Jolt world that never set its gravity carries a `PhysicsScene` gravity
+  magnitude of 0 and opens with zero gravity; save it again to write 9.81.
 - `erhe::physics`: the Jolt backend's compiled collision filter cache is validated against a weak reference, so a
   filter created at the address of a destroyed one gets its own compiled masks (the Box3D backend already did).
 

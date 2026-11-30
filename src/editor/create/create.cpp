@@ -12,6 +12,7 @@
 #include "operations/operation_stack.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "renderers/render_context.hpp"
+#include "game/character_properties.hpp"
 #include "scene/scene_commands.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_view.hpp"
@@ -198,6 +199,12 @@ void Create::window_imgui()
     }
     if (ImGui::Button("Curve", button_size)) {
         m_context.scene_commands->create_new_curve(parent.get());
+    }
+    if (ImGui::Button("Player", button_size)) {
+        m_context.scene_commands->create_new_character(parent.get(), Character_kind::player);
+    }
+    if (ImGui::Button("Bot", button_size)) {
+        m_context.scene_commands->create_new_character(parent.get(), Character_kind::bot);
     }
     if (ImGui::Button("Rendertarget", button_size)) {
         // Out of the ImGui iteration: records the texture and mesh uploads

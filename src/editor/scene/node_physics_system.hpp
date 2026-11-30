@@ -120,6 +120,8 @@ public:
     [[nodiscard]] auto find      (const erhe::scene::Node& node)       ->       Node_physics_entry*;
     // The live rigid body of `node`, or nullptr.
     [[nodiscard]] auto get_rigid_body    (const erhe::scene::Node& node) const -> erhe::physics::IRigid_body*;
+    // The node of a body this system made, from the body's owner; nullptr for any other body.
+    [[nodiscard]] static auto get_rigid_body_node(const erhe::physics::IRigid_body& rigid_body) -> erhe::scene::Node*;
     // The shape as the body uses it (at the node's world scale), and the source it is made from (node space).
     [[nodiscard]] auto get_collision_shape       (const erhe::scene::Node& node) const -> std::shared_ptr<erhe::physics::ICollision_shape>;
     [[nodiscard]] auto get_source_collision_shape(const erhe::scene::Node& node) const -> std::shared_ptr<erhe::physics::ICollision_shape>;

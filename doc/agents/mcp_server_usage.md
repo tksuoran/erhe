@@ -942,6 +942,35 @@ py -3 scripts/mcp_call.py get_world_space_meshes '{"scene_name":"bistro_lights_c
 # -> {"admitted_count": 2670, "valid_count": 2670, "missing_count": 0, "available": true, ...}
 ```
 
+### character_create, game_play, game_stop, get_game_state, character_set_input, get_character_state
+
+Game characters and the scene's play state (`doc/editor/character_controller.md`
+"Scene", "Play", "MCP"): `character_create {scene_name, name, position, yaw,
+kind, settings}` inserts a character node (undoable, executed at once) with
+`Character_settings` overrides and returns its `node_id`; `game_play
+{scene_name}` gives every character a controller with the scripted driver
+(turning the editor's physics simulation on when it is off), `game_stop`
+removes them, restores the character nodes' start poses and turns the
+simulation back off when play turned it on (refused while a save, Export or
+navigation build reads the scene), and
+`get_game_state` reads `playing`, the counts and `step_count`.
+`character_set_input {node_id, move: [x, z], facing_yaw, speed_scale, jump}`
+drives a playing character until the next call (one jump per `jump` true);
+`get_character_state {node_id}` reads its position, velocity, yaw, ground
+state, normal and ground node, `grounded` and the fixed `step_count` since
+play, which is what a script waits on. A save or `export_gltf` of a playing
+scene is refused. Yaw is in radians, 0 facing -Z.
+`scripts/character_verify.py` drives all of them.
+
+```bash
+python3 scripts/mcp_call.py character_create '{"scene_name":"Default Scene","position":[0,1,0],"settings":{"walk_speed":3}}'
+# -> {"node_id": 1493, "kind": "player", "overrides": {"walk_speed": 3.0}, "settings": {...}, ...}
+python3 scripts/mcp_call.py game_play '{"scene_name":"Default Scene"}'
+python3 scripts/mcp_call.py character_set_input '{"node_id":1493,"move":[0,-1]}'
+python3 scripts/mcp_call.py get_character_state '{"node_id":1493}'
+# -> {"grounded": true, "ground_state": "on_ground", "horizontal_speed": 3.0, "step_count": 556, ...}
+```
+
 ### navigation_set_seed, get_navigation_status, navigation_build, navigation_clear, get_navigation_mesh, navigation_set_visualization, navigation_paint
 
 Navigation seeds and the navigation mesh (`doc/editor/navigation.md` "Seeds",

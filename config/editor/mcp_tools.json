@@ -667,6 +667,152 @@
     "name": "get_world_space_meshes"
   },
   {
+    "description": "Create a game character (doc/editor/character_controller.md \"Scene\"): an Xform under the scene root carrying the Character group (Character.kind and the Character_settings overrides), at 'position' (the feet) facing 'yaw'. One undoable insert, executed at once. Radius, height, max_slope and max_climb default to the scene's navigation agent settings; a value in 'settings' is a local override. A character added while the scene plays gets its controller at once. Returns {scene_name, node, node_id, kind, overrides, settings} (settings: the resolved values).",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "name": {
+          "description": "Node name (default 'Player' or 'Bot')",
+          "type": "string"
+        },
+        "position": {
+          "description": "World position of the feet [x, y, z] (default [0, 0, 0])",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "yaw": {
+          "description": "Facing in radians; 0 faces -Z, positive turns counterclockwise seen from above (default 0)",
+          "type": "number"
+        },
+        "kind": {
+          "description": "player (default) or bot",
+          "enum": [
+            "player",
+            "bot"
+          ],
+          "type": "string"
+        },
+        "settings": {
+          "description": "Character_settings overrides by field name (radius, height, max_slope, max_climb, mass, max_push_force, walk_speed, max_speed_scale, ground_acceleration, ground_braking, air_control, jump_height, coyote_time, jump_buffer_time, turn_rate, terminal_fall_speed); finite, not negative",
+          "type": "object"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "character_create"
+  },
+  {
+    "description": "Set the input of a playing character driven by the scripted driver (doc/editor/character_controller.md \"MCP\"). The input holds until the next call; 'jump' true requests one jump, delivered on the next fixed step as one press. Refused when the character's scene is not playing or the character has another driver. Returns {node_id, scene_name, move, facing_yaw, speed_scale, jump}.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Node id of the character (create reply's node_id)",
+          "type": "integer"
+        },
+        "move": {
+          "description": "Wanted move direction [x, z] in world space on the ground plane; a length over 1 is clamped to 1 (default [0, 0])",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "facing_yaw": {
+          "description": "Wanted facing in radians (omitted: keep the facing)",
+          "type": "number"
+        },
+        "speed_scale": {
+          "description": "1 walks at walk_speed (default 1); clamped to [0, max_speed_scale]",
+          "type": "number"
+        },
+        "jump": {
+          "description": "true requests one jump (default false)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "character_set_input"
+  },
+  {
+    "description": "Read a game character (doc/editor/character_controller.md \"MCP\"): {scene_name, node, node_id, kind, playing (has a controller), scripted, position (feet), velocity (achieved in the last step), horizontal_speed, yaw, ground_state (on_ground, on_steep_ground, not_supported, in_air), ground_normal, ground_node_id (the node of the body it stands on, or null), grounded, steps_since_grounded (null before the first grounded step), step_count (fixed steps since game_play), overrides (the settings the node holds locally), settings (the controller's while playing, else resolved from the node)}. Without play, position and yaw are the node's.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Node id of the character (create reply's node_id)",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_character_state"
+  },
+  {
+    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\"): each character node's transform is recorded and it gets a controller at its node's position and yaw with the scripted driver; the controllers step in the physics fixed step and write their nodes. When the editor's physics simulation is off, play turns it on (simulation_enabled true); refused when the scene's own physics override has it off, the scene has no physics world, or a save or Export of the scene runs. A save or Export of a playing scene is refused. Returns {scene_name, playing, character_count, playing_count, step_count, simulation_running, simulation_enabled}.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "game_play"
+  },
+  {
+    "description": "Stop play in a scene: destroys the controllers and writes each character node's start world pose, recorded at game_play, back (only the character nodes; the rest of the physics world is not restored). When game_play turned the editor's simulation on and it is still on, the last stop turns it off again (simulation_restored). Refused while a save, Export or navigation build reads the scene. Returns {scene_name, playing, character_count, playing_count, step_count, simulation_running, stopped, simulation_restored}.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "game_stop"
+  },
+  {
+    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running}.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene_name"
+      ],
+      "type": "object"
+    },
+    "name": "get_game_state"
+  },
+  {
     "description": "Mark or unmark a node as a navigation seed (doc/editor/navigation.md \"Seeds\"): the node's origin, in the scene root's space, is a place the viewer can stand, and the navigation mesh's reachable area is flooded from the seeds. Sets or clears the persistent navigation_seed flag with one undoable operation (none when the node already has the requested state). A scene or node name that matches more than one open scene or prim is an error. Returns {scene_name, node, id, uid, point, seed, changed}.",
     "inputSchema": {
       "properties": {

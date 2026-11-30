@@ -19,6 +19,7 @@ extern std::shared_ptr<spdlog::logger> log_fly_camera;
 extern std::shared_ptr<spdlog::logger> log_frame;
 extern std::shared_ptr<spdlog::logger> log_frame_pacing;
 extern std::shared_ptr<spdlog::logger> log_framebuffer;
+extern std::shared_ptr<spdlog::logger> log_game;
 extern std::shared_ptr<spdlog::logger> log_headset;
 extern std::shared_ptr<spdlog::logger> log_hud;
 extern std::shared_ptr<spdlog::logger> log_id_render;

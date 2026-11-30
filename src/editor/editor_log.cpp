@@ -16,6 +16,7 @@ std::shared_ptr<spdlog::logger> log_fly_camera;
 std::shared_ptr<spdlog::logger> log_frame;
 std::shared_ptr<spdlog::logger> log_frame_pacing;
 std::shared_ptr<spdlog::logger> log_framebuffer;
+std::shared_ptr<spdlog::logger> log_game;
 std::shared_ptr<spdlog::logger> log_headset;
 std::shared_ptr<spdlog::logger> log_hud;
 std::shared_ptr<spdlog::logger> log_id_render;
@@ -72,6 +73,7 @@ void initialize_logging()
     log_frame                      = make_frame_logger("editor.frame"                     );
     log_frame_pacing               = make_logger      ("editor.frame_pacing"              );
     log_framebuffer                = make_frame_logger("editor.framebuffer"               );
+    log_game                       = make_logger      ("editor.game"                      );
     log_headset                    = make_logger      ("editor.headset"                   );
     log_hud                        = make_logger      ("editor.hud"                       );
     log_id_render                  = make_frame_logger("editor.id_render"                 );

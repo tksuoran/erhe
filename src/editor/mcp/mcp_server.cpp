@@ -828,6 +828,12 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "merge_static_subtree",           &Mcp_server::action_merge_static_subtree          },
         { "bake_world_space_meshes",        &Mcp_server::action_bake_world_space_meshes       },
         { "get_world_space_meshes",         &Mcp_server::query_world_space_meshes             },
+        { "character_create",               &Mcp_server::action_character_create              },
+        { "character_set_input",            &Mcp_server::action_character_set_input           },
+        { "get_character_state",            &Mcp_server::query_character_state                },
+        { "game_play",                      &Mcp_server::action_game_play                     },
+        { "game_stop",                      &Mcp_server::action_game_stop                     },
+        { "get_game_state",                 &Mcp_server::query_game_state                     },
         { "navigation_set_seed",            &Mcp_server::action_navigation_set_seed           },
         { "get_navigation_status",          &Mcp_server::query_navigation_status              },
 #if defined(ERHE_USE_RECAST)

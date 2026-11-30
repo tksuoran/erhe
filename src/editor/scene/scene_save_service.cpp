@@ -4,6 +4,7 @@
 #include "app_scenes.hpp"
 #include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
+#include "game/scene_characters.hpp"
 #include "operations/operation_stack.hpp"
 #include "parsers/usd.hpp"
 #include "renderers/pvs_baker.hpp"
@@ -331,6 +332,20 @@ void Scene_save_service::start(Scene_save_request&& request)
         return;
     }
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
+
+    // The jobs that write the scene's node transforms to a file (a status or navigation job writes none).
+    const bool writes_nodes =
+        (request.job == Scene_save_job::save_scene) ||
+        (request.export_mode == Scene_export_mode::export_items) ||
+        (request.export_mode == Scene_export_mode::bake_world_meshes);
+    const std::string play_refusal = writes_nodes ? get_scene_play_refusal(*scene_root, (request.job == Scene_save_job::save_scene) ? "Save" : get_export_action(request.export_mode)) : std::string{};
+    if (!play_refusal.empty()) {
+        log_operations->warn("{}", play_refusal);
+        if (request.on_finished) {
+            request.on_finished(make_failed_result(play_refusal));
+        }
+        return;
+    }
 
     // A USD-backed scene saves through erhe::usd on the main thread.
     if ((request.job == Scene_save_job::save_scene) && (scene_root->get_source_format() == Scene_source_format::usd)) {

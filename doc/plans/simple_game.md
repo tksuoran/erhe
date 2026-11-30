@@ -189,9 +189,14 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
    `build_xcode_metal4_box3d`.
 3. Built: `Character_controller` and its types (D2), `Character_driver`
    (D3's interface), `editor_game_tests`, `doc/editor/character_controller.md`.
-4. Scene integration: the character item, the fixed step drive, the node
-   writeback, a debug visualization of the capsule and the ground state,
-   the character MCP tools (D4, D8).
+4. Built: scene integration (D4, the D8 tools of this step): the
+   `Character` value group of a node, `Scene_characters` with play / stop,
+   the fixed step drive and the node writeback, `Scripted_driver`, the
+   "Characters" debug visualization, `character_create`,
+   `character_set_input`, `get_character_state`, `game_play`, `game_stop`,
+   `get_game_state`, and `scripts/character_verify.py --only-basic`;
+   `doc/editor/character_controller.md` "Scene", "Play" and "MCP". A bot's
+   behaviour values come with `Bot_driver` in step 8.
 5. The test level script, its scene and its document ("Test level").
 6. `character_verify.py`, the controller stations. R1 and R2 are met here.
    One station is a slot 0.5 m wide between two 0.3 m blocks: a character
@@ -234,6 +239,12 @@ windowed test.
   controllers in "Later".
 - G6 The character's look. Recommended: a capsule mesh with a facing mark
   now; an animated rigged character in "Later".
+
+- G7 Play and the simulation setting. Built: play turns on the editor-wide
+  dynamic physics setting (`Physics_config::dynamic_enable`, saved in
+  `editor_settings.json`; every open scene simulates while it is on) and
+  the last stop turns it back off when play was what turned it on.
+  Alternative: play refuses while the setting is off.
 
 ## Later
 

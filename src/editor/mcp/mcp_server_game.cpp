@@ -1,0 +1,370 @@
+// Game character MCP tools (doc/editor/character_controller.md "MCP").
+
+#include "mcp/mcp_server.hpp"
+#include "mcp/mcp_server_shared.hpp"
+#include "app_context.hpp"
+#include "app_scenes.hpp"
+#include "editor_log.hpp"
+#include "game/character_properties.hpp"
+#include "game/scene_characters.hpp"
+#include "operations/item_insert_remove_operation.hpp"
+#include "operations/operation_stack.hpp"
+#include "scene/scene_root.hpp"
+#include "scene/scene_settings_resolve.hpp"
+
+#include "erhe_physics/icharacter.hpp"
+#include "erhe_scene/node.hpp"
+#include "erhe_scene/scene.hpp"
+#include "erhe_scene/trs_transform.hpp"
+
+#include <fmt/format.h>
+#include <glm/gtc/quaternion.hpp>
+#include <nlohmann/json.hpp>
+
+#include <array>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace editor {
+
+using json = nlohmann::json;
+using namespace mcp_server_detail;
+
+namespace {
+
+[[nodiscard]] auto make_vec3_json(const glm::vec3& v) -> json
+{
+    return json::array({v.x, v.y, v.z});
+}
+
+// The one open scene named `scene_name`; out_error names an unknown or ambiguous name.
+[[nodiscard]] auto find_game_scene(App_context& context, const json& args, std::string& out_error) -> std::shared_ptr<Scene_root>
+{
+    const std::string scene_name = args.value("scene_name", "");
+    if (scene_name.empty()) {
+        out_error = "'scene_name' is required";
+        return {};
+    }
+    std::shared_ptr<Scene_root> found{};
+    std::size_t                 match_count{0};
+    if (context.app_scenes != nullptr) {
+        for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+            if (scene_root->get_name() == scene_name) {
+                if (!found) {
+                    found = scene_root;
+                }
+                ++match_count;
+            }
+        }
+    }
+    if (!found) {
+        out_error = "Scene not found: " + scene_name;
+        return {};
+    }
+    if (match_count > 1) {
+        out_error = fmt::format("Scene name '{}' matches {} open scenes", scene_name, match_count);
+        return {};
+    }
+    return found;
+}
+
+// A finite number argument; false with out_error when it is present and not one.
+[[nodiscard]] auto read_number(const json& args, const char* key, float& io_value, std::string& out_error) -> bool
+{
+    if (!args.contains(key)) {
+        return true;
+    }
+    const json& value = args.at(key);
+    if (!value.is_number() || !std::isfinite(value.get<float>())) {
+        out_error = fmt::format("'{}' must be a finite number", key);
+        return false;
+    }
+    io_value = value.get<float>();
+    return true;
+}
+
+[[nodiscard]] auto read_number_array(const json& args, const char* key, const std::size_t count, float* out_values, std::string& out_error) -> bool
+{
+    const json& value = args.at(key);
+    if (!value.is_array() || (value.size() != count)) {
+        out_error = fmt::format("'{}' must be an array of {} numbers", key, count);
+        return false;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!value[i].is_number() || !std::isfinite(value[i].get<float>())) {
+            out_error = fmt::format("'{}' must hold finite numbers", key);
+            return false;
+        }
+        out_values[i] = value[i].get<float>();
+    }
+    return true;
+}
+
+[[nodiscard]] auto make_settings_json(const Character_settings& settings) -> json
+{
+    json result = json::object();
+    for (const Character_setting_property& setting : Character::get_setting_properties()) {
+        result[setting.name] = settings.*(setting.member);
+    }
+    return result;
+}
+
+[[nodiscard]] auto make_overrides_json(const erhe::scene::Node& node) -> json
+{
+    json result = json::object();
+    for (const Character_setting_property& setting : Character::get_setting_properties()) {
+        if (node.has_local_value(setting.property->get())) {
+            result[setting.name] = node.get_value(*setting.property);
+        }
+    }
+    return result;
+}
+
+[[nodiscard]] auto ground_state_name(const erhe::physics::Character_ground_state ground_state) -> const char*
+{
+    switch (ground_state) {
+        case erhe::physics::Character_ground_state::on_ground:       return "on_ground";
+        case erhe::physics::Character_ground_state::on_steep_ground: return "on_steep_ground";
+        case erhe::physics::Character_ground_state::not_supported:   return "not_supported";
+        case erhe::physics::Character_ground_state::in_air:          return "in_air";
+        default:                                                     return "?";
+    }
+}
+
+[[nodiscard]] auto make_game_state_json(App_context& context, Scene_root& scene_root) -> json
+{
+    const Scene_characters& characters = scene_root.get_scene_characters();
+    const Physics_config&   physics    = get_effective_physics(*context.editor_settings, scene_root);
+    return json{
+        {"scene_name",         scene_root.get_name()},
+        {"playing",            characters.is_playing()},
+        {"character_count",    characters.get_character_count()},
+        {"playing_count",      characters.get_playing_count()},
+        {"step_count",         characters.get_step_count()},
+        {"simulation_running", physics.static_enable && physics.dynamic_enable}
+    };
+}
+
+} // anonymous namespace
+
+auto Mcp_server::action_character_create(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    const std::string kind_name = args.value("kind", "player");
+    Character_kind kind{Character_kind::player};
+    if (kind_name == "player") {
+        kind = Character_kind::player;
+    } else if (kind_name == "bot") {
+        kind = Character_kind::bot;
+    } else {
+        return make_error_content("'kind' must be 'player' or 'bot'; got '" + kind_name + "'");
+    }
+    float position[3]{0.0f, 0.0f, 0.0f};
+    if (args.contains("position") && !read_number_array(args, "position", 3, position, error)) {
+        return make_error_content(error);
+    }
+    float yaw{0.0f};
+    if (!read_number(args, "yaw", yaw, error)) {
+        return make_error_content(error);
+    }
+    const json settings_args = args.value("settings", json::object());
+    if (!settings_args.is_object()) {
+        return make_error_content("'settings' must be an object of Character_settings fields");
+    }
+    for (const auto& [key, value] : settings_args.items()) {
+        bool known = false;
+        for (const Character_setting_property& setting : Character::get_setting_properties()) {
+            known = known || (key == setting.name);
+        }
+        if (!known) {
+            return make_error_content("Unknown character setting '" + key + "'");
+        }
+        if (!value.is_number() || !std::isfinite(value.get<float>()) || (value.get<float>() < 0.0f)) {
+            return make_error_content("Character setting '" + key + "' must be a finite number, not negative");
+        }
+    }
+    const std::string name = args.value("name", (kind == Character_kind::bot) ? std::string{"Bot"} : std::string{"Player"});
+
+    const std::shared_ptr<erhe::scene::Node> node = make_character_node(name, kind);
+    for (const Character_setting_property& setting : Character::get_setting_properties()) {
+        if (settings_args.contains(setting.name)) {
+            node->set_value(*setting.property, settings_args.at(setting.name).get<float>());
+        }
+    }
+    // Set before the insert; the insert keeps the world transform.
+    node->set_world_from_node(
+        erhe::scene::Trs_transform{
+            glm::vec3{position[0], position[1], position[2]},
+            glm::angleAxis(yaw, glm::vec3{0.0f, 1.0f, 0.0f})
+        }
+    );
+    m_context.operation_stack->execute_now(
+        std::make_shared<Item_insert_remove_operation>(
+            Item_insert_remove_operation::Parameters{
+                .context         = m_context,
+                .item            = node,
+                .parent          = std::static_pointer_cast<erhe::Hierarchy>(scene_root->get_scene().get_root_node()),
+                .mode            = Item_insert_remove_operation::Mode::insert,
+                .index_in_parent = std::numeric_limits<std::size_t>::max() // last child
+            }
+        )
+    );
+    log_mcp->info("character_create: '{}' ({}) in '{}'", node->get_name(), c_str(kind), scene_root->get_name());
+    return make_json_content({
+        {"scene_name", scene_root->get_name()},
+        {"node",       node->get_name()},
+        {"node_id",    node->get_id()},
+        {"kind",       c_str(get_character_kind(*node))},
+        {"overrides",  make_overrides_json(*node)},
+        {"settings",   make_settings_json(resolve_character_settings(*node))}
+    }).dump();
+}
+
+auto Mcp_server::action_character_set_input(const json& args) -> std::string
+{
+    if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
+        return make_error_content("'node_id' (an integer) is required");
+    }
+    const std::size_t node_id = args.at("node_id").get<std::size_t>();
+    std::string     error;
+    Character_input input{};
+    if (args.contains("move")) {
+        float move[2]{0.0f, 0.0f};
+        if (!read_number_array(args, "move", 2, move, error)) {
+            return make_error_content(error);
+        }
+        input.move_direction = glm::vec3{move[0], 0.0f, move[1]};
+    }
+    if (args.contains("facing_yaw")) {
+        float facing_yaw{0.0f};
+        if (!read_number(args, "facing_yaw", facing_yaw, error)) {
+            return make_error_content(error);
+        }
+        input.facing_yaw = facing_yaw;
+    }
+    if (!read_number(args, "speed_scale", input.speed_scale, error)) {
+        return make_error_content(error);
+    }
+    if (args.contains("jump") && !args.at("jump").is_boolean()) {
+        return make_error_content("'jump' must be true or false");
+    }
+    input.jump_pressed = args.value("jump", false);
+
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        const Character_input_result result = scene_root->get_scene_characters().set_scripted_input(node_id, input);
+        switch (result) {
+            case Character_input_result::no_character: continue;
+            case Character_input_result::not_playing:  return make_error_content(fmt::format("Character {} has no controller: its scene '{}' is not playing (game_play)", node_id, scene_root->get_name()));
+            case Character_input_result::not_scripted: return make_error_content(fmt::format("Character {} is not driven by the scripted driver", node_id));
+            case Character_input_result::applied:
+            default: {
+                return make_json_content({
+                    {"node_id",     node_id},
+                    {"scene_name",  scene_root->get_name()},
+                    {"move",        json::array({input.move_direction.x, input.move_direction.z})},
+                    {"facing_yaw",  input.facing_yaw.has_value() ? json(input.facing_yaw.value()) : json(nullptr)},
+                    {"speed_scale", input.speed_scale},
+                    {"jump",        input.jump_pressed}
+                }).dump();
+            }
+        }
+    }
+    return make_error_content(fmt::format("No character with node id {}", node_id));
+}
+
+auto Mcp_server::query_character_state(const json& args) -> std::string
+{
+    if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
+        return make_error_content("'node_id' (an integer) is required");
+    }
+    const std::size_t node_id = args.at("node_id").get<std::size_t>();
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        Character_report report{};
+        if (!scene_root->get_scene_characters().get_report(node_id, report)) {
+            continue;
+        }
+        const Character_state& state = report.state;
+        json overrides = json::object();
+        const std::array<Character_setting_property, Character::setting_count>& setting_properties = Character::get_setting_properties();
+        for (std::size_t i = 0; i < setting_properties.size(); ++i) {
+            if (report.overridden[i]) {
+                overrides[setting_properties[i].name] = report.settings.*(setting_properties[i].member);
+            }
+        }
+        return make_json_content({
+            {"scene_name",           scene_root->get_name()},
+            {"node",                 report.node_name},
+            {"node_id",              report.node_id},
+            {"kind",                 c_str(report.kind)},
+            {"playing",              report.has_controller},
+            {"scripted",             report.scripted},
+            {"position",             make_vec3_json(state.position)},
+            {"velocity",             make_vec3_json(state.velocity)},
+            {"horizontal_speed",     glm::length(glm::vec2{state.velocity.x, state.velocity.z})},
+            {"yaw",                  state.yaw},
+            {"ground_state",         ground_state_name(state.ground_state)},
+            {"ground_normal",        make_vec3_json(state.ground_normal)},
+            {"ground_node_id",       report.ground_node_id.has_value() ? json(report.ground_node_id.value()) : json(nullptr)},
+            {"grounded",             report.has_controller && state.is_grounded()},
+            {"steps_since_grounded", (state.steps_since_grounded == c_character_never_grounded) ? json(nullptr) : json(state.steps_since_grounded)},
+            {"step_count",           report.step_count},
+            {"teleport_count",       report.teleport_count},
+            {"overrides",            overrides},
+            {"settings",             make_settings_json(report.settings)}
+        }).dump();
+    }
+    return make_error_content(fmt::format("No character with node id {}", node_id));
+}
+
+auto Mcp_server::action_game_play(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    const Scene_play_result result = play_scene_characters(m_context, *scene_root);
+    if (!result.started) {
+        return make_error_content("game_play: " + result.refusal);
+    }
+    json reply = make_game_state_json(m_context, *scene_root);
+    reply["simulation_enabled"] = result.simulation_enabled;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::action_game_stop(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    const Scene_stop_result result = stop_scene_characters(m_context, *scene_root);
+    if (!result.refusal.empty()) {
+        return make_error_content("game_stop: " + result.refusal);
+    }
+    json reply = make_game_state_json(m_context, *scene_root);
+    reply["stopped"]             = result.stopped;
+    reply["simulation_restored"] = result.simulation_restored;
+    return make_json_content(reply).dump();
+}
+
+auto Mcp_server::query_game_state(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_game_scene(m_context, args, error);
+    if (!scene_root) {
+        return make_error_content(error);
+    }
+    return make_json_content(make_game_state_json(m_context, *scene_root)).dump();
+}
+
+} // namespace editor

@@ -1,0 +1,568 @@
+#include "game/scene_characters.hpp"
+
+#include "app_context.hpp"
+#include "app_scenes.hpp"
+#include "app_settings.hpp"
+#include "editor_log.hpp"
+#include "editor_settings_store.hpp"
+#include "game/scripted_driver.hpp"
+#include "scene/node_physics_system.hpp"
+#include "scene/scene_save_service.hpp"
+#include "scene/scene_root.hpp"
+#include "scene/scene_settings_resolve.hpp"
+
+#include "erhe_physics/irigid_body.hpp"
+#include "erhe_physics/iworld.hpp"
+#include "erhe_scene/node.hpp"
+#include "erhe_utility/thread_roles.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace editor {
+
+namespace {
+
+constexpr float c_teleport_position_tolerance{1.0e-4f}; // meters
+constexpr float c_teleport_yaw_tolerance     {1.0e-4f}; // radians
+
+// Feet position and yaw of a node's world transform: its origin, and its -Z axis seen from above.
+void get_node_pose(const erhe::scene::Node& node, glm::vec3& out_position, float& out_yaw)
+{
+    const erhe::scene::Trs_transform& world_from_node = node.world_from_node_transform();
+    out_position = world_from_node.get_translation();
+    const glm::vec3 forward = world_from_node.get_rotation() * glm::vec3{0.0f, 0.0f, -1.0f};
+    const glm::vec3 flat{forward.x, 0.0f, forward.z};
+    out_yaw = (glm::dot(flat, flat) > 1.0e-12f) ? yaw_of_direction(flat) : 0.0f;
+}
+
+} // anonymous namespace
+
+Scene_characters::Scene_characters(Scene_root& scene_root)
+    : m_scene_root{scene_root}
+{
+}
+
+Scene_characters::~Scene_characters() noexcept
+{
+    // Controllers go before the world: Scene_root destroys this system before its physics world.
+    abandon_play();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_entries.clear();
+}
+
+auto Scene_characters::find(const erhe::scene::Node& node) const -> Character_entry*
+{
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->node == &node) {
+            return entry.get();
+        }
+    }
+    return nullptr;
+}
+
+auto Scene_characters::find_by_id(const std::size_t node_id) const -> Character_entry*
+{
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->node->get_id() == node_id) {
+            return entry.get();
+        }
+    }
+    return nullptr;
+}
+
+void Scene_characters::refresh_shape(Character_entry& entry)
+{
+    const Character_settings settings = resolve_character_settings(*entry.node);
+    entry.radius = settings.radius;
+    entry.height = settings.height;
+}
+
+void Scene_characters::add_entry(erhe::scene::Node& node)
+{
+    Character_entry* entry = find(node);
+    if (entry == nullptr) {
+        m_entries.push_back(std::make_unique<Character_entry>());
+        entry = m_entries.back().get();
+        entry->node = &node;
+    }
+    entry->kind = get_character_kind(node);
+    refresh_shape(*entry);
+    if (m_playing) {
+        record_start(*entry);
+        if (!entry->controller) {
+            start_controller(*entry);
+        }
+    }
+}
+
+void Scene_characters::remove_entry(erhe::scene::Node& node)
+{
+    const std::vector<std::unique_ptr<Character_entry>>::iterator i = std::find_if(
+        m_entries.begin(), m_entries.end(),
+        [&node](const std::unique_ptr<Character_entry>& entry) { return entry->node == &node; }
+    );
+    if (i == m_entries.end()) {
+        return;
+    }
+    // The node leaves play at its start pose, so an undo brings it back there.
+    drop_controller(*i->get());
+    restore_start(*i->get());
+    m_entries.erase(i);
+}
+
+void Scene_characters::record_start(Character_entry& entry)
+{
+    if (entry.start_world_from_node.has_value()) {
+        return;
+    }
+    entry.start_world_from_node = entry.node->world_from_node_transform();
+    entry.teleport_count        = 0;
+}
+
+void Scene_characters::restore_start(Character_entry& entry)
+{
+    if (!entry.start_world_from_node.has_value()) {
+        return;
+    }
+    // The start world pose through the current parent, so a reparent during play restores the same place.
+    entry.node->set_world_from_node(entry.start_world_from_node.value());
+    entry.start_world_from_node.reset();
+}
+
+void Scene_characters::start_controller(Character_entry& entry)
+{
+    if (!m_scene_root.has_physics_world() || !entry.node->is_active()) {
+        return;
+    }
+    glm::vec3 position{0.0f};
+    float     yaw{0.0f};
+    get_node_pose(*entry.node, position, yaw);
+    entry.controller = std::make_unique<Character_controller>(
+        m_scene_root.get_physics_world(),
+        resolve_character_settings(*entry.node),
+        position,
+        yaw
+    );
+    if (!entry.driver) {
+        entry.driver = std::make_unique<Scripted_driver>();
+    }
+    entry.input            = Character_input{};
+    entry.ground_node_id   = {};
+    entry.written_position = position;
+    entry.written_yaw      = yaw;
+    entry.written          = true;
+    entry.stepped          = false;
+    entry.teleport_pending = false;
+    // The entry is heap-held, so the pointer stays valid until the token is released with it.
+    Character_entry* const entry_pointer = &entry;
+    entry.transform_observer = entry.node->add_transform_observer(
+        [this, entry_pointer](erhe::scene::Xformable&) {
+            if (m_writing_nodes) {
+                return; // write_node_transforms(): the controller already has this pose
+            }
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+            entry_pointer->teleport_pending = true;
+        }
+    );
+    log_game->info("character '{}' ({}) plays from [{}, {}, {}] yaw {}", entry.node->get_name(), c_str(entry.kind), position.x, position.y, position.z, yaw);
+}
+
+void Scene_characters::drop_controller(Character_entry& entry)
+{
+    entry.transform_observer.release();
+    entry.controller.reset();
+    entry.driver.reset();
+    entry.ground_node_id   = {};
+    entry.teleport_pending = false;
+    entry.stepped          = false;
+}
+
+void Scene_characters::on_node_registered(erhe::scene::Node& node)
+{
+    if (!carries_character(node)) {
+        return;
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    add_entry(node);
+}
+
+void Scene_characters::on_node_unregistered(erhe::scene::Node& node)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    remove_entry(node);
+}
+
+void Scene_characters::on_values_changed(erhe::scene::Node& node, const erhe::property::Dependency_property& property)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (&property == Character::kind_property.get_ptr()) {
+        if (carries_character(node)) {
+            add_entry(node);
+        } else {
+            remove_entry(node);
+        }
+        return;
+    }
+    // A controller reads the settings when it is made; the visualization's capsule follows at once.
+    Character_entry* const entry = find(node);
+    if (entry != nullptr) {
+        refresh_shape(*entry);
+    }
+}
+
+void Scene_characters::on_node_active_changed(erhe::scene::Node& node)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    Character_entry* const entry = find(node);
+    if ((entry == nullptr) || !m_playing) {
+        return;
+    }
+    // The start pose stays recorded across the controller's loss; stop() restores it either way.
+    if (node.is_active() && !entry->controller) {
+        start_controller(*entry);
+    } else if (!node.is_active() && entry->controller) {
+        drop_controller(*entry);
+    }
+}
+
+void Scene_characters::on_navigation_settings_changed()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        refresh_shape(*entry.get());
+    }
+}
+
+auto Scene_characters::play() -> bool
+{
+    erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!m_scene_root.has_physics_world()) {
+        return false;
+    }
+    if (m_playing) {
+        return true;
+    }
+    m_playing    = true;
+    m_step_count = 0;
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        record_start(*entry.get());
+        start_controller(*entry.get());
+    }
+    log_game->info("play '{}': {} characters", m_scene_root.get_name(), m_entries.size());
+    return true;
+}
+
+void Scene_characters::stop()
+{
+    erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!m_playing) {
+        return;
+    }
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        drop_controller(*entry.get());
+        restore_start(*entry.get());
+    }
+    m_playing = false;
+    log_game->info("stop '{}' after {} fixed steps", m_scene_root.get_name(), m_step_count);
+}
+
+void Scene_characters::abandon_play()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        drop_controller(*entry.get());
+        entry->start_world_from_node.reset();
+    }
+    m_playing = false;
+}
+
+void Scene_characters::set_turned_simulation_on(const bool turned_on)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_turned_simulation_on = turned_on;
+}
+
+auto Scene_characters::get_turned_simulation_on() const -> bool
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    return m_turned_simulation_on;
+}
+
+auto Scene_characters::is_playing() const -> bool
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    return m_playing;
+}
+
+auto Scene_characters::get_character_count() const -> std::size_t
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    return m_entries.size();
+}
+
+auto Scene_characters::get_playing_count() const -> std::size_t
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    return static_cast<std::size_t>(
+        std::count_if(
+            m_entries.begin(), m_entries.end(),
+            [](const std::unique_ptr<Character_entry>& entry) { return static_cast<bool>(entry->controller); }
+        )
+    );
+}
+
+auto Scene_characters::get_step_count() const -> uint64_t
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    return m_step_count;
+}
+
+void Scene_characters::apply_pending_teleports()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!m_playing) {
+        return;
+    }
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (!entry->teleport_pending || !entry->controller) {
+            continue;
+        }
+        entry->teleport_pending = false;
+        glm::vec3 position{0.0f};
+        float     yaw{0.0f};
+        get_node_pose(*entry->node, position, yaw);
+        // A propagation pass that left the node where the writeback put it is no move.
+        const float position_change = glm::length(position - entry->written_position);
+        const float yaw_change      = std::abs(std::remainder(yaw - entry->written_yaw, glm::two_pi<float>()));
+        if (entry->written && (position_change <= c_teleport_position_tolerance) && (yaw_change <= c_teleport_yaw_tolerance)) {
+            continue;
+        }
+        entry->controller->teleport(position, yaw);
+        ++entry->teleport_count;
+        entry->written_position = position;
+        entry->written_yaw      = yaw;
+        entry->written          = true;
+    }
+}
+
+void Scene_characters::update_fixed_step(const float dt)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!m_playing) {
+        return;
+    }
+    ++m_step_count;
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->controller && entry->driver) {
+            entry->driver->update(entry->controller->get_state(), entry->input);
+        }
+    }
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (!entry->controller) {
+            continue;
+        }
+        entry->controller->update_fixed_step(entry->input, dt);
+        entry->stepped = true;
+        // Resolved here, while the ground body is known to live (the steps hold the physics step mutex).
+        const erhe::physics::IRigid_body* const ground_body = entry->controller->get_state().ground_body;
+        const erhe::scene::Node*          const ground_node = (ground_body != nullptr) ? Node_physics_system::get_rigid_body_node(*ground_body) : nullptr;
+        entry->ground_node_id = (ground_node != nullptr) ? std::optional<std::size_t>{ground_node->get_id()} : std::optional<std::size_t>{};
+    }
+}
+
+void Scene_characters::write_node_transforms()
+{
+    erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (!m_playing) {
+        return;
+    }
+    ERHE_VERIFY(!m_writing_nodes);
+    m_writing_nodes = true;
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (!entry->controller || !entry->stepped) {
+            continue;
+        }
+        entry->stepped = false;
+        const Character_state& state = entry->controller->get_state();
+        // The node keeps its world scale, as a body-driven node does.
+        const glm::vec3 world_scale = entry->node->world_from_node_transform().get_scale();
+        const glm::quat rotation    = glm::angleAxis(state.yaw, glm::vec3{0.0f, 1.0f, 0.0f});
+        entry->node->set_world_from_node(erhe::scene::Trs_transform{state.position, rotation, world_scale});
+        entry->written_position = state.position;
+        entry->written_yaw      = state.yaw;
+        entry->written          = true;
+    }
+    m_writing_nodes = false;
+}
+
+auto Scene_characters::set_scripted_input(const std::size_t node_id, const Character_input& input) -> Character_input_result
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    Character_entry* const entry = find_by_id(node_id);
+    if (entry == nullptr) {
+        return Character_input_result::no_character;
+    }
+    if (!entry->controller) {
+        return Character_input_result::not_playing;
+    }
+    Scripted_driver* const driver = dynamic_cast<Scripted_driver*>(entry->driver.get());
+    if (driver == nullptr) {
+        return Character_input_result::not_scripted;
+    }
+    driver->set_input(input);
+    return Character_input_result::applied;
+}
+
+auto Scene_characters::get_report(const std::size_t node_id, Character_report& out_report) const -> bool
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    const Character_entry* const entry = find_by_id(node_id);
+    if (entry == nullptr) {
+        return false;
+    }
+    out_report.node_id        = node_id;
+    out_report.node_name      = entry->node->get_name();
+    out_report.kind           = entry->kind;
+    out_report.has_controller = static_cast<bool>(entry->controller);
+    out_report.scripted       = (dynamic_cast<const Scripted_driver*>(entry->driver.get()) != nullptr);
+    out_report.ground_node_id = entry->ground_node_id;
+    out_report.step_count     = m_step_count;
+    out_report.teleport_count = entry->teleport_count;
+    if (entry->controller) {
+        out_report.state    = entry->controller->get_state();
+        out_report.settings = entry->controller->get_settings();
+    } else {
+        out_report.state    = Character_state{};
+        out_report.settings = resolve_character_settings(*entry->node);
+        get_node_pose(*entry->node, out_report.state.position, out_report.state.yaw);
+    }
+    const std::array<Character_setting_property, Character::setting_count>& settings = Character::get_setting_properties();
+    for (std::size_t i = 0; i < settings.size(); ++i) {
+        out_report.overridden[i] = entry->node->has_local_value(settings[i].property->get());
+    }
+    return true;
+}
+
+auto Scene_characters::set_driver(const erhe::scene::Node& node, std::unique_ptr<Character_driver> driver) -> bool
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    Character_entry* const entry = find(node);
+    if ((entry == nullptr) || !entry->controller) {
+        return false;
+    }
+    entry->driver = std::move(driver);
+    return true;
+}
+
+void Scene_characters::collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes) const
+{
+    out_shapes.clear();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        Character_debug_shape shape{};
+        if (entry->controller) {
+            const Character_state&    state    = entry->controller->get_state();
+            const Character_settings& settings = entry->controller->get_settings();
+            shape.position      = state.position;
+            shape.yaw           = state.yaw;
+            shape.radius        = settings.radius;
+            shape.height        = settings.height;
+            shape.ground_normal = state.ground_normal;
+            shape.ground_state  = state.ground_state;
+            shape.grounded      = state.is_grounded();
+            shape.playing       = true;
+        } else {
+            get_node_pose(*entry->node, shape.position, shape.yaw);
+            shape.radius = entry->radius;
+            shape.height = entry->height;
+        }
+        out_shapes.push_back(shape);
+    }
+}
+
+auto play_scene_characters(App_context& context, Scene_root& scene_root) -> Scene_play_result
+{
+    Scene_play_result result{};
+    if (!scene_root.has_physics_world()) {
+        result.refusal = "the scene has no physics world";
+        return result;
+    }
+    // A save writes the scene from a worker; play would move the character nodes under it.
+    if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
+        result.refusal = "a save or Export of the scene is running";
+        return result;
+    }
+    const Physics_config& physics = get_effective_physics(*context.editor_settings, scene_root);
+    if (!physics.static_enable) {
+        result.refusal = "static physics is off (Physics settings, needs an editor restart)";
+        return result;
+    }
+    if (!physics.dynamic_enable) {
+        if (scene_root.get_scene_settings().physics.has_value()) {
+            result.refusal = "the scene's physics override has the simulation off";
+            return result;
+        }
+        context.editor_settings->physics.dynamic_enable = true;
+        if (context.app_settings != nullptr) {
+            context.app_settings->settings_store().touch();
+        }
+        result.simulation_enabled = true;
+        log_game->info("play '{}' turned the physics simulation on", scene_root.get_name());
+    }
+    Scene_characters& characters = scene_root.get_scene_characters();
+    result.started = characters.play();
+    if (!result.started) {
+        result.refusal = "the scene has no physics world";
+        return result;
+    }
+    if (result.simulation_enabled) {
+        characters.set_turned_simulation_on(true);
+    }
+    return result;
+}
+
+auto stop_scene_characters(App_context& context, Scene_root& scene_root) -> Scene_stop_result
+{
+    Scene_stop_result result{};
+    // The stop writes the character nodes, which a worker reading the scene must not see change.
+    if ((context.scene_save_service != nullptr) && context.scene_save_service->is_read_only(scene_root)) {
+        result.refusal = "a save, Export or navigation build of the scene is running";
+        return result;
+    }
+    Scene_characters& characters = scene_root.get_scene_characters();
+    result.stopped = characters.is_playing();
+    characters.stop();
+    if (!characters.get_turned_simulation_on()) {
+        return result;
+    }
+    characters.set_turned_simulation_on(false);
+    // Another playing scene keeps the simulation play turned on, and takes over turning it off.
+    if (context.app_scenes != nullptr) {
+        for (const std::shared_ptr<Scene_root>& other : context.app_scenes->get_scene_roots()) {
+            if ((other.get() != &scene_root) && other->get_scene_characters().is_playing()) {
+                other->get_scene_characters().set_turned_simulation_on(true);
+                return result;
+            }
+        }
+    }
+    // Still on: nothing turned it off while playing.
+    if (context.editor_settings->physics.dynamic_enable) {
+        context.editor_settings->physics.dynamic_enable = false;
+        if (context.app_settings != nullptr) {
+            context.app_settings->settings_store().touch();
+        }
+        result.simulation_restored = true;
+        log_game->info("stop '{}' turned the physics simulation back off", scene_root.get_name());
+    }
+    return result;
+}
+
+} // namespace editor

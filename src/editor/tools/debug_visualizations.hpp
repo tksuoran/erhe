@@ -1,6 +1,7 @@
 #pragma once
 
 #include "renderable.hpp"
+#include "game/character_debug_shape.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_layout_indicators.hpp"
 #include "tools/joint_constraint_visualization.hpp"
@@ -170,6 +171,7 @@ private:
     // segments, and the node's axes at the playhead time.
     void animation_paths_visualization   (const Render_context& context);
     void navigation_seeds_visualization  (const Render_context& context, const Scene_root& scene_root);
+    void characters_visualization        (const Render_context& context, Scene_root& scene_root);
     void curves_visualization            (const Render_context& context, const Scene_root& scene_root);
     void connectors_visualization        (const Render_context& context, const Scene_root& scene_root);
     void kit_layouts_visualization       (const Render_context& context, Scene_root& scene_root);
@@ -234,6 +236,8 @@ private:
     // the capacity is kept.
     // navigation_seeds_visualization() scratch, cleared after use so it pins no node.
     std::vector<std::shared_ptr<erhe::scene::Node>> m_navigation_seed_nodes;
+    // characters_visualization() scratch (cleared at use, capacity kept).
+    std::vector<Character_debug_shape> m_character_shapes;
     // curves_visualization() scratch, cleared after use so it pins no curve.
     std::vector<std::shared_ptr<erhe::scene::Curve>> m_curves;
     // connectors_visualization() scratch (cleared, capacity kept).

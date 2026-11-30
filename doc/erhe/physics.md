@@ -12,7 +12,8 @@ a specific engine.
 - `IWorld` -- physics world: manages rigid bodies and constraints, steps simulation, debug draws;
   trigger (sensor) overlap callbacks via `set_on_trigger_enter()` / `set_on_trigger_exit()`
   (`Trigger_event`, dispatched at the end of `update_fixed_step()`); per-pair collision
-  enable/disable via `set_collision_enabled()` (joint enableCollision = false)
+  enable/disable via `set_collision_enabled()` (joint enableCollision = false); a new world's
+  gravity is (0, -9.81, 0) on every backend, and `get_gravity()` reports the gravity the steps use
 - `IRigid_body` -- rigid body with mass, velocity, damping, motion mode, transform, shared
   physics material / collision filter assignment
 - `IRigid_body_create_info` -- parameters for creating a rigid body (shape, mass, physics material,

@@ -265,10 +265,17 @@ erhe_target_sources_grouped(
     input_bindings_store.hpp
     game/character_controller.cpp
     game/character_controller.hpp
+    game/character_debug_shape.hpp
     game/character_driver.hpp
     game/character_input.hpp
+    game/character_properties.cpp
+    game/character_properties.hpp
     game/character_settings.hpp
     game/character_state.hpp
+    game/scene_characters.cpp
+    game/scene_characters.hpp
+    game/scripted_driver.cpp
+    game/scripted_driver.hpp
     geometry_graph/geometry_graph.cpp
     geometry_graph/geometry_graph.hpp
     geometry_graph/geometry_graph_mesh.cpp
@@ -524,6 +531,7 @@ erhe_target_sources_grouped(
     mcp/mcp_server_level.cpp
     mcp/mcp_server_lod.cpp
     mcp/mcp_server_mesh_components.cpp
+    mcp/mcp_server_game.cpp
     mcp/mcp_server_navigation.cpp
     mcp/mcp_process_memory.cpp
     mcp/mcp_process_memory.hpp

@@ -2717,6 +2717,23 @@ the draw lists - is owned by `erhe::scene::Lod_system`, one per `Scene`
 `ERHE_node` `properties` map by their qualified names (D14), so they survive a
 glTF round trip. Tests: `src/erhe/scene/test/test_lod_system.cpp`.
 
+### 4.30 Character (attached to Node)
+
+`editor::Character` (`src/editor/game/character_properties.{hpp,cpp}`)
+registers a game character as an attached value group of the node (section
+4.23), owner type `Character`, holder type `erhe::scene::Node`, UI group
+`Character`, qualified `Character.kind` .. `Character.terminal_fall_speed`.
+`Character.kind` (enumeration `Character_kind`, `none` | `player` | `bot`,
+default `none`, does not inherit) is the KEY property; the other values are
+one float per `Character_settings` field, none inheriting, each taking
+`attached_group_visible_when(Character.kind)`. `radius`, `height`,
+`max_slope` and `max_climb` have a computed default (D31): the scene's
+navigation agent value. Readers go through `resolve_character_settings(node)`
+and `carries_character(node)`. Every value's `property_changed` is
+`erhe::scene::node_system_property_changed`; the runtime state - the
+controllers while the scene plays - is owned by `editor::Scene_characters`,
+one per scene (`doc/editor/character_controller.md` "Scene").
+
 ## 5. Out of scope
 
 Kept out deliberately, as they are the WPF parts that serve XAML UI rather

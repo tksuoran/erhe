@@ -6,7 +6,9 @@ The character controller moves a game character, the player's or a bot's,
 through a scene's physics world. It is the game-facing layer over
 `erhe::physics::ICharacter` (`doc/erhe/physics.md` "Characters"): it turns a
 `Character_input` into the velocity the character is given at each fixed
-step. The code lives in `src/editor/game/`.
+step. The code lives in `src/editor/game/`. A character in a scene is a
+value group of a node, and the scene's play state steps the controllers in
+the physics fixed step ("Scene", "Play").
 
 ## Types
 
@@ -37,6 +39,11 @@ builds them without the rest of the editor.
 - `Character_driver` (`character_driver.hpp`): the interface of who drives
   a character, with one call, `update(const Character_state&,
   Character_input&)`.
+- `Scripted_driver` (`scripted_driver.hpp`): the driver of every character
+  in play. It asks for the input last set with `set_input()` (MCP
+  `character_set_input`) on every step until the next set; a set with
+  `jump_pressed` requests one jump, which the next `update()` delivers as
+  one press and then clears.
 - `Character_controller` (`character_controller.hpp`): constructed from an
   `IWorld`, a `Character_settings`, the start feet position and yaw, and an
   optional collision filter; it owns the `ICharacter` it creates in that
@@ -45,17 +52,147 @@ builds them without the rest of the editor.
   sweeping and stops the character, `get_state()`, `get_settings()` and
   `get_character()` read it.
 
+## Scene
+
+A character is the `Character` value group of a node
+(`character_properties.hpp`; `doc/erhe/property_system.md` sections 4.23 and
+4.30): the node is where the character starts, and its values say who drives
+it and how it moves.
+
+- `Character.kind` is the key: `none` (the default), `player` or `bot`. The
+  node is a character exactly while its kind is not `none`
+  (`carries_character()`), and Add Property offers the key on every other
+  node. The kind does not inherit.
+- One float per `Character_settings` field (`Character.radius` ..
+  `Character.terminal_fall_speed`), none inheriting. A local value is an
+  override; without one, `radius`, `height`, `max_slope` and `max_climb`
+  take the scene's navigation agent values (`agent_radius`, `agent_height`,
+  `agent_max_slope`, `agent_max_climb` of the scene's export settings,
+  `doc/editor/navigation.md` "Settings"; the navigation defaults without
+  export settings) and every other field the "Settings" default. Each value
+  is clamped to its minimum (radius 0.05 m, height 0.2 m, mass 0.1 kg, the
+  rest 0) and `max_slope` to 89 degrees; `resolve_character_settings()`
+  reads the effective record and raises the height to at least twice the
+  radius plus 1 cm. The visualization's capsule without play uses the
+  radius and height resolved at the entry's change sites: a value change of
+  the group and `Scene_root::on_export_settings_changed()`, the change site
+  of the navigation settings.
+- The node's Properties show the group's rows under "Character" while the
+  node carries it; an edit there is an undoable property edit.
+- The Create window's "Player" and "Bot" buttons
+  (`Scene_commands::create_new_character()`) insert an Xform named "Player"
+  or "Bot" with that kind under the Create parent, as one undoable insert;
+  MCP `character_create` does the same at a position and yaw ("MCP").
+- The values ride the node's `ERHE_node` `properties` map by their
+  qualified names, so a scene save and open keeps the character and its
+  overrides, as the generic local property values of every group do
+  (`doc/gltf_extensions/ERHE_node.md`); the USD writer writes them as it
+  writes every serialized local value.
+
+`Scene_characters` (`scene_characters.hpp`) is the group's node system
+(`doc/erhe/scene.md` "Node systems"), one per scene, owned by `Scene_root`
+(`get_scene_characters()`) and driven by the scene's node-system change
+sites: a node carrying the group that enters the scene gets an entry, one
+that leaves loses it, and a change of the kind adds or removes the entry.
+The entries keep registration order, so the steps visit the characters in
+the same order on every run. A mutex guards them: the change sites run on
+load workers too, and the render phase reads them for the visualization.
+
+## Play
+
+The play state belongs to the scene's `Scene_characters`; `play()`,
+`stop()` and the node writeback run on the main thread's prepare phase,
+which they assert.
+
+- `play()` records each character node's start pose - its world transform,
+  once per play - and creates a `Character_controller` at the node's world
+  position (the feet) and yaw (its -Z axis seen from above) with the
+  resolved settings, gives it a `Scripted_driver` and starts the fixed step
+  count at 0. A node outside the active subtree (`Item_base::is_active()`
+  false) gets no controller until it becomes active; a node deactivated
+  during play loses its controller and keeps its start pose, and a
+  reactivated one gets a new controller at its node's pose without
+  recording another start pose.
+- `play_scene_characters()` is the entry point of MCP `game_play`: it
+  refuses a scene without a physics world, with static physics off, a
+  scene whose own physics override has the simulation off, and a scene a
+  save, Export or navigation build is reading
+  (`Scene_save_service::is_read_only()`). With the editor's simulation off
+  it turns `Physics_config::dynamic_enable` on (the reply's
+  `simulation_enabled`), since a character steps only while the simulation
+  runs. That setting is the editor's, persisted in its settings file, so
+  every open scene simulates while it is on.
+- `stop()` destroys the controllers and drivers and writes each recorded
+  start pose back as the node's world transform, through whatever parent
+  the node has at the stop, whether or not the character has a controller.
+  Nothing else is restored: dynamic bodies the characters pushed stay where
+  they are (saving and restoring the physics world is the play state of
+  `doc/plans/simple_game.md` step 7). `stop_scene_characters()` (MCP
+  `game_stop`) refuses while a save, Export or navigation build reads the
+  scene, since the stop writes the character nodes. When play turned the
+  simulation on and it is still on, the last stop of a playing scene turns
+  it off again (the reply's `simulation_restored`); a user who turned it off
+  and on again during play is not told apart.
+- A character added while playing (a create, an insert, the undo of a
+  delete, a kind set) records its start pose and gets its controller at
+  once. One removed while playing (a delete, its kind set to `none`) loses
+  its controller and its node is written back to its start pose as it
+  leaves, so an undo of the delete brings it back there.
+- A scene that closes or is destroyed while playing ends play without
+  writing its nodes (`abandon_play()`); a close is refused while a save
+  reads the scene (`Scene_root::request_close()`), and a closed scene is
+  never saved again.
+- The settings are read when a controller is made: an override edited
+  while playing applies from the next `play()`.
+- A transform write to a playing character's node by anything other than
+  the writeback (a gizmo drag, MCP `set_node_transform`, an undo, a move of
+  an ancestor) is seen by the node's transform observer, which marks the
+  entry. The next frame's `before_physics_simulation_steps()` compares the
+  node's world pose with the pose the writeback last gave it and teleports
+  the controller (`Character_controller::teleport()`) only when they differ
+  (by more than 0.1 mm or 0.1 mrad): a propagation pass that leaves the node
+  in place is no move. A character under an ancestor an animation moves
+  keeps its world pose: the writeback, after the animation, writes the node
+  back to the controller's pose.
+- `set_driver()` replaces a playing character's driver; the player and bot
+  drivers of `doc/plans/simple_game.md` steps 7 and 8 use it.
+- Every writer of the scene's node transforms to a file refuses a playing
+  scene with `get_scene_play_refusal()` ("<action> of '<scene>' refused:
+  the scene is playing; ..."), so a scene file never holds played poses:
+  `Scene_save_service::start()` for Save Scene, Export and Bake World-Space
+  Meshes (a status or navigation job writes no scene file and runs), MCP
+  `export_gltf` and File > Save glTF (standard).
+
 ## Step order
 
-Each fixed step of length `dt`, under the scene's physics step:
+In a scene, under `Scene_root::get_physics_step_mutex()` (`doc/editor/editor.md`
+"Frame phases and the render thread"):
 
-1. Each driver's `update()` fills its character's `Character_input` from
-   the character's state.
-2. Each controller's `update_fixed_step(input, dt)` composes the velocity,
-   calls `ICharacter::set_linear_velocity()` and `ICharacter::update(dt)`,
-   and refreshes its `Character_state`.
-3. `IWorld::update_fixed_step(dt)` steps the world, which integrates the
-   pushes the characters gave dynamic bodies.
+- `before_physics_simulation_steps()` (overlap phase, before the steps):
+  `Scene_characters::apply_pending_teleports()`, after the bodies'
+  node -> body pass.
+- Each fixed step of length `dt` (`update_physics_simulation_fixed_step()`),
+  after the drags and before the world steps:
+
+  1. Each driver's `update()` fills its character's `Character_input` from
+     the character's state.
+  2. Each controller's `update_fixed_step(input, dt)` composes the velocity,
+     calls `ICharacter::set_linear_velocity()` and `ICharacter::update(dt)`,
+     and refreshes its `Character_state`; the node of its ground body (a
+     body of `Node_physics_system`) is recorded for `get_character_state`.
+  3. `IWorld::update_fixed_step(dt)` steps the world, which integrates the
+     pushes the characters gave dynamic bodies.
+
+- `after_physics_simulation_steps()` (prepare phase, in the owner-writes
+  scope of the bodies' writeback): `Scene_characters::write_node_transforms()`
+  writes the node world transform of each playing character a fixed step
+  ran for since its last write - translation at the feet, rotation by the
+  yaw about +Y, the node's world scale kept. The system's own transform
+  observer ignores these writes, as `Node_physics_system`'s does its body
+  writeback.
+
+The steps run only while the scene's simulation runs (`App_scenes`), and the
+step count counts the steps since `play()`.
 
 Every value the controller keeps between steps is a member, so a step
 holds no container and allocates nothing. The ground probe's query filter
@@ -157,6 +294,49 @@ settings' agent values (`doc/editor/navigation.md` "Settings").
 | `turn_rate` | 720 | Degrees per second toward `facing_yaw` |
 | `terminal_fall_speed` | 50 | m/s; the fastest fall |
 
+## Visualization
+
+The Debug Visualization popup's "Characters" toggle
+(`Debug_visualizations_settings::characters`, per view, default on) draws
+each character of the view's scene with the editor's line renderer: the
+capsule (two rings, four side lines and the half sphere arcs) and a facing
+line from mid height, `radius + 0.5` m long. Without play the capsule stands
+at the node's pose with the resolved radius and height, in blue. While
+playing it stands at the controller's feet, colored by ground state - green
+grounded, yellow on steep ground, orange not supported, red in air - with a
+0.5 m ground normal line from the feet. The render phase reads the
+controllers under the physics step mutex.
+
+## MCP
+
+`src/editor/mcp/mcp_server_game.cpp`; positions in world space, yaw in
+radians (yaw 0 faces -Z, "Types").
+
+- `character_create {scene_name, name, position, yaw, kind, settings}`:
+  inserts a character node under the scene root, executed at once and
+  undoable; `kind` `player` (default) or `bot`; `settings` holds overrides by
+  `Character_settings` field name (finite, not negative; an unknown field is
+  refused). Returns `{scene_name, node, node_id, kind, overrides, settings}`
+  with the resolved settings.
+- `game_play {scene_name}` / `game_stop {scene_name}` / `get_game_state
+  {scene_name}`: "Play"; each returns `{scene_name, playing,
+  character_count, playing_count, step_count, simulation_running}`, plus
+  `simulation_enabled` from `game_play`, and `stopped` (it was playing) and
+  `simulation_restored` from `game_stop`. A refusal of either is a tool
+  error naming its reason.
+- `character_set_input {node_id, move, facing_yaw, speed_scale, jump}`:
+  sets the scripted driver's input; `move` is `[x, z]`. Refused for a
+  character whose scene is not playing and for one with another driver.
+- `get_character_state {node_id}`: `scene_name`, `node`, `node_id`, `kind`,
+  `playing` (has a controller), `scripted`, `position`, `velocity`,
+  `horizontal_speed`, `yaw`, `ground_state` (`on_ground`,
+  `on_steep_ground`, `not_supported`, `in_air`), `ground_normal`,
+  `ground_node_id` (null when the ground is no node's body), `grounded`,
+  `steps_since_grounded` (null before the first grounded step),
+  `step_count`, `teleport_count` (teleports since play), `overrides` and
+  `settings` (the controller's while playing, the resolved ones otherwise). Without play, `position` and `yaw` are the
+  node's. A script waits on `step_count`, never on time.
+
 ## Verification
 
 `editor_game_tests` (`src/editor/game/test/test_character_controller.cpp`)
@@ -178,7 +358,33 @@ character on the ground and taking its velocity in the air, a ceiling
 ending a jump, the turn rate, pushing a dynamic box, a moving kinematic
 platform (carried along, jumping from it and landing at rest on it, walking
 off it with its velocity), a triangle mesh floor, teleport, and two runs of
-the same inputs giving bit-equal states.
+the same inputs giving bit-equal states. Its `Scripted_driver` case checks
+the held input and the single jump edge.
+
+`scripts/character_verify.py` (`--editor <binary>`, default the macOS or
+Linux headless Debug editor) launches the headless editor through
+`prepared_asset_verify.Editor` (`doc/testing.md` "Verify scripts") and runs
+its check groups; it is extended by the later steps of
+`doc/plans/simple_game.md`. Group `--only-basic`: in a new scene with a
+static box floor, `character_create` makes a player with two overrides whose
+capsule takes the navigation agent defaults, under a "Carrier" node;
+`character_set_input` is refused before play; `game_play` starts one
+controller; the character drops onto the floor and is grounded with the
+floor's node as its ground and an upward normal; walking forward, with the
+carrier's transform written in place every frame, it reaches the walk speed,
+advances by the walk speed times the time of the steps along its facing
+(within 1 %) and is never teleported, and its node's world transform equals
+the controller's pose (read in one frame with `batch`); without input it
+brakes to rest; a jump leaves the ground, reaches the jump height (within
+3 cm), lands and jumps once; a `set_node_transform` of the character
+teleports it once to the written pose and it falls onto the floor from
+there; a save and an `export_gltf` while playing are refused and write no
+file; `game_stop` restores the node's start pose; a character inactive at
+the stop, one reactivated during play, one reparented during play and one
+deleted during play (then stop and undo) all end at the start pose; a save,
+close and open keep the character's kind, overrides and pose; the group logs
+no warning or error but the refusals it provokes. Skipping the teleport's
+pose comparison fails the walk.
 
 ## Future work
 

@@ -12,6 +12,8 @@
 #include "app_rendering.hpp"
 #include "app_settings.hpp"
 #include "editor_log.hpp"
+#include "game/character_input.hpp"
+#include "game/scene_characters.hpp"
 #include "scene/shadow_fit_debug.hpp"
 #include "renderers/lightmap_baker.hpp"
 #include "renderers/render_context.hpp"
@@ -1813,6 +1815,77 @@ void Debug_visualizations::navigation_seeds_visualization(const Render_context& 
     m_navigation_seed_nodes.clear();
 }
 
+void Debug_visualizations::characters_visualization(const Render_context& context, Scene_root& scene_root)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    {
+        // Render phase: the next frame's physics steps write the controllers' state while this runs.
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{scene_root.get_physics_step_mutex()};
+        scene_root.get_scene_characters().collect_debug_shapes(m_character_shapes);
+    }
+    if (m_character_shapes.empty()) {
+        return;
+    }
+    constexpr int       segment_count{16};
+    constexpr float     facing_length{0.5f};
+    constexpr float     normal_length{0.5f};
+    constexpr glm::vec4 start_pose_color   {0.55f, 0.70f, 1.00f, 1.0f};
+    constexpr glm::vec4 on_ground_color    {0.20f, 1.00f, 0.30f, 1.0f};
+    constexpr glm::vec4 steep_color        {1.00f, 0.90f, 0.10f, 1.0f};
+    constexpr glm::vec4 not_supported_color{1.00f, 0.50f, 0.10f, 1.0f};
+    constexpr glm::vec4 in_air_color       {1.00f, 0.20f, 0.20f, 1.0f};
+    constexpr glm::vec4 normal_color       {0.20f, 0.80f, 1.00f, 1.0f};
+    const float         width = m_selection_node_axis_width;
+    erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, 2, true, true});
+    for (const Character_debug_shape& shape : m_character_shapes) {
+        glm::vec4 color = start_pose_color;
+        if (shape.playing) {
+            switch (shape.ground_state) {
+                case erhe::physics::Character_ground_state::on_ground:       color = on_ground_color;     break;
+                case erhe::physics::Character_ground_state::on_steep_ground: color = shape.grounded ? on_ground_color : steep_color; break;
+                case erhe::physics::Character_ground_state::not_supported:   color = not_supported_color; break;
+                case erhe::physics::Character_ground_state::in_air:          color = in_air_color;        break;
+                default:                                                     color = in_air_color;        break;
+            }
+        }
+        const float     r      = shape.radius;
+        const glm::vec3 bottom = shape.position + glm::vec3{0.0f, r, 0.0f};
+        const glm::vec3 top    = shape.position + glm::vec3{0.0f, std::max(shape.height - r, r), 0.0f};
+        // The two rings where the half spheres meet the cylinder, and four side lines.
+        for (int i = 0; i < segment_count; ++i) {
+            const float     a0 = glm::two_pi<float>() * (static_cast<float>(i)     / static_cast<float>(segment_count));
+            const float     a1 = glm::two_pi<float>() * (static_cast<float>(i + 1) / static_cast<float>(segment_count));
+            const glm::vec3 d0{r * std::cos(a0), 0.0f, r * std::sin(a0)};
+            const glm::vec3 d1{r * std::cos(a1), 0.0f, r * std::sin(a1)};
+            line_renderer.add_line(color, width, bottom + d0, color, width, bottom + d1);
+            line_renderer.add_line(color, width, top    + d0, color, width, top    + d1);
+            if ((i % (segment_count / 4)) == 0) {
+                line_renderer.add_line(color, width, bottom + d0, color, width, top + d0);
+            }
+        }
+        // The half sphere arcs in the XY and ZY planes.
+        for (int i = 0; i < (segment_count / 2); ++i) {
+            const float a0 = glm::pi<float>() * (static_cast<float>(i)     / static_cast<float>(segment_count / 2));
+            const float a1 = glm::pi<float>() * (static_cast<float>(i + 1) / static_cast<float>(segment_count / 2));
+            const float c0 = r * std::cos(a0);
+            const float c1 = r * std::cos(a1);
+            const float s0 = r * std::sin(a0);
+            const float s1 = r * std::sin(a1);
+            line_renderer.add_line(color, width, top    + glm::vec3{c0,  s0, 0.0f}, color, width, top    + glm::vec3{c1,  s1, 0.0f});
+            line_renderer.add_line(color, width, top    + glm::vec3{0.0f, s0, c0}, color, width, top    + glm::vec3{0.0f, s1, c1});
+            line_renderer.add_line(color, width, bottom + glm::vec3{c0, -s0, 0.0f}, color, width, bottom + glm::vec3{c1, -s1, 0.0f});
+            line_renderer.add_line(color, width, bottom + glm::vec3{0.0f, -s0, c0}, color, width, bottom + glm::vec3{0.0f, -s1, c1});
+        }
+        const glm::vec3 middle = shape.position + glm::vec3{0.0f, 0.5f * shape.height, 0.0f};
+        line_renderer.add_line(color, width, middle, color, width, middle + (direction_of_yaw(shape.yaw) * (r + facing_length)));
+        if (shape.playing) {
+            line_renderer.add_line(normal_color, width, shape.position, normal_color, width, shape.position + (shape.ground_normal * normal_length));
+        }
+    }
+    m_character_shapes.clear();
+}
+
 void Debug_visualizations::connectors_visualization(const Render_context& context, const Scene_root& scene_root)
 {
     ERHE_PROFILE_FUNCTION();
@@ -2594,6 +2667,10 @@ void Debug_visualizations::render(const Render_context& context)
         navigation_seeds_visualization(context, *scene_root);
     }
 
+    if (m_settings.characters) {
+        characters_visualization(context, *scene_root);
+    }
+
     if (m_settings.curves != Visualization_mode::off) {
         curves_visualization(context, *scene_root);
     }
@@ -3223,6 +3300,12 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
     });
     p.add_entry(Property_row_id::debug_path_interval, "Path Interval", [this](){ ImGui::DragFloat("##", &m_settings.animation_path_interval, 0.01f, 0.001f, 10.0f, "%.3f s"); });
     p.add_entry(Property_row_id::debug_navigation_seeds, "Navigation Seeds", [this](){ ImGui::Checkbox("##", &m_settings.navigation_seeds); });
+    p.add_entry(Property_row_id::debug_characters, "Characters", [this](){
+        ImGui::Checkbox("##", &m_settings.characters);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Game characters: the capsule and facing at the start pose (blue), and while playing\nthe ground normal with the capsule colored by ground state: green grounded, yellow steep, orange not supported, red in air.");
+        }
+    });
 #if defined(ERHE_USE_DETOUR)
     // The edit is the change site: the navigation passes read the view's setting as they prepare (doc/editor/navigation.md "Visualization").
     p.add_entry(Property_row_id::debug_navigation_mesh, "Navigation Mesh", [this](){
