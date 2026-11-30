@@ -313,6 +313,7 @@ flowchart TD
 - [editor/async_asset_loading.md](editor/async_asset_loading.md) (mostly stable): Asynchronous glTF / asset loading pipeline: tasks, threads, budgets
 - [editor/async_asset_loading_design.md](editor/async_asset_loading_design.md) (mostly stable): Design record behind async asset loading (numbered sections cited from code)
 - [editor/brushes.md](editor/brushes.md) (stable): Implements the brush system for placing parametric mesh shapes onto surfaces
+- [editor/character_test_level.md](editor/character_test_level.md) (experimental): Character test level: terrain and level kit stations for the character controller and the navigation mesh, their table, rebuild, character_verify.py --only-stations
 - [editor/character_controller.md](editor/character_controller.md) (experimental): Game character controller over erhe::physics::ICharacter: Character_input, Character_settings, Character_state, Character_driver, Scripted_driver, Character_controller; the Character value group of a node, Scene_characters and the play state, step order, ground probe, velocity model (acceleration, braking, air control, jump with coyote time and buffering, turn rate), settings, debug visualization, character MCP tools, editor_game_tests, character_verify.py
 - [editor/child_prim_creation.md](editor/child_prim_creation.md) (stable): Creating a typed child prim under any prim from the Hierarchy context menu and MCP
 - [editor/coding_rules.md](editor/coding_rules.md) (stable): Rules for editor code: part construction, logging, scene-hosted references, config JSON

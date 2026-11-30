@@ -50,8 +50,6 @@ private:
 
     erhe::physics::IWorld&                     m_world;
     Character_settings                         m_settings;
-    float                                      m_cos_max_slope;
-    erhe::physics::Scene_query_filter          m_query_filter;
     std::unique_ptr<erhe::physics::ICharacter> m_character;
     glm::vec3                                  m_move_velocity        {0.0f}; // horizontal, relative to the ground
     float                                      m_vertical_velocity    {0.0f}; // relative to the ground; 0 while grounded

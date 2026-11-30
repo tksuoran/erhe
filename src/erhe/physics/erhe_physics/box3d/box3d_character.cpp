@@ -26,6 +26,21 @@ constexpr float c_step_forward_test      = 0.15f;
 constexpr float c_min_step_height        = 0.01f;
 // Contacts with a normal at most 85 degrees from up contribute to the ground normal and velocity.
 constexpr float c_min_ground_normal_y    = 0.08f;
+// A contact normal within 0.8 degrees of its face's normal is a face contact; nearer an edge or vertex otherwise.
+constexpr float c_face_cos               = 0.9999f;
+// Distance within which a contact point lies on a plane, an edge or a vertex: well above the float rounding of the
+// closest points (1e-5 m at tens of meters), far below any real step.
+constexpr float c_feature_tolerance      = 1.0e-3f;
+// The most corners of a hull face judged by lies_on_face(); erhe's hulls have far fewer.
+constexpr int   c_max_face_corners       = 32;
+// The set velocity's part along the ground normal up to which the character keeps to the floor: above the rounding
+// of a velocity composed along the ground (1e-6 of its length), far below any jump.
+constexpr float c_stick_normal_speed     = 1.0e-3f;
+// A stair walk's climb may exceed max_climb by the precision of a contact point (float rounding at tens of meters).
+constexpr float c_climb_tolerance        = 1.0e-3f;
+// The probe of the steep-contacts support test, as JPH::CharacterVirtual's: a unit move down for a unit time, held
+// to less than 0.6 of a step's worth.
+constexpr float c_support_probe          = 100.0f;
 
 [[nodiscard]] auto horizontal(const glm::vec3& v) -> glm::vec3
 {
@@ -52,6 +67,7 @@ Box3d_character::Box3d_character(Box3d_world& world, const Character_create_info
 {
     ERHE_VERIFY(create_info.radius > 0.0f);
     ERHE_VERIFY(create_info.height > 2.0f * create_info.radius);
+    m_floor_query_filter.collision_filter = create_info.collision_filter;
     set_position(create_info.position);
 }
 
@@ -76,6 +92,7 @@ void Box3d_character::set_collision_filter(const std::shared_ptr<Collision_filte
 {
     m_collision_filter = filter;
     m_filter_index     = m_world.get_filter_table().recompile(filter);
+    m_floor_query_filter.collision_filter = filter;
 }
 
 auto Box3d_character::get_position() const -> glm::vec3
@@ -133,6 +150,7 @@ auto Box3d_character::plane_result_callback(const b3ShapeId shape_id, const b3Pl
         // The probe capsule's plane offset is its penetration; the margin converts it to the capsule's separation.
         contact.separation = c_contact_margin - plane.plane.offset;
         contact.shape_id   = shape_id;
+        character->describe_contact(contact, plane);
         if (character->m_contact_count < c_max_contacts) {
             character->m_contacts[static_cast<std::size_t>(character->m_contact_count++)] = contact;
             continue;
@@ -161,6 +179,143 @@ auto Box3d_character::mover_filter_callback(const b3ShapeId shape_id, void* cont
     return character->m_world.get_query_body(shape_id, character->m_filter_index, nullptr) != nullptr;
 }
 
+void Box3d_character::describe_contact(Contact& contact, const b3PlaneResult& plane) const
+{
+    // Box3D gives one plane per touched triangle or shape, with the normal of its closest feature (b3ShapeDistance()).
+    contact.surface_normal = contact.normal;
+    contact.feature        = Contact_feature::face;
+    contact.triangle_index = plane.triangleIndex;
+    contact.face_index     = -1;
+    const b3ShapeType type = b3Shape_GetType(contact.shape_id);
+    if ((type == b3_meshShape) || (type == b3_hullShape)) {
+        const b3WorldTransform transform   = b3Body_GetTransform(b3Shape_GetBody(contact.shape_id));
+        const glm::quat        rotation    = from_box3d(transform.q);
+        const glm::vec3        local_point = glm::inverse(rotation) * ((m_position + contact.point) - from_box3d(transform.p));
+        if (type == b3_meshShape) {
+            const b3Mesh         mesh     = b3Shape_GetMesh(contact.shape_id);
+            const b3MeshTriangle triangle = b3GetMeshTriangles(mesh.data)[plane.triangleIndex];
+            const b3Vec3*        vertices = b3GetMeshVertices(mesh.data);
+            const glm::vec3      scale    = from_box3d(mesh.scale);
+            const bool           mirrored = ((scale.x * scale.y * scale.z) < 0.0f);
+            const glm::vec3      v1       = scale * from_box3d(vertices[triangle.index1]);
+            const glm::vec3      v2       = scale * from_box3d(vertices[mirrored ? triangle.index3 : triangle.index2]);
+            const glm::vec3      v3       = scale * from_box3d(vertices[mirrored ? triangle.index2 : triangle.index3]);
+            contact.surface_normal = rotation * glm::normalize(glm::cross(v2 - v1, v3 - v1));
+            if (glm::dot(contact.normal, contact.surface_normal) < c_face_cos) {
+                contact.feature = Contact_feature::edge;
+            }
+        } else {
+            const b3HullData* hull       = b3Shape_GetHull(contact.shape_id);
+            const b3Plane*    hull_planes = b3GetHullPlanes(hull);
+            float             best_dot   = -2.0f;
+            for (int face = 0; face < hull->faceCount; ++face) {
+                const b3Plane& hull_plane = hull_planes[face];
+                if (std::abs(glm::dot(from_box3d(hull_plane.normal), local_point) - hull_plane.offset) > c_feature_tolerance) {
+                    continue;
+                }
+                const glm::vec3 face_normal = rotation * from_box3d(hull_plane.normal);
+                const float     dot         = glm::dot(face_normal, contact.normal);
+                if (dot > best_dot) {
+                    best_dot               = dot;
+                    contact.surface_normal = face_normal;
+                    contact.face_index     = face;
+                }
+            }
+            if (best_dot < c_face_cos) {
+                // At an edge or a vertex of the hull: a real convex feature, whose normal is the contact's own.
+                contact.feature        = Contact_feature::edge;
+                contact.surface_normal = contact.normal;
+                contact.face_index     = -1;
+            }
+        }
+    }
+    // As JPH::CharacterVirtual: a convex edge's contact normal judges the slope when it points more up than the face's.
+    contact.ground_normal = (contact.normal.y > contact.surface_normal.y) ? contact.normal : contact.surface_normal;
+}
+
+auto Box3d_character::lies_on_face(const Contact& face, const glm::vec3& point) const -> bool
+{
+    // On the face's plane and within its polygon, its boundary included (within c_feature_tolerance).
+    const b3ShapeType type = b3Shape_GetType(face.shape_id);
+    if ((type != b3_meshShape) && (type != b3_hullShape)) {
+        return false;
+    }
+    const b3WorldTransform transform   = b3Body_GetTransform(b3Shape_GetBody(face.shape_id));
+    const glm::vec3        local_point = glm::inverse(from_box3d(transform.q)) * ((m_position + point) - from_box3d(transform.p));
+    // The polygon's corners counterclockwise about its outward normal.
+    std::array<glm::vec3, c_max_face_corners> corners{};
+    int corner_count = 0;
+    if (type == b3_meshShape) {
+        const b3Mesh         mesh     = b3Shape_GetMesh(face.shape_id);
+        const b3MeshTriangle triangle = b3GetMeshTriangles(mesh.data)[face.triangle_index];
+        const b3Vec3*        vertices = b3GetMeshVertices(mesh.data);
+        const glm::vec3      scale    = from_box3d(mesh.scale);
+        const bool           mirrored = ((scale.x * scale.y * scale.z) < 0.0f);
+        corners[0]   = scale * from_box3d(vertices[triangle.index1]);
+        corners[1]   = scale * from_box3d(vertices[mirrored ? triangle.index3 : triangle.index2]);
+        corners[2]   = scale * from_box3d(vertices[mirrored ? triangle.index2 : triangle.index3]);
+        corner_count = 3;
+    } else {
+        if (face.face_index < 0) {
+            return false;
+        }
+        const b3HullData*     hull   = b3Shape_GetHull(face.shape_id);
+        const b3HullHalfEdge* edges  = b3GetHullEdges(hull);
+        const b3Vec3*         points = b3GetHullPoints(hull);
+        const int             first  = b3GetHullFaces(hull)[face.face_index].edge;
+        int                   edge   = first;
+        do {
+            if (corner_count == c_max_face_corners) {
+                return false; // a face with more corners than any erhe hull makes: not judged, the contact stays
+            }
+            corners[static_cast<std::size_t>(corner_count++)] = from_box3d(points[edges[edge].origin]);
+            edge = edges[edge].next;
+        } while (edge != first);
+    }
+    const glm::vec3 normal = glm::normalize(glm::cross(corners[1] - corners[0], corners[2] - corners[0]));
+    if (std::abs(glm::dot(local_point - corners[0], normal)) > c_feature_tolerance) {
+        return false;
+    }
+    for (int k = 0; k < corner_count; ++k) {
+        const glm::vec3 a      = corners[static_cast<std::size_t>(k)];
+        const glm::vec3 b      = corners[static_cast<std::size_t>((k + 1) % corner_count)];
+        const glm::vec3 inward = glm::normalize(glm::cross(normal, b - a));
+        if (glm::dot(local_point - a, inward) < -c_feature_tolerance) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Box3d_character::drop_internal_edges()
+{
+    // An edge or vertex contact on a face contact's face, its boundary included - the shared edge of two triangles of
+    // a mesh, the seam of two pieces whose faces meet, a piece's edge on another's coplanar face - is no feature of
+    // the surface. Dropping it leaves the faces, as JPH::CharacterVirtual's enhanced internal edge removal does.
+    std::array<bool, c_max_contacts> dropped{};
+    for (int i = 0; i < m_contact_count; ++i) {
+        const Contact& contact = m_contacts[static_cast<std::size_t>(i)];
+        if (contact.feature != Contact_feature::edge) {
+            continue;
+        }
+        bool drop = false;
+        for (int j = 0; (j < m_contact_count) && !drop; ++j) {
+            const Contact& face = m_contacts[static_cast<std::size_t>(j)];
+            if ((j != i) && (face.feature == Contact_feature::face) && lies_on_face(face, contact.point)) {
+                drop = true;
+            }
+        }
+        dropped[static_cast<std::size_t>(i)] = drop;
+    }
+    int kept_count = 0;
+    for (int i = 0; i < m_contact_count; ++i) {
+        if (!dropped[static_cast<std::size_t>(i)]) {
+            m_contacts[static_cast<std::size_t>(kept_count++)] = m_contacts[static_cast<std::size_t>(i)];
+        }
+    }
+    m_contact_count = kept_count;
+}
+
 void Box3d_character::collect_contacts()
 {
     m_contact_count = 0;
@@ -172,21 +327,18 @@ void Box3d_character::collect_contacts()
         &Box3d_character::plane_result_callback,
         this
     );
+    drop_internal_edges();
 
     // b3SolvePlanes() allows B3_LINEAR_SLOP of penetration; adding it to the offset keeps the capsule out of the shape.
     const float slop = B3_LINEAR_SLOP;
     m_plane_count = 0;
     for (int i = 0; i < m_contact_count; ++i) {
         const Contact& contact = m_contacts[static_cast<std::size_t>(i)];
-        m_planes[static_cast<std::size_t>(m_plane_count++)] = b3CollisionPlane{
-            .plane        = b3Plane{to_box3d(contact.normal), slop - contact.separation},
-            .pushLimit    = FLT_MAX,
-            .push         = 0.0f,
-            .clipVelocity = true
-        };
-        // Ground too steep to walk on also gets a vertical plane, so walking into it does not climb it.
+        // Ground too steep to walk on also gets a vertical plane, so walking into it does not climb it. It comes
+        // first: the solver then takes the move toward the slope before the slope's own plane can turn it upward
+        // (JPH::CharacterVirtual::SolveConstraints() cancels it first too).
         const float horizontal_length = glm::length(horizontal(contact.normal));
-        if ((contact.normal.y > 0.0f) && (contact.normal.y < m_cos_max_slope) && (horizontal_length > 0.0f)) {
+        if ((contact.ground_normal.y > 0.0f) && (contact.ground_normal.y < m_cos_max_slope) && (horizontal_length > 0.0f)) {
             const glm::vec3 wall_normal = horizontal(contact.normal) / horizontal_length;
             const float     approach    = (contact.separation > 0.0f) ? (contact.separation / horizontal_length) : 0.0f;
             m_planes[static_cast<std::size_t>(m_plane_count++)] = b3CollisionPlane{
@@ -196,7 +348,36 @@ void Box3d_character::collect_contacts()
                 .clipVelocity = true
             };
         }
+        m_planes[static_cast<std::size_t>(m_plane_count++)] = b3CollisionPlane{
+            .plane        = b3Plane{to_box3d(contact.normal), slop - contact.separation},
+            .pushLimit    = FLT_MAX,
+            .push         = 0.0f,
+            .clipVelocity = true
+        };
     }
+}
+
+auto Box3d_character::cancel_velocity_towards_steep_slopes(const glm::vec3& velocity) const -> glm::vec3
+{
+    // JPH::CharacterVirtual::CancelVelocityTowardsSteepSlopes(): off walkable ground and not in the air, the part of
+    // the velocity that walks into ground too steep to walk on is removed.
+    if ((m_ground_state == Character_ground_state::on_ground) || (m_ground_state == Character_ground_state::in_air)) {
+        return velocity;
+    }
+    glm::vec3 result = velocity;
+    for (int i = 0; i < m_contact_count; ++i) {
+        const Contact& contact = m_contacts[static_cast<std::size_t>(i)];
+        if (contact.ground_normal.y >= m_cos_max_slope) {
+            continue;
+        }
+        const glm::vec3 normal         = horizontal(contact.normal);
+        const float     length_squared = glm::dot(normal, normal);
+        const float     dot            = glm::dot(normal, result);
+        if ((length_squared > 1.0e-12f) && (dot < 0.0f)) {
+            result -= (dot / length_squared) * normal;
+        }
+    }
+    return result;
 }
 
 auto Box3d_character::solve(const glm::vec3& target_delta) -> glm::vec3
@@ -240,6 +421,7 @@ void Box3d_character::classify(const Velocity_check velocity_check)
     int       sliding_count    = 0;
     int       average_count    = 0;
     glm::vec3 normal_sum       {0.0f};
+    glm::vec3 walkable_sum     {0.0f};
     glm::vec3 velocity_sum     {0.0f};
     int       best_index       = -1;
     int       deepest_index    = -1;
@@ -256,16 +438,17 @@ void Box3d_character::classify(const Velocity_check velocity_check)
         if ((velocity_check == Velocity_check::apply) && (glm::dot(contact.normal, m_velocity - contact_velocity) > 1.0e-4f)) {
             continue;
         }
-        if ((best_index < 0) || (contact.normal.y > m_contacts[static_cast<std::size_t>(best_index)].normal.y)) {
+        if ((best_index < 0) || (contact.ground_normal.y > m_contacts[static_cast<std::size_t>(best_index)].ground_normal.y)) {
             best_index = i;
         }
-        if (contact.normal.y >= m_cos_max_slope) {
+        if (contact.ground_normal.y >= m_cos_max_slope) {
             ++supported_count;
+            walkable_sum += contact.ground_normal;
         } else {
             ++sliding_count;
         }
-        if (contact.normal.y >= c_min_ground_normal_y) {
-            normal_sum   += contact.normal;
+        if (contact.ground_normal.y >= c_min_ground_normal_y) {
+            normal_sum   += contact.ground_normal;
             velocity_sum += contact_velocity;
             ++average_count;
         }
@@ -277,7 +460,7 @@ void Box3d_character::classify(const Velocity_check velocity_check)
         m_ground_velocity = velocity_sum / static_cast<float>(average_count);
     } else if (ground_index >= 0) {
         const Contact& contact = m_contacts[static_cast<std::size_t>(ground_index)];
-        m_ground_normal   = contact.normal;
+        m_ground_normal   = contact.ground_normal;
         m_ground_velocity = from_box3d(b3Body_GetWorldPointVelocity(b3Shape_GetBody(contact.shape_id), to_box3d(m_position + contact.point)));
     } else {
         m_ground_normal   = glm::vec3{0.0f};
@@ -293,10 +476,16 @@ void Box3d_character::classify(const Velocity_check velocity_check)
         m_ground_point   = glm::vec3{0.0f};
     }
 
+    m_walkable_normal = (supported_count > 0) ? glm::normalize(walkable_sum) : m_ground_normal;
     if (supported_count > 0) {
         m_ground_state = Character_ground_state::on_ground;
     } else if (sliding_count > 0) {
-        m_ground_state = Character_ground_state::on_steep_ground;
+        // As JPH::CharacterVirtual: not moving up off them, steep contacts it cannot slide off (a slot narrower than
+        // the capsule) support it.
+        const Contact&  deepest          = m_contacts[static_cast<std::size_t>(deepest_index)];
+        const glm::vec3 deepest_velocity = from_box3d(b3Body_GetWorldPointVelocity(b3Shape_GetBody(deepest.shape_id), to_box3d(m_position + deepest.point)));
+        const bool      moving_up        = ((m_velocity - deepest_velocity).y > 1.0e-4f);
+        m_ground_state = (!moving_up && cannot_slide_off_steep_contacts()) ? Character_ground_state::on_ground : Character_ground_state::on_steep_ground;
     } else if (m_contact_count > 0) {
         m_ground_state = Character_ground_state::not_supported;
     } else {
@@ -304,10 +493,55 @@ void Box3d_character::classify(const Velocity_check velocity_check)
     }
 }
 
+auto Box3d_character::cannot_slide_off_steep_contacts() -> bool
+{
+    // The contacts below the bottom sphere's center as touching planes, steep ones with their vertical plane.
+    int count = 0;
+    for (int i = 0; i < m_contact_count; ++i) {
+        const Contact& contact = m_contacts[static_cast<std::size_t>(i)];
+        if (contact.point.y > m_radius) {
+            continue;
+        }
+        m_support_planes[static_cast<std::size_t>(count++)] = b3CollisionPlane{
+            .plane = b3Plane{to_box3d(contact.normal), B3_LINEAR_SLOP}, .pushLimit = FLT_MAX, .push = 0.0f, .clipVelocity = true
+        };
+        const float horizontal_length = glm::length(horizontal(contact.normal));
+        if ((contact.ground_normal.y > 0.0f) && (contact.ground_normal.y < m_cos_max_slope) && (horizontal_length > 0.0f)) {
+            m_support_planes[static_cast<std::size_t>(count++)] = b3CollisionPlane{
+                .plane = b3Plane{to_box3d(horizontal(contact.normal) / horizontal_length), B3_LINEAR_SLOP}, .pushLimit = FLT_MAX, .push = 0.0f, .clipVelocity = true
+            };
+        }
+    }
+    const b3PlaneSolverResult result = b3SolvePlanes(b3Vec3{0.0f, -c_support_probe, 0.0f}, m_support_planes.data(), count);
+    return glm::length(from_box3d(result.delta)) < (0.6f * m_last_dt * c_support_probe);
+}
+
 void Box3d_character::refresh(const Velocity_check velocity_check)
 {
     collect_contacts();
     classify(velocity_check);
+}
+
+auto Box3d_character::find_walkable_floor() -> std::optional<glm::vec3>
+{
+    if (m_ground_state == Character_ground_state::on_ground) {
+        return m_walkable_normal;
+    }
+    if (m_ground_state != Character_ground_state::on_steep_ground) {
+        return {};
+    }
+    // The ray starts at the bottom sphere's center, since the feet may lie on or just inside what they rest on.
+    Scene_query_hit hit;
+    m_world.cast_ray(m_position + glm::vec3{0.0f, m_radius, 0.0f}, glm::vec3{0.0f, -(m_radius + m_max_climb), 0.0f}, m_floor_query_filter, hit);
+    if (!hit.has_hit || (hit.normal.y < m_cos_max_slope)) {
+        return {};
+    }
+    return hit.normal;
+}
+
+auto Box3d_character::is_steep_without_floor() -> bool
+{
+    return (m_ground_state == Character_ground_state::on_steep_ground) && !find_walkable_floor().has_value();
 }
 
 void Box3d_character::stick_to_floor()
@@ -317,10 +551,17 @@ void Box3d_character::stick_to_floor()
     if (fraction >= 1.0f) {
         return;
     }
+    const glm::vec3 unstuck_position = m_position;
     m_position += fraction * down;
     // The cast ends B3_LINEAR_SLOP into the floor; a zero move resolves that.
     slide(glm::vec3{0.0f});
     classify(Velocity_check::skip);
+    if (is_steep_without_floor()) {
+        // Landed on ground too steep to walk with no floor within the climb below (a cliff face): it falls. The
+        // support is read as after a teleport, as on Jolt (RefreshContacts()).
+        m_position = unstuck_position;
+        refresh(Velocity_check::skip);
+    }
 }
 
 auto Box3d_character::can_walk_stairs() const -> bool
@@ -330,7 +571,7 @@ auto Box3d_character::can_walk_stairs() const -> bool
     }
     for (int i = 0; i < m_contact_count; ++i) {
         const Contact& contact = m_contacts[static_cast<std::size_t>(i)];
-        if ((contact.normal.y < m_cos_max_slope) && (glm::dot(contact.normal, m_velocity) < 0.0f)) {
+        if ((contact.ground_normal.y < m_cos_max_slope) && (glm::dot(contact.ground_normal, m_velocity) < 0.0f)) {
             return true;
         }
     }
@@ -355,7 +596,7 @@ auto Box3d_character::step_down_at(const glm::vec3& up_position, const glm::vec3
     return true;
 }
 
-auto Box3d_character::walk_stairs(const glm::vec3& step_forward) -> bool
+auto Box3d_character::walk_stairs(const glm::vec3& step_forward, const glm::vec3& step_start) -> bool
 {
     // After JPH::CharacterVirtual::WalkStairs(): up by max_climb, forward, down onto walkable ground.
     const glm::vec3 start_position = m_position;
@@ -365,21 +606,33 @@ auto Box3d_character::walk_stairs(const glm::vec3& step_forward) -> bool
         const glm::vec3 up_position = start_position + glm::vec3{0.0f, up_distance, 0.0f};
         if (step_down_at(up_position, step_forward, up_distance) && ((m_position.y - start_position.y) >= c_min_step_height)) {
             if (m_ground_state == Character_ground_state::on_ground) {
-                return true;
-            }
-            // Landed on the nosing: accept when walkable ground lies a little further ahead.
-            const glm::vec3 landing_position = m_position;
-            const glm::vec3 forward_test     = step_forward + (glm::normalize(step_forward) * c_step_forward_test);
-            if (step_down_at(up_position, forward_test, up_distance) && (m_ground_state == Character_ground_state::on_ground)) {
-                m_position = landing_position;
-                refresh(Velocity_check::skip);
-                return true;
+                if (climbs_at_most_max_climb(step_start)) {
+                    return true;
+                }
+            } else {
+                // Landed on the nosing: accept when walkable ground lies a little further ahead.
+                const glm::vec3 landing_position = m_position;
+                const glm::vec3 forward_test     = step_forward + (glm::normalize(step_forward) * c_step_forward_test);
+                if (step_down_at(up_position, forward_test, up_distance) && (m_ground_state == Character_ground_state::on_ground)) {
+                    m_position = landing_position;
+                    refresh(Velocity_check::skip);
+                    if (climbs_at_most_max_climb(step_start)) {
+                        return true;
+                    }
+                }
             }
         }
     }
     m_position = start_position;
     refresh(Velocity_check::apply);
     return false;
+}
+
+auto Box3d_character::climbs_at_most_max_climb(const glm::vec3& step_start) const -> bool
+{
+    // The step climbed is the height of the point it then stands on (the nosing the forward test accepts included)
+    // above the feet at the step's start: at most max_climb (ruling G9).
+    return (m_ground_point.y - step_start.y) <= (m_max_climb + c_climb_tolerance);
 }
 
 void Box3d_character::push_bodies(const float dt)
@@ -421,25 +674,31 @@ void Box3d_character::push_bodies(const float dt)
 
 void Box3d_character::update(const float dt)
 {
-    const glm::vec3 start_position = m_position;
-    const bool      was_supported  = is_supported();
+    m_last_dt = dt;
+    const glm::vec3 start_position         = m_position;
+    const bool      was_supported          = is_supported();
+    // The normal the owner composes its walk along: the walkable floor's (on a nosing, that of the ground below).
+    const glm::vec3 ground_normal_before   = find_walkable_floor().value_or(m_ground_normal);
+    const glm::vec3 ground_velocity_before = m_ground_velocity;
 
-    slide(m_velocity * dt);
+    slide(cancel_velocity_towards_steep_slopes(m_velocity) * dt);
     classify(Velocity_check::apply);
 
-    // The set velocity, not the displacement, says whether it moves up: leaving an overlap may lift it.
-    if (was_supported && !is_supported() && (m_velocity.y <= 0.0f)) {
+    // Sticks unless the set velocity leaves the floor it stood on (a jump): the set velocity, not the displacement,
+    // since leaving an overlap may lift the character, and walking up over a crest moves it up along the ground.
+    const bool keeps_to_ground = (glm::dot(m_velocity - ground_velocity_before, ground_normal_before) <= c_stick_normal_speed);
+    if ((m_max_climb > 0.0f) && was_supported && !is_supported() && keeps_to_ground) {
         stick_to_floor();
     }
 
     const glm::vec3 wanted_step   = horizontal(m_velocity * dt);
     const float     wanted_length = glm::length(wanted_step);
-    if (wanted_length > 0.0f) {
+    if ((m_max_climb > 0.0f) && (wanted_length > 0.0f)) {
         const glm::vec3 direction       = wanted_step / wanted_length;
         const float     achieved_length = std::max(glm::dot(horizontal(m_position - start_position), direction), 0.0f);
         if (((achieved_length + 1.0e-4f) < wanted_length) && can_walk_stairs()) {
             const glm::vec3 step_forward = direction * std::max(c_min_step_forward, wanted_length - achieved_length);
-            static_cast<void>(walk_stairs(step_forward));
+            static_cast<void>(walk_stairs(step_forward, start_position));
         }
     }
 

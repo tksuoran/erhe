@@ -40,6 +40,14 @@ scripts\configure_vs2026_vulkan_headless_box3d.bat
 cmake --build build_vs2026_vulkan_headless_box3d --target editor --config Debug
 ```
 
+On macOS (headless Metal 4):
+
+```bash
+scripts/configure_xcode_metal4_headless_box3d.sh
+cmake --build build_xcode_metal4_headless_box3d --target editor --config Debug
+python3 scripts/character_verify.py --editor build_xcode_metal4_headless_box3d/bin/Debug/editor
+```
+
 Kill any stale `editor.exe` before launching: it holds the MCP port and
 silently eats MCP calls. Follow the `erhe-headless-verify` skill for the loop
 itself.

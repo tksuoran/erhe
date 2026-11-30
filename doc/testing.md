@@ -129,6 +129,12 @@ editor: no time-based sleeps"):
   `Editor.wait_frames()` (the `wait_frames` MCP tool, which returns after the
   given number of frames). A check that something does NOT happen watches a
   window of frames (`NEGATIVE_WINDOW_FRAMES`, 30 frames).
+- A check that must see every fixed step (`character_verify.py
+  --only-stations`) switches the clock to manual mode (`advance_time` `mode`
+  `manual`) and queues one fixed step (1/240 s) in each frame's `batch`,
+  together with the reads of that frame, so the simulation advances one step
+  per frame and no step goes unread; it sets `wall_clock` mode back at the
+  end.
 - A context menu, a window or a row is awaited by reading it
   (`get_imgui_windows`, `get_imgui_items`) until it shows or is gone.
 - Separate press calls stay single clicks: the gesture tools hold the first

@@ -12,8 +12,10 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 // ICharacter on the build's backend: the walk limits of doc/plans/simple_game.md R1.
@@ -35,6 +37,18 @@ using erhe::physics::Transform;
 
 constexpr float     dt     {1.0f / 60.0f};
 constexpr glm::vec3 gravity{0.0f, -9.81f, 0.0f};
+
+// The walk velocity turned into the walkable floor's plane with its speed kept, as Character_controller composes it.
+auto along_floor(ICharacter& character, const glm::vec3 walk_velocity) -> glm::vec3
+{
+    const std::optional<glm::vec3> normal = character.find_walkable_floor();
+    if (!normal.has_value()) {
+        return walk_velocity;
+    }
+    const glm::vec3 along  = walk_velocity - (glm::dot(walk_velocity, normal.value()) * normal.value());
+    const float     length = glm::length(along);
+    return (length > 0.0f) ? (along * (glm::length(walk_velocity) / length)) : along;
+}
 
 class Character_scene
 {
@@ -133,13 +147,16 @@ public:
         return m_characters.back().get();
     }
 
-    // One fixed step: the caller composes the velocity (gravity off the ground), the character moves, the world steps.
+    // One fixed step: the caller composes the velocity - along the ground on walkable ground, with gravity off it -,
+    // the character moves, the world steps.
     void step(ICharacter& character, const glm::vec3 walk_velocity)
     {
-        const glm::vec3 current  = character.get_linear_velocity();
-        float           vertical = (character.get_ground_state() == Character_ground_state::on_ground) ? 0.0f : current.y;
-        vertical += gravity.y * dt;
-        character.set_linear_velocity(glm::vec3{walk_velocity.x, vertical, walk_velocity.z});
+        if (character.get_ground_state() == Character_ground_state::on_ground) {
+            character.set_linear_velocity(along_floor(character, walk_velocity));
+        } else {
+            const float vertical = character.get_linear_velocity().y + (gravity.y * dt);
+            character.set_linear_velocity(glm::vec3{walk_velocity.x, vertical, walk_velocity.z});
+        }
         character.update(dt);
         m_world->update_fixed_step(dt);
     }
@@ -206,27 +223,25 @@ TEST(Character, does_not_climb_a_slope_over_the_maximum_slope)
     EXPECT_LT(position.x, 2.0f);
 }
 
-TEST(Character, steps_up_a_ledge_up_to_the_maximum_climb)
+TEST(Character, steps_up_a_ledge_of_the_maximum_climb)
 {
     Character_scene scene;
     scene.add_floor();
-    // The round bottom rides over an edge radius * (1 - cos(max slope)) = 0.088 above the climb, plus the 0.02 padding.
-    scene.add_box(glm::vec3{1.0f, 0.24f, 4.0f}, glm::vec3{3.0f, 0.24f, 0.0f}); // top at 0.48
+    scene.add_box(glm::vec3{1.0f, 0.2f, 4.0f}, glm::vec3{3.0f, 0.2f, 0.0f}); // top at max_climb, 0.4
     ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
     scene.walk(*character, glm::vec3{2.0f, 0.0f, 0.0f}, 90);
 
     const glm::vec3 position = character->get_position();
     EXPECT_GT(position.x, 2.5f);
-    EXPECT_NEAR(position.y, 0.48f, 0.05f);
+    EXPECT_NEAR(position.y, 0.4f, 1.0e-3f);
     EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
 }
 
-TEST(Character, is_stopped_by_a_ledge_over_the_maximum_climb)
+TEST(Character, is_stopped_by_a_ledge_just_over_the_maximum_climb)
 {
     Character_scene scene;
     scene.add_floor();
-    // Above max_climb 0.4 + 0.088 + 0.02 = 0.508 (see the test above).
-    scene.add_box(glm::vec3{1.0f, 0.275f, 4.0f}, glm::vec3{3.0f, 0.275f, 0.0f}); // top at 0.55
+    scene.add_box(glm::vec3{1.0f, 0.21f, 4.0f}, glm::vec3{3.0f, 0.21f, 0.0f}); // top at max_climb + 0.02
     ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
     scene.walk(*character, glm::vec3{2.0f, 0.0f, 0.0f}, 90);
 
@@ -300,6 +315,236 @@ TEST(Character, falls_when_it_walks_off_an_edge)
     EXPECT_EQ(character->get_ground_state(), Character_ground_state::in_air);
     EXPECT_FALSE(character->is_supported());
     EXPECT_EQ(character->get_ground_body(), nullptr);
+}
+
+TEST(Character, falls_at_g_walking_off_an_edge_above_steep_ground)
+{
+    // At the editor's 240 Hz step a walk of 4 m/s moves 0.017 m per step, over which an 83 degree face drops less
+    // than max_climb: floor sticking that landed on steep ground would carry the character down the face.
+    constexpr float step_dt = 1.0f / 240.0f;
+    constexpr float height  = 2.0f;
+    Character_scene scene;
+    scene.add_floor();
+    scene.add_box(glm::vec3{5.0f, 0.5f * height, 4.0f}, glm::vec3{-5.0f, 0.5f * height, 0.0f}); // plateau, edge at x = 0
+    const float     face_angle = glm::radians(-83.0f);
+    const glm::quat face_orientation = glm::angleAxis(face_angle, glm::vec3{0.0f, 0.0f, 1.0f});
+    const glm::vec3 face_along       = face_orientation * glm::vec3{1.0f, 0.0f, 0.0f};
+    const glm::vec3 face_normal      = face_orientation * glm::vec3{0.0f, 1.0f, 0.0f};
+    const float     face_half_length = 0.5f * height / glm::sin(-face_angle);
+    scene.add_box(glm::vec3{face_half_length, 0.5f, 4.0f}, glm::vec3{0.0f, height, 0.0f} + (face_half_length * face_along) - (0.5f * face_normal), face_orientation);
+    ICharacter* character = scene.add_character(glm::vec3{-1.0f, height, 0.0f});
+
+    // Rolling over the edge the round bottom follows its walkable part; the fall is from where it leaves support.
+    int   left_step    = -1;
+    float left_y       = 0.0f;
+    float left_speed   = 0.0f; // downward, gathered while it rolled over the edge on steep contacts
+    int   landed_step  = -1;
+    float fastest_drop = 0.0f;
+    for (int i = 0; (i < 480) && (landed_step < 0); ++i) {
+        const glm::vec3 velocity = (character->get_ground_state() == Character_ground_state::on_ground)
+            ? along_floor(*character, glm::vec3{4.0f, 0.0f, 0.0f})
+            : glm::vec3{4.0f, character->get_linear_velocity().y + (gravity.y * step_dt), 0.0f};
+        const float y_before = character->get_position().y;
+        character->set_linear_velocity(velocity);
+        character->update(step_dt);
+        scene.m_world->update_fixed_step(step_dt);
+        if ((left_step < 0) && !character->is_supported()) {
+            left_step  = i;
+            left_y     = y_before;
+            left_speed = std::max(0.0f, -velocity.y);
+        }
+        if (left_step >= 0) {
+            fastest_drop = std::max(fastest_drop, (y_before - character->get_position().y) / step_dt);
+            if ((character->get_ground_state() == Character_ground_state::on_ground) && (character->get_position().y < 0.05f)) {
+                landed_step = i;
+            }
+        }
+    }
+    ASSERT_GE(landed_step, 0);
+    EXPECT_GT(left_y, 1.5f);
+    const float g          = -gravity.y;
+    const float land_speed = glm::sqrt((left_speed * left_speed) + (2.0f * g * left_y));
+    EXPECT_LE(fastest_drop, 1.05f * land_speed);
+    // From where it leaves to the floor in the free fall time.
+    const float fall_steps = ((land_speed - left_speed) / g) / step_dt;
+    EXPECT_NEAR(static_cast<float>(landed_step - left_step), fall_steps, 0.1f * fall_steps);
+}
+
+namespace {
+
+// A static triangle mesh of a grid of square cells over x in [min_x, max_x], z in [-2, 2], heights from height_of(x).
+template <typename Height_function>
+auto add_grid_mesh(Character_scene& scene, const float min_x, const float max_x, const float cell, Height_function height_of) -> IRigid_body*
+{
+    const int column_count = static_cast<int>(std::lround((max_x - min_x) / cell));
+    const int row_count    = static_cast<int>(std::lround(4.0f / cell));
+    std::vector<float>    points;
+    std::vector<uint32_t> indices;
+    for (int i = 0; i <= column_count; ++i) {
+        for (int j = 0; j <= row_count; ++j) {
+            const float x = min_x + (static_cast<float>(i) * cell);
+            points.push_back(x);
+            points.push_back(height_of(x));
+            points.push_back(-2.0f + (static_cast<float>(j) * cell));
+        }
+    }
+    const uint32_t stride = static_cast<uint32_t>(row_count + 1);
+    for (uint32_t i = 0; i < static_cast<uint32_t>(column_count); ++i) {
+        for (uint32_t j = 0; j < static_cast<uint32_t>(row_count); ++j) {
+            const uint32_t v00 = (i * stride) + j;
+            const uint32_t v01 = v00 + 1;
+            const uint32_t v10 = v00 + stride;
+            const uint32_t v11 = v10 + 1;
+            // Wound so the face normals point up.
+            for (const uint32_t index : {v00, v01, v11, v00, v11, v10}) {
+                indices.push_back(index);
+            }
+        }
+    }
+    return scene.add_body(
+        ICollision_shape::create_mesh_shape_shared(points.data(), static_cast<int>(points.size() / 3), 3 * sizeof(float), indices.data(), static_cast<int>(indices.size() / 3)),
+        glm::vec3{0.0f}
+    );
+}
+
+} // anonymous namespace
+
+class Walk_record
+{
+public:
+    float min_y              {1.0e9f};
+    float max_y              {-1.0e9f};
+    int   not_on_ground_steps{0};
+};
+
+namespace {
+
+// Steps at the editor's 240 Hz: the walk velocity along the ground while on walkable ground, gravity otherwise.
+auto walk_at_240_hz(Character_scene& scene, ICharacter& character, const glm::vec3 walk_velocity, const int step_count) -> Walk_record
+{
+    constexpr float step_dt = 1.0f / 240.0f;
+    Walk_record record;
+    for (int i = 0; i < step_count; ++i) {
+        glm::vec3 velocity = walk_velocity;
+        if (character.get_ground_state() == Character_ground_state::on_ground) {
+            velocity = along_floor(character, walk_velocity);
+        } else {
+            velocity.y = character.get_linear_velocity().y + (gravity.y * step_dt);
+        }
+        character.set_linear_velocity(velocity);
+        character.update(step_dt);
+        scene.m_world->update_fixed_step(step_dt);
+        record.min_y = std::min(record.min_y, character.get_position().y);
+        record.max_y = std::max(record.max_y, character.get_position().y);
+        if (character.get_ground_state() != Character_ground_state::on_ground) {
+            ++record.not_on_ground_steps;
+        }
+    }
+    return record;
+}
+
+} // anonymous namespace
+
+TEST(Character, walks_a_tessellated_mesh_floor_at_a_constant_height)
+{
+    // Internal edges of a flat triangle mesh are no bumps: the feet stay level and the character on the ground.
+    Character_scene scene;
+    add_grid_mesh(scene, -2.0f, 8.0f, 0.25f, [](const float) -> float { return 0.0f; });
+    ICharacter* character = scene.add_character(glm::vec3{-1.0f, 0.0f, 0.3f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+    const Walk_record record = walk_at_240_hz(scene, *character, glm::vec3{4.0f, 0.0f, 0.0f}, 360);
+    EXPECT_GT(character->get_position().x, 4.5f);
+    EXPECT_NEAR(record.min_y, 0.0f, 1.0e-3f);
+    EXPECT_NEAR(record.max_y, 0.0f, 1.0e-3f);
+    EXPECT_EQ(record.not_on_ground_steps, 0);
+}
+
+TEST(Character, walks_across_two_abutting_boxes_at_a_constant_height)
+{
+    // The edges where two pieces meet are no bumps either.
+    Character_scene scene;
+    scene.add_box(glm::vec3{2.0f, 0.5f, 2.0f}, glm::vec3{-2.0f, -0.5f, 0.0f});
+    scene.add_box(glm::vec3{2.0f, 0.5f, 2.0f}, glm::vec3{2.0f, -0.5f, 0.0f});
+    ICharacter* character = scene.add_character(glm::vec3{-2.0f, 0.0f, 0.0f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+    const Walk_record record = walk_at_240_hz(scene, *character, glm::vec3{4.0f, 0.0f, 0.0f}, 180);
+    EXPECT_GT(character->get_position().x, 0.5f);
+    EXPECT_NEAR(record.min_y, 0.0f, 1.0e-3f);
+    EXPECT_NEAR(record.max_y, 0.0f, 1.0e-3f);
+    EXPECT_EQ(record.not_on_ground_steps, 0);
+}
+
+TEST(Character, walks_over_a_box_edge_ending_on_another_box_top_at_a_constant_height)
+{
+    // A box whose edge ends in the middle of another box's coplanar top face (overlapping pieces): no ghost edge.
+    Character_scene scene;
+    scene.add_box(glm::vec3{3.0f, 0.5f, 2.0f}, glm::vec3{-3.0f, -0.5f, 0.0f}); // top x -6 .. 0
+    scene.add_box(glm::vec3{3.0f, 0.5f, 2.0f}, glm::vec3{1.0f, -0.5f, 0.0f});  // top x -2 .. 4
+    ICharacter* character = scene.add_character(glm::vec3{-4.0f, 0.0f, 0.0f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+    const Walk_record record = walk_at_240_hz(scene, *character, glm::vec3{4.0f, 0.0f, 0.0f}, 400); // 6.7 m
+    EXPECT_GT(character->get_position().x, 2.0f);
+    EXPECT_NEAR(record.min_y, 0.0f, 1.0e-3f);
+    EXPECT_NEAR(record.max_y, 0.0f, 1.0e-3f);
+    EXPECT_EQ(record.not_on_ground_steps, 0);
+}
+
+namespace {
+
+// Walks at a ledge of the given height, its face at x = 2, for 1.5 s at 4 m/s; where the feet end and how high they rose.
+void try_ledge(const float height, float& end_x, float& end_y, float& highest)
+{
+    Character_scene scene;
+    scene.add_floor();
+    scene.add_box(glm::vec3{2.0f, 0.5f * height, 4.0f}, glm::vec3{4.0f, 0.5f * height, 0.0f});
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    const Walk_record record = walk_at_240_hz(scene, *character, glm::vec3{4.0f, 0.0f, 0.0f}, 360);
+    end_x   = character->get_position().x;
+    end_y   = character->get_position().y;
+    highest = record.max_y;
+}
+
+} // anonymous namespace
+
+TEST(Character, climbs_every_ledge_up_to_the_maximum_climb_and_none_above)
+{
+    // Ruling G9 of doc/plans/simple_game.md, swept: from a low step up to max_climb (0.4) every ledge is climbed;
+    // from max_climb + 0.02 up to the capsule's height none is.
+    for (int step = 1; step <= 8; ++step) {
+        const float height = 0.05f * static_cast<float>(step);
+        float end_x = 0.0f;
+        float end_y = 0.0f;
+        float highest = 0.0f;
+        try_ledge(height, end_x, end_y, highest);
+        EXPECT_GT(end_x, 2.5f) << "ledge " << height << " m not climbed";
+        EXPECT_NEAR(end_y, height, 0.01f) << "ledge " << height << " m";
+    }
+    for (int step = 0; step <= 69; ++step) {
+        const float height = 0.42f + (0.02f * static_cast<float>(step)); // 0.42 .. 1.80
+        float end_x = 0.0f;
+        float end_y = 0.0f;
+        float highest = 0.0f;
+        try_ledge(height, end_x, end_y, highest);
+        EXPECT_LT(end_x, 2.0f) << "ledge " << height << " m climbed";
+        EXPECT_LT(highest, 0.05f) << "ledge " << height << " m: the feet rose to " << highest;
+    }
+}
+
+TEST(Character, does_not_climb_a_tessellated_mesh_ramp_over_the_maximum_slope)
+{
+    // A 50 degree ramp of many triangles: its internal edges give no foothold to climb it.
+    Character_scene scene;
+    const float rise_per_meter = glm::tan(glm::radians(50.0f));
+    add_grid_mesh(scene, -2.0f, 6.0f, 0.25f, [rise_per_meter](const float x) -> float { return std::max(0.0f, x - 2.0f) * rise_per_meter; });
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.3f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    const Walk_record record = walk_at_240_hz(scene, *character, glm::vec3{4.0f, 0.0f, 0.0f}, 720);
+    EXPECT_LT(record.max_y, 0.05f);
+    EXPECT_LT(character->get_position().x, 2.0f);
 }
 
 TEST(Character, stands_and_walks_on_a_triangle_mesh_floor)
@@ -389,8 +634,9 @@ TEST(Character, sticks_to_the_floor_walking_down_a_slope)
     ICharacter* character = scene.add_character(glm::vec3{start_x, (start_x - 2.0f) * glm::tan(glm::radians(30.0f)), 0.0f});
     ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
 
+    // 4 m/s along the ground: down the 13.9 m of slope in 208 steps, onto the floor.
     int airborne_step_count = 0;
-    for (int i = 0; i < 200; ++i) {
+    for (int i = 0; i < 240; ++i) {
         scene.step(*character, glm::vec3{-4.0f, 0.0f, 0.0f});
         if (character->get_ground_state() != Character_ground_state::on_ground) {
             ++airborne_step_count;

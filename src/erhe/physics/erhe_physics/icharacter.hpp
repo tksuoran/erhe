@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 
 namespace erhe::physics {
 
@@ -71,6 +72,12 @@ public:
     [[nodiscard]] virtual auto get_ground_normal  () const -> glm::vec3              = 0;
     [[nodiscard]] virtual auto get_ground_velocity() const -> glm::vec3              = 0;
     [[nodiscard]] virtual auto get_ground_body    () const -> IRigid_body*           = 0;
+
+    // The walkable floor under the character: on walkable ground the average normal of the walkable contacts (the
+    // ground normal also averages steep ones); on steep ground (a nosing, the foot of a slope) the normal of walkable
+    // ground within max_climb below the feet, cast from the bottom sphere's center; none otherwise. Called outside
+    // IWorld::update_fixed_step().
+    [[nodiscard]] virtual auto find_walkable_floor() -> std::optional<glm::vec3> = 0;
 };
 
 } // namespace erhe::physics

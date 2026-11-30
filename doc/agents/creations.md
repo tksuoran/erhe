@@ -243,6 +243,22 @@ creations up beyond single showcase scenes.
 
 ## The creations
 
+### 27 - Character Test Level
+
+A test level for the character controller, specified in
+[../plans/simple_game.md](../plans/simple_game.md) "Test level": a height field
+terrain (ramps at half, just under and just over the slope limit, a bowl, a
+ridge, a cliff and a moat around an island) and level kit pieces (doorways,
+ceilings, ledges, a stairs layout, a ramp piece, a bridge, a slot, a wall, a
+rock and two dynamic boxes), each a station of one item of R1, with a
+navigation seed, a player start, three bot starts and pickup markers. The
+script's `make_level()` derives every station from the scene's navigation
+agent values, and `scripts/character_verify.py --only-stations` imports it.
+The terrain heights are set exactly, sample by sample, by raise and lower
+strokes of a hard-edged 0.1 m circle brush. Saved with its terrain container
+to `res/editor/assets/character_test_level/`; the stations, the rebuild and
+the checks are in `doc/editor/character_test_level.md`.
+
 ### 26 - fp16 Test Rooms
 
 A test asset for the standard shader's fp16 paths, specified in

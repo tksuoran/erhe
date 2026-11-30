@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_physics/icharacter.hpp"
+#include "erhe_physics/iworld.hpp"
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/Reference.h>
@@ -8,6 +9,7 @@
 #include <Jolt/Physics/Collision/CollisionGroup.h>
 
 #include <memory>
+#include <optional>
 
 namespace erhe::physics {
 
@@ -32,14 +34,19 @@ public:
     auto get_ground_normal  () const -> glm::vec3       override;
     auto get_ground_velocity() const -> glm::vec3       override;
     auto get_ground_body    () const -> IRigid_body*    override;
+    auto find_walkable_floor  () -> std::optional<glm::vec3> override;
 
 private:
     void refresh_contacts();
     void push_bodies(float dt);
+    [[nodiscard]] auto is_steep_without_floor() -> bool;
 
     Jolt_world&                                   m_world;
     std::shared_ptr<Collision_filter>             m_collision_filter;
     JPH::CollisionGroup                           m_collision_group;
+    Scene_query_filter                            m_floor_query_filter;
+    float                                         m_radius;
+    float                                         m_max_climb;
     JPH::CharacterVirtual::ExtendedUpdateSettings m_update_settings;
     JPH::Ref<JPH::CharacterVirtual>               m_character;
     glm::vec3                                     m_achieved_velocity{0.0f};

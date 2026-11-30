@@ -841,3 +841,93 @@ TEST(Character_controller, walking_off_a_moving_platform_keeps_its_velocity)
     EXPECT_NEAR(controller.get_state().velocity.x, platform_velocity.x, 0.01f);
     EXPECT_GT(controller.get_state().velocity.z, 3.0f);
 }
+
+TEST(Character_controller, walking_off_an_edge_keeps_the_walk_speed)
+{
+    // The round bottom rolls over the edge with the walk velocity turned down along it; leaving there is no wall
+    // taking horizontal velocity, so the fall starts at the walk speed.
+    Game_scene scene;
+    scene.add_block(-10.0f, 0.0f, 0.0f);
+    Character_controller& controller = scene.add_controller(glm::vec3{-1.0f, 0.0f, 0.0f});
+    scene.run(controller, Character_input{}, 10);
+    ASSERT_TRUE(controller.get_state().is_grounded());
+    const Character_input forward = move_input(glm::vec3{1.0f, 0.0f, 0.0f});
+    int step_count = 0;
+    while (controller.get_state().is_grounded()) {
+        scene.step(controller, forward);
+        ASSERT_LT(++step_count, 1000);
+    }
+    scene.run(controller, Character_input{}, 30);
+    ASSERT_EQ(controller.get_state().ground_state, Character_ground_state::in_air);
+    EXPECT_NEAR(horizontal_speed(controller.get_state()), 4.0f, 0.01f);
+}
+
+TEST(Character_controller, stays_on_a_lifting_platform_that_stops_without_a_hop)
+{
+    // Ruling G8: a platform that stops moving up does not launch the character.
+    Game_scene scene;
+    IRigid_body* platform = scene.add_body(
+        ICollision_shape::create_box_shape_shared(glm::vec3{2.0f, 0.25f, 2.0f}), glm::vec3{0.0f, -0.25f, 0.0f}, identity,
+        Motion_mode::e_kinematic_physical, glm::vec3{0.0f, 2.0f, 0.0f}
+    );
+    Character_controller& controller = scene.add_controller(glm::vec3{0.0f});
+    for (int i = 0; i < 120; ++i) {
+        scene.step(controller, Character_input{});
+        ASSERT_TRUE(controller.get_state().is_grounded()) << "lifting, step " << i;
+    }
+    platform->set_linear_velocity(glm::vec3{0.0f});
+    for (int i = 0; i < 120; ++i) {
+        scene.step(controller, Character_input{});
+        const Character_state& state = controller.get_state();
+        ASSERT_TRUE(state.is_grounded()) << "stopped, step " << i;
+        EXPECT_EQ(state.ground_body, platform);
+        EXPECT_NEAR(state.position.y, position_of(platform).y + 0.25f, 0.01f) << "stopped, step " << i;
+    }
+}
+
+TEST(Character_controller, stays_on_a_dropping_platform)
+{
+    Game_scene scene;
+    IRigid_body* platform = scene.add_body(
+        ICollision_shape::create_box_shape_shared(glm::vec3{2.0f, 0.25f, 2.0f}), glm::vec3{0.0f, -0.25f, 0.0f}, identity,
+        Motion_mode::e_kinematic_physical, glm::vec3{0.0f, -2.0f, 0.0f}
+    );
+    Character_controller& controller = scene.add_controller(glm::vec3{0.0f});
+    scene.run(controller, Character_input{}, 2);
+    for (int i = 0; i < 240; ++i) {
+        scene.step(controller, Character_input{});
+        const Character_state& state = controller.get_state();
+        ASSERT_TRUE(state.is_grounded()) << "step " << i;
+        EXPECT_EQ(state.ground_body, platform);
+        EXPECT_NEAR(state.position.y, position_of(platform).y + 0.25f, 0.01f) << "step " << i;
+    }
+}
+
+TEST(Character_controller, walks_over_a_crest_grounded_every_step)
+{
+    // A ridge of two 22.5 degree flanks, 1 m high: a 45 degree convex kink at the crest, walked at the walk speed.
+    Game_scene scene;
+    scene.add_floor();
+    const float angle       = glm::radians(22.5f);
+    const float half_length = 0.5f / glm::sin(angle);
+    for (const float sign : {1.0f, -1.0f}) {
+        const glm::quat orientation = glm::angleAxis(sign * angle, glm::vec3{0.0f, 0.0f, 1.0f});
+        const glm::vec3 along       = orientation * glm::vec3{sign, 0.0f, 0.0f};
+        const glm::vec3 normal      = orientation * glm::vec3{0.0f, 1.0f, 0.0f};
+        const glm::vec3 crest       = glm::vec3{4.0f, 1.0f, 0.0f};
+        // Each flank's top face runs from the crest down and away from it.
+        const glm::vec3 center      = crest - (half_length * along) - (0.5f * normal);
+        scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{half_length, 0.5f, 4.0f}), center, orientation);
+    }
+    Character_controller& controller = scene.add_controller(glm::vec3{0.0f});
+    scene.run(controller, Character_input{}, 10);
+    ASSERT_TRUE(controller.get_state().is_grounded());
+    float highest = 0.0f;
+    for (int i = 0; i < 600; ++i) {
+        scene.step(controller, move_input(glm::vec3{1.0f, 0.0f, 0.0f}));
+        ASSERT_TRUE(controller.get_state().is_grounded()) << "step " << i << " at " << controller.get_state().position.x;
+        highest = std::max(highest, controller.get_state().position.y);
+    }
+    EXPECT_GT(controller.get_state().position.x, 8.0f);
+    EXPECT_NEAR(highest, 1.0f, 0.05f);
+}

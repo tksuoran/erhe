@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::physics`: `ICharacter::find_walkable_floor()`, the normal of the walkable floor under a character, also over a
+  stair nosing (`doc/erhe/physics.md` "Characters").
 - `erhe::physics`: characters (`doc/erhe/physics.md` "Characters") - `ICharacter` (with
   `get_achieved_velocity()` and `set_collision_filter()`), `Character_create_info`, `Character_ground_state` with
   `c_str()`, `IWorld::create_character()`; the Jolt backend's `Jolt_character` on `JPH::CharacterVirtual`, the
@@ -471,6 +473,21 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::physics`: a character's floor sticking follows the set velocity - it sticks unless the velocity, relative to
+  the ground's, has a part out of the floor's normal (a jump), so a character walking along the ground stays on it
+  over crests - and no longer lands it on ground too steep to walk with no walkable ground within `max_climb` below,
+  so walking off an edge above a steep face falls at g instead of following the face down (both backends; the Jolt
+  backend runs the steps of `JPH::CharacterVirtual::ExtendedUpdate()` itself for it; `doc/erhe/physics.md`
+  "Characters").
+- `erhe::physics`: the Box3D character drops the internal edge contacts of triangle meshes and of the seams where two
+  shapes meet, judges slopes by the face normals, removes the move toward steep contacts first, and counts steep
+  contacts it cannot slide off as support, as the Jolt character does: it no longer rides over triangle edges, climbs
+  a steep mesh ramp or leaves the ground on mesh slopes.
+- `erhe::physics`: a character climbs no ledge higher than `max_climb`: a stair walk is undone when the point the
+  character then stands on lies more than `max_climb` above its feet at the step's start (both backends; before, the
+  round bottom rode edges up to about 0.1 m higher, and Jolt's forward test let it onto 0.5 - 0.6 m ledges).
+- `erhe::physics`: the Jolt backend's box shapes have no convex radius, so boxes that meet leave no groove along the
+  seam and a box's collision edges are where it is drawn.
 - `erhe::physics`: `IWorld::get_gravity()` of a fresh Jolt or null world reports (0, -9.81, 0), the gravity the Jolt
   steps use (it reported 0); every backend's fresh world now reports the same gravity.
   A USD file the editor saved from a Jolt world that never set its gravity carries a `PhysicsScene` gravity

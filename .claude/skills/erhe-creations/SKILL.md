@@ -21,7 +21,7 @@ and doc/plans/open_items.md only point here.
 
 ## Existing creations
 
-`creation_1_conway_cathedral` ... `creation_26_fp16_test_rooms` (henge,
+`creation_1_conway_cathedral` ... `creation_27_character_test_level` (henge,
 reef, robots, ragdoll, glass audience, sandbox + L-system oak, forest
 glade, monster portal island, UAP hangar, windswept glade = glade +
 physics foliage + wind, spider sentinel = motor-held STANDING ragdoll,
@@ -54,7 +54,14 @@ fractions of the VIEWPORT, since capture_screenshot grabs the whole window),
 shadow test rooms = seven box-only shadow stations whose STATIONS table (boxes,
 light poses per type, render_scene_image views, pose sweeps) is the data
 source of scripts/shadow_verify.py; measure with render_scene_image, not
-capture_screenshot.
+capture_screenshot,
+character test level = terrain + level kit stations for the character
+controller whose make_level(agent) table scripts/character_verify.py imports;
+it self-launches the headless editor through prepared_asset_verify.Editor (no
+windowed run), sets terrain heights exactly with raise/lower strokes of a
+0.1 m hard-edged circle brush (one stroke per height), and removes the old
+.glb.erhe_terrain before saving (a rebuild is a new scene id, whose terrain
+store refuses the previous container).
 Look at the two or three most recent scripts before writing a new one -
 they carry the current idioms.
 

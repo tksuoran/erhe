@@ -25,7 +25,12 @@ a specific engine.
   uniform scaling, non-uniform scaled and center-of-mass offset wrappers; introspection for
   serialization/export: `get_shape_type()`, primitive parameters (`get_half_extents()`,
   `get_radius()`, `get_axis()`, `get_length()`, ...), wrapper `get_inner_shape()` /
-  `get_scale()` / `get_offset()`, compound `get_children()`; `get_penetration_depth()`, the
+  `get_scale()` / `get_offset()`, compound `get_children()`. A box collides as it is authored:
+  the Jolt backend creates it with no convex radius (Jolt's default 0.05 m would round its
+  edges, so two boxes that meet would leave a groove along the seam and a ledge's top edge would
+  sit below its face; touching box pairs take Jolt's EPA penetration path instead of the
+  convex-radius one), and Box3D's box is a sharp hull. Convex hulls, cylinders and tapered
+  shapes keep Jolt's default convex radius. `get_penetration_depth()`, the
   greatest penetration depth of two shapes at node-space transforms without a world or a body
   (0 when apart or touching). The Jolt backend runs `CollisionDispatch::sCollideShapeVsShape()`
   and has no answer for two shapes that both hold a triangle surface (mesh, height field),
@@ -176,11 +181,21 @@ its world.
   `position` and an optional `collision_filter`.
 - The position is the feet, the bottom point of the capsule, in world space. The capsule stays
   upright; facing is the owner's.
-- The owner composes the velocity, gravity included (`set_linear_velocity()`), and calls
+- The owner composes the velocity, gravity included (`set_linear_velocity()`): on walkable ground
+  along the floor (no part along `find_walkable_floor()`'s normal), elsewhere with gravity; a
+  velocity with a part out of the floor's normal faster than 1e-3 m/s is a jump. It calls
   `update(dt)` once per fixed step, before `IWorld::update_fixed_step(dt)` of the same step,
   outside it and never concurrently with it. `update()` sweeps the capsule by the
   velocity, slides it along what it hits, steps it up ledges up to `max_climb` while it walks
-  into them, and keeps it on the floor walking down slopes and steps of up to `max_climb`. An
+  into them - a stair walk lifts by `max_climb`, moves forward and down, and is undone when the
+  point it then stands on (a nosing its forward test accepts included) lies more than
+  `max_climb` (within 1e-3 m, a contact point's precision) above the feet at the step's start, so
+  the highest ledge climbed is `max_climb` (ruling G9 of `doc/plans/simple_game.md`); the lift starts at the feet, so a ledge met while walking
+  up a slope counts from the feet, which stand lower than the foot of its face - and keeps it on the floor (floor sticking) walking down slopes and steps of up to
+  `max_climb` and over crests, whenever the set velocity, relative to the ground's velocity before
+  the update, has no part out of the floor's normal before it (a jump has); a stick that lands
+  on ground too steep to walk with no floor below is undone, so the character falls off an edge
+  above a steep face instead of following the face down. An
   impulse it gives a dynamic body is integrated by the world step that follows.
 - `get_linear_velocity()` returns the velocity that was set. `get_achieved_velocity()` is the
   displacement of the last `update()` divided by its `dt`, the velocity the character actually
@@ -193,6 +208,11 @@ its world.
   something that does not hold it up) or `in_air`. `is_supported()` is true for the first two.
   `get_ground_normal()`, `get_ground_velocity()` and `get_ground_body()` describe the touched
   ground; `get_ground_body()` is null when nothing is touched or the body has left the world.
+  Steep contacts the character cannot slide off (the two edges of a slot narrower than the
+  capsule) support it: `on_ground`, as in Jolt. `find_walkable_floor()` is the floor's normal: on
+  walkable ground the average of the walkable contacts' normals (the ground normal also averages
+  steep ones), on steep ground that of walkable ground within `max_climb` below the feet, cast
+  from the bottom sphere's center (a stair nosing, the foot of a slope), none otherwise.
 - Collision: the character collides with every non-sensor body that a body carrying its
   `collision_filter` would collide with ("Scene queries" states the test). Sensors never block
   it. The filter is compiled when it is assigned, at creation and by `set_collision_filter()`,
@@ -209,16 +229,16 @@ its world.
 
 Backends:
 
-- Jolt: `JPH::CharacterVirtual` and its `ExtendedUpdate()` (`jolt/jolt_character.cpp`), with
-  stair stepping up `max_climb`, stick to floor down `max_climb`, a supporting volume of the
+- Jolt: `JPH::CharacterVirtual` and the steps of its `ExtendedUpdate()`, run by erhe between
+  `StartTrackingContactChanges()` and `FinishTrackingContactChanges()` for the floor sticking
+  rule above (`jolt/jolt_character.cpp`), with stair stepping up `max_climb`, stick to floor down
+  `max_climb`, a supporting volume of the
   bottom hemisphere, enhanced internal edge removal for triangle meshes, and the world's
   temporary allocator, so a steady-state `update()` allocates nothing of its own. The character
   is created with zero `mMass` and `mMaxStrength`, since `CharacterVirtual` pushes once per contact
   in each of its moves (up to three times the bound per step, through the stair
-  walk's moves), and erhe pushes from `GetActiveContacts()` after `ExtendedUpdate()`. The round
-  bottom rides over an edge up to `radius * (1 - cos(max_slope_angle))` higher than
-  `max_climb`, plus the 0.02 m character padding; a navigation mesh built with the same
-  `max_climb` therefore offers only ledges the character climbs. Two runs of the same inputs
+  walk's moves), and erhe pushes from `GetActiveContacts()` after the update. A stair
+  walk is undone with `SetPosition()` and `RefreshContacts()`, as a stick is. Two runs of the same inputs
   give bit-equal positions (Jolt is built with `CROSS_PLATFORM_DETERMINISTIC`).
 - Box3D: `Box3d_character` (`box3d/box3d_character.cpp`), erhe's update on Box3D's mover
   queries after Box3D's mover sample. It gathers the planes of the shapes within 0.02 m of the
@@ -226,29 +246,44 @@ Backends:
   the move against them (`b3SolvePlanes()`), casts the solved move (`b3World_CastMover()`) and
   repeats, at most five times; a solved move shorter than 1e-5 m is not made, so a character at
   rest keeps its exact position and the slowest it moves is 1e-5 m / `dt`. At most 64 contacts
-  are kept; past that a deeper contact replaces the shallowest one. Ground steeper than
-  `max_slope_angle` adds a vertical plane, so walking into it does not climb it while gravity still slides the character down. The ground
+  are kept; past that a deeper contact replaces the shallowest one. Box3D gives one plane per
+  touched triangle or shape with the normal of its closest feature, so each contact also gets
+  its face's normal (the triangle's of a mesh, the hull face's that holds the point) and is a face
+  contact when the two agree within 0.8 degrees. An edge or vertex contact lying on another contact's face,
+  its boundary included (the shared edge of two triangles, the seam where two pieces meet, a
+  piece's edge on another's coplanar face), is dropped, as Jolt's enhanced internal edge removal
+  does; with no face contact at a crease the edge contacts stay, with their own normals. The slope of a contact is judged by its face's normal, or by its own when
+  that points more up (a convex edge, a stair nosing). Ground steeper than `max_slope_angle`
+  adds a vertical plane, placed before the contact's own plane so the solver removes the move
+  toward the slope before the slope can turn it upward, so walking into it does not climb it
+  while gravity still slides the character down; off walkable ground the move first loses its
+  part toward steep contacts, as `CancelVelocityTowardsSteepSlopes()` does on Jolt. The ground
   state follows `JPH::CharacterVirtual`: the gathered planes are the contacts, those below the
   center of the bottom sphere support the character unless it moves away from them (faster than
   1e-4 m/s along the normal, relative to the body), and the ground normal and ground velocity
-  average the supporting contacts up to 85 degrees from up. Floor sticking: a character that was
-  supported, is not and whose velocity does not point up casts down `max_climb` and lands, and
-  supports there without the moving-away test. Stairs: a supported
+  average the supporting contacts up to 85 degrees from up; sliding contacts support it when a
+  unit move down solved against them as touching planes gets less than 0.6 of a step's worth
+  (Jolt's test). Floor sticking (the rule above) casts down `max_climb` and lands, and supports
+  there without the moving-away test; an undone landing reads its contacts without that test
+  too, as Jolt's `RefreshContacts()` does. Stairs: a supported
   character short of its horizontal move and moving into a contact too steep to walk moves up
   `max_climb`, forward by the missing part (at least 0.02 m) and down, and keeps that when it
   lands at least 0.01 m higher on walkable ground, or on a nosing with walkable ground 0.15 m
-  further ahead. It pushes from the contacts it ends the update with. The capsule rests
-  touching the ground, so the round bottom rides over an edge up to `radius * (1 - cos(max_slope_angle))` higher than
-  `max_climb`. The contacts sit in fixed-capacity arrays and Box3D steps single-threaded, so a
+  further ahead, and the point it stands on is within the climb rule above. It pushes from the
+  contacts it ends the update with. Only mesh and hull contacts get a face normal
+  of their own; erhe creates no height-field or compound-mesh shapes on Box3D. The contacts sit in fixed-capacity arrays and Box3D steps single-threaded, so a
   steady-state `update()` allocates nothing and two runs of the same inputs give bit-equal
   positions.
 - null: `Non_colliding_character` (`non_colliding_character.hpp`), which moves by velocity
   times `dt`, touches nothing and reports `in_air`.
 
 Tests: `test/test_character.cpp`, run on both simulating backends (standing, slopes under and
-over the limit, sticking to a slope walking down, sliding down steep ground, ledges under and
-over the climb, a wall, a ceiling, pushing within the force bound, the collision filter, a
-sensor, falling off an edge, a triangle mesh floor, the ground body leaving the world and being
+over the limit, sticking to a slope walking down, sliding down steep ground, a wall, a ceiling, pushing within the force bound, the collision filter, a
+sensor, falling off an edge, falling at g off an edge above a steep face at 240 Hz, a triangle mesh floor,
+a tessellated flat mesh floor, two abutting boxes and a box edge ending on another box's coplanar
+top walked at a constant feet height and on the ground every step, a tessellated 50 degree mesh
+ramp not climbed, a ledge of `max_climb` climbed and one 0.02 m higher not, a sweep of ledges climbed
+from 0.05 m to `max_climb` and none from 0.02 m above it to the capsule's height, the ground body leaving the world and being
 destroyed, the achieved velocity, teleport, determinism, the push bound per update and per body,
 a dynamic body too heavy to move, standing on a dynamic body, rising off the floor, more contacts
 than the Box3D character keeps).

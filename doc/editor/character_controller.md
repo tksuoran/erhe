@@ -2,6 +2,8 @@
 
 Stability: experimental
 
+The level that proves it is [character_test_level.md](character_test_level.md).
+
 The character controller moves a game character, the player's or a bot's,
 through a scene's physics world. It is the game-facing layer over
 `erhe::physics::ICharacter` (`doc/erhe/physics.md` "Characters"): it turns a
@@ -195,27 +197,40 @@ The steps run only while the scene's simulation runs (`App_scenes`), and the
 step count counts the steps since `play()`.
 
 Every value the controller keeps between steps is a member, so a step
-holds no container and allocates nothing. The ground probe's query filter
-carries the character's collision filter, which the world compiled when it
-created the character; a cast re-reads it without allocating ("Ground").
+holds no container and allocates nothing. The floor probe of the character
+("Ground") carries its collision filter, which the world compiled when it
+created the character; a cast re-reads it without allocating.
 Two controllers fed the same inputs in two equal worlds end in bit-equal
 states.
 
 ## Ground
 
 The controller is grounded after a step when its own vertical velocity is
-not upward and either `ICharacter` reports `on_ground`, or it reports
-`on_steep_ground` and a ray from the feet straight down by `max_climb`
-(`IWorld::cast_ray()` with the character's collision filter) hits ground no
-steeper than `max_slope`. The second case is the round bottom rolling over a
-stair nosing or resting at the foot of a steep slope with walkable ground
-within the climb below, which the navigation mesh also counts as walkable.
-The walkable normal is `ICharacter`'s ground normal in the first case and
-the ray hit's normal in the second.
+not upward and `ICharacter::find_walkable_floor()` (`doc/erhe/physics.md`
+"Characters") finds a floor: walkable ground under the character, or, on
+steep ground, walkable ground within `max_climb` below the feet - the round
+bottom rolling over a stair nosing or resting at the foot of a steep slope,
+which the navigation mesh also counts as walkable. The walkable normal is
+the floor's. The character's floor sticking uses the same rule, so the two
+cannot disagree.
 
 `steps_since_grounded` is 0 while grounded and counts the steps since the
 last grounded step; it is `c_character_never_grounded` after construction or
 a teleport away from walkable ground.
+
+A grounded character that does not jump stays on the ground over crests at
+walk speed (ruling G8 of `doc/plans/simple_game.md`): its velocity has no
+part along the floor's normal, and floor sticking keeps every such velocity
+on the floor; a jump's velocity leaves it. So a character is not launched by
+a platform that stops moving up, stays on a platform that drops, and follows
+a ramp's end or a crest down within `max_climb`. Resting in a slot narrower
+than the capsule it stands on the two edges, on the ground: with a press
+into them the capsule settles 1e-4 m into both, past the 1e-4 m contact
+slack of `JPH::CharacterVirtual`'s solver for the two vertical planes Jolt
+adds for steep contacts, and the solver cancels the rounding-level velocity
+across the slot against one and then the other until its iterations run
+out, moving the character no more. The highest ledge it steps up is
+`max_climb` (ruling G9, `doc/erhe/physics.md` "Characters").
 
 ## Velocity model
 
@@ -251,8 +266,11 @@ both relative to the ground it stands on. Each step:
 - Composed velocity, standing: the horizontal velocity turned into the
   ground plane with its direction seen from above and its speed kept, so
   the speed along the surface is the walk speed uphill, downhill and
-  across a slope, plus the ground velocity, plus `g * dt` into the ground along the walkable normal, which
-  keeps the contact without creeping down a slope. Otherwise: the horizontal
+  across a slope, plus the ground velocity, with no part along the floor's
+  normal: standing still it does not creep, and nothing presses it into
+  what it stands on - pressed into both edges of a slot narrower than the
+  capsule, `JPH::CharacterVirtual`'s solver gives up the move ("Ground").
+  Otherwise: the horizontal
   velocity plus the vertical velocity, plus the ground velocity while
   grounded.
 
@@ -263,11 +281,13 @@ After `ICharacter::update(dt)`:
 - Grounded on `on_ground`: the vertical velocity becomes 0.
 - Leaving the ground: the ground velocity is added to the own velocities,
   so the character keeps the motion of what it stood on.
-- Airborne and not on steep ground: a vertical velocity the move did not
-  achieve was taken by a ceiling or a floor, so the vertical velocity drops
-  to the achieved one (never changing its sign); a horizontal velocity
-  faster than the achieved one drops to the achieved one, the part a wall
-  took.
+- Airborne after a step that started airborne, and not on steep ground: a
+  vertical velocity the move did not achieve was taken by a ceiling or a
+  floor, so the vertical velocity drops to the achieved one (never changing
+  its sign); a horizontal velocity faster than the achieved one drops to the
+  achieved one, the part a wall took. The step that leaves the ground moved
+  in the ground plane (over an edge the walk velocity turns down along the
+  round bottom), so it keeps the own velocities.
 
 ## Settings
 
@@ -358,8 +378,10 @@ character on the ground and taking its velocity in the air, a ceiling
 ending a jump, the turn rate, pushing a dynamic box, a moving kinematic
 platform (carried along, jumping from it and landing at rest on it, walking
 off it with its velocity), a triangle mesh floor, teleport, and two runs of
-the same inputs giving bit-equal states. Its `Scripted_driver` case checks
-the held input and the single jump edge.
+the same inputs giving bit-equal states, and walking off an edge keeping the
+walk speed, staying on a platform that stops lifting without a hop and on a
+dropping platform, and walking over a crest grounded every step. Its
+`Scripted_driver` case checks the held input and the single jump edge.
 
 `scripts/character_verify.py` (`--editor <binary>`, default the macOS or
 Linux headless Debug editor) launches the headless editor through
@@ -385,6 +407,12 @@ deleted during play (then stop and undo) all end at the start pose; a save,
 close and open keep the character's kind, overrides and pose; the group logs
 no warning or error but the refusals it provokes. Skipping the teleport's
 pose comparison fails the walk.
+
+Group `--only-stations` (`--level <file>`, `--trace <station>`) runs the
+stations of the character test level (`doc/editor/character_test_level.md`):
+every station's character at once, one fixed step per editor frame under
+manual time, so every step is read, and the navigation mesh against each
+outcome (R4).
 
 ## Future work
 

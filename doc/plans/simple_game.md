@@ -153,7 +153,8 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
   a ridge and a steep cliff.
 - Level kit: a floor with walls and a doorway as wide as the capsule plus a
   margin, a stairs layout onto a platform, a ramp piece, a bridge over a
-  terrain gap, a ledge at the maximum climb and one just above it, a low
+  terrain gap, a ledge under the maximum climb, one at it, one just above it
+  and one above it by more than the navigation mesh's cell height, a low
   ceiling at the capsule height and one just under it, rocks (convex hull
   collision) to walk around, and a few dynamic boxes to push.
 - Navigation: a seed at the start area and a built navigation mesh, so the
@@ -197,13 +198,27 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
    `get_game_state`, and `scripts/character_verify.py --only-basic`;
    `doc/editor/character_controller.md` "Scene", "Play" and "MCP". A bot's
    behaviour values come with `Bot_driver` in step 8.
-5. The test level script, its scene and its document ("Test level").
-6. `character_verify.py`, the controller stations. R1 and R2 are met here.
-   One station is a slot 0.5 m wide between two 0.3 m blocks: a character
-   in it reports steep ground and cannot walk along it (it can jump out);
-   find the cause there.
+5. Built: the test level, `scripts/creations/creation_27_character_test_level.py`
+   (`make_level()` derives every station from the navigation agent values),
+   its scene `res/editor/assets/character_test_level/` and
+   `doc/editor/character_test_level.md`. The pickups are marker nodes
+   `pickup_<n>` until step 9.
+6. Built: `character_verify.py --only-stations`, the controller stations
+   with the navigation mesh against each outcome (R4), passing on both
+   backends. The controller walks along the floor with no press into it and
+   the characters stick to the floor by the set velocity (ruling G8), so a
+   character walks along a slot narrower than itself; a stick that lands on
+   a steep face with no floor below is undone, so a character walking off
+   an edge falls; the step that leaves the ground keeps the own velocities;
+   the highest ledge climbed is `max_climb` (G9); `Box3d_character` drops
+   internal edge and seam contacts and follows Jolt's steep-slope and
+   support rules; Jolt boxes have no convex radius (G10;
+   `doc/erhe/physics.md`).
 7. Play state, `Player_driver`, the follow camera (D3, D5).
 8. `Bot_driver` and `character_set_goal`; the `--only-bots` group (D3, R6).
+   The driver handles a path over a ledge in (`max_climb`, `max_climb` + a
+   cell], which the navigation mesh may join and the character does not
+   climb (a level rule or stuck handling).
 9. Game rules, pickups, HUD; the `--only-game` group (D7).
 10. Final pass: the full unit test executables, the full verify script,
     `ctest`, the documents (one for the character controller and one for
@@ -240,6 +255,24 @@ windowed test.
 - G6 The character's look. Recommended: a capsule mesh with a facing mark
   now; an animated rigged character in "Later".
 
+- G8 Staying on the ground. Orchestrator's ruling, 2026-11-30, awaiting the
+  user's review: a grounded character that does not jump stays on the ground
+  over crests at walk speed. Built: the controller asks for a velocity along
+  the floor with no part along its normal (no press into the ground), and
+  the characters stick to the floor whenever the set velocity has no part
+  out of the floor's normal. So a character is not launched by a platform
+  that stops moving up, stays on a platform that drops, and follows a ramp's
+  end or a crest down within `max_climb`.
+- G9 The climb. Orchestrator's ruling, 2026-11-30, awaiting the user's
+  review: the highest ledge a character climbs is `max_climb`. Built: a
+  stair walk is undone when the point the character then stands on lies
+  more than `max_climb` above its feet at the step's start, on both
+  backends; the lift and floor sticking keep `max_climb`.
+- G10 Collision is the authored geometry. Orchestrator's ruling, 2026-11-30,
+  awaiting the user's review: Jolt boxes have no convex radius, so boxes
+  that meet leave no groove and a box's edges are where it is drawn. Cost:
+  touching box pairs take Jolt's EPA penetration path instead of the cheaper
+  convex-radius one.
 - G7 Play and the simulation setting. Built: play turns on the editor-wide
   dynamic physics setting (`Physics_config::dynamic_enable`, saved in
   `editor_settings.json`; every open scene simulates while it is on) and

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace editor {
 
@@ -62,13 +63,10 @@ Character_controller::Character_controller(
     const float                                              yaw,
     const std::shared_ptr<erhe::physics::Collision_filter>& collision_filter
 )
-    : m_world        {world}
-    , m_settings     {settings}
-    , m_cos_max_slope{std::cos(glm::radians(settings.max_slope))}
-    , m_yaw          {wrap_angle(yaw)}
+    : m_world   {world}
+    , m_settings{settings}
+    , m_yaw     {wrap_angle(yaw)}
 {
-    m_query_filter.collision_filter = collision_filter;
-
     erhe::physics::Character_create_info create_info;
     create_info.radius           = settings.radius;
     create_info.height           = settings.height;
@@ -136,8 +134,9 @@ void Character_controller::update_fixed_step(const Character_input& input, const
 
     glm::vec3 velocity{0.0f};
     if (standing && !jump) {
-        // One step of gravity presses the character onto the ground, along its normal so it does not creep down a slope.
-        velocity = walk_velocity_on_ground(m_move_velocity, m_walk_normal) + ground_velocity - (m_walk_normal * (gravity * dt));
+        // Along the ground with no part along its normal: floor sticking keeps it on the ground (ruling G8), and no
+        // press drives it into what it stands on.
+        velocity = walk_velocity_on_ground(m_move_velocity, m_walk_normal) + ground_velocity;
     } else {
         velocity = m_move_velocity + glm::vec3{0.0f, m_vertical_velocity, 0.0f};
         if (was_grounded) {
@@ -170,8 +169,9 @@ void Character_controller::update_fixed_step(const Character_input& input, const
         if (m_state.steps_since_grounded < c_character_never_grounded) {
             ++m_state.steps_since_grounded;
         }
-        if (ground_state != Character_ground_state::on_steep_ground) {
-            // In the air, what the move did not achieve was taken by a ceiling, a wall or a floor.
+        if (!was_grounded && (ground_state != Character_ground_state::on_steep_ground)) {
+            // In the air, what the move did not achieve was taken by a ceiling, a wall or a floor. A step that starts
+            // on the ground moved in the ground plane, so its achieved velocity says nothing of that.
             const glm::vec3 achieved = m_character->get_achieved_velocity();
             if ((m_vertical_velocity > 0.0f) && (achieved.y < m_vertical_velocity)) {
                 m_vertical_velocity = std::max(achieved.y, 0.0f);
@@ -206,21 +206,12 @@ void Character_controller::teleport(const glm::vec3& position, const float yaw)
 
 auto Character_controller::find_walkable_ground() -> bool
 {
-    const Character_ground_state ground_state = m_character->get_ground_state();
-    if (ground_state == Character_ground_state::on_ground) {
-        m_walk_normal = m_character->get_ground_normal();
-        return true;
-    }
-    if (ground_state != Character_ground_state::on_steep_ground) {
+    // The character's own rule, so its floor sticking and this ground state cannot disagree.
+    const std::optional<glm::vec3> floor_normal = m_character->find_walkable_floor();
+    if (!floor_normal.has_value()) {
         return false;
     }
-    // Rolling over a convex edge (a stair nosing) counts when walkable ground lies within the climb below the feet.
-    erhe::physics::Scene_query_hit hit;
-    m_world.cast_ray(m_character->get_position(), glm::vec3{0.0f, -m_settings.max_climb, 0.0f}, m_query_filter, hit);
-    if (!hit.has_hit || (hit.normal.y < m_cos_max_slope)) {
-        return false;
-    }
-    m_walk_normal = hit.normal;
+    m_walk_normal = floor_normal.value();
     return true;
 }
 

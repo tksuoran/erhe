@@ -24,6 +24,7 @@ public:
     auto get_ground_normal  () const -> glm::vec3       override;
     auto get_ground_velocity() const -> glm::vec3       override;
     auto get_ground_body    () const -> IRigid_body*    override;
+    auto find_walkable_floor() -> std::optional<glm::vec3> override;
 
 private:
     glm::vec3 m_position       {0.0f};
