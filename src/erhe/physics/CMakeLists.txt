@@ -4,6 +4,8 @@ add_library(erhe::physics ALIAS ${_target})
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_physics/jolt/jolt_character.cpp
+        erhe_physics/jolt/jolt_character.hpp
         erhe_physics/jolt/jolt_collision_shape.cpp
         erhe_physics/jolt/jolt_collision_shape.hpp
         erhe_physics/jolt/jolt_compound_shape.cpp
@@ -92,6 +94,8 @@ erhe_target_sources_grouped(
     erhe_physics/box3d_six_dof_classifier.hpp
     erhe_physics/collision_filter.cpp
     erhe_physics/collision_filter.hpp
+    erhe_physics/icharacter.cpp
+    erhe_physics/icharacter.hpp
     erhe_physics/icollision_shape.hpp
     erhe_physics/iconstraint.hpp
     erhe_physics/iconvex_hull_collision_shape.hpp
@@ -104,6 +108,8 @@ erhe_target_sources_grouped(
     erhe_physics/joint_limits.hpp
     erhe_physics/joint_reach.cpp
     erhe_physics/joint_reach.hpp
+    erhe_physics/non_colliding_character.cpp
+    erhe_physics/non_colliding_character.hpp
     erhe_physics/physics_joint_settings.cpp
     erhe_physics/physics_joint_settings.hpp
     erhe_physics/physics_log.cpp

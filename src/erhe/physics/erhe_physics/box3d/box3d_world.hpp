@@ -41,6 +41,8 @@ class Box3d_rigid_body;
 // | resting body added with joints       | enters awake              | sleeping a body sleeps its whole island
 // | static shape change or removal       | wakes the touching bodies | b3DestroyShape() and b3DestroyBody() always wake them
 // | height fields                        | not exposed               | erhe has no height field shape type
+// | ICharacter                           | moves without collision   | mover queries only, no character with stair stepping and floor sticking
+// | cast_ray / cast_shape                | no hit                    | not mapped onto b3World_CastRayClosest() / b3World_CastShape()
 class Box3d_world : public IWorld
 {
 public:
@@ -91,6 +93,9 @@ public:
         const IRigid_body& body, const Transform& transform,
         float penetration_tolerance
     ) const -> bool override;
+    auto cast_ray        (const glm::vec3& origin, const glm::vec3& translation, const Scene_query_filter& filter, Scene_query_hit& hit) -> bool override;
+    auto cast_shape      (const ICollision_shape& shape, const Transform& start, const glm::vec3& translation, const Scene_query_filter& filter, Scene_query_hit& hit) -> bool override;
+    auto create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter> override;
 
     // Box3D specific
     [[nodiscard]] auto get_box3d_world  () const -> b3WorldId                    { return m_world; }

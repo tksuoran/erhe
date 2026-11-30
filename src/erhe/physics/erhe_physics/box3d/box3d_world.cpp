@@ -1,4 +1,5 @@
 #include "erhe_physics/box3d/box3d_world.hpp"
+#include "erhe_physics/non_colliding_character.hpp"
 #include "erhe_physics/box3d/box3d_constraint.hpp"
 #include "erhe_physics/box3d/box3d_material_registry.hpp"
 #include "erhe_physics/box3d/box3d_overlap_query.hpp"
@@ -623,6 +624,39 @@ auto Box3d_world::overlap_candidate_callback(const b3ShapeId shape_id, void* con
         candidates.push_back(candidate);
     }
     return true;
+}
+
+auto Box3d_world::cast_ray(
+    const glm::vec3&          origin,
+    const glm::vec3&          translation,
+    const Scene_query_filter& filter,
+    Scene_query_hit&          hit
+) -> bool
+{
+    static_cast<void>(origin);
+    static_cast<void>(filter);
+    hit = Scene_query_hit{.distance = glm::length(translation)};
+    return false;
+}
+
+auto Box3d_world::cast_shape(
+    const ICollision_shape&   shape,
+    const Transform&          start,
+    const glm::vec3&          translation,
+    const Scene_query_filter& filter,
+    Scene_query_hit&          hit
+) -> bool
+{
+    static_cast<void>(shape);
+    static_cast<void>(start);
+    static_cast<void>(filter);
+    hit = Scene_query_hit{.distance = glm::length(translation)};
+    return false;
+}
+
+auto Box3d_world::create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter>
+{
+    return std::make_unique<Non_colliding_character>(create_info);
 }
 
 } // namespace erhe::physics

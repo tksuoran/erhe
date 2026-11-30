@@ -1,6 +1,9 @@
 #include "erhe_physics/jolt/jolt_world.hpp"
 #include "erhe_log/log_glm.hpp"
 #include "erhe_physics/collision_filter.hpp"
+#include "erhe_physics/icharacter.hpp"
+#include "erhe_physics/jolt/jolt_character.hpp"
+#include "erhe_physics/jolt/jolt_collision_shape.hpp"
 #include "erhe_physics/jolt/jolt_constraint.hpp"
 #include "erhe_physics/jolt/jolt_rigid_body.hpp"
 #include "erhe_physics/jolt/glm_conversions.hpp"
@@ -20,6 +23,10 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/Shape/SubShapeID.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 
 #include <algorithm>
 #include <cstdarg>
@@ -223,21 +230,32 @@ auto Jolt_group_filter::make_bitset(const std::vector<std::string>& names) -> ui
     return bits;
 }
 
+auto Jolt_group_filter::compile(const Collision_filter& filter) -> Compiled_collision_filter
+{
+    Compiled_collision_filter compiled{};
+    compiled.membership    = make_bitset(filter.get_collision_systems());
+    compiled.is_allow_list = !filter.get_collide_with_systems().empty();
+    compiled.mask          = compiled.is_allow_list
+        ? make_bitset(filter.get_collide_with_systems())
+        : make_bitset(filter.get_not_collide_with_systems());
+    return compiled;
+}
+
 auto Jolt_group_filter::get_or_compile(const std::shared_ptr<Collision_filter>& filter) -> JPH::CollisionGroup::GroupID
 {
     const auto existing = m_filter_to_compiled.find(filter.get());
     if (existing != m_filter_to_compiled.end()) {
-        return existing->second;
+        // An expired entry belonged to a destroyed filter whose address the given one now has.
+        if (!existing->second.filter.expired()) {
+            return existing->second.group_id;
+        }
+        m_compiled_filters[existing->second.group_id] = compile(*filter);
+        existing->second.filter = filter;
+        return existing->second.group_id;
     }
-    Compiled_collision_filter compiled{};
-    compiled.membership    = make_bitset(filter->get_collision_systems());
-    compiled.is_allow_list = !filter->get_collide_with_systems().empty();
-    compiled.mask          = compiled.is_allow_list
-        ? make_bitset(filter->get_collide_with_systems())
-        : make_bitset(filter->get_not_collide_with_systems());
     const JPH::CollisionGroup::GroupID group_id = static_cast<JPH::CollisionGroup::GroupID>(m_compiled_filters.size());
-    m_compiled_filters.push_back(compiled);
-    m_filter_to_compiled.emplace(filter.get(), group_id);
+    m_compiled_filters.push_back(compile(*filter));
+    m_filter_to_compiled.emplace(filter.get(), Filter_cache_entry{.group_id = group_id, .filter = filter});
     return group_id;
 }
 
@@ -247,13 +265,9 @@ auto Jolt_group_filter::recompile(const std::shared_ptr<Collision_filter>& filte
     if (existing == m_filter_to_compiled.end()) {
         return get_or_compile(filter);
     }
-    Compiled_collision_filter& compiled = m_compiled_filters[existing->second];
-    compiled.membership    = make_bitset(filter->get_collision_systems());
-    compiled.is_allow_list = !filter->get_collide_with_systems().empty();
-    compiled.mask          = compiled.is_allow_list
-        ? make_bitset(filter->get_collide_with_systems())
-        : make_bitset(filter->get_not_collide_with_systems());
-    return existing->second;
+    m_compiled_filters[existing->second.group_id] = compile(*filter);
+    existing->second.filter = filter;
+    return existing->second.group_id;
 }
 
 void Jolt_group_filter::set_pair_collision_enabled(
@@ -387,6 +401,159 @@ auto Jolt_world::would_body_intersect_world(
         JPH::IgnoreSingleBodyFilter{jolt_body->GetID()}
     );
     return deepest_penetration(collector) > penetration_tolerance;
+}
+
+Jolt_query_body_filter::Jolt_query_body_filter(const JPH::BodyID ignored_body_id, const JPH::CollisionGroup& collision_group)
+    : m_ignored_body_id{ignored_body_id}
+    , m_collision_group{collision_group}
+{
+}
+
+auto Jolt_query_body_filter::ShouldCollide(const JPH::BodyID& body_id) const -> bool
+{
+    return body_id != m_ignored_body_id;
+}
+
+auto Jolt_query_body_filter::ShouldCollideLocked(const JPH::Body& body) const -> bool
+{
+    if (body.IsSensor()) {
+        return false;
+    }
+    return body.GetCollisionGroup().CanCollide(m_collision_group);
+}
+
+auto Jolt_world::get_temp_allocator() -> JPH::TempAllocator&
+{
+    return m_temp_allocator;
+}
+
+auto Jolt_world::make_query_collision_group(const std::shared_ptr<Collision_filter>& filter) -> JPH::CollisionGroup
+{
+    if (filter) {
+        const JPH::CollisionGroup::GroupID group_id = m_group_filter->recompile(filter);
+        return JPH::CollisionGroup{m_group_filter.GetPtr(), group_id, JPH::CollisionGroup::cInvalidSubGroup};
+    }
+    return JPH::CollisionGroup{nullptr, JPH::CollisionGroup::cInvalidGroup, JPH::CollisionGroup::cInvalidSubGroup};
+}
+
+namespace {
+
+[[nodiscard]] auto get_ignored_body_id(const Scene_query_filter& filter) -> JPH::BodyID
+{
+    if (filter.ignored_body == nullptr) {
+        return JPH::BodyID{};
+    }
+    const JPH::Body* const jolt_body = static_cast<const Jolt_rigid_body*>(filter.ignored_body)->get_jolt_body();
+    if ((jolt_body == nullptr) || (jolt_body == &JPH::Body::sFixedToWorld)) {
+        return JPH::BodyID{};
+    }
+    return jolt_body->GetID();
+}
+
+void set_miss(const glm::vec3& translation, Scene_query_hit& hit)
+{
+    hit.has_hit    = false;
+    hit.fraction   = 1.0f;
+    hit.distance   = glm::length(translation);
+    hit.position   = glm::vec3{0.0f};
+    hit.normal     = glm::vec3{0.0f};
+    hit.rigid_body = nullptr;
+}
+
+} // anonymous namespace
+
+auto Jolt_world::cast_ray(
+    const glm::vec3&          origin,
+    const glm::vec3&          translation,
+    const Scene_query_filter& filter,
+    Scene_query_hit&          hit
+) -> bool
+{
+    set_miss(translation, hit);
+
+    const JPH::CollisionGroup                collision_group     = make_query_collision_group(filter.collision_filter);
+    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = m_physics_system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
+    const JPH::DefaultObjectLayerFilter     object_layer_filter = m_physics_system.GetDefaultLayerFilter(Layers::MOVING);
+    const Jolt_query_body_filter            body_filter{get_ignored_body_id(filter), collision_group};
+    const JPH::ShapeFilter                  shape_filter{};
+
+    const JPH::RRayCast ray{to_jolt(origin), to_jolt(translation)};
+    JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
+    m_physics_system.GetNarrowPhaseQuery().CastRay(
+        ray, JPH::RayCastSettings{}, collector, broad_phase_filter, object_layer_filter, body_filter, shape_filter
+    );
+    if (!collector.HadHit()) {
+        return false;
+    }
+
+    const JPH::BodyLockRead lock{m_physics_system.GetBodyLockInterface(), collector.mHit.mBodyID};
+    if (!lock.Succeeded()) {
+        return false;
+    }
+    const JPH::Body&  body     = lock.GetBody();
+    const JPH::RVec3  position = ray.GetPointOnRay(collector.mHit.mFraction);
+    hit.has_hit    = true;
+    hit.fraction   = collector.mHit.mFraction;
+    hit.distance   = collector.mHit.mFraction * glm::length(translation);
+    hit.position   = from_jolt(position);
+    hit.normal     = from_jolt(body.GetWorldSpaceSurfaceNormal(collector.mHit.mSubShapeID2, position));
+    hit.rigid_body = reinterpret_cast<Jolt_rigid_body*>(body.GetUserData());
+    return true;
+}
+
+auto Jolt_world::cast_shape(
+    const ICollision_shape&   shape,
+    const Transform&          start,
+    const glm::vec3&          translation,
+    const Scene_query_filter& filter,
+    Scene_query_hit&          hit
+) -> bool
+{
+    set_miss(translation, hit);
+
+    const JPH::ShapeRefC jolt_shape = static_cast<const Jolt_collision_shape&>(shape).get_jolt_shape();
+    if (jolt_shape == nullptr) {
+        return false;
+    }
+
+    const JPH::CollisionGroup                collision_group     = make_query_collision_group(filter.collision_filter);
+    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = m_physics_system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
+    const JPH::DefaultObjectLayerFilter     object_layer_filter = m_physics_system.GetDefaultLayerFilter(Layers::MOVING);
+    const Jolt_query_body_filter            body_filter{get_ignored_body_id(filter), collision_group};
+    const JPH::ShapeFilter                  shape_filter{};
+
+    glm::mat4 start_world{start.basis};
+    start_world[3] = glm::vec4{start.origin, 1.0f};
+    const JPH::RShapeCast shape_cast = JPH::RShapeCast::sFromWorldTransform(
+        jolt_shape.GetPtr(), JPH::Vec3::sReplicate(1.0f), to_jolt(start_world), to_jolt(translation)
+    );
+    const JPH::RVec3 base_offset = to_jolt(start.origin);
+    JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
+    m_physics_system.GetNarrowPhaseQuery().CastShape(
+        shape_cast, JPH::ShapeCastSettings{}, base_offset, collector, broad_phase_filter, object_layer_filter, body_filter, shape_filter
+    );
+    if (!collector.HadHit()) {
+        return false;
+    }
+
+    const JPH::BodyLockRead lock{m_physics_system.GetBodyLockInterface(), collector.mHit.mBodyID2};
+    if (!lock.Succeeded()) {
+        return false;
+    }
+    const JPH::Vec3 penetration_axis = collector.mHit.mPenetrationAxis;
+    const float     fraction         = collector.mHit.mFraction;
+    hit.has_hit    = true;
+    hit.fraction   = fraction;
+    hit.distance   = fraction * glm::length(translation);
+    hit.position   = from_jolt(base_offset + collector.mHit.mContactPointOn2);
+    hit.normal     = penetration_axis.IsNearZero() ? glm::vec3{0.0f} : from_jolt(-penetration_axis.Normalized());
+    hit.rigid_body = reinterpret_cast<Jolt_rigid_body*>(lock.GetBody().GetUserData());
+    return true;
+}
+
+auto Jolt_world::create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter>
+{
+    return std::make_unique<Jolt_character>(*this, create_info);
 }
 
 auto IWorld::create() -> IWorld*

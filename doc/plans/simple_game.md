@@ -130,7 +130,9 @@ touches the player sends the player back to the start.
   collision filter, filling a caller-owned result. The follow camera, the
   bots' line of sight and the test level checks use them.
 - D7 Game rules. Pickups and the bots' touch are sensor bodies read through
-  the trigger events. `Game` holds the score, the start point and the play
+  the trigger events. A sensor detects rigid bodies only, so step 9 gives
+  the character a body the sensors see (Jolt: the `CharacterVirtual` inner
+  body) and reports it in the trigger event. `Game` holds the score, the start point and the play
   result, and draws a small ImGui HUD. It updates on the trigger events and
   on the play state changes.
 - D8 MCP. `character_create`, `character_set_input`, `character_set_goal`,
@@ -179,8 +181,9 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
 ## Build order
 
 1. The rulings ("Rulings").
-2. `erhe::physics`: `ICharacter` (D1) and the scene queries (D6), Jolt and
-   null backends, unit tests, `CHANGELOG.md`, `doc/erhe/physics.md`.
+2. Built: `erhe::physics` `ICharacter` (D1) and the scene queries (D6),
+   `doc/erhe/physics.md` "Characters" and "Scene queries". The Box3D
+   backend's part is unbuilt (no Box3D tree on the machine that wrote it).
 3. `Character_controller` and its types (D2) with unit tests.
 4. Scene integration: the character item, the fixed step drive, the node
    writeback, a debug visualization of the capsule and the ground state,

@@ -1,4 +1,5 @@
 #include "erhe_physics/null/null_world.hpp"
+#include "erhe_physics/non_colliding_character.hpp"
 #include "erhe_physics/null/null_constraint.hpp"
 #include "erhe_physics/null/null_rigid_body.hpp"
 
@@ -186,5 +187,37 @@ void Null_world::set_collision_enabled(IRigid_body* rigid_body_a, IRigid_body* r
     static_cast<void>(enabled);
 }
 
+auto Null_world::cast_ray(
+    const glm::vec3&          origin,
+    const glm::vec3&          translation,
+    const Scene_query_filter& filter,
+    Scene_query_hit&          hit
+) -> bool
+{
+    static_cast<void>(origin);
+    static_cast<void>(filter);
+    hit = Scene_query_hit{.distance = glm::length(translation)};
+    return false;
+}
+
+auto Null_world::cast_shape(
+    const ICollision_shape&   shape,
+    const Transform&          start,
+    const glm::vec3&          translation,
+    const Scene_query_filter& filter,
+    Scene_query_hit&          hit
+) -> bool
+{
+    static_cast<void>(shape);
+    static_cast<void>(start);
+    static_cast<void>(filter);
+    hit = Scene_query_hit{.distance = glm::length(translation)};
+    return false;
+}
+
+auto Null_world::create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter>
+{
+    return std::make_unique<Non_colliding_character>(create_info);
+}
 
 } // namespace erhe::physics

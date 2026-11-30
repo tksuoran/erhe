@@ -44,6 +44,9 @@ public:
     void restore_state   (State& state)               override;
     auto would_bodies_intersect    (const IRigid_body& body_a, const Transform& transform_a, const IRigid_body& body_b, const Transform& transform_b, float penetration_tolerance) const -> bool override;
     auto would_body_intersect_world(const IRigid_body& body, const Transform& transform, float penetration_tolerance) const -> bool override;
+    auto cast_ray        (const glm::vec3& origin, const glm::vec3& translation, const Scene_query_filter& filter, Scene_query_hit& hit) -> bool override;
+    auto cast_shape      (const ICollision_shape& shape, const Transform& start, const glm::vec3& translation, const Scene_query_filter& filter, Scene_query_hit& hit) -> bool override;
+    auto create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter> override;
 
 private:
     glm::vec3                 m_gravity        {0.0f};

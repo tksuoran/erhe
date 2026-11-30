@@ -9,6 +9,14 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::physics`: characters (`doc/erhe/physics.md` "Characters") - `ICharacter` (with
+  `get_achieved_velocity()` and `set_collision_filter()`), `Character_create_info`, `Character_ground_state` with
+  `c_str()`, `IWorld::create_character()`; the Jolt backend's `Jolt_character` on `JPH::CharacterVirtual`, and
+  `Non_colliding_character` for the null and Box3D backends.
+- `erhe::physics`: scene queries (`doc/erhe/physics.md` "Scene queries") - `IWorld::cast_ray()`,
+  `IWorld::cast_shape()`, `Scene_query_filter`, `Scene_query_hit`; the Jolt backend's `Jolt_query_body_filter`,
+  `Jolt_world::make_query_collision_group()` and `get_temp_allocator()`.
+
 - `erhe::window`: `Context_window::set_mouse_wheel_direction()` with `Mouse_wheel_direction` (`normal`, `inverted`)
   negates device wheel steps; on macOS a Shift + vertical wheel step, which the system delivers as a horizontal
   scroll, is an input event with the step in `y`.
@@ -456,6 +464,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (`Camera_struct`): the colors and checker intensities of the editor's
   orthographic checkerboard canvas
   (`doc/editor/grid.md` "Orthographic canvas").
+
+### Fixed
+
+- `erhe::physics`: the Jolt backend's compiled collision filter cache is validated against a weak reference, so a
+  filter created at the address of a destroyed one gets its own compiled masks (the Box3D backend already did).
 
 ### Removed
 

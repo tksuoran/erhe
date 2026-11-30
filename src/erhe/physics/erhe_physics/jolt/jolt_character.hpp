@@ -1,0 +1,47 @@
+#pragma once
+
+#include "erhe_physics/icharacter.hpp"
+
+#include <Jolt/Jolt.h>
+#include <Jolt/Core/Reference.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/CollisionGroup.h>
+
+#include <memory>
+
+namespace erhe::physics {
+
+class Jolt_world;
+
+class Jolt_character : public ICharacter
+{
+public:
+    Jolt_character(Jolt_world& world, const Character_create_info& create_info);
+    ~Jolt_character() noexcept override;
+
+    // Implements ICharacter
+    void set_linear_velocity(const glm::vec3& velocity) override;
+    auto get_linear_velocity() const -> glm::vec3       override;
+    auto get_achieved_velocity() const -> glm::vec3     override;
+    void update             (float dt)                  override;
+    void set_collision_filter(const std::shared_ptr<Collision_filter>& filter) override;
+    auto get_position       () const -> glm::vec3       override;
+    void set_position       (const glm::vec3& position) override;
+    auto get_ground_state   () const -> Character_ground_state override;
+    auto is_supported       () const -> bool            override;
+    auto get_ground_normal  () const -> glm::vec3       override;
+    auto get_ground_velocity() const -> glm::vec3       override;
+    auto get_ground_body    () const -> IRigid_body*    override;
+
+private:
+    void refresh_contacts();
+
+    Jolt_world&                                   m_world;
+    std::shared_ptr<Collision_filter>             m_collision_filter;
+    JPH::CollisionGroup                           m_collision_group;
+    JPH::CharacterVirtual::ExtendedUpdateSettings m_update_settings;
+    JPH::Ref<JPH::CharacterVirtual>               m_character;
+    glm::vec3                                     m_achieved_velocity{0.0f};
+};
+
+} // namespace erhe::physics

@@ -12,6 +12,7 @@
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/GroupFilter.h>
 #include <Jolt/Physics/Body/BodyActivationListener.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
 
 #include <memory>
 #include <mutex>
@@ -90,7 +91,8 @@ public:
     // compiled entry. Compiled entries snapshot the item's current contents;
     // editing a live Collision_filter requires re-assigning it to bodies.
     // (Entries are never removed; the table is bounded by the number of
-    // distinct filter items ever assigned.)
+    // distinct filter items ever assigned.) The entry is validated against a
+    // weak_ptr, so a filter at the address of a destroyed one is compiled anew.
     [[nodiscard]] auto get_or_compile(const std::shared_ptr<Collision_filter>& filter) -> JPH::CollisionGroup::GroupID;
 
     // Like get_or_compile(), but refreshes an already-compiled entry from the
@@ -106,11 +108,35 @@ private:
     [[nodiscard]] auto intern_system(const std::string& name) -> int; // bit index, or -1 when over the 64-system cap
     [[nodiscard]] auto make_bitset  (const std::vector<std::string>& names) -> uint64_t;
     [[nodiscard]] auto does_collide (JPH::CollisionGroup::GroupID a, JPH::CollisionGroup::GroupID b) const -> bool;
+    [[nodiscard]] auto compile      (const Collision_filter& filter) -> Compiled_collision_filter;
 
-    std::vector<std::string>                                                  m_system_names;      // interned system strings; bit index = vector index; cap 64
-    std::vector<Compiled_collision_filter>                                    m_compiled_filters;
-    std::unordered_map<const Collision_filter*, JPH::CollisionGroup::GroupID> m_filter_to_compiled;
-    std::unordered_set<uint64_t>                                              m_excluded_pairs;    // packed ordered SubGroupID pairs
+    class Filter_cache_entry
+    {
+    public:
+        JPH::CollisionGroup::GroupID    group_id{JPH::CollisionGroup::cInvalidGroup};
+        std::weak_ptr<Collision_filter> filter  {};
+    };
+
+    std::vector<std::string>                                        m_system_names;      // interned system strings; bit index = vector index; cap 64
+    std::vector<Compiled_collision_filter>                          m_compiled_filters;
+    std::unordered_map<const Collision_filter*, Filter_cache_entry> m_filter_to_compiled;
+    std::unordered_set<uint64_t>                                    m_excluded_pairs;    // packed ordered SubGroupID pairs
+};
+
+// The bodies a scene query or a character collides with: no sensor, not the ignored body, and only those the
+// collision group may collide with (the same test the simulation runs for a body pair).
+class Jolt_query_body_filter final : public JPH::BodyFilter
+{
+public:
+    Jolt_query_body_filter(JPH::BodyID ignored_body_id, const JPH::CollisionGroup& collision_group);
+
+    // Implements JPH::BodyFilter
+    auto ShouldCollide      (const JPH::BodyID& body_id) const -> bool override;
+    auto ShouldCollideLocked(const JPH::Body& body)      const -> bool override;
+
+private:
+    JPH::BodyID                m_ignored_body_id;
+    const JPH::CollisionGroup& m_collision_group;
 };
 
 class Jolt_world
@@ -152,6 +178,9 @@ public:
     void restore_state   (State& state)               override;
     auto would_bodies_intersect    (const IRigid_body& body_a, const Transform& transform_a, const IRigid_body& body_b, const Transform& transform_b, float penetration_tolerance) const -> bool override;
     auto would_body_intersect_world(const IRigid_body& body, const Transform& transform, float penetration_tolerance) const -> bool override;
+    auto cast_ray        (const glm::vec3& origin, const glm::vec3& translation, const Scene_query_filter& filter, Scene_query_hit& hit) -> bool override;
+    auto cast_shape      (const ICollision_shape& shape, const Transform& start, const glm::vec3& translation, const Scene_query_filter& filter, Scene_query_hit& hit) -> bool override;
+    auto create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter> override;
 
     // Implements BodyActivationListener
     void OnBodyActivated  (const JPH::BodyID& inBodyID, JPH::uint64 inBodyUserData) override;
@@ -169,6 +198,11 @@ public:
 
     // Public API
     [[nodiscard]] auto get_physics_system() -> JPH::PhysicsSystem&;
+    [[nodiscard]] auto get_temp_allocator() -> JPH::TempAllocator&;
+
+    // The collision group a query or a character with this filter (or none) tests bodies against, the filter
+    // recompiled from its current contents; no SubGroupID, so no per-pair exclusion. Outside update_fixed_step().
+    [[nodiscard]] auto make_query_collision_group(const std::shared_ptr<Collision_filter>& filter) -> JPH::CollisionGroup;
 
     // Builds the CollisionGroup for a body being created: assigns a unique
     // SubGroupID serial, and (when filter is non-null) the world group filter

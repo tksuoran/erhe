@@ -14,11 +14,37 @@ namespace erhe::physics {
 
 void initialize_physics_system();
 
+class Character_create_info;
+class Collision_filter;
+class ICharacter;
+class ICollision_shape;
 class IConstraint;
 class IDebug_draw;
 class IRigid_body;
 class IRigid_body_create_info;
 class Transform;
+
+// Which bodies a scene query hits: those a body with collision_filter would collide with (doc/erhe/physics.md
+// "Scene queries"); never a sensor, never ignored_body.
+class Scene_query_filter
+{
+public:
+    const IRigid_body*                ignored_body    {nullptr};
+    // None collides like a body without a filter; compiled at first use (one allocation), re-read at each cast.
+    std::shared_ptr<Collision_filter> collision_filter{};
+};
+
+// The closest hit of a cast; a miss leaves has_hit false, fraction 1 and distance the cast length.
+class Scene_query_hit
+{
+public:
+    bool         has_hit   {false};
+    float        fraction  {1.0f};  // along the translation, 0..1
+    float        distance  {0.0f};  // fraction times the translation length
+    glm::vec3    position  {0.0f};  // world space contact point on the hit body
+    glm::vec3    normal    {0.0f};  // world space surface normal of the hit body, unit length
+    IRigid_body* rigid_body{nullptr};
+};
 
 // Sensor (trigger volume) overlap event: another body started or stopped
 // overlapping a body created with IRigid_body_create_info::is_sensor = true.
@@ -114,6 +140,27 @@ public:
         const IRigid_body& body, const Transform& transform,
         float penetration_tolerance
     ) const -> bool = 0;
+
+    // Closest hit of a ray from origin to origin + translation. Must be called outside update_fixed_step().
+    virtual auto cast_ray(
+        const glm::vec3&          origin,
+        const glm::vec3&          translation,
+        const Scene_query_filter& filter,
+        Scene_query_hit&          hit
+    ) -> bool = 0;
+
+    // Closest hit of shape swept from start (node space transform) by translation. Must be called outside
+    // update_fixed_step().
+    virtual auto cast_shape(
+        const ICollision_shape&   shape,
+        const Transform&          start,
+        const glm::vec3&          translation,
+        const Scene_query_filter& filter,
+        Scene_query_hit&          hit
+    ) -> bool = 0;
+
+    // The character must be destroyed before the world.
+    [[nodiscard]] virtual auto create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter> = 0;
 };
 
 } // namespace erhe::physics
