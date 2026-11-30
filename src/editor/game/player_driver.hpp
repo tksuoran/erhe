@@ -28,7 +28,8 @@ public:
     [[nodiscard]] auto get_controls() const -> const Player_controls&;
 
     // Implements Character_driver
-    void update(const Character_state& state, Character_input& input) override;
+    void update(const Character_state& state, float dt, Character_input& input) override;
+    void describe(const glm::vec3& position, Character_driver_description& out_description) const override;
 
 private:
     Player_controls m_controls    {};

@@ -418,6 +418,12 @@ and its visualization ("Visualization"), and the scene's close calls it.
 item. A scene opens with the mesh its item holds; `build_count` and
 `flood_count` count from the open.
 
+Each change of the installed mesh - `install()`, `install_flood()`,
+`install_loaded()`, `clear()`, and a paint or its undo that changes a polygon
+(`paint_polygons()`, `apply_area_changes()`) - ends by calling
+`Scene_root::on_navigation_mesh_changed()`, outside the navigation mutex; the
+scene's bots plan again on it (`doc/editor/character_controller.md` "Bots").
+
 The Properties "Navigation" group shows the status text in its "Navigation
 Mesh" row: polygons and reachable polygons, islands and reachable islands,
 reachable and total area, tiles, time, the steep polygons and their area

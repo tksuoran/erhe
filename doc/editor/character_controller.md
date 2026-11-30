@@ -41,8 +41,10 @@ builds them without the rest of the editor.
   and ground body, and `steps_since_grounded` ("Ground"). `is_grounded()`
   is `steps_since_grounded == 0`, `is_airborne()` its negation.
 - `Character_driver` (`character_driver.hpp`): the interface of who drives
-  a character, with one call, `update(const Character_state&,
-  Character_input&)`.
+  a character: `update(const Character_state&, float dt, Character_input&)`
+  once per fixed step, where `dt` is the step about to run;
+  `on_teleported()` and `on_navigation_changed()`, which a bot plans on
+  ("Bots"); `describe()` and `get_path_corners()` for the report.
 - `Scripted_driver` (`scripted_driver.hpp`): the driver of every character
   in play but the player's. It asks for the input last set with `set_input()` (MCP
   `character_set_input`) on every step until the next set; a set with
@@ -50,6 +52,9 @@ builds them without the rest of the editor.
   one press and then clears.
 - `Player_driver` (`player_driver.hpp`): the player's driver, from the
   player's controls (`doc/editor/game.md` "Player input").
+- `Bot_driver` (`bot_driver.hpp`): a bot's driver, from a path to its goal
+  on the navigation mesh ("Bots"); `Bot_settings`, `Bot_state` and
+  `Bot_failure` are in `bot_types.hpp`.
 - `Character_controller` (`character_controller.hpp`): constructed from an
   `IWorld`, a `Character_settings`, the start feet position and yaw, and an
   optional collision filter; it owns the `ICharacter` it creates in that
@@ -83,6 +88,10 @@ it and how it moves.
   radius and height resolved at the entry's change sites: a value change of
   the group and `Scene_root::on_export_settings_changed()`, the change site
   of the navigation settings.
+- `Character.bot_speed_scale` is the bot behaviour value
+  (`Bot_settings::speed_scale`, default 1, not below 0, not inheriting): the
+  speed scale a bot walks its path at ("Bots"). Properties show its row for a
+  node of kind `bot` only; `resolve_bot_settings()` reads it.
 - The node's Properties show the group's rows under "Character" while the
   node carries it; an edit there is an undoable property edit.
 - The Create window's "Player" and "Bot" buttons
@@ -114,8 +123,8 @@ which they assert.
   once per play - and creates a `Character_controller` at the node's world
   position (the feet) and yaw (its -Z axis seen from above) with the
   resolved settings, gives it a `Scripted_driver` (the player's character a
-  `Player_driver`, `doc/editor/game.md` "Play and stop") and starts the fixed
-  step count at 0. It records the dynamic bodies for the stop as well
+  `Player_driver`, `doc/editor/game.md` "Play and stop"; a bot's first goal
+  replaces it, "Bots") and starts the fixed step count at 0. It records the dynamic bodies for the stop as well
   (`doc/editor/game.md` "Play and stop"). A node outside the active subtree (`Item_base::is_active()`
   false) gets no controller until it becomes active; a node deactivated
   during play loses its controller and keeps its start pose, and a
@@ -155,8 +164,7 @@ which they assert.
   in place is no move. A character under an ancestor an animation moves
   keeps its world pose: the writeback, after the animation, writes the node
   back to the controller's pose.
-- `set_driver()` replaces a playing character's driver; the bot driver of
-  `doc/plans/simple_game.md` step 8 uses it.
+- `set_driver()` replaces a playing character's driver.
 - Every writer of the scene's node transforms to a file refuses a playing
   scene with `get_scene_play_refusal()` ("<action> of '<scene>' refused:
   the scene is playing; ..."), so a scene file never holds played poses:
@@ -176,7 +184,7 @@ In a scene, under `Scene_root::get_physics_step_mutex()` (`doc/editor/editor.md`
   after the drags and before the world steps:
 
   1. Each driver's `update()` fills its character's `Character_input` from
-     the character's state.
+     the character's state; a bot's pending plan runs here ("Bots").
   2. Each controller's `update_fixed_step(input, dt)` composes the velocity,
      calls `ICharacter::set_linear_velocity()` and `ICharacter::update(dt)`,
      and refreshes its `Character_state`; the node of its ground body (a
@@ -314,6 +322,109 @@ settings' agent values (`doc/editor/navigation.md` "Settings").
 | `turn_rate` | 720 | Degrees per second toward `facing_yaw` |
 | `terminal_fall_speed` | 50 | m/s; the fastest fall |
 
+## Bots
+
+`Bot_driver` is the driver of a bot with a goal. It fills the same
+`Character_input` as the scripted and the player's drivers, for the same
+`Character_controller`; nothing in the controller knows a bot (R3 of
+`doc/plans/simple_game.md`). That single controller type is the guarantee
+that a bot walks as a player does; `character_verify.py --only-bots` shows it
+by giving a scripted character a bot's input at every step, from the bot's
+start, and getting the bot's trajectory bit for bit.
+
+- The path: `Bot_path_source::find_path(start, goal, out_path)` fills the
+  driver's own `Navigation_path_result` (`doc/editor/navigation.md` "Islands
+  and queries"), whose corners vector is refilled, so a plan allocates
+  nothing once it has grown; a step holds no container. Its first corner is
+  the start snapped onto the mesh and its last the goal snapped onto it, so a
+  goal off the mesh is reached at its snapped point; the report gives the
+  distance to both. `get_cell_height()` gives the paths' height resolution.
+  In a scene the source is `Scene_bot_path_source`: the installed navigation
+  mesh's `find_path()` with the seed search extents (`seed_search_radius`,
+  `seed_search_height`) and its build's `cell_height`, on the main thread,
+  where the fixed steps run. Without an installed mesh, and in a build
+  without `ERHE_USE_DETOUR`, it reports no navigation mesh.
+  `editor_game_tests` passes hand-built paths.
+- The driver's values come from the controller's `Character_settings`, the
+  path source's cell height c and the bot speed scale s, with v =
+  `walk_speed` times s (clamped to `[0, max_speed_scale]`, as the input's
+  is), a = `ground_acceleration`, r = `radius`:
+  - the arrival radius r, also the reach radius of a corner;
+  - the reach height `max_climb` + r tan(`max_slope`) + c: how far the feet
+    may lie above or below a corner the bot is within r of - a step beside
+    it, the walkable rise over r, and the mesh's height resolution;
+  - the fall height `max_climb` + c: a landing lower than this below the
+    last ground is a fall, which no path of the mesh holds;
+  - the stuck time 2v / a + r / (v cos(`max_slope`)), plus two fixed steps.
+    It is the slowest progress of a character that follows: reversing its
+    velocity at a corner (2v / a, the velocity moving through rest at the
+    ground acceleration, with no net displacement) and then covering r up
+    the steepest walkable ground (its horizontal speed there is v
+    cos(`max_slope`)). Each part rounds up to whole steps, hence the two
+    steps. It is infinite when v or a is 0. It does not cover a bot held up
+    by something the navigation mesh does not hold: another character or a
+    dynamic body ("Progress");
+  - the leave distance r + v^2 / a: r plus the farthest a character drifts
+    while its velocity turns onto a new segment.
+- Each step: a landing lower than the fall height below the last ground
+  asks for a plan; a pending plan runs, from the character's position. A
+  following bot passes each corner it reaches - within the arrival radius
+  seen from above and within the reach height - and asks for a move toward
+  the next corner at speed scale s, facing it. A plan starts at the second
+  corner when the bot reaches the first (the snapped start), else at the
+  first: the walk onto the mesh is a leg of its own. Toward the path's end
+  it asks for no move while braking from its speed toward the end (that
+  speed squared over twice `ground_braking`) comes to rest within the
+  distance left. It has arrived when it is within the reach height of the
+  end and its distance seen from above plus the braking drift of its speed
+  in any direction is within the arrival radius, so it comes to rest within
+  the radius. A bot that is not following asks for no move and stands.
+- States (`Bot_state`): `idle` (no goal), `following`, `arrived`,
+  `no_path` with its `Bot_failure` (`no_navigation_mesh`,
+  `no_start_polygon`, `no_end_polygon`, `different_islands`,
+  `search_failed`, `partial_path_exhausted`) and `stuck`.
+- A bot plans at these events only:
+  - `set_goal()`: unless it follows (or has arrived by) a path planned for a
+    goal within the arrival radius of the new one, so a goal set every step
+    plans only when it has moved;
+  - a change of the installed navigation mesh (`doc/editor/navigation.md`
+    "Scene state", `Character_driver::on_navigation_changed()`), for a bot
+    that follows, is stuck or found no path;
+  - a teleport (`apply_pending_teleports()`,
+    `Character_driver::on_teleported()`), for a bot with a goal;
+  - a fall (the fall height), for a bot with a goal;
+  - leaving its path: its distance from the current segment, seen from
+    above, is over the leave distance; only a segment the bot has been on,
+    which a corner index past the first means;
+  - the end of a partial path, which it reaches as it arrives at a complete
+    one: it plans from there, and when that plan's end is reached from where
+    it stands it reports `no_path` (`partial_path_exhausted`).
+- Progress: a following bot comes the reach radius closer to its current
+  corner within the stuck time; the window starts again at each plan, each
+  corner passed and each such progress. When the window runs out the bot
+  reports `stuck` and stands, or it reaches the path's end as above when it
+  is within reach of it. A stuck bot plans again only at the events above:
+  the navigation mesh's query filter selects polygons by their flags, which
+  every bot shares, so there is no query that leaves one segment out, and a
+  plan from the same place returns the same path. A path over a ledge in
+  (`max_climb`, `max_climb` + `cell_height`], which the navigation mesh may
+  join (`doc/editor/character_test_level.md`), ends so, and so does a bot
+  blocked by another bot or a dynamic body, until its next event (the game
+  rules of `doc/plans/simple_game.md` step 9 set goals).
+
+In the scene, `Scene_characters::set_bot_goal(node_id, goal)` (MCP
+`character_set_goal`) sets or clears a playing bot's goal; it is refused for
+a character whose kind is not `bot`, one without a controller and the play's
+player. The first goal replaces the bot's `Scripted_driver` with a
+`Bot_driver` made from the controller's settings and the node's bot values;
+until then a script drives the bot with `character_set_input`. A clear
+leaves the bot driver idle. The bot driver lives as long as the controller:
+the next play, or a reactivation, starts with the scripted driver again.
+Every driver describes itself (`Character_driver::describe()`: its name and,
+for a bot, its report) and gives the corners of a path it follows
+(`get_path_corners()`), which `get_character_state` and the visualization
+read.
+
 ## Visualization
 
 The Debug Visualization popup's "Characters" toggle
@@ -324,8 +435,11 @@ line from mid height, `radius + 0.5` m long. Without play the capsule stands
 at the node's pose with the resolved radius and height, in blue. While
 playing it stands at the controller's feet, colored by ground state - green
 grounded, yellow on steep ground, orange not supported, red in air - with a
-0.5 m ground normal line from the feet. The render phase reads the
-controllers under the physics step mutex.
+0.5 m ground normal line from the feet. A bot with a path draws its
+corners, lilac, or red while it is stuck or found no path, and a magenta
+cross at the corner it walks toward with, while following, a line from the
+bot to it. The render phase reads the controllers under the physics step
+mutex.
 
 ## MCP
 
@@ -336,8 +450,9 @@ radians (yaw 0 faces -Z, "Types").
   inserts a character node under the scene root, executed at once and
   undoable; `kind` `player` (default) or `bot`; `settings` holds overrides by
   `Character_settings` field name (finite, not negative; an unknown field is
-  refused). Returns `{scene_name, node, node_id, kind, overrides, settings}`
-  with the resolved settings.
+  refused); `bot_speed_scale` sets `Character.bot_speed_scale`. Returns
+  `{scene_name, node, node_id, kind, overrides, settings, bot}` with the
+  resolved settings and bot values (`{speed_scale}`).
 - `game_play {scene_name, player_node_id}` / `game_stop {scene_name}` /
   `get_game_state {scene_name}`: "Play"; each returns `{scene_name, playing,
   character_count, playing_count, step_count, simulation_running}` and the
@@ -346,15 +461,28 @@ radians (yaw 0 faces -Z, "Types").
 - `character_set_input {node_id, move, facing_yaw, speed_scale, jump}`:
   sets the scripted driver's input; `move` is `[x, z]`. Refused for a
   character whose scene is not playing and for one with another driver.
+- `character_set_goal {node_id, goal}` / `{node_id, clear: true}`: "Bots";
+  returns `{node_id, scene_name, goal, bot}`. A refusal names its reason.
 - `get_character_state {node_id}`: `scene_name`, `node`, `node_id`, `kind`,
-  `playing` (has a controller), `scripted`, `player`, `position`, `velocity`,
+  `playing` (has a controller), `scripted`, `player`, `driver` (`none`,
+  `scripted`, `player`, `bot`), `position`, `velocity`,
   `horizontal_speed`, `yaw`, `ground_state` (`on_ground`,
   `on_steep_ground`, `not_supported`, `in_air`), `ground_normal`,
   `ground_node_id` (null when the ground is no node's body), `grounded`,
   `steps_since_grounded` (null before the first grounded step),
   `step_count`, `teleport_count` (teleports since play), `overrides` and
-  `settings` (the controller's while playing, the resolved ones otherwise). Without play, `position` and `yaw` are the
-  node's. A script waits on `step_count`, never on time.
+  `settings` (the controller's while playing, the resolved ones otherwise),
+  `bot_settings` (`{speed_scale}`, resolved from the node), `input` (what
+  the driver asked for the last fixed step: `{move, facing_yaw, speed_scale,
+  jump}`) and `bot`: null without a bot driver, else `{state, failure, goal`
+  (as requested), `plan_pending, corner_index` (the corner it walks toward),
+  `corner_count, corners, path_complete, path_length, remaining_length`
+  (from the position along the corners left), `distance_to_goal,
+  distance_to_path_end` (to the requested goal and to the snapped one),
+  `plan_count, stuck_count, arrival_radius, reach_height, fall_height,
+  stuck_time` (before the two steps of rounding; null when infinite),
+  `leave_distance, speed_scale}`. Without play, `position`
+  and `yaw` are the node's. A script waits on `step_count`, never on time.
 
 ## Verification
 
@@ -381,6 +509,30 @@ the same inputs giving bit-equal states, and walking off an edge keeping the
 walk speed, staying on a platform that stops lifting without a hop and on a
 dropping platform, and walking over a crest grounded every step. Its
 `Scripted_driver` case checks the held input and the single jump edge.
+
+Its `Bot_driver` cases run the driver with the controller on static boxes
+against hand-built paths, each catching: following an L-shaped path's
+corners and resting within the arrival radius (a skipped corner, an overshoot,
+pushing after arrival); no path without a mesh and across islands, standing
+(walking without a path, a lost failure); stuck at a wall within the stuck
+time of being stopped, its derived values, then standing without a plan
+(endless pushing, a late or self-repeating report); a goal moved within the
+arrival radius planning nothing and one moved farther planning once into the
+same corner storage (planning per goal set, a kept old path, a reallocated
+path); a navigation change planning a following bot and not an arrived one,
+and a teleport planning (a path of a replaced mesh, a path from the old
+place); leaving the path planning again; a partial path's end planning once,
+then `partial_path_exhausted` (stopping for good, or planning every step); a
+snapped start beyond the leave distance at speed scale 0.5 and 1 walked onto
+with one plan (planning every step and never moving); `arrived` only within
+the arrival radius and the reach height, at speed scale 1 and 2 and fixed
+steps of 1/240 and 1/60 s, on a path whose last segment is short and at a
+right angle (arrival from the speed's magnitude, outside the radius); a bot
+pushed off a raised walkway planning once on its landing and reporting the
+floor's other island, never arrived (following seen from above only); and the
+stuck time not firing up a ramp 1 degree under the slope limit at speed scale
+0.5 and 1, nor at two sharp corners at ten times the ground acceleration (a
+stuck time short of the slowest legitimate progress).
 
 `scripts/character_verify.py` (`--editor <binary>`, default the macOS or
 Linux headless Debug editor) launches the headless editor through
@@ -412,7 +564,40 @@ stations of the character test level (`doc/editor/character_test_level.md`):
 every station's character at once, one fixed step per editor frame under
 manual time, so every step is read, and the navigation mesh against each
 outcome (R4). Group `--only-play` plays the test level with a player
-(`doc/editor/game.md` "Verification").
+(`doc/editor/game.md` "Verification"); it exits the editor, so it runs last.
+
+Group `--only-bots` opens the test level, builds its navigation mesh and runs
+bots under manual time, one fixed step per editor frame, every step of every
+bot read. First, all at once in a play without a player, one bot per station
+type at its station's start: `ramp_half`, `ramp_under` (the steepest
+walkable ramp) and `stairs` up and back down, `bowl`, `ridge`, `bridge`,
+`door_wide` (at bot speed scale 0.5), `ledge_climb` and `rock`. Each leg
+plans once; each arrives and rests, grounded, within the arrival radius of
+its goal and within the characters' contact distance of its height
+(`FOOT_HEIGHT` of the creation script); the walks down `ramp_half`,
+`ramp_under`, `stairs`, `bowl` and `ridge` are grounded at every step, the
+`stairs` and `bridge` bots stand on the `Stairs` and the `Bridge`, the rock's
+path turns at a corner and is longer than the straight line, and the
+half-speed bot's fastest speed is half the walk speed within the rounding of
+a position difference over a step (two float ulps of its largest coordinate
+over the step). The `door_narrow` bot's goal, on another island, reports
+`no_path` (`different_islands`) and the bot does not move for 300 steps. A
+bot sent onto `ledge_over` (when the navigation mesh joins it; otherwise a
+bot whose own `max_climb` is under the `ledge_low` block) reports `stuck`
+within the derived stuck time of being stopped at the face, then, once braked
+(its speed over `ground_braking`), does not move, plan or report again.
+Second, the rock bot's input at every step, given to a scripted character
+from the same start in a play of its own, walks the bot's trajectory bit for
+bit. Third, two bots in a play without a player: a goal change at half the
+path plans once, from straight above the bot's position to the new goal; a
+static box placed across the other bot's path and a navigation mesh rebuild,
+made without a step between them, tell both bots to plan again, and the next
+plan goes around the box; both arrive, each with one plan per goal set and
+navigation change, and a bot at speed scale 1 walks at the walk speed. Last,
+a play with the level's player and a bot following a goal reports the
+drivers `player` and `bot`, and `character_set_input` is refused for the bot.
+The group logs no warning or error, and `character_set_goal` is refused
+before play and for a character of kind `player`. Both backends pass.
 
 ## Future work
 

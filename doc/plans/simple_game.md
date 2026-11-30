@@ -103,16 +103,15 @@ touches the player sends the player back to the start.
   `Character_settings`, `Character_state`, `Character_controller`) depend on
   `erhe::physics` and glm only, so their unit tests build without the
   editor (the precedent is `editor_navigation_tests`).
-- D3 Drivers. `Character_driver` is the interface with one call,
-  `update(const Character_state&, Character_input&)`, run once per fixed
-  step before the controller. `Player_driver` reads the game's input
-  commands (move axes, look, jump; keyboard and mouse first) and the
-  camera's yaw. `Bot_driver` owns a goal and a caller-owned
-  `Navigation_path_result`, steers toward the next corner and requests a
-  jump never (the navigation mesh has no jump links). A bot plans again
-  when its goal moves farther than a threshold, when it leaves its path,
-  and when it reaches the path's end; those are the events, so no plan
-  runs per step.
+- D3 Drivers. `Character_driver` is the interface whose `update(const
+  Character_state&, float dt, Character_input&)` runs once per fixed step
+  before the controller (`doc/editor/character_controller.md` "Types").
+  `Player_driver` reads the game's input commands (move axes, look, jump;
+  keyboard and mouse first) and the camera's yaw. `Bot_driver` owns a goal
+  and its own `Navigation_path_result`, steers toward the next corner and
+  requests a jump never (the navigation mesh has no jump links). It plans
+  only at the events of `doc/editor/character_controller.md` "Bots", so no
+  plan runs per step.
 - D4 Characters in the scene. A character is an item on a node: its kind
   (player or bot), its `Character_settings` overrides and, for a bot, its
   behaviour values. The node is where the character starts; in play the
@@ -224,10 +223,12 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
    dynamic bodies, the characters and the camera;
    `character_verify.py --only-play` drives it with real input events on both
    backends.
-8. `Bot_driver` and `character_set_goal`; the `--only-bots` group (D3, R6).
-   The driver handles a path over a ledge in (`max_climb`, `max_climb` + a
-   cell], which the navigation mesh may join and the character does not
-   climb (a level rule or stuck handling).
+8. Built: `Bot_driver`, `Character.bot_speed_scale`, `character_set_goal`
+   and the `--only-bots` group (D3, R6; `doc/editor/character_controller.md`
+   "Bots"): a bot plans at events and follows the corners through
+   `Character_input`, and one that makes no progress for the stuck time
+   derived from its settings reports `stuck` and stands, which is how a path
+   over a ledge in (`max_climb`, `max_climb` + a cell] ends.
 9. Game rules, pickups, HUD; the `--only-game` group (D7).
 10. Final pass: the full unit test executables, the full verify script,
     `ctest`, the documents (one for the character controller and one for

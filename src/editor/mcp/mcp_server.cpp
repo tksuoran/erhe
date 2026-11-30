@@ -830,6 +830,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "get_world_space_meshes",         &Mcp_server::query_world_space_meshes             },
         { "character_create",               &Mcp_server::action_character_create              },
         { "character_set_input",            &Mcp_server::action_character_set_input           },
+        { "character_set_goal",             &Mcp_server::action_character_set_goal            },
         { "get_character_state",            &Mcp_server::query_character_state                },
         { "game_play",                      &Mcp_server::action_game_play                     },
         { "game_stop",                      &Mcp_server::action_game_stop                     },

@@ -126,6 +126,51 @@ namespace {
     return result;
 }
 
+[[nodiscard]] auto make_bot_settings_json(const Bot_settings& settings) -> json
+{
+    return json{{"speed_scale", settings.speed_scale}};
+}
+
+[[nodiscard]] auto make_optional_vec3_json(const std::optional<glm::vec3>& v) -> json
+{
+    return v.has_value() ? make_vec3_json(v.value()) : json(nullptr);
+}
+
+// null for a character without a bot driver.
+[[nodiscard]] auto make_bot_report_json(const Character_report& report) -> json
+{
+    if (!report.bot.has_value()) {
+        return nullptr;
+    }
+    const Bot_report& bot = report.bot.value();
+    json corners = json::array();
+    for (const glm::vec3& corner : report.path_corners) {
+        corners.push_back(make_vec3_json(corner));
+    }
+    return json{
+        {"state",            c_str(bot.state)},
+        {"failure",          c_str(bot.failure)},
+        {"goal",             make_optional_vec3_json(bot.goal)},
+        {"plan_pending",     bot.plan_pending},
+        {"corner_index",     bot.corner_index},
+        {"corner_count",     bot.corner_count},
+        {"corners",          corners},
+        {"path_complete",    bot.path_complete},
+        {"path_length",      bot.path_length},
+        {"remaining_length", bot.remaining_length},
+        {"distance_to_goal", bot.distance_to_goal.has_value() ? json(bot.distance_to_goal.value()) : json(nullptr)},
+        {"distance_to_path_end", bot.distance_to_path_end.has_value() ? json(bot.distance_to_path_end.value()) : json(nullptr)},
+        {"plan_count",       bot.plan_count},
+        {"stuck_count",      bot.stuck_count},
+        {"arrival_radius",   bot.arrival_radius},
+        {"reach_height",     bot.reach_height},
+        {"fall_height",      bot.fall_height},
+        {"stuck_time",       std::isfinite(bot.stuck_time) ? json(bot.stuck_time) : json(nullptr)},
+        {"leave_distance",   std::isfinite(bot.leave_distance) ? json(bot.leave_distance) : json(nullptr)},
+        {"speed_scale",      bot.speed_scale}
+    };
+}
+
 [[nodiscard]] auto ground_state_name(const erhe::physics::Character_ground_state ground_state) -> const char*
 {
     switch (ground_state) {
@@ -219,6 +264,14 @@ auto Mcp_server::action_character_create(const json& args) -> std::string
             return make_error_content("Character setting '" + key + "' must be a finite number, not negative");
         }
     }
+    std::optional<float> bot_speed_scale{};
+    if (args.contains("bot_speed_scale")) {
+        float value{0.0f};
+        if (!read_number(args, "bot_speed_scale", value, error) || (value < 0.0f)) {
+            return make_error_content("'bot_speed_scale' must be a finite number, not negative");
+        }
+        bot_speed_scale = value;
+    }
     const std::string name = args.value("name", (kind == Character_kind::bot) ? std::string{"Bot"} : std::string{"Player"});
 
     const std::shared_ptr<erhe::scene::Node> node = make_character_node(name, kind);
@@ -226,6 +279,9 @@ auto Mcp_server::action_character_create(const json& args) -> std::string
         if (settings_args.contains(setting.name)) {
             node->set_value(*setting.property, settings_args.at(setting.name).get<float>());
         }
+    }
+    if (bot_speed_scale.has_value()) {
+        node->set_value(Character::bot_speed_scale_property, bot_speed_scale.value());
     }
     // Set before the insert; the insert keeps the world transform.
     node->set_world_from_node(
@@ -252,7 +308,8 @@ auto Mcp_server::action_character_create(const json& args) -> std::string
         {"node_id",    node->get_id()},
         {"kind",       c_str(get_character_kind(*node))},
         {"overrides",  make_overrides_json(*node)},
-        {"settings",   make_settings_json(resolve_character_settings(*node))}
+        {"settings",   make_settings_json(resolve_character_settings(*node))},
+        {"bot",        make_bot_settings_json(resolve_bot_settings(*node))}
     }).dump();
 }
 
@@ -308,6 +365,53 @@ auto Mcp_server::action_character_set_input(const json& args) -> std::string
     return make_error_content(fmt::format("No character with node id {}", node_id));
 }
 
+auto Mcp_server::action_character_set_goal(const json& args) -> std::string
+{
+    if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
+        return make_error_content("'node_id' (an integer) is required");
+    }
+    const std::size_t node_id = args.at("node_id").get<std::size_t>();
+    std::string error;
+    if (args.contains("clear") && !args.at("clear").is_boolean()) {
+        return make_error_content("'clear' must be true or false");
+    }
+    const bool clear = args.value("clear", false);
+    if (clear == args.contains("goal")) {
+        return make_error_content("give either 'goal' [x, y, z] or 'clear': true");
+    }
+    std::optional<glm::vec3> goal{};
+    if (!clear) {
+        float position[3]{0.0f, 0.0f, 0.0f};
+        if (!read_number_array(args, "goal", 3, position, error)) {
+            return make_error_content(error);
+        }
+        goal = glm::vec3{position[0], position[1], position[2]};
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        Scene_characters& characters = scene_root->get_scene_characters();
+        const Bot_goal_result result = characters.set_bot_goal(node_id, goal);
+        switch (result) {
+            case Bot_goal_result::no_character: continue;
+            case Bot_goal_result::not_bot:      return make_error_content(fmt::format("Character {} is not a bot (character_create kind 'bot')", node_id));
+            case Bot_goal_result::not_playing:  return make_error_content(fmt::format("Character {} has no controller: its scene '{}' is not playing (game_play)", node_id, scene_root->get_name()));
+            case Bot_goal_result::player:       return make_error_content(fmt::format("Character {} is the play's player, driven by the player's input", node_id));
+            case Bot_goal_result::applied:
+            default: {
+                Character_report report{};
+                static_cast<void>(characters.get_report(node_id, report));
+                log_mcp->info("character_set_goal: {} in '{}' {}", node_id, scene_root->get_name(), goal.has_value() ? fmt::format("to [{}, {}, {}]", goal->x, goal->y, goal->z) : std::string{"cleared"});
+                return make_json_content({
+                    {"node_id",    node_id},
+                    {"scene_name", scene_root->get_name()},
+                    {"goal",       make_optional_vec3_json(goal)},
+                    {"bot",        make_bot_report_json(report)}
+                }).dump();
+            }
+        }
+    }
+    return make_error_content(fmt::format("No character with node id {}", node_id));
+}
+
 auto Mcp_server::query_character_state(const json& args) -> std::string
 {
     if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
@@ -335,6 +439,15 @@ auto Mcp_server::query_character_state(const json& args) -> std::string
             {"playing",              report.has_controller},
             {"scripted",             report.scripted},
             {"player",               report.player},
+            {"driver",               report.driver},
+            {"bot",                  make_bot_report_json(report)},
+            {"bot_settings",         make_bot_settings_json(report.bot_settings)},
+            {"input",                json{
+                {"move",        json::array({report.input.move_direction.x, report.input.move_direction.z})},
+                {"facing_yaw",  report.input.facing_yaw.has_value() ? json(report.input.facing_yaw.value()) : json(nullptr)},
+                {"speed_scale", report.input.speed_scale},
+                {"jump",        report.input.jump_pressed}
+            }},
             {"position",             make_vec3_json(state.position)},
             {"velocity",             make_vec3_json(state.velocity)},
             {"horizontal_speed",     glm::length(glm::vec2{state.velocity.x, state.velocity.z})},

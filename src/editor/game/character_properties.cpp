@@ -174,6 +174,30 @@ const Property<float> Character::jump_buffer_time_property    = register_setting
 const Property<float> Character::turn_rate_property           = register_setting("turn_rate",           c_defaults.turn_rate,           0.0f, {},   "Turn Rate",           "Degrees per second toward the wanted facing");
 const Property<float> Character::terminal_fall_speed_property = register_setting("terminal_fall_speed", c_defaults.terminal_fall_speed, 0.0f, {},   "Terminal Fall Speed", "m/s; the fastest fall");
 
+namespace {
+
+const Bot_settings c_bot_defaults{};
+
+[[nodiscard]] auto is_bot(const Dependency_object& object) -> bool
+{
+    const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(&object);
+    return (node != nullptr) && (node->get_value(Character::kind_property) == Character_kind::bot);
+}
+
+} // anonymous namespace
+
+const Property<float> Character::bot_speed_scale_property = Property<float>::register_attached(
+    "bot_speed_scale", Character::property_owner_type(), erhe::scene::Node::property_owner_type(),
+    [] {
+        Property_metadata metadata = make_setting_metadata(
+            c_bot_defaults.speed_scale, 0.0f, {}, "Bot Speed Scale",
+            "The speed scale a bot walks its path at; clamped to the max speed scale", {}
+        );
+        metadata.ui.visible_when = erhe::property::attached_group_visible_when(Character::kind_property.get(), is_bot);
+        return metadata;
+    }()
+);
+
 auto Character::get_setting_properties() -> const std::array<Character_setting_property, setting_count>&
 {
     static const std::array<Character_setting_property, setting_count> s_properties{{
@@ -205,6 +229,7 @@ auto Character::all_properties() -> const std::vector<const Dependency_property*
         for (const Character_setting_property& setting : get_setting_properties()) {
             properties.push_back(setting.property->get_ptr());
         }
+        properties.push_back(bot_speed_scale_property.get_ptr());
         return properties;
     }();
     return s_properties;
@@ -229,6 +254,13 @@ auto resolve_character_settings(const erhe::scene::Node& node) -> Character_sett
     // The backend's capsule needs its two half spheres.
     settings.height = std::max(settings.height, (2.0f * settings.radius) + 0.01f);
     return settings;
+}
+
+auto resolve_bot_settings(const erhe::scene::Node& node) -> Bot_settings
+{
+    return Bot_settings{
+        .speed_scale = node.get_value(Character::bot_speed_scale_property)
+    };
 }
 
 auto make_character_node(const std::string_view name, const Character_kind kind) -> std::shared_ptr<erhe::scene::Node>

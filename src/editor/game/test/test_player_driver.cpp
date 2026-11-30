@@ -19,6 +19,8 @@ using editor::Player_controls;
 using editor::Player_driver;
 using editor::direction_of_yaw;
 
+constexpr float c_dt{1.0f / 240.0f};
+
 void expect_vec3_near(const glm::vec3& actual, const glm::vec3& expected, const float tolerance)
 {
     EXPECT_NEAR(actual.x, expected.x, tolerance);
@@ -30,7 +32,7 @@ auto drive(Player_driver& driver, const Player_controls& controls) -> Character_
 {
     driver.set_controls(controls);
     Character_input input{};
-    driver.update(Character_state{}, input);
+    driver.update(Character_state{}, c_dt, input);
     return input;
 }
 
@@ -101,10 +103,10 @@ TEST(Player_driver, delivers_each_jump_press_as_one_edge)
     EXPECT_FALSE(driver.get_controls().jump_pressed);
 
     Character_input input{};
-    driver.update(Character_state{}, input);
+    driver.update(Character_state{}, c_dt, input);
     EXPECT_TRUE(input.jump_pressed);
     for (int step = 0; step < 3; ++step) {
-        driver.update(Character_state{}, input);
+        driver.update(Character_state{}, c_dt, input);
         EXPECT_FALSE(input.jump_pressed);
         EXPECT_NE(input.move_direction, glm::vec3{0.0f});
     }
@@ -114,9 +116,9 @@ TEST(Player_driver, delivers_each_jump_press_as_one_edge)
     controls.jump_pressed = false;
     controls.move_right   = true;
     driver.set_controls(controls);
-    driver.update(Character_state{}, input);
+    driver.update(Character_state{}, c_dt, input);
     EXPECT_TRUE(input.jump_pressed);
-    driver.update(Character_state{}, input);
+    driver.update(Character_state{}, c_dt, input);
     EXPECT_FALSE(input.jump_pressed);
 }
 

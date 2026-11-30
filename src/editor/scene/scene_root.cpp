@@ -3130,6 +3130,12 @@ auto Scene_root::get_navigation() const -> const Scene_navigation&
 }
 #endif
 
+void Scene_root::on_navigation_mesh_changed()
+{
+    // The characters live from the constructor to after the destructor's navigation clear, its last change.
+    m_scene_characters->on_navigation_mesh_changed();
+}
+
 void Scene_root::on_export_settings_changed()
 {
     m_world_space_form->get_validity().on_export_settings_changed(make_world_space_settings_signature(m_scene_settings.export_settings));

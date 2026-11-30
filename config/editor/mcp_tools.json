@@ -667,7 +667,7 @@
     "name": "get_world_space_meshes"
   },
   {
-    "description": "Create a game character (doc/editor/character_controller.md \"Scene\"): an Xform under the scene root carrying the Character group (Character.kind and the Character_settings overrides), at 'position' (the feet) facing 'yaw'. One undoable insert, executed at once. Radius, height, max_slope and max_climb default to the scene's navigation agent settings; a value in 'settings' is a local override. A character added while the scene plays gets its controller at once. Returns {scene_name, node, node_id, kind, overrides, settings} (settings: the resolved values).",
+    "description": "Create a game character (doc/editor/character_controller.md \"Scene\"): an Xform under the scene root carrying the Character group (Character.kind and the Character_settings overrides), at 'position' (the feet) facing 'yaw'. One undoable insert, executed at once. Radius, height, max_slope and max_climb default to the scene's navigation agent settings; a value in 'settings' is a local override. A character added while the scene plays gets its controller at once. Returns {scene_name, node, node_id, kind, overrides, settings, bot} (settings: the resolved values; bot: the resolved bot behaviour values {speed_scale}).",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -702,6 +702,10 @@
         "settings": {
           "description": "Character_settings overrides by field name (radius, height, max_slope, max_climb, mass, max_push_force, walk_speed, max_speed_scale, ground_acceleration, ground_braking, air_control, jump_height, coyote_time, jump_buffer_time, turn_rate, terminal_fall_speed); finite, not negative",
           "type": "object"
+        },
+        "bot_speed_scale": {
+          "description": "The bot behaviour value Character.bot_speed_scale: the speed scale a bot walks its path at (default 1); finite, not negative",
+          "type": "number"
         }
       },
       "required": [
@@ -749,7 +753,36 @@
     "name": "character_set_input"
   },
   {
-    "description": "Read a game character (doc/editor/character_controller.md \"MCP\"): {scene_name, node, node_id, kind, playing (has a controller), scripted, player (driven by the player's input), position (feet), velocity (achieved in the last step), horizontal_speed, yaw, ground_state (on_ground, on_steep_ground, not_supported, in_air), ground_normal, ground_node_id (the node of the body it stands on, or null), grounded, steps_since_grounded (null before the first grounded step), step_count (fixed steps since game_play), overrides (the settings the node holds locally), settings (the controller's while playing, else resolved from the node)}. Without play, position and yaw are the node's.",
+    "description": "Give a playing bot a goal, or clear it (doc/editor/character_controller.md \"Bots\"). The bot's first goal replaces its scripted driver with the bot driver, which plans a path on the scene's navigation mesh at its next fixed step and walks its corners; it plans again when the goal moves farther than its arrival radius, when the navigation mesh changes, when it is teleported, falls or leaves its path, and at a partial path's end, never per step. A goal off the mesh is reached at its point snapped onto the mesh. A bot reports idle, following, arrived, no_path (with the failure) or stuck (no progress toward its corner for the stuck time), and stands when not following. Refused for a character that is not of kind bot, whose scene is not playing, or that is the play's player. Returns {node_id, scene_name, goal, bot} with bot as in get_character_state.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Node id of the bot (create reply's node_id)",
+          "type": "integer"
+        },
+        "goal": {
+          "description": "World position of the goal [x, y, z]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "clear": {
+          "description": "true clears the goal: the bot stands idle (give either goal or clear)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "character_set_goal"
+  },
+  {
+    "description": "Read a game character (doc/editor/character_controller.md \"MCP\"): {scene_name, node, node_id, kind, playing (has a controller), scripted, player (driven by the player's input), position (feet), velocity (achieved in the last step), horizontal_speed, yaw, ground_state (on_ground, on_steep_ground, not_supported, in_air), ground_normal, ground_node_id (the node of the body it stands on, or null), grounded, steps_since_grounded (null before the first grounded step), step_count (fixed steps since game_play), overrides (the settings the node holds locally), settings (the controller's while playing, else resolved from the node), driver (none, scripted, player or bot), bot_settings ({speed_scale} resolved from the node), input (what the driver asked for the last fixed step: {move, facing_yaw, speed_scale, jump}), bot (null without a bot driver, else {state (idle, following, arrived, no_path, stuck), failure (none, no_navigation_mesh, no_start_polygon, no_end_polygon, different_islands, search_failed, partial_path_exhausted), goal (as requested), plan_pending, corner_index (the corner it walks toward), corner_count, corners, path_complete, path_length, remaining_length, distance_to_goal, distance_to_path_end (the goal snapped onto the navigation mesh), plan_count, stuck_count, arrival_radius, reach_height, fall_height, stuck_time (before two fixed steps of rounding; null when the bot cannot move), leave_distance, speed_scale})}. Without play, position and yaw are the node's.",
     "inputSchema": {
       "properties": {
         "node_id": {

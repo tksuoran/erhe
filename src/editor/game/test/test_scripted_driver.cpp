@@ -14,13 +14,15 @@ using editor::Character_input;
 using editor::Character_state;
 using editor::Scripted_driver;
 
+constexpr float c_dt{1.0f / 240.0f};
+
 TEST(Scripted_driver, holds_the_input_and_delivers_one_jump_edge)
 {
     Scripted_driver       driver;
     const Character_state state{};
     Character_input       input{};
 
-    driver.update(state, input);
+    driver.update(state, c_dt, input);
     EXPECT_EQ(input.move_direction, glm::vec3{0.0f});
     EXPECT_FALSE(input.jump_pressed);
 
@@ -32,7 +34,7 @@ TEST(Scripted_driver, holds_the_input_and_delivers_one_jump_edge)
     driver.set_input(request);
     EXPECT_FALSE(driver.get_input().jump_pressed);
 
-    driver.update(state, input);
+    driver.update(state, c_dt, input);
     EXPECT_EQ(input.move_direction, request.move_direction);
     ASSERT_TRUE(input.facing_yaw.has_value());
     EXPECT_EQ(input.facing_yaw.value(), 0.5f);
@@ -41,7 +43,7 @@ TEST(Scripted_driver, holds_the_input_and_delivers_one_jump_edge)
 
     // The next steps keep the move and deliver no second jump.
     for (int step = 0; step < 3; ++step) {
-        driver.update(state, input);
+        driver.update(state, c_dt, input);
         EXPECT_EQ(input.move_direction, request.move_direction);
         EXPECT_FALSE(input.jump_pressed);
     }
@@ -51,9 +53,9 @@ TEST(Scripted_driver, holds_the_input_and_delivers_one_jump_edge)
     Character_input walk = request;
     walk.jump_pressed = false;
     driver.set_input(walk);
-    driver.update(state, input);
+    driver.update(state, c_dt, input);
     EXPECT_TRUE(input.jump_pressed);
-    driver.update(state, input);
+    driver.update(state, c_dt, input);
     EXPECT_FALSE(input.jump_pressed);
 }
 

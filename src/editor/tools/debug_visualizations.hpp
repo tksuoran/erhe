@@ -238,6 +238,7 @@ private:
     std::vector<std::shared_ptr<erhe::scene::Node>> m_navigation_seed_nodes;
     // characters_visualization() scratch (cleared at use, capacity kept).
     std::vector<Character_debug_shape> m_character_shapes;
+    std::vector<glm::vec3>             m_character_path_points;
     // curves_visualization() scratch, cleared after use so it pins no curve.
     std::vector<std::shared_ptr<erhe::scene::Curve>> m_curves;
     // connectors_visualization() scratch (cleared, capacity kept).

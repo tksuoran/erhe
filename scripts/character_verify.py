@@ -24,6 +24,12 @@ fixed step count or state; nothing sleeps.
   each station's outcome, that every node stands at its controller's position, and the navigation mesh's path from
   start to goal against the controller's outcome (R4 of doc/plans/simple_game.md).
 
+- bots: doc/editor/character_controller.md "Verification" - on the test level, bots with character_set_goal: one per navigable
+  station type arrives within its arrival radius (grounded where the stations group requires it), a goal on another
+  island reports no_path and the bot stands, the ledge in the unclimbable band ends stuck within the derived stuck time;
+  then two bots in a player-less play: a goal change and a navigation mesh rebuild mid-path each plan once again; then
+  the player and a bot play at once with their two drivers.
+
 - play: doc/editor/game.md "Verification" - with the simulation setting off and a second scene open, plays the test
   level with a player character (game_play player_node_id) driven by real input events (key_press, mouse_drag,
   inject_input_events over the viewport, through erhe::commands to Player_driver) and a scripted pusher; checks the
@@ -32,7 +38,7 @@ fixed step count or state; nothing sleeps.
   brought back by an undo, and the setting left as it was; it ends with request_exit while a player plays (exit code
   0, no error logged), so it runs last.
 
-Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-play]
+Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-bots] [--only-play]
        [--level <glb>] [--trace <station>] [--keep]
 """
 
@@ -824,6 +830,496 @@ def run_stations(editor, level_path, trace_names=()):
     return scene
 
 
+# --- bots ----------------------------------------------------------------------------------------------------------
+
+BOT_REST_SPEED  = 1.0e-3   # m/s: at rest
+BOT_HOLD_STEPS  = 300      # steps a stopped bot is watched for
+# A box placed across a bot's route during play, then the navigation mesh rebuilt (x, z center; x, z size).
+REBUILD_BOX     = {"center": [-26.0, -21.0], "size": [1.0, 4.0], "height": 1.0}
+
+
+def horizontal_distance(a, b):
+    return math.hypot(a[0] - b[0], a[2] - b[2])
+
+
+def float32_ulp(value):
+    """The spacing of float32 values at |value|."""
+    magnitude = max(abs(value), 1.0e-30)
+    return 2.0 ** (math.floor(math.log2(magnitude)) - 23)
+
+
+def same_float32(a, b):
+    """The reported float32 values a are the values b rounded to float32."""
+    return all(abs(x - y) <= 0.5 * float32_ulp(y) for x, y in zip(a, b))
+
+
+def speed_rounding(states):
+    """The rounding bound of an achieved speed over a walk: a position difference over one fixed step, whose two
+    positions round to half an ulp each and whose sum rounds to another, so at most two ulps of the largest coordinate."""
+    largest = max(abs(v) for s in states for v in s["position"])
+    return 2.0 * float32_ulp(largest) * FIXED_STEP_HZ
+
+
+def bot_speed(settings, speed_scale):
+    return settings["walk_speed"] * min(max(speed_scale, 0.0), settings["max_speed_scale"])
+
+
+def stuck_time_of(settings, speed_scale):
+    """The stuck time doc/editor/character_controller.md "Bots" derives from the character's settings."""
+    speed = bot_speed(settings, speed_scale)
+    return (2.0 * speed / settings["ground_acceleration"]) + (settings["radius"] / (speed * math.cos(math.radians(settings["max_slope"]))))
+
+
+class Bot_leg:
+    """One goal of a bot and the outcome it expects: arrive, no_path or stuck."""
+
+    def __init__(self, label, goal, expect, failure=None, grounded=False, grounded_z=None, via=None, detour=False, plans=1):
+        self.label      = label
+        self.goal       = [float(v) for v in goal]
+        self.expect     = expect
+        self.failure    = failure
+        self.grounded   = grounded     # grounded at every step of the walk
+        self.grounded_z = grounded_z   # grounded at every step within this z range
+        self.via        = via          # {node, z}: the node it stands on within that z range
+        self.detour     = detour       # the path turns around an obstacle
+        self.plans      = plans        # the plans the leg makes: one per goal set and per navigation change
+        self.max_steps  = None         # set by Bot_run
+
+
+class Bot_run:
+    """A bot that settles, then walks its legs in turn; every step's state is recorded per leg, and every state in
+    `states`."""
+
+    def __init__(self, name, node_id, legs, start, settings, speed_scale):
+        self.name     = name
+        self.node_id  = node_id
+        self.legs     = legs
+        self.index    = 0
+        self.phase    = "settle"   # settle, walk, rest, hold, done
+        self.pending  = False      # the current leg's goal is still to be sent
+        self.started  = None       # step count at the phase's start
+        self.walks    = [[] for _ in legs]
+        self.holds    = [[] for _ in legs]
+        self.ended    = [None for _ in legs]  # the state the walk ended in
+        self.plans_before = [0 for _ in legs] # the plan count before the leg's goal
+        self.states   = []
+        self.failed   = None
+        # A timeout, not an outcome: twice the straight walk time from the previous point, plus the slack.
+        speed = bot_speed(settings, speed_scale)
+        previous = start
+        for leg in legs:
+            leg.max_steps = int(2.0 * math.dist(previous, leg.goal) / speed * FIXED_STEP_HZ) + STEP_SLACK
+            previous = leg.goal
+
+    @property
+    def finished(self):
+        return self.phase == "done"
+
+    def leg(self):
+        return self.legs[self.index]
+
+    def goal_call(self):
+        return {"tool": "character_set_goal", "arguments": {"node_id": self.node_id, "goal": self.leg().goal}}
+
+    def next_leg(self, state):
+        self.index += 1
+        if self.index >= len(self.legs):
+            self.phase = "done"
+            return
+        self.plans_before[self.index] = state["bot"]["plan_count"] if state["bot"] is not None else 0
+        self.phase   = "walk"
+        self.pending = True
+        self.started = None
+
+    def observe(self, state):
+        self.states.append(state)
+        if self.started is None:
+            self.started = state["step_count"]
+        steps = state["step_count"] - self.started
+        if self.phase == "settle":
+            if state["grounded"] and (math.hypot(*state["velocity"]) < BOT_REST_SPEED):
+                self.index = -1
+                self.next_leg(state)
+            elif steps > STEP_SLACK:
+                self.failed = f"did not settle: {state['ground_state']}"
+                self.phase  = "done"
+            return
+        leg = self.leg()
+        if self.phase == "walk":
+            self.walks[self.index].append(state)
+            bot = state["bot"]
+            if (bot is not None) and (not bot["plan_pending"]) and (bot["state"] != "following") and (bot["goal"] is not None) \
+                    and same_float32(bot["goal"], leg.goal):
+                self.ended[self.index] = state
+                self.phase   = "rest" if bot["state"] == "arrived" else "hold"
+                self.started = state["step_count"]
+            elif steps > leg.max_steps:
+                self.failed = f"{leg.label}: still {bot['state'] if bot else None} after {leg.max_steps} steps at {[round(v, 3) for v in state['position']]}"
+                self.phase  = "done"
+            return
+        self.holds[self.index].append(state)
+        if self.phase == "rest":
+            if (state["horizontal_speed"] < BOT_REST_SPEED) or (steps > STEP_SLACK):
+                self.next_leg(state)
+        elif self.phase == "hold" and steps >= BOT_HOLD_STEPS:
+            self.next_leg(state)
+
+
+def step_bots(editor, runs, label, before_step=None, deadline_seconds=1800.0):
+    """One fixed step per editor frame (manual time) until every run is done; every run's state read each step.
+    A batch's reads come before its own step. before_step(states), when given, returns extra calls for the next batch."""
+    deadline = time.monotonic() + deadline_seconds
+    extra = []
+    while any(not run.finished for run in runs):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"{label} did not finish")
+        calls = list(extra)
+        for run in runs:
+            if (not run.finished) and run.pending:
+                calls.append(run.goal_call())
+                run.pending = False
+        calls.append({"tool": "advance_time", "arguments": {"seconds": STEP_SECONDS}})
+        active = [run for run in runs if not run.finished]
+        calls += [{"tool": "get_character_state", "arguments": {"node_id": run.node_id}} for run in active]
+        reply = editor.call("batch", {"calls": calls})
+        errors = [result for result in reply["results"][:len(calls) - len(active)] if "error" in result]
+        if errors:
+            raise RuntimeError(f"{label}: {errors[:2]}")
+        states = {}
+        for run, result in zip(active, reply["results"][-len(active):]):
+            run.observe(result["result"])
+            states[run.name] = result["result"]
+        extra = before_step(states) if before_step is not None else []
+
+
+def segment_hits_rectangle(a, b, rect_min, rect_max):
+    """Seen from above: does the segment a - b ([x, y, z]) cross the rectangle [x, z] rect_min .. rect_max."""
+    for i in range(65):
+        t = i / 64.0
+        x = a[0] + ((b[0] - a[0]) * t)
+        z = a[2] + ((b[2] - a[2]) * t)
+        if (rect_min[0] <= x <= rect_max[0]) and (rect_min[1] <= z <= rect_max[1]):
+            return True
+    return False
+
+
+def evaluate_bot_run(run, ids, foot_height):
+    label = f"bots: {run.name}"
+    if run.failed is not None:
+        check(f"{label}: walks its legs", False, run.failed)
+    for index, leg in enumerate(run.legs):
+        walk  = run.walks[index]
+        hold  = run.holds[index]
+        ended = run.ended[index]
+        leg_label = f"{label}: {leg.label}"
+        if ended is None:
+            check(f"{leg_label}: ends {leg.expect}", False, f"{len(walk)} steps, did not end")
+            continue
+        bot = ended["bot"]
+        settings = ended["settings"]
+        last = hold[-1] if hold else ended
+        plans = last["bot"]["plan_count"] - run.plans_before[index]
+        check(f"{leg_label}: plans {leg.plans} time{'s' if leg.plans != 1 else ''} (once per goal set and navigation change)", plans == leg.plans,
+              f"{plans} plans")
+        if leg.expect == "arrive":
+            rest = last
+            distance = horizontal_distance(rest["position"], leg.goal)
+            # The feet rest on the surface within the characters' contact distance.
+            check(f"{leg_label}: arrives and rests within the arrival radius of the goal",
+                  (bot["state"] == "arrived") and (distance <= bot["arrival_radius"]) and (abs(rest["position"][1] - leg.goal[1]) <= foot_height)
+                  and rest["grounded"] and (rest["horizontal_speed"] < BOT_REST_SPEED) and (rest["bot"]["state"] == "arrived"),
+                  f"{bot['state']} {bot['failure']}, rest {[round(v, 3) for v in rest['position']]} {distance:.3f} m from the goal "
+                  f"(radius {bot['arrival_radius']:.2f}), y {rest['position'][1] - leg.goal[1]:+.3f}, speed {rest['horizontal_speed']:.4f}")
+            following = [s for s in walk if (s["bot"] is not None) and (s["bot"]["state"] == "following")]
+            if leg.grounded:
+                airborne = [s["step_count"] for s in following if not s["grounded"]]
+                check(f"{leg_label}: grounded at every step", (len(following) > 0) and (airborne == []),
+                      f"{len(following)} steps, airborne at {airborne[:5]}")
+            if leg.grounded_z is not None:
+                low_z, high_z = leg.grounded_z
+                inside = [s for s in following if low_z <= s["position"][2] <= high_z]
+                airborne = [s["step_count"] for s in inside if not s["grounded"]]
+                check(f"{leg_label}: grounded at every step (z {low_z:.2f} .. {high_z:.2f})", (len(inside) > 0) and (airborne == []),
+                      f"{len(inside)} steps, airborne at {airborne[:5]}")
+            if leg.via is not None:
+                via = leg.via
+                over = [s for s in following if (via["z"][0] <= s["position"][2] <= via["z"][1]) and s["grounded"]]
+                on_via = [s for s in over if s["ground_node_id"] == ids.get(via["node"])]
+                check(f"{leg_label}: grounded between z {via['z'][0]:.2f} and {via['z'][1]:.2f}, it stands on {via['node']}",
+                      (len(over) > 0) and (len(on_via) == len(over)), f"{len(on_via)} of {len(over)} steps")
+            if leg.detour and following:
+                first = following[0]["bot"]
+                straight = math.dist(first["corners"][0], first["corners"][-1])
+                check(f"{leg_label}: its path turns around the obstacle (a corner between start and goal, longer than the straight line)",
+                      (first["corner_count"] > 2) and (first["path_length"] > straight),
+                      f"{first['corner_count']} corners, path {first['path_length']:.2f} m, straight {straight:.2f} m")
+        elif leg.expect == "no_path":
+            drift = max((horizontal_distance(s["position"], ended["position"]) for s in hold), default=0.0)
+            check(f"{leg_label}: reports no path ({leg.failure}) and does not move",
+                  (bot["state"] == "no_path") and (bot["failure"] == leg.failure) and (len(hold) >= BOT_HOLD_STEPS) and (drift == 0.0)
+                  and all(s["bot"]["state"] == "no_path" for s in hold),
+                  f"{bot['state']} {bot['failure']}, moved {drift:.6f} m over {len(hold)} steps")
+        elif leg.expect == "stuck":
+            stuck_time = stuck_time_of(settings, bot["speed_scale"])
+            check(f"{leg_label}: the stuck time is the one derived from the settings",
+                  (bot["stuck_time"] is not None) and (abs(bot["stuck_time"] - stuck_time) <= float32_ulp(stuck_time)),
+                  f"{bot['stuck_time']} s, derived {stuck_time:.7f} s")
+            # Stopped: the first step its horizontal speed falls under 5 % of its speed after it walked at over half of it.
+            speed = bot_speed(settings, bot["speed_scale"])
+            walking = False
+            blocked = None
+            for s in walk:
+                if s["horizontal_speed"] > 0.5 * speed:
+                    walking = True
+                elif walking and (s["horizontal_speed"] < 0.05 * speed):
+                    blocked = s["step_count"]
+                    break
+            # The stuck time and the two steps of its rounding.
+            stuck_steps = math.ceil(stuck_time * FIXED_STEP_HZ) + 2
+            delay = (ended["step_count"] - blocked) if blocked is not None else None
+            check(f"{leg_label}: reports stuck within the stuck time of being stopped",
+                  (bot["state"] == "stuck") and (delay is not None) and (0 <= delay <= stuck_steps),
+                  f"{bot['state']}, stopped at step {blocked}, stuck at {ended['step_count']} ({delay} steps, at most {stuck_steps})")
+            # Braking to rest takes speed / ground_braking; then it stands still.
+            rest_steps = math.ceil(speed / settings["ground_braking"] * FIXED_STEP_HZ)
+            tail = hold[rest_steps:]
+            drift = max((math.dist(s["position"], tail[0]["position"]) for s in tail), default=1.0)
+            check(f"{leg_label}: then stands without pushing or planning again",
+                  (len(tail) >= BOT_HOLD_STEPS - rest_steps) and (drift == 0.0) and all(s["bot"]["state"] == "stuck" for s in hold)
+                  and (hold[-1]["bot"]["stuck_count"] == 1),
+                  f"moved {drift:.6f} m over {len(tail)} steps, stuck reports {hold[-1]['bot']['stuck_count'] if hold else None}")
+
+
+def check_bot_speed(run, label):
+    """The fastest horizontal speed of the run's first walk is the bot's speed: the controller's target speed."""
+    walk = run.walks[0]
+    if not walk:
+        check(label, False, "no walk")
+        return
+    settings = walk[0]["settings"]
+    expected = bot_speed(settings, walk[-1]["bot"]["speed_scale"])
+    fastest = max(s["horizontal_speed"] for s in walk)
+    tolerance = speed_rounding(walk)
+    check(label, abs(fastest - expected) <= tolerance, f"fastest {fastest:.6f} m/s, expected {expected:.6f} within {tolerance:.6f}")
+
+
+def replay_as_scripted(editor, scene, run, start, yaw):
+    """The bot's input at every recorded step given to a scripted character from the same start: the same controller
+    gives the same trajectory."""
+    by_step = {s["step_count"]: s for s in run.states}
+    last_step = max(by_step)
+    twin = editor.call("character_create", {"scene_name": scene, "name": f"{run.name} twin", "position": start, "yaw": yaw, "kind": "player"})["node_id"]
+    editor.wait_idle()
+    started = play(editor, scene)
+    differing = []
+    compared = 0
+    for step in range(1, last_step + 2):
+        calls = []
+        if step <= last_step:
+            recorded = by_step[step]["input"]
+            arguments = {"node_id": twin, "move": recorded["move"], "speed_scale": recorded["speed_scale"]}
+            if recorded["facing_yaw"] is not None:
+                arguments["facing_yaw"] = recorded["facing_yaw"]
+            calls.append({"tool": "character_set_input", "arguments": arguments})
+            calls.append({"tool": "advance_time", "arguments": {"seconds": STEP_SECONDS}})
+        calls.append({"tool": "get_character_state", "arguments": {"node_id": twin}})
+        state = editor.call("batch", {"calls": calls})["results"][-1]["result"]
+        bot_state = by_step.get(state["step_count"])
+        if bot_state is None:
+            continue
+        compared += 1
+        if (state["position"] != bot_state["position"]) or (state["yaw"] != bot_state["yaw"]):
+            differing.append(f"step {state['step_count']}: twin {state['position']}, bot {bot_state['position']}")
+    stop(editor, scene)
+    check(f"bots: a scripted character given the {run.name} bot's input at every step walks the bot's trajectory exactly (one controller, two drivers)",
+          started["playing"] and (compared >= last_step) and (differing == []),
+          f"{compared} steps compared, {len(differing)} differ: {differing[:2]}")
+
+
+def run_bots(editor, level_path):
+    import creation_27_character_test_level as asset
+
+    scene = editor.load(level_path)
+    navigation = editor.scene_settings(scene)["export_settings"]["navigation"]
+    level = asset.make_level(navigation)
+    job = editor.call("navigation_build", {"scene_name": scene})
+    status = wait_navigation_job(editor, job["job_id"])
+    editor.wait_idle()
+    check("bots: the navigation mesh builds", status.get("state") == "done", f"{status.get('state')} {status.get('error', '')}")
+    ids = {}
+    for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]:
+        if (node["name"] not in ids) or (node.get("type") == "Mesh"):
+            ids[node["name"]] = node["id"]
+    foot_height = asset.FOOT_HEIGHT
+
+    # --- routes: one bot per navigable station type, the unreachable goal and the unclimbable ledge, all at once ---
+    routes = []
+    for name in ("ramp_half", "ramp_under", "stairs"):
+        station = level.station(name)
+        down_z = sorted([station["goal"][2], station["return_goal"][2]])
+        routes.append((name, station, {}, [
+            Bot_leg("up", station["goal"], "arrive", via=station.get("via")),
+            Bot_leg("back down", station["return_goal"], "arrive", grounded=True, grounded_z=down_z)]))
+    for name in ("bowl", "ridge"):
+        station = level.station(name)
+        routes.append((name, station, {}, [Bot_leg("across", station["goal"], "arrive", grounded_z=station["descent_z"])]))
+    station = level.station("bridge")
+    routes.append(("bridge", station, {}, [Bot_leg("over the bridge", station["goal"], "arrive", via=station["via"])]))
+    station = level.station("door_wide")
+    # Half speed: the bot's behaviour value scales its walk.
+    routes.append(("door_wide", station, {"bot_speed_scale": 0.5}, [Bot_leg("through the doorway", station["goal"], "arrive")]))
+    station = level.station("ledge_climb")
+    routes.append(("ledge_climb", station, {}, [Bot_leg("up the ledge", station["goal"], "arrive")]))
+    station = level.station("rock")
+    routes.append(("rock", station, {}, [Bot_leg("around the rock", station["goal"], "arrive", detour=True)]))
+    station = level.station("door_narrow")
+    routes.append(("door_narrow", station, {}, [Bot_leg("behind the narrow doorway", station["goal"], "no_path", failure="different_islands")]))
+
+    # The ledge in (max_climb, max_climb + a cell]: ledge_over when the navigation mesh joins it; otherwise the case is
+    # made: a bot whose own climb is under the ledge_low block the navigation mesh joins.
+    over = level.station("ledge_over")
+    over_path = editor.call("navigation_find_path", {"scene_name": scene, "start": over["start"], "end": over["goal"]})
+    if bool(over_path.get("found")) and bool(over_path.get("complete")):
+        print(f"  the navigation mesh joins ledge_over ({level.ledge_over:.2f} m): its bot walks into it", flush=True)
+        routes.append(("ledge_over", over, {}, [Bot_leg("onto the ledge over the climb", over["goal"], "stuck")]))
+    else:
+        low = level.station("ledge_low")
+        climb = level.ledge_low - asset.LENGTH_MARGIN
+        print(f"  the navigation mesh does not join ledge_over ({over_path.get('reason')}): a bot with max_climb {climb:.2f} at ledge_low "
+              f"({level.ledge_low:.2f} m, joined)", flush=True)
+        routes.append(("ledge_low_unclimbable", low, {"settings": {"max_climb": climb}},
+                       [Bot_leg("onto a ledge over its climb", low["goal"], "stuck")]))
+
+    runs = []
+    for name, station, extra, legs in routes:
+        arguments = {"scene_name": scene, "name": f"Bot {name}", "position": station["start"], "yaw": yaw_of_move(station["move"]), "kind": "bot"}
+        arguments.update(extra)
+        created = editor.call("character_create", arguments)
+        runs.append(Bot_run(name, created["node_id"], legs, station["start"], created["settings"], created["bot"]["speed_scale"]))
+    editor.wait_idle()
+    refusal = editor.refusal("character_set_goal", {"node_id": runs[0].node_id, "goal": [0.0, 0.0, 0.0]})
+    check("bots: character_set_goal is refused before play", (refusal is not None) and ("not playing" in refusal), f"{refusal}")
+
+    editor.call("advance_time", {"mode": "manual"})
+    started = play(editor, scene)
+    check("bots: game_play plays every character, without a player",
+          (started["playing_count"] == started["character_count"]) and (started["player_node_id"] is None), f"{started}")
+    player_id = ids.get(level.markers["player"]["name"])
+    refusal = editor.refusal("character_set_goal", {"node_id": player_id, "goal": [0.0, 0.0, 0.0]})
+    check("bots: character_set_goal is refused for a character that is not a bot", (refusal is not None) and ("not a bot" in refusal), f"{refusal}")
+    step_bots(editor, runs, "bots routes")
+    for run in runs:
+        evaluate_bot_run(run, ids, foot_height)
+    check_bot_speed(next(run for run in runs if run.name == "door_wide"), "bots: a bot walks at its bot speed scale (0.5) times the walk speed")
+    stop(editor, scene)
+
+    # --- one controller, two drivers: the rock bot's walk replayed by a scripted character from the same start ---
+    rock = next(run for run in runs if run.name == "rock")
+    rock_station = level.station("rock")
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [rock.node_id]})
+    editor.wait_idle()
+    replay_as_scripted(editor, scene, rock, rock_station["start"], yaw_of_move(rock_station["move"]))
+
+    # --- replan: two bots and no player; a goal change and a navigation mesh rebuild mid-path ---
+    goal_start, goal_a, goal_b = [-6.0, 0.01, -27.0], [-34.0, 0.0, -27.0], [-12.0, 0.0, -29.0]
+    rebuild_start, rebuild_goal = [-6.0, 0.01, -21.0], [-34.0, 0.0, -21.0]
+    goal_created    = editor.call("character_create", {"scene_name": scene, "name": "Goal Bot", "position": goal_start, "yaw": -0.5 * math.pi, "kind": "bot"})
+    rebuild_created = editor.call("character_create", {"scene_name": scene, "name": "Rebuild Bot", "position": rebuild_start, "yaw": -0.5 * math.pi, "kind": "bot"})
+    goal_bot, rebuild_bot = goal_created["node_id"], rebuild_created["node_id"]
+    editor.wait_idle()
+    # The goal change plans once more, and the rebuild once more for each bot that follows then.
+    goal_run    = Bot_run("goal change", goal_bot, [Bot_leg("to goal A, then B", goal_a, "arrive", plans=3)], goal_start,
+                          goal_created["settings"], goal_created["bot"]["speed_scale"])
+    rebuild_run = Bot_run("navigation rebuild", rebuild_bot, [Bot_leg("across the rebuilt mesh", rebuild_goal, "arrive", plans=2)], rebuild_start,
+                          rebuild_created["settings"], rebuild_created["bot"]["speed_scale"])
+    started = play(editor, scene)
+    check("bots: a second play without a player plays both bots", started["player_node_id"] is None, f"{started}")
+    replan = {"goal_sent": None, "goal_plans": None, "goal_checked": False, "rebuilt": None, "rebuild_checked": False, "both_following": False}
+
+    def before_step(states):
+        goal_state    = states.get("goal change")
+        rebuild_state = states.get("navigation rebuild")
+        if (goal_state is not None) and (rebuild_state is not None) and goal_state["bot"] and rebuild_state["bot"] \
+                and (goal_state["bot"]["state"] == "following") and (rebuild_state["bot"]["state"] == "following"):
+            replan["both_following"] = True
+        if (goal_state is not None) and (goal_state["bot"] is not None) and (goal_state["bot"]["state"] == "following"):
+            bot = goal_state["bot"]
+            if (replan["goal_sent"] is None) and (bot["remaining_length"] < 0.5 * bot["path_length"]):
+                replan["goal_sent"]  = goal_state["step_count"]
+                replan["goal_plans"] = bot["plan_count"]
+                goal_run.legs[0].goal = goal_b
+                return [{"tool": "character_set_goal", "arguments": {"node_id": goal_bot, "goal": goal_b}}]
+            # A batch's reads come before its own step: the plan shows once a read finds it no longer pending.
+            if (replan["goal_sent"] is not None) and (not replan["goal_checked"]) and (goal_state["step_count"] > replan["goal_sent"]) \
+                    and (not bot["plan_pending"]):
+                replan["goal_checked"] = True
+                # The plan ran at the start of the step this read follows, from the position the previous read gave; on
+                # open floor the start snapped onto the mesh lies straight below it.
+                planned_from = goal_run.states[-2]["position"]
+                check("bots: a goal change mid-path plans once again, to the new goal from where the bot is",
+                      (bot["plan_count"] == replan["goal_plans"] + 1) and (horizontal_distance(bot["corners"][-1], goal_b) == 0.0)
+                      and (horizontal_distance(bot["corners"][0], planned_from) == 0.0),
+                      f"plans {replan['goal_plans']} -> {bot['plan_count']}, path {bot['corners'][0]} .. {bot['corners'][-1]}, planned from {planned_from}")
+        if replan["goal_checked"] and (replan["rebuilt"] is None) and (rebuild_state is not None) and (rebuild_state["bot"] is not None) \
+                and (rebuild_state["bot"]["state"] == "following"):
+            # No step runs while the box goes in and the mesh rebuilds (manual time).
+            plans = {"goal change": goal_state["bot"]["plan_count"], "navigation rebuild": rebuild_state["bot"]["plan_count"]}
+            old_corners = rebuild_state["bot"]["corners"]
+            cx, cz = REBUILD_BOX["center"]
+            sx, sz = REBUILD_BOX["size"]
+            editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [sx, REBUILD_BOX["height"], sz],
+                                         "position": [cx, 0.5 * REBUILD_BOX["height"], cz], "motion_mode": "static", "name": "Rebuild Box"})
+            editor.wait_idle()
+            rebuild_job = editor.call("navigation_build", {"scene_name": scene})
+            rebuild_status = wait_navigation_job(editor, rebuild_job["job_id"])
+            pending = {name: character_state(editor, node_id)["bot"]["plan_pending"] for name, node_id in (("goal change", goal_bot), ("navigation rebuild", rebuild_bot))}
+            check("bots: the navigation mesh rebuilds during play, and both following bots are told to plan again",
+                  (rebuild_status.get("state") == "done") and all(pending.values()), f"{rebuild_status.get('state')} {rebuild_status.get('error', '')}, pending {pending}")
+            replan["rebuilt"] = {"step": rebuild_state["step_count"], "plans": plans, "old_corners": old_corners}
+            return []
+        if (replan["rebuilt"] is not None) and (not replan["rebuild_checked"]) and (rebuild_state is not None) \
+                and (rebuild_state["step_count"] > replan["rebuilt"]["step"]) and (not rebuild_state["bot"]["plan_pending"]):
+            replan["rebuild_checked"] = True
+            bot = rebuild_state["bot"]
+            box_min = [REBUILD_BOX["center"][0] - 0.5 * REBUILD_BOX["size"][0], REBUILD_BOX["center"][1] - 0.5 * REBUILD_BOX["size"][1]]
+            box_max = [REBUILD_BOX["center"][0] + 0.5 * REBUILD_BOX["size"][0], REBUILD_BOX["center"][1] + 0.5 * REBUILD_BOX["size"][1]]
+            corners = bot["corners"]
+            old_hit = any(segment_hits_rectangle(a, b, box_min, box_max) for a, b in zip(replan["rebuilt"]["old_corners"], replan["rebuilt"]["old_corners"][1:]))
+            new_hit = any(segment_hits_rectangle(a, b, box_min, box_max) for a, b in zip(corners, corners[1:]))
+            check("bots: after the rebuild the bot plans once again, around the new box its old path crossed",
+                  (bot["plan_count"] == replan["rebuilt"]["plans"]["navigation rebuild"] + 1) and old_hit and (not new_hit) and (bot["state"] == "following"),
+                  f"plans {replan['rebuilt']['plans']['navigation rebuild']} -> {bot['plan_count']}, old path crosses the box {old_hit}, "
+                  f"new {new_hit}, {len(corners)} corners")
+        return []
+
+    step_bots(editor, [goal_run, rebuild_run], "bots replan", before_step)
+    check("bots: the two bots follow their paths at the same time in the player-less play", replan["both_following"], "")
+    check("bots: the goal change was made mid-path", replan["goal_checked"], f"{replan['goal_sent']}")
+    check("bots: the rebuild was made mid-path", replan["rebuild_checked"], f"{replan['rebuilt']}")
+    for run in (goal_run, rebuild_run):
+        evaluate_bot_run(run, ids, foot_height)
+    check_bot_speed(goal_run, "bots: a bot walks at the walk speed on flat ground (the controller's target speed)")
+    stop(editor, scene)
+
+    # --- the player and a bot in one play ---
+    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})
+    editor.call("character_set_goal", {"node_id": goal_bot, "goal": goal_a})
+    editor.call("advance_time", {"seconds": 60 * STEP_SECONDS})
+    editor.wait_frames(2)
+    player = character_state(editor, player_id)
+    bot    = character_state(editor, goal_bot)
+    check("bots: the player and a bot play at once, driven by the player's driver and the bot driver",
+          started["playing"] and player["playing"] and bot["playing"] and (player["driver"] == "player") and (bot["driver"] == "bot")
+          and (bot["bot"] is not None) and (bot["bot"]["state"] == "following") and (player["bot"] is None),
+          f"player {player['driver']}, bot {bot['driver']} {bot['bot']['state'] if bot['bot'] else None}")
+    refusal = editor.refusal("character_set_input", {"node_id": goal_bot, "move": [0.0, -1.0]})
+    check("bots: character_set_input is refused for a bot with a goal", (refusal is not None) and ("scripted driver" in refusal), f"{refusal}")
+    stop(editor, scene)
+    editor.call("advance_time", {"mode": "wall_clock"})
+    editor.close(scene)
+    return scene
+
+
 # --- play ----------------------------------------------------------------------------------------------------------
 
 # The follow camera's values (Follow_camera_settings, doc/editor/game.md "Follow camera").
@@ -1184,13 +1680,14 @@ def main():
     parser.add_argument("--editor", default=None)
     parser.add_argument("--only-basic", action="store_true", help="run only the basic group")
     parser.add_argument("--only-stations", action="store_true", help="run only the stations group")
+    parser.add_argument("--only-bots", action="store_true", help="run only the bots group")
     parser.add_argument("--only-play", action="store_true", help="run only the play group")
     parser.add_argument("--level", default="res/editor/assets/character_test_level/character_test_level.glb",
                         help="the test level the stations group opens")
     parser.add_argument("--trace", action="append", default=[], help="print every step of the named station (repeatable)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     args = parser.parse_args()
-    run_all = not (args.only_basic or args.only_stations or args.only_play)
+    run_all = not (args.only_basic or args.only_stations or args.only_bots or args.only_play)
     editor_path = args.editor
     if editor_path is None:
         editor_path = next((path for path in DEFAULT_EDITORS if os.path.isfile(os.path.join(pav.REPO_ROOT, path))), DEFAULT_EDITORS[0])
@@ -1211,6 +1708,12 @@ def main():
             scene = run_stations(editor, os.path.join(pav.REPO_ROOT, args.level), args.trace)
             warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
             check("stations: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_bots:
+            log_start = len(pav.read_log())
+            scene = run_bots(editor, os.path.join(pav.REPO_ROOT, args.level))
+            warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
+            check("bots: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        # The play group exits the editor, so it runs last.
         if run_all or args.only_play:
             log_start = len(pav.read_log())
             scene = run_play(editor, os.path.join(pav.REPO_ROOT, args.level), work)

@@ -599,6 +599,8 @@ public:
     [[nodiscard]] auto get_navigation() -> Scene_navigation&;
     [[nodiscard]] auto get_navigation() const -> const Scene_navigation&;
 #endif
+    // The installed navigation mesh changed (Scene_navigation: install, flood, paint, clear): the bots plan again.
+    void on_navigation_mesh_changed();
     // The change site of every edit of the scene's export settings (Properties, MCP set_scene_settings).
     void on_export_settings_changed();
 

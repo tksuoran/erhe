@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/bot_types.hpp"
 #include "game/character_settings.hpp"
 
 #include "erhe_property/dependency_property.hpp"
@@ -65,6 +66,9 @@ public:
 
     static constexpr std::size_t setting_count = 16;
 
+    // The bot's behaviour values (Bot_settings), shown for a bot only.
+    static const erhe::property::Property<float> bot_speed_scale_property;
+
     // Every settings property with its Character_settings member, in the member order.
     [[nodiscard]] static auto get_setting_properties() -> const std::array<Character_setting_property, setting_count>&;
 
@@ -80,6 +84,9 @@ public:
 // The node's effective settings: a local value where the node holds one, the
 // scene's navigation agent value for the four capsule and walk limit fields, else the Character_settings default.
 [[nodiscard]] auto resolve_character_settings(const erhe::scene::Node& node) -> Character_settings;
+
+// The node's bot behaviour values: a local value where the node holds one, else the Bot_settings default.
+[[nodiscard]] auto resolve_bot_settings(const erhe::scene::Node& node) -> Bot_settings;
 
 // A new content Xform outside any scene carrying the character of `kind`; the caller inserts it with an undoable operation.
 [[nodiscard]] auto make_character_node(std::string_view name, Character_kind kind) -> std::shared_ptr<erhe::scene::Node>;

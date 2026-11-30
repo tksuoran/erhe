@@ -290,6 +290,7 @@ private:
     auto query_world_space_meshes             (const nlohmann::json& args) -> std::string;
     auto action_character_create              (const nlohmann::json& args) -> std::string;
     auto action_character_set_input           (const nlohmann::json& args) -> std::string;
+    auto action_character_set_goal            (const nlohmann::json& args) -> std::string;
     auto query_character_state                (const nlohmann::json& args) -> std::string;
     auto action_game_play                     (const nlohmann::json& args) -> std::string;
     auto action_game_stop                     (const nlohmann::json& args) -> std::string;

@@ -1,8 +1,12 @@
 #pragma once
 
+#include "game/bot_types.hpp"
+
 #include "erhe_physics/icharacter.hpp"
 
 #include <glm/glm.hpp>
+
+#include <cstddef>
 
 namespace editor {
 
@@ -19,6 +23,12 @@ public:
     erhe::physics::Character_ground_state ground_state {erhe::physics::Character_ground_state::in_air};
     bool                                  grounded     {false};
     bool                                  playing      {false};
+    // A bot's path: corners [path_first, path_first + path_count) of the collected path points.
+    bool                                  bot          {false};
+    Bot_state                             bot_state    {Bot_state::idle};
+    std::size_t                           path_first   {0};
+    std::size_t                           path_count   {0};
+    std::size_t                           path_corner  {0}; // the corner the bot walks toward, relative to path_first
 };
 
 } // namespace editor

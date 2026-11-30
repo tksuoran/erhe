@@ -2,12 +2,16 @@
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
+#include "game/bot_driver.hpp"
 #include "game/player_driver.hpp"
 #include "game/scripted_driver.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_save_service.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_resolve.hpp"
+#if defined(ERHE_USE_DETOUR)
+#   include "scene/scene_navigation.hpp"
+#endif
 
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/iworld.hpp"
@@ -21,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace editor {
 
@@ -41,8 +46,44 @@ void get_node_pose(const erhe::scene::Node& node, glm::vec3& out_position, float
 
 } // anonymous namespace
 
-Scene_characters::Scene_characters(Scene_root& scene_root)
+Scene_bot_path_source::Scene_bot_path_source(Scene_root& scene_root)
     : m_scene_root{scene_root}
+{
+}
+
+auto Scene_bot_path_source::find_path(const glm::vec3& start, const glm::vec3& goal, Navigation_path_result& out_path) -> bool
+{
+#if defined(ERHE_USE_DETOUR)
+    // The fixed steps run on the main thread, which the mesh's one Detour query needs.
+    erhe::utility::Thread_roles::assert_main_thread();
+    const Scene_navigation&                navigation = m_scene_root.get_navigation();
+    const std::shared_ptr<Navigation_mesh> mesh       = navigation.get_mesh();
+    if (!mesh) {
+        return false;
+    }
+    // The seeds' search extents: a bot's start and goal are found on the mesh as a seed is.
+    mesh->find_path(start, goal, navigation.get_settings().get_seed_search_half_extents(), out_path);
+    return true;
+#else
+    static_cast<void>(start);
+    static_cast<void>(goal);
+    static_cast<void>(out_path);
+    return false;
+#endif
+}
+
+auto Scene_bot_path_source::get_cell_height() const -> float
+{
+#if defined(ERHE_USE_DETOUR)
+    return m_scene_root.get_navigation().get_settings().cell_height;
+#else
+    return 0.0f;
+#endif
+}
+
+Scene_characters::Scene_characters(Scene_root& scene_root)
+    : m_scene_root     {scene_root}
+    , m_bot_path_source{scene_root}
 {
 }
 
@@ -474,6 +515,9 @@ void Scene_characters::apply_pending_teleports()
         }
         entry->controller->teleport(position, yaw);
         ++entry->teleport_count;
+        if (entry->driver) {
+            entry->driver->on_teleported();
+        }
         entry->written_position = position;
         entry->written_yaw      = yaw;
         entry->written          = true;
@@ -489,7 +533,7 @@ void Scene_characters::update_fixed_step(const float dt)
     ++m_step_count;
     for (const std::unique_ptr<Character_entry>& entry : m_entries) {
         if (entry->controller && entry->driver) {
-            entry->driver->update(entry->controller->get_state(), entry->input);
+            entry->driver->update(entry->controller->get_state(), dt, entry->input);
         }
     }
     for (const std::unique_ptr<Character_entry>& entry : m_entries) {
@@ -552,6 +596,48 @@ auto Scene_characters::set_scripted_input(const std::size_t node_id, const Chara
     return Character_input_result::applied;
 }
 
+auto Scene_characters::set_bot_goal(const std::size_t node_id, const std::optional<glm::vec3>& goal) -> Bot_goal_result
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    Character_entry* const entry = find_by_id(node_id);
+    if (entry == nullptr) {
+        return Bot_goal_result::no_character;
+    }
+    if (entry->kind != Character_kind::bot) {
+        return Bot_goal_result::not_bot;
+    }
+    if (!entry->controller) {
+        return Bot_goal_result::not_playing;
+    }
+    if (entry->is_player) {
+        return Bot_goal_result::player;
+    }
+    Bot_driver* bot_driver = dynamic_cast<Bot_driver*>(entry->driver.get());
+    if (bot_driver == nullptr) {
+        std::unique_ptr<Bot_driver> new_driver = std::make_unique<Bot_driver>(
+            m_bot_path_source, entry->controller->get_settings(), resolve_bot_settings(*entry->node)
+        );
+        bot_driver    = new_driver.get();
+        entry->driver = std::move(new_driver);
+    }
+    if (goal.has_value()) {
+        bot_driver->set_goal(goal.value());
+    } else {
+        bot_driver->clear_goal();
+    }
+    return Bot_goal_result::applied;
+}
+
+void Scene_characters::on_navigation_mesh_changed()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->driver) {
+            entry->driver->on_navigation_changed();
+        }
+    }
+}
+
 auto Scene_characters::get_report(const std::size_t node_id, Character_report& out_report) const -> bool
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
@@ -563,14 +649,28 @@ auto Scene_characters::get_report(const std::size_t node_id, Character_report& o
     out_report.node_name      = entry->node->get_name();
     out_report.kind           = entry->kind;
     out_report.has_controller = static_cast<bool>(entry->controller);
-    out_report.scripted       = (dynamic_cast<const Scripted_driver*>(entry->driver.get()) != nullptr);
     out_report.player         = entry->is_player;
+    out_report.bot_settings   = resolve_bot_settings(*entry->node);
+    out_report.driver         = "none";
+    out_report.scripted       = false;
+    out_report.bot.reset();
+    out_report.path_corners.clear();
     out_report.ground_node_id = entry->ground_node_id;
+    out_report.input          = entry->input;
     out_report.step_count     = m_step_count;
     out_report.teleport_count = entry->teleport_count;
     if (entry->controller) {
         out_report.state    = entry->controller->get_state();
         out_report.settings = entry->controller->get_settings();
+        if (entry->driver) {
+            Character_driver_description description{};
+            entry->driver->describe(out_report.state.position, description);
+            out_report.driver = description.name;
+            out_report.scripted = (std::string_view{description.name} == "scripted");
+            out_report.bot    = description.bot;
+            const std::span<const glm::vec3> corners = entry->driver->get_path_corners();
+            out_report.path_corners.assign(corners.begin(), corners.end());
+        }
     } else {
         out_report.state    = Character_state{};
         out_report.settings = resolve_character_settings(*entry->node);
@@ -651,9 +751,10 @@ auto Scene_characters::find_character_node(const std::size_t node_id) const -> e
     return (entry != nullptr) ? entry->node : nullptr;
 }
 
-void Scene_characters::collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes) const
+void Scene_characters::collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes, std::vector<glm::vec3>& out_path_points) const
 {
     out_shapes.clear();
+    out_path_points.clear();
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
     for (const std::unique_ptr<Character_entry>& entry : m_entries) {
         Character_debug_shape shape{};
@@ -668,6 +769,17 @@ void Scene_characters::collect_debug_shapes(std::vector<Character_debug_shape>& 
             shape.ground_state  = state.ground_state;
             shape.grounded      = state.is_grounded();
             shape.playing       = true;
+            if (entry->driver) {
+                Character_driver_description description{};
+                entry->driver->describe(state.position, description);
+                const std::span<const glm::vec3> corners = entry->driver->get_path_corners();
+                shape.bot         = description.bot.has_value();
+                shape.bot_state   = description.bot.has_value() ? description.bot->state : Bot_state::idle;
+                shape.path_first  = out_path_points.size();
+                shape.path_count  = corners.size();
+                shape.path_corner = description.bot.has_value() ? description.bot->corner_index : 0;
+                out_path_points.insert(out_path_points.end(), corners.begin(), corners.end());
+            }
         } else {
             get_node_pose(*entry->node, shape.position, shape.yaw);
             shape.radius = entry->radius;

@@ -20,7 +20,7 @@ auto Player_driver::get_controls() const -> const Player_controls&
     return m_controls;
 }
 
-void Player_driver::update(const Character_state&, Character_input& input)
+void Player_driver::update(const Character_state&, float, Character_input& input)
 {
     const float     forward_axis = (m_controls.move_forward ? 1.0f : 0.0f) - (m_controls.move_backward ? 1.0f : 0.0f);
     const float     right_axis   = (m_controls.move_right   ? 1.0f : 0.0f) - (m_controls.move_left     ? 1.0f : 0.0f);
@@ -36,6 +36,12 @@ void Player_driver::update(const Character_state&, Character_input& input)
     input.speed_scale    = 1.0f;
     input.jump_pressed   = m_jump_pending;
     m_jump_pending       = false;
+}
+
+void Player_driver::describe(const glm::vec3&, Character_driver_description& out_description) const
+{
+    out_description.name = "player";
+    out_description.bot.reset();
 }
 
 } // namespace editor

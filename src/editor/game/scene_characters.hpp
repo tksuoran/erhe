@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/bot_driver.hpp"
 #include "game/character_controller.hpp"
 #include "game/character_debug_shape.hpp"
 #include "game/character_driver.hpp"
@@ -82,6 +83,11 @@ public:
     Character_kind             kind      {Character_kind::none};
     bool                       has_controller{false};
     bool                       scripted  {false};
+    const char*                driver    {"none"}; // the driver's name (Character_driver::describe()), none without one
+    std::optional<Bot_report>  bot       {};  // with a bot driver
+    std::vector<glm::vec3>     path_corners;  // the path the driver follows
+    Bot_settings               bot_settings{}; // resolved from the node
+    Character_input            input{};        // what the driver asked for the last fixed step
     bool                       player    {false}; // the play's player
     Character_state            state     {};
     Character_settings         settings  {}; // the controller's while playing, else resolved from the node
@@ -107,6 +113,28 @@ enum class Character_input_result : unsigned int {
     no_character,
     not_playing,
     not_scripted
+};
+
+enum class Bot_goal_result : unsigned int {
+    applied = 0,
+    no_character,
+    not_playing,
+    not_bot,   // the node's kind is not bot
+    player     // the play's player
+};
+
+// A bot's plans on the scene's navigation mesh (doc/editor/character_controller.md "Bots"); main thread.
+class Scene_bot_path_source : public Bot_path_source
+{
+public:
+    explicit Scene_bot_path_source(Scene_root& scene_root);
+
+    // Implements Bot_path_source
+    [[nodiscard]] auto find_path(const glm::vec3& start, const glm::vec3& goal, Navigation_path_result& out_path) -> bool override;
+    [[nodiscard]] auto get_cell_height() const -> float override;
+
+private:
+    Scene_root& m_scene_root;
 };
 
 // The Character group's node system and the scene's play state (doc/editor/character_controller.md "Scene", "Play").
@@ -147,6 +175,10 @@ public:
     void notify_player_moved();
 
     [[nodiscard]] auto set_scripted_input(std::size_t node_id, const Character_input& input) -> Character_input_result;
+    // A bot's goal, or none to clear it; the first goal gives the bot a Bot_driver in place of the scripted one.
+    [[nodiscard]] auto set_bot_goal(std::size_t node_id, const std::optional<glm::vec3>& goal) -> Bot_goal_result;
+    // The scene's navigation mesh changed (Scene_root::on_navigation_mesh_changed()): the bots plan again.
+    void on_navigation_mesh_changed();
     [[nodiscard]] auto get_report        (std::size_t node_id, Character_report& out_report) const -> bool;
 
     // The node's driver while playing; false when the node has no controller.
@@ -162,8 +194,8 @@ public:
     // The node of the character with this node id, or nullptr.
     [[nodiscard]] auto find_character_node(std::size_t node_id) const -> erhe::scene::Node*;
 
-    // Clears and fills; the render phase calls it under the physics step mutex.
-    void collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes) const;
+    // Clears and fills both; the render phase calls it under the physics step mutex. Debug only: it may allocate.
+    void collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes, std::vector<glm::vec3>& out_path_points) const;
 
 private:
     [[nodiscard]] auto find      (const erhe::scene::Node& node) const -> Character_entry*;
@@ -179,6 +211,7 @@ private:
     void restore_bodies   (std::vector<Body_start>& body_starts);
 
     Scene_root&                                   m_scene_root;
+    Scene_bot_path_source                         m_bot_path_source;
     mutable ERHE_PROFILE_MUTEX(std::mutex,        m_mutex);
     // Registration order, so the steps visit the characters in the same order on every run.
     std::vector<std::unique_ptr<Character_entry>> m_entries;

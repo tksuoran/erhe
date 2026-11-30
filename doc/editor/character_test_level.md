@@ -101,8 +101,13 @@ from those states (a station starts once its character rests, grounded and
 still), that every character's node stands at its controller's position,
 the navigation expectations, and that the group logs no warning or error;
 `--trace` prints every step of a station. Both backends pass every check.
+`--only-bots` walks bots across the stations with goals instead of inputs
+(`doc/editor/character_controller.md` "Verification").
 
 Controller and navigation mesh agree on ledges except in the band
 (`max_climb`, `max_climb` + `cell_height`]: the navigation mesh resolves
 heights to one cell, so it may join a ledge there that the character does
-not climb (`ledge_over`, whose navigation is not checked).
+not climb (`ledge_over`, whose navigation is not checked). A bot sent over
+such a ledge reports `stuck` (`doc/editor/character_controller.md` "Bots");
+`character_verify.py --only-bots` sends one onto `ledge_over`, which the
+navigation mesh of the default agent joins.

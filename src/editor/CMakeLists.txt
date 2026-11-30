@@ -263,6 +263,9 @@ erhe_target_sources_grouped(
     init_status_display.hpp
     input_bindings_store.cpp
     input_bindings_store.hpp
+    game/bot_driver.cpp
+    game/bot_driver.hpp
+    game/bot_types.hpp
     game/character_controller.cpp
     game/character_controller.hpp
     game/character_debug_shape.hpp

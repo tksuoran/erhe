@@ -2722,11 +2722,14 @@ glTF round trip. Tests: `src/erhe/scene/test/test_lod_system.cpp`.
 `editor::Character` (`src/editor/game/character_properties.{hpp,cpp}`)
 registers a game character as an attached value group of the node (section
 4.23), owner type `Character`, holder type `erhe::scene::Node`, UI group
-`Character`, qualified `Character.kind` .. `Character.terminal_fall_speed`.
+`Character`, qualified `Character.kind` .. `Character.terminal_fall_speed`
+and `Character.bot_speed_scale`.
 `Character.kind` (enumeration `Character_kind`, `none` | `player` | `bot`,
 default `none`, does not inherit) is the KEY property; the other values are
 one float per `Character_settings` field, none inheriting, each taking
-`attached_group_visible_when(Character.kind)`. `radius`, `height`,
+`attached_group_visible_when(Character.kind)`, and the float
+`bot_speed_scale` (`Bot_settings`, read by `resolve_bot_settings(node)`),
+whose `visible_when` also asks for the kind `bot`. `radius`, `height`,
 `max_slope` and `max_climb` have a computed default (D31): the scene's
 navigation agent value. Readers go through `resolve_character_settings(node)`
 and `carries_character(node)`. Every value's `property_changed` is

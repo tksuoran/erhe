@@ -1822,7 +1822,7 @@ void Debug_visualizations::characters_visualization(const Render_context& contex
     {
         // Render phase: the next frame's physics steps write the controllers' state while this runs.
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> physics_step_lock{scene_root.get_physics_step_mutex()};
-        scene_root.get_scene_characters().collect_debug_shapes(m_character_shapes);
+        scene_root.get_scene_characters().collect_debug_shapes(m_character_shapes, m_character_path_points);
     }
     if (m_character_shapes.empty()) {
         return;
@@ -1836,6 +1836,11 @@ void Debug_visualizations::characters_visualization(const Render_context& contex
     constexpr glm::vec4 not_supported_color{1.00f, 0.50f, 0.10f, 1.0f};
     constexpr glm::vec4 in_air_color       {1.00f, 0.20f, 0.20f, 1.0f};
     constexpr glm::vec4 normal_color       {0.20f, 0.80f, 1.00f, 1.0f};
+    constexpr glm::vec4 path_color         {0.85f, 0.85f, 1.00f, 1.0f};
+    constexpr glm::vec4 path_stopped_color {1.00f, 0.20f, 0.20f, 1.0f}; // stuck or no path
+    constexpr glm::vec4 corner_color       {1.00f, 0.30f, 1.00f, 1.0f};
+    constexpr float     corner_size        {0.15f};
+    constexpr float     path_lift          {0.05f}; // above the corners, so the floor does not hide the lines
     const float         width = m_selection_node_axis_width;
     erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, 2, true, true});
     for (const Character_debug_shape& shape : m_character_shapes) {
@@ -1882,8 +1887,29 @@ void Debug_visualizations::characters_visualization(const Render_context& contex
         if (shape.playing) {
             line_renderer.add_line(normal_color, width, shape.position, normal_color, width, shape.position + (shape.ground_normal * normal_length));
         }
+        if (shape.bot && (shape.path_count > 0)) {
+            // The path's corners, the line from the bot to the corner it walks toward, and that corner's cross.
+            const bool      stopped    = (shape.bot_state == Bot_state::stuck) || (shape.bot_state == Bot_state::no_path);
+            const glm::vec4 line_color = stopped ? path_stopped_color : path_color;
+            const glm::vec3 lift{0.0f, path_lift, 0.0f};
+            for (std::size_t i = 1; i < shape.path_count; ++i) {
+                const glm::vec3 a = m_character_path_points[shape.path_first + i - 1] + lift;
+                const glm::vec3 b = m_character_path_points[shape.path_first + i] + lift;
+                line_renderer.add_line(line_color, width, a, line_color, width, b);
+            }
+            if (shape.path_corner < shape.path_count) {
+                const glm::vec3 c = m_character_path_points[shape.path_first + shape.path_corner] + lift;
+                if (shape.bot_state == Bot_state::following) {
+                    line_renderer.add_line(corner_color, width, shape.position + lift, corner_color, width, c);
+                }
+                line_renderer.add_line(corner_color, width, c - glm::vec3{corner_size, 0.0f, 0.0f}, corner_color, width, c + glm::vec3{corner_size, 0.0f, 0.0f});
+                line_renderer.add_line(corner_color, width, c - glm::vec3{0.0f, 0.0f, corner_size}, corner_color, width, c + glm::vec3{0.0f, 0.0f, corner_size});
+                line_renderer.add_line(corner_color, width, c, corner_color, width, c + glm::vec3{0.0f, 2.0f * corner_size, 0.0f});
+            }
+        }
     }
     m_character_shapes.clear();
+    m_character_path_points.clear();
 }
 
 void Debug_visualizations::connectors_visualization(const Render_context& context, const Scene_root& scene_root)

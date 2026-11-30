@@ -260,6 +260,7 @@ void Scene_navigation::install(
         update_status_text_locked();
     }
     replace_visualization(std::move(visualization));
+    m_scene_root.on_navigation_mesh_changed();
 }
 
 void Scene_navigation::install_loaded(
@@ -321,6 +322,7 @@ void Scene_navigation::install_loaded(
     // The saved settings and seeds against the opened scene's.
     on_export_settings_changed(m_scene_root.get_scene_settings().export_settings);
     on_seeds_changed();
+    m_scene_root.on_navigation_mesh_changed();
 }
 
 auto Scene_navigation::install_flood(
@@ -351,6 +353,7 @@ auto Scene_navigation::install_flood(
         update_status_text_locked();
     }
     replace_visualization(std::move(visualization));
+    m_scene_root.on_navigation_mesh_changed();
     return true;
 }
 
@@ -374,6 +377,7 @@ void Scene_navigation::clear()
         update_status_text_locked();
     }
     replace_visualization({});
+    m_scene_root.on_navigation_mesh_changed();
 }
 
 auto Scene_navigation::paint_polygons(
@@ -383,21 +387,27 @@ auto Scene_navigation::paint_polygons(
     std::vector<Navigation_area_change>&    out_changes
 ) -> std::size_t
 {
-    std::lock_guard<std::mutex> lock{m_mutex};
-    if (!m_mesh || (m_mesh != mesh)) {
-        return 0;
-    }
-    const std::span<const Navigation_polygon> mesh_polygons = m_mesh->get_polygons();
     std::size_t changed = 0;
-    for (const uint32_t polygon : polygons) {
-        const Navigation_area before = mesh_polygons[polygon].area_type;
-        if (m_mesh->set_polygon_area(polygon, area)) {
-            out_changes.push_back(Navigation_area_change{.polygon = polygon, .before = before, .after = area});
-            ++changed;
+    {
+        std::lock_guard<std::mutex> lock{m_mutex};
+        if (!m_mesh || (m_mesh != mesh)) {
+            return 0;
+        }
+        const std::span<const Navigation_polygon> mesh_polygons = m_mesh->get_polygons();
+        for (const uint32_t polygon : polygons) {
+            const Navigation_area before = mesh_polygons[polygon].area_type;
+            if (m_mesh->set_polygon_area(polygon, area)) {
+                out_changes.push_back(Navigation_area_change{.polygon = polygon, .before = before, .after = area});
+                ++changed;
+            }
+        }
+        if (changed > 0) {
+            reflood_locked();
         }
     }
+    // Outside the mutex: the characters' mutex is taken inside it on the fixed step's path.
     if (changed > 0) {
-        reflood_locked();
+        m_scene_root.on_navigation_mesh_changed();
     }
     return changed;
 }
@@ -408,17 +418,22 @@ auto Scene_navigation::apply_area_changes(
     const Navigation_paint_side                   side
 ) -> bool
 {
-    std::lock_guard<std::mutex> lock{m_mutex};
-    if (!m_mesh || (m_mesh != mesh)) {
-        return false;
-    }
     bool changed = false;
-    for (const Navigation_area_change& change : changes) {
-        const Navigation_area area = (side == Navigation_paint_side::before) ? change.before : change.after;
-        changed = m_mesh->set_polygon_area(change.polygon, area) || changed;
+    {
+        std::lock_guard<std::mutex> lock{m_mutex};
+        if (!m_mesh || (m_mesh != mesh)) {
+            return false;
+        }
+        for (const Navigation_area_change& change : changes) {
+            const Navigation_area area = (side == Navigation_paint_side::before) ? change.before : change.after;
+            changed = m_mesh->set_polygon_area(change.polygon, area) || changed;
+        }
+        if (changed) {
+            reflood_locked();
+        }
     }
     if (changed) {
-        reflood_locked();
+        m_scene_root.on_navigation_mesh_changed();
     }
     return true;
 }
