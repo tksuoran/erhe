@@ -1,5 +1,6 @@
 #include "game/follow_camera.hpp"
 
+#include "erhe_physics/icharacter.hpp"
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/iworld.hpp"
@@ -87,7 +88,7 @@ TEST_F(Follow_camera_fixture, boom_is_full_length_in_the_open)
     Follow_camera camera;
     camera.reset(0.3f);
     Follow_camera_pose pose;
-    camera.compute_pose(*m_world, glm::vec3{1.0f, 0.0f, 2.0f}, c_height, nullptr, pose);
+    camera.compute_pose(*m_world, glm::vec3{1.0f, 0.0f, 2.0f}, c_height, pose);
 
     const Follow_camera_settings& settings = camera.get_settings();
     EXPECT_FALSE(pose.shortened);
@@ -109,7 +110,7 @@ TEST_F(Follow_camera_fixture, boom_shortens_against_a_wall_and_returns_in_the_op
     Follow_camera camera;
     camera.reset(-0.5f * glm::pi<float>());
     Follow_camera_pose pose;
-    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, nullptr, pose);
+    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, pose);
 
     // The probe sphere touches the face: its center stops a radius in front of it (separation along the face normal).
     const Follow_camera_settings& settings = camera.get_settings();
@@ -129,23 +130,30 @@ TEST_F(Follow_camera_fixture, boom_shortens_against_a_wall_and_returns_in_the_op
     // Turning the camera half way round puts the boom over the open side.
     camera.look(-glm::pi<float>() / settings.look_radians_per_pixel, 0.0f);
     EXPECT_NEAR(std::remainder(camera.get_yaw() - (0.5f * glm::pi<float>()), glm::two_pi<float>()), 0.0f, 1.0e-4f);
-    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, nullptr, pose);
+    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, pose);
     EXPECT_FALSE(pose.shortened);
     EXPECT_EQ(pose.boom_length, settings.boom_length);
 }
 
-TEST_F(Follow_camera_fixture, ignored_body_does_not_shorten_the_boom)
+// Catches: a boom shortened by the player's own body or by another character passing behind it (D5: level geometry).
+TEST_F(Follow_camera_fixture, characters_do_not_shorten_the_boom)
 {
-    // A body around the pivot behind the character stands in for the character's own body.
-    IRigid_body* own_body = add_box(glm::vec3{0.3f, 0.9f, 0.3f}, glm::vec3{0.0f, 0.9f, 1.0f});
+    // A character standing behind the player, on the boom: a scene query that hits characters hits its body there.
+    erhe::physics::Character_create_info create_info;
+    create_info.position = glm::vec3{0.0f, 0.0f, 1.0f};
+    std::unique_ptr<erhe::physics::ICharacter> behind = m_world->create_character(create_info);
+    erhe::physics::Scene_query_filter hit_characters{};
+    erhe::physics::Scene_query_hit    hit{};
+    ASSERT_TRUE(m_world->cast_ray(glm::vec3{0.0f, 1.62f, 0.0f}, glm::vec3{0.0f, 0.0f, 4.0f}, hit_characters, hit));
+    ASSERT_EQ(hit.rigid_body, behind->get_body());
+
     Follow_camera camera;
     camera.reset(0.0f); // facing -Z, the boom goes toward +Z
     Follow_camera_pose pose;
-    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, nullptr, pose);
-    EXPECT_TRUE(pose.shortened);
-    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, own_body, pose);
+    camera.compute_pose(*m_world, glm::vec3{0.0f}, c_height, pose);
     EXPECT_FALSE(pose.shortened);
     EXPECT_EQ(pose.boom_length, camera.get_settings().boom_length);
+    behind.reset();
 }
 
 TEST_F(Follow_camera_fixture, look_turns_and_clamps_the_pitch)

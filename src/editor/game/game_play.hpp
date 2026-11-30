@@ -31,6 +31,7 @@ class App_context;
 class App_message_bus;
 class Game_play;
 class Scene_root;
+class Viewport_scene_view;
 
 enum class Player_move : unsigned int {
     forward = 0,
@@ -115,7 +116,7 @@ public:
     ~Game_play() noexcept override;
 
     // Main thread, prepare phase. `player` is a character node of the scene, or nullptr for play without a player.
-    [[nodiscard]] auto play(Scene_root& scene_root, erhe::scene::Node* player) -> Scene_play_result;
+    [[nodiscard]] auto play(Scene_root& scene_root, erhe::scene::Node* player, const Play_options& options = Play_options{}) -> Scene_play_result;
     [[nodiscard]] auto stop(Scene_root& scene_root) -> Scene_stop_result;
     // Stops the player's play, or plays the hovered (else the last hovered) viewport's scene with its first player.
     void toggle_play();
@@ -130,6 +131,9 @@ public:
     [[nodiscard]] auto is_player_scene     (const Scene_root& scene_root) const -> bool;
     [[nodiscard]] auto has_input_focus     () const -> bool;
     [[nodiscard]] auto get_follow_camera   (Follow_camera_report& out_report) const -> bool;
+
+    // ImGui time, inside the viewport window's child: the round's HUD over a viewport of the player's scene.
+    void draw_hud(const Viewport_scene_view& viewport_scene_view) const;
 
     // The commands' calls; false when no player plays, so the input goes on to the tools.
     auto on_move       (Player_move move, Key_state key_state) -> bool;

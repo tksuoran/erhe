@@ -47,9 +47,17 @@ static constexpr const char* c_motion_mode_strings[] = {
 extern const erhe::property::Enum_info c_motion_mode_enum_info;
 
 class Collision_filter;
+class ICharacter;
 class ICollision_shape;
 class IWorld;
 class Physics_material;
+
+// What a body is to a character (doc/erhe/physics.md "Characters"); none for every body a character does not own.
+enum class Character_body_role : unsigned int {
+    none = 0,
+    body,        // the character's own body: sensors and scene queries see it
+    touch_sensor // a sensor that reports the bodies of the other characters
+};
 
 // What a body is created from. Damping, wind receptivity and density are
 // not here: the physics material carries them (Physics_material), and a
@@ -72,6 +80,8 @@ public:
     bool                              is_sensor        {false};
     std::shared_ptr<Physics_material> physics_material {}; // shared material, the carrier of friction, restitution, damping, wind receptivity and density; none = the material defaults
     std::shared_ptr<Collision_filter> collision_filter {}; // shared collision-system filter
+    const ICharacter*                 character        {nullptr}; // the owner of a Character_bodies body, set with character_role
+    Character_body_role               character_role   {Character_body_role::none};
 };
 
 class IRigid_body

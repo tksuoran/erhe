@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 
 namespace erhe::physics {
     class Collision_filter;
@@ -27,7 +28,8 @@ public:
         const Character_settings&                                settings,
         const glm::vec3&                                         position,
         float                                                    yaw,
-        const std::shared_ptr<erhe::physics::Collision_filter>& collision_filter = {}
+        const std::shared_ptr<erhe::physics::Collision_filter>& collision_filter    = {},
+        std::optional<float>                                     touch_sensor_margin = {} // the character's touch sensor
     );
     ~Character_controller() noexcept;
 
@@ -43,6 +45,7 @@ public:
     [[nodiscard]] auto get_state    () const -> const Character_state&;
     [[nodiscard]] auto get_settings () const -> const Character_settings&;
     [[nodiscard]] auto get_character() -> erhe::physics::ICharacter&;
+    [[nodiscard]] auto get_character() const -> const erhe::physics::ICharacter&;
 
 private:
     [[nodiscard]] auto find_walkable_ground() -> bool; // sets m_walk_normal when it finds it

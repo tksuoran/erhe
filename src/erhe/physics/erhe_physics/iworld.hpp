@@ -24,6 +24,12 @@ class IRigid_body;
 class IRigid_body_create_info;
 class Transform;
 
+// Whether a scene query hits the characters' bodies (ICharacter::get_body()).
+enum class Query_characters : unsigned int {
+    hit = 0,
+    ignore
+};
+
 // Which bodies a scene query hits: those a body with collision_filter would collide with (doc/erhe/physics.md
 // "Scene queries"); never a sensor, never ignored_body.
 class Scene_query_filter
@@ -32,6 +38,7 @@ public:
     const IRigid_body*                ignored_body    {nullptr};
     // None collides like a body without a filter; compiled at first use (one allocation), re-read at each cast.
     std::shared_ptr<Collision_filter> collision_filter{};
+    Query_characters                  characters      {Query_characters::hit};
 };
 
 // The closest hit of a cast; a miss leaves has_hit false, fraction 1 and distance the cast length.
@@ -48,11 +55,18 @@ public:
 
 // Sensor (trigger volume) overlap event: another body started or stopped
 // overlapping a body created with IRigid_body_create_info::is_sensor = true.
+// sensor_character / other_character: the character that owns the sensor or
+// the other body (ICharacter::get_body(), get_touch_sensor()), else null.
+// remove_rigid_body() dispatches its exits itself, while the body is still a
+// live object; a character removes its bodies in its destructor, so such an
+// exit names a character that is being destroyed: compare that pointer only.
 class Trigger_event
 {
 public:
-    IRigid_body* sensor{nullptr};
-    IRigid_body* other {nullptr};
+    IRigid_body*      sensor          {nullptr};
+    IRigid_body*      other           {nullptr};
+    const ICharacter* sensor_character{nullptr};
+    const ICharacter* other_character {nullptr};
 };
 
 class IWorld
@@ -135,7 +149,8 @@ public:
 
     // True if body at transform interpenetrates any other body in the world
     // (body itself excluded), tested against those bodies at their current
-    // world positions.
+    // world positions. Sensors and the characters' bodies (ICharacter::get_body(),
+    // get_touch_sensor()), which nothing collides with, are no obstacles.
     [[nodiscard]] virtual auto would_body_intersect_world(
         const IRigid_body& body, const Transform& transform,
         float penetration_tolerance

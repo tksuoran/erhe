@@ -25,6 +25,7 @@ namespace {
 
 using editor::Bot_driver;
 using editor::Bot_failure;
+using editor::Bot_listener;
 using editor::Bot_path_source;
 using editor::Bot_report;
 using editor::Bot_settings;
@@ -109,6 +110,7 @@ public:
     Bot_settings       bot_settings{};
     glm::vec3          start       {0.0f};
     bool               floor       {true}; // a floor with its top at y = 0
+    Bot_listener*      listener    {nullptr};
 };
 
 // One character on static boxes and its bot driver.
@@ -125,7 +127,7 @@ public:
             add_box(glm::vec3{50.0f, 0.5f, 50.0f}, glm::vec3{0.0f, -0.5f, 0.0f});
         }
         m_controller = std::make_unique<Character_controller>(*m_world, m_settings, options.start, 0.0f);
-        m_driver     = std::make_unique<Bot_driver>(m_source, m_settings, options.bot_settings);
+        m_driver     = std::make_unique<Bot_driver>(m_source, m_settings, options.bot_settings, options.listener);
     }
 
     ~Bot_scene()
@@ -539,5 +541,61 @@ TEST(Bot_driver, the_stuck_time_does_not_fire_on_legitimate_progress)
         ASSERT_GT(scene.run_while_following(scene.steps_of(20.0f)), 0);
         EXPECT_EQ(scene.m_driver->get_state(), Bot_state::arrived);
         EXPECT_EQ(scene.m_driver->get_plan_count(), 1u);
+    }
+}
+
+namespace {
+
+class Recording_bot_listener : public Bot_listener
+{
+public:
+    void on_bot_stopped(const Bot_driver& driver, const Bot_state state) override
+    {
+        drivers.push_back(&driver);
+        states.push_back(state);
+    }
+
+    std::vector<const Bot_driver*> drivers;
+    std::vector<Bot_state>         states;
+};
+
+} // anonymous namespace
+
+// Catches: a stop the game's retargeting never hears of, a stop reported again at every step (a goal set per step), and
+// a report for the wrong driver.
+TEST(Bot_driver, tells_its_listener_each_stop_once)
+{
+    {
+        Recording_bot_listener listener;
+        Bot_scene scene{Bot_scene_options{.listener = &listener}};
+        scene.m_driver->set_goal(glm::vec3{0.0f, 0.0f, -4.0f});
+        for (int i = 0; i < 6 * 240; ++i) {
+            scene.step();
+        }
+        ASSERT_EQ(listener.states.size(), 1u);
+        EXPECT_EQ(listener.states[0], Bot_state::arrived);
+        EXPECT_EQ(listener.drivers[0], scene.m_driver.get());
+    }
+    {
+        Recording_bot_listener listener;
+        Bot_scene scene{Bot_scene_options{.listener = &listener}};
+        scene.add_box(glm::vec3{5.0f, 1.5f, 0.25f}, glm::vec3{0.0f, 1.5f, -3.25f});
+        scene.m_driver->set_goal(glm::vec3{0.0f, 0.0f, -6.0f});
+        for (int i = 0; i < 10 * 240; ++i) {
+            scene.step();
+        }
+        ASSERT_EQ(listener.states.size(), 1u);
+        EXPECT_EQ(listener.states[0], Bot_state::stuck);
+    }
+    {
+        Recording_bot_listener listener;
+        Bot_scene scene{Bot_scene_options{.listener = &listener}};
+        scene.m_source.has_mesh = false;
+        scene.m_driver->set_goal(glm::vec3{0.0f, 0.0f, -5.0f});
+        for (int i = 0; i < 240; ++i) {
+            scene.step();
+        }
+        ASSERT_EQ(listener.states.size(), 1u);
+        EXPECT_EQ(listener.states[0], Bot_state::no_path);
     }
 }

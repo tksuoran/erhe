@@ -14,6 +14,14 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   held keys on their both-edge key bindings and their Ready or running mouse gesture ends. `Command::is_focus_only()`
   - a command that takes input only while its host holds the focus; its bindings do not conflict with other hosts'
   (`doc/erhe/commands.md`).
+- `erhe::physics`: a character's bodies (`doc/erhe/physics.md` "Characters") - `ICharacter::get_body()`, the
+  kinematic capsule that follows the character and that sensors and scene queries see, and `get_touch_sensor()`, the
+  sensor of `Character_create_info::touch_sensor_margin`; `Character_bodies`, `Character_body_role`,
+  `Character_pair_side` and `do_character_bodies_interact()` (`character_bodies.hpp`);
+  `IRigid_body_create_info::character` and `character_role`; `Trigger_event::sensor_character` and
+  `other_character`; `Scene_query_filter::characters` with `Query_characters`. The Jolt backend's object layers
+  `CHARACTER` and `CHARACTER_MOVER` and `Jolt_world::OnContactValidate()`; `Box3d_world::get_query_body()` takes a
+  `Query_characters`.
 - `erhe::physics`: `ICharacter::find_walkable_floor()`, the normal of the walkable floor under a character, also over a
   stair nosing (`doc/erhe/physics.md` "Characters").
 - `erhe::physics`: characters (`doc/erhe/physics.md` "Characters") - `ICharacter` (with
@@ -594,6 +602,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_PRIMITIVE_INDEX` (doc/erhe/graphics.md "Draw records").
 
 ### Changed
+
+- `erhe::physics`: `IWorld::would_body_intersect_world()` counts no sensor and no character's body as an obstacle;
+  the Jolt backend's `Jolt_obstacle_body_filter`. The Jolt character no longer sets `mEnhancedInternalEdgeRemoval`
+  (it stopped the character dead at a convex edge between steep triangles); its body layer `CHARACTER` pairs with
+  `NON_MOVING` too, so a static sensor reports a character on both backends (`doc/erhe/physics.md` "Characters").
 
 - `erhe::terrain`: `Transport_parameters::cancel_requested` is also called at the start of each level, not only
   before each iteration (`doc/erhe/terrain.md` "Area transport").

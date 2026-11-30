@@ -8,11 +8,13 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../bot_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../character_controller.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../follow_camera.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../game.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../player_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../scripted_driver.cpp
     test_bot_driver.cpp
     test_character_controller.cpp
     test_follow_camera.cpp
+    test_game.cpp
     test_player_driver.cpp
     test_scripted_driver.cpp
 )

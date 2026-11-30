@@ -32,9 +32,12 @@ slot.
   and the two push boxes in the open.
 - Game content: `Player` at (3, 0, -8), `Bot 1` .. `Bot 3` further down the
   start area, the navigation seed `Navigation Seed` at (3, 0, -4), and the
-  plain marker nodes `pickup_1` .. `pickup_5` under `Pickups` on reachable
-  goals. Pickups do not exist yet: `doc/plans/simple_game.md` step 9 turns
-  the markers into pickups.
+  pickups `pickup_1` .. `pickup_5` under `Pickups`, 0.5 m above reachable
+  goals (the ramp_half plateau, the bowl's bottom, the island behind the
+  bridge, the stairs platform and the ledge_low block): each carries the
+  `Pickup` group with radius 0.5 m (`doc/editor/game.md` "Pickups") and is a
+  yellow icosahedron of radius 0.25 m without a body, flagged `pass_through`
+  so it is no navigation input.
 
 Every station walks toward -Z unless its move says otherwise. Values below
 are at the default agent (radius 0.3, height 1.8, slope 45, climb 0.4).

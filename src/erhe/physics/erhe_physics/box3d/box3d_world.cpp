@@ -5,6 +5,7 @@
 #include "erhe_physics/box3d/box3d_overlap_query.hpp"
 #include "erhe_physics/box3d/box3d_rigid_body.hpp"
 #include "erhe_physics/box3d/glm_conversions.hpp"
+#include "erhe_physics/character_bodies.hpp"
 #include "erhe_physics/physics_log.hpp"
 
 #include <fmt/format.h>
@@ -62,6 +63,13 @@ auto Box3d_world::custom_filter_callback(const b3ShapeId shape_id_a, const b3Sha
     const Box3d_rigid_body* body_b = static_cast<const Box3d_rigid_body*>(b3Body_GetUserData(b3Shape_GetBody(shape_id_b)));
     if ((body_a == nullptr) || (body_b == nullptr)) {
         return true;
+    }
+    // Contacts and sensor overlaps both come here.
+    if ((body_a->get_character_role() != Character_body_role::none) || (body_b->get_character_role() != Character_body_role::none)) {
+        return do_character_bodies_interact(
+            Character_pair_side{.character = body_a->get_character(), .role = body_a->get_character_role(), .is_sensor = b3Shape_IsSensor(shape_id_a)},
+            Character_pair_side{.character = body_b->get_character(), .role = body_b->get_character_role(), .is_sensor = b3Shape_IsSensor(shape_id_b)}
+        );
     }
     return world->m_filter_table.should_collide(body_a->get_filter_index(), body_b->get_filter_index());
 }
@@ -165,6 +173,16 @@ void Box3d_world::dispatch_body_events()
     }
 }
 
+auto Box3d_world::make_trigger_event(Box3d_rigid_body* sensor, Box3d_rigid_body* other) -> Trigger_event
+{
+    return Trigger_event{
+        .sensor           = sensor,
+        .other            = other,
+        .sensor_character = sensor->get_character(),
+        .other_character  = other->get_character()
+    };
+}
+
 void Box3d_world::dispatch_sensor_events()
 {
     const b3SensorEvents events = b3World_GetSensorEvents(m_world);
@@ -178,7 +196,7 @@ void Box3d_world::dispatch_sensor_events()
         }
         const int overlap_count = ++m_sensor_overlaps[Sensor_pair_key{sensor, other}];
         if ((overlap_count == 1) && m_on_trigger_enter_callback) {
-            m_on_trigger_enter_callback(Trigger_event{.sensor = sensor, .other = other});
+            m_on_trigger_enter_callback(make_trigger_event(sensor, other));
         }
     }
 
@@ -198,7 +216,7 @@ void Box3d_world::dispatch_sensor_events()
         if (entry->second <= 0) {
             m_sensor_overlaps.erase(entry);
             if (m_on_trigger_exit_callback) {
-                m_on_trigger_exit_callback(Trigger_event{.sensor = sensor, .other = other});
+                m_on_trigger_exit_callback(make_trigger_event(sensor, other));
             }
         }
     }
@@ -233,7 +251,7 @@ void Box3d_world::remove_rigid_body(IRigid_body* rigid_body)
         const Sensor_pair_key& key = entry->first;
         if ((key.first == body) || (key.second == body)) {
             if (m_on_trigger_exit_callback) {
-                m_on_trigger_exit_callback(Trigger_event{.sensor = key.first, .other = key.second});
+                m_on_trigger_exit_callback(make_trigger_event(key.first, key.second));
             }
             entry = m_sensor_overlaps.erase(entry);
         } else {
@@ -617,6 +635,10 @@ auto Box3d_world::overlap_candidate_callback(const b3ShapeId shape_id, void* con
     if ((candidate == nullptr) || (candidate == query_context->tested_body)) {
         return true; // keep going; the tested body cannot intersect itself
     }
+    // Sensors and the characters' bodies, which nothing collides with, are no obstacles.
+    if (b3Shape_IsSensor(shape_id) || (candidate->get_character_role() != Character_body_role::none)) {
+        return true;
+    }
     // A body reaches the callback once per shape, so dedupe. The candidate
     // count is small (one broad-phase hit list), so a linear scan beats a set.
     std::vector<const Box3d_rigid_body*>& candidates = query_context->world->m_overlap_candidates;
@@ -634,13 +656,21 @@ auto Box3d_world::get_query_filter() -> b3QueryFilter
     return query_filter;
 }
 
-auto Box3d_world::get_query_body(const b3ShapeId shape_id, const int filter_index, const IRigid_body* const ignored_body) const -> Box3d_rigid_body*
+auto Box3d_world::get_query_body(
+    const b3ShapeId          shape_id,
+    const int                filter_index,
+    const IRigid_body* const ignored_body,
+    const Query_characters   characters
+) const -> Box3d_rigid_body*
 {
     if (b3Shape_IsSensor(shape_id)) {
         return nullptr;
     }
     Box3d_rigid_body* const body = resolve_body(shape_id);
     if ((body == nullptr) || (body == ignored_body)) {
+        return nullptr;
+    }
+    if ((characters == Query_characters::ignore) && (body->get_character_role() != Character_body_role::none)) {
         return nullptr;
     }
     if (!m_filter_table.should_collide(filter_index, body->get_filter_index())) {
@@ -670,7 +700,7 @@ auto Box3d_world::cast_result_callback(
     static_cast<void>(triangle_index);
     static_cast<void>(child_index);
     Cast_query_context* const query_context = static_cast<Cast_query_context*>(context);
-    Box3d_rigid_body*   const body          = query_context->world->get_query_body(shape_id, query_context->filter_index, query_context->ignored_body);
+    Box3d_rigid_body*   const body          = query_context->world->get_query_body(shape_id, query_context->filter_index, query_context->ignored_body, query_context->characters);
     if (body == nullptr) {
         return -1.0f; // skip this shape and continue
     }
@@ -713,7 +743,8 @@ auto Box3d_world::cast_ray(
     Cast_query_context context{
         .world        = this,
         .filter_index = get_query_filter_index(filter),
-        .ignored_body = filter.ignored_body
+        .ignored_body = filter.ignored_body,
+        .characters   = filter.characters
     };
     b3World_CastRay(m_world, to_box3d(origin), to_box3d(translation), get_query_filter(), &Box3d_world::cast_result_callback, &context);
     if (context.body == nullptr) {
@@ -749,7 +780,8 @@ auto Box3d_world::cast_shape(
     Cast_query_context context{
         .world        = this,
         .filter_index = get_query_filter_index(filter),
-        .ignored_body = filter.ignored_body
+        .ignored_body = filter.ignored_body,
+        .characters   = filter.characters
     };
     for (const Box3d_cast_proxy& cast_proxy : m_cast_proxies) {
         const b3ShapeProxy proxy{cast_proxy.points.data(), cast_proxy.count, cast_proxy.radius};

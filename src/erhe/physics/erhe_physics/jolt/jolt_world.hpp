@@ -36,10 +36,12 @@ class Jolt_constraint;
 // but only if you do collision testing).
 namespace Layers {
 
-static constexpr uint8_t NON_MOVING    = 0u;
-static constexpr uint8_t MOVING        = 1u;
-static constexpr uint8_t NON_COLLIDING = 2u;
-static constexpr uint8_t NUM_LAYERS    = 3u;
+static constexpr uint8_t NON_MOVING      = 0u;
+static constexpr uint8_t MOVING          = 1u;
+static constexpr uint8_t NON_COLLIDING   = 2u;
+static constexpr uint8_t CHARACTER       = 3u; // the bodies a character owns (Character_bodies)
+static constexpr uint8_t CHARACTER_MOVER = 4u; // no body: the layer a character's own queries run in, which sees no CHARACTER
+static constexpr uint8_t NUM_LAYERS      = 5u;
 
 [[nodiscard]] auto get_layer(Motion_mode motion_mode) -> uint8_t;
 
@@ -123,6 +125,20 @@ private:
     std::unordered_set<uint64_t>                                    m_excluded_pairs;    // packed ordered SubGroupID pairs
 };
 
+// The obstacles of would_body_intersect_world(): every body but the tested one, the sensors and the characters' bodies.
+class Jolt_obstacle_body_filter final : public JPH::BodyFilter
+{
+public:
+    explicit Jolt_obstacle_body_filter(JPH::BodyID ignored_body_id);
+
+    // Implements JPH::BodyFilter
+    auto ShouldCollide      (const JPH::BodyID& body_id) const -> bool override;
+    auto ShouldCollideLocked(const JPH::Body& body)      const -> bool override;
+
+private:
+    JPH::BodyID m_ignored_body_id;
+};
+
 // The bodies a scene query or a character collides with: no sensor, not the ignored body, and only those the
 // collision group may collide with (the same test the simulation runs for a body pair).
 class Jolt_query_body_filter final : public JPH::BodyFilter
@@ -187,11 +203,8 @@ public:
     void OnBodyDeactivated(const JPH::BodyID& inBodyID, JPH::uint64 inBodyUserData) override;
 
     // Implements ContactListener
-    //auto OnContactValidate (const JPH::Body& inBody1, const JPH::Body& inBody2, const CollideShapeResult &inCollisionResult) -> JPH::ValidateResult override
-    //{
-    //    return ValidateResult::AcceptAllContactsForThisBodyPair;
-    //}
-
+    // A pair with a character's body interacts as do_character_bodies_interact() says; every other pair is accepted.
+    auto OnContactValidate (const JPH::Body& inBody1, const JPH::Body& inBody2, JPH::RVec3Arg inBaseOffset, const JPH::CollideShapeResult& inCollisionResult) -> JPH::ValidateResult override;
     void OnContactAdded    (const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings) override;
     void OnContactPersisted(const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings) override;
     void OnContactRemoved  (const JPH::SubShapeIDPair& inSubShapePair) override;
@@ -214,6 +227,8 @@ public:
     void update_collision_group(JPH::Body& body, const std::shared_ptr<Collision_filter>& filter);
 
 private:
+    class Sensor_pair;
+    [[nodiscard]] static auto make_trigger_event(const Sensor_pair& pair) -> Trigger_event;
     void dispatch_trigger_events();
     void dispatch_activation_events();
 
@@ -225,9 +240,11 @@ private:
     class Sensor_pair
     {
     public:
-        Jolt_rigid_body* sensor       {nullptr};
-        Jolt_rigid_body* other        {nullptr};
-        int              contact_count{0};
+        Jolt_rigid_body*  sensor          {nullptr};
+        Jolt_rigid_body*  other           {nullptr};
+        const ICharacter* sensor_character{nullptr};
+        const ICharacter* other_character {nullptr};
+        int               contact_count   {0};
     };
 
     class Pending_trigger_event

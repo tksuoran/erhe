@@ -12,6 +12,8 @@ Follow_camera::Follow_camera(const Follow_camera_settings& settings)
     , m_pitch      {settings.initial_pitch}
     , m_probe_shape{erhe::physics::ICollision_shape::create_sphere_shape_shared(settings.probe_radius)}
 {
+    // Level geometry only (D5 of doc/plans/simple_game.md): the player's own body and the other characters' pass.
+    m_filter.characters = erhe::physics::Query_characters::ignore;
 }
 
 void Follow_camera::reset(const float yaw)
@@ -45,7 +47,6 @@ void Follow_camera::compute_pose(
     erhe::physics::IWorld&            world,
     const glm::vec3&                  feet,
     const float                       character_height,
-    const erhe::physics::IRigid_body* ignored_body,
     Follow_camera_pose&               out_pose
 )
 {
@@ -55,7 +56,6 @@ void Follow_camera::compute_pose(
     const glm::vec3 back  = rotation * glm::vec3{0.0f, 0.0f, 1.0f};
     const glm::vec3 pivot = feet + glm::vec3{0.0f, m_settings.pivot_height_fraction * character_height, 0.0f};
 
-    m_filter.ignored_body = ignored_body;
     const bool hit = world.cast_shape(
         *m_probe_shape.get(),
         erhe::physics::Transform{glm::mat3{1.0f}, pivot},

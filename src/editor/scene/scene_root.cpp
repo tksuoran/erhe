@@ -339,6 +339,8 @@ Scene_root::Scene_root(
         m_physics_world->set_on_trigger_enter(
             [this](const erhe::physics::Trigger_event& event) {
                 add_trigger_event(true, event);
+                // The game's round reads the enters after the world step (doc/editor/game.md "Rules").
+                m_scene_characters->on_trigger_enter(event);
             }
         );
         m_physics_world->set_on_trigger_exit(
@@ -2799,6 +2801,8 @@ void Scene_root::update_physics_simulation_fixed_step(const double dt, const Phy
     m_node_physics_system->begin_simulation_steps();
     m_physics_world->update_fixed_step(dt);
     m_node_physics_system->end_simulation_steps();
+    // The round's rules on this step's trigger enters, outside the world's step (doc/editor/game.md "Rules").
+    m_scene_characters->after_world_step();
 }
 
 void Scene_root::apply_wind_forces(const float dt, const Physics_config& physics)
@@ -2881,6 +2885,7 @@ void Scene_root::after_physics_simulation_steps()
     }
     // Outside the owner writes: the player's observer writes a camera node.
     m_scene_characters->notify_player_moved();
+    m_scene_characters->apply_pickup_visibility();
 }
 
 auto Scene_root::layers() -> Scene_layers&

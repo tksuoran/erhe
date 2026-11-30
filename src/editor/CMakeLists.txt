@@ -277,8 +277,12 @@ erhe_target_sources_grouped(
     game/character_state.hpp
     game/follow_camera.cpp
     game/follow_camera.hpp
+    game/game.cpp
+    game/game.hpp
     game/game_play.cpp
     game/game_play.hpp
+    game/pickup_properties.cpp
+    game/pickup_properties.hpp
     game/player_driver.cpp
     game/player_driver.hpp
     game/scene_characters.cpp

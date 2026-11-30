@@ -132,11 +132,13 @@ touches the player sends the player back to the start.
   collision filter, filling a caller-owned result. The follow camera, the
   bots' line of sight and the test level checks use them.
 - D7 Game rules. Pickups and the bots' touch are sensor bodies read through
-  the trigger events. A sensor detects rigid bodies only, so step 9 gives
-  the character a body the sensors see (Jolt: the `CharacterVirtual` inner
-  body) and reports it in the trigger event. `Game` holds the score, the start point and the play
-  result, and draws a small ImGui HUD. It updates on the trigger events and
-  on the play state changes.
+  the trigger events. A sensor detects rigid bodies only, so each character
+  has a body the sensors see (`ICharacter::get_body()`, a kinematic capsule
+  that follows it on both backends; on Jolt a body placed as the
+  `CharacterVirtual` inner body is, `doc/erhe/physics.md` "Characters"), and
+  the trigger event names its character. `Game` holds the score, the start
+  point and the play result; `Game_play` draws a small ImGui HUD from it. It
+  updates on the trigger events and on the play state changes.
 - D8 MCP. `character_create`, `character_set_input`, `character_set_goal`,
   `get_character_state`, `game_play`, `game_stop`, `get_game_state` let a
   script drive and read everything a user can, which is what the verify
@@ -202,8 +204,8 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
 5. Built: the test level, `scripts/creations/creation_27_character_test_level.py`
    (`make_level()` derives every station from the navigation agent values),
    its scene `res/editor/assets/character_test_level/` and
-   `doc/editor/character_test_level.md`. The pickups are marker nodes
-   `pickup_<n>` until step 9.
+   `doc/editor/character_test_level.md`. Step 9 made the pickups `Pickup`
+   items.
 6. Built: `character_verify.py --only-stations`, the controller stations
    with the navigation mesh against each outcome (R4), passing on both
    backends. The controller walks along the floor with no press into it and
@@ -229,7 +231,13 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
    `Character_input`, and one that makes no progress for the stuck time
    derived from its settings reports `stuck` and stands, which is how a path
    over a ledge in (`max_climb`, `max_climb` + a cell] ends.
-9. Game rules, pickups, HUD; the `--only-game` group (D7).
+9. Built: the round of the collection game (D7, `doc/editor/game.md`
+   "Rules", "Pickups", "HUD"): the characters' bodies and touch sensors in
+   `erhe::physics`, the `Pickup` group, `Game`, the bots' goals following the
+   player at events, and `character_verify.py --only-game` on both backends.
+   The Jolt character no longer stops dead at the foot corner of a ramp too
+   steep to walk, where the navigation mesh routes with no margin against
+   steep ground (`doc/erhe/physics.md` "Characters").
 10. Final pass: the full unit test executables, the full verify script,
     `ctest`, the documents (one for the character controller and one for
     the game under `doc/editor/`, indexed in `doc/README.md`, with the

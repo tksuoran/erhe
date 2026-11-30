@@ -26,13 +26,24 @@ public:
     [[nodiscard]] virtual auto get_cell_height() const -> float = 0;
 };
 
+class Bot_driver;
+
+// Told when a bot driver stops following: it arrived, found no path or is stuck. Called from Bot_driver::update().
+class Bot_listener
+{
+public:
+    virtual ~Bot_listener() noexcept = default;
+    virtual void on_bot_stopped(const Bot_driver& driver, Bot_state state) = 0;
+};
+
 // Fills a character's input from a path to its goal (doc/editor/character_controller.md "Bots"). Plans run at the
 // events listed there, never per step.
 class Bot_driver : public Character_driver
 {
 public:
     // character_settings: the controller's settings, from which the following radii and times are derived.
-    Bot_driver(Bot_path_source& path_source, const Character_settings& character_settings, const Bot_settings& bot_settings);
+    // listener, when given, is told each stop and must outlive the driver.
+    Bot_driver(Bot_path_source& path_source, const Character_settings& character_settings, const Bot_settings& bot_settings, Bot_listener* listener = nullptr);
 
     // Plans at the next update() unless the bot follows (or has arrived by) a path planned for a goal within the
     // arrival radius of `goal`.
@@ -73,6 +84,7 @@ private:
     void follow   (const Character_state& state, float dt, Character_input& input);
 
     Bot_path_source&         m_path_source;
+    Bot_listener*            m_listener         {nullptr};
     Character_settings       m_character_settings;
     float                    m_speed_scale      {1.0f};
     float                    m_arrival_radius   {0.0f}; // also the corner reach radius

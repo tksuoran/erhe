@@ -105,8 +105,9 @@ public:
     [[nodiscard]] auto get_filter_table ()       -> Box3d_collision_filter_table& { return m_filter_table; }
 
     // The erhe body of a shape a scene query or a character may hit (doc/erhe/physics.md "Scene queries"):
-    // null for a sensor, ignored_body, a body the filter does not collide with, or a shape without an erhe body.
-    [[nodiscard]] auto get_query_body(b3ShapeId shape_id, int filter_index, const IRigid_body* ignored_body) const -> Box3d_rigid_body*;
+    // null for a sensor, ignored_body, a body the filter does not collide with, a character's body the query ignores,
+    // or a shape without an erhe body.
+    [[nodiscard]] auto get_query_body(b3ShapeId shape_id, int filter_index, const IRigid_body* ignored_body, Query_characters characters) const -> Box3d_rigid_body*;
 
     // Category and mask bits that pass every shape whose body collides at all (Box3d_rigid_body's b3Filter).
     [[nodiscard]] static auto get_query_filter() -> b3QueryFilter;
@@ -143,6 +144,7 @@ private:
     // pending / dispatch scratch buffers are needed.
     void dispatch_body_events  ();
     void dispatch_sensor_events();
+    [[nodiscard]] static auto make_trigger_event(Box3d_rigid_body* sensor, Box3d_rigid_body* other) -> Trigger_event;
 
     // Resolves a shape back to the erhe body wrapping it. Returns nullptr for
     // a shape that is already destroyed or is not owned by an erhe body (the
@@ -176,6 +178,7 @@ private:
         const Box3d_world* world         {nullptr};
         int                filter_index  {Box3d_collision_filter_table::no_collision_filter};
         const IRigid_body* ignored_body  {nullptr};
+        Query_characters   characters    {Query_characters::hit};
         float              fraction      {1.0f};
         Box3d_rigid_body*  body          {nullptr};
         b3Pos              point         {};

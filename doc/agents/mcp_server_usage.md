@@ -957,11 +957,16 @@ removes them and restores the character nodes' start poses, the dynamic
 bodies' poses and velocities and the camera (refused while a save, Export or
 navigation build reads the scene), and
 `get_game_state` reads `playing`, the counts, `step_count`,
-`simulation_running`, `simulation_setting`, `player_node_id`, `input_focus`
-and the follow `camera` (position, target, boom length, whether the boom is
-shortened, yaw, pitch). Undo and redo are refused while a scene plays. A script drives the player with
-`key_press` and `mouse_drag` over the scene's viewport, the path real input
-takes (`doc/editor/game.md` "MCP").
+`simulation_running`, `simulation_setting`, `player_node_id`, `input_focus`,
+the follow `camera` (position, target, boom length, whether the boom is
+shortened, yaw, pitch) and the `round` of the collection game (`state` none,
+playing or won, `score`, `pickup_count`, `pickups_left`, `caught_count`,
+`start_position`, each pickup and each bot's goal). With a player,
+`game_play` runs a round unless `round` is false (`doc/editor/game.md`
+"Rules"). Undo and redo are refused while a scene plays. A script drives the
+player with `key_press` and `mouse_drag` over the scene's viewport, the path
+real input takes, or, with `game_play` `player_driver: "bot"`, with
+`character_set_goal` on the player (`doc/editor/game.md` "MCP").
 `character_set_input {node_id, move: [x, z], facing_yaw, speed_scale, jump}`
 drives a playing character until the next call (one jump per `jump` true);
 `character_set_goal {node_id, goal: [x, y, z]}` (or `{node_id, clear:
@@ -993,7 +998,10 @@ python3 scripts/mcp_call.py get_character_state '{"node_id":1494}'
 python3 scripts/mcp_call.py game_play '{"scene_name":"Default Scene","player_node_id":1493}'
 python3 scripts/mcp_call.py key_press '{"key":"w","hold_frames":60}'
 python3 scripts/mcp_call.py get_game_state '{"scene_name":"Default Scene"}'
-# -> {"player_node_id": 1493, "input_focus": true, "camera": {"boom_length": 4.0, "shortened": false, ...}, ...}
+# -> {"player_node_id": 1493, "input_focus": true, "camera": {"boom_length": 4.0, "shortened": false, ...},
+#     "round": {"state": "playing", "score": 0, "pickups_left": 5, "caught_count": 0, ...}, ...}
+python3 scripts/mcp_call.py game_play '{"scene_name":"Default Scene","player_node_id":1493,"player_driver":"bot"}'
+python3 scripts/mcp_call.py character_set_goal '{"node_id":1493,"goal":[9,2,-13.8]}'
 ```
 
 ### navigation_set_seed, get_navigation_status, navigation_build, navigation_clear, get_navigation_mesh, navigation_set_visualization, navigation_paint
@@ -1735,7 +1743,7 @@ use.
 | `key_press` | `key`, `modifiers`, `hold_frames` | A key chord as real input |
 | `type_text` | `text` | UTF-8 text events to whatever holds keyboard focus |
 | `inject_input_events` | `events` | Raw `erhe::window::Input_event` values with per-event `frame` offsets |
-| `get_input_state` | - | Injected pointer position, held buttons, modifiers, the stepping gesture, `active_tool`, `active_mouse_command`, `last_hovered_scene` (`doc/agents/mcp_ui_driving.md`) |
+| `get_input_state` | - | Injected pointer position, held buttons, modifiers, the stepping gesture, `active_tool`, `active_mouse_command`, `last_hovered_scene`, `hovered_scene` (`doc/agents/mcp_ui_driving.md`) |
 | `set_active_tool` | `tool` | Makes the named tool (as `active_tool` names it) the active tool, or none with null |
 | `list_input_bindings` | `filter` | Per user-bindable command: input kind, default and effective bindings, `modified`, conflicts (`doc/editor/input_bindings.md`) |
 | `set_command_bindings` | `command`, `bindings` | Replaces the command's bindings (`Binding_desc` text form, e.g. `key:ctrl+x`) |

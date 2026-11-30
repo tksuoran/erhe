@@ -92,6 +92,8 @@ public:
 
     // Public API
     auto get_jolt_body() const -> JPH::Body*;
+    [[nodiscard]] auto get_character     () const -> const ICharacter*;
+    [[nodiscard]] auto get_character_role() const -> Character_body_role;
 
     // Read by the world's contact listener on Jolt worker threads; see
     // Physics_material_snapshot.
@@ -120,6 +122,8 @@ private:
     std::shared_ptr<Physics_material>     m_physics_material;
     std::shared_ptr<Collision_filter>     m_collision_filter;
     Physics_material_snapshot             m_material_snapshot;
+    const ICharacter*                     m_character       {nullptr};
+    Character_body_role                   m_character_role  {Character_body_role::none};
 };
 
 } // namespace erhe::physics

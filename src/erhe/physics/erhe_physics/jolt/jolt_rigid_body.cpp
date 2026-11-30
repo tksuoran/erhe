@@ -62,6 +62,8 @@ Jolt_rigid_body::Jolt_rigid_body(
     , m_motion_mode     {create_info.motion_mode}
     , m_physics_material{create_info.physics_material}
     , m_collision_filter{create_info.collision_filter}
+    , m_character       {create_info.character}
+    , m_character_role  {create_info.character_role}
 {
     update_material_snapshot();
 
@@ -83,9 +85,11 @@ Jolt_rigid_body::Jolt_rigid_body(
         to_jolt(create_info.position),
         to_jolt(create_info.orientation),
         to_jolt(m_motion_mode),
-        create_info.enable_collisions
-            ? Layers::get_layer(m_motion_mode)
-            : Layers::NON_COLLIDING
+        !create_info.enable_collisions
+            ? Layers::NON_COLLIDING
+            : (m_character_role != Character_body_role::none)
+                ? Layers::CHARACTER
+                : Layers::get_layer(m_motion_mode)
     };
 
     // KHR_physics_rigid_bodies convention: an explicitly provided mass of 0 means infinite mass.
@@ -163,6 +167,16 @@ Jolt_rigid_body::~Jolt_rigid_body() noexcept
         JPH::BodyInterface& body_interface = get_body_interface();
         body_interface.DestroyBody(m_body->GetID());
     }
+}
+
+auto Jolt_rigid_body::get_character() const -> const ICharacter*
+{
+    return m_character;
+}
+
+auto Jolt_rigid_body::get_character_role() const -> Character_body_role
+{
+    return m_character_role;
 }
 
 auto Jolt_rigid_body::get_motion_mode() const -> Motion_mode
@@ -325,8 +339,8 @@ void Jolt_rigid_body::set_motion_mode(const Motion_mode motion_mode)
     m_motion_mode = motion_mode;
     m_body->SetMotionType(to_jolt(motion_mode));
     // The object layer goes with the motion type: a static body made dynamic in the static layer would pass through
-    // every static body. A body created without collisions stays out of them.
-    if (m_body->GetObjectLayer() != Layers::NON_COLLIDING) {
+    // every static body. A body created without collisions stays out of them, and a character's body in its own layer.
+    if ((m_body->GetObjectLayer() != Layers::NON_COLLIDING) && (m_body->GetObjectLayer() != Layers::CHARACTER)) {
         body_interface.SetObjectLayer(m_body->GetID(), Layers::get_layer(motion_mode));
     }
 

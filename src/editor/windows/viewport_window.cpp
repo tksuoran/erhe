@@ -13,6 +13,7 @@
 #include "level/kit_item_payload.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "game/game_play.hpp"
 #include "prefabs/prefab_library.hpp"
 #include "scene/scene_root.hpp"
 #include "time.hpp"
@@ -649,6 +650,11 @@ void Viewport_window::imgui()
     // of the viewport image in this child window's draw list.
     if ((m_app_context.mesh_component_selection_tool != nullptr) && viewport_scene_view) {
         m_app_context.mesh_component_selection_tool->draw_gesture_overlay(viewport_scene_view.get());
+    }
+
+    // The game round's HUD while a player plays this viewport's scene (doc/editor/game.md "HUD").
+    if ((m_app_context.game_play != nullptr) && viewport_scene_view) {
+        m_app_context.game_play->draw_hud(*viewport_scene_view.get());
     }
 
     ImGui::EndChild();

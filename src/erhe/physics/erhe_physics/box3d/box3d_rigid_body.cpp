@@ -77,6 +77,8 @@ Box3d_rigid_body::Box3d_rigid_body(Box3d_world& world, const IRigid_body_create_
     , m_debug_label     {create_info.debug_label}
     , m_motion_mode     {create_info.motion_mode}
     , m_is_sensor       {create_info.is_sensor}
+    , m_character       {create_info.character}
+    , m_character_role  {create_info.character_role}
     , m_explicit_mass   {create_info.mass}
     , m_inertia_override{create_info.inertia_override}
     , m_pending_linear_velocity {create_info.linear_velocity}

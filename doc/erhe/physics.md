@@ -11,7 +11,8 @@ a specific engine.
 ## Key Types
 - `IWorld` -- physics world: manages rigid bodies and constraints, steps simulation, debug draws;
   trigger (sensor) overlap callbacks via `set_on_trigger_enter()` / `set_on_trigger_exit()`
-  (`Trigger_event`, dispatched at the end of `update_fixed_step()`); per-pair collision
+  (`Trigger_event`, dispatched at the end of `update_fixed_step()`; it names the characters that own the sensor
+  or the other body, "Characters"); per-pair collision
   enable/disable via `set_collision_enabled()` (joint enableCollision = false); a new world's
   gravity is (0, -9.81, 0) on every backend, and `get_gravity()` reports the gravity the steps use
 - `IRigid_body` -- rigid body with mass, velocity, damping, motion mode, transform, shared
@@ -225,6 +226,21 @@ its world.
   `mass * gravity * dt` at the ground point, and the push on that body loses its part along
   gravity, so the ground carries the weight and nothing more in that direction. Sensors and bodies the collision filter rejects are
   never pushed.
+- Its bodies (`character_bodies.hpp`, `Character_bodies`, the same code on both simulating backends):
+  `get_body()` is a kinematic capsule at the character's capsule, made with
+  `IRigid_body_create_info::character` and `character_role` `body`; with
+  `Character_create_info::touch_sensor_margin` a sensor capsule that much larger, role `touch_sensor`
+  (`get_touch_sensor()`), comes with it. Both are placed at the feet by `teleport()` after every `update()` and
+  `set_position()`, and never sleep. `do_character_bodies_interact()` decides every pair with a character's
+  body, for contacts and sensor overlaps alike, whatever the bodies' motion types: a character's body interacts only
+  with a sensor that is no character's and with another character's touch sensor; a touch sensor only with another character's body. So
+  nothing collides with a character's body (no dynamic body rests on it or is pushed by it, no character is
+  stopped by it), a sensor reports it with the character in `Trigger_event::other_character` (a touch sensor's
+  events name its own character in `sensor_character`), and a character's moves, stair walks and floor casts
+  never see a character's body (`Query_characters::ignore`). Scene queries hit a character's body unless
+  `Scene_query_filter::characters` is `ignore` or it is the `ignored_body`. Trial placement
+  (`IWorld::would_body_intersect_world()`) counts neither a character's body nor any sensor as an obstacle. The null
+  backend's character has no bodies.
 - The character is destroyed before its world.
 
 Backends:
@@ -233,13 +249,24 @@ Backends:
   `StartTrackingContactChanges()` and `FinishTrackingContactChanges()` for the floor sticking
   rule above (`jolt/jolt_character.cpp`), with stair stepping up `max_climb`, stick to floor down
   `max_climb`, a supporting volume of the
-  bottom hemisphere, enhanced internal edge removal for triangle meshes, and the world's
+  bottom hemisphere, Jolt's active-edge test for triangle meshes (no
+  `mEnhancedInternalEdgeRemoval`: its contacts carry a face's normal while the sweep that validates each move
+  meets the same edge with the edge's normal, so at a convex edge between two steep triangles, such as a terrain
+  ramp's foot corner, the solver slides along the face and the sweep cuts every slide to nothing and the character
+  stops dead), and the world's
   temporary allocator, so a steady-state `update()` allocates nothing of its own. The character
   is created with zero `mMass` and `mMaxStrength`, since `CharacterVirtual` pushes once per contact
   in each of its moves (up to three times the bound per step, through the stair
   walk's moves), and erhe pushes from `GetActiveContacts()` after the update. A stair
   walk is undone with `SetPosition()` and `RefreshContacts()`, as a stick is. Two runs of the same inputs
-  give bit-equal positions (Jolt is built with `CROSS_PLATFORM_DETERMINISTIC`).
+  give bit-equal positions (Jolt is built with `CROSS_PLATFORM_DETERMINISTIC`). The bodies are
+  `Jolt_rigid_body`s in the object layer `CHARACTER` (a broad phase layer of its own), which pairs with
+  `NON_MOVING` and `MOVING` (the layers that hold sensors; `Jolt_world::OnContactValidate()` rejects the pairs the
+  rule above does not keep, and Jolt pairs a kinematic body with no static body but a sensor) and
+  with `CHARACTER` (touch sensors); `set_motion_mode()` keeps a body of the `CHARACTER` layer there; the character's own queries run in the query layer `CHARACTER_MOVER`, which
+  pairs with `NON_MOVING` and `MOVING` only. They are placed as `JPH::CharacterVirtual`'s inner body is
+  (`SetPositionAndRotation()` without activation) but are not that inner body, whose user data is the
+  character's: the world reads every body's user data as its `Jolt_rigid_body`.
 - Box3D: `Box3d_character` (`box3d/box3d_character.cpp`), erhe's update on Box3D's mover
   queries after Box3D's mover sample. It gathers the planes of the shapes within 0.02 m of the
   capsule (`b3World_CollideMover()` with the capsule grown by that margin), solves the rest of
@@ -251,7 +278,7 @@ Backends:
   its face's normal (the triangle's of a mesh, the hull face's that holds the point) and is a face
   contact when the two agree within 0.8 degrees. An edge or vertex contact lying on another contact's face,
   its boundary included (the shared edge of two triangles, the seam where two pieces meet, a
-  piece's edge on another's coplanar face), is dropped, as Jolt's enhanced internal edge removal
+  piece's edge on another's coplanar face), is dropped, as Jolt's active-edge test
   does; with no face contact at a crease the edge contacts stay, with their own normals. The slope of a contact is judged by its face's normal, or by its own when
   that points more up (a convex edge, a stair nosing). Ground steeper than `max_slope_angle`
   adds a vertical plane, placed before the contact's own plane so the solver removes the move
@@ -273,7 +300,9 @@ Backends:
   contacts it ends the update with. Only mesh and hull contacts get a face normal
   of their own; erhe creates no height-field or compound-mesh shapes on Box3D. The contacts sit in fixed-capacity arrays and Box3D steps single-threaded, so a
   steady-state `update()` allocates nothing and two runs of the same inputs give bit-equal
-  positions.
+  positions. The world's custom filter callback applies the bodies' rule above to contacts and sensor
+  overlaps, and the character's mover queries and floor cast skip every character's body
+  (`Box3d_world::get_query_body()` with `Query_characters::ignore`).
 - null: `Non_colliding_character` (`non_colliding_character.hpp`), which moves by velocity
   times `dt`, touches nothing and reports `in_air`.
 
@@ -286,7 +315,11 @@ ramp not climbed, a ledge of `max_climb` climbed and one 0.02 m higher not, a sw
 from 0.05 m to `max_climb` and none from 0.02 m above it to the capsule's height, the ground body leaving the world and being
 destroyed, the achieved velocity, teleport, determinism, the push bound per update and per body,
 a dynamic body too heavy to move, standing on a dynamic body, rising off the floor, more contacts
-than the Box3D character keeps).
+than the Box3D character keeps, a sensor reporting the character's body entering and leaving where the capsule
+meets it, its body holding up no dynamic body and stopping no other character, a touch sensor reporting the other
+characters' bodies only, scene queries hitting its body unless it is ignored, a static sensor reporting it, trial
+placement seeing no character's body and no sensor, a sleeping dynamic box its body passes through staying asleep
+and in place, sliding past the foot corner of a 50 degree ramp of a terrain-like mesh).
 
 ## Scene queries
 
@@ -300,14 +333,15 @@ starts inside a convex body hits it at fraction 0, with an undefined normal; a c
 inside a triangle mesh body does not hit that mesh from within. Both are called outside
 `update_fixed_step()`.
 
-`Scene_query_filter` selects the bodies: never a sensor, never `ignored_body`, and only the
+`Scene_query_filter` selects the bodies: never a sensor, never `ignored_body`, no character's body
+when `characters` is `Query_characters::ignore` ("Characters"), and only the
 bodies that a body carrying `collision_filter` collides with in the simulation (the same
 allow-list / deny-list test and layers; no filter collides like a body without one). The filter
 is held by `shared_ptr`, as bodies hold theirs. The world compiles it at its first use, which
 allocates once, and re-reads its lists at each cast, so an edit is seen by the next cast.
 
-- Jolt: `NarrowPhaseQuery::CastRay()` / `CastShape()` with a closest-hit collector, the moving
-  layer's broad phase and object layer filters and `Jolt_query_body_filter` (sensor, ignored
+- Jolt: `NarrowPhaseQuery::CastRay()` / `CastShape()` with a closest-hit collector, the broad phase and object layer filters of the query layer
+  `MOVING` (`CHARACTER_MOVER` when the filter ignores characters) and `Jolt_query_body_filter` (sensor, ignored
   body and the collision group test of `Jolt_group_filter`). Triangle back faces are not hit.
 - Box3D: `b3World_CastRay()` / `b3World_CastShape()` with a callback that skips sensors, the
   ignored body and the bodies the filter test rejects, and keeps the closest hit. The cast shape

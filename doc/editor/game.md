@@ -3,7 +3,9 @@
 Stability: experimental
 
 Playing a scene with a player inside the editor: the player's input
-commands, `Player_driver`, the follow camera and what a stop gives back. The
+commands, `Player_driver`, the follow camera, the round of the collection
+game (ruling G2 of `doc/plans/simple_game.md`) with its pickups and HUD, and
+what a stop gives back. The
 characters, their controllers and the play state they share with every play
 are [character_controller.md](character_controller.md); the level that proves
 them is [character_test_level.md](character_test_level.md). The code lives in
@@ -25,8 +27,11 @@ A scene plays with a player or without one, and one player plays at a time.
   it is shown or edited (the Physics window, MCP `toggle_physics` and
   `get_game_state`'s `simulation_setting`) and where startup clears it
   without static physics.
-- `Game_play::play(scene, player)` starts play through
-  `play_scene_characters()` (`doc/editor/character_controller.md` "Play"). With
+- `Game_play::play(scene, player, options)` starts play through
+  `play_scene_characters()` (`doc/editor/character_controller.md` "Play").
+  `Play_options` holds `round` (`Round_rules::on`, the default: with a player
+  a round runs, "Rules") and `player_driver` (`Player_driver_kind::input`, the
+  default, or `bot`: a script gives the player goals, "MCP"). With
   a player it is refused while a player plays in any scene, while the scene
   plays without a player, for a node that is not a character of the scene and
   for an inactive one; then the player's character gets a `Player_driver`
@@ -61,7 +66,8 @@ A scene plays with a player or without one, and one player plays at a time.
      of the scene gets a body from its pose when it returns.
 
   Then the characters' start poses are written through their current
-  parents. A body asleep at play and
+  parents, and each pickup the round collected gets back its visibility from
+  before the collect ("Pickups"). A body asleep at play and
   woken during it is restored awake with its recorded velocities, and the
   simulation puts it back to sleep. With a player the stop gives the input
   back and the camera node its local transform from play (its world
@@ -183,10 +189,10 @@ person orbit (ruling G4 of `doc/plans/simple_game.md`):
   stands the camera at the hit's distance, or at the boom length without a
   hit, so level geometry does not come between the camera and the
   character; on Box3D the probe ends 3.75 to 5 mm into the surface it hits
-  (`doc/erhe/physics.md` "Box3D backend"). Its `ignored_body` takes the
-  character's own body; a character has no body in the world yet
-  (`doc/plans/simple_game.md` step 9 gives it one), so `Game_play` passes
-  none. The boom returns to full length at the first pose without a hit.
+  (`doc/erhe/physics.md` "Box3D backend"). Only level geometry shortens it
+  (ruling D5 of `doc/plans/simple_game.md`): its filter ignores every
+  character's body (`Query_characters::ignore`, `doc/erhe/physics.md`
+  "Characters"), the player's own and the bots' passing behind it. The boom returns to full length at the first pose without a hit.
 - `Game_play` drives an existing viewport camera node of the scene: the
   hovered viewport's camera, else the last hovered one's, else that of the
   first viewport showing the scene; with none, the follow camera computes
@@ -201,24 +207,137 @@ person orbit (ruling G4 of `doc/plans/simple_game.md`):
   a save, Export or navigation build reads the scene, the camera node is not
   written.
 
+## Rules
+
+A round of the collection game runs while a player plays with
+`Play_options::round` on: the player collects the scene's pickups, every bot
+chases the player, and a bot that touches the player sends it back to its
+start; collecting every pickup wins. There is no lost state and no lives: a
+touch costs the walk back. A new round is a stop and a play.
+
+`Game` (`game.hpp`, in `editor_game_tests`) is the round: its state
+(`Round_state`: `none`, `playing`, `won`), the score (pickups collected), the
+pickup count, the caught count and the player's start point. It knows no
+scene; `Scene_characters` owns one per scene and tells it what the trigger
+events and the play changes mean, under the system's mutex.
+
+- Start, in `Scene_characters::play()` before the controllers are made: each
+  pickup node that is active and visible gets its sensor ("Pickups") and
+  counts; the player's start point is its node's pose at play. Each bot (kind
+  `bot`, not the player) then gets a controller with a touch sensor 0.05 m
+  larger than its capsule (`Character_create_info::touch_sensor_margin`) and
+  the player's position as its goal, through the call `character_set_goal`
+  uses. A bot that joins a playing round (a create, a reactivation) does the
+  same.
+- Enters: the scene's trigger callback hands each enter to
+  `Scene_characters::on_trigger_enter()` inside the world's step, which keeps
+  it; `after_world_step()`, which `Scene_root` calls right after the world's
+  step in the same fixed step, reads them. An enter of a pickup's sensor
+  counts toward the pickup's `player_enter_count` or `other_enter_count`
+  (`get_game_state`). Only an enter whose other character is the player's
+  is a round event: a pickup not collected yet (once per step), or a bot's
+  touch sensor. A bot in a pickup, a dynamic body in a sensor and every exit
+  change nothing.
+- One step's events apply in a fixed order, whatever order the world
+  reported them in (Jolt reports them from its job threads):
+  `Game::apply_step()` collects every pickup of the step first, then counts
+  at most one catch if the round still plays. So the last pickup and a touch
+  in one step win the round, and no catch follows. A catch teleports the
+  player to its start point (`Character_controller::teleport()`, a teleport
+  of `get_character_state`'s `teleport_count`; the writeback writes the node
+  there).
+- Goals: a bot's goal follows the player at two events, never per frame: the
+  player moved (`Scene_characters::write_node_transforms()`, the change site
+  of the player-moved notification), and a bot stopped
+  (`Bot_listener::on_bot_stopped()` of `Bot_driver`: arrived, no path or
+  stuck, kept during the driver's update and read by `after_world_step()`).
+  `Game::should_retarget_bot()`, which `Scene_characters` asks, gives a
+  stuck bot the player's position at once (a retry from where it stands,
+  which plans again, so a bot blocked by another one tries again after each
+  stuck time). At the other events the goal follows only when its shift to
+  the player exceeds both the arrival radius and a quarter
+  (`c_retarget_remaining_fraction`) of the bot's remaining path length
+  (`Bot_driver::get_remaining_length()`). A shift under a quarter of the
+  remaining path turns the bot's last leg by at most 14 degrees (asin 0.25)
+  and lengthens its walk by at most the shift, which the next plan takes
+  back; near the player the threshold falls to the arrival radius. On the
+  test level the bots' goals change 0.45 to 0.6 times a second while the
+  player walks (`--only-game`); one per arrival radius would be 13 a second
+  at the 4 m/s walk speed.
+- The last pickup wins the round: every bot's goal is cleared and the bots
+  stand; touches no longer count. The round stays won until the stop.
+- The player leaving the play during a round - its node deleted or
+  deactivated, its kind set to `none` - ends the round while play goes on
+  (`abort_round()`): `Round_state::none`, the sensors removed, every bot's
+  goal cleared, and the collected pickups' visibility given back after the
+  steps; the HUD goes with it.
+- A pickup added while a round runs is not part of it. A pickup that leaves
+  the scene or is deactivated during the round loses its sensor and, when not
+  collected, the count, and does not come back by a reactivation; a deleted
+  collected one keeps its score and gets its visibility back as it leaves.
+- The stop ends the round (`Round_state::none`, the counts 0), removes the
+  sensors and resets the play options; the next play starts a clean round.
+
+The trigger enters, the round events and the bot stops of a step are kept in
+persistent vectors, cleared at their use, so a steady-state step allocates
+nothing.
+
+## Pickups
+
+A pickup is the `Pickup` value group of a node (`pickup_properties.hpp`;
+`doc/erhe/property_system.md` section 4.31): `Pickup.enabled` is the key, and
+`Pickup.radius` (default 0.5 m, not below 0.05 m) is the radius of its sensor,
+a kinematic sensor sphere at the node's world origin that a round creates
+(`Scene_characters::start_round()`) and the stop removes. The radius is read
+when a round starts. `Scene_characters` is the group's node system: it keeps
+the pickups in registration order.
+
+A collected pickup's node is hidden after the steps:
+`Scene_characters::apply_pickup_visibility()`, which
+`Scene_root::after_physics_simulation_steps()` calls outside the physics step
+mutex. The node's visibility before the collect (its local value, or none) is
+recorded at the collect and written back by the stop, outside the system's
+mutex. A pickup that is hidden when a round starts is not in the round. The test level's
+pickups are icosahedron meshes without a body that carry `pass_through`, so
+they are no navigation input (`doc/editor/navigation.md` "Input") and hiding
+them leaves the navigation mesh current.
+
+## HUD
+
+`Game_play::draw_hud()`, called by `Viewport_window::imgui()` for each
+viewport, draws over a viewport of the player's scene while a round runs: a
+box at the top left with "Pickups n / N   Left l   Caught c" and a line of
+help, which after the win says the round is won and that F6 stops (play
+again for a new round). It reads `Scene_characters::get_round_report()` where
+it draws, so it keeps no copy of the round, and formats with
+`fmt::format_to_n()` into a stack buffer.
+
 ## MCP
 
 `src/editor/mcp/mcp_server_game.cpp`, as in
 `doc/editor/character_controller.md` "MCP":
 
-- `game_play {scene_name, player_node_id}` plays through
-  `Game_play::play()`; `player_node_id` names the player's character, and
-  without it play has no player. `game_stop` stops through
-  `Game_play::stop()`.
+- `game_play {scene_name, player_node_id, round, player_driver}` plays
+  through `Game_play::play()`; `player_node_id` names the player's character,
+  and without it play has no player. `round` (default true) runs the round
+  ("Rules"). `player_driver` `bot` makes the player a scripted player: it
+  starts with the scripted driver, and `character_set_goal` gives it goals
+  that a `Bot_driver` without a listener walks, as a bot's; the game counts it
+  as the player all the same. `game_stop` stops through `Game_play::stop()`.
 - `get_game_state` and the play and stop replies carry `simulation_running`
   (the scene steps: `App_scenes::is_simulating()`), `simulation_setting`
   (the editor's `Physics_config::dynamic_enable`), `player_node_id` (null
   without a player), `input_focus` (the game's commands hold the input) and
   `camera`: null without a player, else `{node_id` (the camera node driven,
   or null), `position`, `rotation_xyzw`, `target` (the pivot),
-  `boom_length`, `full_boom_length`, `shortened`, `yaw`, `pitch}`.
+  `boom_length`, `full_boom_length`, `shortened`, `yaw`, `pitch}`, and
+  `round`: `{state, score, pickup_count, pickups_left, caught_count,
+  start_position, player_driver, pickups: [{node_id, name, position,
+  in_round, collected, player_enter_count, other_enter_count}], bots:
+  [{node_id, name, playing, position, driver, state, goal, plan_count,
+  plan_pending, remaining_length, arrival_radius}]}`.
 - `get_character_state` reports `player`; `character_set_input` is refused
-  for the player's character, which is not scripted.
+  for the player's character driven by the input.
 
 A script drives the player with the input gesture tools over the viewport
 (`key_press`, `mouse_drag`, `inject_input_events`; `doc/agents/mcp_ui_driving.md`):
@@ -236,8 +355,30 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   open, looking at the pivot from behind at the initial pitch; the boom
   shortened by a wall behind (the probe's center a radius from the face on
   Jolt, 3.75 to 5 mm closer on Box3D, with float rounding the only slack) and
-  full again after a half turn; an ignored body that does not shorten it; the
+  full again after a half turn; a character's body on the boom, which a
+  query that hits characters hits, does not shorten it
+  (`characters_do_not_shorten_the_boom`); the
   look's turn direction and pitch clamp.
+- `editor_game_tests`: `Game.*`, each catching: a win before the last pickup
+  or never, a pickup counted twice and counting after the win
+  (`collecting_every_pickup_wins_and_each_counts_once`); a round without
+  pickups won at its start; a catch counted outside a playing round and a
+  stop that leaves counts for the next round
+  (`a_catch_counts_while_playing_and_a_new_round_starts_clean`); a deleted
+  pickup that keeps the round from being won (`a_dropped_pickup_leaves_the_count`);
+  a step's outcome that depends on the order of its enters - the last pickup
+  and a touch in either order win with no catch, a pickup and two touches in
+  either order give one pickup and one catch
+  (`a_steps_outcome_does_not_depend_on_the_order_of_its_enters`); and,
+  through `Game::should_retarget_bot()` with a real `Bot_driver`, a goal that
+  follows within the arrival radius or within a quarter of the remaining
+  path, a stuck bot that never retries, and a goal that falls behind: a
+  player walking from 2 m to 22 m away from a standing bot moves its goal at
+  most 1 + log(11) / log(1.25) times, one plan each, where one per arrival
+  radius would be 67
+  (`a_bot_goal_follows_the_player_by_its_shift_against_the_remaining_path`).
+  `Bot_driver.tells_its_listener_each_stop_once`: an arrival, a stuck stop and
+  a no-path stop each told once, for the right driver.
 - `erhe_commands_tests`: `Binding_overrides.input_focus_host_takes_the_input_while_set`
   and `Binding_overrides.focus_only_command_takes_input_only_with_the_focus_and_conflicts_with_its_host_only`.
 - `scripts/character_verify.py --only-play` (doc/editor/character_controller.md
@@ -253,7 +394,10 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   face within the backend's cast range; that a right drag of -314 px turns
   the yaw by 1.57 rad and the boom is full length; that W and D walk within
   0.5 degrees of the camera's forward and right; that a W held while the
-  pointer leaves the viewport stops moving the player; that Space jumps to
+  pointer leaves the viewport for another shown ImGui window (the largest that
+  does not overlap the viewport, from `get_imgui_windows`; none is a failure)
+  stops moving the player, with `get_input_state`'s `hovered_scene` no longer
+  the level; that Space jumps to
   the jump height (within 3 cm), a held Space jumps once and repeated
   presses of a held Space jump once; that a save is refused; and that
   `game_stop`, read in the same frame, gives back the pushed and the
@@ -265,7 +409,37 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   pose and its non-zero velocity at play come back bit-exactly. A body -
   plain node - body chain that play moves is at its world poses at play on
   the stop frame. The group ends with `request_exit` while a player plays:
-  the editor exits with code 0 and logs no error. Both backends pass.
+  the editor exits with code 0 and logs no error. It plays without the round
+  (`round` false); the exit plays with it. Both backends pass.
+- `scripts/character_verify.py --only-game`, on the character test level with
+  its navigation mesh built, under manual time with four fixed steps per
+  editor frame and every frame read: the level's five pickups are Pickup items
+  out of any round before play; a play with the level's player
+  (`player_driver` `bot`) starts a round of all five from the player's start,
+  with every bot's goal at the player and the follow camera's boom at full
+  length through the player's own body. With the bots standing (bot speed
+  scale 0), a bot teleported into a pickup is reported by that pickup's
+  sensor (`other_enter_count` 1) within the sensor's reach and does not
+  collect it. The player walks to each pickup in turn - from the bridge's
+  island to the stairs platform past the 50 degree ramp's foot corner - and
+  collects it, the score counting one per pickup, and the last one wins. At
+  every read every bot's goal lies within its retarget threshold of the
+  player, a changed goal is the player's position for a shift beyond the
+  threshold, and each bot's goal changes lie between the bounds the walk and
+  the thresholds give (float rounding: 8 float32 ulps of the coordinates);
+  after the win the bots stand idle and the collected pickups are hidden. A
+  collected pickup deleted then leaves the round with its score kept. The
+  stop, read in the same frame, ends the round; after an undo of the delete
+  brings that pickup back as a Pickup item, every pickup has its visibility
+  from before the round, and the player, the bots and the pickup nodes are at
+  their poses at play bit-exactly. A second round starts clean; a pickup
+  deactivated in it leaves it; the player walks 4 m from its start and
+  stands, the bots (speed back to the default) chase it, and the first touch
+  sends it back exactly to its start (one catch, one teleport) while the round
+  goes on, the bots then taking the start as their goal. The player deleted
+  then ends the round and the bots stand. The second stop and the undo of the
+  player's delete restore every node bit-exactly, and the group logs no
+  warning or error. Both backends pass.
 
 ## Future work
 

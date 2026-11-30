@@ -69,8 +69,9 @@ auto c_str(const Bot_failure failure) -> const char*
     }
 }
 
-Bot_driver::Bot_driver(Bot_path_source& path_source, const Character_settings& character_settings, const Bot_settings& bot_settings)
+Bot_driver::Bot_driver(Bot_path_source& path_source, const Character_settings& character_settings, const Bot_settings& bot_settings, Bot_listener* const listener)
     : m_path_source       {path_source}
+    , m_listener          {listener}
     , m_character_settings{character_settings}
     , m_speed_scale       {std::clamp(bot_settings.speed_scale, 0.0f, character_settings.max_speed_scale)}
 {
@@ -138,6 +139,9 @@ void Bot_driver::stop(const Bot_state state, const Bot_failure failure)
     m_failure = failure;
     if (state == Bot_state::stuck) {
         ++m_stuck_count;
+    }
+    if (m_listener != nullptr) {
+        m_listener->on_bot_stopped(*this, state);
     }
 }
 

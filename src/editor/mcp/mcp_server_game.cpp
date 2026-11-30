@@ -187,6 +187,57 @@ namespace {
     return json::array({q.x, q.y, q.z, q.w});
 }
 
+// The round of the collection game (doc/editor/game.md "MCP").
+[[nodiscard]] auto make_round_json(const Scene_characters& characters) -> json
+{
+    const Round_report round = characters.get_round_report();
+    std::vector<Pickup_report> pickup_reports;
+    characters.get_pickup_reports(pickup_reports);
+    json pickups = json::array();
+    for (const Pickup_report& pickup : pickup_reports) {
+        pickups.push_back(json{
+            {"node_id",   pickup.node_id},
+            {"name",      pickup.name},
+            {"position",  make_vec3_json(pickup.position)},
+            {"in_round",  pickup.in_round},
+            {"collected", pickup.collected},
+            {"player_enter_count", pickup.player_enter_count},
+            {"other_enter_count",  pickup.other_enter_count}
+        });
+    }
+    json bots = json::array();
+    for (const std::size_t node_id : characters.get_bot_node_ids()) {
+        Character_report report{};
+        if (!characters.get_report(node_id, report)) {
+            continue;
+        }
+        bots.push_back(json{
+            {"node_id",    node_id},
+            {"name",       report.node_name},
+            {"playing",    report.has_controller},
+            {"position",   make_vec3_json(report.state.position)},
+            {"driver",     report.driver},
+            {"state",      report.bot.has_value() ? json(c_str(report.bot->state)) : json(nullptr)},
+            {"goal",       report.bot.has_value() ? make_optional_vec3_json(report.bot->goal) : json(nullptr)},
+            {"plan_count", report.bot.has_value() ? json(report.bot->plan_count) : json(nullptr)},
+            {"plan_pending", report.bot.has_value() ? json(report.bot->plan_pending) : json(nullptr)},
+            {"remaining_length", report.bot.has_value() ? json(report.bot->remaining_length) : json(nullptr)},
+            {"arrival_radius", report.bot.has_value() ? json(report.bot->arrival_radius) : json(nullptr)}
+        });
+    }
+    return json{
+        {"state",          c_str(round.state)},
+        {"score",          round.score},
+        {"pickup_count",   round.pickup_count},
+        {"pickups_left",   round.pickups_left},
+        {"caught_count",   round.caught_count},
+        {"start_position", make_vec3_json(round.start_position)},
+        {"player_driver",  c_str(round.player_driver)},
+        {"pickups",        pickups},
+        {"bots",           bots}
+    };
+}
+
 [[nodiscard]] auto make_game_state_json(App_context& context, Scene_root& scene_root) -> json
 {
     const Scene_characters&                characters     = scene_root.get_scene_characters();
@@ -218,7 +269,8 @@ namespace {
         {"simulation_setting", context.editor_settings->physics.dynamic_enable},
         {"player_node_id",     player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)},
         {"input_focus",        player_scene && context.game_play->has_input_focus()},
-        {"camera",             camera}
+        {"camera",             camera},
+        {"round",              make_round_json(characters)}
     };
 }
 
@@ -392,7 +444,7 @@ auto Mcp_server::action_character_set_goal(const json& args) -> std::string
         const Bot_goal_result result = characters.set_bot_goal(node_id, goal);
         switch (result) {
             case Bot_goal_result::no_character: continue;
-            case Bot_goal_result::not_bot:      return make_error_content(fmt::format("Character {} is not a bot (character_create kind 'bot')", node_id));
+            case Bot_goal_result::not_bot:      return make_error_content(fmt::format("Character {} is not a bot (character_create kind 'bot') nor a player played with player_driver 'bot'", node_id));
             case Bot_goal_result::not_playing:  return make_error_content(fmt::format("Character {} has no controller: its scene '{}' is not playing (game_play)", node_id, scene_root->get_name()));
             case Bot_goal_result::player:       return make_error_content(fmt::format("Character {} is the play's player, driven by the player's input", node_id));
             case Bot_goal_result::applied:
@@ -484,7 +536,25 @@ auto Mcp_server::action_game_play(const json& args) -> std::string
             return make_error_content(fmt::format("game_play: node {} is not a character of '{}'", player_node_id, scene_root->get_name()));
         }
     }
-    const Scene_play_result result = m_context.game_play->play(*scene_root, player);
+    Play_options options{};
+    if (args.contains("round")) {
+        if (!args.at("round").is_boolean()) {
+            return make_error_content("'round' must be true or false");
+        }
+        options.round = args.at("round").get<bool>() ? Round_rules::on : Round_rules::off;
+    }
+    if (args.contains("player_driver") && !args.at("player_driver").is_string()) {
+        return make_error_content("'player_driver' must be 'input' or 'bot'");
+    }
+    const std::string player_driver = args.value("player_driver", "input");
+    if (player_driver == "input") {
+        options.player_driver = Player_driver_kind::input;
+    } else if (player_driver == "bot") {
+        options.player_driver = Player_driver_kind::bot;
+    } else {
+        return make_error_content("'player_driver' must be 'input' or 'bot'; got '" + player_driver + "'");
+    }
+    const Scene_play_result result = m_context.game_play->play(*scene_root, player, options);
     if (!result.started) {
         return make_error_content("game_play: " + result.refusal);
     }

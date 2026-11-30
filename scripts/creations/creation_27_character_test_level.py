@@ -5,7 +5,7 @@ A test LEVEL for the character controller (doc/editor/character_test_level.md,
 doc/plans/simple_game.md "Test level"): a height field terrain and level kit
 pieces laid out as stations, each exercising one item of R1 of the plan through
 the real terrain and kit collision, a navigation seed with a built navigation
-mesh, a player start, three bot starts and the pickup markers.
+mesh, a player start, three bot starts and the pickups of the collection game.
 
 The module is the DATA SOURCE of scripts/character_verify.py --only-stations,
 which imports it; importing it has no side effects. make_level(agent) returns
@@ -67,6 +67,12 @@ CHARACTER_PADDING    = 0.02  # Jolt's character padding and Box3D's contact marg
 # The foot of a face too steep to walk is a concave corner with the floor: the round bottom rests against the face
 # with the feet on the floor, within the characters' contact distance of it.
 FOOT_HEIGHT          = CHARACTER_PADDING
+
+# Pickups (doc/editor/game.md "Pickups"): the Pickup group's sensor sphere and the icosahedron drawn at its center,
+# which is no navigation input (pass_through).
+PICKUP_RADIUS        = 0.5
+PICKUP_MESH_RADIUS   = 0.25
+PICKUP_HEIGHT        = 0.5   # of the center above the ground
 
 # Terrain: 0.25 m samples, 4 x 2 regions of 64 samples (64 m along x, 32 m along z).
 TERRAIN_SPACING      = 0.25
@@ -490,7 +496,7 @@ class Level:
             "seed":    {"name": "Navigation Seed", "position": [x, 0.0, -4.0]},
             "player":  {"name": "Player", "position": [x, 0.0, -8.0]},
             "bots":    [{"name": f"Bot {n + 1}", "position": p} for n, p in enumerate(([x - 1.5, 0.0, -14.0], [x + 1.5, 0.0, -14.0], [x, 0.0, -20.0]))],
-            "pickups": [{"name": f"pickup_{n + 1}", "position": [p[0], p[1] + 0.5, p[2]]} for n, p in enumerate(pickups)],
+            "pickups": [{"name": f"pickup_{n + 1}", "position": [p[0], p[1] + PICKUP_HEIGHT, p[2]], "ground": list(p)} for n, p in enumerate(pickups)],
         }
 
     def station(self, name):
@@ -573,8 +579,15 @@ def build_markers(c, level):
     for bot in markers["bots"]:
         c.mutate("character_create", {"scene_name": c.scene, "name": bot["name"], "position": bot["position"], "yaw": YAW_FORWARD, "kind": "bot"})
     pickups = c.group("Pickups", [0.0, 0.0, 0.0])
+    material = c.make_material("Pickup", base_color=[1.0, 0.8, 0.1], emissive=[1.0, 0.7, 0.0], roughness=0.3)
     for pickup in markers["pickups"]:
-        c.mutate("create_node", {"scene_name": c.scene, "name": pickup["name"], "position": pickup["position"], "parent_node_id": int(pickups)})
+        created = c.mutate("create_shape", {"scene_name": c.scene, "shape": "regular_polyhedron", "kind": "icosahedron",
+                                            "radius": PICKUP_MESH_RADIUS, "name": pickup["name"], "position": pickup["position"],
+                                            "motion_mode": "none", "material_name": material, "parent_node_id": int(pickups)})
+        node_id = int(created.get("node_id", created.get("id")))
+        c.mutate("set_item_flags", {"scene_name": c.scene, "ids": [int(created.get("mesh_node_id", node_id))], "flags": ["pass_through"]})
+        c.mutate("set_item_property", {"item_id": node_id, "property": "Pickup.enabled", "value": True})
+        c.mutate("set_item_property", {"item_id": node_id, "property": "Pickup.radius", "value": PICKUP_RADIUS})
 
 
 def wait_navigation(c, job_id):

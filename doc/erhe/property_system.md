@@ -2737,6 +2737,22 @@ and `carries_character(node)`. Every value's `property_changed` is
 controllers while the scene plays - is owned by `editor::Scene_characters`,
 one per scene (`doc/editor/character_controller.md` "Scene").
 
+### 4.31 Pickup (attached to Node)
+
+`editor::Pickup` (`src/editor/game/pickup_properties.{hpp,cpp}`) registers a
+pickup of the collection game as an attached value group of the node (section
+4.23), owner type `Pickup`, holder type `erhe::scene::Node`, UI group
+`Pickup`, qualified `Pickup.enabled` and `Pickup.radius`. `Pickup.enabled`
+(bool, default false, does not inherit) is the KEY property; `Pickup.radius`
+(float, default 0.5 m, coerced to at least 0.05 m, does not inherit) takes
+`attached_group_visible_when(Pickup.enabled)`. Readers go through
+`read_pickup(node) -> std::optional<Pickup_data>` and `carries_pickup(node)`.
+Both values' `property_changed` is `erhe::scene::node_system_property_changed`;
+the runtime state - the sensors while a round runs - is owned by
+`editor::Scene_characters`, one per scene (`doc/editor/game.md` "Pickups").
+The values ride the node's `ERHE_node` `properties` map by their qualified
+names (D14).
+
 ## 5. Out of scope
 
 Kept out deliberately, as they are the WPF parts that serve XAML UI rather

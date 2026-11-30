@@ -753,7 +753,7 @@
     "name": "character_set_input"
   },
   {
-    "description": "Give a playing bot a goal, or clear it (doc/editor/character_controller.md \"Bots\"). The bot's first goal replaces its scripted driver with the bot driver, which plans a path on the scene's navigation mesh at its next fixed step and walks its corners; it plans again when the goal moves farther than its arrival radius, when the navigation mesh changes, when it is teleported, falls or leaves its path, and at a partial path's end, never per step. A goal off the mesh is reached at its point snapped onto the mesh. A bot reports idle, following, arrived, no_path (with the failure) or stuck (no progress toward its corner for the stuck time), and stands when not following. Refused for a character that is not of kind bot, whose scene is not playing, or that is the play's player. Returns {node_id, scene_name, goal, bot} with bot as in get_character_state.",
+    "description": "Give a playing bot a goal, or clear it (doc/editor/character_controller.md \"Bots\"). The bot's first goal replaces its scripted driver with the bot driver, which plans a path on the scene's navigation mesh at its next fixed step and walks its corners; it plans again when the goal moves farther than its arrival radius, when the navigation mesh changes, when it is teleported, falls or leaves its path, and at a partial path's end, never per step. A goal off the mesh is reached at its point snapped onto the mesh. A bot reports idle, following, arrived, no_path (with the failure) or stuck (no progress toward its corner for the stuck time), and stands when not following. The play's player takes goals too when game_play gave it player_driver 'bot' (a scripted player: it walks the goals' paths as a bot does). Refused for a character that is not of kind bot nor such a player, whose scene is not playing, or that is the play's player driven by the input. During a round of the collection game the game sets the bots' goals itself (doc/editor/game.md \"Rules\"). Returns {node_id, scene_name, goal, bot} with bot as in get_character_state.",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -798,7 +798,7 @@
     "name": "get_character_state"
   },
   {
-    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's transform and each dynamic body's node pose and velocities are recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The playing scene simulates whatever the editor's simulation setting, which play does not change; other scenes simulate as the setting says. Refused for a scene without a physics world or with static physics off, while a save or Export of the scene runs, and with a player while a player plays, while the scene plays without one, for a node that is not a character of the scene and for an inactive player. A save, Export, undo or redo while a scene plays is refused. Returns the get_game_state fields.",
+    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's transform and each dynamic body's node pose and velocities are recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The playing scene simulates whatever the editor's simulation setting, which play does not change; other scenes simulate as the setting says. With a player and round true (the default) a round of the collection game runs (doc/editor/game.md \"Rules\"): each active Pickup node of the scene gets a sensor, the player collects a pickup by walking through it, every bot chases the player and a bot's touch sends the player back to its start; collecting every pickup wins the round. Refused for a scene without a physics world or with static physics off, while a save or Export of the scene runs, and with a player while a player plays, while the scene plays without one, for a node that is not a character of the scene and for an inactive player. A save, Export, undo or redo while a scene plays is refused. Returns the get_game_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -808,6 +808,14 @@
         "player_node_id": {
           "description": "Node id of a character of the scene the player drives; without it play has no player",
           "type": "integer"
+        },
+        "round": {
+          "description": "With a player: run a round of the collection game (default true); false plays without the game's rules",
+          "type": "boolean"
+        },
+        "player_driver": {
+          "description": "input (default): the player's keys and mouse drive the player; bot: a script drives the player with character_set_goal (or character_set_input until its first goal)",
+          "type": "string"
         }
       },
       "required": [
@@ -834,7 +842,7 @@
     "name": "game_stop"
   },
   {
-    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running (the scene's physics steps: static physics on, and the editor's simulation setting on or the scene playing), simulation_setting (the editor's Physics_config::dynamic_enable), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch})}.",
+    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running (the scene's physics steps: static physics on, and the editor's simulation setting on or the scene playing), simulation_setting (the editor's Physics_config::dynamic_enable), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch}), round (the collection game, doc/editor/game.md \"MCP\": {state (none, playing, won), score (pickups collected), pickup_count (in the round), pickups_left, caught_count (bot touches that sent the player back), start_position, player_driver (input or bot), pickups: [{node_id, name, position, in_round, collected, player_enter_count, other_enter_count (the sensor's enters by the player and by other characters this round)}], bots: [{node_id, name, playing, position, driver, state, goal, plan_count, plan_pending, remaining_length, arrival_radius}] (the bot fields null without a bot driver)})}.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -14045,7 +14053,7 @@
     "name": "inject_input_events"
   },
   {
-    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain, navigation_paint or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
+    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain, navigation_paint or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none), hovered_scene (the scene of the viewport the pointer is over now; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
     "inputSchema": {
       "properties": {},
       "required": [],

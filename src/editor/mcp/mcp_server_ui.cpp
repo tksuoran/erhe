@@ -1218,11 +1218,15 @@ auto Mcp_server::query_input_state(const nlohmann::json& args) -> std::string
     const std::shared_ptr<Viewport_scene_view> last_scene_view =
         (m_context.scene_views != nullptr) ? m_context.scene_views->last_scene_view() : std::shared_ptr<Viewport_scene_view>{};
     const std::shared_ptr<Scene_root> last_scene_root = last_scene_view ? last_scene_view->get_scene_root() : std::shared_ptr<Scene_root>{};
+    const std::shared_ptr<Viewport_scene_view> hover_scene_view =
+        (m_context.scene_views != nullptr) ? m_context.scene_views->hover_scene_view() : std::shared_ptr<Viewport_scene_view>{};
+    const std::shared_ptr<Scene_root> hover_scene_root = hover_scene_view ? hover_scene_view->get_scene_root() : std::shared_ptr<Scene_root>{};
 
     return make_json_content({
         {"active_tool",          get_active_tool_json(m_context)},
         {"active_mouse_command", (active_mouse_command != nullptr) ? nlohmann::json(active_mouse_command->get_name()) : nlohmann::json()},
         {"last_hovered_scene",   last_scene_root ? nlohmann::json(last_scene_root->get_name()) : nlohmann::json()},
+        {"hovered_scene",        hover_scene_root ? nlohmann::json(hover_scene_root->get_name()) : nlohmann::json()},
         {"pointer", {
             {"x",     m_input_pointer_state.x},
             {"y",     m_input_pointer_state.y},

@@ -74,6 +74,8 @@ public:
     [[nodiscard]] auto get_shape_ids      () const -> const std::vector<b3ShapeId>&            { return m_shape_ids; }
     [[nodiscard]] auto get_filter_index   () const -> int                                      { return m_filter_index; }
     [[nodiscard]] auto is_valid           () const -> bool                                     { return m_is_valid; }
+    [[nodiscard]] auto get_character      () const -> const ICharacter*                        { return m_character; }
+    [[nodiscard]] auto get_character_role () const -> Character_body_role                      { return m_character_role; }
 
     // The world enables a body when it is added to the simulation and disables
     // it when removed, mirroring erhe's create-then-add lifetime. Box3D itself
@@ -114,6 +116,8 @@ private:
     int                               m_filter_index    {-1};
     float                             m_linear_damping  {0.0f};
     float                             m_angular_damping {0.0f};
+    const ICharacter*                 m_character       {nullptr};
+    Character_body_role               m_character_role  {Character_body_role::none};
 
     // Mass inputs kept so a material change can re-derive the mass from the
     // new density while the body has no explicit mass.

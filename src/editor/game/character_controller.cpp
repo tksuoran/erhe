@@ -61,7 +61,8 @@ Character_controller::Character_controller(
     const Character_settings&                                settings,
     const glm::vec3&                                         position,
     const float                                              yaw,
-    const std::shared_ptr<erhe::physics::Collision_filter>& collision_filter
+    const std::shared_ptr<erhe::physics::Collision_filter>& collision_filter,
+    const std::optional<float>                               touch_sensor_margin
 )
     : m_world   {world}
     , m_settings{settings}
@@ -75,7 +76,8 @@ Character_controller::Character_controller(
     create_info.mass             = settings.mass;
     create_info.max_push_force   = settings.max_push_force;
     create_info.position         = position;
-    create_info.collision_filter = collision_filter;
+    create_info.collision_filter    = collision_filter;
+    create_info.touch_sensor_margin = touch_sensor_margin;
     m_character = world.create_character(create_info);
     m_state.steps_since_grounded = find_walkable_ground() ? 0 : c_character_never_grounded;
     refresh_state();
@@ -237,6 +239,11 @@ auto Character_controller::get_settings() const -> const Character_settings&
 }
 
 auto Character_controller::get_character() -> erhe::physics::ICharacter&
+{
+    return *m_character;
+}
+
+auto Character_controller::get_character() const -> const erhe::physics::ICharacter&
 {
     return *m_character;
 }

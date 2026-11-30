@@ -7,9 +7,12 @@
 #include "game/character_input.hpp"
 #include "game/character_properties.hpp"
 #include "game/character_state.hpp"
+#include "game/game.hpp"
+#include "game/pickup_properties.hpp"
 #include "game/player_driver.hpp"
 
 #include "erhe_physics/icharacter.hpp"
+#include "erhe_physics/iworld.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/node_system.hpp"
 #include "erhe_scene/transform_observer.hpp"
@@ -26,10 +29,74 @@
 #include <string>
 #include <vector>
 
+namespace erhe::physics {
+    class ICharacter;
+    class IRigid_body;
+}
+
 namespace editor {
 
 class App_context;
 class Scene_root;
+
+// Whether a play with a player runs a round of the collection game (doc/editor/game.md "Rules").
+enum class Round_rules : unsigned int {
+    off = 0,
+    on
+};
+
+// Who drives the play's player: the player's input, or the goals a script gives (character_set_goal).
+enum class Player_driver_kind : unsigned int {
+    input = 0,
+    bot
+};
+
+[[nodiscard]] auto c_str(Player_driver_kind kind) -> const char*;
+
+class Play_options
+{
+public:
+    Round_rules        round        {Round_rules::on};
+    Player_driver_kind player_driver{Player_driver_kind::input};
+};
+
+// One pickup item of the scene and, while a round runs, its sensor (doc/editor/game.md "Pickups").
+class Pickup_entry
+{
+public:
+    erhe::scene::Node*                          node{nullptr};
+    std::shared_ptr<erhe::physics::IRigid_body> sensor;                    // while the pickup is in a round
+    bool                                        collected        {false};
+    bool                                        had_local_visible{false}; // the node's visibility before the collect
+    bool                                        local_visible    {true};
+    uint64_t                                    player_enter_count{0};    // the sensor's enters by the player, this round
+    uint64_t                                    other_enter_count {0};    // by another character's body
+};
+
+// What the HUD and get_game_state read of the round.
+class Round_report
+{
+public:
+    Round_state        state         {Round_state::none};
+    std::size_t        score         {0};
+    std::size_t        pickup_count  {0};
+    std::size_t        pickups_left  {0};
+    uint64_t           caught_count  {0};
+    glm::vec3          start_position{0.0f};
+    Player_driver_kind player_driver {Player_driver_kind::input};
+};
+
+class Pickup_report
+{
+public:
+    std::size_t node_id  {0};
+    std::string name;
+    glm::vec3   position {0.0f};
+    bool        in_round {false};
+    bool        collected{false};
+    uint64_t    player_enter_count{0};
+    uint64_t    other_enter_count {0};
+};
 
 // One character item of the scene and, while playing, its controller (doc/editor/character_controller.md "Scene").
 class Character_entry
@@ -137,8 +204,11 @@ private:
     Scene_root& m_scene_root;
 };
 
-// The Character group's node system and the scene's play state (doc/editor/character_controller.md "Scene", "Play").
-class Scene_characters : public erhe::scene::INode_system
+// The Character and Pickup groups' node system, the scene's play state and its round (doc/editor/character_controller.md
+// "Scene", "Play", doc/editor/game.md "Rules").
+class Scene_characters
+    : public erhe::scene::INode_system
+    , public Bot_listener
 {
 public:
     explicit Scene_characters(Scene_root& scene_root);
@@ -150,9 +220,12 @@ public:
     void on_values_changed     (erhe::scene::Node& node, const erhe::property::Dependency_property& property) override;
     void on_node_active_changed(erhe::scene::Node& node) override;
 
+    // Implements Bot_listener; inside update_fixed_step(), under the system's mutex.
+    void on_bot_stopped(const Bot_driver& driver, Bot_state state) override;
+
     // Main thread, prepare phase. play() needs the scene's physics world; false without one. The player's
-    // character, when given, is driven by a Player_driver.
-    [[nodiscard]] auto play(const erhe::scene::Node* player = nullptr) -> bool;
+    // character, when given, is driven as options say, and with the round rules on a round starts.
+    [[nodiscard]] auto play(const erhe::scene::Node* player = nullptr, const Play_options& options = Play_options{}) -> bool;
     void stop();
     // Ends play without writing any node: the scene is being destroyed.
     void abandon_play();
@@ -165,9 +238,16 @@ public:
     [[nodiscard]] auto get_playing_count  () const -> std::size_t;
     [[nodiscard]] auto get_step_count     () const -> uint64_t;
 
-    // The physics step mutex is held by the caller for these two (Scene_root).
+    // The physics step mutex is held by the caller for these four (Scene_root).
     void apply_pending_teleports();
     void update_fixed_step      (float dt);
+    // The world's trigger callback, inside IWorld::update_fixed_step(): the round keeps the enters for after_world_step().
+    void on_trigger_enter       (const erhe::physics::Trigger_event& event);
+    // Each fixed step, after the world's step: the round's rules on that step's trigger enters and bot stops.
+    void after_world_step       ();
+
+    // Prepare phase, after the steps, outside the physics step mutex: hides the pickups collected since the last call.
+    void apply_pickup_visibility();
 
     // Prepare phase, after the steps: the controllers' poses to their nodes.
     void write_node_transforms();
@@ -189,6 +269,11 @@ public:
     [[nodiscard]] auto get_player_node_id() const -> std::optional<std::size_t>;
     // The playing player's controller state and settings; false without a playing player.
     [[nodiscard]] auto get_player_state(Character_state& out_state, Character_settings& out_settings) const -> bool;
+    [[nodiscard]] auto get_round_report() const -> Round_report;
+    // Clears and fills; MCP only, it allocates.
+    void get_pickup_reports(std::vector<Pickup_report>& out_reports) const;
+    // The characters of kind bot, registration order; MCP only, it allocates.
+    [[nodiscard]] auto get_bot_node_ids() const -> std::vector<std::size_t>;
     // The first character of kind player in registration order, or nullptr.
     [[nodiscard]] auto get_first_player_node() const -> erhe::scene::Node*;
     // The node of the character with this node id, or nullptr.
@@ -198,8 +283,42 @@ public:
     void collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes, std::vector<glm::vec3>& out_path_points) const;
 
 private:
+    class Bot_stop
+    {
+    public:
+        const Bot_driver* driver{nullptr};
+        Bot_state         state {Bot_state::idle};
+    };
+
+    // A pickup's visibility to put back at the stop.
+    class Pickup_restore
+    {
+    public:
+        std::weak_ptr<erhe::scene::Node> node;
+        bool                             had_local_visible{false};
+        bool                             local_visible    {true};
+    };
+
     [[nodiscard]] auto find      (const erhe::scene::Node& node) const -> Character_entry*;
     [[nodiscard]] auto find_by_id(std::size_t node_id) const -> Character_entry*;
+    [[nodiscard]] auto find_by_character(const erhe::physics::ICharacter* character) const -> Character_entry*;
+    [[nodiscard]] auto find_player      () const -> Character_entry*;
+    [[nodiscard]] auto find_pickup      (const erhe::scene::Node& node) const -> Pickup_entry*;
+    void add_pickup        (erhe::scene::Node& node);
+    void remove_pickup     (erhe::scene::Node& node);
+    void start_round       (const erhe::scene::Node& player);
+    void end_round         (std::vector<Pickup_restore>& out_restores);
+    // Outside the system's mutex: the visibility change reaches the scene.
+    static void restore_pickups(const std::vector<Pickup_restore>& restores);
+    void hide_collected_pickup(Pickup_entry& pickup);
+    void clear_bot_goals   ();
+    // The round ends while play goes on: the player left it (deleted, deactivated, no longer a character).
+    void abort_round       ();
+    void respawn_player    (Character_entry& player);
+    // The goal of a bot entry, or of the bot-driven player; the first goal gives it a Bot_driver.
+    void set_goal          (Character_entry& entry, const std::optional<glm::vec3>& goal);
+    void retarget_bot      (Character_entry& bot, Retarget_event event, const glm::vec3& player_position);
+    void retarget_bots     (Retarget_event event, const glm::vec3& player_position);
     void add_entry   (erhe::scene::Node& node);
     void remove_entry(erhe::scene::Node& node);
     void record_start     (Character_entry& entry);
@@ -223,6 +342,17 @@ private:
     std::optional<std::size_t>                    m_player_node_id{};
     Player_controls                               m_player_controls{};
     std::vector<Body_start>                       m_body_starts;
+    Play_options                                  m_play_options{};
+    Game                                          m_game;
+    std::vector<std::unique_ptr<Pickup_entry>>    m_pickups;        // registration order
+    // Persistent scratch, cleared at the point of use (capacity kept).
+    std::vector<erhe::physics::Trigger_event>     m_trigger_enters; // of the current fixed step
+    std::vector<Round_event>                      m_round_events;   // the player's enters of the current fixed step
+    std::vector<Bot_stop>                         m_bot_stops;      // of the current fixed step
+    std::vector<std::weak_ptr<erhe::scene::Node>> m_pickup_hides;   // collected, not hidden yet
+    std::vector<std::weak_ptr<erhe::scene::Node>> m_pickup_hides_applied;
+    std::vector<Pickup_restore>                   m_pickup_restores; // collected pickups that left during the round
+    std::vector<Pickup_restore>                   m_pickup_restores_applied;
 };
 
 // The result of play_scene_characters().
@@ -233,8 +363,8 @@ public:
     std::string refusal;
 };
 
-// Starts play in `scene_root`, which then simulates whatever the editor's simulation setting; `player` is driven by the player.
-[[nodiscard]] auto play_scene_characters(App_context& context, Scene_root& scene_root, const erhe::scene::Node* player = nullptr) -> Scene_play_result;
+// Starts play in `scene_root`, which then simulates whatever the editor's simulation setting; `player` is driven as options say.
+[[nodiscard]] auto play_scene_characters(App_context& context, Scene_root& scene_root, const erhe::scene::Node* player = nullptr, const Play_options& options = Play_options{}) -> Scene_play_result;
 
 class Scene_stop_result
 {

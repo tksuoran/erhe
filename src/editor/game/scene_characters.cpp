@@ -13,6 +13,8 @@
 #   include "scene/scene_navigation.hpp"
 #endif
 
+#include "erhe_item/item.hpp"
+#include "erhe_physics/icollision_shape.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/iworld.hpp"
 #include "erhe_scene/node.hpp"
@@ -20,11 +22,13 @@
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string_view>
 
 namespace editor {
@@ -33,6 +37,8 @@ namespace {
 
 constexpr float c_teleport_position_tolerance{1.0e-4f}; // meters
 constexpr float c_teleport_yaw_tolerance     {1.0e-4f}; // radians
+// How much farther than its capsule a bot's touch sensor reaches in a round (doc/editor/game.md "Rules").
+constexpr float c_bot_touch_margin           {0.05f};   // meters
 
 // Feet position and yaw of a node's world transform: its origin, and its -Z axis seen from above.
 void get_node_pose(const erhe::scene::Node& node, glm::vec3& out_position, float& out_yaw)
@@ -45,6 +51,15 @@ void get_node_pose(const erhe::scene::Node& node, glm::vec3& out_position, float
 }
 
 } // anonymous namespace
+
+auto c_str(const Player_driver_kind kind) -> const char*
+{
+    switch (kind) {
+        case Player_driver_kind::input: return "input";
+        case Player_driver_kind::bot:   return "bot";
+        default:                        return "?";
+    }
+}
 
 Scene_bot_path_source::Scene_bot_path_source(Scene_root& scene_root)
     : m_scene_root{scene_root}
@@ -115,6 +130,87 @@ auto Scene_characters::find_by_id(const std::size_t node_id) const -> Character_
     return nullptr;
 }
 
+auto Scene_characters::find_by_character(const erhe::physics::ICharacter* const character) const -> Character_entry*
+{
+    if (character == nullptr) {
+        return nullptr;
+    }
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->controller && (&entry->controller->get_character() == character)) {
+            return entry.get();
+        }
+    }
+    return nullptr;
+}
+
+auto Scene_characters::find_player() const -> Character_entry*
+{
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->is_player) {
+            return entry.get();
+        }
+    }
+    return nullptr;
+}
+
+auto Scene_characters::find_pickup(const erhe::scene::Node& node) const -> Pickup_entry*
+{
+    for (const std::unique_ptr<Pickup_entry>& pickup : m_pickups) {
+        if (pickup->node == &node) {
+            return pickup.get();
+        }
+    }
+    return nullptr;
+}
+
+void Scene_characters::add_pickup(erhe::scene::Node& node)
+{
+    if (find_pickup(node) != nullptr) {
+        return;
+    }
+    // A pickup added while a round runs is not part of it.
+    m_pickups.push_back(std::make_unique<Pickup_entry>());
+    m_pickups.back()->node = &node;
+}
+
+void Scene_characters::remove_pickup(erhe::scene::Node& node)
+{
+    const std::vector<std::unique_ptr<Pickup_entry>>::iterator i = std::find_if(
+        m_pickups.begin(), m_pickups.end(),
+        [&node](const std::unique_ptr<Pickup_entry>& pickup) { return pickup->node == &node; }
+    );
+    if (i == m_pickups.end()) {
+        return;
+    }
+    Pickup_entry& pickup = *i->get();
+    if (pickup.sensor) {
+        m_scene_root.get_physics_world().remove_rigid_body(pickup.sensor.get());
+        pickup.sensor.reset();
+        if (!pickup.collected) {
+            m_game.drop_pickup();
+        }
+    }
+    // A collected pickup leaves the round visible as it was, so an undo of its delete brings it back so; written
+    // outside the system's mutex (apply_pickup_visibility(), or the stop).
+    if (pickup.collected) {
+        m_pickup_hides.erase(
+            std::remove_if(
+                m_pickup_hides.begin(), m_pickup_hides.end(),
+                [&node](const std::weak_ptr<erhe::scene::Node>& hidden) { return hidden.lock().get() == &node; }
+            ),
+            m_pickup_hides.end()
+        );
+        m_pickup_restores.push_back(
+            Pickup_restore{
+                .node              = node.shared_node_from_this(),
+                .had_local_visible = pickup.had_local_visible,
+                .local_visible     = pickup.local_visible
+            }
+        );
+    }
+    m_pickups.erase(i);
+}
+
 void Scene_characters::refresh_shape(Character_entry& entry)
 {
     const Character_settings settings = resolve_character_settings(*entry.node);
@@ -150,6 +246,9 @@ void Scene_characters::remove_entry(erhe::scene::Node& node)
     if (i == m_entries.end()) {
         return;
     }
+    if (i->get()->is_player) {
+        abort_round();
+    }
     // The node leaves play at its start pose, so an undo brings it back there.
     drop_controller(*i->get());
     restore_start(*i->get());
@@ -183,13 +282,17 @@ void Scene_characters::start_controller(Character_entry& entry)
     glm::vec3 position{0.0f};
     float     yaw{0.0f};
     get_node_pose(*entry.node, position, yaw);
+    // In a round a bot touches the player through its touch sensor.
+    const bool toucher = (m_game.get_state() != Round_state::none) && (entry.kind == Character_kind::bot) && !entry.is_player;
     entry.controller = std::make_unique<Character_controller>(
         m_scene_root.get_physics_world(),
         resolve_character_settings(*entry.node),
         position,
-        yaw
+        yaw,
+        std::shared_ptr<erhe::physics::Collision_filter>{},
+        toucher ? std::optional<float>{c_bot_touch_margin} : std::optional<float>{}
     );
-    if (!entry.driver && entry.is_player) {
+    if (!entry.driver && entry.is_player && (m_play_options.player_driver == Player_driver_kind::input)) {
         std::unique_ptr<Player_driver> player_driver = std::make_unique<Player_driver>();
         player_driver->set_controls(m_player_controls);
         entry.driver = std::move(player_driver);
@@ -215,6 +318,11 @@ void Scene_characters::start_controller(Character_entry& entry)
         }
     );
     log_game->info("character '{}' ({}) plays from [{}, {}, {}] yaw {}", entry.node->get_name(), c_str(entry.kind), position.x, position.y, position.z, yaw);
+    // A bot that joins a playing round chases the player at once.
+    const Character_entry* const player = find_player();
+    if (toucher && m_game.is_playing() && (player != nullptr) && player->controller) {
+        set_goal(entry, player->controller->get_state().position);
+    }
 }
 
 void Scene_characters::drop_controller(Character_entry& entry)
@@ -229,22 +337,38 @@ void Scene_characters::drop_controller(Character_entry& entry)
 
 void Scene_characters::on_node_registered(erhe::scene::Node& node)
 {
-    if (!carries_character(node)) {
+    const bool character = carries_character(node);
+    const bool pickup    = carries_pickup(node);
+    if (!character && !pickup) {
         return;
     }
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-    add_entry(node);
+    if (character) {
+        add_entry(node);
+    }
+    if (pickup) {
+        add_pickup(node);
+    }
 }
 
 void Scene_characters::on_node_unregistered(erhe::scene::Node& node)
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
     remove_entry(node);
+    remove_pickup(node);
 }
 
 void Scene_characters::on_values_changed(erhe::scene::Node& node, const erhe::property::Dependency_property& property)
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (&property == Pickup::enabled_property.get_ptr()) {
+        if (carries_pickup(node)) {
+            add_pickup(node);
+        } else {
+            remove_pickup(node);
+        }
+        return;
+    }
     if (&property == Character::kind_property.get_ptr()) {
         if (carries_character(node)) {
             add_entry(node);
@@ -263,9 +387,21 @@ void Scene_characters::on_values_changed(erhe::scene::Node& node, const erhe::pr
 void Scene_characters::on_node_active_changed(erhe::scene::Node& node)
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    // A pickup deactivated during a round leaves it, as a deleted one does; reactivated, it stays out.
+    Pickup_entry* const pickup = find_pickup(node);
+    if ((pickup != nullptr) && pickup->sensor && !node.is_active()) {
+        m_scene_root.get_physics_world().remove_rigid_body(pickup->sensor.get());
+        pickup->sensor.reset();
+        if (!pickup->collected) {
+            m_game.drop_pickup();
+        }
+    }
     Character_entry* const entry = find(node);
     if ((entry == nullptr) || !m_playing) {
         return;
+    }
+    if (!node.is_active() && entry->is_player) {
+        abort_round();
     }
     // The start pose stays recorded across the controller's loss; stop() restores it either way.
     if (node.is_active() && !entry->controller) {
@@ -283,7 +419,7 @@ void Scene_characters::on_navigation_settings_changed()
     }
 }
 
-auto Scene_characters::play(const erhe::scene::Node* const player) -> bool
+auto Scene_characters::play(const erhe::scene::Node* const player, const Play_options& options) -> bool
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
@@ -298,14 +434,85 @@ auto Scene_characters::play(const erhe::scene::Node* const player) -> bool
     m_player_moved    = false;
     m_player_controls = Player_controls{};
     m_player_node_id  = (player != nullptr) ? std::optional<std::size_t>{player->get_id()} : std::optional<std::size_t>{};
+    m_play_options    = options;
     record_bodies();
     for (const std::unique_ptr<Character_entry>& entry : m_entries) {
         entry->is_player = (entry->node == player);
+    }
+    // Before the controllers: the bots of a round get their touch sensors.
+    if ((player != nullptr) && (options.round == Round_rules::on)) {
+        start_round(*player);
+    }
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
         record_start(*entry.get());
         start_controller(*entry.get());
     }
+    const Character_entry* const player_entry = find_player();
+    if (m_game.is_playing() && (player_entry != nullptr) && player_entry->controller) {
+        for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+            if ((entry->kind == Character_kind::bot) && !entry->is_player && entry->controller) {
+                set_goal(*entry.get(), player_entry->controller->get_state().position);
+            }
+        }
+    }
     log_game->info("play '{}': {} characters, {} dynamic bodies", m_scene_root.get_name(), m_entries.size(), m_body_starts.size());
     return true;
+}
+
+void Scene_characters::start_round(const erhe::scene::Node& player)
+{
+    glm::vec3 start_position{0.0f};
+    float     start_yaw{0.0f};
+    get_node_pose(player, start_position, start_yaw);
+    erhe::physics::IWorld& world = m_scene_root.get_physics_world();
+    std::size_t pickup_count{0};
+    for (const std::unique_ptr<Pickup_entry>& pickup : m_pickups) {
+        pickup->collected = false;
+        pickup->player_enter_count = 0;
+        pickup->other_enter_count  = 0;
+        // An inactive or hidden pickup is not part of the round.
+        const std::optional<Pickup_data> data = read_pickup(*pickup->node);
+        if (!data.has_value() || !pickup->node->is_active() || !pickup->node->is_visible()) {
+            continue;
+        }
+        erhe::physics::IRigid_body_create_info create_info;
+        create_info.collision_shape = erhe::physics::ICollision_shape::create_sphere_shape_shared(data->radius);
+        create_info.motion_mode     = erhe::physics::Motion_mode::e_kinematic_non_physical;
+        create_info.is_sensor       = true;
+        create_info.position        = pickup->node->world_from_node_transform().get_translation();
+        create_info.debug_label     = fmt::format("pickup '{}'", pickup->node->get_name());
+        pickup->sensor = world.create_rigid_body_shared(create_info);
+        world.add_rigid_body(pickup->sensor.get());
+        ++pickup_count;
+    }
+    m_game.start(pickup_count, start_position, start_yaw);
+    log_game->info("round in '{}': {} pickups, the player starts at [{}, {}, {}]", m_scene_root.get_name(), pickup_count, start_position.x, start_position.y, start_position.z);
+}
+
+void Scene_characters::end_round(std::vector<Pickup_restore>& out_restores)
+{
+    for (const std::unique_ptr<Pickup_entry>& pickup : m_pickups) {
+        if (pickup->sensor) {
+            m_scene_root.get_physics_world().remove_rigid_body(pickup->sensor.get());
+            pickup->sensor.reset();
+        }
+        if (pickup->collected) {
+            out_restores.push_back(
+                Pickup_restore{
+                    .node              = pickup->node->shared_node_from_this(),
+                    .had_local_visible = pickup->had_local_visible,
+                    .local_visible     = pickup->local_visible
+                }
+            );
+        }
+        pickup->collected = false;
+    }
+    out_restores.insert(out_restores.end(), m_pickup_restores.begin(), m_pickup_restores.end());
+    m_pickup_restores.clear();
+    m_game.stop();
+    m_trigger_enters.clear();
+    m_bot_stops.clear();
+    m_pickup_hides.clear();
 }
 
 void Scene_characters::record_bodies()
@@ -389,12 +596,14 @@ void Scene_characters::stop()
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
     std::vector<Body_start>      body_starts;
     std::vector<Character_start> character_starts;
+    std::vector<Pickup_restore>  pickup_restores;
     uint64_t                     step_count{0};
     {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
         if (!m_playing) {
             return;
         }
+        end_round(pickup_restores);
         // Every controller (and its node's observer) goes first: the body nodes' writes may move character nodes.
         for (const std::unique_ptr<Character_entry>& entry : m_entries) {
             drop_controller(*entry.get());
@@ -405,6 +614,7 @@ void Scene_characters::stop()
             entry->is_player = false;
         }
         std::swap(body_starts, m_body_starts);
+        m_play_options   = Play_options{};
         m_playing        = false;
         m_player_node_id = {};
         m_play_observer  = nullptr;
@@ -418,7 +628,9 @@ void Scene_characters::stop()
     for (const Character_start& start : character_starts) {
         start.node->set_world_from_node(start.world_from_node);
     }
-    log_game->info("stop '{}' after {} fixed steps, {} dynamic bodies restored", m_scene_root.get_name(), step_count, body_count);
+    // The collected pickups' visibility from before the round.
+    restore_pickups(pickup_restores);
+    log_game->info("stop '{}' after {} fixed steps, {} dynamic bodies and {} pickups restored", m_scene_root.get_name(), step_count, body_count, pickup_restores.size());
 }
 
 void Scene_characters::abandon_play()
@@ -426,6 +638,9 @@ void Scene_characters::abandon_play()
     Play_observer* observer = nullptr;
     {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+        // The scene is going away: no node is written back.
+        std::vector<Pickup_restore> pickup_restores;
+        end_round(pickup_restores);
         for (const std::unique_ptr<Character_entry>& entry : m_entries) {
             drop_controller(*entry.get());
             entry->start_world_from_node.reset();
@@ -433,6 +648,7 @@ void Scene_characters::abandon_play()
         }
         m_body_starts.clear();
         m_player_node_id = {};
+        m_play_options   = Play_options{};
         m_playing        = false;
         observer         = m_play_observer;
         m_play_observer  = nullptr;
@@ -558,6 +774,7 @@ void Scene_characters::write_node_transforms()
     }
     ERHE_VERIFY(!m_writing_nodes);
     m_writing_nodes = true;
+    std::optional<glm::vec3> player_moved_to{};
     for (const std::unique_ptr<Character_entry>& entry : m_entries) {
         if (!entry->controller || !entry->stepped) {
             continue;
@@ -565,7 +782,8 @@ void Scene_characters::write_node_transforms()
         entry->stepped = false;
         const Character_state& state = entry->controller->get_state();
         if (entry->is_player && ((state.position != entry->written_position) || (state.yaw != entry->written_yaw))) {
-            m_player_moved = true;
+            m_player_moved  = true;
+            player_moved_to = state.position;
         }
         // The node keeps its world scale, as a body-driven node does.
         const glm::vec3 world_scale = entry->node->world_from_node_transform().get_scale();
@@ -576,6 +794,10 @@ void Scene_characters::write_node_transforms()
         entry->written          = true;
     }
     m_writing_nodes = false;
+    // The player-moved event of the round: each bot's goal follows the player once it is the arrival radius away.
+    if (player_moved_to.has_value() && m_game.is_playing()) {
+        retarget_bots(Retarget_event::player_moved, player_moved_to.value());
+    }
 }
 
 auto Scene_characters::set_scripted_input(const std::size_t node_id, const Character_input& input) -> Character_input_result
@@ -603,29 +825,224 @@ auto Scene_characters::set_bot_goal(const std::size_t node_id, const std::option
     if (entry == nullptr) {
         return Bot_goal_result::no_character;
     }
-    if (entry->kind != Character_kind::bot) {
+    const bool bot_driven_player = entry->is_player && (m_play_options.player_driver == Player_driver_kind::bot);
+    if ((entry->kind != Character_kind::bot) && !bot_driven_player) {
         return Bot_goal_result::not_bot;
     }
     if (!entry->controller) {
         return Bot_goal_result::not_playing;
     }
-    if (entry->is_player) {
+    if (entry->is_player && !bot_driven_player) {
         return Bot_goal_result::player;
     }
-    Bot_driver* bot_driver = dynamic_cast<Bot_driver*>(entry->driver.get());
+    set_goal(*entry, goal);
+    return Bot_goal_result::applied;
+}
+
+void Scene_characters::set_goal(Character_entry& entry, const std::optional<glm::vec3>& goal)
+{
+    Bot_driver* bot_driver = dynamic_cast<Bot_driver*>(entry.driver.get());
     if (bot_driver == nullptr) {
+        // The round's retargeting listens to the bots; the bot-driven player follows a script's goals only.
         std::unique_ptr<Bot_driver> new_driver = std::make_unique<Bot_driver>(
-            m_bot_path_source, entry->controller->get_settings(), resolve_bot_settings(*entry->node)
+            m_bot_path_source, entry.controller->get_settings(), resolve_bot_settings(*entry.node), entry.is_player ? nullptr : this
         );
-        bot_driver    = new_driver.get();
-        entry->driver = std::move(new_driver);
+        bot_driver   = new_driver.get();
+        entry.driver = std::move(new_driver);
     }
     if (goal.has_value()) {
         bot_driver->set_goal(goal.value());
     } else {
         bot_driver->clear_goal();
     }
-    return Bot_goal_result::applied;
+}
+
+void Scene_characters::retarget_bot(Character_entry& bot, const Retarget_event event, const glm::vec3& player_position)
+{
+    const Bot_driver* const bot_driver = dynamic_cast<const Bot_driver*>(bot.driver.get());
+    if (Game::should_retarget_bot(event, player_position, bot.controller->get_state().position, bot_driver)) {
+        set_goal(bot, player_position);
+    }
+}
+
+void Scene_characters::retarget_bots(const Retarget_event event, const glm::vec3& player_position)
+{
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if ((entry->kind == Character_kind::bot) && !entry->is_player && entry->controller) {
+            retarget_bot(*entry.get(), event, player_position);
+        }
+    }
+}
+
+void Scene_characters::on_bot_stopped(const Bot_driver& driver, const Bot_state state)
+{
+    if (m_game.is_playing()) {
+        m_bot_stops.push_back(Bot_stop{.driver = &driver, .state = state});
+    }
+}
+
+void Scene_characters::on_trigger_enter(const erhe::physics::Trigger_event& event)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    if (m_game.is_playing()) {
+        m_trigger_enters.push_back(event);
+    }
+}
+
+void Scene_characters::after_world_step()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    Character_entry* const player = find_player();
+    if (!m_game.is_playing() || (player == nullptr) || !player->controller) {
+        m_trigger_enters.clear();
+        m_bot_stops.clear();
+        return;
+    }
+    // The step's enters as round events; their order is the world's, which Game::apply_step() does not depend on.
+    const erhe::physics::ICharacter* const player_character = &player->controller->get_character();
+    m_round_events.clear();
+    for (const erhe::physics::Trigger_event& event : m_trigger_enters) {
+        const std::vector<std::unique_ptr<Pickup_entry>>::iterator pickup = std::find_if(
+            m_pickups.begin(), m_pickups.end(),
+            [&event](const std::unique_ptr<Pickup_entry>& entry) { return entry->sensor && (entry->sensor.get() == event.sensor); }
+        );
+        if (pickup != m_pickups.end()) {
+            Pickup_entry& entry = *pickup->get();
+            if (event.other_character == player_character) {
+                ++entry.player_enter_count;
+            } else if (event.other_character != nullptr) {
+                ++entry.other_enter_count;
+            }
+            const std::size_t index = static_cast<std::size_t>(pickup - m_pickups.begin());
+            const bool listed = std::any_of(
+                m_round_events.begin(), m_round_events.end(),
+                [index](const Round_event& round_event) { return (round_event.kind == Round_event_kind::pickup) && (round_event.pickup == index); }
+            );
+            if ((event.other_character == player_character) && !entry.collected && !listed) {
+                m_round_events.push_back(Round_event{.kind = Round_event_kind::pickup, .pickup = index});
+            }
+            continue;
+        }
+        const Character_entry* const toucher = find_by_character(event.sensor_character);
+        if ((event.other_character == player_character) && (toucher != nullptr) && (toucher->kind == Character_kind::bot) && !toucher->is_player) {
+            m_round_events.push_back(Round_event{.kind = Round_event_kind::touch});
+        }
+    }
+    m_trigger_enters.clear();
+    Round_step_result result{};
+    m_game.apply_step(m_round_events, result);
+    if (result.collected_count > 0) {
+        for (const Round_event& round_event : m_round_events) {
+            if (round_event.kind == Round_event_kind::pickup) {
+                hide_collected_pickup(*m_pickups[round_event.pickup].get());
+            }
+        }
+        if (m_game.get_state() == Round_state::won) {
+            log_game->info("round won in '{}': {} pickups, caught {} times", m_scene_root.get_name(), m_game.get_score(), m_game.get_caught_count());
+            clear_bot_goals();
+        }
+    }
+    if (result.caught) {
+        log_game->info("a bot caught the player '{}' ({} times)", player->node->get_name(), m_game.get_caught_count());
+        respawn_player(*player);
+    }
+    // A bot that stopped (arrived, no path, stuck) may follow the player again.
+    const glm::vec3 player_position = player->controller->get_state().position;
+    for (const Bot_stop& stop : m_bot_stops) {
+        if (!m_game.is_playing()) {
+            break;
+        }
+        for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+            if ((entry->driver.get() != stop.driver) || entry->is_player || !entry->controller) {
+                continue;
+            }
+            const Retarget_event event =
+                (stop.state == Bot_state::stuck)   ? Retarget_event::bot_stuck   :
+                (stop.state == Bot_state::no_path) ? Retarget_event::bot_no_path :
+                                                     Retarget_event::bot_arrived;
+            retarget_bot(*entry.get(), event, player_position);
+        }
+    }
+    m_bot_stops.clear();
+}
+
+void Scene_characters::hide_collected_pickup(Pickup_entry& pickup)
+{
+    pickup.collected         = true;
+    pickup.had_local_visible = pickup.node->has_local_value(erhe::Item_base::visible_property.get());
+    pickup.local_visible     = pickup.node->get_value(erhe::Item_base::visible_property);
+    // Hidden after the steps, outside the physics step mutex (apply_pickup_visibility()).
+    m_pickup_hides.push_back(pickup.node->shared_node_from_this());
+    log_game->info("pickup '{}' collected: {} of {}", pickup.node->get_name(), m_game.get_score(), m_game.get_pickup_count());
+}
+
+void Scene_characters::clear_bot_goals()
+{
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if ((entry->kind == Character_kind::bot) && !entry->is_player && entry->controller) {
+            set_goal(*entry.get(), std::optional<glm::vec3>{});
+        }
+    }
+}
+
+void Scene_characters::abort_round()
+{
+    if (m_game.get_state() == Round_state::none) {
+        return;
+    }
+    // The collected pickups' visibility goes back after the steps or at the stop, outside the system's mutex.
+    std::vector<Pickup_restore> restores;
+    end_round(restores);
+    m_pickup_restores.insert(m_pickup_restores.end(), restores.begin(), restores.end());
+    clear_bot_goals();
+    log_game->info("round in '{}' ends: the player left the play", m_scene_root.get_name());
+}
+
+void Scene_characters::respawn_player(Character_entry& player)
+{
+    player.controller->teleport(m_game.get_start_position(), m_game.get_start_yaw());
+    ++player.teleport_count;
+    if (player.driver) {
+        player.driver->on_teleported();
+    }
+    // The writeback writes the start pose, which is a player move.
+    player.stepped = true;
+}
+
+void Scene_characters::apply_pickup_visibility()
+{
+    {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+        if (m_pickup_hides.empty() && m_pickup_restores.empty()) {
+            return;
+        }
+        std::swap(m_pickup_hides,    m_pickup_hides_applied);
+        std::swap(m_pickup_restores, m_pickup_restores_applied);
+    }
+    for (const std::weak_ptr<erhe::scene::Node>& hidden : m_pickup_hides_applied) {
+        const std::shared_ptr<erhe::scene::Node> node = hidden.lock();
+        if (node) {
+            node->hide();
+        }
+    }
+    restore_pickups(m_pickup_restores_applied);
+    m_pickup_hides_applied.clear();
+    m_pickup_restores_applied.clear();
+}
+
+void Scene_characters::restore_pickups(const std::vector<Pickup_restore>& restores)
+{
+    for (const Pickup_restore& restore : restores) {
+        const std::shared_ptr<erhe::scene::Node> node = restore.node.lock();
+        if (!node) {
+            continue;
+        }
+        if (restore.had_local_visible) {
+            node->set_visible(restore.local_visible);
+        } else {
+            node->clear_value(erhe::Item_base::visible_property);
+        }
+    }
 }
 
 void Scene_characters::on_navigation_mesh_changed()
@@ -733,6 +1150,51 @@ auto Scene_characters::get_player_state(Character_state& out_state, Character_se
     return false;
 }
 
+auto Scene_characters::get_round_report() const -> Round_report
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    return Round_report{
+        .state          = m_game.get_state(),
+        .score          = m_game.get_score(),
+        .pickup_count   = m_game.get_pickup_count(),
+        .pickups_left   = m_game.get_pickups_left(),
+        .caught_count   = m_game.get_caught_count(),
+        .start_position = m_game.get_start_position(),
+        .player_driver  = m_play_options.player_driver
+    };
+}
+
+void Scene_characters::get_pickup_reports(std::vector<Pickup_report>& out_reports) const
+{
+    out_reports.clear();
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const std::unique_ptr<Pickup_entry>& pickup : m_pickups) {
+        out_reports.push_back(
+            Pickup_report{
+                .node_id   = pickup->node->get_id(),
+                .name      = pickup->node->get_name(),
+                .position  = pickup->node->world_from_node_transform().get_translation(),
+                .in_round  = static_cast<bool>(pickup->sensor),
+                .collected = pickup->collected,
+                .player_enter_count = pickup->player_enter_count,
+                .other_enter_count  = pickup->other_enter_count
+            }
+        );
+    }
+}
+
+auto Scene_characters::get_bot_node_ids() const -> std::vector<std::size_t>
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    std::vector<std::size_t> node_ids;
+    for (const std::unique_ptr<Character_entry>& entry : m_entries) {
+        if (entry->kind == Character_kind::bot) {
+            node_ids.push_back(entry->node->get_id());
+        }
+    }
+    return node_ids;
+}
+
 auto Scene_characters::get_first_player_node() const -> erhe::scene::Node*
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
@@ -789,7 +1251,7 @@ void Scene_characters::collect_debug_shapes(std::vector<Character_debug_shape>& 
     }
 }
 
-auto play_scene_characters(App_context& context, Scene_root& scene_root, const erhe::scene::Node* const player) -> Scene_play_result
+auto play_scene_characters(App_context& context, Scene_root& scene_root, const erhe::scene::Node* const player, const Play_options& options) -> Scene_play_result
 {
     Scene_play_result result{};
     if (!scene_root.has_physics_world()) {
@@ -807,7 +1269,7 @@ auto play_scene_characters(App_context& context, Scene_root& scene_root, const e
         result.refusal = "static physics is off (Physics settings, needs an editor restart)";
         return result;
     }
-    result.started = scene_root.get_scene_characters().play(player);
+    result.started = scene_root.get_scene_characters().play(player, options);
     if (!result.started) {
         result.refusal = "the scene has no physics world";
     }

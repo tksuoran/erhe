@@ -45,6 +45,7 @@ Jolt_character::Jolt_character(Jolt_world& world, const Character_create_info& c
     , m_max_push_force  {create_info.max_push_force}
 {
     m_floor_query_filter.collision_filter = create_info.collision_filter;
+    m_floor_query_filter.characters       = Query_characters::ignore;
     ERHE_VERIFY(create_info.radius > 0.0f);
     ERHE_VERIFY(create_info.height > 2.0f * create_info.radius);
 
@@ -62,7 +63,9 @@ Jolt_character::Jolt_character(Jolt_world& world, const Character_create_info& c
     // CharacterVirtual pushes once per contact in each of its moves, so the push and the weight are erhe's (push_bodies()).
     settings->mMass                        = 0.0f;
     settings->mMaxStrength                 = 0.0f;
-    settings->mEnhancedInternalEdgeRemoval = true;
+    // No mEnhancedInternalEdgeRemoval: its contact normals (a face's) disagree with the move's validating sweep (an
+    // active edge's) at a convex edge between steep triangles, where the sweep then cuts every slide to nothing.
+    settings->mEnhancedInternalEdgeRemoval = false;
     // Only contacts on the bottom sphere support the character.
     settings->mSupportingVolume            = JPH::Plane{JPH::Vec3::sAxisY(), -create_info.radius};
 
@@ -76,6 +79,8 @@ Jolt_character::Jolt_character(Jolt_world& world, const Character_create_info& c
         0,
         &m_world.get_physics_system()
     );
+    // Not JPH::CharacterVirtualSettings::mInnerBodyShape: the world reads every body's user data as its Jolt_rigid_body.
+    m_bodies = std::make_unique<Character_bodies>(world, *this, create_info);
     set_position(create_info.position);
 }
 
@@ -140,8 +145,9 @@ void Jolt_character::update(const float dt)
     const glm::vec3 position_before = get_position();
 
     JPH::PhysicsSystem& physics_system = m_world.get_physics_system();
-    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = physics_system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
-    const JPH::DefaultObjectLayerFilter     object_layer_filter = physics_system.GetDefaultLayerFilter(Layers::MOVING);
+    // The mover's layer sees no character's body, its own included.
+    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = physics_system.GetDefaultBroadPhaseLayerFilter(Layers::CHARACTER_MOVER);
+    const JPH::DefaultObjectLayerFilter     object_layer_filter = physics_system.GetDefaultLayerFilter(Layers::CHARACTER_MOVER);
     const Jolt_query_body_filter            body_filter{JPH::BodyID{}, m_collision_group};
     const JPH::ShapeFilter                  shape_filter{};
     JPH::TempAllocator&                     temp_allocator      = m_world.get_temp_allocator();
@@ -213,6 +219,7 @@ void Jolt_character::update(const float dt)
     }
     m_character->FinishTrackingContactChanges();
     push_bodies(dt);
+    m_bodies->place(get_position());
     m_achieved_velocity = (get_position() - position_before) / dt;
 }
 
@@ -275,13 +282,14 @@ void Jolt_character::set_position(const glm::vec3& position)
     m_character->SetPosition(to_jolt(position));
     m_achieved_velocity = glm::vec3{0.0f};
     refresh_contacts();
+    m_bodies->place(position);
 }
 
 void Jolt_character::refresh_contacts()
 {
     JPH::PhysicsSystem& physics_system = m_world.get_physics_system();
-    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = physics_system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
-    const JPH::DefaultObjectLayerFilter     object_layer_filter = physics_system.GetDefaultLayerFilter(Layers::MOVING);
+    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = physics_system.GetDefaultBroadPhaseLayerFilter(Layers::CHARACTER_MOVER);
+    const JPH::DefaultObjectLayerFilter     object_layer_filter = physics_system.GetDefaultLayerFilter(Layers::CHARACTER_MOVER);
     const Jolt_query_body_filter            body_filter{JPH::BodyID{}, m_collision_group};
     const JPH::ShapeFilter                  shape_filter{};
     m_character->RefreshContacts(broad_phase_filter, object_layer_filter, body_filter, shape_filter, m_world.get_temp_allocator());
@@ -319,6 +327,16 @@ auto Jolt_character::get_ground_body() const -> IRigid_body*
         return nullptr;
     }
     return reinterpret_cast<Jolt_rigid_body*>(lock.GetBody().GetUserData());
+}
+
+auto Jolt_character::get_body() const -> IRigid_body*
+{
+    return m_bodies->get_body();
+}
+
+auto Jolt_character::get_touch_sensor() const -> IRigid_body*
+{
+    return m_bodies->get_touch_sensor();
 }
 
 } // namespace erhe::physics

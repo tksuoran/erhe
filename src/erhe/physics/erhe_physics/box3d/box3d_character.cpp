@@ -68,6 +68,8 @@ Box3d_character::Box3d_character(Box3d_world& world, const Character_create_info
     ERHE_VERIFY(create_info.radius > 0.0f);
     ERHE_VERIFY(create_info.height > 2.0f * create_info.radius);
     m_floor_query_filter.collision_filter = create_info.collision_filter;
+    m_floor_query_filter.characters       = Query_characters::ignore;
+    m_bodies = std::make_unique<Character_bodies>(world, *this, create_info);
     set_position(create_info.position);
 }
 
@@ -105,6 +107,7 @@ void Box3d_character::set_position(const glm::vec3& position)
     m_position          = position;
     m_achieved_velocity = glm::vec3{0.0f};
     refresh(Velocity_check::skip);
+    m_bodies->place(m_position);
 }
 
 auto Box3d_character::get_ground_state() const -> Character_ground_state
@@ -139,7 +142,7 @@ auto Box3d_character::get_ground_body() const -> IRigid_body*
 auto Box3d_character::plane_result_callback(const b3ShapeId shape_id, const b3PlaneResult* planes, const int plane_count, void* context) -> bool
 {
     Box3d_character* const character = static_cast<Box3d_character*>(context);
-    if (character->m_world.get_query_body(shape_id, character->m_filter_index, nullptr) == nullptr) {
+    if (character->m_world.get_query_body(shape_id, character->m_filter_index, nullptr, Query_characters::ignore) == nullptr) {
         return true; // skip this shape, keep gathering
     }
     for (int i = 0; i < plane_count; ++i) {
@@ -176,7 +179,7 @@ auto Box3d_character::plane_result_callback(const b3ShapeId shape_id, const b3Pl
 auto Box3d_character::mover_filter_callback(const b3ShapeId shape_id, void* context) -> bool
 {
     const Box3d_character* const character = static_cast<const Box3d_character*>(context);
-    return character->m_world.get_query_body(shape_id, character->m_filter_index, nullptr) != nullptr;
+    return character->m_world.get_query_body(shape_id, character->m_filter_index, nullptr, Query_characters::ignore) != nullptr;
 }
 
 void Box3d_character::describe_contact(Contact& contact, const b3PlaneResult& plane) const
@@ -703,7 +706,18 @@ void Box3d_character::update(const float dt)
     }
 
     push_bodies(dt);
+    m_bodies->place(m_position);
     m_achieved_velocity = (dt > 0.0f) ? ((m_position - start_position) / dt) : glm::vec3{0.0f};
+}
+
+auto Box3d_character::get_body() const -> IRigid_body*
+{
+    return m_bodies->get_body();
+}
+
+auto Box3d_character::get_touch_sensor() const -> IRigid_body*
+{
+    return m_bodies->get_touch_sensor();
 }
 
 } // namespace erhe::physics

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_physics/character_bodies.hpp"
 #include "erhe_physics/icharacter.hpp"
 #include "erhe_physics/iworld.hpp"
 
@@ -39,6 +40,8 @@ public:
     auto get_ground_velocity  () const -> glm::vec3       override;
     auto get_ground_body      () const -> IRigid_body*    override;
     auto find_walkable_floor  () -> std::optional<glm::vec3> override;
+    auto get_body             () const -> IRigid_body*    override;
+    auto get_touch_sensor     () const -> IRigid_body*    override;
 
 private:
     static constexpr int c_max_contacts = 64;
@@ -113,6 +116,7 @@ private:
     b3BodyId               m_ground_body_id {};
     glm::vec3              m_ground_point   {0.0f}; // world space
     bool                   m_contact_overflow_logged{false};
+    std::unique_ptr<Character_bodies> m_bodies;
 };
 
 } // namespace erhe::physics

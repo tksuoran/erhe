@@ -54,12 +54,11 @@ public:
     [[nodiscard]] auto get_pitch   () const -> float;
     [[nodiscard]] auto get_settings() const -> const Follow_camera_settings&;
 
-    // Outside IWorld::update_fixed_step(); ignored_body is the character's own body, when it has one.
+    // Outside IWorld::update_fixed_step(). The boom is shortened by level geometry only: no character's body.
     void compute_pose(
         erhe::physics::IWorld&             world,
         const glm::vec3&                   feet,
         float                              character_height,
-        const erhe::physics::IRigid_body*  ignored_body,
         Follow_camera_pose&                out_pose
     );
 

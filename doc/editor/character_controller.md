@@ -56,8 +56,9 @@ builds them without the rest of the editor.
   on the navigation mesh ("Bots"); `Bot_settings`, `Bot_state` and
   `Bot_failure` are in `bot_types.hpp`.
 - `Character_controller` (`character_controller.hpp`): constructed from an
-  `IWorld`, a `Character_settings`, the start feet position and yaw, and an
-  optional collision filter; it owns the `ICharacter` it creates in that
+  `IWorld`, a `Character_settings`, the start feet position and yaw, an
+  optional collision filter and an optional touch sensor margin (a bot's in a
+  round, `doc/editor/game.md` "Rules"); it owns the `ICharacter` it creates in that
   world and must be destroyed before the world. `update_fixed_step(input,
   dt)` runs one step; its precondition is `dt > 0`, `teleport(position, yaw)` places the feet without
   sweeping and stops the character, `get_state()`, `get_settings()` and
@@ -104,7 +105,8 @@ it and how it moves.
   (`doc/gltf_extensions/ERHE_node.md`); the USD writer writes them as it
   writes every serialized local value.
 
-`Scene_characters` (`scene_characters.hpp`) is the group's node system
+`Scene_characters` (`scene_characters.hpp`) is the group's node system, and
+the `Pickup` group's (`doc/editor/game.md` "Pickups")
 (`doc/erhe/scene.md` "Node systems"), one per scene, owned by `Scene_root`
 (`get_scene_characters()`) and driven by the scene's node-system change
 sites: a node carrying the group that enters the scene gets an entry, one
@@ -123,8 +125,8 @@ which they assert.
   once per play - and creates a `Character_controller` at the node's world
   position (the feet) and yaw (its -Z axis seen from above) with the
   resolved settings, gives it a `Scripted_driver` (the player's character a
-  `Player_driver`, `doc/editor/game.md` "Play and stop"; a bot's first goal
-  replaces it, "Bots") and starts the fixed step count at 0. It records the dynamic bodies for the stop as well
+  `Player_driver` unless the play's player driver is `bot`, `doc/editor/game.md`
+  "Play and stop"; a bot's first goal replaces it, "Bots") and starts the fixed step count at 0. It records the dynamic bodies for the stop as well
   (`doc/editor/game.md` "Play and stop"). A node outside the active subtree (`Item_base::is_active()`
   false) gets no controller until it becomes active; a node deactivated
   during play loses its controller and keeps its start pose, and a
@@ -191,6 +193,8 @@ In a scene, under `Scene_root::get_physics_step_mutex()` (`doc/editor/editor.md`
      body of `Node_physics_system`) is recorded for `get_character_state`.
   3. `IWorld::update_fixed_step(dt)` steps the world, which integrates the
      pushes the characters gave dynamic bodies.
+  4. `Scene_characters::after_world_step()` applies the round's rules to the
+     step's trigger enters and bot stops (`doc/editor/game.md` "Rules").
 
 - `after_physics_simulation_steps()` (prepare phase, in the owner-writes
   scope of the bodies' writeback): `Scene_characters::write_node_transforms()`
@@ -409,13 +413,18 @@ start, and getting the bot's trajectory bit for bit.
   plan from the same place returns the same path. A path over a ledge in
   (`max_climb`, `max_climb` + `cell_height`], which the navigation mesh may
   join (`doc/editor/character_test_level.md`), ends so, and so does a bot
-  blocked by another bot or a dynamic body, until its next event (the game
-  rules of `doc/plans/simple_game.md` step 9 set goals).
+  blocked by another bot or a dynamic body, until its next event (in a round
+  the game's rules set goals, `doc/editor/game.md` "Rules").
+- A `Bot_listener` given to the driver is told each stop - `arrived`,
+  `no_path`, `stuck` - from `update()`, once per stop; the scene's bots tell
+  `Scene_characters`, whose round reads the stops.
 
 In the scene, `Scene_characters::set_bot_goal(node_id, goal)` (MCP
 `character_set_goal`) sets or clears a playing bot's goal; it is refused for
 a character whose kind is not `bot`, one without a controller and the play's
-player. The first goal replaces the bot's `Scripted_driver` with a
+player, unless the play drives its player as a bot (`Player_driver_kind::bot`,
+`doc/editor/game.md` "MCP"): then the player takes goals as a bot does, with
+a `Bot_driver` that has no listener. The first goal replaces the bot's `Scripted_driver` with a
 `Bot_driver` made from the controller's settings and the node's bot values;
 until then a script drives the bot with `character_set_input`. A clear
 leaves the bot driver idle. The bot driver lives as long as the controller:
@@ -571,7 +580,10 @@ bots under manual time, one fixed step per editor frame, every step of every
 bot read. First, all at once in a play without a player, one bot per station
 type at its station's start: `ramp_half`, `ramp_under` (the steepest
 walkable ramp) and `stairs` up and back down, `bowl`, `ridge`, `bridge`,
-`door_wide` (at bot speed scale 0.5), `ledge_climb` and `rock`. Each leg
+`door_wide` (at bot speed scale 0.5), `ledge_climb` and `rock`, and a bot
+from the bridge's island west to the stairs platform, whose path runs along
+the terrain lanes' feet and turns at the foot corner of the 50 degree ramp
+(`island_west`). Each leg
 plans once; each arrives and rests, grounded, within the arrival radius of
 its goal and within the characters' contact distance of its height
 (`FOOT_HEIGHT` of the creation script); the walks down `ramp_half`,

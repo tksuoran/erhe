@@ -1,5 +1,6 @@
 #include "erhe_physics/jolt/jolt_world.hpp"
 #include "erhe_log/log_glm.hpp"
+#include "erhe_physics/character_bodies.hpp"
 #include "erhe_physics/collision_filter.hpp"
 #include "erhe_physics/icharacter.hpp"
 #include "erhe_physics/jolt/jolt_character.hpp"
@@ -81,7 +82,8 @@ namespace BroadPhaseLayers
     static constexpr JPH::BroadPhaseLayer NON_MOVING   {0};
     static constexpr JPH::BroadPhaseLayer MOVING       {1};
     static constexpr JPH::BroadPhaseLayer NON_COLLIDING{2};
-    static constexpr unsigned int         NUM_LAYERS   {3};
+    static constexpr JPH::BroadPhaseLayer CHARACTER    {3};
+    static constexpr unsigned int         NUM_LAYERS   {4};
 };
 
 // BroadPhaseLayerInterface implementation
@@ -92,9 +94,11 @@ public:
     Broad_phase_layer_interface_impl()
     {
         // Create a mapping table from object to broad phase layer
-        m_object_to_broad_phase[Layers::NON_MOVING   ] = BroadPhaseLayers::NON_MOVING;
-        m_object_to_broad_phase[Layers::MOVING       ] = BroadPhaseLayers::MOVING;
-        m_object_to_broad_phase[Layers::NON_COLLIDING] = BroadPhaseLayers::NON_COLLIDING;
+        m_object_to_broad_phase[Layers::NON_MOVING     ] = BroadPhaseLayers::NON_MOVING;
+        m_object_to_broad_phase[Layers::MOVING         ] = BroadPhaseLayers::MOVING;
+        m_object_to_broad_phase[Layers::NON_COLLIDING  ] = BroadPhaseLayers::NON_COLLIDING;
+        m_object_to_broad_phase[Layers::CHARACTER      ] = BroadPhaseLayers::CHARACTER;
+        m_object_to_broad_phase[Layers::CHARACTER_MOVER] = BroadPhaseLayers::MOVING; // holds no body
     }
 
     auto GetNumBroadPhaseLayers() const -> unsigned int override
@@ -115,6 +119,7 @@ public:
             case (JPH::BroadPhaseLayer::Type)BroadPhaseLayers::NON_MOVING:    return "NON_MOVING";
             case (JPH::BroadPhaseLayer::Type)BroadPhaseLayers::MOVING:        return "MOVING";
             case (JPH::BroadPhaseLayer::Type)BroadPhaseLayers::NON_COLLIDING: return "NON_COLLIDING";
+            case (JPH::BroadPhaseLayer::Type)BroadPhaseLayers::CHARACTER:     return "CHARACTER";
             default:                                                          return "?";
         }
     }
@@ -127,9 +132,11 @@ private:
 auto Jolt_collision_filter::ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const -> bool
 {
     switch (inLayer1) {
-        case Layers::NON_MOVING:    return inLayer2 == BroadPhaseLayers::MOVING;
-        case Layers::MOVING:        return inLayer2 != BroadPhaseLayers::NON_COLLIDING;
-        case Layers::NON_COLLIDING: return false;
+        case Layers::NON_MOVING:      return (inLayer2 == BroadPhaseLayers::MOVING) || (inLayer2 == BroadPhaseLayers::CHARACTER);
+        case Layers::MOVING:          return inLayer2 != BroadPhaseLayers::NON_COLLIDING;
+        case Layers::NON_COLLIDING:   return false;
+        case Layers::CHARACTER:       return inLayer2 != BroadPhaseLayers::NON_COLLIDING;
+        case Layers::CHARACTER_MOVER: return (inLayer2 == BroadPhaseLayers::NON_MOVING) || (inLayer2 == BroadPhaseLayers::MOVING);
         default: {
             return false;
         }
@@ -138,11 +145,15 @@ auto Jolt_collision_filter::ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadP
 
 auto Jolt_collision_filter::ShouldCollide(JPH::ObjectLayer inLayer1, JPH::ObjectLayer inLayer2) const -> bool
 {
+    // CHARACTER pairs with every layer that holds sensors (static, moving) and with itself (touch sensors);
+    // OnContactValidate() rejects the pairs do_character_bodies_interact() does not keep.
     switch (inLayer1) {
-        case Layers::NON_MOVING:    return inLayer2 == Layers::MOVING;        // Non moving only collides with moving
-        case Layers::MOVING:        return inLayer2 != Layers::NON_COLLIDING;
-        case Layers::NON_COLLIDING: return false; // Does not collide with anything
-        default:                    ERHE_VERIFY(false); return false;
+        case Layers::NON_MOVING:      return (inLayer2 == Layers::MOVING) || (inLayer2 == Layers::CHARACTER_MOVER) || (inLayer2 == Layers::CHARACTER);
+        case Layers::MOVING:          return inLayer2 != Layers::NON_COLLIDING;
+        case Layers::NON_COLLIDING:   return false; // Does not collide with anything
+        case Layers::CHARACTER:       return (inLayer2 == Layers::NON_MOVING) || (inLayer2 == Layers::MOVING) || (inLayer2 == Layers::CHARACTER);
+        case Layers::CHARACTER_MOVER: return (inLayer2 == Layers::NON_MOVING) || (inLayer2 == Layers::MOVING);
+        default:                      ERHE_VERIFY(false); return false;
     }
 }
 
@@ -387,8 +398,10 @@ auto Jolt_world::would_body_intersect_world(
 
     // Tests the shape (at the trial transform) against every other body in the
     // broad phase at its current position; the body itself is excluded so it does
-    // not self-collide with its (un-moved) world entry.
+    // not self-collide with its (un-moved) world entry, and sensors and the
+    // characters' bodies, which nothing collides with, are no obstacles.
     JPH::ClosestHitCollisionCollector<JPH::CollideShapeCollector> collector;
+    const Jolt_obstacle_body_filter body_filter{jolt_body->GetID()};
     m_physics_system.GetNarrowPhaseQuery().CollideShape(
         jolt_body->GetShape(),
         JPH::Vec3::sReplicate(1.0f),
@@ -398,9 +411,24 @@ auto Jolt_world::would_body_intersect_world(
         collector,
         {},
         {},
-        JPH::IgnoreSingleBodyFilter{jolt_body->GetID()}
+        body_filter
     );
     return deepest_penetration(collector) > penetration_tolerance;
+}
+
+Jolt_obstacle_body_filter::Jolt_obstacle_body_filter(const JPH::BodyID ignored_body_id)
+    : m_ignored_body_id{ignored_body_id}
+{
+}
+
+auto Jolt_obstacle_body_filter::ShouldCollide(const JPH::BodyID& body_id) const -> bool
+{
+    return body_id != m_ignored_body_id;
+}
+
+auto Jolt_obstacle_body_filter::ShouldCollideLocked(const JPH::Body& body) const -> bool
+{
+    return !body.IsSensor() && (body.GetObjectLayer() != Layers::CHARACTER);
 }
 
 Jolt_query_body_filter::Jolt_query_body_filter(const JPH::BodyID ignored_body_id, const JPH::CollisionGroup& collision_group)
@@ -450,6 +478,12 @@ namespace {
     return jolt_body->GetID();
 }
 
+// MOVING sees the characters' bodies, CHARACTER_MOVER does not.
+[[nodiscard]] auto get_query_layer(const Scene_query_filter& filter) -> JPH::ObjectLayer
+{
+    return (filter.characters == Query_characters::ignore) ? Layers::CHARACTER_MOVER : Layers::MOVING;
+}
+
 void set_miss(const glm::vec3& translation, Scene_query_hit& hit)
 {
     hit.has_hit    = false;
@@ -472,8 +506,9 @@ auto Jolt_world::cast_ray(
     set_miss(translation, hit);
 
     const JPH::CollisionGroup                collision_group     = make_query_collision_group(filter.collision_filter);
-    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = m_physics_system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
-    const JPH::DefaultObjectLayerFilter     object_layer_filter = m_physics_system.GetDefaultLayerFilter(Layers::MOVING);
+    const JPH::ObjectLayer                   query_layer         = get_query_layer(filter);
+    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = m_physics_system.GetDefaultBroadPhaseLayerFilter(query_layer);
+    const JPH::DefaultObjectLayerFilter     object_layer_filter = m_physics_system.GetDefaultLayerFilter(query_layer);
     const Jolt_query_body_filter            body_filter{get_ignored_body_id(filter), collision_group};
     const JPH::ShapeFilter                  shape_filter{};
 
@@ -517,8 +552,9 @@ auto Jolt_world::cast_shape(
     }
 
     const JPH::CollisionGroup                collision_group     = make_query_collision_group(filter.collision_filter);
-    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = m_physics_system.GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
-    const JPH::DefaultObjectLayerFilter     object_layer_filter = m_physics_system.GetDefaultLayerFilter(Layers::MOVING);
+    const JPH::ObjectLayer                   query_layer         = get_query_layer(filter);
+    const JPH::DefaultBroadPhaseLayerFilter broad_phase_filter  = m_physics_system.GetDefaultBroadPhaseLayerFilter(query_layer);
+    const JPH::DefaultObjectLayerFilter     object_layer_filter = m_physics_system.GetDefaultLayerFilter(query_layer);
     const Jolt_query_body_filter            body_filter{get_ignored_body_id(filter), collision_group};
     const JPH::ShapeFilter                  shape_filter{};
 
@@ -819,7 +855,7 @@ void Jolt_world::remove_rigid_body(IRigid_body* rigid_body)
             if ((pair.sensor == jolt_rigid_body) || (pair.other == jolt_rigid_body)) {
                 m_dispatch_trigger_events.push_back(
                     Pending_trigger_event{
-                        .event    = Trigger_event{.sensor = pair.sensor, .other = pair.other},
+                        .event    = make_trigger_event(pair),
                         .is_enter = false
                     }
                 );
@@ -1037,6 +1073,47 @@ void combine_contact_material(const JPH::Body& body1, const JPH::Body& body2, JP
 
 } // anonymous namespace
 
+auto Jolt_world::make_trigger_event(const Sensor_pair& pair) -> Trigger_event
+{
+    return Trigger_event{
+        .sensor           = pair.sensor,
+        .other            = pair.other,
+        .sensor_character = pair.sensor_character,
+        .other_character  = pair.other_character
+    };
+}
+
+namespace {
+
+[[nodiscard]] auto get_character_pair_side(const JPH::Body& body) -> Character_pair_side
+{
+    const Jolt_rigid_body* const rigid_body = reinterpret_cast<const Jolt_rigid_body*>(body.GetUserData());
+    return Character_pair_side{
+        .character = (rigid_body != nullptr) ? rigid_body->get_character()      : nullptr,
+        .role      = (rigid_body != nullptr) ? rigid_body->get_character_role() : Character_body_role::none,
+        .is_sensor = body.IsSensor()
+    };
+}
+
+} // anonymous namespace
+
+auto Jolt_world::OnContactValidate(
+    const JPH::Body&                inBody1,
+    const JPH::Body&                inBody2,
+    const JPH::RVec3Arg             inBaseOffset,
+    const JPH::CollideShapeResult&  inCollisionResult
+) -> JPH::ValidateResult
+{
+    static_cast<void>(inBaseOffset);
+    static_cast<void>(inCollisionResult);
+    if ((inBody1.GetObjectLayer() != Layers::CHARACTER) && (inBody2.GetObjectLayer() != Layers::CHARACTER)) {
+        return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+    }
+    return do_character_bodies_interact(get_character_pair_side(inBody1), get_character_pair_side(inBody2))
+        ? JPH::ValidateResult::AcceptAllContactsForThisBodyPair
+        : JPH::ValidateResult::RejectAllContactsForThisBodyPair;
+}
+
 void Jolt_world::OnContactAdded(
     const JPH::Body&            inBody1,
     const JPH::Body&            inBody2,
@@ -1060,11 +1137,13 @@ void Jolt_world::OnContactAdded(
         const std::lock_guard<std::mutex> lock{m_trigger_mutex};
         Sensor_pair& pair = m_sensor_contacts[key];
         if (pair.contact_count == 0) {
-            pair.sensor = is_sensor1 ? rigid_body1 : rigid_body2;
-            pair.other  = is_sensor1 ? rigid_body2 : rigid_body1;
+            pair.sensor           = is_sensor1 ? rigid_body1 : rigid_body2;
+            pair.other            = is_sensor1 ? rigid_body2 : rigid_body1;
+            pair.sensor_character = (pair.sensor != nullptr) ? pair.sensor->get_character() : nullptr;
+            pair.other_character  = (pair.other  != nullptr) ? pair.other ->get_character() : nullptr;
             m_pending_trigger_events.push_back(
                 Pending_trigger_event{
-                    .event    = Trigger_event{.sensor = pair.sensor, .other = pair.other},
+                    .event    = make_trigger_event(pair),
                     .is_enter = true
                 }
             );
@@ -1100,7 +1179,7 @@ void Jolt_world::OnContactRemoved(const JPH::SubShapeIDPair& inSubShapePair)
     if (pair.contact_count <= 0) {
         m_pending_trigger_events.push_back(
             Pending_trigger_event{
-                .event    = Trigger_event{.sensor = pair.sensor, .other = pair.other},
+                .event    = make_trigger_event(pair),
                 .is_enter = false
             }
         );

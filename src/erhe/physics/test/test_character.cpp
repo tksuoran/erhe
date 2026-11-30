@@ -33,7 +33,11 @@ using erhe::physics::IRigid_body;
 using erhe::physics::IRigid_body_create_info;
 using erhe::physics::IWorld;
 using erhe::physics::Motion_mode;
+using erhe::physics::Query_characters;
+using erhe::physics::Scene_query_filter;
+using erhe::physics::Scene_query_hit;
 using erhe::physics::Transform;
+using erhe::physics::Trigger_event;
 
 constexpr float     dt     {1.0f / 60.0f};
 constexpr glm::vec3 gravity{0.0f, -9.81f, 0.0f};
@@ -134,7 +138,11 @@ public:
         return add_box(glm::vec3{half_length, 0.5f, 4.0f}, center, orientation);
     }
 
-    auto add_character(const glm::vec3 position, const std::shared_ptr<Collision_filter>& filter = {}) -> ICharacter*
+    auto add_character(
+        const glm::vec3                          position,
+        const std::shared_ptr<Collision_filter>& filter              = {},
+        const std::optional<float>               touch_sensor_margin = {}
+    ) -> ICharacter*
     {
         Character_create_info create_info;
         create_info.radius          = 0.3f;
@@ -143,6 +151,7 @@ public:
         create_info.max_climb       = 0.4f;
         create_info.position        = position;
         create_info.collision_filter = filter;
+        create_info.touch_sensor_margin = touch_sensor_margin;
         m_characters.push_back(m_world->create_character(create_info));
         return m_characters.back().get();
     }
@@ -942,4 +951,351 @@ TEST(Character, presses_a_dynamic_ground_body_with_its_weight_only)
         EXPECT_NEAR(downward_gain, weight_impulse, 0.01f * weight_impulse) << "step " << i;
         scene.m_world->update_fixed_step(dt);
     }
+}
+
+namespace {
+
+// One trigger event as the world reported it.
+class Trigger_record
+{
+public:
+    bool              enter           {false};
+    IRigid_body*      sensor          {nullptr};
+    IRigid_body*      other           {nullptr};
+    const ICharacter* sensor_character{nullptr};
+    const ICharacter* other_character {nullptr};
+    float             character_x     {0.0f}; // the walking character's feet x at the event
+};
+
+// Records the world's trigger events; x reads the walking character's feet x for each event.
+void record_triggers(IWorld& world, std::vector<Trigger_record>& records, const ICharacter* const* walker)
+{
+    const auto record = [&records, walker](const bool enter, const Trigger_event& event) {
+        records.push_back(Trigger_record{
+            .enter            = enter,
+            .sensor           = event.sensor,
+            .other            = event.other,
+            .sensor_character = event.sensor_character,
+            .other_character  = event.other_character,
+            .character_x      = (*walker != nullptr) ? (*walker)->get_position().x : 0.0f
+        });
+    };
+    world.set_on_trigger_enter([record](const Trigger_event& event) { record(true,  event); });
+    world.set_on_trigger_exit ([record](const Trigger_event& event) { record(false, event); });
+}
+
+} // anonymous namespace
+
+// Catches: a character no sensor sees (the gap of doc/plans/simple_game.md D7), an event without the character, and
+// an enter or exit away from where the capsule meets the sensor.
+TEST(Character, a_sensor_reports_the_character_entering_and_leaving_with_its_body)
+{
+    std::vector<Trigger_record> records;
+    const ICharacter*           walker{nullptr};
+    Character_scene             scene;
+    record_triggers(*scene.m_world, records, &walker);
+    scene.add_floor();
+    IRigid_body_create_info sensor_create_info;
+    sensor_create_info.collision_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.5f, 1.0f, 2.0f});
+    sensor_create_info.motion_mode     = Motion_mode::e_kinematic_non_physical;
+    sensor_create_info.is_sensor       = true;
+    sensor_create_info.position        = glm::vec3{3.0f, 1.2f, 0.0f}; // x 2.5 .. 3.5, above the floor
+    const std::shared_ptr<IRigid_body> sensor = scene.m_world->create_rigid_body_shared(sensor_create_info);
+    scene.m_world->add_rigid_body(sensor.get());
+    scene.m_bodies.push_back(sensor);
+
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    walker = character;
+    ASSERT_NE(character->get_body(), nullptr);
+    EXPECT_EQ(character->get_touch_sensor(), nullptr);
+    scene.walk(*character, glm::vec3{2.0f, 0.0f, 0.0f}, 180); // to x 6
+    walker = nullptr;
+
+    std::vector<Trigger_record> events;
+    for (const Trigger_record& record : records) {
+        if (record.sensor == sensor.get()) {
+            events.push_back(record);
+        }
+    }
+    ASSERT_EQ(events.size(), 2u);
+    const float step = 2.0f * dt;
+    for (const Trigger_record& event : events) {
+        EXPECT_EQ(event.other,           character->get_body());
+        EXPECT_EQ(event.other_character, character);
+        EXPECT_EQ(event.sensor_character, nullptr);
+    }
+    // The capsule (radius 0.3) meets the sensor's face at x 2.5 and leaves its far face at x 3.5.
+    EXPECT_TRUE(events[0].enter);
+    EXPECT_GE(events[0].character_x, 2.2f - 0.01f);
+    EXPECT_LE(events[0].character_x, 2.2f + step + 0.01f);
+    EXPECT_FALSE(events[1].enter);
+    EXPECT_GE(events[1].character_x, 3.8f - 0.01f);
+    EXPECT_LE(events[1].character_x, 3.8f + step + 0.01f);
+}
+
+// Catches: a body that holds dynamic bodies up or stops other characters, which would change how characters move.
+TEST(Character, its_body_holds_up_no_dynamic_body_and_stops_no_character)
+{
+    Character_scene scene;
+    scene.add_floor();
+    // Never updated, so the character itself pushes nothing: only its body is in the box's way.
+    ICharacter* standing = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    IRigid_body_create_info box_create_info;
+    box_create_info.collision_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f});
+    box_create_info.motion_mode     = Motion_mode::e_dynamic;
+    box_create_info.mass            = 5.0f;
+    box_create_info.position        = glm::vec3{0.0f, 3.0f, 0.0f};
+    box_create_info.linear_velocity = glm::vec3{0.0f, -0.1f, 0.0f}; // enters the world awake
+    const std::shared_ptr<IRigid_body> box = scene.m_world->create_rigid_body_shared(box_create_info);
+    scene.m_world->add_rigid_body(box.get());
+    scene.m_bodies.push_back(box);
+    for (int i = 0; i < 180; ++i) {
+        scene.m_world->update_fixed_step(dt);
+    }
+    EXPECT_NEAR(glm::vec3{box->get_world_transform()[3]}.y, 0.25f, 0.02f); // on the floor, through the capsule
+    EXPECT_EQ(standing->get_position(), glm::vec3(0.0f, 0.0f, 0.0f));
+
+    ICharacter* walking = scene.add_character(glm::vec3{-3.0f, 0.0f, 2.0f});
+    scene.walk(*walking, glm::vec3{2.0f, 0.0f, 0.0f}, 180);
+    scene.add_character(glm::vec3{0.0f, 0.0f, 2.0f}); // a second body on the way of the next walk
+    ICharacter* crossing = scene.add_character(glm::vec3{-3.0f, 0.0f, 2.0f});
+    scene.walk(*crossing, glm::vec3{2.0f, 0.0f, 0.0f}, 180);
+    EXPECT_NEAR(walking ->get_position().x, 3.0f, 0.05f);
+    EXPECT_NEAR(crossing->get_position().x, 3.0f, 0.05f);
+    EXPECT_NEAR(crossing->get_position().z, 2.0f, 1.0e-4f);
+}
+
+// Catches: a touch sensor that reports its own character, a plain body or nothing.
+TEST(Character, a_touch_sensor_reports_the_other_characters_bodies_only)
+{
+    std::vector<Trigger_record> records;
+    const ICharacter*           walker{nullptr};
+    Character_scene             scene;
+    record_triggers(*scene.m_world, records, &walker);
+    scene.add_floor();
+    ICharacter* toucher = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f}, {}, 0.1f);
+    ASSERT_NE(toucher->get_touch_sensor(), nullptr);
+    // A dynamic box and a plain sensor inside the touch sensor's reach.
+    scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{0.25f}), glm::vec3{0.0f, 0.25f, 0.6f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, Motion_mode::e_dynamic);
+    IRigid_body_create_info sensor_create_info;
+    sensor_create_info.collision_shape = ICollision_shape::create_sphere_shape_shared(0.2f);
+    sensor_create_info.motion_mode     = Motion_mode::e_kinematic_non_physical;
+    sensor_create_info.is_sensor       = true;
+    sensor_create_info.position        = glm::vec3{0.0f, 1.0f, -0.4f};
+    const std::shared_ptr<IRigid_body> plain_sensor = scene.m_world->create_rigid_body_shared(sensor_create_info);
+    scene.m_world->add_rigid_body(plain_sensor.get());
+    scene.m_bodies.push_back(plain_sensor);
+
+    ICharacter* other = scene.add_character(glm::vec3{-3.0f, 0.0f, 0.0f});
+    walker = other;
+    scene.walk(*other, glm::vec3{2.0f, 0.0f, 0.0f}, 180); // through the toucher to x 3
+    walker = nullptr;
+
+    std::vector<Trigger_record> touches;
+    bool plain_sensor_saw_the_body{false};
+    for (const Trigger_record& record : records) {
+        if (record.sensor == toucher->get_touch_sensor()) {
+            touches.push_back(record);
+        }
+        // The plain sensor sees the toucher's body, never its touch sensor.
+        if (record.sensor == plain_sensor.get()) {
+            EXPECT_NE(record.other, toucher->get_touch_sensor());
+            plain_sensor_saw_the_body = plain_sensor_saw_the_body || (record.enter && (record.other == toucher->get_body()));
+        }
+    }
+    EXPECT_TRUE(plain_sensor_saw_the_body);
+    ASSERT_EQ(touches.size(), 2u);
+    const float step = 2.0f * dt;
+    for (const Trigger_record& touch : touches) {
+        EXPECT_EQ(touch.sensor_character, toucher);
+        EXPECT_EQ(touch.other,            other->get_body());
+        EXPECT_EQ(touch.other_character,  other);
+    }
+    // Radius 0.3 against the sensor's 0.4: the capsules meet 0.7 apart.
+    EXPECT_TRUE(touches[0].enter);
+    EXPECT_GE(touches[0].character_x, -0.7f - 0.01f);
+    EXPECT_LE(touches[0].character_x, -0.7f + step + 0.01f);
+    EXPECT_FALSE(touches[1].enter);
+    EXPECT_GE(touches[1].character_x, 0.7f - 0.01f);
+    EXPECT_LE(touches[1].character_x, 0.7f + step + 0.01f);
+}
+
+// Catches: a body the queries do not see, and a query that cannot leave it out (the follow camera's boom).
+TEST(Character, scene_queries_hit_its_body_unless_ignored)
+{
+    Character_scene scene;
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    Scene_query_filter filter{};
+    Scene_query_hit    hit{};
+    EXPECT_TRUE(scene.m_world->cast_ray(glm::vec3{-3.0f, 1.0f, 0.0f}, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+    EXPECT_EQ(hit.rigid_body, character->get_body());
+    EXPECT_NEAR(hit.distance, 2.7f, 1.0e-3f);
+
+    const std::shared_ptr<ICollision_shape> probe = ICollision_shape::create_sphere_shape_shared(0.2f);
+    const Transform start{glm::mat3{1.0f}, glm::vec3{-3.0f, 1.0f, 0.0f}};
+    EXPECT_TRUE(scene.m_world->cast_shape(*probe, start, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+    EXPECT_EQ(hit.rigid_body, character->get_body());
+
+    filter.ignored_body = character->get_body();
+    EXPECT_FALSE(scene.m_world->cast_ray(glm::vec3{-3.0f, 1.0f, 0.0f}, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+    EXPECT_FALSE(scene.m_world->cast_shape(*probe, start, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+    filter.ignored_body = nullptr;
+    filter.characters   = Query_characters::ignore;
+    EXPECT_FALSE(scene.m_world->cast_ray(glm::vec3{-3.0f, 1.0f, 0.0f}, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+    EXPECT_FALSE(scene.m_world->cast_shape(*probe, start, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+
+    // Its body follows a teleport.
+    character->set_position(glm::vec3{0.0f, 0.0f, 5.0f});
+    filter.characters = Query_characters::hit;
+    EXPECT_TRUE(scene.m_world->cast_ray(glm::vec3{-3.0f, 1.0f, 5.0f}, glm::vec3{6.0f, 0.0f, 0.0f}, filter, hit));
+    EXPECT_EQ(hit.rigid_body, character->get_body());
+}
+
+namespace {
+
+// A static triangle mesh of square cells over x in [min_x, max_x], z in [min_z, max_z], heights from height_of(x, z),
+// split as the terrain's quads are.
+template <typename Height_function>
+auto add_height_grid_mesh(
+    Character_scene& scene, const float min_x, const float max_x, const float min_z, const float max_z, const float cell, Height_function height_of
+) -> IRigid_body*
+{
+    const int column_count = static_cast<int>(std::lround((max_x - min_x) / cell));
+    const int row_count    = static_cast<int>(std::lround((max_z - min_z) / cell));
+    std::vector<float>    points;
+    std::vector<uint32_t> indices;
+    for (int i = 0; i <= column_count; ++i) {
+        for (int j = 0; j <= row_count; ++j) {
+            const float x = min_x + (static_cast<float>(i) * cell);
+            const float z = min_z + (static_cast<float>(j) * cell);
+            points.push_back(x);
+            points.push_back(height_of(x, z));
+            points.push_back(z);
+        }
+    }
+    const uint32_t stride = static_cast<uint32_t>(row_count + 1);
+    for (uint32_t i = 0; i < static_cast<uint32_t>(column_count); ++i) {
+        for (uint32_t j = 0; j < static_cast<uint32_t>(row_count); ++j) {
+            const uint32_t v00 = (i * stride) + j;
+            const uint32_t v01 = v00 + 1;
+            const uint32_t v10 = v00 + stride;
+            const uint32_t v11 = v10 + 1;
+            for (const uint32_t index : {v00, v01, v11, v00, v11, v10}) {
+                indices.push_back(index);
+            }
+        }
+    }
+    return scene.add_body(
+        ICollision_shape::create_mesh_shape_shared(points.data(), static_cast<int>(points.size() / 3), 3 * sizeof(float), indices.data(), static_cast<int>(indices.size() / 3)),
+        glm::vec3{0.0f}
+    );
+}
+
+} // anonymous namespace
+
+// Catches: a character that stops dead at the foot corner of a ramp too steep to walk, where its walk has a part
+// along the ramp's side - the corner a navigation path wraps with no margin against steep ground (ruling W4 of
+// doc/plans/navigation_walkable_paint.md). The geometry is that of the character test level's ramp_over lane.
+TEST(Character, slides_past_the_foot_corner_of_a_ramp_too_steep_to_walk)
+{
+    Character_scene scene;
+    const float rise_per_meter = glm::tan(glm::radians(50.0f));
+    // The ramp covers x <= 1 and rises toward -z from its foot at z = 0.
+    add_height_grid_mesh(scene, -3.0f, 4.0f, -3.0f, 2.0f, 0.25f, [rise_per_meter](const float x, const float z) -> float {
+        return ((x <= 1.0f) && (z < 0.0f)) ? (-z * rise_per_meter) : 0.0f;
+    });
+    ICharacter* character = scene.add_character(glm::vec3{1.6f, 0.0f, -0.08f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    const glm::vec3 direction = glm::normalize(glm::vec3{-0.986f, 0.0f, 0.167f});
+    walk_at_240_hz(scene, *character, 4.0f * direction, 240);
+    EXPECT_LT(character->get_position().x, -1.0f);
+    EXPECT_LT(character->get_position().y, 0.05f);
+}
+
+// Catches: trial placement that counts a character's body, its touch sensor or a sensor as an obstacle, though nothing
+// collides with them; the floor proves that the test sees an obstacle at all.
+TEST(Character, trial_placement_sees_no_character_body_and_no_sensor)
+{
+    Character_scene scene;
+    scene.add_floor();
+    scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f}, {}, 0.1f);
+    IRigid_body_create_info sensor_create_info;
+    sensor_create_info.collision_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.5f});
+    sensor_create_info.motion_mode     = Motion_mode::e_kinematic_non_physical;
+    sensor_create_info.is_sensor       = true;
+    sensor_create_info.position        = glm::vec3{3.0f, 1.0f, 0.0f};
+    const std::shared_ptr<IRigid_body> sensor = scene.m_world->create_rigid_body_shared(sensor_create_info);
+    scene.m_world->add_rigid_body(sensor.get());
+    scene.m_bodies.push_back(sensor);
+    IRigid_body* tested = scene.add_body(
+        ICollision_shape::create_box_shape_shared(glm::vec3{0.2f}), glm::vec3{-5.0f, 3.0f, 0.0f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, Motion_mode::e_dynamic
+    );
+    const glm::mat3 identity{1.0f};
+    EXPECT_FALSE(scene.m_world->would_body_intersect_world(*tested, Transform{identity, glm::vec3{0.0f, 1.0f, 0.0f}}, 0.0f));
+    EXPECT_FALSE(scene.m_world->would_body_intersect_world(*tested, Transform{identity, glm::vec3{0.0f, 1.0f, 0.45f}}, 0.0f));
+    EXPECT_FALSE(scene.m_world->would_body_intersect_world(*tested, Transform{identity, glm::vec3{3.0f, 1.0f, 0.0f}}, 0.0f));
+    EXPECT_TRUE (scene.m_world->would_body_intersect_world(*tested, Transform{identity, glm::vec3{0.0f, 0.0f, 3.0f}}, 0.0f));
+}
+
+// Catches: a backend whose static sensors do not see the characters' bodies (the shared rule names no motion type).
+TEST(Character, a_static_sensor_reports_the_character)
+{
+    std::vector<Trigger_record> records;
+    const ICharacter*           walker{nullptr};
+    Character_scene             scene;
+    record_triggers(*scene.m_world, records, &walker);
+    scene.add_floor();
+    IRigid_body_create_info sensor_create_info;
+    sensor_create_info.collision_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.5f, 1.0f, 2.0f});
+    sensor_create_info.motion_mode     = Motion_mode::e_static;
+    sensor_create_info.is_sensor       = true;
+    sensor_create_info.position        = glm::vec3{3.0f, 1.2f, 0.0f};
+    const std::shared_ptr<IRigid_body> sensor = scene.m_world->create_rigid_body_shared(sensor_create_info);
+    scene.m_world->add_rigid_body(sensor.get());
+    scene.m_bodies.push_back(sensor);
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    walker = character;
+    scene.walk(*character, glm::vec3{2.0f, 0.0f, 0.0f}, 180);
+    walker = nullptr;
+    int enters{0};
+    int exits {0};
+    for (const Trigger_record& record : records) {
+        if ((record.sensor == sensor.get()) && (record.other_character == character)) {
+            (record.enter ? enters : exits) += 1;
+        }
+    }
+    EXPECT_EQ(enters, 1);
+    EXPECT_EQ(exits,  1);
+}
+
+// Catches: a character's body that wakes or moves a sleeping dynamic body it passes through.
+TEST(Character, its_body_leaves_a_sleeping_dynamic_box_asleep)
+{
+    Character_scene scene;
+    scene.add_floor();
+    // The character itself passes the box: its filter does not collide with the box's system.
+    const std::shared_ptr<Collision_filter> ghost_filter = std::make_shared<Collision_filter>();
+    ghost_filter->set_collision_systems({"ghost"});
+    IRigid_body_create_info box_create_info;
+    box_create_info.collision_shape  = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f});
+    box_create_info.motion_mode      = Motion_mode::e_dynamic;
+    box_create_info.mass             = 5.0f;
+    box_create_info.position         = glm::vec3{2.0f, 0.25f, 0.0f};
+    box_create_info.collision_filter = ghost_filter;
+    const std::shared_ptr<IRigid_body> box = scene.m_world->create_rigid_body_shared(box_create_info);
+    scene.m_world->add_rigid_body(box.get());
+    scene.m_bodies.push_back(box);
+    const glm::mat4 box_before = box->get_world_transform();
+    ASSERT_FALSE(box->is_active());
+
+    const std::shared_ptr<Collision_filter> passing_filter = std::make_shared<Collision_filter>();
+    passing_filter->set_collision_systems       ({"walker"});
+    passing_filter->set_not_collide_with_systems({"ghost"});
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f}, passing_filter);
+    for (int i = 0; i < 120; ++i) {
+        scene.step(*character, glm::vec3{2.0f, 0.0f, 0.0f});
+        EXPECT_FALSE(box->is_active());
+    }
+    EXPECT_GT(character->get_position().x, 3.0f);
+    EXPECT_EQ(box->get_world_transform(), box_before);
 }

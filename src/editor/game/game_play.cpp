@@ -20,6 +20,10 @@
 #include "erhe_window/window_event_handler.hpp"
 
 #include <fmt/format.h>
+#include <imgui/imgui.h>
+
+#include <algorithm>
+#include <array>
 
 namespace editor {
 
@@ -226,7 +230,7 @@ auto Game_play::has_input_focus() const -> bool
     return m_commands.get_input_focus_host() == this;
 }
 
-auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player) -> Scene_play_result
+auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player, const Play_options& options) -> Scene_play_result
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
     if (player != nullptr) {
@@ -250,7 +254,7 @@ auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player) ->
         }
     }
 
-    const Scene_play_result result = play_scene_characters(m_context, scene_root, player);
+    const Scene_play_result result = play_scene_characters(m_context, scene_root, player, options);
     if (!result.started || (player == nullptr)) {
         return result;
     }
@@ -272,7 +276,7 @@ auto Game_play::play(Scene_root& scene_root, erhe::scene::Node* const player) ->
         m_context.fly_camera_tool->suspend_camera_control();
     }
     update_follow_camera();
-    log_game->info("'{}' plays as the player in '{}'", player->get_name(), scene_root.get_name());
+    log_game->info("'{}' plays as the player in '{}' (driver {}, round {})", player->get_name(), scene_root.get_name(), c_str(options.player_driver), (options.round == Round_rules::on) ? "on" : "off");
     return result;
 }
 
@@ -399,8 +403,7 @@ void Game_play::update_follow_camera()
     if (!scene_root->get_scene_characters().get_player_state(state, settings)) {
         return;
     }
-    // The character has no body in the world yet (doc/editor/game.md "Follow camera"): nothing to ignore.
-    m_follow_camera.compute_pose(scene_root->get_physics_world(), state.position, settings.height, nullptr, m_pose);
+    m_follow_camera.compute_pose(scene_root->get_physics_world(), state.position, settings.height, m_pose);
     m_has_pose = true;
     const std::shared_ptr<erhe::scene::Node> camera_node = m_camera_node.lock();
     if (camera_node) {
@@ -469,6 +472,41 @@ auto Game_play::on_look(const float dx, const float dy) -> bool
     push_controls();
     update_follow_camera();
     return true;
+}
+
+void Game_play::draw_hud(const Viewport_scene_view& viewport_scene_view) const
+{
+    const std::shared_ptr<Scene_root> scene_root = m_scene.lock();
+    if (!scene_root || (viewport_scene_view.get_scene_root().get() != scene_root.get())) {
+        return;
+    }
+    // Read where it is drawn: the round's state is the system's, no copy is kept here.
+    const Round_report round = scene_root->get_scene_characters().get_round_report();
+    if (round.state == Round_state::none) {
+        return;
+    }
+    std::array<char, 128> status{};
+    const fmt::format_to_n_result<char*> formatted = fmt::format_to_n(
+        status.data(), status.size() - 1, "Pickups {} / {}   Left {}   Caught {}",
+        round.score, round.pickup_count, round.pickups_left, round.caught_count
+    );
+    *formatted.out = '\0';
+    const char* const message = (round.state == Round_state::won)
+        ? "All pickups collected - you win! F6 stops; play again for a new round"
+        : "Collect the pickups; a bot's touch sends you back to the start";
+
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    const float  font_size = ImGui::GetFontSize();
+    const float  padding   = 0.5f * font_size;
+    const ImVec2 window    = ImGui::GetWindowPos();
+    const ImVec2 origin{window.x + padding, window.y + padding + (2.0f * font_size)};
+    const float  width     = std::max(ImGui::CalcTextSize(status.data()).x, ImGui::CalcTextSize(message).x) + (2.0f * padding);
+    const float  height    = (2.0f * font_size) + (3.0f * padding);
+    draw_list->AddRectFilled(origin, ImVec2{origin.x + width, origin.y + height}, IM_COL32(0, 0, 0, 160), 0.25f * font_size);
+    const ImU32 status_color  = IM_COL32(255, 255, 255, 255);
+    const ImU32 message_color = (round.state == Round_state::won) ? IM_COL32(120, 255, 120, 255) : IM_COL32(220, 220, 220, 255);
+    draw_list->AddText(ImVec2{origin.x + padding, origin.y + padding}, status_color, status.data());
+    draw_list->AddText(ImVec2{origin.x + padding, origin.y + (2.0f * padding) + font_size}, message_color, message);
 }
 
 void Game_play::begin_cursor_hold()

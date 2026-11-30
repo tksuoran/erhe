@@ -42,6 +42,7 @@ public:
     float                             max_push_force  {100.0f};     // N, the most it pushes a dynamic body with
     glm::vec3                         position        {0.0f};       // feet, world space
     std::shared_ptr<Collision_filter> collision_filter{};           // none collides like a body without a filter
+    std::optional<float>              touch_sensor_margin{};        // with a value, a touch sensor this much larger than the capsule
 };
 
 class ICharacter
@@ -78,6 +79,12 @@ public:
     // ground within max_climb below the feet, cast from the bottom sphere's center; none otherwise. Called outside
     // IWorld::update_fixed_step().
     [[nodiscard]] virtual auto find_walkable_floor() -> std::optional<glm::vec3> = 0;
+
+    // The character's body in its world, which sensors and scene queries see and nothing collides with; null on the
+    // null backend (doc/erhe/physics.md "Characters").
+    [[nodiscard]] virtual auto get_body        () const -> IRigid_body* = 0;
+    // The sensor of Character_create_info::touch_sensor_margin, or null.
+    [[nodiscard]] virtual auto get_touch_sensor() const -> IRigid_body* = 0;
 };
 
 } // namespace erhe::physics

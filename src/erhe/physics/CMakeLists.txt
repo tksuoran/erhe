@@ -94,6 +94,8 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     erhe_physics/box3d_six_dof_classifier.cpp
     erhe_physics/box3d_six_dof_classifier.hpp
+    erhe_physics/character_bodies.cpp
+    erhe_physics/character_bodies.hpp
     erhe_physics/character_push.cpp
     erhe_physics/character_push.hpp
     erhe_physics/collision_filter.cpp

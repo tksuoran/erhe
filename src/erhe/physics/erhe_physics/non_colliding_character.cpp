@@ -76,4 +76,14 @@ auto Non_colliding_character::find_walkable_floor() -> std::optional<glm::vec3>
     return {};
 }
 
+auto Non_colliding_character::get_body() const -> IRigid_body*
+{
+    return nullptr;
+}
+
+auto Non_colliding_character::get_touch_sensor() const -> IRigid_body*
+{
+    return nullptr;
+}
+
 } // namespace erhe::physics

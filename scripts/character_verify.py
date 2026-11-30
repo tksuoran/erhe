@@ -30,6 +30,11 @@ fixed step count or state; nothing sleeps.
   then two bots in a player-less play: a goal change and a navigation mesh rebuild mid-path each plan once again; then
   the player and a bot play at once with their two drivers.
 
+- game: doc/editor/game.md "Verification" - a round of the collection game on the test level: the bots stand while
+  a bot-driven player walks to every pickup (a bot placed in a pickup does not collect it), every pickup counts once
+  and the round is won, the bots' goals follow the player once per arrival radius, the stop gives back the pickups,
+  the round state and every node bit-exactly; a second round starts clean, the bots chase the standing player, and a
+  touch sends it back to its start.
 - play: doc/editor/game.md "Verification" - with the simulation setting off and a second scene open, plays the test
   level with a player character (game_play player_node_id) driven by real input events (key_press, mouse_drag,
   inject_input_events over the viewport, through erhe::commands to Player_driver) and a scripted pusher; checks the
@@ -38,7 +43,7 @@ fixed step count or state; nothing sleeps.
   brought back by an undo, and the setting left as it was; it ends with request_exit while a player plays (exit code
   0, no error logged), so it runs last.
 
-Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-bots] [--only-play]
+Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-bots] [--only-game] [--only-play]
        [--level <glb>] [--trace <station>] [--keep]
 """
 
@@ -1172,6 +1177,10 @@ def run_bots(editor, level_path):
     routes.append(("ledge_climb", station, {}, [Bot_leg("up the ledge", station["goal"], "arrive")]))
     station = level.station("rock")
     routes.append(("rock", station, {}, [Bot_leg("around the rock", station["goal"], "arrive", detour=True)]))
+    # From the island back west to the stairs platform: the path runs along the terrain lanes' feet and turns at the
+    # foot corner of the 50 degree ramp, which the navigation mesh leaves no margin against (steep ground).
+    island = {"start": [level.moat_x, 0.01, -19.0], "move": [-1.0, 0.0]}
+    routes.append(("island_west", island, {}, [Bot_leg("from the island west past the 50 degree ramp's foot corner", level.station("stairs")["goal"], "arrive")]))
     station = level.station("door_narrow")
     routes.append(("door_narrow", station, {}, [Bot_leg("behind the narrow doorway", station["goal"], "no_path", failure="different_islands")]))
 
@@ -1302,7 +1311,8 @@ def run_bots(editor, level_path):
     stop(editor, scene)
 
     # --- the player and a bot in one play ---
-    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})
+    # Without the round's rules, which would give the bots the player as their goal.
+    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "round": False})
     editor.call("character_set_goal", {"node_id": goal_bot, "goal": goal_a})
     editor.call("advance_time", {"seconds": 60 * STEP_SECONDS})
     editor.wait_frames(2)
@@ -1315,6 +1325,301 @@ def run_bots(editor, level_path):
     refusal = editor.refusal("character_set_input", {"node_id": goal_bot, "move": [0.0, -1.0]})
     check("bots: character_set_input is refused for a bot with a goal", (refusal is not None) and ("scripted driver" in refusal), f"{refusal}")
     stop(editor, scene)
+    editor.call("advance_time", {"mode": "wall_clock"})
+    editor.close(scene)
+    return scene
+
+
+# --- game ----------------------------------------------------------------------------------------------------------
+
+GAME_STEPS_PER_FRAME = 4         # the deterministic clock's 1/60 s frame at the 240 Hz fixed step
+GAME_REST_SPEED      = 1.0e-3
+
+
+def item_visible(editor, item_id):
+    """The node's effective visibility and whether it holds a local value."""
+    for entry in editor.call("get_item_properties", {"item_id": item_id})["properties"]:
+        if entry["name"] in ("visible", "Item_base.visible"):
+            return entry["value"] == "true", entry.get("local_value")
+    raise RuntimeError(f"item {item_id} lists no visible property")
+
+
+def coordinate_slack(*points):
+    """Float32 rounding of a distance between the given points: 8 float32 ulps of their largest coordinate."""
+    return 8.0 * float32_ulp(max(abs(c) for point in points for c in point))
+
+
+def game_frame(editor, scene, player_id, extra=None):
+    """One editor frame of GAME_STEPS_PER_FRAME fixed steps; returns the round and the player's state read after
+    the previous frame's steps (a batch's reads come before its own step)."""
+    calls = list(extra or [])
+    calls.append({"tool": "advance_time", "arguments": {"seconds": GAME_STEPS_PER_FRAME * STEP_SECONDS}})
+    calls.append({"tool": "get_game_state", "arguments": {"scene_name": scene}})
+    calls.append({"tool": "get_character_state", "arguments": {"node_id": player_id}})
+    reply = editor.call("batch", {"calls": calls})
+    errors = [result for result in reply["results"] if "error" in result]
+    if errors:
+        raise RuntimeError(f"game frame: {errors[:2]}")
+    return reply["results"][-2]["result"]["round"], reply["results"][-1]["result"]
+
+
+def retarget_threshold(bot):
+    """The goal shift a bot's goal follows the player beyond (Game::should_retarget(), c_retarget_remaining_fraction)."""
+    return max(bot["arrival_radius"], RETARGET_REMAINING_FRACTION * bot["remaining_length"])
+
+
+RETARGET_REMAINING_FRACTION = 0.25
+
+
+def run_game(editor, level_path):
+    import creation_27_character_test_level as asset
+
+    scene = editor.load(level_path)
+    navigation = editor.scene_settings(scene)["export_settings"]["navigation"]
+    level = asset.make_level(navigation)
+    job = editor.call("navigation_build", {"scene_name": scene})
+    status = wait_navigation_job(editor, job["job_id"])
+    editor.wait_idle()
+    check("game: the navigation mesh builds", status.get("state") == "done", f"{status.get('state')} {status.get('error', '')}")
+    ids = {}
+    for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]:
+        if node["name"] not in ids:
+            ids[node["name"]] = node["id"]
+    player_id = ids[level.markers["player"]["name"]]
+    bot_ids   = [ids[bot["name"]] for bot in level.markers["bots"]]
+    pickups   = level.markers["pickups"]
+    pickup_ids = [ids[pickup["name"]] for pickup in pickups]
+
+    idle = editor.call("get_game_state", {"scene_name": scene})
+    listed = {entry["name"]: entry for entry in idle["round"]["pickups"]}
+    check("game: the level's pickups are Pickup items, out of any round before play",
+          (idle["round"]["state"] == "none") and (sorted(listed) == sorted(p["name"] for p in pickups))
+          and all((not entry["in_round"]) and (not entry["collected"]) for entry in listed.values()),
+          f"{idle['round']['state']}, {sorted(listed)}")
+
+    # Round one: the bots stand (bot speed scale 0) and keep the player as their goal; the player walks its goals.
+    for bot_id in bot_ids:
+        editor.call("set_item_property", {"item_id": bot_id, "property": "Character.bot_speed_scale", "value": 0.0})
+    editor.wait_idle()
+    tracked = [player_id] + bot_ids + pickup_ids
+    before_calls = [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in tracked]
+    before = {node_id: result["result"]["world_transform"] for node_id, result in zip(tracked, editor.call("batch", {"calls": before_calls})["results"])}
+    visible_before = {node_id: item_visible(editor, node_id) for node_id in pickup_ids}
+
+    editor.call("advance_time", {"mode": "manual"})
+    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "player_driver": "bot"})
+    game = started["round"]
+    start = before[player_id]["translation"]
+    check("game: a play with a player starts a round of every pickup, from the player's start",
+          (game["state"] == "playing") and (game["pickup_count"] == len(pickups)) and (game["pickups_left"] == len(pickups))
+          and (game["score"] == 0) and (game["caught_count"] == 0) and (game["player_driver"] == "bot")
+          and all(entry["in_round"] for entry in game["pickups"]) and (game["start_position"] == start),
+          f"{ {k: game[k] for k in ('state', 'pickup_count', 'pickups_left', 'score', 'start_position')} }")
+    check("game: at the round's start every bot has the player as its goal",
+          all((bot["driver"] == "bot") and (bot["goal"] == start) for bot in game["bots"]),
+          f"{[(bot['name'], bot['goal']) for bot in game['bots']]}")
+    camera = started["camera"]
+    check("game: the follow camera's boom passes through the player's own body (full length at the start)",
+          (camera is not None) and (not camera["shortened"]) and (camera["boom_length"] == camera["full_boom_length"]), f"{camera}")
+
+    # A bot inside a pickup: that pickup's sensor reports the bot's body, and the pickup stays.
+    first = pickups[0]
+    bot_one = bot_ids[0]
+    radius = level.agent.radius
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": bot_one, "space": "world", "translation": first["ground"]})
+    for _ in range(4):
+        game, player = game_frame(editor, scene, player_id)
+    bot_state = character_state(editor, bot_one)
+    entry = next(e for e in game["pickups"] if e["name"] == first["name"])
+    reach = asset.PICKUP_RADIUS + radius
+    check("game: a bot in a pickup is reported by the pickup's sensor and does not collect it",
+          (entry["other_enter_count"] == 1) and (entry["player_enter_count"] == 0) and (not entry["collected"])
+          and (game["pickups_left"] == len(pickups)) and (horizontal_distance(bot_state["position"], first["position"]) < reach),
+          f"{entry}, bot at {bot_state['position']}, sensor reach {reach}")
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": bot_one, "space": "world", "translation": before[bot_one]["translation"]})
+    # The bot plans again from where the teleport put it; the count below starts after that.
+    for _ in range(2):
+        game, player = game_frame(editor, scene, player_id)
+
+    # The player walks to each pickup in turn - from the island to the stairs along the terrain lanes' feet, past the
+    # 50 degree ramp's foot corner. Each read checks every bot's goal against the player: within the bot's retarget
+    # threshold of it, and a changed goal is the player's position, set for a shift beyond the threshold.
+    walked = 0.0
+    previous = None
+    goal_far = []
+    bad_changes = []
+    first_goals  = {bot["node_id"]: bot["goal"] for bot in game["bots"]}
+    goal_changes = {bot["node_id"]: 0 for bot in game["bots"]}
+    last_bots    = {bot["node_id"]: bot for bot in game["bots"]}
+    max_threshold = {bot["node_id"]: 0.0 for bot in game["bots"]}
+    max_step = 0.0
+    scores = []
+    frames_walked = 0
+    for pickup in pickups:
+        game, player = game_frame(editor, scene, player_id, [{"tool": "character_set_goal", "arguments": {"node_id": player_id, "goal": pickup["ground"]}}])
+        frames = 0
+        while True:
+            game, player = game_frame(editor, scene, player_id)
+            frames += 1
+            if previous is not None:
+                step = math.dist(previous, player["position"])
+                walked += step
+                max_step = max(max_step, step)
+            previous = player["position"]
+            for bot in (game["bots"] if game["state"] == "playing" else []):
+                node_id = bot["node_id"]
+                last = last_bots[node_id]
+                slack = coordinate_slack(player["position"], bot["goal"] or player["position"])
+                if bot["goal"] != last["goal"]:
+                    goal_changes[node_id] += 1
+                    shift = math.dist(last["goal"], player["position"])
+                    if (bot["goal"] != player["position"]) or (shift + slack <= retarget_threshold(last)):
+                        bad_changes.append((pickup["name"], bot["name"], last["goal"], bot["goal"], player["position"], retarget_threshold(last)))
+                if (not bot["plan_pending"]) and (math.dist(bot["goal"], player["position"]) > retarget_threshold(bot) + slack):
+                    goal_far.append((pickup["name"], bot["name"], bot["goal"], player["position"], retarget_threshold(bot)))
+                max_threshold[node_id] = max(max_threshold[node_id], retarget_threshold(bot))
+                last_bots[node_id] = bot
+            bot_report = player["bot"]
+            if (bot_report is not None) and (not bot_report["plan_pending"]) and (bot_report["state"] != "following"):
+                break
+            if frames > 3600:
+                break
+        frames_walked += frames
+        for _ in range(2):
+            game, player = game_frame(editor, scene, player_id)
+        entry = next(e for e in game["pickups"] if e["name"] == pickup["name"])
+        scores.append((pickup["name"], player["bot"]["state"] if player["bot"] else None, entry["collected"], game["score"], game["pickups_left"], game["state"]))
+        check(f"game: the player walks to {pickup['name']} and collects it",
+              (player["bot"] is not None) and (player["bot"]["state"] == "arrived") and entry["collected"]
+              and (entry["player_enter_count"] >= 1) and (game["score"] + game["pickups_left"] == len(pickups)) and (game["caught_count"] == 0),
+              f"{scores[-1]}, at {[round(v, 3) for v in player['position']]}")
+        if game["state"] != "playing":
+            break
+    check("game: collecting every pickup wins the round, each pickup counted once",
+          (game["state"] == "won") and (game["score"] == len(pickups)) and (game["pickups_left"] == 0)
+          and [score for _, _, _, score, _, _ in scores] == list(range(1, len(pickups) + 1)), f"{scores}")
+    check("game: while the round plays every bot's goal is within its retarget threshold of the player", goal_far == [], f"{goal_far[:3]}")
+    check("game: a bot's goal changes only to the player's position, for a shift beyond its retarget threshold", bad_changes == [], f"{bad_changes[:3]}")
+    # Each change moves a goal by at most the largest threshold plus a frame's walk, and needs a shift over the arrival
+    # radius: the counts lie between the two bounds these give.
+    seconds = frames_walked * GAME_STEPS_PER_FRAME / FIXED_STEP_HZ
+    bounds = {}
+    for node_id, count in goal_changes.items():
+        final_goal = last_bots[node_id]["goal"]
+        lower = math.floor((math.dist(first_goals[node_id], previous) - max_threshold[node_id]) / (max_threshold[node_id] + max_step))
+        upper = int(walked / radius) + 1
+        bounds[node_id] = (lower, count, upper)
+    check("game: the bots' goals follow the player as often as its walk and the threshold require, no more",
+          all(lower <= count <= upper for lower, count, upper in bounds.values()),
+          f"walked {walked:.2f} m in {seconds:.1f} s, (lower, changes, upper) per bot {bounds}, "
+          f"{[round(count / seconds, 2) for count in goal_changes.values()]} goal changes per second")
+    check("game: after the win the bots stand idle", all(bot["state"] == "idle" for bot in game["bots"]), f"{[(b['name'], b['state']) for b in game['bots']]}")
+    hidden = {node_id: item_visible(editor, node_id) for node_id in pickup_ids}
+    check("game: the collected pickups are hidden", all(not visible for visible, _ in hidden.values()), f"{hidden}")
+
+    # A collected pickup deleted during the round leaves it with its visibility from before the round, so the undo
+    # after the stop brings it back visible.
+    deleted_id = pickup_ids[0]
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [deleted_id]})
+    for _ in range(2):
+        game, player = game_frame(editor, scene, player_id)
+    check("game: a collected pickup deleted during the round leaves it, its score kept",
+          (pickups[0]["name"] not in [entry["name"] for entry in game["pickups"]]) and (game["score"] == len(pickups)) and (game["state"] == "won"),
+          f"{[entry['name'] for entry in game['pickups']]}, score {game['score']}")
+    present = [node_id for node_id in tracked if node_id != deleted_id]
+
+    # The stop, read in the same frame: the round, the pickups and every node as before play.
+    calls = [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + [call for node_id, call in zip(tracked, before_calls) if node_id != deleted_id]
+    results = editor.call("batch", {"calls": calls})["results"]
+    stopped = results[0]["result"]
+    after = {node_id: result["result"]["world_transform"] for node_id, result in zip(present, results[1:])}
+    editor.call("undo")
+    editor.wait_idle()
+    restored = editor.call("get_game_state", {"scene_name": scene})["round"]["pickups"]
+    after[deleted_id] = editor.call("get_node_details", {"scene_name": scene, "node_id": deleted_id})["world_transform"]
+    check("game: the undo of the delete brings the pickup back as a Pickup item",
+          pickups[0]["name"] in [entry["name"] for entry in restored], f"{[entry['name'] for entry in restored]}")
+    visible_after = {node_id: item_visible(editor, node_id) for node_id in pickup_ids}
+    check("game: the stop ends the round and takes the pickups out of it",
+          (stopped["round"]["state"] == "none") and (stopped["round"]["score"] == 0) and (stopped["round"]["pickups_left"] == 0)
+          and all((not entry["in_round"]) and (not entry["collected"]) for entry in stopped["round"]["pickups"]), f"{stopped['round']['state']}")
+    check("game: the stop gives every pickup its visibility from before the round", visible_after == visible_before, f"{visible_before} -> {visible_after}")
+    moved = [node_id for node_id in tracked if after[node_id] != before[node_id]]
+    check("game: the stop restores the player, the bots and the pickups bit-exactly", moved == [],
+          f"{[(node_id, before[node_id]['translation'], after[node_id]['translation']) for node_id in moved][:3]}")
+
+    # Round two: the bots chase (their speed back to the default); the player walks away from the start and stands.
+    for bot_id in bot_ids:
+        editor.call("set_item_property", {"item_id": bot_id, "property": "Character.bot_speed_scale", "value": None})
+    editor.wait_idle()
+    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "player_driver": "bot"})
+    game = started["round"]
+    check("game: a second round after the stop starts clean",
+          (game["state"] == "playing") and (game["score"] == 0) and (game["pickups_left"] == len(pickups)) and (game["caught_count"] == 0)
+          and all(entry["in_round"] and (not entry["collected"]) and (entry["player_enter_count"] == 0) and (entry["other_enter_count"] == 0) for entry in game["pickups"])
+          and all(item_visible(editor, node_id) == visible_before[node_id] for node_id in pickup_ids), f"{game['state']}, {game['score']}")
+    # A pickup deactivated during the round leaves it: one fewer to collect.
+    deactivated_id = pickup_ids[1]
+    editor.call("set_item_property", {"item_id": deactivated_id, "property": "active", "value": False})
+    editor.wait_idle()
+    away = [start[0], start[1], start[2] + 4.0]
+    game, player = game_frame(editor, scene, player_id, [{"tool": "character_set_goal", "arguments": {"node_id": player_id, "goal": away}}])
+    entry = next(e for e in game["pickups"] if e["node_id"] == deactivated_id)
+    check("game: a pickup deactivated during the round leaves it",
+          (not entry["in_round"]) and (game["pickup_count"] == len(pickups) - 1) and (game["pickups_left"] == len(pickups) - 1),
+          f"{entry}, count {game['pickup_count']}, left {game['pickups_left']}")
+    teleports_before = player["teleport_count"]
+    caught = None
+    cleared = False
+    away_position = None
+    for _ in range(2400):
+        extra = []
+        if (not cleared) and (player["bot"] is not None) and (player["bot"]["state"] == "arrived"):
+            extra = [{"tool": "character_set_goal", "arguments": {"node_id": player_id, "clear": True}}]
+            cleared = True
+            away_position = player["position"]
+        game, player = game_frame(editor, scene, player_id, extra)
+        if game["caught_count"] > 0:
+            caught = (game, player)
+            break
+    check("game: the player walked away from the start before the bots came", cleared, f"{player['position']}")
+    if caught is not None:
+        game, player = caught
+        check("game: a bot's touch sends the player back to its start exactly; the round goes on",
+              (game["caught_count"] == 1) and (game["state"] == "playing") and (player["teleport_count"] == teleports_before + 1)
+              and (player["position"] == start) and (away_position is not None) and (math.dist(away_position, start) > 3.0),
+              f"caught {game['caught_count']}, teleports {teleports_before} -> {player['teleport_count']}, at {player['position']}, start {start}")
+        game, player = game_frame(editor, scene, player_id)
+        game, player = game_frame(editor, scene, player_id)
+        check("game: the bots take the player's start as their goal after the touch",
+              all(bot["goal"] == player["position"] for bot in game["bots"]), f"{[(bot['name'], bot['goal']) for bot in game['bots']]}")
+    else:
+        check("game: a bot's touch sends the player back to its start exactly; the round goes on", False, f"no touch, player at {player['position']}")
+
+    # The player deleted during the round ends it: no round, the bots stand.
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [player_id]})
+    editor.wait_idle()
+    for _ in range(2):
+        round_state = editor.call("get_game_state", {"scene_name": scene})["round"]
+        editor.call("advance_time", {"seconds": GAME_STEPS_PER_FRAME * STEP_SECONDS})
+    round_state = editor.call("get_game_state", {"scene_name": scene})["round"]
+    check("game: the player deleted during the round ends it, and the bots stand",
+          (round_state["state"] == "none") and all(bot["state"] == "idle" for bot in round_state["bots"]),
+          f"{round_state['state']}, {[(bot['name'], bot['state']) for bot in round_state['bots']]}")
+
+    calls = [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + [call for node_id, call in zip(tracked, before_calls) if node_id != player_id]
+    results = editor.call("batch", {"calls": calls})["results"]
+    present = [node_id for node_id in tracked if node_id != player_id]
+    after = {node_id: result["result"]["world_transform"] for node_id, result in zip(present, results[1:])}
+    editor.call("undo")
+    editor.wait_idle()
+    after[player_id] = editor.call("get_node_details", {"scene_name": scene, "node_id": player_id})["world_transform"]
+    editor.call("set_item_property", {"item_id": deactivated_id, "property": "active", "value": True})
+    editor.wait_idle()
+    moved = [node_id for node_id in tracked if after[node_id] != before[node_id]]
+    check("game: the second stop, and the undo of the player's delete, restore every node bit-exactly",
+          (results[0]["result"]["round"]["state"] == "none") and (moved == []),
+          f"{[(node_id, before[node_id]['translation'], after[node_id]['translation']) for node_id in moved][:3]}")
     editor.call("advance_time", {"mode": "wall_clock"})
     editor.close(scene)
     return scene
@@ -1342,6 +1647,55 @@ def angle_between(a, b):
     """Degrees between two [x, z] directions."""
     dot = (a[0] * b[0]) + (a[1] * b[1])
     return math.degrees(math.acos(max(-1.0, min(1.0, dot / (math.hypot(*a) * math.hypot(*b))))))
+
+
+def shown_windows(editor):
+    """The shown, non-child ImGui windows of the desktop host with their rectangles."""
+    return [window for window in editor.call("get_imgui_windows", {})["windows"]
+            if window["active"] and (not window["hidden"]) and (not window["collapsed"]) and (not window["child"])
+            and (window["width"] >= 8.0) and (window["height"] >= 8.0)]
+
+
+def viewport_point(editor, viewport):
+    """A point of the viewport's rectangle that no other shown window covers (a floating window over the viewport
+    takes the pointer), the center first; windows that hold the whole viewport (its own window, the dock space) do not
+    cover it. None without one."""
+    vx0, vy0 = viewport["x"], viewport["y"]
+    vx1, vy1 = vx0 + viewport["width"], vy0 + viewport["height"]
+    covering = []
+    for window in shown_windows(editor):
+        x0, y0 = window["x"], window["y"]
+        x1, y1 = x0 + window["width"], y0 + window["height"]
+        if (x0 <= vx0) and (y0 <= vy0) and (x1 >= vx1) and (y1 >= vy1):
+            continue
+        covering.append((x0, y0, x1, y1))
+    fractions = [0.5] + [0.1 * i for i in range(1, 10) if i != 5]
+    for fy in fractions:
+        for fx in fractions:
+            x = vx0 + (fx * viewport["width"])
+            y = vy0 + (fy * viewport["height"])
+            if not any((x0 <= x <= x1) and (y0 <= y <= y1) for x0, y0, x1, y1 in covering):
+                return [x, y]
+    return None
+
+
+def outside_point(editor, viewport):
+    """The center of the largest shown, non-child ImGui window that lies within the OS window and does not overlap the
+    viewport's rectangle: a place the pointer can leave the viewport to whatever the window set is. None without one."""
+    vx0, vy0 = viewport["x"], viewport["y"]
+    vx1, vy1 = vx0 + viewport["width"], vy0 + viewport["height"]
+    best = None
+    for window in shown_windows(editor):
+        x0, y0, w, h = window["x"], window["y"], window["width"], window["height"]
+        if (x0 < 0.0) or (y0 < 0.0):
+            continue
+        if (x0 < vx1) and (vx0 < x0 + w) and (y0 < vy1) and (vy0 < y0 + h):
+            continue
+        if (best is None) or (w * h > best[2] * best[3]):
+            best = (x0, y0, w, h, window["name"])
+    if best is None:
+        return None
+    return [best[0] + (0.5 * best[2]), best[1] + (0.5 * best[3]), best[4]]
 
 
 def run_play(editor, level_path, work):
@@ -1375,8 +1729,12 @@ def run_play(editor, level_path, work):
     marker_id = ids[marker_name]
 
     viewport = isolate_viewport(lambda tool, arguments: editor.call(tool, arguments), scene_name=scene)
-    center = [viewport["x"] + (0.5 * viewport["width"]), viewport["y"] + (0.5 * viewport["height"])]
-    outside = [viewport["x"] - 100.0, center[1]]
+    # The pointer's place over the viewport: no floating window of the window set may cover it.
+    center = viewport_point(editor, viewport)
+    if center is None:
+        check("play: a point of the viewport is free of other windows", False, f"viewport {viewport}")
+        return scene
+    outside = outside_point(editor, viewport)
     camera_ids = [camera["id"] for camera in editor.call("get_scene_cameras", {"scene_name": scene})["cameras"]]
 
     # The player 1.375 m east of the Slide Wall facing +X: the boom behind it reaches the wall. A scripted pusher at the
@@ -1440,7 +1798,8 @@ def run_play(editor, level_path, work):
           (not idle["simulation_setting"]) and (not idle["simulation_running"]), f"{idle['simulation_setting']}, {idle['simulation_running']}")
     physics_library = bodies_before[box_ids[0]].get("physics_library", "jolt")
 
-    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})
+    # Without the round's rules: the level's bots would chase the player (the game group runs the round).
+    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id, "round": False})
     camera = started.get("camera")
     check("play: game_play with a player starts play, takes the input and simulates the scene with the setting off",
           started["playing"] and (started["player_node_id"] == player_id) and started["input_focus"] and started["simulation_running"]
@@ -1528,15 +1887,26 @@ def run_play(editor, level_path, work):
     walk_key("w", 60, "W walks along the camera's forward", direction_of_yaw(yaw))
     walk_key("d", 15, "D walks to the camera's right", direction_of_yaw(yaw - (0.5 * math.pi)))
 
-    # W pressed over the viewport, then the pointer leaves it with the key still down (a release ImGui would take):
-    # the held move ends with the hover change.
-    editor.call("inject_input_events", {"events": [
-        {"type": "key", "keycode": "w", "pressed": True, "frame": 0},
-        {"type": "mouse_move", "x": outside[0], "y": outside[1], "dx": outside[0] - center[0], "dy": 0.0, "frame": 20}
-    ]})
-    rest = wait_state(editor, player_id, "rest after the pointer left", lambda s: s["horizontal_speed"] < 1e-3, 2 * int(FIXED_STEP_HZ))
-    check("play: a move key held while the pointer leaves the viewport stops moving the player", rest is not None,
-          f"speed {character_state(editor, player_id)['horizontal_speed']:.3f}")
+    # W pressed over the viewport, then the pointer leaves it for another window with the key still down (a release
+    # ImGui would take): the held move ends with the hover change.
+    if outside is None:
+        check("play: a move key held while the pointer leaves the viewport stops moving the player", False,
+              "no shown ImGui window outside the viewport to move the pointer to")
+    else:
+        # The pointer back over the viewport (the look drag left it elsewhere), read once the move has been applied.
+        editor.call("inject_input_events", {"events": [{"type": "mouse_move", "x": center[0], "y": center[1], "dx": 0.0, "dy": 0.0, "frame": 0}]})
+        editor.wait_frames(3)
+        hovered_before = editor.call("get_input_state")["hovered_scene"]
+        editor.call("inject_input_events", {"events": [
+            {"type": "key", "keycode": "w", "pressed": True, "frame": 0},
+            {"type": "mouse_move", "x": outside[0], "y": outside[1], "dx": outside[0] - center[0], "dy": outside[1] - center[1], "frame": 20}
+        ]})
+        rest = wait_state(editor, player_id, "rest after the pointer left", lambda s: s["horizontal_speed"] < 1e-3, 2 * int(FIXED_STEP_HZ))
+        # Read after the gesture's frames: the pointer stays where the move left it.
+        hovered = editor.call("get_input_state")["hovered_scene"]
+        check("play: a move key held while the pointer leaves the viewport stops moving the player",
+              (hovered_before == scene) and (hovered != scene) and (rest is not None),
+              f"hovered scene {hovered_before} -> {hovered} (pointer over '{outside[2]}'), speed {character_state(editor, player_id)['horizontal_speed']:.3f}")
     editor.call("inject_input_events", {"events": [{"type": "key", "keycode": "w", "pressed": False, "frame": 0}]})
     editor.call("mouse_click", {"x": center[0], "y": center[1]})
 
@@ -1681,13 +2051,14 @@ def main():
     parser.add_argument("--only-basic", action="store_true", help="run only the basic group")
     parser.add_argument("--only-stations", action="store_true", help="run only the stations group")
     parser.add_argument("--only-bots", action="store_true", help="run only the bots group")
+    parser.add_argument("--only-game", action="store_true", help="run only the game group")
     parser.add_argument("--only-play", action="store_true", help="run only the play group")
     parser.add_argument("--level", default="res/editor/assets/character_test_level/character_test_level.glb",
                         help="the test level the stations group opens")
     parser.add_argument("--trace", action="append", default=[], help="print every step of the named station (repeatable)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     args = parser.parse_args()
-    run_all = not (args.only_basic or args.only_stations or args.only_bots or args.only_play)
+    run_all = not (args.only_basic or args.only_stations or args.only_bots or args.only_game or args.only_play)
     editor_path = args.editor
     if editor_path is None:
         editor_path = next((path for path in DEFAULT_EDITORS if os.path.isfile(os.path.join(pav.REPO_ROOT, path))), DEFAULT_EDITORS[0])
@@ -1713,6 +2084,11 @@ def main():
             scene = run_bots(editor, os.path.join(pav.REPO_ROOT, args.level))
             warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
             check("bots: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_game:
+            log_start = len(pav.read_log())
+            scene = run_game(editor, os.path.join(pav.REPO_ROOT, args.level))
+            warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
+            check("game: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
         # The play group exits the editor, so it runs last.
         if run_all or args.only_play:
             log_start = len(pav.read_log())
