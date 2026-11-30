@@ -107,6 +107,10 @@ Checks (one PASS / FAIL line each):
    form, Export writes the Scene item's World Space node against them, a
    node move invalidates and its undo restores, instancing skip, the
    prepared run renders as the source. --only-world runs these alone.
+10a. Bodies (doc/editor/world_space_bake.md "Verification"; --only-pvs-bodies
+   runs these alone): the same scene with a static body on every mesh node;
+   the bake admits none, the empty form is available and draws as the source,
+   Export with pvs_mode off and rebake finishes, the PVS on the empty form.
 10b. Several files (doc/editor/prepared_assets.md "Verification of several
    files"; --only-multi runs these alone): a host scene with two instances of a
    prefab that instantiates a prefab, and a material of a container file;
@@ -129,7 +133,7 @@ Checks (one PASS / FAIL line each):
    byte-identical. No Export leaves a temporary file.
 
 Usage: python3 scripts/prepared_asset_verify.py --editor <headless editor>
-       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-encoding] [--only-multi] [--only-navigation]
+       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation]
 Exit code 0 = every check passed.
 """
 
@@ -2995,6 +2999,61 @@ def phase_pvs(args, work):
         editor.stop()
 
 
+def phase_pvs_bodies(args, work):
+    """The world-space bake admits no node of a scene whose every mesh carries a static body: the empty
+    form is available, draws as the source, and an Export (pvs_mode off and rebake) finishes with the PVS."""
+    foreign_dir = os.path.join(work, "bodies_foreign")
+    source_dir  = os.path.join(work, "bodies_source")
+    images_dir  = os.path.join(work, "bodies_images")
+    for directory in (foreign_dir, source_dir, images_dir):
+        os.makedirs(directory, exist_ok=True)
+    source = os.path.join(source_dir, "bodies.glb")
+    prepared = os.path.join(source_dir, "bodies.pc.erhe_prepared")
+    editor_asset = os.path.join(source_dir, "bodies.erhe_editor")
+    editor = Editor(args.editor)
+    try:
+        name = editor.open_foreign(write_world_scene(foreign_dir, "bodies", False))
+        for node in WORLD_NODES:
+            editor.call("create_physics_body", {"scene_name": name, "node_name": node, "shape": "box",
+                                                "half_extents": [0.2, 0.2, 0.2], "motion_mode": "static"})
+        editor.save(name, source)
+        editor.close(name)
+        scene = editor.load(source)
+        bake = bake_world(editor, scene)
+        world = world_status(editor, scene)
+        check("bodies: Bake World-Space Meshes admits no node and the empty form is available",
+              (bake.get("state") == "done") and (world.get("admitted_count") == 0) and (world.get("available") is True),
+              json.dumps({k: world.get(k) for k in ("admitted_count", "missing_count", "available")}))
+        source_images = render_world(editor, scene, images_dir, "source")
+        world_images = render_world(editor, scene, images_dir, "world", mesh_form="world_space")
+        results = {view: image_difference(source_images[view], world_images[view]) for view in source_images}
+        check("bodies: render_scene_image mesh_form world_space draws the source form's image",
+              all(d == 0 for d, _ in results.values()),
+              "; ".join(f"{view} {d} px differ, max {m}/255" for view, (d, m) in results.items()))
+
+        editor.set_export_settings(scene, {})
+        off = editor.export(scene)
+        children, _ = scene_item_world_space(read_store(prepared)[0][read_store(prepared)[1]["prepared.scene_key"]][4])
+        check("bodies: Export with pvs_mode off finishes with no World-space mesh item and an empty World Space node",
+              (off.get("state") == "done") and (len(kind_items(prepared, KIND_WORLD_MESH)) == 0) and (children == []),
+              counts_text(off) + f" world space children {children}")
+
+        editor.set_export_settings(scene, {"pvs_mode": "rebake", "pvs_region_min": [-3.5, 0.1, -3.0], "pvs_region_max": [3.5, 3.0, 3.5], "pvs_cell_size": 2.0})
+        rebake = editor.export(scene)
+        pvs_counts = export_counts(rebake, "pvs")
+        editor_pvs = kind_items(editor_asset, KIND_PVS)
+        pvs_key = read_store(editor_asset)[1].get("pvs.key")
+        uids = {node["name"]: node.get("gltf_uid") for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
+        column_uids = [uid for uid, _ in json.loads(editor_pvs[pvs_key][0])["column_uids"]] if pvs_key in editor_pvs else []
+        check("bodies: Export with pvs_mode rebake bakes the PVS on the empty form, its columns the bodies' nodes, and writes it",
+              (rebake.get("state") == "done") and (pvs_counts.get("made") == 1) and (pvs_counts.get("written") == 1) and
+              (set(kind_items(prepared, KIND_PVS)) == set(editor_pvs)) and (set(column_uids) == {uids.get(node) for node in WORLD_NODES}),
+              counts_text(rebake) + f" columns {len(column_uids)} cells {rebake.get('export', {}).get('pvs_cell_count')}")
+        editor.close(scene)
+    finally:
+        editor.stop()
+
+
 # --- Several files (doc/editor/prepared_assets.md "Several files", R10) ---------
 
 MULTI_CAMERAS = [
@@ -3663,6 +3722,7 @@ def main():
     parser.add_argument("--skip-kill", action="store_true", help="skip the kill checks")
     parser.add_argument("--only-world", action="store_true", help="run the world-space checks alone")
     parser.add_argument("--only-pvs", action="store_true", help="run the PVS checks alone")
+    parser.add_argument("--only-pvs-bodies", action="store_true", help="run the checks of a scene whose every mesh carries a body alone")
     parser.add_argument("--only-encoding", action="store_true", help="run the texture_encoding checks alone")
     parser.add_argument("--only-multi", action="store_true", help="run the several-files checks alone")
     parser.add_argument("--only-navigation", action="store_true", help="run the navigation checks alone")
@@ -3679,6 +3739,9 @@ def main():
             raise SystemExit
         if args.only_pvs:
             phase_pvs(args, work)
+            raise SystemExit
+        if args.only_pvs_bodies:
+            phase_pvs_bodies(args, work)
             raise SystemExit
         if args.only_encoding:
             phase_texture_encoding(args, work)
@@ -3699,6 +3762,7 @@ def main():
         phase_identities(args, work)
         phase_world_space(args, work)
         phase_pvs(args, work)
+        phase_pvs_bodies(args, work)
         phase_several_files(args, work)
         phase_navigation(args, work)
         if not args.skip_kill:

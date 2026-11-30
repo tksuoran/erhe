@@ -281,6 +281,14 @@ erhe-saved file:
   the same bound, as the open scene's world-space form and as the source
   meshes.
 
+The same scene with a static box body on each of the nine mesh nodes
+(`--only-pvs-bodies` runs these checks alone): Bake World-Space Meshes admits
+no node and the empty form is available; `render_scene_image` of the
+world-space form is the source form's image, pixel for pixel; an Export with
+`pvs_mode` `off` makes no World-space mesh item and writes an empty World
+Space node; one with `rebake` bakes the PVS on the empty form, its nine
+columns the bodies' nodes, and writes it.
+
 Bistro: `res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf`,
 headless Release, Export with the bake on (counts, times and the prepared
 run's image against the source scene's are in `doc/editor/prepared_assets.md`
