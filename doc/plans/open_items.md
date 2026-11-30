@@ -676,8 +676,10 @@ carrying 1,000 items.
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
   `doc/editor/selection.md` "The active scene"); no defect is known from
   it.
-- `scripts/joint_constraint_assets_verify.py` is verified on Jolt only
-  (179 checks, 2026-11-30); a Box3D run is open.
+- `scripts/terrain_verify.py` resample group: the 17 region Big Terrain's
+  `terrain_create` takes about 7 s in one MCP call against the client's
+  10 s timeout; with another editor run beside it the whole run stops
+  with TimeoutError (2026-11-30). Run it alone.
 - `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
   bake keeps every mesh with node physics in node space.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it

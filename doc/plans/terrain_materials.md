@@ -319,7 +319,18 @@ For the user to review besides the rulings: the default macro colors and
 scales; the macro color rows have no picker popup; the half precision
 record layout and Metal, OpenGL and the Quest are not exercised.
 
-5. The user's windowed test, then the final pass.
+Whole suites at e3be6088e (2026-11-30, the headless Vulkan Release
+tree): the build of every target clean; `ctest` without the gpu and
+editor labels 3267 of 3267, `-L editor` 109 of 109, `-L gpu` 4 of 5 (the
+known RADV failure); `scripts/terrain_verify.py` whole 710 of 710; the
+other verify scripts pass but the known failures of
+`doc/plans/open_items.md` "Verify scripts"; Box3D physics tests 117 of
+117 and the collision and follow groups 95 of 95; a Vulkan validation run
+over a textured palette, tint, wetness, macro variation, height blending
+on and off and the terrain debug modes: no error.
+
+5. The user's windowed test and review of the rulings; a fix it leads to runs its
+   own group.
 
 ## Later
 
