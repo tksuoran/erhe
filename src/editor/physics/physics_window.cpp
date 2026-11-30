@@ -4,6 +4,7 @@
 #include "app_scenes.hpp"
 #include "app_settings.hpp"
 #include "scene/scene_root.hpp"
+#include "scene/scene_settings_resolve.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 
@@ -51,6 +52,15 @@ void Physics_window::imgui()
     }
     bool changed = false;
     changed |= ImGui::Checkbox("Physics enabled", &m_context.editor_settings->physics.dynamic_enable);
+    // A playing scene simulates whatever the setting (App_scenes::is_simulating(), doc/editor/game.md "Play and stop").
+    if (!m_context.editor_settings->physics.dynamic_enable && (m_context.app_scenes != nullptr)) {
+        for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+            if (m_context.app_scenes->is_simulating(*scene_root, get_effective_physics(*m_context.editor_settings, *scene_root))) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("('%s' simulates: it plays)", scene_root->get_name().c_str());
+            }
+        }
+    }
     changed |= ImGui::Checkbox("Debug draw", &m_context.editor_settings->physics.debug_draw);
     if (ImGui::CollapsingHeader("Wind")) {
         Physics_config& physics = m_context.editor_settings->physics;

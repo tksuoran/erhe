@@ -15,6 +15,7 @@
 #include <unordered_set>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe            { class Item_base; }
@@ -93,6 +94,9 @@ public:
     [[nodiscard]] auto can_undo      () const -> bool;
     [[nodiscard]] auto can_redo      () const -> bool;
     [[nodiscard]] auto get_undo_block_reason() const -> const char*;
+    // Undo and redo refuse while a scene plays (get_scene_play_refusal()); empty when none plays.
+    [[nodiscard]] auto get_play_refusal(std::string_view action) const -> std::string;
+    [[nodiscard]] auto is_any_scene_playing() const -> bool;
     // True while a scene save runs: queued operations, undo and redo wait.
     [[nodiscard]] auto is_held() const -> bool;
     void queue(const std::shared_ptr<Operation>& operation);

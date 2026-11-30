@@ -546,6 +546,15 @@ void Node_physics_system::teleport_to_node(const erhe::scene::Node& node)
     }
 }
 
+void Node_physics_system::apply_node_pose(const erhe::scene::Node& node)
+{
+    Node_physics_entry* const entry = find(node);
+    if (entry == nullptr) {
+        return;
+    }
+    write_body_from_node(*entry);
+}
+
 auto Node_physics_system::get_bodies() -> const std::vector<Node_physics_entry*>&
 {
     if (!m_bodies_sorted) {

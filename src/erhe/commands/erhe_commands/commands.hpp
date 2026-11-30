@@ -39,6 +39,7 @@ namespace erhe::commands {
 
 class Command;
 class Command_binding;
+class Command_host;
 class Key_binding;
 class Menu_binding;
 class Mouse_binding;
@@ -212,6 +213,13 @@ public:
     [[nodiscard]] auto get_command_priority(Command* command) const -> int;
     [[nodiscard]] auto get_active_mouse_command() -> Command* { return m_active_mouse_command; }
 
+    // While set, input events reach only the commands of this host; update and menu bindings are not input.
+    // nullptr gives the input back to every host but the focus-only commands. At each change, the key bindings that
+    // lose the input and trigger on both edges get the release of every held key, and of the commands that lose it, a
+    // Ready one and the active mouse gesture go inactive.
+    void set_input_focus_host(const Command_host* host);
+    [[nodiscard]] auto get_input_focus_host() const -> const Command_host*;
+
 private:
 #if defined(ERHE_XR_LIBRARY_OPENXR)
     auto on_xr_boolean_event (const erhe::window::Input_event&) -> bool override;
@@ -252,9 +260,13 @@ private:
 #endif
     void inactivate_ready_commands  ();
     void update_active_mouse_command(Command* command);
+    [[nodiscard]] auto accepts_input(const Command_binding& binding) const -> bool;
+    [[nodiscard]] static auto takes_input(const Command& command, const Command_host* focus_host) -> bool;
 
     mutable ERHE_PROFILE_MUTEX(std::recursive_mutex, m_command_mutex);
     Command*   m_active_mouse_command     {nullptr}; // does not tell if command(s) is/are ready
+    const Command_host* m_input_focus_host{nullptr};
+    std::vector<erhe::window::Keycode> m_held_keys; // pressed keys whose release this has not seen
     uint32_t   m_last_mouse_button_bits   {0u};
     glm::vec2  m_last_mouse_position      {0.0f, 0.0f};
     glm::vec2  m_last_mouse_position_delta{0.0f, 0.0f};

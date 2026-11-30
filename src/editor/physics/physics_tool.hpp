@@ -106,6 +106,8 @@ public:
     // (doc/editor/import_undo_reference_clearing.md).
     [[nodiscard]] auto get_last_target_mesh() const -> const std::shared_ptr<erhe::scene::Mesh>&;
 private:
+    // The hovered viewport's scene steps (App_scenes::is_simulating()): the setting is on or the scene plays.
+    [[nodiscard]] auto is_hovered_scene_simulating() const -> bool;
     // Shared drag start of the right-drag and the scripted drag.
     auto begin_drag(
         Scene_root&                               scene_root,

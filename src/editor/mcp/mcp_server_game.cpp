@@ -4,8 +4,10 @@
 #include "mcp/mcp_server_shared.hpp"
 #include "app_context.hpp"
 #include "app_scenes.hpp"
+#include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
 #include "game/character_properties.hpp"
+#include "game/game_play.hpp"
 #include "game/scene_characters.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation_stack.hpp"
@@ -135,17 +137,43 @@ namespace {
     }
 }
 
+[[nodiscard]] auto make_quat_json(const glm::quat& q) -> json
+{
+    return json::array({q.x, q.y, q.z, q.w});
+}
+
 [[nodiscard]] auto make_game_state_json(App_context& context, Scene_root& scene_root) -> json
 {
-    const Scene_characters& characters = scene_root.get_scene_characters();
-    const Physics_config&   physics    = get_effective_physics(*context.editor_settings, scene_root);
+    const Scene_characters&                characters     = scene_root.get_scene_characters();
+    const Physics_config&                  physics        = get_effective_physics(*context.editor_settings, scene_root);
+    const std::optional<std::size_t>       player_node_id = characters.get_player_node_id();
+    const bool                             player_scene   = (context.game_play != nullptr) && context.game_play->is_player_scene(scene_root);
+    json camera = nullptr;
+    Follow_camera_report report{};
+    if (player_scene && context.game_play->get_follow_camera(report)) {
+        camera = json{
+            {"node_id",          report.camera_node_id.has_value() ? json(report.camera_node_id.value()) : json(nullptr)},
+            {"position",         make_vec3_json(report.pose.position)},
+            {"rotation_xyzw",    make_quat_json(report.pose.rotation)},
+            {"target",           make_vec3_json(report.pose.pivot)},
+            {"boom_length",      report.pose.boom_length},
+            {"full_boom_length", report.full_boom_length},
+            {"shortened",        report.pose.shortened},
+            {"yaw",              report.yaw},
+            {"pitch",            report.pitch}
+        };
+    }
     return json{
         {"scene_name",         scene_root.get_name()},
         {"playing",            characters.is_playing()},
         {"character_count",    characters.get_character_count()},
         {"playing_count",      characters.get_playing_count()},
         {"step_count",         characters.get_step_count()},
-        {"simulation_running", physics.static_enable && physics.dynamic_enable}
+        {"simulation_running", (context.app_scenes != nullptr) && context.app_scenes->is_simulating(scene_root, physics)},
+        {"simulation_setting", context.editor_settings->physics.dynamic_enable},
+        {"player_node_id",     player_node_id.has_value() ? json(player_node_id.value()) : json(nullptr)},
+        {"input_focus",        player_scene && context.game_play->has_input_focus()},
+        {"camera",             camera}
     };
 }
 
@@ -306,6 +334,7 @@ auto Mcp_server::query_character_state(const json& args) -> std::string
             {"kind",                 c_str(report.kind)},
             {"playing",              report.has_controller},
             {"scripted",             report.scripted},
+            {"player",               report.player},
             {"position",             make_vec3_json(state.position)},
             {"velocity",             make_vec3_json(state.velocity)},
             {"horizontal_speed",     glm::length(glm::vec2{state.velocity.x, state.velocity.z})},
@@ -331,13 +360,22 @@ auto Mcp_server::action_game_play(const json& args) -> std::string
     if (!scene_root) {
         return make_error_content(error);
     }
-    const Scene_play_result result = play_scene_characters(m_context, *scene_root);
+    erhe::scene::Node* player = nullptr;
+    if (args.contains("player_node_id")) {
+        if (!args.at("player_node_id").is_number_integer()) {
+            return make_error_content("'player_node_id' must be an integer");
+        }
+        const std::size_t player_node_id = args.at("player_node_id").get<std::size_t>();
+        player = scene_root->get_scene_characters().find_character_node(player_node_id);
+        if (player == nullptr) {
+            return make_error_content(fmt::format("game_play: node {} is not a character of '{}'", player_node_id, scene_root->get_name()));
+        }
+    }
+    const Scene_play_result result = m_context.game_play->play(*scene_root, player);
     if (!result.started) {
         return make_error_content("game_play: " + result.refusal);
     }
-    json reply = make_game_state_json(m_context, *scene_root);
-    reply["simulation_enabled"] = result.simulation_enabled;
-    return make_json_content(reply).dump();
+    return make_json_content(make_game_state_json(m_context, *scene_root)).dump();
 }
 
 auto Mcp_server::action_game_stop(const json& args) -> std::string
@@ -347,13 +385,12 @@ auto Mcp_server::action_game_stop(const json& args) -> std::string
     if (!scene_root) {
         return make_error_content(error);
     }
-    const Scene_stop_result result = stop_scene_characters(m_context, *scene_root);
+    const Scene_stop_result result = m_context.game_play->stop(*scene_root);
     if (!result.refusal.empty()) {
         return make_error_content("game_stop: " + result.refusal);
     }
     json reply = make_game_state_json(m_context, *scene_root);
-    reply["stopped"]             = result.stopped;
-    reply["simulation_restored"] = result.simulation_restored;
+    reply["stopped"] = result.stopped;
     return make_json_content(reply).dump();
 }
 

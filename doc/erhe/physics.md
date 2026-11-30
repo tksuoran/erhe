@@ -312,8 +312,9 @@ allocates once, and re-reads its lists at each cast, so an edit is seen by the n
 - Box3D: `b3World_CastRay()` / `b3World_CastShape()` with a callback that skips sensors, the
   ignored body and the bodies the filter test rejects, and keeps the closest hit. The cast shape
   becomes convex proxies placed as its body shapes would be (`append_cast_proxies()`): a
-  compound casts each child, a triangle mesh casts nothing. Triangle back faces are not hit. The
-  distance is within 5 mm ("Box3D backend" table).
+  compound casts each child, a triangle mesh casts nothing. Triangle back faces are not hit. A
+  sphere or capsule ends 3.75 to 5 mm into the surface along the hit normal, a hull 5 to 6.25 mm
+  short of it ("Box3D backend" table).
 - null: no hit.
 
 Tests: `test/test_scene_queries.cpp`, run on both simulating backends.
@@ -411,7 +412,7 @@ anything non-trivial here.
 | `ICharacter`                         | `Box3d_character`         | Box3D has mover queries and no character; stair stepping, floor sticking, the ground state and pushing are erhe's ("Characters") |
 | character contacts per update        | 64                        | fixed capacity, so `update()` does not allocate |
 | `cast_shape` of a triangle mesh      | no hit                    | Box3D casts convex proxies only |
-| `cast_shape` distance                | within 5 mm               | the cast stops at `B3_LINEAR_SLOP` (5 mm) between cores: a sphere or capsule ends 5 mm into the surface, a hull 5 mm short of it |
+| `cast_shape` distance                | one-sided, 1.25 mm wide   | `b3ShapeCast()` advances to a core separation of `max(B3_LINEAR_SLOP, total radius - B3_LINEAR_SLOP)` (slop 5 mm) and stops within a quarter slop above it: a sphere or capsule ends 3.75 to 5 mm into the surface along the hit normal, a zero-radius hull 5 to 6.25 mm short of it |
 
 Backend-specific design notes:
 - **Collision shapes are descriptors.** Box3D has no standalone shape object -- shapes are

@@ -1,6 +1,9 @@
 #include "physics/physics_tool.hpp"
 
 #include "app_context.hpp"
+#include "app_scenes.hpp"
+#include "scene/scene_settings_resolve.hpp"
+#include "scene/scene_view.hpp"
 #include "editor_log.hpp"
 #include "app_message_bus.hpp"
 #include "app_settings.hpp"
@@ -178,6 +181,16 @@ auto Physics_tool::get_mode() const -> Physics_tool_mode
 void Physics_tool::set_mode(Physics_tool_mode value)
 {
     m_mode = value;
+}
+
+auto Physics_tool::is_hovered_scene_simulating() const -> bool
+{
+    const Scene_view* const scene_view = get_hover_scene_view();
+    const std::shared_ptr<Scene_root> scene_root = (scene_view != nullptr) ? scene_view->get_scene_root() : std::shared_ptr<Scene_root>{};
+    if (!scene_root || (m_context.app_scenes == nullptr)) {
+        return false;
+    }
+    return m_context.app_scenes->is_simulating(*scene_root, get_effective_physics(*m_context.editor_settings, *scene_root));
 }
 
 auto Physics_tool::acquire_target() -> bool
@@ -464,7 +477,7 @@ auto Physics_tool::on_drag_ready() -> bool
     // call_on_button_down_without_motion) consumes the button-down event and blocks
     // the camera turn / tumble that share the right mouse button. This mirrors the
     // guard in on_drag().
-    if (!m_context.editor_settings->physics.dynamic_enable) {
+    if (!is_hovered_scene_simulating()) {
         return false;
     }
     if (m_scripted_drag) {
@@ -494,7 +507,7 @@ auto Physics_tool::on_drag() -> bool
     if ((m_physics_world == nullptr) || m_scripted_drag) {
         return false;
     }
-    if (!m_context.editor_settings->physics.dynamic_enable) {
+    if (!is_hovered_scene_simulating()) {
         return false;
     }
 

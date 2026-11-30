@@ -1,6 +1,7 @@
 // Mcp_server scene action tools (select, transform, brush, shapes, nodes, lights, cameras, reparent, lock, tags).
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
+#include "app_scenes.hpp"
 #include "mcp/mcp_server.hpp"
 #include "animation/animation_keying.hpp"
 #include "animation/animation_player.hpp"
@@ -2200,8 +2201,8 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
             return make_error_content("Scene has no physics world");
         }
         const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
-        if (!physics.static_enable || !physics.dynamic_enable) {
-            return make_error_content("The scene's physics simulation is not running (enable static and dynamic physics)");
+        if (!m_context.app_scenes->is_simulating(*scene_root, physics)) {
+            return make_error_content("The scene's physics simulation is not running (enable static and dynamic physics, or play the scene)");
         }
 
         std::string parse_error;

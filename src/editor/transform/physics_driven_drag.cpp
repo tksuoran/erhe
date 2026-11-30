@@ -2,6 +2,7 @@
 #include "editor_item_bits.hpp"
 
 #include "app_context.hpp"
+#include "app_scenes.hpp"
 #include "app_message.hpp"
 #include "editor_log.hpp"
 #include "physics/physics_drag_constraint.hpp"
@@ -54,7 +55,7 @@ void Physics_driven_drag::begin(App_context& context, std::vector<Transform_entr
             continue;
         }
         const Physics_config& physics = get_effective_physics(*context.editor_settings, *scene_root);
-        if (!physics.static_enable || !physics.dynamic_enable) {
+        if ((context.app_scenes == nullptr) || !context.app_scenes->is_simulating(*scene_root, physics)) {
             continue; // the simulation is not stepping: the node write carries the body on resume
         }
 

@@ -1234,6 +1234,21 @@ void Fly_camera_tool::set_cursor_relative_mode(bool relative_mode_enabled)
     }
 }
 
+void Fly_camera_tool::suspend_camera_control()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_fly_camera{m_mutex};
+    m_camera_control_suspended = true;
+    if (m_camera_controller) {
+        m_camera_controller->reset();
+    }
+}
+
+void Fly_camera_tool::resume_camera_control()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_fly_camera{m_mutex};
+    m_camera_control_suspended = false;
+}
+
 auto Fly_camera_tool::try_start_tumble() -> bool
 {
     const Scene_view* scene_view = get_hover_scene_view();
@@ -1525,6 +1540,9 @@ void Fly_camera_tool::update_fixed_step(const Time_context& time_context)
 
     static_cast<void>(time_context);
     if (!m_camera_controller || is_camera_read_only()) {
+        return;
+    }
+    if (m_camera_control_suspended) {
         return;
     }
     m_camera_controller->update_fixed_step();

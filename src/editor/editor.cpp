@@ -144,6 +144,7 @@
 #include "scene/scene_commit_queue.hpp"
 #include "scene/scene_payload_release.hpp"
 #include "scene/scene_commands.hpp"
+#include "game/game_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_resolve.hpp"
 #include "config/generated/sky_config.hpp"
@@ -3153,6 +3154,7 @@ public:
                 m_selection            = std::make_unique<Selection     >(commands, m_app_context, app_message_bus);
                 m_mesh_component_selection = std::make_unique<Mesh_component_selection>(app_message_bus);
                 m_scene_commands       = std::make_unique<Scene_commands>(commands, m_app_context, app_message_bus);
+                m_game_play            = std::make_unique<Game_play     >(commands, m_app_context, app_message_bus);
             }
             // Drive view_count from the OpenXR session's multiview
             // capability. The session was created above (first-phase
@@ -4539,6 +4541,10 @@ public:
             join_outstanding_frame();
             m_render_thread->stop();
         }
+        // The player's side of play gives the input focus back while the commands it walks are alive.
+        if (m_game_play) {
+            m_game_play->shutdown();
+        }
         // An open live edit (a foliage stroke) is cancelled while the parts its operations reach are alive.
         if (m_operation_stack) {
             m_operation_stack->abandon_live_edit();
@@ -4803,6 +4809,7 @@ public:
         m_app_context.scale_tool               = m_scale_tool            .get();
         m_app_context.scene_builder            = m_scene_builder         .get();
         m_app_context.scene_commands           = m_scene_commands        .get();
+        m_app_context.game_play                = m_game_play             .get();
         m_app_context.selection                = m_selection             .get();
         m_app_context.selection_tool           = m_selection_tool        .get();
         m_app_context.settings_window          = m_settings_window       .get();
@@ -6114,6 +6121,7 @@ public:
     std::unique_ptr<Editor_asset_registry           >        m_editor_asset_registry;
     std::unique_ptr<Scene_save_service              >        m_scene_save_service;
     std::unique_ptr<Scene_commands                  >        m_scene_commands;
+    std::unique_ptr<Game_play                       >        m_game_play;
     std::unique_ptr<Clipboard_window                >        m_clipboard_window;
     std::unique_ptr<Commands_window                 >        m_commands_window;
     std::unique_ptr<Input_bindings_window           >        m_input_bindings_window;

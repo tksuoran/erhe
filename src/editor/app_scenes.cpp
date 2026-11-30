@@ -16,6 +16,7 @@
 #include "scene/scene_commit_queue.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_resolve.hpp"
+#include "game/scene_characters.hpp"
 #include "time.hpp"
 #include "config/generated/physics_config.hpp"
 
@@ -178,6 +179,11 @@ auto App_scenes::is_saving(const Scene_root& scene_root) const -> bool
     return (m_context.scene_save_service != nullptr) && m_context.scene_save_service->is_read_only(scene_root);
 }
 
+auto App_scenes::is_simulating(const Scene_root& scene_root, const Physics_config& physics) const -> bool
+{
+    return physics.static_enable && (physics.dynamic_enable || scene_root.get_scene_characters().is_playing());
+}
+
 void App_scenes::update_physics_simulation_fixed_step(const Time_context& time_context)
 {
     ERHE_PROFILE_FUNCTION();
@@ -186,7 +192,7 @@ void App_scenes::update_physics_simulation_fixed_step(const Time_context& time_c
     // while others keep simulating, so the gate is inside the per-scene loop.
     for (const auto& scene_root : m_scene_roots) {
         const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
-        if (!physics.static_enable || !physics.dynamic_enable || is_saving(*scene_root)) {
+        if (!is_simulating(*scene_root, physics) || is_saving(*scene_root)) {
             continue;
         }
         scene_root->update_physics_simulation_fixed_step(time_context.simulation_dt_s, physics);
@@ -207,7 +213,7 @@ void App_scenes::before_physics_simulation_steps()
         }
         // Shapes follow node scale even while the simulation is off (doc/editor/physics.md).
         scene_root->apply_pending_shape_scales();
-        if (!physics.dynamic_enable) {
+        if (!is_simulating(*scene_root, physics)) {
             continue;
         }
         scene_root->before_physics_simulation_steps();
@@ -858,7 +864,7 @@ void App_scenes::after_physics_simulation_steps()
             continue;
         }
         const Physics_config& physics = get_effective_physics(*m_context.editor_settings, *scene_root);
-        const bool running = physics.static_enable && physics.dynamic_enable;
+        const bool running = is_simulating(*scene_root, physics);
         // Edge-triggered: clears no_transform_update from body-driven nodes
         // on pause and restores it on resume, so paused bodies follow
         // hierarchy edits again (the flag otherwise sticks - no deactivation

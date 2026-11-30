@@ -53,6 +53,17 @@ bindings, and a per-command override replaces them.
   `add_bindings_changed_callback()`; persistence form `get_binding_overrides()` /
   `apply_binding_overrides()` with `Binding_override {command_name, bindings}`.
 - Only one mouse command can be active at a time (`accept_mouse_command` gating).
+- `commands.set_input_focus_host(host)` / `get_input_focus_host()` -- While a host is set, input
+  events (key, mouse button, drag, motion, wheel, controller and XR) reach only the bindings of the
+  commands that host holds; update and menu bindings are not input events and run as before.
+  `nullptr` gives the input back to every host. A command whose `Command::is_focus_only()` is true
+  takes input only while its host holds the focus. At each change of the focus, the commands that
+  lose the input are left as if their input had ended: each of their key bindings that triggers on
+  both edges (`Button_trigger::Any`, a held state) gets the release of every key held at that
+  moment, and of those commands, a Ready one (a press waiting for its gesture) and the active mouse
+  gesture go inactive. A command that rests active (a hover preview) keeps its state and takes no
+  input until the focus returns. The editor's game play takes the input this way
+  (`doc/editor/game.md` "Player input").
 - `commands.sort_bindings()` -- Re-sort the dispatch tables by command priority after a priority
   change (e.g. a tool switch), rebuilding them first if bindings changed. `tick()` runs commands
   with the command mutex held, and the mutex is recursive, so a command may call back into
@@ -93,7 +104,9 @@ bindings, and a per-command override replaces them.
   validation are logged and dropped.
 - Conflicts are informational: two commands whose bindings some event would fire both
   (`Binding_desc::overlaps()`: same kind and code, modifier masks that can both match, overlapping
-  triggers). Host priority still decides which command consumes the event.
+  triggers). Host priority still decides which command consumes the event. A focus-only command
+  and a command of another host never take input at the same time, so their bindings do not
+  conflict.
 
 The editor's Input Bindings window, the `input_bindings.json` file and the MCP binding tools are in
 [../editor/input_bindings.md](../editor/input_bindings.md).
@@ -109,4 +122,5 @@ The editor's Input Bindings window, the `input_bindings.json` file and the MCP b
   overrides, input kind enforcement, conflicts, rebind during a drag, `sort_bindings()` from a
   command dispatched by `tick()`, masked key bindings dispatching before mask-less ones, the
   active gesture's host taking its keys first, a command refusing a binding, an exact drag modifier
-  match.
+  match, the input focus host taking the input while set (the releases of held keys and the end of
+  a running and a Ready gesture at each change), focus-only commands and their conflicts.

@@ -5,8 +5,12 @@ add_executable(${_target}
     # executable: the editor itself is an executable, so there is no editor
     # library to link against. The character types need erhe::physics and glm only.
     ${CMAKE_CURRENT_SOURCE_DIR}/../character_controller.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../follow_camera.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../player_driver.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../scripted_driver.cpp
     test_character_controller.cpp
+    test_follow_camera.cpp
+    test_player_driver.cpp
     test_scripted_driver.cpp
 )
 

@@ -156,6 +156,10 @@ public:
     // reaction.
     void teleport_to_node(const erhe::scene::Node& node);
 
+    // Writes the node's world pose into its body now, as the next apply_pending_node_poses() would: the body keeps its
+    // velocities and its activation. A no-op without a body.
+    void apply_node_pose(const erhe::scene::Node& node);
+
     // The entries with a live body, parents before children, so a body-driven
     // node's transform is written after its ancestor's.
     [[nodiscard]] auto get_bodies() -> const std::vector<Node_physics_entry*>&;

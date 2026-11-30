@@ -480,3 +480,148 @@ TEST(Binding_overrides, exact_drag_binding_matches_the_press_modifiers_exactly)
     ASSERT_EQ(effective.size(), 1u);
     EXPECT_EQ(effective[0].drag_modifier_match, erhe::commands::Drag_modifier_match::exact);
 }
+
+TEST(Binding_overrides, input_focus_host_takes_the_input_while_set)
+{
+    Commands commands;
+    erhe::commands::Command_host editor_host;
+    erhe::commands::Command_host game_host;
+    Counting_command editor_move  {commands, "Test.editor_move"};
+    Counting_command editor_delete{commands, "Test.editor_delete"};
+    Drag_command     editor_drag  {commands, "Test.editor_drag"};
+    Drag_command     editor_turn  {commands, "Test.editor_turn"};
+    Counting_command game_move    {commands, "Test.game_move"};
+    editor_move  .set_host(&editor_host);
+    editor_delete.set_host(&editor_host);
+    editor_drag  .set_host(&editor_host);
+    editor_turn  .set_host(&editor_host);
+    game_move    .set_host(&game_host);
+    commands.register_command(&editor_move);
+    commands.register_command(&editor_delete);
+    commands.register_command(&editor_drag);
+    commands.register_command(&editor_turn);
+    commands.register_command(&game_move);
+    // Both mask-less; the editor's binding is declared first, so it takes the key without the focus.
+    commands.bind_command_to_key(&editor_move,   erhe::window::Key_w, Button_trigger::Any);
+    commands.bind_command_to_key(&game_move,     erhe::window::Key_w, Button_trigger::Any);
+    commands.bind_command_to_key(&editor_delete, erhe::window::Key_delete);
+    commands.bind_command_to_mouse_drag(&editor_drag, erhe::window::Mouse_button_left,  false);
+    commands.bind_command_to_mouse_drag(&editor_turn, erhe::window::Mouse_button_right, false);
+
+    // W held by the editor and an editor drag running when the focus is taken: the release, and the drag ends.
+    send(commands, key_event(erhe::window::Key_w, true));
+    EXPECT_EQ(editor_move.call_count, 1);
+    EXPECT_TRUE(editor_move.last_pressed);
+    EXPECT_EQ(game_move.call_count, 0);
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, true));
+    send(commands, mouse_move_event(10.0f, 10.0f, 5.0f, 0.0f));
+    ASSERT_EQ(commands.get_active_mouse_command(), &editor_drag);
+
+    commands.set_input_focus_host(&game_host);
+    EXPECT_EQ(commands.get_input_focus_host(), &game_host);
+    EXPECT_EQ(editor_move.call_count, 2) << "the held key's release reaches the binding that loses the input";
+    EXPECT_FALSE(editor_move.last_pressed);
+    EXPECT_EQ(commands.get_active_mouse_command(), nullptr);
+    EXPECT_EQ(editor_drag.get_command_state(), erhe::commands::State::Inactive);
+    send(commands, mouse_move_event(20.0f, 10.0f, 5.0f, 0.0f));
+    EXPECT_EQ(commands.get_active_mouse_command(), nullptr) << "the editor's drag takes no motion while the game has the focus";
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, false));
+
+    // While the game has the focus, the real release and the next press go to the game only.
+    send(commands, key_event(erhe::window::Key_w, false));
+    EXPECT_EQ(editor_move.call_count, 2);
+    EXPECT_EQ(game_move.call_count,   1);
+    send(commands, key_event(erhe::window::Key_w, true));
+    EXPECT_EQ(editor_move.call_count, 2) << "the editor's binding is skipped while the game has the focus";
+    EXPECT_EQ(game_move.call_count,   2);
+    press_and_release(commands, erhe::window::Key_delete);
+    EXPECT_EQ(editor_delete.call_count, 0);
+
+    // The focus given back: game_move takes input without the focus too, so it loses nothing and gets no release.
+    commands.set_input_focus_host(nullptr);
+    EXPECT_EQ(game_move.call_count, 2);
+    send(commands, key_event(erhe::window::Key_w, false));
+    EXPECT_EQ(editor_move.call_count, 3);
+    EXPECT_EQ(game_move.call_count,   3);
+
+    // A drag pressed and Ready for its first motion when the focus is taken ends; motion after its release does not
+    // start it.
+    send(commands, mouse_button_event(erhe::window::Mouse_button_right, true));
+    ASSERT_EQ(editor_turn.get_command_state(), erhe::commands::State::Ready);
+    commands.set_input_focus_host(&game_host);
+    EXPECT_EQ(editor_turn.get_command_state(), erhe::commands::State::Inactive);
+    send(commands, mouse_button_event(erhe::window::Mouse_button_right, false));
+    commands.set_input_focus_host(nullptr);
+    send(commands, mouse_move_event(30.0f, 10.0f, 5.0f, 0.0f));
+    EXPECT_EQ(editor_turn.get_command_state(), erhe::commands::State::Inactive);
+    EXPECT_EQ(commands.get_active_mouse_command(), nullptr);
+
+    send(commands, key_event(erhe::window::Key_w, true));
+    EXPECT_EQ(editor_move.call_count, 4);
+    EXPECT_EQ(game_move.call_count,   3);
+    press_and_release(commands, erhe::window::Key_delete);
+    EXPECT_EQ(editor_delete.call_count, 1);
+}
+
+namespace {
+
+class Focus_only_command : public Counting_command
+{
+public:
+    Focus_only_command(Commands& commands, const std::string_view name)
+        : Counting_command{commands, name}
+    {
+    }
+
+    auto is_focus_only() const -> bool override
+    {
+        return true;
+    }
+};
+
+} // anonymous namespace
+
+TEST(Binding_overrides, focus_only_command_takes_input_only_with_the_focus_and_conflicts_with_its_host_only)
+{
+    Commands commands;
+    erhe::commands::Command_host editor_host;
+    erhe::commands::Command_host game_host;
+    Focus_only_command game_move  {commands, "Test.game_move"};
+    Focus_only_command game_jump  {commands, "Test.game_jump"};
+    Counting_command   game_toggle{commands, "Test.game_toggle"};
+    Counting_command   editor_move{commands, "Test.editor_move"};
+    game_move  .set_host(&game_host);
+    game_jump  .set_host(&game_host);
+    game_toggle.set_host(&game_host);
+    editor_move.set_host(&editor_host);
+    commands.register_command(&game_move);
+    commands.register_command(&game_jump);
+    commands.register_command(&game_toggle);
+    commands.register_command(&editor_move);
+    // The game's binding is declared first; without the focus it is skipped.
+    commands.bind_command_to_key(&game_move,   erhe::window::Key_w, Button_trigger::Any);
+    commands.bind_command_to_key(&game_jump,   erhe::window::Key_w, Button_trigger::Any);
+    commands.bind_command_to_key(&editor_move, erhe::window::Key_w, Button_trigger::Any);
+    commands.bind_command_to_key(&game_toggle, erhe::window::Key_f6);
+
+    send(commands, key_event(erhe::window::Key_w, true));
+    EXPECT_EQ(game_move.call_count,   0);
+    EXPECT_EQ(editor_move.call_count, 1);
+    press_and_release(commands, erhe::window::Key_f6);
+    EXPECT_EQ(game_toggle.call_count, 1) << "a command of the game that is not focus-only takes input without the focus";
+
+    // Exclusive by the focus: no conflict with the editor; two commands of the game do conflict.
+    const std::vector<erhe::commands::Binding_conflict>& conflicts = commands.get_binding_conflicts();
+    for (const erhe::commands::Binding_conflict& conflict : conflicts) {
+        EXPECT_TRUE((conflict.command != &editor_move) && (conflict.other_command != &editor_move))
+            << conflict.command->get_name() << " / " << conflict.other_command->get_name();
+    }
+    EXPECT_EQ(conflicts.size(), 2u) << "game_move and game_jump, each way";
+
+    commands.set_input_focus_host(&game_host);
+    send(commands, key_event(erhe::window::Key_w, true));
+    EXPECT_EQ(game_move.call_count,   1);
+    EXPECT_EQ(editor_move.call_count, 2) << "only the release of the key the editor held at the focus take";
+    press_and_release(commands, erhe::window::Key_f6);
+    EXPECT_EQ(game_toggle.call_count, 2);
+}

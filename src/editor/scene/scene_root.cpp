@@ -2862,21 +2862,25 @@ void Scene_root::after_physics_simulation_steps()
         return;
     }
 
-    // Owner-write bracket: dirt recorded by these body -> node writes keeps
-    // the propagation skip over no_transform_update children (the writeback
-    // covers every body-driven node itself); dirt from any other writer
-    // carries body-driven subtrees with their edited ancestor instead (see
-    // Scene::Transform_owner_writes_scope).
-    const erhe::scene::Scene::Transform_owner_writes_scope owner_writes_scope{*m_scene};
-    // get_bodies() returns the entries parents-first, so a body-driven node's
-    // transform is written after its ancestor's.
-    for (Node_physics_entry* const entry : m_node_physics_system->get_bodies()) {
-        erhe::physics::IRigid_body* rigid_body = entry->rigid_body.get();
-        if ((rigid_body != nullptr) && rigid_body->is_active()) {
-            m_node_physics_system->after_physics_simulation(*entry);
+    {
+        // Owner-write bracket: dirt recorded by these body -> node writes keeps
+        // the propagation skip over no_transform_update children (the writeback
+        // covers every body-driven node itself); dirt from any other writer
+        // carries body-driven subtrees with their edited ancestor instead (see
+        // Scene::Transform_owner_writes_scope).
+        const erhe::scene::Scene::Transform_owner_writes_scope owner_writes_scope{*m_scene};
+        // get_bodies() returns the entries parents-first, so a body-driven node's
+        // transform is written after its ancestor's.
+        for (Node_physics_entry* const entry : m_node_physics_system->get_bodies()) {
+            erhe::physics::IRigid_body* rigid_body = entry->rigid_body.get();
+            if ((rigid_body != nullptr) && rigid_body->is_active()) {
+                m_node_physics_system->after_physics_simulation(*entry);
+            }
         }
+        m_scene_characters->write_node_transforms();
     }
-    m_scene_characters->write_node_transforms();
+    // Outside the owner writes: the player's observer writes a camera node.
+    m_scene_characters->notify_player_moved();
 }
 
 auto Scene_root::layers() -> Scene_layers&
@@ -3140,7 +3144,7 @@ auto get_scene_play_refusal(const Scene_root& scene_root, const std::string_view
         return {};
     }
     return fmt::format(
-        "{} of '{}' refused: the scene is playing; stop play first, so the file holds the characters' start poses",
+        "{} of '{}' refused: the scene is playing; stop play first, which puts back what play moved",
         action,
         scene_root.get_name()
     );

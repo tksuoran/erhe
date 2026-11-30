@@ -6,6 +6,7 @@
 #include "game/character_input.hpp"
 #include "game/character_properties.hpp"
 #include "game/character_state.hpp"
+#include "game/player_driver.hpp"
 
 #include "erhe_physics/icharacter.hpp"
 #include "erhe_profile/profile.hpp"
@@ -48,7 +49,28 @@ public:
     bool                                      written         {false};
     bool                                      stepped         {false}; // a fixed step ran since the last node write
     bool                                      teleport_pending{false};
+    bool                                      is_player       {false}; // driven by Player_driver while playing
     uint64_t                                  teleport_count  {0};     // since play
+};
+
+// A dynamic body's node and motion at play, restored by the stop (doc/editor/game.md "Play and stop").
+class Body_start
+{
+public:
+    std::weak_ptr<erhe::scene::Node> node;
+    const erhe::scene::Node*         parent{nullptr}; // compared only: the local pose is restored under the same parent
+    erhe::scene::Trs_transform       parent_from_node{};
+    erhe::scene::Trs_transform       world_from_node{};
+    glm::vec3                        linear_velocity {0.0f};
+    glm::vec3                        angular_velocity{0.0f};
+};
+
+// A character node's world pose at play, written back by the stop.
+class Character_start
+{
+public:
+    erhe::scene::Node*         node{nullptr};
+    erhe::scene::Trs_transform world_from_node{};
 };
 
 // What get_character_state reports of one character.
@@ -60,12 +82,24 @@ public:
     Character_kind             kind      {Character_kind::none};
     bool                       has_controller{false};
     bool                       scripted  {false};
+    bool                       player    {false}; // the play's player
     Character_state            state     {};
     Character_settings         settings  {}; // the controller's while playing, else resolved from the node
     std::array<bool, Character::setting_count> overridden{}; // per Character::get_setting_properties() entry
     std::optional<std::size_t> ground_node_id{};
     uint64_t                   step_count{0};
     uint64_t                   teleport_count{0};
+};
+
+// Told about the player of a play (Game_play): calls come on the main thread, outside the system's mutex.
+class Play_observer
+{
+public:
+    virtual ~Play_observer() noexcept = default;
+    // After the fixed steps' node writeback changed the player's pose.
+    virtual void on_player_moved  () = 0;
+    // Play ended without a stop: the scene is being destroyed.
+    virtual void on_play_abandoned() = 0;
 };
 
 enum class Character_input_result : unsigned int {
@@ -88,16 +122,16 @@ public:
     void on_values_changed     (erhe::scene::Node& node, const erhe::property::Dependency_property& property) override;
     void on_node_active_changed(erhe::scene::Node& node) override;
 
-    // Main thread, prepare phase. play() needs the scene's physics world; false without one.
-    [[nodiscard]] auto play() -> bool;
+    // Main thread, prepare phase. play() needs the scene's physics world; false without one. The player's
+    // character, when given, is driven by a Player_driver.
+    [[nodiscard]] auto play(const erhe::scene::Node* player = nullptr) -> bool;
     void stop();
     // Ends play without writing any node: the scene is being destroyed.
     void abandon_play();
     // Scene_root::on_export_settings_changed(): the navigation agent defaults may have changed.
     void on_navigation_settings_changed();
-    // Whether play_scene_characters() turned the editor's simulation on for this scene's play.
-    void set_turned_simulation_on(bool turned_on);
-    [[nodiscard]] auto get_turned_simulation_on() const -> bool;
+    // The observer of the play's player until the play ends (stop() or abandon_play()).
+    void set_play_observer(Play_observer* observer);
     [[nodiscard]] auto is_playing         () const -> bool;
     [[nodiscard]] auto get_character_count() const -> std::size_t;
     [[nodiscard]] auto get_playing_count  () const -> std::size_t;
@@ -109,12 +143,24 @@ public:
 
     // Prepare phase, after the steps: the controllers' poses to their nodes.
     void write_node_transforms();
+    // Prepare phase, after the writeback's owner-writes scope: tells the observer when the player's pose changed.
+    void notify_player_moved();
 
     [[nodiscard]] auto set_scripted_input(std::size_t node_id, const Character_input& input) -> Character_input_result;
     [[nodiscard]] auto get_report        (std::size_t node_id, Character_report& out_report) const -> bool;
 
     // The node's driver while playing; false when the node has no controller.
     [[nodiscard]] auto set_driver(const erhe::scene::Node& node, std::unique_ptr<Character_driver> driver) -> bool;
+
+    // The player's controls, kept for a controller made later in the same play; false without a playing player.
+    auto set_player_controls(const Player_controls& controls) -> bool;
+    [[nodiscard]] auto get_player_node_id() const -> std::optional<std::size_t>;
+    // The playing player's controller state and settings; false without a playing player.
+    [[nodiscard]] auto get_player_state(Character_state& out_state, Character_settings& out_settings) const -> bool;
+    // The first character of kind player in registration order, or nullptr.
+    [[nodiscard]] auto get_first_player_node() const -> erhe::scene::Node*;
+    // The node of the character with this node id, or nullptr.
+    [[nodiscard]] auto find_character_node(std::size_t node_id) const -> erhe::scene::Node*;
 
     // Clears and fills; the render phase calls it under the physics step mutex.
     void collect_debug_shapes(std::vector<Character_debug_shape>& out_shapes) const;
@@ -129,6 +175,8 @@ private:
     void start_controller (Character_entry& entry);
     void drop_controller  (Character_entry& entry);
     void refresh_shape    (Character_entry& entry);
+    void record_bodies    ();
+    void restore_bodies   (std::vector<Body_start>& body_starts);
 
     Scene_root&                                   m_scene_root;
     mutable ERHE_PROFILE_MUTEX(std::mutex,        m_mutex);
@@ -136,27 +184,29 @@ private:
     std::vector<std::unique_ptr<Character_entry>> m_entries;
     bool                                          m_playing       {false};
     bool                                          m_writing_nodes {false};
-    bool                                          m_turned_simulation_on{false};
+    bool                                          m_player_moved  {false};
+    Play_observer*                                m_play_observer {nullptr};
     uint64_t                                      m_step_count    {0};
+    std::optional<std::size_t>                    m_player_node_id{};
+    Player_controls                               m_player_controls{};
+    std::vector<Body_start>                       m_body_starts;
 };
 
 // The result of play_scene_characters().
 class Scene_play_result
 {
 public:
-    bool        started           {false};
-    bool        simulation_enabled{false}; // play turned the scene's physics simulation on
+    bool        started{false};
     std::string refusal;
 };
 
-// Starts play in `scene_root`, turning its physics simulation on when it is off.
-[[nodiscard]] auto play_scene_characters(App_context& context, Scene_root& scene_root) -> Scene_play_result;
+// Starts play in `scene_root`, which then simulates whatever the editor's simulation setting; `player` is driven by the player.
+[[nodiscard]] auto play_scene_characters(App_context& context, Scene_root& scene_root, const erhe::scene::Node* player = nullptr) -> Scene_play_result;
 
 class Scene_stop_result
 {
 public:
-    bool        stopped            {false}; // the scene was playing
-    bool        simulation_restored{false}; // the simulation play turned on is off again
+    bool        stopped{false}; // the scene was playing
     std::string refusal;
 };
 

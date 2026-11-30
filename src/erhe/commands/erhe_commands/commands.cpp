@@ -573,7 +573,10 @@ void Commands::update_binding_conflicts()
         const Binding_entry& lhs = m_effective_bindings[i];
         for (std::size_t j = i + 1; j < end; ++j) {
             const Binding_entry& rhs = m_effective_bindings[j];
-            if ((lhs.command != rhs.command) && lhs.desc.overlaps(rhs.desc)) {
+            // A focus-only command takes input only while its host holds the focus, when no other host's command does.
+            const bool exclusive =
+                (lhs.command->get_host() != rhs.command->get_host()) && (lhs.command->is_focus_only() || rhs.command->is_focus_only());
+            if ((lhs.command != rhs.command) && !exclusive && lhs.desc.overlaps(rhs.desc)) {
                 m_binding_conflicts.push_back(Binding_conflict{.command = lhs.command, .other_command = rhs.command, .binding = lhs.desc});
                 m_binding_conflicts.push_back(Binding_conflict{.command = rhs.command, .other_command = lhs.command, .binding = rhs.desc});
             }
@@ -696,7 +699,7 @@ void Commands::tick(int64_t timestamp_ns, std::vector<erhe::window::Input_event>
         };
 
         for (auto& binding : m_mouse_bindings) {
-            if (!binding->is_command_host_enabled()) {
+            if (!accepts_input(*binding)) {
                 continue;
             }
 
@@ -720,6 +723,60 @@ void Commands::tick(int64_t timestamp_ns, std::vector<erhe::window::Input_event>
         m_sort_requested = false;
         sort_dispatch_bindings();
     }
+}
+
+auto Commands::takes_input(const Command& command, const Command_host* const focus_host) -> bool
+{
+    const Command_host* const host = command.get_host();
+    if (command.is_focus_only()) {
+        return (focus_host != nullptr) && (host == focus_host);
+    }
+    return (focus_host == nullptr) || (host == focus_host);
+}
+
+auto Commands::accepts_input(const Command_binding& binding) const -> bool
+{
+    return binding.is_command_host_enabled() && takes_input(*binding.get_command(), m_input_focus_host);
+}
+
+void Commands::set_input_focus_host(const Command_host* const host)
+{
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::recursive_mutex)> lock{m_command_mutex};
+    if (host == m_input_focus_host) {
+        return;
+    }
+    const Command_host* const previous = m_input_focus_host;
+    // Releases first, while the commands still hold the state the presses gave them.
+    Input_arguments release{
+        .modifier_mask = m_last_modifier_mask,
+        .timestamp_ns  = 0,
+        .variant = {
+            .button_pressed = false
+        }
+    };
+    for (const erhe::window::Keycode keycode : m_held_keys) {
+        for (Key_binding& binding : m_key_bindings) {
+            Command* const command = binding.get_command();
+            if ((binding.get_trigger() != Button_trigger::Any) || !binding.is_command_host_enabled() || !takes_input(*command, previous) || takes_input(*command, host)) {
+                continue;
+            }
+            static_cast<void>(binding.on_key(release, false, keycode, m_last_modifier_mask));
+        }
+    }
+    // A press waiting for its gesture and the running gesture end; a command that rests active (a hover preview)
+    // keeps its state and takes no input until the focus comes back.
+    for (Command* const command : m_commands) {
+        const bool gesture = (command->get_command_state() == State::Ready) || (command == m_active_mouse_command);
+        if (gesture && takes_input(*command, previous) && !takes_input(*command, host)) {
+            command->set_inactive();
+        }
+    }
+    m_input_focus_host = host;
+}
+
+auto Commands::get_input_focus_host() const -> const Command_host*
+{
+    return m_input_focus_host;
 }
 
 auto Commands::get_command_priority(Command* const command) const -> int
@@ -920,6 +977,13 @@ void Commands::update_active_mouse_command(Command* const command)
 auto Commands::on_key_event(const erhe::window::Input_event& input_event) -> bool
 {
     m_last_modifier_mask = input_event.u.key_event.modifier_mask;
+    const erhe::window::Keycode keycode = input_event.u.key_event.keycode;
+    const std::vector<erhe::window::Keycode>::iterator held = std::find(m_held_keys.begin(), m_held_keys.end(), keycode);
+    if (input_event.u.key_event.pressed && (held == m_held_keys.end())) {
+        m_held_keys.push_back(keycode);
+    } else if (!input_event.u.key_event.pressed && (held != m_held_keys.end())) {
+        m_held_keys.erase(held);
+    }
 
     Input_arguments context{
         .modifier_mask = input_event.u.key_event.modifier_mask,
@@ -933,7 +997,7 @@ auto Commands::on_key_event(const erhe::window::Input_event& input_event) -> boo
     const Command_host* const gesture_host = (m_active_mouse_command != nullptr) ? m_active_mouse_command->get_host() : nullptr;
     if (gesture_host != nullptr) {
         for (auto& binding : m_key_bindings) {
-            if ((binding.get_command()->get_host() != gesture_host) || !binding.is_command_host_enabled()) {
+            if ((binding.get_command()->get_host() != gesture_host) || !accepts_input(binding)) {
                 continue;
             }
             if (binding.on_key(context, input_event.u.key_event.pressed, input_event.u.key_event.keycode, input_event.u.key_event.modifier_mask)) {
@@ -942,7 +1006,7 @@ auto Commands::on_key_event(const erhe::window::Input_event& input_event) -> boo
         }
     }
     for (auto& binding : m_key_bindings) {
-        if (!binding.is_command_host_enabled() || ((gesture_host != nullptr) && (binding.get_command()->get_host() == gesture_host))) {
+        if (!accepts_input(binding) || ((gesture_host != nullptr) && (binding.get_command()->get_host() == gesture_host))) {
             continue;
         }
         if (binding.on_key(context, input_event.u.key_event.pressed, input_event.u.key_event.keycode, input_event.u.key_event.modifier_mask)) {
@@ -993,7 +1057,7 @@ auto Commands::on_mouse_button_event(const erhe::window::Input_event& input_even
         }
         auto* const command = binding->get_command();
         ERHE_VERIFY(command != nullptr);
-        if (!binding->is_command_host_enabled()) {
+        if (!accepts_input(*binding)) {
             log_input->trace("Mouse button {} {} host not enabled {}", button_name, mouse_button_event.pressed, command->get_name());
             continue;
         }
@@ -1032,7 +1096,7 @@ auto Commands::on_mouse_wheel_event(const erhe::window::Input_event& input_event
         }
     };
     for (const auto& binding : m_mouse_wheel_bindings) {
-        if (!binding->is_command_host_enabled()) {
+        if (!accepts_input(*binding)) {
             continue;
         }
 
@@ -1065,7 +1129,7 @@ auto Commands::on_controller_axis_event(const erhe::window::Input_event& input_e
         if (binding.get_axis() != controller_axis_event.axis) {
             continue;
         }
-        if (!binding.is_command_host_enabled()) {
+        if (!accepts_input(binding)) {
             continue;
         }
 
@@ -1106,7 +1170,7 @@ auto Commands::on_controller_button_event(const erhe::window::Input_event& input
         //    binding.xr_action->name.c_str(),
         //    Command_binding::c_type_strings[static_cast<int>(binding.get_type())]
         //);
-        if (!binding.is_command_host_enabled()) {
+        if (!accepts_input(binding)) {
             continue;
         }
 
@@ -1143,7 +1207,7 @@ auto Commands::on_mouse_move_event(const erhe::window::Input_event& input_event)
     };
 
     for (const auto& binding : m_mouse_bindings) {
-        if (!binding->is_command_host_enabled()) {
+        if (!accepts_input(*binding)) {
             continue;
         }
 
@@ -1184,7 +1248,7 @@ auto Commands::on_xr_boolean_event(const erhe::window::Input_event& input_event)
             binding.get_command()->get_name(),
             binding.is_command_host_enabled() ? "host enabled" : "host disabled"
         );
-        if (!binding.is_command_host_enabled()) {
+        if (!accepts_input(binding)) {
             continue;
         }
 
@@ -1219,7 +1283,7 @@ auto Commands::on_xr_float_event(const erhe::window::Input_event& input_event) -
         if (binding.xr_action != xr_float_event.action) {
             continue;
         }
-        if (!binding.is_command_host_enabled()) {
+        if (!accepts_input(binding)) {
             continue;
         }
 
@@ -1254,7 +1318,7 @@ auto Commands::on_xr_vector2f_event(const erhe::window::Input_event& input_event
         if (binding.xr_action != xr_vector2f_event.action) {
             continue;
         }
-        if (!binding.is_command_host_enabled()) {
+        if (!accepts_input(binding)) {
             continue;
         }
 

@@ -45,7 +45,7 @@ class Box3d_rigid_body;
 // | ICharacter                           | Box3d_character           | Box3D has mover queries and no character; stair stepping, floor sticking, the ground state and pushing are erhe's
 // | character contacts per update        | 64                        | fixed capacity, so update() does not allocate
 // | cast_shape of a triangle mesh        | no hit                    | Box3D casts convex proxies only
-// | cast_shape distance                  | within 5 mm               | the cast stops at B3_LINEAR_SLOP between cores: a sphere or capsule ends 5 mm into the surface, a hull 5 mm short of it
+// | cast_shape distance                  | one-sided, 1.25 mm wide   | b3ShapeCast stops a core separation of radius - slop (5 mm) to a quarter slop above it: a sphere ends 3.75 - 5 mm into a surface, a hull 5 - 6.25 mm short
 class Box3d_world : public IWorld
 {
 public:

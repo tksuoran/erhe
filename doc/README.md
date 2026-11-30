@@ -313,8 +313,8 @@ flowchart TD
 - [editor/async_asset_loading.md](editor/async_asset_loading.md) (mostly stable): Asynchronous glTF / asset loading pipeline: tasks, threads, budgets
 - [editor/async_asset_loading_design.md](editor/async_asset_loading_design.md) (mostly stable): Design record behind async asset loading (numbered sections cited from code)
 - [editor/brushes.md](editor/brushes.md) (stable): Implements the brush system for placing parametric mesh shapes onto surfaces
-- [editor/character_test_level.md](editor/character_test_level.md) (experimental): Character test level: terrain and level kit stations for the character controller and the navigation mesh, their table, rebuild, character_verify.py --only-stations
 - [editor/character_controller.md](editor/character_controller.md) (experimental): Game character controller over erhe::physics::ICharacter: Character_input, Character_settings, Character_state, Character_driver, Scripted_driver, Character_controller; the Character value group of a node, Scene_characters and the play state, step order, ground probe, velocity model (acceleration, braking, air control, jump with coyote time and buffering, turn rate), settings, debug visualization, character MCP tools, editor_game_tests, character_verify.py
+- [editor/character_test_level.md](editor/character_test_level.md) (experimental): Character test level: terrain and level kit stations for the character controller and the navigation mesh, their table, rebuild, character_verify.py --only-stations
 - [editor/child_prim_creation.md](editor/child_prim_creation.md) (stable): Creating a typed child prim under any prim from the Hierarchy context menu and MCP
 - [editor/coding_rules.md](editor/coding_rules.md) (stable): Rules for editor code: part construction, logging, scene-hosted references, config JSON
 - [editor/command_script.md](editor/command_script.md) (stable): Startup commands.json scene script: commands, execution and undo model
@@ -327,6 +327,7 @@ flowchart TD
 - [editor/ddgi.md](editor/ddgi.md) (experimental): Dynamic diffuse global illumination: probe volume, tracing, atlases, sampling
 - [editor/editor.md](editor/editor.md) (mostly stable): The editor is the main application built on the erhe C++ graphics engine
 - [editor/four_view.md](editor/four_view.md) (experimental): Four linked viewports (top, front, right, perspective) docked as a 2 x 2 grid with a cross splitter
+- [editor/game.md](editor/game.md) (experimental): Game play with a player: Game_play, the Game.* input commands and the input focus they take, Player_driver, the follow camera with its sphere-cast boom, the dynamic bodies, characters and camera a stop restores, game MCP fields, character_verify.py --only-play
 - [editor/grid.md](editor/grid.md) (mostly stable): Editor grid: rendering, per-view plane in orthographic views, hover and snap, depth mode
 - [editor/geometry_spreadsheet.md](editor/geometry_spreadsheet.md) (experimental): Geometry Spreadsheet window: per-element attribute table with row caches, clipped drawing, selection sync and editing
 - [editor/geometry_graph_mesh.md](editor/geometry_graph_mesh.md) (mostly stable): Geometry node graph as a first-class Graph_mesh asset

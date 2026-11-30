@@ -1,10 +1,13 @@
 #include "operations/operation_stack.hpp"
 
 #include "app_context.hpp"
+#include "app_scenes.hpp"
 #include "editor_log.hpp"
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/operation.hpp"
+#include "game/scene_characters.hpp"
+#include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
 #include "transform/transform_tool.hpp"
@@ -463,6 +466,10 @@ void Operation_stack::undo()
         log_operations->info("Undo declined: {}", reason);
         return;
     }
+    if (const std::string refusal = get_play_refusal("Undo"); !refusal.empty()) {
+        log_operations->info("{}", refusal);
+        return;
+    }
     // A live kit parameter drag ends first, so the operation finds the piece's committed state (D3.6).
     if (m_context.level_kits != nullptr) {
         m_context.level_kits->cancel_parameter_preview();
@@ -577,6 +584,10 @@ void Operation_stack::redo()
         log_operations->info("Redo declined: {}", reason);
         return;
     }
+    if (const std::string refusal = get_play_refusal("Redo"); !refusal.empty()) {
+        log_operations->info("{}", refusal);
+        return;
+    }
     // A live kit parameter drag ends first, so the operation finds the piece's committed state (D3.6).
     if (m_context.level_kits != nullptr) {
         m_context.level_kits->cancel_parameter_preview();
@@ -591,18 +602,44 @@ void Operation_stack::redo()
     m_executed.push_back(operation);
 }
 
+auto Operation_stack::get_play_refusal(const std::string_view action) const -> std::string
+{
+    if (m_context.app_scenes == nullptr) {
+        return {};
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (scene_root->get_scene_characters().is_playing()) {
+            return get_scene_play_refusal(*scene_root.get(), action);
+        }
+    }
+    return {};
+}
+
 auto Operation_stack::can_undo() const -> bool
 {
     verify_main_thread();
 
-    return !m_executed.empty() && (get_undo_block_reason() == nullptr);
+    return !m_executed.empty() && (get_undo_block_reason() == nullptr) && !is_any_scene_playing();
 }
 
 auto Operation_stack::can_redo() const -> bool
 {
     verify_main_thread();
 
-    return !m_undone.empty() && (get_undo_block_reason() == nullptr);
+    return !m_undone.empty() && (get_undo_block_reason() == nullptr) && !is_any_scene_playing();
+}
+
+auto Operation_stack::is_any_scene_playing() const -> bool
+{
+    if (m_context.app_scenes == nullptr) {
+        return false;
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (scene_root->get_scene_characters().is_playing()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto Operation_stack::get_undo_stack() const -> const std::vector<std::shared_ptr<Operation>>&

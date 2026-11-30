@@ -945,15 +945,23 @@ py -3 scripts/mcp_call.py get_world_space_meshes '{"scene_name":"bistro_lights_c
 ### character_create, game_play, game_stop, get_game_state, character_set_input, get_character_state
 
 Game characters and the scene's play state (`doc/editor/character_controller.md`
-"Scene", "Play", "MCP"): `character_create {scene_name, name, position, yaw,
+"Scene", "Play", "MCP"; `doc/editor/game.md`): `character_create {scene_name, name, position, yaw,
 kind, settings}` inserts a character node (undoable, executed at once) with
 `Character_settings` overrides and returns its `node_id`; `game_play
-{scene_name}` gives every character a controller with the scripted driver
-(turning the editor's physics simulation on when it is off), `game_stop`
-removes them, restores the character nodes' start poses and turns the
-simulation back off when play turned it on (refused while a save, Export or
+{scene_name, player_node_id}` gives every character a controller with the scripted driver
+- the `player_node_id` character the player's driver, whose `Game.*` commands
+(W A S D, Space, right drag) then take the input from the tools while the
+follow camera drives a viewport camera; the playing scene simulates whatever
+the editor's simulation setting, which play leaves as it is - and `game_stop`
+removes them and restores the character nodes' start poses, the dynamic
+bodies' poses and velocities and the camera (refused while a save, Export or
 navigation build reads the scene), and
-`get_game_state` reads `playing`, the counts and `step_count`.
+`get_game_state` reads `playing`, the counts, `step_count`,
+`simulation_running`, `simulation_setting`, `player_node_id`, `input_focus`
+and the follow `camera` (position, target, boom length, whether the boom is
+shortened, yaw, pitch). Undo and redo are refused while a scene plays. A script drives the player with
+`key_press` and `mouse_drag` over the scene's viewport, the path real input
+takes (`doc/editor/game.md` "MCP").
 `character_set_input {node_id, move: [x, z], facing_yaw, speed_scale, jump}`
 drives a playing character until the next call (one jump per `jump` true);
 `get_character_state {node_id}` reads its position, velocity, yaw, ground
@@ -969,6 +977,13 @@ python3 scripts/mcp_call.py game_play '{"scene_name":"Default Scene"}'
 python3 scripts/mcp_call.py character_set_input '{"node_id":1493,"move":[0,-1]}'
 python3 scripts/mcp_call.py get_character_state '{"node_id":1493}'
 # -> {"grounded": true, "ground_state": "on_ground", "horizontal_speed": 3.0, "step_count": 556, ...}
+```
+
+```bash
+python3 scripts/mcp_call.py game_play '{"scene_name":"Default Scene","player_node_id":1493}'
+python3 scripts/mcp_call.py key_press '{"key":"w","hold_frames":60}'
+python3 scripts/mcp_call.py get_game_state '{"scene_name":"Default Scene"}'
+# -> {"player_node_id": 1493, "input_focus": true, "camera": {"boom_length": 4.0, "shortened": false, ...}, ...}
 ```
 
 ### navigation_set_seed, get_navigation_status, navigation_build, navigation_clear, get_navigation_mesh, navigation_set_visualization, navigation_paint

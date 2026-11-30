@@ -222,6 +222,10 @@ public:
 
     void set_cursor_relative_mode(bool relative_mode_enabled);
 
+    // Game play drives the camera: the tool's motion ends and it writes no camera node until resumed.
+    void suspend_camera_control();
+    void resume_camera_control ();
+
     // Unwanted-camera-roll diagnostics. Call immediately before writing the
     // camera node transform directly, so the resulting roll report names the
     // writer. Safe to call when there is no camera controller. Compiles away
@@ -294,6 +298,7 @@ private:
     ERHE_PROFILE_MUTEX(std::mutex,    m_mutex);
     float                             m_sensitivity        {1.0f};
     bool                              m_use_viewport_camera{true};
+    bool                              m_camera_control_suspended{false};
     erhe::scene::Camera*              m_camera{nullptr};
     erhe::scene::Node*                m_node{nullptr};
 

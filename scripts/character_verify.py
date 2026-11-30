@@ -24,8 +24,16 @@ fixed step count or state; nothing sleeps.
   each station's outcome, that every node stands at its controller's position, and the navigation mesh's path from
   start to goal against the controller's outcome (R4 of doc/plans/simple_game.md).
 
-Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--level <glb>]
-       [--trace <station>] [--keep]
+- play: doc/editor/game.md "Verification" - with the simulation setting off and a second scene open, plays the test
+  level with a player character (game_play player_node_id) driven by real input events (key_press, mouse_drag,
+  inject_input_events over the viewport, through erhe::commands to Player_driver) and a scripted pusher; checks the
+  input focus (clicks, Delete, undo and redo do not act), the follow camera and its boom, camera-relative walking,
+  jumps (held, repeated), the stop's exact restore of bodies, characters and camera, a body deleted during play and
+  brought back by an undo, and the setting left as it was; it ends with request_exit while a player plays (exit code
+  0, no error logged), so it runs last.
+
+Usage: python3 scripts/character_verify.py [--editor <binary>] [--only-basic] [--only-stations] [--only-play]
+       [--level <glb>] [--trace <station>] [--keep]
 """
 
 import argparse
@@ -57,7 +65,7 @@ def group_warnings(log_start, scene, provoked):
     """The warning and error lines since log_start, less the box generator's own normal fallback (the floor) and the
     play refusals the group provokes itself, each of which must appear exactly once."""
     lines = pav.read_log()[log_start:].splitlines()
-    expected = [f"{action} of '{scene}' refused: the scene is playing; stop play first, so the file holds the characters' start poses"
+    expected = [f"{action} of '{scene}' refused: the scene is playing; stop play first, which puts back what play moved"
                 for action in provoked]
     warnings = []
     for line in lines:
@@ -816,17 +824,373 @@ def run_stations(editor, level_path, trace_names=()):
     return scene
 
 
+# --- play ----------------------------------------------------------------------------------------------------------
+
+# The follow camera's values (Follow_camera_settings, doc/editor/game.md "Follow camera").
+BOOM_LENGTH            = 4.0
+PROBE_RADIUS           = 0.2
+PIVOT_HEIGHT_FRACTION  = 0.9
+LOOK_RADIANS_PER_PIXEL = 0.005
+# Float rounding of world coordinates near |x| = 40 (a few float ulps), not a cast tolerance.
+FLOAT_SLACK            = 1.0e-5
+PLAY_JUMP_HEIGHT       = 1.0      # the Character_settings default
+PLAY_YAW               = -0.5 * math.pi  # faces +X, so the camera behind the player looks at it from the Slide Wall's side
+
+
+def direction_of_yaw(yaw):
+    """[x, z] of the yaw's direction on the ground plane (0 faces -Z, counterclockwise seen from above)."""
+    return [-math.sin(yaw), -math.cos(yaw)]
+
+
+def angle_between(a, b):
+    """Degrees between two [x, z] directions."""
+    dot = (a[0] * b[0]) + (a[1] * b[1])
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot / (math.hypot(*a) * math.hypot(*b))))))
+
+
+def run_play(editor, level_path, work):
+    import creation_27_character_test_level as asset
+    from mcp_viewport_isolation import isolate_viewport
+
+    # The editor's simulation setting off: the playing scene steps anyway, another open scene does not (ruling G7).
+    setting_before = editor.call("get_game_state", {"scene_name": editor.scene_names()[0]})["simulation_setting"]
+    editor.call("toggle_physics", {"enabled": False})
+    other_scene = create_scene(editor)
+    other = editor.call("create_shape", {"scene_name": other_scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [0.0, 5.0, 0.0],
+                                         "motion_mode": "dynamic", "name": "Idle Box"})
+    editor.wait_idle()
+    other_id = other.get("node_id", other.get("id"))
+    if other_id is None:
+        other_id = node_id_by_name(editor, other_scene, "Idle Box")
+
+    scene = editor.load(level_path)
+    navigation = editor.scene_settings(scene)["export_settings"]["navigation"]
+    level = asset.make_level(navigation)
+    wall_face_x = level.slide_wall_x + (0.5 * asset.WALL_THICKNESS)
+    ids = {}
+    for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"]:
+        if (node["name"] not in ids) or (node.get("type") == "Mesh"):
+            ids[node["name"]] = node["id"]
+    light, heavy = level.boxes
+    box_ids = [ids[light["name"]], ids[heavy["name"]]]
+    # A plain marker node: deleting and restoring a selected body logs a warning of its own (Scene_root's physics
+    # disabled nodes), which is not this group's subject.
+    marker_name = level.markers["pickups"][0]["name"]
+    marker_id = ids[marker_name]
+
+    viewport = isolate_viewport(lambda tool, arguments: editor.call(tool, arguments), scene_name=scene)
+    center = [viewport["x"] + (0.5 * viewport["width"]), viewport["y"] + (0.5 * viewport["height"])]
+    outside = [viewport["x"] - 100.0, center[1]]
+    camera_ids = [camera["id"] for camera in editor.call("get_scene_cameras", {"scene_name": scene})["cameras"]]
+
+    # The player 1.375 m east of the Slide Wall facing +X: the boom behind it reaches the wall. A scripted pusher at the
+    # push_light station pushes its box.
+    start = [wall_face_x + 1.375, 0.05, -8.0]
+    player_id = editor.call("character_create", {"scene_name": scene, "name": "Play Runner", "position": start, "yaw": PLAY_YAW})["node_id"]
+    push = level.station("push_light")
+    pusher_id = editor.call("character_create", {"scene_name": scene, "name": "Play Pusher", "position": push["start"], "yaw": 0.0, "kind": "bot"})["node_id"]
+    # A dynamic box (positions are world space) under a moved and turned parent, deleted during play and brought back by an undo after the stop.
+    editor.call("create_node", {"scene_name": scene, "name": "Turned Shelf", "position": [-45.0, 0.0, -22.0]})
+    editor.wait_idle()
+    shelf_id = node_id_by_name(editor, scene, "Turned Shelf")
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": shelf_id, "rotation_xyzw": [0.0, math.sin(math.pi / 12.0), 0.0, math.cos(math.pi / 12.0)]})
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.6, 0.6, 0.6], "position": [-44.0, 0.3, -22.0], "motion_mode": "dynamic",
+                                 "name": "Shelf Box", "parent_node_id": shelf_id})
+    editor.wait_idle()
+    shelf_box_id = node_id_by_name(editor, scene, "Shelf Box")
+    # A body - plain node - body chain in the air: play moves both bodies, and the stop restores all three exactly.
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [-48.0, 2.0, -25.0],
+                                 "motion_mode": "dynamic", "name": "Chain Top"})
+    editor.wait_idle()
+    chain_top_id = node_id_by_name(editor, scene, "Chain Top")
+    editor.call("create_node", {"scene_name": scene, "name": "Chain Link", "parent_node_id": chain_top_id, "position": [-46.5, 2.0, -25.0]})
+    editor.wait_idle()
+    chain_link_id = node_id_by_name(editor, scene, "Chain Link")
+    editor.call("set_node_transform", {"scene_name": scene, "node_id": chain_link_id, "rotation_xyzw": [0.0, math.sin(math.pi / 8.0), 0.0, math.cos(math.pi / 8.0)]})
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [-45.5, 2.0, -25.0], "motion_mode": "dynamic",
+                                 "name": "Chain Bottom", "parent_node_id": chain_link_id})
+    editor.wait_idle()
+    chain_bottom_id = node_id_by_name(editor, scene, "Chain Bottom")
+    editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [chain_top_id, chain_bottom_id]})
+    chain_ids = [chain_top_id, chain_link_id, chain_bottom_id]
+    # What the Delete key would remove: an editor tool's key, refused during play.
+    editor.call("select_items", {"scene_name": scene, "ids": [marker_id]})
+    editor.wait_idle()
+
+    tracked_ids = box_ids + camera_ids + [player_id, pusher_id, shelf_box_id] + chain_ids
+
+    def read_poses():
+        """Node world transforms and box body states in one editor frame."""
+        calls = [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in tracked_ids]
+        calls += [{"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in box_ids]
+        results = editor.call("batch", {"calls": calls})["results"]
+        nodes  = {node_id: results[i]["result"]["world_transform"] for i, node_id in enumerate(tracked_ids)}
+        bodies = {node_id: results[len(tracked_ids) + i]["result"] for i, node_id in enumerate(box_ids)}
+        return nodes, bodies
+
+    def body_motion(body):
+        return {key: body[key] for key in ("position", "linear_velocity", "angular_velocity", "motion_mode")}
+
+    def other_box():
+        return editor.call("get_node_details", {"scene_name": other_scene, "node_id": other_id})["world_transform"]
+
+    def game_state():
+        return editor.call("get_game_state", {"scene_name": scene})
+
+    nodes_before, bodies_before = read_poses()
+    other_before = other_box()
+    idle = game_state()
+    check("play: before play the setting is off and the level does not simulate",
+          (not idle["simulation_setting"]) and (not idle["simulation_running"]), f"{idle['simulation_setting']}, {idle['simulation_running']}")
+    physics_library = bodies_before[box_ids[0]].get("physics_library", "jolt")
+
+    started = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})
+    camera = started.get("camera")
+    check("play: game_play with a player starts play, takes the input and simulates the scene with the setting off",
+          started["playing"] and (started["player_node_id"] == player_id) and started["input_focus"] and started["simulation_running"]
+          and (not started["simulation_setting"]),
+          f"{ {k: started[k] for k in ('playing', 'player_node_id', 'input_focus', 'simulation_running', 'simulation_setting')} }")
+    check("play: the follow camera drives the camera of the scene's viewport",
+          (camera is not None) and (camera["node_id"] in camera_ids), f"camera {camera}")
+    if camera is None:
+        return scene
+    camera_id = camera["node_id"]
+    player_state = character_state(editor, player_id)
+    check("play: the player is driven by the player's driver, the pusher by the scripted one",
+          player_state["player"] and (not player_state["scripted"]) and character_state(editor, pusher_id)["scripted"],
+          f"player {player_state['player']}, scripted {player_state['scripted']}")
+    refusal = editor.refusal("character_set_input", {"node_id": player_id, "move": [0.0, -1.0]})
+    check("play: character_set_input is refused for the player", (refusal is not None) and ("scripted driver" in refusal), f"{refusal}")
+
+    # The pointer over the viewport, so the keyboard reaches the commands; a click there selects nothing during play.
+    editor.call("mouse_click", {"x": center[0], "y": center[1]})
+    selection = [item["id"] for item in editor.call("get_selection").get("items", [])]
+    check("play: a click in the viewport does not reach the selection tool", selection == [marker_id], f"selection {selection}")
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    check("play: the Delete key does not reach the selection tool", node_id_by_name(editor, scene, marker_name) is not None, "")
+    for action in ("undo", "redo"):
+        refusal = editor.refusal(action, {})
+        check(f"play: {action} is refused while the scene plays", (refusal is not None) and ("the scene is playing" in refusal), f"{refusal}")
+
+    # The pusher pushes the light box, so the stop has a moved dynamic body to restore.
+    editor.call("character_set_input", {"node_id": pusher_id, "move": [0.0, -1.0], "facing_yaw": 0.0})
+    pushed = wait_state(editor, pusher_id, "push", lambda s: s["position"][2] < (light["position"][2] - 1.5), 4 * int(FIXED_STEP_HZ))
+    editor.call("character_set_input", {"node_id": pusher_id, "move": [0.0, 0.0]})
+    box_moved = node_world_translation(editor, scene, box_ids[0])
+    check("play: the pusher pushes the light box", (pushed is not None) and (light["position"][2] - box_moved[2] > 0.5), f"box at {box_moved}")
+    check("play: a dynamic body of another open scene does not move while the setting is off", other_box() == other_before,
+          f"{other_before['translation']} -> {other_box()['translation']}")
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [shelf_box_id]})
+    editor.wait_idle()
+
+    # The boom against the wall behind the player: the probe sphere stops a radius in front of the wall's face.
+    rested = wait_state(editor, player_id, "player rest", lambda s: s["grounded"] and (s["horizontal_speed"] < 1e-3), 2 * int(FIXED_STEP_HZ))
+    camera = game_state()["camera"]
+    check("play: the camera looks at the pivot above the player's feet",
+          (rested is not None) and near3(camera["target"], [rested["position"][0], rested["position"][1] + PIVOT_HEIGHT_FRACTION * rested["settings"]["height"], rested["position"][2]], 1e-4),
+          f"target {camera['target']}, feet {rested['position'] if rested else None}")
+    # Along the face normal, Jolt's cast ends the probe a radius from the face; Box3D's 3.75 to 5 mm into it
+    # (doc/erhe/physics.md "Box3D backend"). The slack is the float rounding of world coordinates near |x| = 40.
+    separation = camera["position"][0] - wall_face_x
+    if physics_library == "box3d":
+        in_range = (PROBE_RADIUS - 0.005 - FLOAT_SLACK) <= separation <= (PROBE_RADIUS - 0.00375 + FLOAT_SLACK)
+    else:
+        in_range = near(separation, PROBE_RADIUS, FLOAT_SLACK)
+    check("play: backed against the Slide Wall, the boom shortens to the wall",
+          camera["shortened"] and (camera["boom_length"] < BOOM_LENGTH) and in_range,
+          f"{physics_library}: boom {camera['boom_length']:.5f}, probe center {separation:.6f} m from the wall face")
+    camera_node = editor.call("get_node_details", {"scene_name": scene, "node_id": camera_id})["world_transform"]
+    check("play: the viewport's camera node stands at the follow camera's pose",
+          near3(camera_node["translation"], camera["position"], 1e-4)
+          and all(near(camera_node["rotation_xyzw"][i] * math.copysign(1.0, camera_node["rotation_xyzw"][3] * camera["rotation_xyzw"][3]), camera["rotation_xyzw"][i], 1e-4) for i in range(4)),
+          f"node {camera_node['translation']}, camera {camera['position']}")
+
+    # Mouse look: a right drag of -314 px turns the camera 1.57 rad to the left, its boom over the open floor.
+    yaw_before = camera["yaw"]
+    drag_pixels = -314.0
+    editor.call("mouse_drag", {"from": center, "to": [center[0] + drag_pixels, center[1]], "button": "right", "frames": 20})
+    camera = game_state()["camera"]
+    check("play: a right drag turns the follow camera by the look rate",
+          near(camera["yaw"], yaw_before - (drag_pixels * LOOK_RADIANS_PER_PIXEL), 1e-4), f"yaw {yaw_before:.5f} -> {camera['yaw']:.5f}")
+    check("play: in the open the boom returns to full length", (not camera["shortened"]) and (camera["boom_length"] == BOOM_LENGTH),
+          f"boom {camera['boom_length']:.4f}, shortened {camera['shortened']}")
+
+    def walk_key(key, frames, label, camera_direction):
+        first = character_state(editor, player_id)
+        editor.call("key_press", {"key": key, "hold_frames": frames})
+        rest = wait_state(editor, player_id, f"{label} rest", lambda s: s["horizontal_speed"] < 1e-3, 2 * int(FIXED_STEP_HZ))
+        if rest is None:
+            check(f"play: {label}", False, "did not come to rest")
+            return
+        moved = [rest["position"][0] - first["position"][0], rest["position"][2] - first["position"][2]]
+        angle = angle_between(moved, camera_direction)
+        check(f"play: {label}", (math.hypot(*moved) > 0.5) and (angle < 0.5),
+              f"moved {math.hypot(*moved):.3f} m, {angle:.3f} degrees off the camera's direction")
+
+    yaw = camera["yaw"]
+    walk_key("w", 60, "W walks along the camera's forward", direction_of_yaw(yaw))
+    walk_key("d", 15, "D walks to the camera's right", direction_of_yaw(yaw - (0.5 * math.pi)))
+
+    # W pressed over the viewport, then the pointer leaves it with the key still down (a release ImGui would take):
+    # the held move ends with the hover change.
+    editor.call("inject_input_events", {"events": [
+        {"type": "key", "keycode": "w", "pressed": True, "frame": 0},
+        {"type": "mouse_move", "x": outside[0], "y": outside[1], "dx": outside[0] - center[0], "dy": 0.0, "frame": 20}
+    ]})
+    rest = wait_state(editor, player_id, "rest after the pointer left", lambda s: s["horizontal_speed"] < 1e-3, 2 * int(FIXED_STEP_HZ))
+    check("play: a move key held while the pointer leaves the viewport stops moving the player", rest is not None,
+          f"speed {character_state(editor, player_id)['horizontal_speed']:.3f}")
+    editor.call("inject_input_events", {"events": [{"type": "key", "keycode": "w", "pressed": False, "frame": 0}]})
+    editor.call("mouse_click", {"x": center[0], "y": center[1]})
+
+    # A Space press jumps to the jump height and lands.
+    ground = character_state(editor, player_id)
+    editor.call("key_press", {"key": "space", "hold_frames": 1})
+    airborne = wait_state(editor, player_id, "take off", lambda s: not s["grounded"], 60)
+    apex = {"y": airborne["position"][1] if airborne else 0.0}
+
+    def track(s):
+        apex["y"] = max(apex["y"], s["position"][1])
+        return s["grounded"]
+
+    landed = wait_state(editor, player_id, "jump landing", track, 2 * int(FIXED_STEP_HZ)) if airborne else None
+    check("play: Space jumps to the jump height and the player lands",
+          (landed is not None) and near(apex["y"] - ground["position"][1], PLAY_JUMP_HEIGHT, 0.03) and near(landed["position"][1], ground["position"][1], 0.02),
+          f"apex {apex['y'] - ground['position'][1]:.4f} m, landed {landed['position'] if landed else None}")
+    # Held past the landing (90 frames, the jump takes about 55): neither the held key nor its release jumps again.
+    editor.call("key_press", {"key": "space", "hold_frames": 90})
+    released = character_state(editor, player_id)
+    stay = wait_state(editor, player_id, "grounded after the held jump", lambda s: (s["step_count"] - released["step_count"]) >= 60, 120)
+    check("play: a held Space jumps once",
+          (stay is not None) and stay["grounded"] and released["grounded"] and (stay["steps_since_grounded"] == 0),
+          f"grounded at the release {released['grounded']}, 60 steps later {stay['grounded'] if stay else None}")
+    # Key repeats of a held Space (presses without a release, as the platform window delivers them), several inside
+    # the jump buffer before the landing: one jump.
+    repeats = [{"type": "key", "keycode": "space", "pressed": True, "frame": frame} for frame in (0, 10, 20, 30, 40, 48, 52, 56, 60, 64)]
+    editor.call("inject_input_events", {"events": repeats + [{"type": "key", "keycode": "space", "pressed": False, "frame": 70}]})
+    released = character_state(editor, player_id)
+    stay = wait_state(editor, player_id, "grounded after the repeats", lambda s: (s["step_count"] - released["step_count"]) >= 60, 120)
+    check("play: key repeats of a held Space jump once",
+          (stay is not None) and stay["grounded"] and released["grounded"],
+          f"grounded after the repeats {released['grounded']}, 60 steps later {stay['grounded'] if stay else None}")
+
+    chain_moved = [node_world_translation(editor, scene, node_id) for node_id in (chain_top_id, chain_bottom_id)]
+    check("play: play moves both bodies of the body - node - body chain",
+          all(chain_moved[i] != nodes_before[node_id]["translation"] for i, node_id in enumerate((chain_top_id, chain_bottom_id))),
+          f"{chain_moved}")
+
+    path = os.path.join(work, "character_play.glb")
+    try:
+        job = editor.client.save("save_scene", {"scene_name": scene, "path": path})
+        refusal = job.get("error", "") if job.get("state") == "failed" else None
+    except RuntimeError as error:
+        refusal = str(error)
+    check("play: a save while playing is refused and writes no file",
+          (refusal is not None) and ("the scene is playing" in refusal) and not os.path.exists(path), f"{refusal}")
+
+    # The stop, read in the same frame: the poses and the motion at play are back.
+    calls = [{"tool": "game_stop", "arguments": {"scene_name": scene}}]
+    calls += [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in tracked_ids if node_id != shelf_box_id]
+    calls += [{"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in box_ids]
+    results = editor.call("batch", {"calls": calls})["results"]
+    stopped = results[0]["result"]
+    present = [node_id for node_id in tracked_ids if node_id != shelf_box_id]
+    nodes_after  = {node_id: results[1 + i]["result"]["world_transform"] for i, node_id in enumerate(present)}
+    bodies_after = {node_id: results[1 + len(present) + i]["result"] for i, node_id in enumerate(box_ids)}
+    check("play: game_stop ends play and gives the input back; the simulation setting stays off",
+          stopped["stopped"] and (not stopped["playing"]) and (not stopped["input_focus"]) and (stopped["camera"] is None)
+          and (stopped["player_node_id"] is None) and (not stopped["simulation_running"]) and (not stopped["simulation_setting"]), f"{stopped}")
+    check("play: the other scene's body has not moved", other_box() == other_before, "")
+    for node_id, label in ((box_ids[0], "the pushed light box"), (box_ids[1], "the heavy box")):
+        check(f"play: the stop restores {label}'s node pose exactly", nodes_after[node_id] == nodes_before[node_id],
+              f"{nodes_before[node_id]['translation']} -> {nodes_after[node_id]['translation']}")
+        check(f"play: the stop restores {label}'s body pose and velocities exactly",
+              body_motion(bodies_after[node_id]) == body_motion(bodies_before[node_id]),
+              f"{body_motion(bodies_before[node_id])} -> {body_motion(bodies_after[node_id])}")
+    check("play: the stop gives the camera node its transform from before play exactly", nodes_after[camera_id] == nodes_before[camera_id],
+          f"{nodes_before[camera_id]['translation']} -> {nodes_after[camera_id]['translation']}")
+    for node_id, label in ((player_id, "player"), (pusher_id, "pusher")):
+        check(f"play: the stop restores the {label}'s start pose exactly", nodes_after[node_id] == nodes_before[node_id],
+              f"{nodes_before[node_id]['translation']} -> {nodes_after[node_id]['translation']}")
+    for node_id, label in zip(chain_ids, ("top body", "plain link node", "bottom body")):
+        check(f"play: on the stop frame the chain's {label} is at its world pose at play exactly", nodes_after[node_id] == nodes_before[node_id],
+              f"{nodes_before[node_id]['translation']} -> {nodes_after[node_id]['translation']}")
+    # The simulation is off: nothing moves the restored bodies later.
+    editor.wait_frames(30)
+    later = editor.call("batch", {"calls": [{"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": node_id}} for node_id in box_ids]})["results"]
+    check("play: the restored bodies stay where the stop put them",
+          all(body_motion(later[i]["result"]) == body_motion(bodies_before[node_id]) for i, node_id in enumerate(box_ids)), "")
+
+    # The tools have the input again: the Delete key removes the selected marker, an undo brings it back.
+    editor.call("key_press", {"key": "delete"})
+    editor.wait_idle()
+    check("play: after the stop the Delete key reaches the selection tool again", node_id_by_name(editor, scene, marker_name) is None, "")
+    editor.call("undo")
+    editor.wait_idle()
+    # The next undo brings back the box deleted during play, under its turned parent at its pose at play.
+    editor.call("undo")
+    editor.wait_idle()
+    restored_shelf_box = node_id_by_name(editor, scene, "Shelf Box")
+    shelf_box_after = editor.call("get_node_details", {"scene_name": scene, "node_id": restored_shelf_box})["world_transform"] if restored_shelf_box else None
+    check("play: a body deleted during play is back at its pose at play after the stop and an undo",
+          shelf_box_after == nodes_before[shelf_box_id], f"{nodes_before[shelf_box_id]['translation']} -> {shelf_box_after['translation'] if shelf_box_after else None}")
+    editor.call("select_items", {"scene_name": scene, "ids": [marker_id]})
+    editor.wait_idle()
+    editor.call("mouse_click", {"x": center[0], "y": center[1]})
+    selection = [item["id"] for item in editor.call("get_selection").get("items", [])]
+    check("play: after the stop a click in the viewport reaches the selection tool again", selection != [marker_id], f"selection {selection}")
+
+    # Velocities at play that are not zero: with the setting on, a falling box's pose and velocities at play are back.
+    editor.call("toggle_physics", {"enabled": True})
+    editor.call("create_shape", {"scene_name": scene, "shape": "box", "size": [0.5, 0.5, 0.5], "position": [-45.0, 25.0, -10.0],
+                                 "motion_mode": "dynamic", "name": "Falling Box"})
+    editor.wait_idle()
+    falling_id = node_id_by_name(editor, scene, "Falling Box")
+    editor.call("wake_physics_bodies", {"scene_name": scene, "node_ids": [falling_id]})
+    editor.wait_frames(15)
+    falling_calls = [{"tool": "get_node_details", "arguments": {"scene_name": scene, "node_id": falling_id}},
+                     {"tool": "get_physics_state", "arguments": {"scene_name": scene, "node_id": falling_id}}]
+    before = editor.call("batch", {"calls": falling_calls + [{"tool": "game_play", "arguments": {"scene_name": scene}}]})["results"]
+    editor.wait_frames(10)
+    after = editor.call("batch", {"calls": [{"tool": "game_stop", "arguments": {"scene_name": scene}}] + falling_calls})["results"]
+    falling_before = body_motion(before[1]["result"])
+    falling_after  = body_motion(after[2]["result"])
+    check("play: the stop restores a falling body's node pose, body pose and non-zero velocity exactly",
+          (before[0]["result"]["world_transform"] == after[1]["result"]["world_transform"]) and (falling_after == falling_before)
+          and (falling_before["linear_velocity"][1] < -1.0),
+          f"{falling_before} -> {falling_after}")
+    check("play: the simulation setting reads as the script set it, before and after play",
+          before[2]["result"]["simulation_setting"] and after[0]["result"]["simulation_setting"], "")
+
+    editor.call("toggle_physics", {"enabled": setting_before})
+
+    # Exit while a player plays, through the window close path: the editor ends the player's play in its teardown.
+    replay = editor.call("game_play", {"scene_name": scene, "player_node_id": player_id})
+    exit_log_start = len(pav.read_log())
+    editor.call("request_exit")
+    try:
+        code = editor.process.wait(timeout=300)
+    except Exception:
+        code = None
+    errors = [line for line in pav.read_log()[exit_log_start:].splitlines() if "] [E] [" in line]
+    check("play: the editor exits with code 0 while a player plays, and logs no error", replay["input_focus"] and (code == 0) and (errors == []),
+          f"exit code {code}; {errors[:2]}")
+    return scene
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=None)
     parser.add_argument("--only-basic", action="store_true", help="run only the basic group")
     parser.add_argument("--only-stations", action="store_true", help="run only the stations group")
+    parser.add_argument("--only-play", action="store_true", help="run only the play group")
     parser.add_argument("--level", default="res/editor/assets/character_test_level/character_test_level.glb",
                         help="the test level the stations group opens")
     parser.add_argument("--trace", action="append", default=[], help="print every step of the named station (repeatable)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     args = parser.parse_args()
-    run_all = not (args.only_basic or args.only_stations)
+    run_all = not (args.only_basic or args.only_stations or args.only_play)
     editor_path = args.editor
     if editor_path is None:
         editor_path = next((path for path in DEFAULT_EDITORS if os.path.isfile(os.path.join(pav.REPO_ROOT, path))), DEFAULT_EDITORS[0])
@@ -847,6 +1211,12 @@ def main():
             scene = run_stations(editor, os.path.join(pav.REPO_ROOT, args.level), args.trace)
             warnings = group_warnings(log_start, scene, ()) if scene else ["the group did not finish"]
             check("stations: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
+        if run_all or args.only_play:
+            log_start = len(pav.read_log())
+            scene = run_play(editor, os.path.join(pav.REPO_ROOT, args.level), work)
+            # The refused save is logged by the save service and by the MCP save job.
+            warnings = group_warnings(log_start, scene, ("Save", "Save")) if scene else ["the group did not finish"]
+            check("play: the group logs no warning or error", warnings == [], "; ".join(warnings[:3])[:400])
     finally:
         if editor is not None:
             editor.stop()

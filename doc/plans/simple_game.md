@@ -76,9 +76,9 @@ touches the player sends the player back to the start.
 | Trigger volumes (pickups, the bot's touch) | Built: `IWorld::set_on_trigger_enter()` / `set_on_trigger_exit()` |
 | Fixed step and deterministic clock | Built: `Time::for_each_fixed_step`, `ERHE_DETERMINISTIC_CLOCK` |
 | Path queries | Built on desktop: `find_nearest_point()`, `find_path()`; absent on Android (`ERHE_USE_DETOUR` is off there) |
-| Scene queries of the physics world | Missing: `IWorld` has the two trial placement overlap tests only; no ray cast, shape cast or contact query |
-| A kinematic character | Missing in `erhe::physics`. Jolt ships `CharacterVirtual` |
-| Play state of the editor | Missing: the simulation runs or pauses, but nothing routes input to a character, follows it with a camera, or restores the scene afterwards |
+| Scene queries of the physics world | Built: `IWorld::cast_ray()` and `cast_shape()` (`doc/erhe/physics.md` "Scene queries") |
+| A kinematic character | Built: `erhe::physics::ICharacter` on both simulating backends (`doc/erhe/physics.md` "Characters") |
+| Play state of the editor | Built: play with a player, its input, the follow camera and the stop's restore (`doc/editor/game.md`) |
 | A character's visual | A capsule mesh is enough for this plan; rigs, skins and animation playback exist for a later animated character |
 
 ## Design
@@ -120,13 +120,15 @@ touches the player sends the player back to the start.
   `Node_physics_system` writes the bodies' (`doc/editor/scene.md`). The item
   is saved with the scene like the navigation seeds are.
 - D5 Play state. `Play` enters from the editor's edit state: it saves the
-  physics world state (`IWorld::save_state()`) and the transforms of the
-  nodes the game moves, creates the controllers and drivers, routes the
-  game's commands ahead of the tools, and switches the hovered viewport to
-  a follow camera (third person, an orbit boom shortened by a ray cast of
-  D6 so level geometry does not hide the character). `Stop` removes the
-  controllers and restores the saved state. Edit state stays as it is
-  today.
+  transforms of the nodes the game moves and the dynamic bodies' node poses
+  and velocities (per body, since Box3D has no world snapshot and the body
+  set may change during play), creates the controllers and drivers, gives
+  the game's commands the input exclusively (no tool command takes input
+  while a player plays), and drives an existing viewport camera node of the
+  scene as a follow camera (third person, an orbit boom shortened by a
+  sphere cast of D6 so level geometry does not hide the character). `Stop`
+  removes the controllers and restores the saved state. Edit state stays as
+  it is today.
 - D6 Scene queries. `IWorld` gets `cast_ray()` and `cast_shape()` with a
   collision filter, filling a caller-owned result. The follow camera, the
   bots' line of sight and the test level checks use them.
@@ -214,7 +216,14 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
    internal edge and seam contacts and follows Jolt's steep-slope and
    support rules; Jolt boxes have no convex radius (G10;
    `doc/erhe/physics.md`).
-7. Play state, `Player_driver`, the follow camera (D3, D5).
+7. Built: the play state with a player, `Player_driver` and the follow
+   camera (D3, D5), `doc/editor/game.md`: the player's `Game.*` commands take
+   the input from the tools through `erhe::commands`' input focus host, the
+   camera's sphere-cast boom drives a viewport camera, the playing scene
+   simulates whatever the simulation setting (G7), and the stop restores the
+   dynamic bodies, the characters and the camera;
+   `character_verify.py --only-play` drives it with real input events on both
+   backends.
 8. `Bot_driver` and `character_set_goal`; the `--only-bots` group (D3, R6).
    The driver handles a path over a ledge in (`max_climb`, `max_climb` + a
    cell], which the navigation mesh may join and the character does not
@@ -273,11 +282,12 @@ windowed test.
   that meet leave no groove and a box's edges are where it is drawn. Cost:
   touching box pairs take Jolt's EPA penetration path instead of the cheaper
   convex-radius one.
-- G7 Play and the simulation setting. Built: play turns on the editor-wide
-  dynamic physics setting (`Physics_config::dynamic_enable`, saved in
-  `editor_settings.json`; every open scene simulates while it is on) and
-  the last stop turns it back off when play was what turned it on.
-  Alternative: play refuses while the setting is off.
+- G7 Play and the simulation setting. Orchestrator's ruling, 2026-11-30,
+  replacing the earlier one: play does not change the editor-wide setting
+  (`Physics_config::dynamic_enable`); a playing scene's physics steps while
+  it plays whatever that setting, and every other open scene steps as the
+  setting says. Built (`App_scenes::is_simulating()`, `doc/editor/game.md`
+  "Play and stop").
 
 ## Later
 

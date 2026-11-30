@@ -749,7 +749,7 @@
     "name": "character_set_input"
   },
   {
-    "description": "Read a game character (doc/editor/character_controller.md \"MCP\"): {scene_name, node, node_id, kind, playing (has a controller), scripted, position (feet), velocity (achieved in the last step), horizontal_speed, yaw, ground_state (on_ground, on_steep_ground, not_supported, in_air), ground_normal, ground_node_id (the node of the body it stands on, or null), grounded, steps_since_grounded (null before the first grounded step), step_count (fixed steps since game_play), overrides (the settings the node holds locally), settings (the controller's while playing, else resolved from the node)}. Without play, position and yaw are the node's.",
+    "description": "Read a game character (doc/editor/character_controller.md \"MCP\"): {scene_name, node, node_id, kind, playing (has a controller), scripted, player (driven by the player's input), position (feet), velocity (achieved in the last step), horizontal_speed, yaw, ground_state (on_ground, on_steep_ground, not_supported, in_air), ground_normal, ground_node_id (the node of the body it stands on, or null), grounded, steps_since_grounded (null before the first grounded step), step_count (fixed steps since game_play), overrides (the settings the node holds locally), settings (the controller's while playing, else resolved from the node)}. Without play, position and yaw are the node's.",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -765,12 +765,16 @@
     "name": "get_character_state"
   },
   {
-    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\"): each character node's transform is recorded and it gets a controller at its node's position and yaw with the scripted driver; the controllers step in the physics fixed step and write their nodes. When the editor's physics simulation is off, play turns it on (simulation_enabled true); refused when the scene's own physics override has it off, the scene has no physics world, or a save or Export of the scene runs. A save or Export of a playing scene is refused. Returns {scene_name, playing, character_count, playing_count, step_count, simulation_running, simulation_enabled}.",
+    "description": "Start play in a scene (doc/editor/character_controller.md \"Play\", doc/editor/game.md): each character node's transform and each dynamic body's node pose and velocities are recorded, and each character gets a controller at its node's position and yaw with the scripted driver - the player_node_id character with the player's driver instead, whose keys and mouse look (Game.* commands) then take the input exclusively while the follow camera drives a viewport camera of the scene. The playing scene simulates whatever the editor's simulation setting, which play does not change; other scenes simulate as the setting says. Refused for a scene without a physics world or with static physics off, while a save or Export of the scene runs, and with a player while a player plays, while the scene plays without one, for a node that is not a character of the scene and for an inactive player. A save, Export, undo or redo while a scene plays is refused. Returns the get_game_state fields.",
     "inputSchema": {
       "properties": {
         "scene_name": {
           "description": "Name of the scene",
           "type": "string"
+        },
+        "player_node_id": {
+          "description": "Node id of a character of the scene the player drives; without it play has no player",
+          "type": "integer"
         }
       },
       "required": [
@@ -781,7 +785,7 @@
     "name": "game_play"
   },
   {
-    "description": "Stop play in a scene: destroys the controllers and writes each character node's start world pose, recorded at game_play, back (only the character nodes; the rest of the physics world is not restored). When game_play turned the editor's simulation on and it is still on, the last stop turns it off again (simulation_restored). Refused while a save, Export or navigation build reads the scene. Returns {scene_name, playing, character_count, playing_count, step_count, simulation_running, stopped, simulation_restored}.",
+    "description": "Stop play in a scene: destroys the controllers, writes each dynamic body's node pose and velocities and each character node's start world pose recorded at game_play back, and with a player gives the input back to the tools and the camera node its transform from before play. Refused while a save, Export or navigation build reads the scene. Returns the get_game_state fields plus stopped.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -797,7 +801,7 @@
     "name": "game_stop"
   },
   {
-    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running}.",
+    "description": "Read a scene's play state: {scene_name, playing, character_count, playing_count (characters with a controller), step_count (fixed steps since game_play), simulation_running (the scene's physics steps: static physics on, and the editor's simulation setting on or the scene playing), simulation_setting (the editor's Physics_config::dynamic_enable), player_node_id (null without a player), input_focus (the game's commands take the input), camera (null without a player: {node_id (the viewport camera node the follow camera drives, or null), position, rotation_xyzw, target (the pivot above the player's feet), boom_length, full_boom_length, shortened, yaw, pitch})}.",
     "inputSchema": {
       "properties": {
         "scene_name": {

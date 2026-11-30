@@ -2,7 +2,9 @@
 
 Stability: experimental
 
-The level that proves it is [character_test_level.md](character_test_level.md).
+The level that proves it is [character_test_level.md](character_test_level.md);
+playing with a player, its input and the follow camera are
+[game.md](game.md).
 
 The character controller moves a game character, the player's or a bot's,
 through a scene's physics world. It is the game-facing layer over
@@ -42,10 +44,12 @@ builds them without the rest of the editor.
   a character, with one call, `update(const Character_state&,
   Character_input&)`.
 - `Scripted_driver` (`scripted_driver.hpp`): the driver of every character
-  in play. It asks for the input last set with `set_input()` (MCP
+  in play but the player's. It asks for the input last set with `set_input()` (MCP
   `character_set_input`) on every step until the next set; a set with
   `jump_pressed` requests one jump, which the next `update()` delivers as
   one press and then clears.
+- `Player_driver` (`player_driver.hpp`): the player's driver, from the
+  player's controls (`doc/editor/game.md` "Player input").
 - `Character_controller` (`character_controller.hpp`): constructed from an
   `IWorld`, a `Character_settings`, the start feet position and yaw, and an
   optional collision filter; it owns the `ICharacter` it creates in that
@@ -109,32 +113,27 @@ which they assert.
 - `play()` records each character node's start pose - its world transform,
   once per play - and creates a `Character_controller` at the node's world
   position (the feet) and yaw (its -Z axis seen from above) with the
-  resolved settings, gives it a `Scripted_driver` and starts the fixed step
-  count at 0. A node outside the active subtree (`Item_base::is_active()`
+  resolved settings, gives it a `Scripted_driver` (the player's character a
+  `Player_driver`, `doc/editor/game.md` "Play and stop") and starts the fixed
+  step count at 0. It records the dynamic bodies for the stop as well
+  (`doc/editor/game.md` "Play and stop"). A node outside the active subtree (`Item_base::is_active()`
   false) gets no controller until it becomes active; a node deactivated
   during play loses its controller and keeps its start pose, and a
   reactivated one gets a new controller at its node's pose without
   recording another start pose.
-- `play_scene_characters()` is the entry point of MCP `game_play`: it
-  refuses a scene without a physics world, with static physics off, a
-  scene whose own physics override has the simulation off, and a scene a
-  save, Export or navigation build is reading
-  (`Scene_save_service::is_read_only()`). With the editor's simulation off
-  it turns `Physics_config::dynamic_enable` on (the reply's
-  `simulation_enabled`), since a character steps only while the simulation
-  runs. That setting is the editor's, persisted in its settings file, so
-  every open scene simulates while it is on.
-- `stop()` destroys the controllers and drivers and writes each recorded
+- `play_scene_characters()` is the entry point of `Game_play::play()` (MCP
+  `game_play`, `doc/editor/game.md`): it
+  refuses a scene without a physics world, with static physics off, and a
+  scene a save, Export or navigation build is reading
+  (`Scene_save_service::is_read_only()`). A playing scene simulates whatever
+  the editor's simulation setting (`doc/editor/game.md` "Play and stop").
+- `stop()` destroys the controllers and drivers, restores the dynamic bodies
+  (`doc/editor/game.md` "Play and stop") and writes each recorded
   start pose back as the node's world transform, through whatever parent
   the node has at the stop, whether or not the character has a controller.
-  Nothing else is restored: dynamic bodies the characters pushed stay where
-  they are (saving and restoring the physics world is the play state of
-  `doc/plans/simple_game.md` step 7). `stop_scene_characters()` (MCP
+  `stop_scene_characters()` (`Game_play::stop()`, MCP
   `game_stop`) refuses while a save, Export or navigation build reads the
-  scene, since the stop writes the character nodes. When play turned the
-  simulation on and it is still on, the last stop of a playing scene turns
-  it off again (the reply's `simulation_restored`); a user who turned it off
-  and on again during play is not told apart.
+  scene, since the stop writes the character nodes.
 - A character added while playing (a create, an insert, the undo of a
   delete, a kind set) records its start pose and gets its controller at
   once. One removed while playing (a delete, its kind set to `none`) loses
@@ -156,8 +155,8 @@ which they assert.
   in place is no move. A character under an ancestor an animation moves
   keeps its world pose: the writeback, after the animation, writes the node
   back to the controller's pose.
-- `set_driver()` replaces a playing character's driver; the player and bot
-  drivers of `doc/plans/simple_game.md` steps 7 and 8 use it.
+- `set_driver()` replaces a playing character's driver; the bot driver of
+  `doc/plans/simple_game.md` step 8 uses it.
 - Every writer of the scene's node transforms to a file refuses a playing
   scene with `get_scene_play_refusal()` ("<action> of '<scene>' refused:
   the scene is playing; ..."), so a scene file never holds played poses:
@@ -193,7 +192,8 @@ In a scene, under `Scene_root::get_physics_step_mutex()` (`doc/editor/editor.md`
   observer ignores these writes, as `Node_physics_system`'s does its body
   writeback.
 
-The steps run only while the scene's simulation runs (`App_scenes`), and the
+The steps run only while the scene's simulation runs
+(`App_scenes::is_simulating()`, which a playing scene always does), and the
 step count counts the steps since `play()`.
 
 Every value the controller keeps between steps is a member, so a step
@@ -338,17 +338,16 @@ radians (yaw 0 faces -Z, "Types").
   `Character_settings` field name (finite, not negative; an unknown field is
   refused). Returns `{scene_name, node, node_id, kind, overrides, settings}`
   with the resolved settings.
-- `game_play {scene_name}` / `game_stop {scene_name}` / `get_game_state
-  {scene_name}`: "Play"; each returns `{scene_name, playing,
-  character_count, playing_count, step_count, simulation_running}`, plus
-  `simulation_enabled` from `game_play`, and `stopped` (it was playing) and
-  `simulation_restored` from `game_stop`. A refusal of either is a tool
-  error naming its reason.
+- `game_play {scene_name, player_node_id}` / `game_stop {scene_name}` /
+  `get_game_state {scene_name}`: "Play"; each returns `{scene_name, playing,
+  character_count, playing_count, step_count, simulation_running}` and the
+  fields of `doc/editor/game.md` "MCP", plus `stopped` (it was playing) from
+  `game_stop`. A refusal of either is a tool error naming its reason.
 - `character_set_input {node_id, move, facing_yaw, speed_scale, jump}`:
   sets the scripted driver's input; `move` is `[x, z]`. Refused for a
   character whose scene is not playing and for one with another driver.
 - `get_character_state {node_id}`: `scene_name`, `node`, `node_id`, `kind`,
-  `playing` (has a controller), `scripted`, `position`, `velocity`,
+  `playing` (has a controller), `scripted`, `player`, `position`, `velocity`,
   `horizontal_speed`, `yaw`, `ground_state` (`on_ground`,
   `on_steep_ground`, `not_supported`, `in_air`), `ground_normal`,
   `ground_node_id` (null when the ground is no node's body), `grounded`,
@@ -412,7 +411,8 @@ Group `--only-stations` (`--level <file>`, `--trace <station>`) runs the
 stations of the character test level (`doc/editor/character_test_level.md`):
 every station's character at once, one fixed step per editor frame under
 manual time, so every step is read, and the navigation mesh against each
-outcome (R4).
+outcome (R4). Group `--only-play` plays the test level with a player
+(`doc/editor/game.md` "Verification").
 
 ## Future work
 

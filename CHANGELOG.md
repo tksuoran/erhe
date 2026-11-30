@@ -9,6 +9,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::commands`: `Commands::set_input_focus_host()` / `get_input_focus_host()` - while a host is set, input
+  events reach only the commands of that host; at each change the commands that lose the input get the releases of
+  held keys on their both-edge key bindings and their Ready or running mouse gesture ends. `Command::is_focus_only()`
+  - a command that takes input only while its host holds the focus; its bindings do not conflict with other hosts'
+  (`doc/erhe/commands.md`).
 - `erhe::physics`: `ICharacter::find_walkable_floor()`, the normal of the walkable floor under a character, also over a
   stair nosing (`doc/erhe/physics.md` "Characters").
 - `erhe::physics`: characters (`doc/erhe/physics.md` "Characters") - `ICharacter` (with

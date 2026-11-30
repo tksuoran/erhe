@@ -64,6 +64,8 @@ public:
     virtual auto get_command_state  () const -> State;
     // A command can refuse user bindings it cannot serve; out_reason says why. Accepts every binding by default.
     virtual auto accepts_binding    (const Binding_desc& binding, std::string& out_reason) const -> bool;
+    // True: input reaches the command only while its host is the input focus host (Commands::set_input_focus_host()).
+    virtual auto is_focus_only      () const -> bool;
 
     // Non-virtual public API
     [[nodiscard]] auto is_accepted() const -> bool;
