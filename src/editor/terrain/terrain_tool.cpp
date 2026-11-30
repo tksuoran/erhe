@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -39,11 +40,17 @@ namespace {
 
 constexpr float brush_line_width = -2.0f; // pixels
 
-// Tool Properties labels in Terrain_brush_operation order.
-constexpr const char* c_operation_labels[] = {
-    "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge",
-    "Mark Walkable", "Mark Blocked", "Clear Walkability", "Tint", "Wet", "Dry"
+// Tool Properties: the operations in Terrain_brush_operation order (its values 10 - 12 are unused) and their labels.
+constexpr Terrain_brush_operation c_operations[] = {
+    Terrain_brush_operation::raise, Terrain_brush_operation::lower, Terrain_brush_operation::smooth, Terrain_brush_operation::flatten,
+    Terrain_brush_operation::paint, Terrain_brush_operation::spray, Terrain_brush_operation::unpaint, Terrain_brush_operation::smudge,
+    Terrain_brush_operation::material_smooth, Terrain_brush_operation::material_smudge, Terrain_brush_operation::tint,
+    Terrain_brush_operation::wet, Terrain_brush_operation::dry
 };
+constexpr const char* c_operation_labels[] = {
+    "Raise", "Lower", "Smooth", "Flatten", "Paint", "Spray", "Unpaint", "Smudge", "Material Smooth", "Material Smudge", "Tint", "Wet", "Dry"
+};
+static_assert(std::size(c_operations) == std::size(c_operation_labels));
 
 // Tool Properties labels in Terrain_brush_shape order.
 constexpr const char* c_shape_labels[] = {"Sphere", "Circle"};
@@ -56,9 +63,19 @@ constexpr int sphere_outline_bisection_steps = 12;
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 }
 
+[[nodiscard]] auto find_operation_index(const Terrain_brush_operation operation) -> int
+{
+    for (std::size_t i = 0; i < std::size(c_operations); ++i) {
+        if (c_operations[i] == operation) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 [[nodiscard]] auto is_valid_operation(const Terrain_brush_operation operation) -> bool
 {
-    return static_cast<unsigned int>(operation) <= static_cast<unsigned int>(Terrain_brush_operation::dry);
+    return find_operation_index(operation) >= 0;
 }
 
 void fill_circle(const Terrain& terrain, const glm::vec3 center, const float radius, Terrain_brush_circle& out_circle)
@@ -191,9 +208,6 @@ auto to_terrain_operation(const Terrain_brush_operation operation) -> Terrain_op
         case Terrain_brush_operation::smudge:          return Terrain_operation::smudge;
         case Terrain_brush_operation::material_smooth: return Terrain_operation::material_smooth;
         case Terrain_brush_operation::material_smudge: return Terrain_operation::material_smudge;
-        case Terrain_brush_operation::mark_walkable:     return Terrain_operation::mark_walkable;
-        case Terrain_brush_operation::mark_blocked:      return Terrain_operation::mark_blocked;
-        case Terrain_brush_operation::clear_walkability: return Terrain_operation::clear_walkability;
         case Terrain_brush_operation::tint:              return Terrain_operation::tint;
         case Terrain_brush_operation::wet:               return Terrain_operation::wet;
         case Terrain_brush_operation::dry:               return Terrain_operation::dry;
@@ -214,14 +228,19 @@ auto to_config_operation(const Terrain_operation operation) -> Terrain_brush_ope
         case Terrain_operation::smudge:          return Terrain_brush_operation::smudge;
         case Terrain_operation::material_smooth: return Terrain_brush_operation::material_smooth;
         case Terrain_operation::material_smudge: return Terrain_brush_operation::material_smudge;
-        case Terrain_operation::mark_walkable:     return Terrain_brush_operation::mark_walkable;
-        case Terrain_operation::mark_blocked:      return Terrain_brush_operation::mark_blocked;
-        case Terrain_operation::clear_walkability: return Terrain_brush_operation::clear_walkability;
         case Terrain_operation::tint:              return Terrain_brush_operation::tint;
         case Terrain_operation::wet:               return Terrain_brush_operation::wet;
         case Terrain_operation::dry:               return Terrain_brush_operation::dry;
+        case Terrain_operation::mark_walkable:
+        case Terrain_operation::mark_blocked:
+        case Terrain_operation::clear_walkability: break;
     }
-    return Terrain_brush_operation::raise;
+    ERHE_FATAL("the Terrain tool has no walkability operation (MCP terrain_stroke paints the layer)");
+}
+
+auto is_terrain_tool_operation(const Terrain_operation operation) -> bool
+{
+    return get_layer(operation) != Terrain_layer::walkability;
 }
 
 auto c_str(const Terrain_stroke_button button) -> const char*
@@ -441,6 +460,7 @@ void Terrain_tool::set_values(const Terrain_tool_values& values)
 {
     ERHE_VERIFY(std::isfinite(values.radius) && std::isfinite(values.strength) && std::isfinite(values.falloff) && std::isfinite(values.spray_strength));
     ERHE_VERIFY(is_finite(values.tint_color));
+    ERHE_VERIFY(is_terrain_tool_operation(values.operation) && is_terrain_tool_operation(values.right_operation));
     m_config.operation       = to_config_operation(values.operation);
     m_config.right_operation = to_config_operation(values.right_operation);
     m_config.radius         = std::clamp(values.radius,   min_brush_radius,   max_brush_radius);
@@ -507,6 +527,7 @@ void Terrain_tool::set_spray_strength(const float spray_strength)
 
 void Terrain_tool::set_operation(const Terrain_stroke_button button, const Terrain_operation operation)
 {
+    ERHE_VERIFY(is_terrain_tool_operation(operation));
     if (button == Terrain_stroke_button::left) {
         m_config.operation = to_config_operation(operation);
     } else {
@@ -968,16 +989,15 @@ void Terrain_tool::tool_properties(erhe::imgui::Imgui_window&)
     ERHE_PROFILE_FUNCTION();
 
     // The widgets are the change site: each edit updates the open stroke and the brush once.
-    static_assert(IM_ARRAYSIZE(c_operation_labels) == (static_cast<int>(Terrain_brush_operation::dry) + 1));
-    const int last_operation = static_cast<int>(Terrain_brush_operation::dry);
-    int left_operation = static_cast<int>(m_config.operation);
+    const int last_operation = static_cast<int>(std::size(c_operations)) - 1;
+    int left_operation = find_operation_index(m_config.operation);
     if (ImGui::Combo("Left Operation", &left_operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
-        m_config.operation = static_cast<Terrain_brush_operation>(std::clamp(left_operation, 0, last_operation));
+        m_config.operation = c_operations[std::clamp(left_operation, 0, last_operation)];
         on_settings_changed();
     }
-    int right_operation = static_cast<int>(m_config.right_operation);
+    int right_operation = find_operation_index(m_config.right_operation);
     if (ImGui::Combo("Right Operation", &right_operation, c_operation_labels, IM_ARRAYSIZE(c_operation_labels))) {
-        m_config.right_operation = static_cast<Terrain_brush_operation>(std::clamp(right_operation, 0, last_operation));
+        m_config.right_operation = c_operations[std::clamp(right_operation, 0, last_operation)];
         on_settings_changed();
     }
     // A value shows when either button's operation reads it.

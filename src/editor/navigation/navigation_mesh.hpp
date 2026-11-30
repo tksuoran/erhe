@@ -26,13 +26,13 @@ public:
     uint32_t        tile                 {0}; // index in the order the tiles were added
     uint32_t        first_vertex         {0}; // into get_polygon_vertex_indices()
     uint32_t        vertex_count         {0};
-    uint32_t        first_neighbour      {0}; // into get_neighbours(), walkable and steep
+    uint32_t        first_neighbour      {0}; // into get_neighbours(), of every area
     uint32_t        neighbour_count      {0};
     uint32_t        first_detail_triangle{0}; // into get_detail_triangle_vertices(), 3 vertices each
     uint32_t        detail_triangle_count{0};
     float           area                 {0.0f}; // square meters
     Navigation_area area_type            {Navigation_area::walkable};
-    uint32_t        island               {0};    // into get_islands(); c_navigation_no_island when steep
+    uint32_t        island               {0};    // into get_islands(); c_navigation_no_island when not walkable
     bool            reachable            {false};
 };
 
@@ -100,9 +100,11 @@ public:
     std::size_t reachable_island_count {0};
     double      total_area             {0.0};
     double      reachable_area         {0.0};
-    // The steep polygons, which the counts and areas above leave out.
+    // The steep and the blocked polygons, which the counts and areas above leave out.
     std::size_t steep_polygon_count    {0};
     double      steep_area             {0.0};
+    std::size_t blocked_polygon_count  {0};
+    double      blocked_area           {0.0};
 };
 
 class Detour_nav_mesh_deleter
@@ -148,6 +150,17 @@ public:
     void set_reachable(std::span<const uint8_t> reachable);
 
     void clear_reachable();
+
+    // Painting (doc/editor/navigation.md "Painting"), main thread. Sets the area and its Detour flag; false when the
+    // polygon had it. The islands and the reachable flags are left as they were until update_islands().
+    [[nodiscard]] auto set_polygon_area(uint32_t polygon, Navigation_area area) -> bool;
+    // The islands again after set_polygon_area(); clears the reachable flags.
+    void update_islands();
+    // Clears and fills out_polygons with every polygon of any area that has a point within `radius` of `center`
+    // horizontally and within radius + get_paint_vertical_tolerance() vertically; uses the mesh's Detour query.
+    void find_polygons_in_radius(const glm::vec3& center, float radius, std::vector<uint32_t>& out_polygons);
+    // agent_max_climb + cell_height: how far a painted polygon may lie above or below the brush centre at radius 0.
+    [[nodiscard]] auto get_paint_vertical_tolerance() const -> float;
 
     // Main thread only: these use the mesh's one Detour query.
     [[nodiscard]] auto find_nearest_point(const glm::vec3& position, const glm::vec3& half_extents) -> Navigation_point_result;

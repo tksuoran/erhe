@@ -3,6 +3,7 @@
 #include "editor_item_bits.hpp"
 #include "editor_log.hpp"
 #include "navigation/make_navigation_build_settings.hpp"
+#include "scene/navigation_visualization.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/static_mesh_set.hpp"
 #include "terrain/terrain.hpp"
@@ -370,6 +371,80 @@ void Scene_navigation::clear()
     replace_visualization({});
 }
 
+auto Scene_navigation::paint_polygons(
+    const std::shared_ptr<Navigation_mesh>& mesh,
+    const std::span<const uint32_t>         polygons,
+    const Navigation_area                   area,
+    std::vector<Navigation_area_change>&    out_changes
+) -> std::size_t
+{
+    std::lock_guard<std::mutex> lock{m_mutex};
+    if (!m_mesh || (m_mesh != mesh)) {
+        return 0;
+    }
+    const std::span<const Navigation_polygon> mesh_polygons = m_mesh->get_polygons();
+    std::size_t changed = 0;
+    for (const uint32_t polygon : polygons) {
+        const Navigation_area before = mesh_polygons[polygon].area_type;
+        if (m_mesh->set_polygon_area(polygon, area)) {
+            out_changes.push_back(Navigation_area_change{.polygon = polygon, .before = before, .after = area});
+            ++changed;
+        }
+    }
+    if (changed > 0) {
+        reflood_locked();
+    }
+    return changed;
+}
+
+auto Scene_navigation::apply_area_changes(
+    const std::shared_ptr<Navigation_mesh>&       mesh,
+    const std::span<const Navigation_area_change> changes,
+    const Navigation_paint_side                   side
+) -> bool
+{
+    std::lock_guard<std::mutex> lock{m_mutex};
+    if (!m_mesh || (m_mesh != mesh)) {
+        return false;
+    }
+    bool changed = false;
+    for (const Navigation_area_change& change : changes) {
+        const Navigation_area area = (side == Navigation_paint_side::before) ? change.before : change.after;
+        changed = m_mesh->set_polygon_area(change.polygon, area) || changed;
+    }
+    if (changed) {
+        reflood_locked();
+    }
+    return true;
+}
+
+void Scene_navigation::reflood_locked()
+{
+    m_mesh->update_islands();
+    m_seed_point_scratch.clear();
+    for (const Navigation_seed& seed : m_seeds) {
+        m_seed_point_scratch.push_back(seed.point);
+    }
+    // Every seed may have failed (its ground painted blocked): the polygons are then all unreachable.
+    static_cast<void>(m_mesh->mark_reachable(m_seed_point_scratch, m_settings.get_seed_search_half_extents(), m_seed_results));
+    update_status_text_locked();
+}
+
+void Scene_navigation::rebuild_visualization(App_context& context)
+{
+    // Only the main thread changes the mesh, so it is read outside the lock.
+    const std::shared_ptr<Navigation_mesh> mesh = get_mesh();
+    if (!mesh) {
+        return;
+    }
+    const std::span<const Navigation_polygon> polygons = mesh->get_polygons();
+    std::vector<uint8_t> reachable(polygons.size(), uint8_t{0});
+    for (std::size_t i = 0, end = polygons.size(); i < end; ++i) {
+        reachable[i] = polygons[i].reachable ? uint8_t{1} : uint8_t{0};
+    }
+    replace_visualization(make_navigation_visualization(context, *mesh, reachable));
+}
+
 void Scene_navigation::set_item(const Navigation_item_state& item)
 {
     std::lock_guard<std::mutex> lock{m_mutex};
@@ -650,6 +725,9 @@ void Scene_navigation::update_status_text_locked()
     );
     if (totals.steep_polygon_count > 0) {
         m_status_text += fmt::format(", {} steep polygons of {:.1f} m2", totals.steep_polygon_count, totals.steep_area);
+    }
+    if (totals.blocked_polygon_count > 0) {
+        m_status_text += fmt::format(", {} blocked polygons of {:.1f} m2", totals.blocked_polygon_count, totals.blocked_area);
     }
     if (m_statistics.skipped_mesh_count > 0) {
         m_status_text += fmt::format(", {} meshes without triangles", m_statistics.skipped_mesh_count);

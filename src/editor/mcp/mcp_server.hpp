@@ -296,6 +296,7 @@ private:
 #if defined(ERHE_USE_DETOUR)
     auto action_navigation_clear              (const nlohmann::json& args) -> std::string;
     auto action_navigation_set_visualization  (const nlohmann::json& args) -> std::string;
+    auto action_navigation_paint              (const nlohmann::json& args) -> std::string;
     auto query_navigation_mesh                (const nlohmann::json& args) -> std::string;
     auto query_navigation_summary             (const nlohmann::json& args) -> std::string;
     auto query_navigation_find_point          (const nlohmann::json& args) -> std::string;

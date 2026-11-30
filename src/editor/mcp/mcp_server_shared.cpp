@@ -7,6 +7,9 @@
 #include "brushes/brush_tool.hpp"
 #include "level/foliage_paint_tool.hpp"
 #include "terrain/terrain_tool.hpp"
+#if defined(ERHE_USE_DETOUR)
+#   include "tools/navigation_paint_tool.hpp"
+#endif
 #include "editor_log.hpp"
 #include "physics/physics_tool.hpp"
 #include "prefabs/instance_structure.hpp"
@@ -774,6 +777,7 @@ auto c_str(const Mcp_tool tool) -> const char*
         case Mcp_tool::travel:         return "travel";
         case Mcp_tool::foliage_paint:  return "foliage_paint";
         case Mcp_tool::terrain:        return "terrain";
+        case Mcp_tool::navigation_paint: return "navigation_paint";
         case Mcp_tool::count:          return "";
     }
     return "";
@@ -809,6 +813,11 @@ auto get_mcp_tool(const App_context& context, const Mcp_tool tool) -> Tool*
 #endif
         case Mcp_tool::foliage_paint:  return context.foliage_paint_tool;
         case Mcp_tool::terrain:        return context.terrain_tool;
+#if defined(ERHE_USE_DETOUR)
+        case Mcp_tool::navigation_paint: return context.navigation_paint_tool;
+#else
+        case Mcp_tool::navigation_paint: return nullptr;
+#endif
         case Mcp_tool::count:          return nullptr;
     }
     return nullptr;

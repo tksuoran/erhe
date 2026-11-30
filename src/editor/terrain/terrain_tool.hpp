@@ -41,6 +41,8 @@ inline constexpr std::size_t terrain_brush_segment_count = 64;
 
 // The saved operation of Terrain_tool_config and the stroke's operation.
 [[nodiscard]] auto to_terrain_operation(Terrain_brush_operation operation) -> Terrain_operation;
+// A Terrain tool operation: the walkability operations are not (doc/editor/terrain.md "Terrain tool"); to_config_operation() needs one.
+[[nodiscard]] auto is_terrain_tool_operation(Terrain_operation operation) -> bool;
 [[nodiscard]] auto to_config_operation (Terrain_operation operation) -> Terrain_brush_operation;
 [[nodiscard]] auto to_brush_shape      (Terrain_brush_shape shape) -> erhe::terrain::Brush_shape;
 [[nodiscard]] auto to_config_shape     (erhe::terrain::Brush_shape shape) -> Terrain_brush_shape;

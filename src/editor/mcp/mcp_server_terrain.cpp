@@ -1821,8 +1821,8 @@ auto Mcp_server::action_terrain_set_tool_settings(const json& args) -> std::stri
             return make_error_content("terrain_set_tool_settings: " + error);
         }
         *argument.second = find_terrain_operation(name);
-        if (!argument.second->has_value()) {
-            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability, tint, wet or dry", argument.first, name));
+        if (!argument.second->has_value() || !is_terrain_tool_operation(argument.second->value())) {
+            return make_error_content(fmt::format("terrain_set_tool_settings: {} '{}' is not raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, tint, wet or dry (the Navigation Paint tool paints walkability)", argument.first, name));
         }
     }
     const Terrain_tool_config& config = tool.get_config();

@@ -220,7 +220,14 @@ and editor labels 3248 of 3248, `-L editor` 108 of 108, `-L gpu` 4 of 5
 terrain final pass. A Vulkan validation run with the overlay on showed no
 error.
 
-5. The user's windowed test ("User test"); a fix it leads to runs its own
+Step 5 is built too: polygon painting ("Polygon painting", P1 - P8), the
+Navigation Paint tool, the `blocked` polygon area, MCP `navigation_paint`
+and the Terrain tool without walkability operations
+(`doc/editor/navigation.md` "Painting", `doc/editor/terrain.md` "Terrain
+tool"). The byte form stays version 3: a painted area and its flag are in
+the tile data and the polygon arrays it already holds.
+
+6. The user's windowed test ("User test"); a fix it leads to runs its own
    group, and the whole suites run again only when such a fix touches
    shared code.
 
@@ -231,15 +238,59 @@ Windowed, on a terrain with a sculpted plateau and a seed on the ground:
 - Build Navigation Mesh, Navigation Mesh `all`: the plateau wall is
   orange, the ground green, the plateau top magenta; the green border
   along the foot of the wall is a smooth line.
-- Terrain tool, Mark Walkable up the wall to the top, build: the top turns
-  green. Mark Blocked across the ground, build: the ground beyond the line
-  turns magenta, with a gap of the agent radius on each side of the line.
-  Clear Walkability over both, build: the first picture is back.
-- The Terrain Walkability debug mode shows each stroke as it is painted;
-  undo and redo take it off and put it back; the status row says the
-  navigation mesh is stale after a stroke.
-- Sculpt under painted ground: the paint stays on the samples. Save Scene,
-  close and open: the paint is there.
+- Navigation Paint tool (hotbar), Navigation Mesh `all`: a left drag
+  (Mark Walkable) up the orange wall turns its polygons green at once and
+  the plateau top with them; a right drag (Mark Blocked) across the ground
+  turns the polygons under the brush red and the ground beyond the line
+  magenta at once. Mark Steep on a button paints orange. The status row
+  counts the blocked polygons and does not say stale.
+- Shift + wheel sets the brush radius down to 0, where a click paints the
+  polygon under the pointer; Escape during a drag takes the stroke off;
+  undo and redo take a stroke off and put it back, one entry per drag.
+- Save Scene, close and open: the paint is there. Build Navigation Mesh
+  after a geometry change: a new mesh without the paint.
+- The Terrain tool's operation combos list no walkability operation.
+
+## Polygon painting
+
+User, 2026-11-30: "Navigation paint tool should not paint to height map,
+it should operate on the navmesh polygons produced by Recast - user should
+be able to a) paint polygons as walkable, not walkable etc. - the user do
+not need to survive nav mesh rebuild for now, that is future work." The
+rulings P1 - P8 are the orchestrator's, made on that request; the user
+reviews them at the windowed test.
+
+- P1: a tool of its own, Navigation Paint, changes the area of polygons of
+  the scene's installed navigation mesh. Each mouse button has one of three
+  operations: Mark Walkable, Mark Blocked and Mark Steep.
+- P2: the Terrain tool has no walkability operations (A7's three are taken
+  off the tool, its settings and `terrain_set_tool_settings`; the A7 and
+  A8 text above describes the step 4 build). The
+  terrain's walkability layer, its storage, the overlay and the MCP
+  `terrain_stroke` operations stay as they are until the user rules on
+  them (open point below).
+- P3: the brush is a radius around the pointer's position on the scene
+  content: every polygon with a point within the radius is painted; with a
+  radius of 0, the polygon under the pointer.
+- P4: a paint shows at once: the polygons' areas and Detour flags, the
+  islands, the flood from the installed seeds, the totals, the status text
+  and the visualization follow at each dab that changes a polygon. A paint
+  does not make the mesh stale. A build makes a new mesh without the
+  paint; a flood alone keeps it.
+- P5: a third polygon area, `blocked`: no island, never reachable, found
+  by no query; drawn red when the view's setting is `all`.
+- P6: one stroke is one undo entry. Its undo and redo apply while the mesh
+  they were painted on is installed and do nothing (one log line) after a
+  build replaced it.
+- P7: Save Scene stores the installed mesh with its painted areas, as it
+  stores any installed mesh, so a reopened scene shows them.
+- P8: MCP `navigation_paint` paints as a stroke of the tool does;
+  `get_navigation_mesh`, `get_navigation_status` and
+  `get_navigation_summary` report the blocked polygons.
+
+Open point for the user: whether the terrain's walkability layer (A4, A5,
+A7's MCP strokes, A8's overlay) is removed, or kept as the way a paint
+survives a build later.
 
 ## Later
 

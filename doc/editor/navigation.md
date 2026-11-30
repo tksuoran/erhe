@@ -11,7 +11,7 @@ with no `erhe::` library around them.
 
 | Option | Default | Effect |
 |---|---|---|
-| `ERHE_USE_DETOUR` | `ON`, forced `OFF` on Android | The editor links `RecastNavigation::Detour` and compiles the navigation mesh, its byte form, the reachability flood, the scene state (`Scene_navigation`), its visualization and its item (`assets/navigation_item`), with the Properties status row, the Clear button, the Debug Visualization popup's "Navigation Mesh" combo, the navigation composition passes and MCP `navigation_clear` / `get_navigation_mesh` / `navigation_set_visualization` / `get_navigation_summary` / `navigation_find_point` / `navigation_find_path`; definition `ERHE_USE_DETOUR` |
+| `ERHE_USE_DETOUR` | `ON`, forced `OFF` on Android | The editor links `RecastNavigation::Detour` and compiles the navigation mesh, its byte form, the reachability flood, the scene state (`Scene_navigation`), its visualization and its item (`assets/navigation_item`), with the Properties status row, the Clear button, the Debug Visualization popup's "Navigation Mesh" combo, the navigation composition passes, the Navigation Paint tool ("Painting") and MCP `navigation_clear` / `get_navigation_mesh` / `navigation_set_visualization` / `navigation_paint` / `get_navigation_summary` / `navigation_find_point` / `navigation_find_path`; definition `ERHE_USE_DETOUR` |
 | `ERHE_USE_RECAST` | `ON`, forced `OFF` on Android | The editor links `RecastNavigation::Recast` and compiles the build and its job, Mesh > Build Navigation Mesh, the Build button, MCP `navigation_build` and the build of the Export's navigation stage; definition `ERHE_USE_RECAST`. Needs `ERHE_USE_DETOUR` (a configure error states it) |
 
 The package is fetched when either option is on. The settings ("Settings")
@@ -51,9 +51,11 @@ and the editor log only, so `editor_navigation_tests`
   indices, neighbours across tiles, detail triangles, area in square meters,
   `area_type`, island, `reachable` flag), the bounds, the totals
   (`Navigation_totals`: the walkable polygons' counts and areas, and the
-  steep polygons' count and area apart), the islands and one
+  steep and the blocked polygons' counts and areas apart), the islands and one
   Detour query ("Islands and queries"). `fill_from_detour()` fills them; the
-  build and the read of the byte form call it.
+  build and the read of the byte form call it. `set_polygon_area()`,
+  `update_islands()` and `find_polygons_in_radius()` are the paint's
+  ("Painting").
   `mark_reachable()` finds per seed the nearest polygon within the seed
   search extents and floods from the found polygons across the Detour
   links; a seed without a polygon is reported with its reason in its
@@ -64,7 +66,8 @@ and the editor log only, so `editor_navigation_tests`
 - `write_navigation_mesh()` / `read_navigation_mesh()`
   (`navigation_mesh_io.hpp`): the versioned byte form
   (`c_navigation_mesh_format_version`, 3) - the settings the build ran with,
-  the Detour mesh parameters, each tile's Detour data, the polygon arrays
+  the Detour mesh parameters, each tile's Detour data (with each polygon's
+  area and flag, painted ones included), the polygon arrays
   (each polygon's `area_type` among them) and the build record (`Navigation_build_record`, "Saving"). Floats are written
   bit for bit; a read refuses any other version, a polygon array that does not
   match the tiles and trailing bytes, and returns the reason for its caller to
@@ -74,8 +77,10 @@ and the editor log only, so `editor_navigation_tests`
 
 Each span and polygon carries a Recast area id, `Navigation_area`
 (`navigation_build_settings.hpp`): `walkable` (63, `RC_WALKABLE_AREA`),
-`forced_walkable` (62) and `steep` (1); a span without an area
-(`RC_NULL_AREA`, 0) makes no polygon.
+`forced_walkable` (62), `steep` (1) and `blocked` (2); a span without an
+area (`RC_NULL_AREA`, 0) makes no polygon. `blocked` is given by a paint
+after the build only ("Painting"), so no span carries it and the merge
+order below is that of the other three.
 
 - A mesh of `Navigation_input` without triangle areas is classified by
   Recast's slope test (`rcMarkWalkableTriangles`): a triangle up to
@@ -115,17 +120,21 @@ Each span and polygon carries a Recast area id, `Navigation_area`
   minimum region size counts the spans of a region together with the
   regions of other areas it touches, so a small steep patch beside a floor
   stays.
-- A polygon's `area_type` is `walkable` or `steep`. Its Detour flag is
-  `c_navigation_flag_walkable` (1) or `c_navigation_flag_steep` (2).
+- A built polygon's `area_type` is `walkable` or `steep`; a painted one may
+  also be `blocked`. Its Detour flag is `c_navigation_flag_walkable` (1),
+  `c_navigation_flag_steep` (2) or `c_navigation_flag_blocked` (4)
+  (`get_navigation_polygon_flag()`).
 
 ## Islands and queries
 
 The islands, the reachable flags, the flood and the queries read walkable
-polygons only. A steep polygon has no island (`c_navigation_no_island`), is
-never reachable (`set_reachable()` ignores its flag) and is not found by a
-query: the mesh's Detour query filter, and the one of `find_reachable()`,
-include `c_navigation_flag_walkable` only. `Navigation_totals` counts the
-walkable polygons.
+polygons only. A steep or blocked polygon has no island
+(`c_navigation_no_island`), is never reachable (`set_reachable()` ignores
+its flag) and is not found by a query: the mesh's Detour query filter, and
+the one of `find_reachable()`, include `c_navigation_flag_walkable` only.
+`Navigation_totals` counts the walkable polygons, and the steep and the
+blocked ones apart. The Detour links join polygons of any area, so a
+polygon painted walkable joins the islands and the flood across them.
 
 An island is a set of walkable polygons joined by neighbour links: a walkable area
 reaches every point of its island and no point of another. `fill_from_detour()`
@@ -409,7 +418,8 @@ item. A scene opens with the mesh its item holds; `build_count` and
 The Properties "Navigation" group shows the status text in its "Navigation
 Mesh" row: polygons and reachable polygons, islands and reachable islands,
 reachable and total area, tiles, time, the steep polygons and their area
-(when there are any), skipped meshes and, when stale, the reasons. The text is made at each install and staleness change, not per frame.
+and the blocked ones and theirs (when there are any), skipped meshes and,
+when stale, the reasons. The text is made at each install and staleness change, not per frame.
 
 ## Staleness
 
@@ -500,6 +510,10 @@ nor a prepared asset carries it, and the Scene item does not name it.
   the saved file; a save without an installed mesh leaves the item as it is.
   A scene without a source file builds and shows its mesh and stores
   nothing; its first Save Scene stores it.
+- A paint ("Painting") stores nothing: its areas are in the tile data and
+  the polygon arrays of the installed mesh, so the next Save Scene or
+  flood stores the painted mesh as a new item (another payload, another
+  key).
 - Clear removes the scene's `navigation_mesh` items and empties the record.
 - No drop removes the item the record names, and the prepared status counts
   it as asked; a `navigation_mesh` item no record names is unreferenced
@@ -532,20 +546,23 @@ main-thread finish builds (`make_navigation_visualization()`,
 `scene/navigation_visualization`; in the prepare phase, with the upload
 command buffer recording) and attach it under the scene root in place of the
 previous one; `clear()` and the scene's close detach it. A flood changes
-which polygons each of its meshes holds, so it gets a new node too. Nothing
-about it runs per frame.
+which polygons each of its meshes holds, so it gets a new node too, and so
+does a paint that changes a polygon ("Painting"). Nothing about it runs per
+frame.
 
 - The node sits at the scene root, so it is in the scene root's space with
   the navigation mesh, at the mesh's own heights. It and its meshes carry `render_proxy | session_only`
   and `Editor_item_flags::navigation_mesh`, not `content`, `id` or
   `show_in_ui`, and no shadow cast.
-- Three meshes: "Navigation Mesh Reachable" (also
+- Four meshes: "Navigation Mesh Reachable" (also
   `Editor_item_flags::navigation_reachable`) and "Navigation Mesh
   Unreachable", the walkable polygons, in the navigation layer
-  (`Mesh_layer_id::navigation`, a layer of its own), and "Navigation Mesh
-  Steep", the steep polygons, in the layer `Mesh_layer_id::navigation_steep`
-  (every application flag bit is taken, so its layer is what tells it from
-  the unreachable mesh), each built only when its class has polygons. Each
+  (`Mesh_layer_id::navigation`, a layer of its own), "Navigation Mesh
+  Steep", the steep polygons, in the layer `Mesh_layer_id::navigation_steep`,
+  and "Navigation Mesh Blocked", the painted blocked polygons, in the layer
+  `Mesh_layer_id::navigation_blocked` (every application flag bit is taken,
+  so their layers are what tell them from the unreachable mesh), each built
+  only when its class has polygons. Each
   has one
   primitive, fill triangles and edge lines, from a Geometry whose facets are
   its polygons' detail triangles over bit-equal welded vertices and whose
@@ -554,7 +571,7 @@ about it runs per frame.
   lines are the polygon outlines. Its material is translucent (opacity
   0.45), double-sided, unlit and session-only and sits under the mesh: green
   for the reachable polygons, magenta for the unreachable ones, orange for
-  the steep ones. Being session-only, it
+  the steep ones, red for the blocked ones. Being session-only, it
   is not listed by the scene's content library, so no Materials list shows it
   (`doc/editor/content_library.md` "The index").
 - So the ID pass (content, rendertarget and bone layers), ray queries (render
@@ -564,14 +581,15 @@ about it runs per frame.
   trees (no `show_in_ui`) leave it out, and the input admission
   (`is_navigation_input_flag_admitted()`) never reads it. Attaching it
   touches neither the undo stack nor the node tree the user authored.
-- `App_rendering` draws it with six composition passes of the two layers,
+- `App_rendering` draws it with eight composition passes of the three layers,
   after the translucent content fills (`Composition_pass_kind::scene_content`,
   camera exposure ignored): "Navigation mesh reachable", "Navigation mesh
-  unreachable" and "Navigation mesh steep" (translucent fills) and their
-  "... borders" (edge lines in dark green, dark magenta and dark orange,
-  1.5 px, through `Content_wide_line_renderer`; `prepare_wide_line_feed()`
-  feeds them as the other edge-line passes).
-- The six passes draw with the rendered view's
+  unreachable", "Navigation mesh steep" and "Navigation mesh blocked"
+  (translucent fills) and their "... borders" (edge lines in dark green,
+  dark magenta, dark orange and dark red, 1.5 px, through
+  `Content_wide_line_renderer`; `prepare_wide_line_feed()` feeds them as
+  the other edge-line passes).
+- The eight passes draw with the rendered view's
   `Debug_visualizations_settings::navigation_mesh_depth_bias`, meters (default
   0.5) the polygons are drawn nearer to the camera along the view axis
   (`Composition_pass_data::get_depth_pull`, the fills' `depth_pull` and the
@@ -588,8 +606,8 @@ about it runs per frame.
   `all`), the Debug Visualization popup's "Navigation Mesh" combo. The
   setting is per view and the meshes are per scene, so the passes' activation
   predicates read the rendered view's setting as they prepare: the reachable
-  passes draw unless it is `off`, the unreachable and steep ones when it is
-  `all`. The
+  passes draw unless it is `off`, the unreachable, steep and blocked ones
+  when it is `all`. The
   combo writes the setting and the next frame draws by it; a newly installed
   node draws by the same setting. Below it, while the mode is not `off`,
   the "Navigation Depth Bias" slider (0 .. 5 m) writes the depth bias the
@@ -599,6 +617,90 @@ about it runs per frame.
   with `navigation_mesh` (`reachable` or `all`; default `off`), its fills and
   its borders, with the depth bias `navigation_depth_bias` (default the
   setting's default; `doc/editor/rendergraph.md` "Scene image capture").
+
+## Painting
+
+The Navigation Paint tool changes the area of polygons of the scene's
+installed navigation mesh (`doc/plans/navigation_walkable_paint.md`
+"Polygon painting").
+
+- `Navigation_mesh::set_polygon_area(polygon, area)` writes the area into
+  the polygon and into its Detour polygon (`dtNavMesh::setPolyArea()`, and
+  `setPolyFlags()` with the area's flag); `update_islands()` fills the
+  islands again and clears the reachable flags.
+  `find_polygons_in_radius(center, radius, out)` lists every polygon of any
+  area (a query filter of every flag) whose closest point on its detail
+  surface (`closestPointOnPoly()`) lies within `radius` of the centre
+  horizontally - 0 when the centre is over the polygon, so radius 0 gives
+  the polygon under the centre - and within `radius +
+  get_paint_vertical_tolerance()` vertically. The tolerance is
+  `agent_max_climb + cell_height` (0.5 m at the defaults): a polygon lies up
+  to a cell height above the surface the pointer hits, and a level more than
+  a climb away stays out at radius 0. Main thread; the query's result
+  buffer and the caller's list keep their capacity.
+- `Scene_navigation::paint_polygons(mesh, polygons, area, out_changes)`
+  (main thread, under the navigation mutex) gives the polygons of the
+  installed mesh the area and records each change
+  (`Navigation_area_change`: polygon, before, after); when one changed, the
+  islands, the flood from the installed seeds (the seed points and the seed
+  search extents of the last flood, `mark_reachable()`, the seed results
+  replaced) and the status text follow. `apply_area_changes()` writes one
+  side of recorded changes the same way. `rebuild_visualization()` makes the
+  "Navigation Mesh" node again from the mesh's reachable flags, in the
+  prepare phase.
+- A paint does not make the mesh stale: the staleness reads no area. A
+  build makes a new mesh without the paint; a flood alone ("Job") floods the
+  painted mesh and keeps it. Save Scene stores the installed mesh with its
+  painted areas ("Saving"), so a reopened scene shows them.
+- `Navigation_paint_stroke` (`scene/navigation_paint_stroke`) is one stroke.
+  `begin(scene, area)` opens a live edit (`doc/editor/operations.md` "Live
+  edits"); it is refused without a navigation mesh, while a save or build
+  makes the scene read-only and while another live edit is open. Each
+  `dab(center, radius)` finds the polygons and paints them, and makes the
+  visualization again when one changed. `end()` records one
+  `Navigation_paint_operation`, which holds the scene and the mesh weakly
+  and per changed polygon its old and new area, or nothing when no polygon
+  changed; `cancel()` writes the old areas back. The operation's undo and
+  redo apply while the painted mesh is the installed one; after a build
+  replaced it they change nothing and log one line ("... the navigation mesh
+  it painted is no longer installed; nothing changed"). A stroke the stack
+  abandons (a scene close, the shutdown) writes the old areas back, and the
+  visualization is made again at the next frame's start when the scene is
+  still open.
+- The tool, `Navigation_paint_tool` (`tools/navigation_paint_tool.hpp`), is
+  a toolbox tool. Its values are `Navigation_paint_config` (version 1), the
+  `navigation_paint` section of the editor settings (`Editor_settings_config`
+  version 26): the left button's area (`operation`, `Navigation_paint_area`
+  walkable, blocked or steep; default walkable), the right button's
+  (`right_operation`, default blocked) and the radius (default 1 m, 0 .. 50
+  m). A settings file without the section reads the defaults.
+  - The brush is the content hover hit of the hovered viewport, taken into
+    the scene root's space. The navigation visualization is no hover target
+    (a render proxy), so the hit is on the content under it. During a
+    stroke only the stroke's scene gives a brush.
+  - A plain left press with a brush begins a stroke of the left button's
+    area and a plain right press one of the right button's
+    (`Navigation_paint_tool.stroke`, `Navigation_paint_tool.right_stroke`);
+    with a brush the plain right press is the tool's, and Alt + right drag
+    tumbles the camera. While the button is held the update command dabs at
+    the brush when its centre or the radius changed since the last dab, so a
+    still brush does no work. The release of the stroke's button ends the
+    stroke, Escape cancels it, and losing the tool's priority ends it as a
+    release does. A stroke keeps its area; a button's new area applies from
+    the next stroke.
+  - Shift and the wheel scale the radius by 1.1 per step within 0 .. 50 m:
+    a step down from under 0.01 m gives 0, a step up from there starts at
+    0.01 m.
+  - `tool_render()` draws a level circle of the radius at the brush
+    centre's height and a tick 0.5 m up from the centre, in the Terrain
+    Brush colors of the Debug Visualizations style (`terrain_brush_color`,
+    and `terrain_stroke_color` during a stroke).
+  - Tool Properties: Left Operation and Right Operation (Mark Walkable, Mark
+    Blocked, Mark Steep), Radius, a line when the hovered scene has no
+    navigation mesh, one line naming the bindings, and what the last stroke
+    did (dabs, polygons changed).
+- MCP `navigation_paint` ("MCP") runs one stroke with one dab per point;
+  `set_active_tool` and `get_input_state` name the tool `navigation_paint`.
 
 ## MCP
 
@@ -617,7 +719,7 @@ about it runs per frame.
   `polygon_count`, `reachable_polygon_count`, `island_count`,
   `reachable_island_count`, `total_area`,
   `reachable_area` (these count walkable polygons), `steep_polygon_count`,
-  `steep_area`, `tile_count`, `input_mesh_count`, `input_shape_count`,
+  `steep_area`, `blocked_polygon_count`, `blocked_area`, `tile_count`, `input_mesh_count`, `input_shape_count`,
   `input_triangle_count`, `skipped_mesh_count`, `skipped_meshes`,
   `build_ms`, `flood_ms`, `build_count`, `flood_count`, `built_seeds` (per
   seed of the build: `node`, `uid`, `point` and `result` - `{found, polygon,
@@ -626,13 +728,15 @@ about it runs per frame.
   `status_text`. It is answered while a save or build runs.
 - `get_navigation_mesh {scene_name, reachable_only, max_polygons}`
   (`ERHE_USE_DETOUR`): `available`, `bounds_min`, `bounds_max`,
-  `polygon_count`, `steep_polygon_count`, `matching_count`, `returned_count`,
-  `truncated` and `polygons` (`index`, `tile`, `vertices`, `area`,
-  `area_type` - `walkable` or `steep` - and `reachable`); a steep polygon is
-  listed as not reachable, and this `polygon_count` counts it.
+  `polygon_count`, `steep_polygon_count`, `blocked_polygon_count`,
+  `matching_count`, `returned_count`, `truncated` and `polygons` (`index`,
+  `tile`, `vertices`, `area`, `area_type` - `walkable`, `steep` or
+  `blocked` - and `reachable`); a steep or blocked polygon is listed as not
+  reachable, and this `polygon_count` counts it.
 - `get_navigation_summary {scene_name, max_islands}` (`ERHE_USE_DETOUR`):
   `available`, `stale`, `total_area`, `reachable_area`, `polygon_count`,
-  `steep_polygon_count`, `steep_area`, `island_count`, `reachable_island_count`, the islands largest first, at most
+  `steep_polygon_count`, `steep_area`, `blocked_polygon_count`,
+  `blocked_area`, `island_count`, `reachable_island_count`, the islands largest first, at most
   `max_islands` (default 32; `returned_island_count`, `truncated`), each with
   `id`, `area`, `polygon_count`, `bounds_min`, `bounds_max`, `reachable` and
   `point`, and `failed_seeds` (`node`, `point`, `reason`) of the last flood.
@@ -650,6 +754,17 @@ about it runs per frame.
   "different islands" or "path search failed").
 - `navigation_clear {scene_name}` (`ERHE_USE_DETOUR`): removes the mesh, its
   visualization node and its item; returns `{scene_name, cleared}`.
+- `navigation_paint {scene_name, area, points, radius}` (`ERHE_USE_DETOUR`):
+  one paint stroke ("Painting") with one dab per point (`[x, y, z]` in the
+  scene root's space), `area` `walkable`, `blocked` or `steep`, `radius` 0
+  .. 50 m; one undo entry, none when nothing changed. Refused (a tool
+  error) for an unknown area, a radius out of range, a scene without a
+  navigation mesh, a read-only scene and during a live edit. Returns
+  `{scene_name, area, radius, changed_polygon_count, recorded}` and the
+  totals: `polygon_count`, `reachable_polygon_count`, `island_count`,
+  `reachable_island_count`, `total_area`, `reachable_area`,
+  `steep_polygon_count`, `steep_area`, `blocked_polygon_count` and
+  `blocked_area`.
 - `navigation_set_visualization {mode, depth_bias, viewport}`
   (`ERHE_USE_DETOUR`): sets the Navigation Mesh mode (`off`, `reachable`,
   `all`), the depth bias (meters, not negative), or both, of every viewport,
@@ -711,7 +826,24 @@ seed saved without a build make the reopened mesh stale with their reason
 (and setting the value back or marking the seed again ends it); that drops of
 unreferenced and of all items keep the item; that Clear removes the item and
 the record and a reopen installs nothing; and that `get_scene_materials` lists
-no navigation material. It prints one line per check and exits non-zero on a
+no navigation material. For "Painting", on the scene saved as an erhe scene
+and built with 2.4 m tiles (so no polygon is wider than a tile), it checks
+that `navigation_paint` without a mesh and with an unknown area is refused;
+that a blocked dab at radius 0 changes the one polygon under the point
+(blocked, not reachable, its area moved from the walkable totals to the
+blocked ones, one undo entry, the mesh current), which the summary reports
+and no query finds; that `render_scene_image` `all` draws it red where it
+drew it green before the paint and `reachable` does not draw it red; undo
+and redo; that painting it walkable gives the built totals back; that a
+blocked strip across the floor splits the island so the far side is not
+reachable and no path reaches it, and painting it walkable gives the built
+totals back, with undo and redo of both strokes; that a flood alone keeps
+the paint, a build drops it and the undo of a stroke on the replaced mesh
+changes nothing; that Save Scene, close and open keep the painted areas;
+and that a right drag of the Navigation Paint tool paints blocked polygons
+while held, records one undo entry at the release, and its undo gives the
+totals back. Skipping the islands and the flood after a paint fails seven
+of these checks. It prints one line per check and exits non-zero on a
 failure.
 
 A terrain as input is checked by `scripts/terrain_verify.py --only-navigation`

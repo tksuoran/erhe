@@ -98,6 +98,7 @@ void remove_absent_navigation_tools(std::vector<Mcp_tool_info>& tools)
 #   endif
 #   if !defined(ERHE_USE_DETOUR)
     absent.push_back("navigation_clear");
+    absent.push_back("navigation_paint");
     absent.push_back("get_navigation_mesh");
     absent.push_back("get_navigation_summary");
     absent.push_back("navigation_find_point");

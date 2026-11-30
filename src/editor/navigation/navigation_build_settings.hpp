@@ -16,11 +16,12 @@ enum class Navigation_partitioning : uint32_t {
 // Recast area ids of spans and polygons; a larger id wins where spans merge (doc/editor/navigation.md "Areas").
 enum class Navigation_area : uint8_t {
     steep           = 1,
+    blocked         = 2,  // set by a paint after the build only, so it takes no part in the span merge
     forced_walkable = 62, // between the rasterization and the region build only
     walkable        = 63  // RC_WALKABLE_AREA
 };
 
-// The area of one input triangle; blocked makes no spans (RC_NULL_AREA).
+// The area of one input triangle; blocked makes no spans (RC_NULL_AREA), unlike a painted Navigation_area::blocked polygon.
 enum class Navigation_triangle_area : uint8_t {
     blocked         = 0,
     steep           = static_cast<uint8_t>(Navigation_area::steep),
@@ -31,6 +32,18 @@ enum class Navigation_triangle_area : uint8_t {
 // Detour polygon flags; the query filter of Navigation_mesh includes walkable only.
 inline constexpr uint16_t c_navigation_flag_walkable = 1;
 inline constexpr uint16_t c_navigation_flag_steep    = 2;
+inline constexpr uint16_t c_navigation_flag_blocked  = 4;
+inline constexpr uint16_t c_navigation_flag_all      = c_navigation_flag_walkable | c_navigation_flag_steep | c_navigation_flag_blocked;
+
+// The Detour flag of a polygon of the area.
+[[nodiscard]] constexpr auto get_navigation_polygon_flag(const Navigation_area area) -> uint16_t
+{
+    switch (area) {
+        case Navigation_area::steep:   return c_navigation_flag_steep;
+        case Navigation_area::blocked: return c_navigation_flag_blocked;
+        default:                       return c_navigation_flag_walkable;
+    }
+}
 
 // Build values in meters and degrees unless named otherwise (doc/plans/navigation_mesh.md N2).
 class Navigation_build_settings

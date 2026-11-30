@@ -2,12 +2,14 @@
 #include "navigation/navigation_mesh.hpp"
 #include "navigation/navigation_mesh_io.hpp"
 
+#include <DetourNavMesh.h>
 #include <Recast.h>
 
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 #include <taskflow/taskflow.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -898,5 +900,228 @@ TEST(Navigation, byte_form_round_trip_keeps_the_areas)
     EXPECT_EQ(read_back->get_islands().size(), 2u);
     const glm::vec3 ramp_middle{0.5f * level.run, 0.5f * Ramp_between_floors::height, 0.0f};
     EXPECT_FALSE(read_back->find_nearest_point(ramp_middle, glm::vec3{0.2f, 0.3f, 0.2f}).found);
+    EXPECT_EQ(editor::write_navigation_mesh(*read_back, record), bytes);
+}
+
+namespace {
+
+// A 40 m floor of 9 x 9 tiles of 4.8 m (a tile border at x -0.8), flooded from a seed at (-15, 0, 0). A polygon lies in
+// one tile, so a blocked strip along a tile border leaves the polygons of the tiles beside it apart.
+class Painted_floor
+{
+public:
+    static constexpr float tile_border_x = -0.8f; // -20 + four 4.8 m tiles
+
+    Painted_floor()
+    {
+        settings.tile_size = 4.8f;
+        Test_geometry geometry;
+        geometry.add_floor(-20.0f, -20.0f, 20.0f, 20.0f, 0.0f);
+        mesh = build(geometry, settings);
+        if (mesh) {
+            flood();
+        }
+    }
+
+    void flood()
+    {
+        EXPECT_TRUE(mesh->mark_reachable(seeds, settings.get_seed_search_half_extents(), results));
+    }
+
+    // Paints the polygons within the radius of the points, then the islands and the flood; the count changed.
+    auto paint(const std::vector<glm::vec3>& points, const float radius, const Navigation_area area) -> std::size_t
+    {
+        std::size_t           changed = 0;
+        std::vector<uint32_t> polygons;
+        for (const glm::vec3& point : points) {
+            mesh->find_polygons_in_radius(point, radius, polygons);
+            for (const uint32_t polygon : polygons) {
+                changed += mesh->set_polygon_area(polygon, area) ? 1 : 0;
+            }
+        }
+        mesh->update_islands();
+        static_cast<void>(mesh->mark_reachable(seeds, settings.get_seed_search_half_extents(), results));
+        return changed;
+    }
+
+    [[nodiscard]] static auto strip_points() -> std::vector<glm::vec3>
+    {
+        std::vector<glm::vec3> points;
+        for (float z = -20.0f; z <= 20.0f; z += 0.25f) {
+            points.push_back(glm::vec3{tile_border_x, 0.0f, z});
+        }
+        return points;
+    }
+
+    Navigation_build_settings           settings{};
+    std::vector<glm::vec3>              seeds{glm::vec3{-15.0f, 0.0f, 0.0f}};
+    std::vector<Navigation_seed_result> results;
+    std::unique_ptr<Navigation_mesh>    mesh;
+};
+
+[[nodiscard]] auto get_flags(const Navigation_mesh& mesh, const uint32_t polygon) -> uint16_t
+{
+    unsigned short flags = 0;
+    EXPECT_FALSE(dtStatusFailed(mesh.get_detour_nav_mesh()->getPolyFlags(static_cast<dtPolyRef>(mesh.get_polygon_ref(polygon)), &flags)));
+    return flags;
+}
+
+} // anonymous namespace
+
+TEST(Navigation, paint_radius_zero_finds_the_polygon_under_the_point_only)
+{
+    Painted_floor level;
+    ASSERT_TRUE(level.mesh);
+    std::vector<uint32_t> polygons;
+    level.mesh->find_polygons_in_radius({-10.0f, 0.0f, 3.0f}, 0.0f, polygons);
+    ASSERT_EQ(polygons.size(), 1u);
+    EXPECT_TRUE(covered(*level.mesh, {-10.0f, 3.0f}, -0.5f, 0.5f));
+    std::vector<uint32_t> wider;
+    level.mesh->find_polygons_in_radius({-10.0f, 0.0f, 3.0f}, 15.0f, wider);
+    EXPECT_GT(wider.size(), polygons.size());
+    EXPECT_TRUE(std::find(wider.begin(), wider.end(), polygons.front()) != wider.end());
+    // Out of the vertical reach (agent_max_climb + cell_height at radius 0): nothing.
+    level.mesh->find_polygons_in_radius({-10.0f, 1.0f, 3.0f}, 0.0f, polygons);
+    EXPECT_TRUE(polygons.empty());
+}
+
+TEST(Navigation, painted_blocked_polygon_leaves_the_reachable_set_and_moves_its_area)
+{
+    Painted_floor level;
+    ASSERT_TRUE(level.mesh);
+    const editor::Navigation_totals before = level.mesh->get_totals();
+    EXPECT_EQ(before.reachable_polygon_count, before.polygon_count);
+    std::vector<uint32_t> under;
+    level.mesh->find_polygons_in_radius({10.0f, 0.0f, 10.0f}, 0.0f, under);
+    ASSERT_EQ(under.size(), 1u);
+    const uint32_t polygon = under.front();
+    const float    area    = level.mesh->get_polygons()[polygon].area;
+
+    EXPECT_EQ(level.paint({{10.0f, 0.0f, 10.0f}}, 0.0f, Navigation_area::blocked), 1u);
+    EXPECT_EQ(level.paint({{10.0f, 0.0f, 10.0f}}, 0.0f, Navigation_area::blocked), 0u); // already blocked
+    const Navigation_polygon& painted = level.mesh->get_polygons()[polygon];
+    EXPECT_EQ(painted.area_type, Navigation_area::blocked);
+    EXPECT_EQ(painted.island, editor::c_navigation_no_island);
+    EXPECT_FALSE(painted.reachable);
+    EXPECT_EQ(get_flags(*level.mesh, polygon), editor::c_navigation_flag_blocked);
+    const editor::Navigation_totals after = level.mesh->get_totals();
+    EXPECT_EQ(after.blocked_polygon_count, 1u);
+    EXPECT_NEAR(after.blocked_area, static_cast<double>(area), 1.0e-6);
+    EXPECT_EQ(after.polygon_count, before.polygon_count - 1);
+    EXPECT_NEAR(after.total_area, before.total_area - static_cast<double>(area), 1.0e-3);
+    EXPECT_LE(after.reachable_area, before.reachable_area - static_cast<double>(area) + 1.0e-3);
+    // No query finds it: the nearest walkable point of a position over it lies on another polygon.
+    const editor::Navigation_point_result nearest = level.mesh->find_nearest_point({10.0f, 0.0f, 10.0f}, glm::vec3{20.0f, 1.0f, 20.0f});
+    ASSERT_TRUE(nearest.found);
+    EXPECT_NE(nearest.polygon, polygon);
+    // The paint query still finds it, and painting it walkable gives the first totals back.
+    level.mesh->find_polygons_in_radius({10.0f, 0.0f, 10.0f}, 0.0f, under);
+    ASSERT_EQ(under.size(), 1u);
+    EXPECT_EQ(level.paint({{10.0f, 0.0f, 10.0f}}, 0.0f, Navigation_area::walkable), 1u);
+    const editor::Navigation_totals restored = level.mesh->get_totals();
+    EXPECT_EQ(restored.polygon_count, before.polygon_count);
+    EXPECT_EQ(restored.reachable_polygon_count, before.reachable_polygon_count);
+    EXPECT_EQ(restored.blocked_polygon_count, 0u);
+    EXPECT_NEAR(restored.reachable_area, before.reachable_area, 1.0e-6);
+    EXPECT_EQ(get_flags(*level.mesh, polygon), editor::c_navigation_flag_walkable);
+}
+
+TEST(Navigation, painted_blocked_strip_splits_the_floor_and_painting_it_back_restores_it)
+{
+    Painted_floor level;
+    ASSERT_TRUE(level.mesh);
+    const editor::Navigation_totals before = level.mesh->get_totals();
+    ASSERT_EQ(before.island_count, 1u);
+
+    EXPECT_GT(level.paint(Painted_floor::strip_points(), 0.1f, Navigation_area::blocked), 0u);
+    const editor::Navigation_totals split = level.mesh->get_totals();
+    EXPECT_GE(split.island_count, 2u);
+    EXPECT_EQ(split.reachable_island_count, 1u);
+    EXPECT_LT(split.reachable_area, split.total_area);
+    const glm::vec3 extents{1.0f, 1.0f, 1.0f};
+    EXPECT_TRUE (level.mesh->find_nearest_point({-15.0f, 0.0f, 0.0f}, extents).reachable);
+    const editor::Navigation_point_result far_side = level.mesh->find_nearest_point({15.0f, 0.0f, 0.0f}, extents);
+    ASSERT_TRUE(far_side.found);
+    EXPECT_FALSE(far_side.reachable);
+    editor::Navigation_path_result path;
+    level.mesh->find_path({-15.0f, 0.0f, 0.0f}, {15.0f, 0.0f, 0.0f}, extents, path);
+    EXPECT_FALSE(path.found);
+    EXPECT_EQ(path.failure, editor::Navigation_path_failure::different_islands);
+
+    EXPECT_GT(level.paint(Painted_floor::strip_points(), 0.1f, Navigation_area::walkable), 0u);
+    const editor::Navigation_totals restored = level.mesh->get_totals();
+    EXPECT_EQ(restored.island_count, before.island_count);
+    EXPECT_EQ(restored.reachable_polygon_count, before.reachable_polygon_count);
+    EXPECT_NEAR(restored.reachable_area, before.reachable_area, 1.0e-6);
+    EXPECT_EQ(restored.blocked_polygon_count, 0u);
+}
+
+TEST(Navigation, painted_steep_ramp_made_walkable_joins_the_flood_through_its_links)
+{
+    Ramp_between_floors level{Navigation_triangle_area::steep};
+    ASSERT_TRUE(level.mesh);
+    ASSERT_EQ(level.mesh->get_islands().size(), 2u);
+    std::vector<uint32_t> steep;
+    for (uint32_t i = 0, end = static_cast<uint32_t>(level.mesh->get_polygons().size()); i < end; ++i) {
+        if (level.mesh->get_polygons()[i].area_type == Navigation_area::steep) {
+            steep.push_back(i);
+        }
+    }
+    ASSERT_FALSE(steep.empty());
+    for (const uint32_t polygon : steep) {
+        EXPECT_TRUE(level.mesh->set_polygon_area(polygon, Navigation_area::walkable));
+    }
+    level.mesh->update_islands();
+    const std::vector<glm::vec3>        seeds{glm::vec3{-5.0f, 0.0f, 0.0f}};
+    std::vector<Navigation_seed_result> results;
+    EXPECT_TRUE(level.mesh->mark_reachable(seeds, level.settings.get_seed_search_half_extents(), results));
+    EXPECT_EQ(level.mesh->get_islands().size(), 1u);
+    const editor::Navigation_totals totals = level.mesh->get_totals();
+    EXPECT_EQ(totals.steep_polygon_count, 0u);
+    EXPECT_EQ(totals.reachable_polygon_count, totals.polygon_count);
+    editor::Navigation_path_result path;
+    level.mesh->find_path({-5.0f, 0.0f, 0.0f}, {level.run + 5.0f, Ramp_between_floors::height, 0.0f}, level.settings.get_seed_search_half_extents(), path);
+    EXPECT_TRUE(path.found);
+    EXPECT_TRUE(path.complete);
+
+    // Painted steep again: the floors are apart, and the steep polygons are counted as such.
+    for (const uint32_t polygon : steep) {
+        EXPECT_TRUE(level.mesh->set_polygon_area(polygon, Navigation_area::steep));
+        EXPECT_EQ(get_flags(*level.mesh, polygon), editor::c_navigation_flag_steep);
+    }
+    level.mesh->update_islands();
+    EXPECT_TRUE(level.mesh->mark_reachable(seeds, level.settings.get_seed_search_half_extents(), results));
+    EXPECT_EQ(level.mesh->get_islands().size(), 2u);
+    EXPECT_EQ(level.mesh->get_totals().steep_polygon_count, steep.size());
+}
+
+TEST(Navigation, byte_form_round_trip_keeps_painted_blocked_polygons)
+{
+    Painted_floor level;
+    ASSERT_TRUE(level.mesh);
+    ASSERT_GT(level.paint(Painted_floor::strip_points(), 0.1f, Navigation_area::blocked), 0u);
+    ASSERT_GT(level.paint({{10.0f, 0.0f, 10.0f}}, 0.0f, Navigation_area::steep), 0u);
+    const std::vector<uint8_t> bytes = editor::write_navigation_mesh(*level.mesh, editor::Navigation_build_record{});
+    editor::Navigation_build_record  record;
+    std::string                      error;
+    std::unique_ptr<Navigation_mesh> read_back = editor::read_navigation_mesh(bytes, record, error);
+    ASSERT_TRUE(read_back) << error;
+    const std::span<const Navigation_polygon> expected = level.mesh->get_polygons();
+    const std::span<const Navigation_polygon> actual   = read_back->get_polygons();
+    ASSERT_EQ(actual.size(), expected.size());
+    for (uint32_t i = 0; i < actual.size(); ++i) {
+        EXPECT_EQ(actual[i].area_type, expected[i].area_type);
+        EXPECT_EQ(actual[i].island,    expected[i].island);
+        EXPECT_EQ(actual[i].reachable, expected[i].reachable);
+        EXPECT_EQ(get_flags(*read_back, i), get_flags(*level.mesh, i));
+    }
+    const editor::Navigation_totals expected_totals = level.mesh->get_totals();
+    const editor::Navigation_totals actual_totals   = read_back->get_totals();
+    EXPECT_GT(actual_totals.blocked_polygon_count, 0u);
+    EXPECT_EQ(actual_totals.blocked_polygon_count, expected_totals.blocked_polygon_count);
+    EXPECT_EQ(actual_totals.blocked_area,          expected_totals.blocked_area);
+    EXPECT_EQ(actual_totals.steep_polygon_count,   expected_totals.steep_polygon_count);
+    EXPECT_EQ(actual_totals.island_count,          expected_totals.island_count);
+    EXPECT_EQ(actual_totals.reachable_area,        expected_totals.reachable_area);
     EXPECT_EQ(editor::write_navigation_mesh(*read_back, record), bytes);
 }

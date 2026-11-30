@@ -695,7 +695,7 @@
     "name": "navigation_set_seed"
   },
   {
-    "description": "The navigation state of a scene (doc/editor/navigation.md \"MCP\"): available (a navigation mesh is installed), pending (a navigation_build of the scene is queued or running), stale and stale_reasons (\"geometry changed\": an input mesh moved, changed its primitives or left, or a candidate mesh entered; \"settings changed\": a build setting differs from the built ones - the seed search extents alone do not count; \"seeds changed\": the seed set or a seed point differs; each ends when an undo makes the values equal again), the totals (polygon_count, reachable_polygon_count, island_count and reachable_island_count - sets of polygons joined by neighbour links, see get_navigation_summary - total_area, reachable_area in square meters; these count walkable polygons only), steep_polygon_count and steep_area (the steep polygons: display only, never reachable), tile_count, input_mesh_count, input_shape_count (a primitive several nodes share counts once), input_triangle_count, skipped_mesh_count and skipped_meshes (input meshes that yielded no triangles), build_ms, flood_ms, build_count and flood_count (installed since the scene opened; a flood-only build adds to flood_count alone), built_seeds (per seed of the build: node, uid, point and result {found, polygon, snapped_point} or {found: false, reason}), status_text, seed_count and seeds (the current seed nodes: node name, id, uid and point - the node's origin in the scene root's space). Answered while a scene save or build runs.",
+    "description": "The navigation state of a scene (doc/editor/navigation.md \"MCP\"): available (a navigation mesh is installed), pending (a navigation_build of the scene is queued or running), stale and stale_reasons (\"geometry changed\": an input mesh moved, changed its primitives or left, or a candidate mesh entered; \"settings changed\": a build setting differs from the built ones - the seed search extents alone do not count; \"seeds changed\": the seed set or a seed point differs; each ends when an undo makes the values equal again), the totals (polygon_count, reachable_polygon_count, island_count and reachable_island_count - sets of polygons joined by neighbour links, see get_navigation_summary - total_area, reachable_area in square meters; these count walkable polygons only), steep_polygon_count and steep_area (the steep polygons: display only, never reachable), blocked_polygon_count and blocked_area (the polygons painted blocked: never reachable, found by no query), tile_count, input_mesh_count, input_shape_count (a primitive several nodes share counts once), input_triangle_count, skipped_mesh_count and skipped_meshes (input meshes that yielded no triangles), build_ms, flood_ms, build_count and flood_count (installed since the scene opened; a flood-only build adds to flood_count alone), built_seeds (per seed of the build: node, uid, point and result {found, polygon, snapped_point} or {found: false, reason}), status_text, seed_count and seeds (the current seed nodes: node name, id, uid and point - the node's origin in the scene root's space). Answered while a scene save or build runs.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -743,7 +743,49 @@
     "name": "navigation_clear"
   },
   {
-    "description": "Set the Navigation Mesh mode and depth bias of the Debug Visualization popup (doc/editor/navigation.md \"Visualization\") in every viewport, or in the one titled 'viewport': mode off, reachable (the reachable polygons, green, the default) or all (the unreachable ones too, magenta, and the steep ones, orange); depth_bias the meters the polygons are drawn nearer to the camera (default 0.5), so polygons slightly under a surface show and those behind bigger features stay hidden. Give mode, depth_bias or both; what is not given is kept. The settings are per view; the viewports draw the scene's \"Navigation Mesh\" node by them from the next frame. render_scene_image takes its own navigation_mesh and navigation_depth_bias arguments. Returns {viewports: [{viewport, mode, depth_bias}]}.",
+    "description": "Paint the area of navigation polygons of a scene's installed navigation mesh as one stroke of the Navigation Paint tool (doc/editor/navigation.md \"Painting\"): per point, every polygon of any area with a point within radius horizontally (radius 0: the polygon under the point) and within radius + agent_max_climb + cell_height vertically gets the area. One undo entry for the call, none when nothing changed. The islands, the flood from the installed seeds, the totals and the visualization follow at once; the mesh does not become stale, a build makes a new mesh without the paint, Save Scene stores it. Refused without a navigation mesh, while the scene is read-only (a save or build) and during a live edit. Returns {scene_name, area, radius, changed_polygon_count, recorded, polygon_count, reachable_polygon_count, island_count, reachable_island_count, total_area, reachable_area, steep_polygon_count, steep_area, blocked_polygon_count, blocked_area}.",
+    "inputSchema": {
+      "properties": {
+        "scene_name": {
+          "description": "Name of the scene",
+          "type": "string"
+        },
+        "area": {
+          "description": "\"walkable\", \"blocked\" or \"steep\"",
+          "enum": [
+            "walkable",
+            "blocked",
+            "steep"
+          ],
+          "type": "string"
+        },
+        "points": {
+          "description": "The dab centres [[x, y, z], ...] in the scene root's space, in order",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "radius": {
+          "description": "Brush radius in meters, 0 - 50",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene_name",
+        "area",
+        "points",
+        "radius"
+      ],
+      "type": "object"
+    },
+    "name": "navigation_paint"
+  },
+  {
+    "description": "Set the Navigation Mesh mode and depth bias of the Debug Visualization popup (doc/editor/navigation.md \"Visualization\") in every viewport, or in the one titled 'viewport': mode off, reachable (the reachable polygons, green, the default) or all (the unreachable ones too, magenta, the steep ones, orange, and the blocked ones, red); depth_bias the meters the polygons are drawn nearer to the camera (default 0.5), so polygons slightly under a surface show and those behind bigger features stay hidden. Give mode, depth_bias or both; what is not given is kept. The settings are per view; the viewports draw the scene's \"Navigation Mesh\" node by them from the next frame. render_scene_image takes its own navigation_mesh and navigation_depth_bias arguments. Returns {viewports: [{viewport, mode, depth_bias}]}.",
     "inputSchema": {
       "properties": {
         "depth_bias": {
@@ -769,7 +811,7 @@
     "name": "navigation_set_visualization"
   },
   {
-    "description": "The polygons of a scene's navigation mesh (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, bounds_min, bounds_max, polygon_count, matching_count (polygons that pass reachable_only), returned_count, truncated, and steep_polygon_count, and polygons [{index, tile, vertices [[x, y, z], ...], area (square meters, from the detail triangles), area_type (walkable or steep), reachable}]; polygon_count counts the steep polygons.",
+    "description": "The polygons of a scene's navigation mesh (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, bounds_min, bounds_max, polygon_count, matching_count (polygons that pass reachable_only), returned_count, truncated, and steep_polygon_count, and polygons [{index, tile, vertices [[x, y, z], ...], area (square meters, from the detail triangles), area_type (walkable, steep or blocked), reachable}], and blocked_polygon_count; polygon_count counts the steep and the blocked polygons.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -793,7 +835,7 @@
     "name": "get_navigation_mesh"
   },
   {
-    "description": "Compact description of a scene's walkable area (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, stale (the mesh still answers when stale), total_area and reachable_area (square meters), polygon_count (walkable polygons), steep_polygon_count and steep_area, island_count and reachable_island_count, the islands largest first [{id, area, polygon_count, bounds_min, bounds_max (over the detail surface, so their y is the height range), reachable, point (centroid of the island's largest polygon)}] up to max_islands (returned_island_count, truncated), and failed_seeds [{node, point, reason}] of the last flood. get_navigation_mesh is the detailed read. Answered while a scene save or build runs.",
+    "description": "Compact description of a scene's walkable area (doc/editor/navigation.md \"MCP\"), in the scene root's space: available, stale (the mesh still answers when stale), total_area and reachable_area (square meters), polygon_count (walkable polygons), steep_polygon_count and steep_area, blocked_polygon_count and blocked_area, island_count and reachable_island_count, the islands largest first [{id, area, polygon_count, bounds_min, bounds_max (over the detail surface, so their y is the height range), reachable, point (centroid of the island's largest polygon)}] up to max_islands (returned_island_count, truncated), and failed_seeds [{node, point, reason}] of the last flood. get_navigation_mesh is the detailed read. Answered while a scene save or build runs.",
     "inputSchema": {
       "properties": {
         "scene_name": {
@@ -2238,7 +2280,7 @@
     "name": "terrain_stroke"
   },
   {
-    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, mark_walkable, mark_blocked, clear_walkability, tint, wet, dry), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (0.01 - 10: spray's full blends per second, material_smooth's share per second, material_smudge's pickup rate per second), shape (sphere or circle: the brush shape of both buttons), patch_anchor (sample_grid or brush_center: where smudge and material smudge lay their patch), move_content (whether a height stroke's end moves the content standing on the terrain; the Move Content checkbox), tint_color ([r, g, b], linear 0 - 1: the Tint Color that tint moves toward), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the horizontal distance of the drawn outer outline's first point from the centre: the radius for circle, where the sphere cuts the terrain for sphere)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
+    "description": "The Terrain tool's values and state (doc/editor/terrain.md \"Terrain tool\"): tool_active (it is the active toolbox tool), operation (the left button's: raise, lower, smooth, flatten, smudge, paint, spray, unpaint, material_smooth, material_smudge, tint, wet, dry), right_operation (the right button's), radius (metres, 0.5 - 200), strength (0.01 - 100, the sculpt operations), falloff (0 - 1), entry and right_entry (the palette entry of each button's paint and spray, 0 - 7), spray_strength (0.01 - 10: spray's full blends per second, material_smooth's share per second, material_smudge's pickup rate per second), shape (sphere or circle: the brush shape of both buttons), patch_anchor (sample_grid or brush_center: where smudge and material smudge lay their patch), move_content (whether a height stroke's end moves the content standing on the terrain; the Move Content checkbox), tint_color ([r, g, b], linear 0 - 1: the Tint Color that tint moves toward), brush (null without one; else terrain_id, center (world), radius (the radius on that terrain, within 256 of its sample spacings) and circle_radius (the horizontal distance of the drawn outer outline's first point from the centre: the radius for circle, where the sphere cuts the terrain for sphere)), stroke_open, stroke_button (left, right, null without a stroke), stroke_operation (the open stroke's operation, null without a stroke), and the brush colors of the Debug Visualizations style (brush_color, stroke_color as RGBA). Served while a live edit is open.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -2266,9 +2308,6 @@
             "smudge",
             "material_smooth",
             "material_smudge",
-            "mark_walkable",
-            "mark_blocked",
-            "clear_walkability",
             "tint",
             "wet",
             "dry"
@@ -2276,7 +2315,7 @@
           "type": "string"
         },
         "operation": {
-          "description": "The left button's operation: raise, lower, smooth, flatten or smudge (the heights), paint, spray, unpaint, material_smooth or material_smudge (the surface map), mark_walkable, mark_blocked or clear_walkability (the walkability layer; they read radius and shape only), tint (the color layer; it reads the tint color and the spray strength), wet or dry (the color layer's wetness; they read the spray strength)",
+          "description": "The left button's operation: raise, lower, smooth, flatten or smudge (the heights), paint, spray, unpaint, material_smooth or material_smudge (the surface map), tint (the color layer; it reads the tint color and the spray strength), wet or dry (the color layer's wetness; they read the spray strength)",
           "enum": [
             "raise",
             "lower",
@@ -2288,9 +2327,6 @@
             "smudge",
             "material_smooth",
             "material_smudge",
-            "mark_walkable",
-            "mark_blocked",
-            "clear_walkability",
             "tint",
             "wet",
             "dry"
@@ -7552,7 +7588,7 @@
           "type": "integer"
         },
         "tool": {
-          "description": "Toolbox tool name (brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain), or null for a vacant slot",
+          "description": "Toolbox tool name (brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain, navigation_paint), or null for a vacant slot",
           "type": [
             "string",
             "null"
@@ -13818,7 +13854,7 @@
     "name": "inject_input_events"
   },
   {
-    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
+    "description": "Report the input state the injected events (inject_input_events) have built up, with active_tool (the stable name of the active toolbox tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, foliage_paint, terrain, navigation_paint or travel (the OpenXR headset travel tool), null when none; set_active_tool sets it), active_mouse_command (the name of the mouse command a drag keeps active, null when none) and last_hovered_scene (the name of the scene of the last hovered viewport, which the Level Kit window acts on; null when none): the pointer position in window pixels and whether one has been set, the mouse buttons held, the modifier keys the next event without its own 'modifiers' will carry, whether cursor_enter / window_focus have been sent, and whether an input gesture is currently stepping (with its frame, total frames, injected event count, pending event count and held_frames: the frames a new click's press has been held so that ImGui does not read it as the second click of the previous one). The headless window reports no cursor position of its own, so this is the record of where the injected pointer is.",
     "inputSchema": {
       "properties": {},
       "required": [],
@@ -13827,7 +13863,7 @@
     "name": "get_input_state"
   },
   {
-    "description": "Make a toolbox tool the active (priority) tool, as choosing it in the hotbar does, or make no tool active with null. Takes the stable names get_input_state reports as active_tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain. Returns the active_tool after the change. As with the hotbar, the Move, Rotate and Scale tools show their gizmo part while active and hide it when another tool becomes active (set_gizmo_visibility gives the parts back); the Selection tool clears the selection when it loses priority, and the Brush tool ends its kit mode and drops its active brush. A call without 'tool' is refused, and so is a name whose tool this build or run lacks (travel outside OpenXR).",
+    "description": "Make a toolbox tool the active (priority) tool, as choosing it in the hotbar does, or make no tool active with null. Takes the stable names get_input_state reports as active_tool: brush, move, rotate, scale, selection, paint, material_paint, weight_paint, physics, travel, foliage_paint, terrain, navigation_paint. Returns the active_tool after the change. As with the hotbar, the Move, Rotate and Scale tools show their gizmo part while active and hide it when another tool becomes active (set_gizmo_visibility gives the parts back); the Selection tool clears the selection when it loses priority, and the Brush tool ends its kit mode and drops its active brush. A call without 'tool' is refused, and so is a name whose tool this build or run lacks (travel outside OpenXR).",
     "inputSchema": {
       "properties": {
         "tool": {

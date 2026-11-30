@@ -31,8 +31,24 @@ namespace erhe::scene {
 
 namespace editor {
 
+class App_context;
 class Scene_root;
 class Terrain;
+
+// One polygon's area before and after a paint (doc/editor/navigation.md "Painting").
+class Navigation_area_change
+{
+public:
+    uint32_t        polygon{0};
+    Navigation_area before {Navigation_area::walkable};
+    Navigation_area after  {Navigation_area::walkable};
+};
+
+enum class Navigation_paint_side : unsigned int
+{
+    before = 0,
+    after
+};
 
 // One input entry of a build, a mesh or a terrain: what the build read of it (doc/editor/navigation.md "Input").
 class Navigation_input_entry
@@ -177,6 +193,24 @@ public:
     // Removes the mesh and its visualization node; main thread, outside the ImGui phase. The saved item stays.
     void clear();
 
+    // Painting (doc/editor/navigation.md "Painting"), main thread. Gives the polygons of the installed `mesh` the area,
+    // appending one change per polygon that lacked it; when one changed, the islands, the flood from the installed seeds
+    // and the status text follow. Returns the count changed: 0 also when `mesh` is not the installed one.
+    [[nodiscard]] auto paint_polygons(
+        const std::shared_ptr<Navigation_mesh>& mesh,
+        std::span<const uint32_t>               polygons,
+        Navigation_area                         area,
+        std::vector<Navigation_area_change>&    out_changes
+    ) -> std::size_t;
+    // Writes one side of the changes as paint_polygons() does; false when `mesh` is not the installed one.
+    [[nodiscard]] auto apply_area_changes(
+        const std::shared_ptr<Navigation_mesh>&     mesh,
+        std::span<const Navigation_area_change>     changes,
+        Navigation_paint_side                       side
+    ) -> bool;
+    // Makes the visualization node of the installed mesh again (after a paint); main thread, prepare phase.
+    void rebuild_visualization(App_context& context);
+
     void set_item  (const Navigation_item_state& item);
     void clear_item();
 
@@ -238,6 +272,8 @@ private:
     void observe_seeds_locked();
     void update_seeds_changed(std::span<const Navigation_seed> current);
     void update_status_text_locked();
+    // The islands and the flood from the installed seeds after a paint; m_mutex held.
+    void reflood_locked();
     // Detaches the previous node and attaches `visualization` under the scene root; m_mutex not held (the mesh hooks take it).
     void replace_visualization(std::shared_ptr<erhe::scene::Node> visualization);
 
@@ -260,6 +296,7 @@ private:
     std::size_t                                                 m_flood_count{0};
     std::string                                                 m_status_text;
     std::optional<Navigation_item_state>                        m_item;
+    std::vector<glm::vec3>                                      m_seed_point_scratch;
 };
 
 }

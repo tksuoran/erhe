@@ -69,6 +69,9 @@
 #include "assets/asset_fetch.hpp"
 #include "level/foliage_paint_tool.hpp"
 #include "terrain/terrain_tool.hpp"
+#if defined(ERHE_USE_DETOUR)
+#   include "tools/navigation_paint_tool.hpp"
+#endif
 #include "terrain/terrain_texture_map_job.hpp"
 #include "level/kit_layout_region_tool.hpp"
 #include "level/level_kit_window.hpp"
@@ -3987,6 +3990,21 @@ public:
             }
             ERHE_INIT_STEP_END
 
+#if defined(ERHE_USE_DETOUR)
+            ERHE_INIT_STEP_BEGIN("Navigation_paint_tool")
+            {
+                m_navigation_paint_tool = std::make_unique<Navigation_paint_tool>(
+                    m_editor_settings.navigation_paint,
+                    *m_commands.get(),
+                    m_app_context,
+                    *m_app_message_bus.get(),
+                    *m_icon_set.get(),
+                    *m_tools.get()
+                );
+            }
+            ERHE_INIT_STEP_END
+#endif
+
             ERHE_INIT_STEP_BEGIN("Group 2")
             {
                 m_create = std::make_unique<Create>(
@@ -4685,6 +4703,9 @@ public:
         m_app_context.foliage_paint_tool       = m_foliage_paint_tool    .get();
         m_app_context.terrain_tool             = m_terrain_tool          .get();
         m_app_context.terrain_texture_map_jobs = m_terrain_texture_map_jobs.get();
+#if defined(ERHE_USE_DETOUR)
+        m_app_context.navigation_paint_tool    = m_navigation_paint_tool.get();
+#endif
         m_app_context.clipboard                = m_clipboard             .get();
         m_app_context.viewport_context_menu    = m_viewport_context_menu .get();
         m_app_context.clipboard_window         = m_clipboard_window      .get();
@@ -6178,6 +6199,9 @@ public:
     std::unique_ptr<Foliage_paint_tool >                     m_foliage_paint_tool;
     std::unique_ptr<Terrain_tool       >                     m_terrain_tool;
     std::unique_ptr<Terrain_texture_map_jobs>                m_terrain_texture_map_jobs;
+#if defined(ERHE_USE_DETOUR)
+    std::unique_ptr<Navigation_paint_tool>                   m_navigation_paint_tool;
+#endif
     std::unique_ptr<Create             >                     m_create;
     std::unique_ptr<Grid_tool          >                     m_grid_tool;
     std::unique_ptr<Material_paint_tool>                     m_material_paint_tool;

@@ -942,7 +942,7 @@ py -3 scripts/mcp_call.py get_world_space_meshes '{"scene_name":"bistro_lights_c
 # -> {"admitted_count": 2670, "valid_count": 2670, "missing_count": 0, "available": true, ...}
 ```
 
-### navigation_set_seed, get_navigation_status, navigation_build, navigation_clear, get_navigation_mesh, navigation_set_visualization
+### navigation_set_seed, get_navigation_status, navigation_build, navigation_clear, get_navigation_mesh, navigation_set_visualization, navigation_paint
 
 Navigation seeds and the navigation mesh (`doc/editor/navigation.md` "Seeds",
 "Job", "MCP"): `navigation_set_seed {scene_name, node | node_id, seed}` marks
@@ -961,8 +961,14 @@ current `seeds` and `item` (`{key, made, bytes}` of the navigation mesh item in
 the editor asset - `doc/editor/navigation.md` "Saving" - or null); it is
 answered while a save or build runs.
 `get_navigation_mesh {scene_name, reachable_only, max_polygons}` returns the
-bounds and the polygons (vertices, area, reachable); `navigation_clear
+bounds and the polygons (vertices, area, `area_type` walkable, steep or
+blocked, reachable); `navigation_clear
 {scene_name}` removes the mesh, its "Navigation Mesh" node and its item.
+`navigation_paint {scene_name, area, points, radius}` paints the polygons
+within `radius` (0 .. 50 m; 0: the polygon under the point) of each point
+(scene root space) `walkable`, `blocked` or `steep` as one undoable stroke of
+the Navigation Paint tool and returns `changed_polygon_count`, `recorded` and
+the totals (`doc/editor/navigation.md` "Painting"); a build drops the paint.
 `navigation_set_visualization {mode, depth_bias, viewport}` sets the
 viewports' Navigation Mesh mode (`off`, `reachable`, `all`) and depth bias
 (meters the polygons are drawn nearer to the camera, default 0.5), either or
@@ -979,6 +985,8 @@ python3 scripts/mcp_call.py navigation_build '{"scene_name":"Default Scene"}'
 python3 scripts/mcp_call.py get_navigation_status '{"scene_name":"Default Scene"}'
 # -> {"available": true, "stale": false, "polygon_count": 47, "reachable_area": 318.7, "built_seeds": [{"node": "street seed", "result": {"found": true, "polygon": 19, ...}}], ...}
 python3 scripts/mcp_call.py get_navigation_mesh '{"scene_name":"Default Scene","reachable_only":true,"max_polygons":10}'
+python3 scripts/mcp_call.py navigation_paint '{"scene_name":"Default Scene","area":"blocked","points":[[2,0,3],[3,0,3]],"radius":0.5}'
+# -> {"changed_polygon_count": 2, "recorded": true, "blocked_polygon_count": 2, "reachable_area": 301.2, ...}
 python3 scripts/mcp_call.py render_scene_image '{"scene":"Default Scene","camera":{"eye":[0,30,0],"target":[0,0,0],"up":[0,0,-1]},"width":640,"height":640,"path":"logs/navigation_all.png","navigation_mesh":"all"}'
 ```
 

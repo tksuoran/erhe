@@ -1106,8 +1106,10 @@ The walkability layer of `erhe::terrain` (`doc/erhe/terrain.md`
   operation keeps while it is out of the terrain keeps its layer, and a
   resample carries it by the library's rule (an Upsample makes each sample a
   2 x 2 block, a Downsample keeps the even samples).
-- The Terrain tool takes the three operations on either button ("Terrain
-  tool"); MCP `terrain_stroke` and `terrain_set_tool_settings` take them.
+- MCP `terrain_stroke` takes the three operations; the Terrain tool and
+  `terrain_set_tool_settings` do not ("Terrain tool"). Painting the
+  navigation polygons is the Navigation Paint tool's
+  (`doc/editor/navigation.md` "Painting").
 
 ## Color layer
 
@@ -1228,9 +1230,10 @@ tiled texture seen from far away (`doc/plans/terrain_materials.md` D5).
 the Foliage Paint tool (D8). Its values are `Terrain_tool_config` (version
 8), the `terrain_tool` section of the editor settings: the left button's
 operation (raise, lower, smooth, flatten, paint, spray, unpaint, smudge,
-material smooth, material smudge, mark walkable, mark blocked, clear
-walkability, tint, wet, dry, in this order of `Terrain_brush_operation`, so saved values
-keep their meaning; default raise) and the right button's
+material smooth, material smudge, tint, wet, dry, in this order of
+`Terrain_brush_operation`, whose values 10 - 12 are unused, so saved values
+keep their meaning and a saved walkability operation reads as the default;
+default raise) and the right button's
 (`right_operation`, default lower), radius
 (default 20 m), strength (default 5), falloff (default 0.5), the palette
 entry of each button's paint and spray (`entry`, default 0, and
@@ -1279,8 +1282,7 @@ the section, or without the fields of a later version, reads the defaults.
   itself with `Primitive_renderer::add_sphere()` (great circles and the
   view silhouette, hidden arcs at half alpha) in the terrain's frame. The
   falloff start outline is drawn when the open stroke's operation, or
-  without a stroke either button's, reads the falloff (`uses_falloff()`:
-  every operation but the walkability ones). The colors are
+  without a stroke either button's, reads the falloff (`uses_falloff()`). The colors are
   `terrain_brush_color` and, during a stroke, `terrain_stroke_color` of the
   Debug Visualizations style (Terrain Brush row).
 - A plain left press with a brush begins a stroke of the left button's
@@ -1316,6 +1318,11 @@ the section, or without the fields of a later version, reads the defaults.
   follows its own button's operation and entry and keeps its layer (an
   operation of the other layer applies from the next stroke), and a newly
   selected entry that holds no material leaves the open stroke on its entry.
+- The walkability operations are not the tool's
+  (`is_terrain_tool_operation()`; the Navigation Paint tool paints the
+  navigation polygons, `doc/editor/navigation.md` "Painting"):
+  `set_operation()` and `set_values()` take none of them, and MCP
+  `terrain_set_tool_settings` refuses them for either button.
 - `set_operation()` and `set_entry()` (each takes the button),
   `set_radius()`, `set_strength()`, `set_falloff()`,
   `set_spray_strength()`, `set_shape()`, `set_patch_anchor()`,
@@ -1323,11 +1330,10 @@ the section, or without the fields of a later version, reads the defaults.
   values, used by the widgets, the wheel and MCP `terrain_set_tool_settings`.
 - Tool Properties: Left Operation and Right Operation (labels Raise, Lower,
   Smooth, Flatten, Paint, Spray, Unpaint, Smudge, Material Smooth, Material
-  Smudge, Mark Walkable, Mark Blocked, Clear Walkability, Tint, Wet, Dry),
+  Smudge, Tint, Wet, Dry),
   Radius, Strength (when either button sculpts), Spray Strength (when either
   button sprays, material smooths, material smudges, tints, wets or dries),
-  Falloff (when either button's
-  operation is not a walkability one), Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
+  Falloff, Brush Shape (Sphere, Circle), the checkbox Anchor Smudge Patch
   to Samples (when either button smudges or material smudges: checked is
   sample_grid); for each button that paints or sprays a Left or Right Palette
   Entry combo listing
@@ -1867,7 +1873,8 @@ not met in practice).
   button's), `right_operation` and `right_entry`, radius, strength, falloff
   `spray_strength`, `shape`, `patch_anchor`, `move_content` and `tint_color`
   ([r, g, b] in 0 .. 1) as the widgets do, each argument type-checked and
-  range-checked before any changes; both replies carry the twelve values.
+  range-checked before any changes (an operation of the walkability layer
+  is refused for either button); both replies carry the twelve values.
 - `terrain_get`, `terrain_get_height`, `terrain_get_walkability`,
   `terrain_raycast`, `terrain_cancel_texture_coordinates` and
   `terrain_get_tool_settings` are the terrain tools the MCP server serves
@@ -2319,18 +2326,13 @@ form, a save after a stroke in one region writes that item alone, a region
 cleared of paint loses its item at the next save, and save, close and open
 keep the hash, the counts and the values; no warning or error besides the
 known ones), `--only-walkability-tool` (the same terrain with a
-smoothstep hill 20 m high over 20 m, its flank 56 degrees: the Terrain
-tool's `terrain_set_tool_settings` takes the three operations for either
-button; Tool Properties shows Radius and no Strength, Spray Strength,
-Falloff, patch anchor or palette entry combo when both buttons hold
-walkability operations, and Strength, Spray Strength, Falloff and the
-palette entry combo for raise and spray (the combos carry no label: their
-count is compared with raise and lower's); a left and a right drag of each
-operation, in an order where each changes the value under the pointer,
-opens that button's stroke, makes the sample under the pointer the
-operation's value and records one entry, with the heights and the surface
-map unchanged; undo of the last drag restores the value; Escape during a
-drag gives the layer from before it back and records nothing; scene images
+smoothstep hill 20 m high over 20 m, its flank 56 degrees:
+`terrain_set_tool_settings` refuses the three walkability operations for
+either button, naming the Navigation Paint tool, and changes no value;
+Tool Properties shows Strength, Spray Strength, Falloff and the palette
+entry combo for raise and spray, and Strength and Falloff without Spray
+Strength or the combo for raise and lower (the combos carry no label:
+their count is compared); scene images
 of the Terrain Walkability mode with a straight-down camera: never painted
 flat ground is dim green and the flank dim orange, a color test the black
 color and the lit terrain fail; a `mark_blocked` stroke turns its ground

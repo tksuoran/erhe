@@ -7,6 +7,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <numeric>
 
@@ -40,6 +41,15 @@ public:
     return 0.5f * glm::length(glm::cross(b - a, c - a));
 }
 
+[[nodiscard]] auto to_navigation_area(const unsigned char area) -> Navigation_area
+{
+    switch (area) {
+        case static_cast<unsigned char>(Navigation_area::steep):   return Navigation_area::steep;
+        case static_cast<unsigned char>(Navigation_area::blocked): return Navigation_area::blocked;
+        default:                                                   return Navigation_area::walkable;
+    }
+}
+
 } // anonymous namespace
 
 // The mesh's Detour query and the scratch buffers of its path searches, sized once at fill.
@@ -50,6 +60,8 @@ public:
         : query{dtAllocNavMeshQuery()}
     {
         filter.setIncludeFlags(c_navigation_flag_walkable);
+        paint_filter.setIncludeFlags(c_navigation_flag_all);
+        paint_refs  .resize(256);
         path        .resize(c_max_path_polygons);
         corners     .resize(3 * c_max_path_corners);
         corner_flags.resize(c_max_path_corners);
@@ -64,6 +76,8 @@ public:
 
     dtNavMeshQuery*            query{nullptr};
     dtQueryFilter              filter{};
+    dtQueryFilter              paint_filter{}; // every area
+    std::vector<dtPolyRef>     paint_refs;     // grows when a paint query fills it, never shrinks
     std::vector<dtPolyRef>     path;
     std::vector<float>         corners;
     std::vector<unsigned char> corner_flags;
@@ -159,7 +173,7 @@ void Navigation_mesh::fill_from_detour()
             m_polygon_refs.push_back(static_cast<uint64_t>(ref_base | static_cast<dtPolyRef>(p)));
             Navigation_polygon polygon{};
             polygon.tile      = static_cast<uint32_t>(tile_index);
-            polygon.area_type = (poly.getArea() == static_cast<unsigned char>(Navigation_area::steep)) ? Navigation_area::steep : Navigation_area::walkable;
+            polygon.area_type = to_navigation_area(poly.getArea());
             if (poly.getType() != DT_POLYTYPE_GROUND) {
                 // Off-mesh connections are not built (doc/plans/navigation_mesh.md "Later").
                 polygon.first_vertex          = static_cast<uint32_t>(m_polygon_vertex_indices.size());
@@ -321,6 +335,82 @@ void Navigation_mesh::clear_reachable()
         polygon.reachable = false;
     }
     update_island_reachable();
+}
+
+auto Navigation_mesh::set_polygon_area(const uint32_t polygon_index, const Navigation_area area) -> bool
+{
+    Navigation_polygon& polygon = m_polygons[polygon_index];
+    if (polygon.area_type == area) {
+        return false;
+    }
+    const dtPolyRef ref = static_cast<dtPolyRef>(m_polygon_refs[polygon_index]);
+    const dtStatus  area_status = m_nav_mesh->setPolyArea(ref, static_cast<unsigned char>(area));
+    const dtStatus  flag_status = m_nav_mesh->setPolyFlags(ref, get_navigation_polygon_flag(area));
+    if (dtStatusFailed(area_status) || dtStatusFailed(flag_status)) {
+        log_navigation->error("set_polygon_area: Detour refused polygon {} (status 0x{:x}, 0x{:x})", polygon_index, area_status, flag_status);
+        return false;
+    }
+    polygon.area_type = area;
+    polygon.reachable = false;
+    return true;
+}
+
+void Navigation_mesh::update_islands()
+{
+    m_islands.clear();
+    m_reachable_island_count = 0;
+    for (Navigation_polygon& polygon : m_polygons) {
+        polygon.reachable = false;
+    }
+    fill_islands();
+}
+
+auto Navigation_mesh::get_paint_vertical_tolerance() const -> float
+{
+    return m_settings.agent_max_climb + m_settings.cell_height;
+}
+
+void Navigation_mesh::find_polygons_in_radius(const glm::vec3& center, const float radius, std::vector<uint32_t>& out_polygons)
+{
+    out_polygons.clear();
+    if (!m_query) {
+        return;
+    }
+    const float     vertical_reach = radius + get_paint_vertical_tolerance();
+    const glm::vec3 half_extents{radius, vertical_reach, radius};
+    // The array form of queryPolygons(): the callback form's dtPolyQuery has no typeinfo in the Detour library.
+    std::vector<dtPolyRef>& refs      = m_query->paint_refs;
+    int                     ref_count = 0;
+    for (;;) {
+        const dtStatus status = m_query->query->queryPolygons(
+            &center.x, &half_extents.x, &m_query->paint_filter, refs.data(), &ref_count, static_cast<int>(refs.size())
+        );
+        if (dtStatusFailed(status)) {
+            return;
+        }
+        if (!dtStatusDetail(status, DT_BUFFER_TOO_SMALL)) {
+            break;
+        }
+        refs.resize(2 * refs.size());
+    }
+    for (int i = 0; i < ref_count; ++i) {
+        const dtPolyRef ref = refs[static_cast<std::size_t>(i)];
+        // The closest point on the detail surface: under the centre when over the polygon, else on its border in xz.
+        glm::vec3 closest{center};
+        bool      over{false};
+        if (dtStatusFailed(m_query->query->closestPointOnPoly(ref, &center.x, &closest.x, &over))) {
+            continue;
+        }
+        const float horizontal = over ? 0.0f : glm::length(glm::vec2{closest.x - center.x, closest.z - center.z});
+        if ((horizontal > radius) || (std::abs(closest.y - center.y) > vertical_reach)) {
+            continue;
+        }
+        uint32_t polygon_index = 0;
+        if (find_polygon_index(static_cast<uint64_t>(ref), polygon_index)) {
+            out_polygons.push_back(polygon_index);
+        }
+    }
+    std::sort(out_polygons.begin(), out_polygons.end());
 }
 
 auto Navigation_mesh::mark_reachable(
@@ -614,9 +704,14 @@ auto Navigation_mesh::get_totals() const -> Navigation_totals
     totals.island_count           = m_islands.size();
     totals.reachable_island_count = m_reachable_island_count;
     for (const Navigation_polygon& polygon : m_polygons) {
-        if (polygon.area_type != Navigation_area::walkable) {
+        if (polygon.area_type == Navigation_area::steep) {
             ++totals.steep_polygon_count;
             totals.steep_area += static_cast<double>(polygon.area);
+            continue;
+        }
+        if (polygon.area_type == Navigation_area::blocked) {
+            ++totals.blocked_polygon_count;
+            totals.blocked_area += static_cast<double>(polygon.area);
             continue;
         }
         ++totals.polygon_count;

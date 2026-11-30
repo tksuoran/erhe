@@ -1146,8 +1146,12 @@ if (ERHE_USE_DETOUR)
         navigation/navigation_mesh.hpp
         navigation/navigation_mesh_io.cpp
         navigation/navigation_mesh_io.hpp
+        scene/navigation_paint_stroke.cpp
+        scene/navigation_paint_stroke.hpp
         scene/navigation_visualization.cpp
         scene/navigation_visualization.hpp
+        tools/navigation_paint_tool.cpp
+        tools/navigation_paint_tool.hpp
         scene/scene_navigation.cpp
         scene/scene_navigation.hpp
     )
@@ -1383,6 +1387,11 @@ set(_config_sources
     ${_config_out}/terrain_brush_shape.cpp
     ${_config_out}/terrain_smudge_patch_anchor.hpp
     ${_config_out}/terrain_smudge_patch_anchor.cpp
+    ${_config_out}/navigation_paint_config.hpp
+    ${_config_out}/navigation_paint_config_serialization.hpp
+    ${_config_out}/navigation_paint_config.cpp
+    ${_config_out}/navigation_paint_area.hpp
+    ${_config_out}/navigation_paint_area.cpp
     ${_config_out}/lod_config.hpp
     ${_config_out}/lod_config_serialization.hpp
     ${_config_out}/lod_config.cpp

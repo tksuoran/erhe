@@ -116,7 +116,7 @@ being built and wait for the user's review of their rulings.
     (`doc/plans/terrain_design_2_3.md` "Final pass"); unpushed. The user
     decides the two points at the end of that section and the push.
 30. Navigation mesh on terrain: steep ground as an area, a smooth
-    automatic border and painted walkability. Steps 1 to 4 are built; the
+    automatic border and painted walkability. Steps 1 to 5 are built; the
     user's windowed test is next, then the final pass
     (`doc/plans/navigation_walkable_paint.md` "Build order").
 31. Terrain surface materials, first round (tint and wetness painting,

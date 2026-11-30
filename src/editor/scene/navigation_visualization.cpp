@@ -34,7 +34,8 @@ namespace {
 enum class Navigation_polygon_class : unsigned int {
     reachable = 0,
     unreachable,
-    steep
+    steep,
+    blocked
 };
 
 class Navigation_class_style
@@ -68,8 +69,7 @@ public:
                 .layer_id      = Mesh_layer_id::navigation
             };
         }
-        case Navigation_polygon_class::steep:
-        default: {
+        case Navigation_polygon_class::steep: {
             // A layer of its own: every application flag bit is taken, so no bit tells it from the unreachable mesh.
             return Navigation_class_style{
                 .mesh_name     = "Navigation Mesh Steep",
@@ -77,6 +77,16 @@ public:
                 .fill_color    = glm::vec3{1.00f, 0.50f, 0.00f},
                 .flag_bits     = Editor_item_flags::navigation_mesh,
                 .layer_id      = Mesh_layer_id::navigation_steep
+            };
+        }
+        case Navigation_polygon_class::blocked:
+        default: {
+            return Navigation_class_style{
+                .mesh_name     = "Navigation Mesh Blocked",
+                .material_name = "Navigation Blocked",
+                .fill_color    = glm::vec3{0.90f, 0.05f, 0.05f},
+                .flag_bits     = Editor_item_flags::navigation_mesh,
+                .layer_id      = Mesh_layer_id::navigation_blocked
             };
         }
     }
@@ -92,11 +102,13 @@ public:
     if (polygon.area_type == Navigation_area::steep) {
         return polygon_class == Navigation_polygon_class::steep;
     }
+    if (polygon.area_type == Navigation_area::blocked) {
+        return polygon_class == Navigation_polygon_class::blocked;
+    }
     const bool polygon_reachable = (polygon_index < reachable.size()) && (reachable[polygon_index] != 0);
     switch (polygon_class) {
         case Navigation_polygon_class::reachable:   return polygon_reachable;
         case Navigation_polygon_class::unreachable: return !polygon_reachable;
-        case Navigation_polygon_class::steep:
         default:                                    return false;
     }
 }
@@ -263,7 +275,8 @@ auto make_navigation_visualization(
     const std::shared_ptr<erhe::scene::Mesh> reachable_mesh   = make_class_mesh(context, mesh, reachable, Navigation_polygon_class::reachable);
     const std::shared_ptr<erhe::scene::Mesh> unreachable_mesh = make_class_mesh(context, mesh, reachable, Navigation_polygon_class::unreachable);
     const std::shared_ptr<erhe::scene::Mesh> steep_mesh       = make_class_mesh(context, mesh, reachable, Navigation_polygon_class::steep);
-    if (!reachable_mesh && !unreachable_mesh && !steep_mesh) {
+    const std::shared_ptr<erhe::scene::Mesh> blocked_mesh     = make_class_mesh(context, mesh, reachable, Navigation_polygon_class::blocked);
+    if (!reachable_mesh && !unreachable_mesh && !steep_mesh && !blocked_mesh) {
         return {};
     }
     const std::shared_ptr<erhe::scene::Node> group = std::make_shared<erhe::scene::Xform>("Navigation Mesh");
@@ -282,6 +295,9 @@ auto make_navigation_visualization(
     }
     if (steep_mesh) {
         erhe::scene::set_mesh_parent(steep_mesh, group);
+    }
+    if (blocked_mesh) {
+        erhe::scene::set_mesh_parent(blocked_mesh, group);
     }
     return group;
 }

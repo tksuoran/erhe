@@ -301,6 +301,7 @@ public:
     std::shared_ptr<Composition_pass> navigation_borders_reachable;
     std::shared_ptr<Composition_pass> navigation_borders_unreachable;
     std::shared_ptr<Composition_pass> navigation_borders_steep;
+    std::shared_ptr<Composition_pass> navigation_borders_blocked;
     // Overlay pass that draws rendertarget meshes (e.g. the hotbar), ignoring
     // camera exposure and rendered after post-processing when enabled (#230).
     std::shared_ptr<Composition_pass> rendertarget;

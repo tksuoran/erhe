@@ -7232,7 +7232,7 @@ WT_SLOPE = [-22.0, 0.0]   # on the flank, half way out
 WT_FLAT  = [40.0, -16.0]  # region 1: flat ground, never painted
 WT_BLOCK = [40.0, 14.0]   # region 1: the overlay's mark_blocked stroke
 WT_BUMP  = [12.0, 14.0]   # region 1: a raise stroke after the first images
-WT_TOOL  = [24.0, -10.0]  # region 1: the tool's drags
+WT_TOOL  = [24.0, -10.0]  # region 1: the camera and the pointer of the Tool Properties checks
 WT_EYE   = [0.0, 70.0, 0.0]
 # The overlay's linear colors (standard.frag, Shader_debug::terrain_walkability): painted at full strength, automatic at 0.35.
 WT_GREEN_FULL = (0.05, 0.60, 0.05)
@@ -7278,8 +7278,8 @@ def wt_tool_labels(editor):
 
 
 def run_walkability_tool(editor):
-    """The Terrain tool's walkability operations and the Terrain Walkability debug mode (doc/plans/navigation_walkable_paint.md
-    A7, A8, step 4): left and right drags of each operation, one undo entry per drag, Escape, the Tool Properties rows, and
+    """The Terrain tool without walkability operations (doc/plans/navigation_walkable_paint.md P2) and the Terrain Walkability
+    debug mode (A8, step 4): terrain_set_tool_settings refuses the walkability operations, the Tool Properties rows, and
     the overlay's colors in scene images after strokes, undo, a navigation settings edit and a sculpt stroke."""
     scene = create_scene(editor)
     editor.call("terrain_create", dict(WT_ARGS, scene_name=scene))
@@ -7296,6 +7296,9 @@ def run_walkability_tool(editor):
 
 
 def run_walkability_tool_drags(editor, scene):
+    """The Terrain tool has no walkability operations (doc/plans/navigation_walkable_paint.md P2; the Navigation Paint tool
+    paints navigation polygons): terrain_set_tool_settings refuses them for either button and changes nothing; Tool
+    Properties shows each value an operation reads."""
     viewport = isolate_viewport(editor.call, scene_name=scene)
     title, camera_name = viewport.get("title"), viewport.get("camera")
     half = math.radians(-90.0) * 0.5
@@ -7308,83 +7311,34 @@ def run_walkability_tool_drags(editor, scene):
     editor.call("set_active_tool", {"tool": "terrain"})
     editor.call("set_window_visibility", {"title": "Tool Properties", "visible": True, "focus": True})
     try:
-        accepted = editor.call("terrain_set_tool_settings", {"operation": "mark_walkable", "right_operation": "clear_walkability", "radius": 4.0, "shape": "circle"})
-        check("walkability tool: terrain_set_tool_settings takes the three walkability operations for either button",
-              (accepted.get("operation") == "mark_walkable") and (accepted.get("right_operation") == "clear_walkability")
-              and (editor.call("terrain_set_tool_settings", {"operation": "mark_blocked"}).get("operation") == "mark_blocked"),
-              json.dumps({k: accepted.get(k) for k in ("operation", "right_operation")}))
+        editor.call("terrain_set_tool_settings", {"operation": "raise", "right_operation": "lower", "radius": 4.0, "shape": "circle"})
+        refusals = {}
+        for key in ("operation", "right_operation"):
+            for operation in ("mark_walkable", "mark_blocked", "clear_walkability"):
+                refusals[f"{key} {operation}"] = editor.refusal("terrain_set_tool_settings", {key: operation, "radius": 9.0})
+        after = tool_state(editor)
+        check("walkability tool: terrain_set_tool_settings refuses mark_walkable, mark_blocked and clear_walkability for either button, "
+              "naming the Navigation Paint tool, and changes no value",
+              all((refusal is not None) and ("Navigation Paint tool" in refusal) for refusal in refusals.values())
+              and (after.get("operation") == "raise") and (after.get("right_operation") == "lower") and (after.get("radius") == 4.0),
+              f"{json.dumps(refusals)[:400]}, after {after.get('operation')} / {after.get('right_operation')} radius {after.get('radius')}")
+        # The pointer on the terrain: Tool Properties lists the palette of the terrain the brush was last on.
         editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
         wait_tool(editor, lambda r: r.get("brush") is not None)
 
         # Tool Properties: a value shows when either button's operation reads it. The palette entry combo has no label:
-        # raise and spray show it (and the empty palette's line), raise and lower and the walkability operations do not.
+        # raise and spray show it (and the empty palette's line), raise and lower do not.
         editor.call("terrain_set_tool_settings", {"operation": "raise", "right_operation": "spray"})
         sculpt_labels, sculpt_unlabeled = wt_tool_labels(editor)
         editor.call("terrain_set_tool_settings", {"operation": "raise", "right_operation": "lower"})
         lower_labels, lower_unlabeled = wt_tool_labels(editor)
-        editor.call("terrain_set_tool_settings", {"operation": "mark_walkable", "right_operation": "mark_blocked"})
-        walk_labels, walk_unlabeled = wt_tool_labels(editor)
-        editor.call("terrain_set_tool_settings", {"operation": "raise", "right_operation": "clear_walkability"})
-        mixed_labels, _ = wt_tool_labels(editor)
-        hidden = ("Strength", "Spray Strength", "Falloff", "Anchor Smudge Patch to Samples")
-        check("walkability tool: Tool Properties shows Radius but no Strength, Spray Strength, Falloff, patch anchor or palette entry "
-              "when both buttons hold walkability operations; raise and spray show Strength, Spray Strength, Falloff and the palette "
-              "entry; raise and clear_walkability show Strength and Falloff",
+        check("walkability tool: Tool Properties of raise and spray show Radius, Strength, Spray Strength, Falloff and the palette entry; "
+              "raise and lower show Strength and Falloff and no Spray Strength or palette entry",
               all(label in sculpt_labels for label in ("Radius", "Strength", "Spray Strength", "Falloff"))
-              and ("Radius" in walk_labels) and not any(label in walk_labels for label in hidden)
-              and all(label in lower_labels for label in ("Strength", "Falloff")) and (walk_unlabeled == lower_unlabeled) and (sculpt_unlabeled > lower_unlabeled)
-              and all(label in mixed_labels for label in ("Strength", "Falloff")) and ("Spray Strength" not in mixed_labels),
-              f"walk {sorted(walk_labels)}, sculpt {sorted(sculpt_labels)}, unlabeled walk {walk_unlabeled} lower {lower_unlabeled} spray {sculpt_unlabeled}")
-
-        # Each operation on each button; each drag changes the value under the pointer and records one entry.
-        hash_before = terrain_get_named(editor, scene, WT_NAME)
-        sequence = (("left", "mark_walkable", "walkable"), ("right", "mark_blocked", "blocked"), ("left", "clear_walkability", "automatic"),
-                    ("right", "mark_walkable", "walkable"), ("left", "mark_blocked", "blocked"), ("right", "clear_walkability", "automatic"))
-        values = []
-        for button, operation, expected in sequence:
-            editor.call("terrain_set_tool_settings", {"operation" if (button == "left") else "right_operation": operation})
-            depth = len(undo_entries(editor))
-            before = wt_value(editor, scene, WT_TOOL)[0]
-            drag = {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 20, "hold": True}
-            if button == "right":
-                drag["button"] = "right"
-            editor.call("mouse_drag", drag)
-            held = tool_state(editor)
-            editor.call("mouse_release", {"button": button} if (button == "right") else {})
-            editor.wait_idle()
-            entries = undo_entries(editor)
-            after = terrain_get_named(editor, scene, WT_NAME)
-            value = wt_value(editor, scene, WT_TOOL)[0]
-            values.append(value)
-            check(f"walkability tool: a {button} drag with {operation} opens a {button} {operation} stroke, makes the sample under the pointer "
-                  f"{expected} (it was {before}) and its release records one {operation} entry; heights and surface map unchanged",
-                  held.get("stroke_open") and (held.get("stroke_button") == button) and (held.get("stroke_operation") == operation)
-                  and (value == expected) and (before != expected) and (len(entries) == depth + 1)
-                  and (f"Terrain stroke {operation}" in entries[-1].get("description", "")) and (after["hash"] == hash_before["hash"])
-                  and (after["surface_hash"] == hash_before["surface_hash"]) and (after["collision_dirty_count"] == 0),
-                  f"stroke {held.get('stroke_button')} {held.get('stroke_operation')}, value {before} -> {value}, depth {len(entries)} / {depth + 1}, "
-                  f"last {entries[-1].get('description', '')[:80] if entries else None}")
-        editor.call("undo")
-        editor.wait_idle()
-        check("walkability tool: undo of the last drag (right clear_walkability) puts the blocked samples back",
-              wt_value(editor, scene, WT_TOOL)[0] == "blocked", str(wt_value(editor, scene, WT_TOOL)))
-
-        # Escape during a drag takes the stroke off.
-        editor.call("terrain_set_tool_settings", {"operation": "mark_walkable"})
-        depth = len(undo_entries(editor))
-        walk_before = terrain_get_named(editor, scene, WT_NAME)["walkability_hash"]
-        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "hold": True})
-        held_hash = terrain_get_named(editor, scene, WT_NAME)["walkability_hash"]
-        editor.call("key_press", {"key": "escape"})
-        editor.call("mouse_release", {})
-        editor.wait_idle()
-        check("walkability tool: Escape during a mark_walkable drag writes the layer from before the stroke back and records nothing",
-              (held_hash != walk_before) and (terrain_get_named(editor, scene, WT_NAME)["walkability_hash"] == walk_before)
-              and (len(undo_entries(editor)) == depth) and (wt_value(editor, scene, WT_TOOL)[0] == "blocked"),
-              f"changed while held {held_hash != walk_before}, depth {len(undo_entries(editor))} / {depth}")
+              and all(label in lower_labels for label in ("Radius", "Strength", "Falloff")) and ("Spray Strength" not in lower_labels)
+              and (sculpt_unlabeled > lower_unlabeled),
+              f"sculpt {sorted(sculpt_labels)}, lower {sorted(lower_labels)}, unlabeled sculpt {sculpt_unlabeled} lower {lower_unlabeled}")
     finally:
-        for button in editor.call("get_input_state").get("buttons", []):
-            editor.call("mouse_release", {"button": button})
         editor.call("set_active_tool", {"tool": None})
         editor.call("set_window_visibility", {"title": "Tool Properties", "visible": False})
         editor.call("terrain_set_tool_settings", {key: saved[key] for key in ("operation", "right_operation", "radius", "strength", "falloff", "shape")})
@@ -8816,7 +8770,7 @@ def main():
     parser.add_argument("--only-resample", action="store_true", help="run only the resample group (upsample and downsample)")
     parser.add_argument("--only-uv", action="store_true", help="run only the uv group (generated texture coordinates)")
     parser.add_argument("--only-walkability", action="store_true", help="run only the walkability group (the walkability layer)")
-    parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool's walkability operations and the overlay)")
+    parser.add_argument("--only-walkability-tool", action="store_true", help="run only the walkability tool group (the Terrain tool without walkability operations, and the overlay)")
     parser.add_argument("--only-follow", action="store_true", help="run only the follow group (content following a height stroke)")
     parser.add_argument("--only-tint", action="store_true", help="run only the tint group (the color layer's tint)")
     parser.add_argument("--only-macro", action="store_true", help="run only the macro group (the terrain's macro variation)")

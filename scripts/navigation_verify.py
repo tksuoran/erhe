@@ -41,7 +41,15 @@ settings, marks a seed on the floor and checks over MCP:
   with its visualization and no build; a flood alone stores a new item in place of the old one (one item in
   the editor asset); an edit saved without a build (a mesh moved, a build setting, the seed unmarked) makes
   the reopened mesh stale with its reason; Clear removes the item and the record and a reopen installs
-  nothing; drops of unreferenced and of all items keep the recorded item; no navigation material is listed.
+  nothing; drops of unreferenced and of all items keep the recorded item; no navigation material is listed;
+- painting (doc/editor/navigation.md "Painting"), on a scene built with 2.4 m tiles: navigation_paint without a mesh
+  and with an unknown area is refused; a blocked dab at radius 0 changes the one polygon under the point (blocked, not
+  reachable, its area moved to the blocked totals, one undo entry, not stale, reported by the summary, found by no
+  query); render_scene_image all draws it red where it was green, reachable does not; undo and redo; painting it
+  walkable gives the built totals back; a blocked strip across the floor splits the island and cuts the far side
+  off, painting it walkable restores the totals, undo and redo of both strokes; a flood alone keeps the paint, a
+  build drops it and the old stroke's undo changes nothing; Save Scene, close and open keep it; a right drag of the
+  Navigation Paint tool paints blocked and records one undo entry.
 
 Usage: python3 scripts/navigation_verify.py [--editor <binary>] [--keep]
 (default editor: build_ninja_linux_vulkan_headless/bin/editor when built, else build/Ninja_Vulkan_Debug/bin/editor)
@@ -59,6 +67,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, Gltf_builder, check  # noqa: E402
+from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 
 # Hand-computed reachable area (defaults: cell 0.15 m, agent_radius 0.3 m = 2 cells, climb 0.4 m, height 1.8 m).
 # A walkable border with no walkable neighbour is a ledge to Recast (its ledge filter takes a missing
@@ -823,6 +832,221 @@ def check_saving(editor, work):
     editor.close(scene)
 
 
+# Painting (doc/editor/navigation.md "Painting"): built with 2.4 m tiles, so no polygon is wider than a tile and a blocked
+# strip along x = PAINT_STRIP_X (the seed at x -8 on one side, the rest of the floor on the other) cuts the floor in two.
+PAINT_TILE_SIZE = 2.4
+PAINT_POINT     = (8.0, 0.0, 8.0)   # open floor, far from the obstacles
+PAINT_FAR       = (8.0, 0.0, 0.0)   # beyond the strip from the seed
+PAINT_STRIP_X   = -6.5
+PAINT_STRIP     = [[PAINT_STRIP_X, 0.0, -10.0 + 0.25 * i] for i in range(81)]
+
+
+def paint(editor, scene, area, points, radius):
+    reply = editor.call("navigation_paint", {"scene_name": scene, "area": area, "points": points, "radius": radius})
+    editor.wait_idle()
+    return reply
+
+
+def totals(status):
+    keys = ("polygon_count", "reachable_polygon_count", "island_count", "reachable_island_count", "total_area", "reachable_area",
+            "steep_polygon_count", "steep_area", "blocked_polygon_count", "blocked_area")
+    return {key: status.get(key) for key in keys}
+
+
+def pixel_rgb(path, column, row):
+    width, _, pixels = pav.decode_png(path)
+    i = 4 * ((int(row) * width) + int(column))
+    return pixels[i], pixels[i + 1], pixels[i + 2]
+
+
+def is_red(rgb):
+    return (rgb[0] > 60) and (rgb[0] > 2 * rgb[1]) and (rgb[0] > 2 * rgb[2])
+
+
+def check_painting(editor, work):
+    """Step 5 of doc/plans/navigation_walkable_paint.md: polygon painting through navigation_paint and the tool."""
+    directory = os.path.join(work, "painting")
+    os.makedirs(directory, exist_ok=True)
+    path    = os.path.join(directory, "navigation_painting.glb")
+    foreign = editor.open_foreign(write_scene(work))
+    editor.set_export_settings(foreign, {"navigation": {"tile_size": PAINT_TILE_SIZE}})
+    editor.call("navigation_set_seed", {"scene_name": foreign, "node": "seed"})
+    editor.save(foreign, path)
+    scene = reopen(editor, foreign, path)
+    navigation = Navigation(editor, scene)
+    check("painting: the tool is listed", "navigation_paint" in editor.client.tool_names())
+    refused = editor.refusal("navigation_paint", {"scene_name": scene, "area": "blocked", "points": [list(PAINT_POINT)], "radius": 0.0})
+    check("painting: navigation_paint without a navigation mesh is refused", (refused is not None) and ("no navigation mesh" in refused), refused or "accepted")
+    job = navigation.build()
+    base = navigation.status()
+    check("painting: the build with 2.4 m tiles is done, one reachable island, nothing blocked",
+          (job.get("state") == "done") and (base.get("island_count") == 2) and (base.get("blocked_polygon_count") == 0),
+          json.dumps(totals(base)))
+    refused = editor.refusal("navigation_paint", {"scene_name": scene, "area": "stairs", "points": [list(PAINT_POINT)], "radius": 0.0})
+    check("painting: an unknown area is refused", (refused is not None) and ("'area'" in refused), refused or "accepted")
+
+    # One polygon under a point: it leaves the reachable set and its area moves to the blocked totals.
+    depth = len(editor.call("get_undo_redo_stack").get("undo", []))
+    images = {"before": os.path.join(directory, "paint_before_all.png"), "after": os.path.join(directory, "paint_after_all.png"),
+              "reachable": os.path.join(directory, "paint_after_reachable.png")}
+    render_view(editor, scene, images["before"], "all")
+    one = paint(editor, scene, "blocked", [list(PAINT_POINT)], 0.0)
+    painted = navigation.status()
+    blocked = [p for p in navigation.mesh().get("polygons", []) if p.get("area_type") == "blocked"]
+    entries = editor.call("get_undo_redo_stack").get("undo", [])
+    check("painting: a blocked dab at radius 0 changes the polygon under the point: blocked, not reachable, its area moved from "
+          "the walkable totals to the blocked ones, one undo entry, the mesh not stale",
+          one.get("recorded") and (one.get("changed_polygon_count") == 1) and (painted.get("blocked_polygon_count") == 1) and (len(blocked) == 1)
+          and not blocked[0].get("reachable") and (abs(painted.get("blocked_area") - blocked[0].get("area")) < 1.0e-3)
+          and (painted.get("polygon_count") == base.get("polygon_count") - 1)
+          and (abs((painted.get("total_area") + painted.get("blocked_area")) - base.get("total_area")) < 1.0e-3)
+          and (painted.get("reachable_area") < base.get("reachable_area")) and not painted.get("stale")
+          and (len(entries) == depth + 1) and ("Navigation paint blocked" in entries[-1].get("description", ""))
+          and ("blocked polygons" in painted.get("status_text", "")),
+          f"reply {json.dumps(one)[:300]}, blocked {len(blocked)}, entries {len(entries)} / {depth + 1}, status '{painted.get('status_text')}'")
+    summary_reply = editor.call("get_navigation_summary", {"scene_name": scene})
+    near = editor.call("navigation_find_point", {"scene_name": scene, "position": list(PAINT_POINT), "search_extents": [0.05, 1.0, 0.05]})
+    check("painting: get_navigation_summary reports the blocked polygon; no query finds it",
+          (summary_reply.get("blocked_polygon_count") == 1) and (summary_reply.get("blocked_area") == painted.get("blocked_area"))
+          and (not near.get("found") or (near.get("polygon") != blocked[0].get("index"))),
+          f"summary blocked {summary_reply.get('blocked_polygon_count')}, find_point {json.dumps(near)[:200]}")
+
+    # The red of `all`, drawn at the painted point and not in `reachable`; the image before the paint is the control.
+    paint(editor, scene, "blocked", [list(PAINT_POINT)], 1.0)
+    render_view(editor, scene, images["after"], "all")
+    render_view(editor, scene, images["reachable"], "reachable")
+    column, row = view_pixel(PAINT_POINT[0], 0.0, PAINT_POINT[2])
+    before_rgb, after_rgb, reachable_rgb = (pixel_rgb(images[k], column, row) for k in ("before", "after", "reachable"))
+    check("painting: render_scene_image all draws the blocked polygons red where it drew them green before the paint, and "
+          "reachable does not draw them red",
+          is_red(after_rgb) and not is_red(before_rgb) and not is_red(reachable_rgb),
+          f"pixel ({column:.0f}, {row:.0f}) before {before_rgb}, after {after_rgb}, reachable {reachable_rgb} ({images['after']})")
+    print(f"INFO: painting images {images['before']}, {images['after']}, {images['reachable']}", flush=True)
+    editor.call("undo")
+    editor.wait_idle()
+
+    # Undo and redo of the one-polygon stroke.
+    editor.call("undo")
+    editor.wait_idle()
+    undone = navigation.status()
+    editor.call("redo")
+    editor.wait_idle()
+    redone = navigation.status()
+    check("painting: undo of the stroke gives the built totals back and redo the painted ones",
+          (totals(undone) == totals(base)) and (totals(redone) == totals(painted)),
+          f"undone {json.dumps(totals(undone))}, redone {json.dumps(totals(redone))}")
+    back = paint(editor, scene, "walkable", [list(PAINT_POINT)], 0.0)
+    check("painting: painting the polygon walkable gives the built totals back",
+          (back.get("changed_polygon_count") == 1) and (totals(navigation.status()) == totals(base)), json.dumps(totals(navigation.status())))
+
+    # A blocked strip across the floor cuts the far side off; painting it walkable gives the first totals back.
+    strip = paint(editor, scene, "blocked", PAINT_STRIP, 0.5)
+    split = navigation.status()
+    far = editor.call("navigation_find_point", {"scene_name": scene, "position": list(PAINT_FAR), "search_extents": [0.5, 1.0, 0.5]})
+    path_reply = editor.call("navigation_find_path", {"scene_name": scene, "start": list(SEED), "end": list(PAINT_FAR)})
+    check("painting: a blocked strip across the floor splits the island: the far side is not reachable, no path reaches it",
+          (strip.get("changed_polygon_count", 0) > 0) and (split.get("island_count") > base.get("island_count"))
+          and (split.get("reachable_area") < 0.5 * base.get("reachable_area")) and far.get("found") and not far.get("reachable")
+          and not path_reply.get("found") and (path_reply.get("reason") == "different islands"),
+          f"strip {strip.get('changed_polygon_count')}, islands {split.get('island_count')}, reachable {split.get('reachable_area'):.1f} of "
+          f"{base.get('reachable_area'):.1f} m2, far {json.dumps(far)[:160]}, path {path_reply.get('reason')}")
+    restored = paint(editor, scene, "walkable", PAINT_STRIP, 0.5)
+    check("painting: painting the strip walkable gives the built totals back",
+          (restored.get("changed_polygon_count") == strip.get("changed_polygon_count")) and (totals(navigation.status()) == totals(base)),
+          json.dumps(totals(navigation.status())))
+    editor.call("undo")
+    editor.wait_idle()
+    after_undo = navigation.status()
+    editor.call("undo")
+    editor.wait_idle()
+    after_second_undo = navigation.status()
+    editor.call("redo")
+    editor.wait_idle()
+    after_redo = navigation.status()
+    check("painting: undo of the walkable strip splits the floor again, undo of the blocked strip joins it, redo splits it",
+          (totals(after_undo) == totals(split)) and (totals(after_second_undo) == totals(base)) and (totals(after_redo) == totals(split)),
+          f"{json.dumps(totals(after_undo))[:200]} / {json.dumps(totals(after_second_undo))[:200]} / {json.dumps(totals(after_redo))[:200]}")
+
+    # A flood alone keeps the paint; a build makes a new mesh without it, and the old stroke's undo then changes nothing.
+    navigation.set_navigation({"seed_search_radius": 2.0})
+    job = navigation.build()
+    flooded = navigation.status()
+    check("painting: a flood alone (a seed search extent edit) keeps the paint",
+          (job.get("state") == "done") and (flooded.get("build_count") == split.get("build_count")) and (flooded.get("flood_count") == split.get("flood_count") + 1)
+          and (flooded.get("blocked_polygon_count") == split.get("blocked_polygon_count")), json.dumps(totals(flooded)))
+    navigation.set_navigation({"seed_search_radius": 1.0})
+    editor.wait_idle()
+    paint(editor, scene, "blocked", [list(PAINT_POINT)], 0.0)  # the stroke whose undo runs on the replaced mesh
+    editor.call("navigation_clear", {"scene_name": scene})
+    job = navigation.build()
+    rebuilt = navigation.status()
+    log_start = len(pav.read_log())
+    editor.call("undo")
+    editor.wait_idle()
+    check("painting: a build makes a mesh without the paint, and undo of a stroke on the replaced mesh changes nothing (one log line)",
+          (job.get("state") == "done") and (rebuilt.get("blocked_polygon_count") == 0)
+          and (rebuilt.get("reachable_area") == base.get("reachable_area")) and (totals(navigation.status()) == totals(rebuilt))
+          and ("is no longer installed" in pav.read_log()[log_start:]),
+          f"blocked {rebuilt.get('blocked_polygon_count')}, reachable {rebuilt.get('reachable_area')} / {base.get('reachable_area')}")
+
+    # Save Scene stores the painted mesh, and the reopened scene shows the paint.
+    paint(editor, scene, "blocked", PAINT_STRIP, 0.5)
+    paint(editor, scene, "steep", [list(PAINT_POINT)], 1.0)
+    saved_status   = navigation.status()
+    saved_polygons = json.dumps(navigation.mesh().get("polygons", []), sort_keys=True)
+    editor.save(scene, path)
+    scene = reopen(editor, scene, path)
+    navigation = Navigation(editor, scene)
+    opened = navigation.status()
+    check("painting: Save Scene, close and open keep the painted areas: the same totals and polygons, current, no build",
+          (totals(opened) == totals(saved_status)) and (opened.get("blocked_polygon_count", 0) > 0) and (opened.get("steep_polygon_count", 0) > 0)
+          and not opened.get("stale") and (opened.get("build_count") == 0)
+          and (json.dumps(navigation.mesh().get("polygons", []), sort_keys=True) == saved_polygons),
+          f"opened {json.dumps(totals(opened))[:300]}, saved {json.dumps(totals(saved_status))[:300]}")
+
+    check_paint_tool(editor, navigation, scene)
+    editor.close(scene)
+
+
+def check_paint_tool(editor, navigation, scene):
+    """A right drag of the Navigation Paint tool (default right operation Mark Blocked, radius 1 m) over open floor."""
+    viewport = isolate_viewport(editor.call, scene_name=scene)
+    title, camera_name = viewport.get("title"), viewport.get("camera")
+    half = math.radians(-90.0) * 0.5
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": camera_name, "translation": [PAINT_POINT[0], 20.0, PAINT_POINT[2]],
+                                       "rotation_xyzw": [math.sin(half), 0.0, 0.0, math.cos(half)]})
+    editor.wait_idle()
+    viewport = next(v for v in editor.call("get_viewports")["viewports"] if v.get("title") == title)
+    cx, cy = viewport["x"] + viewport["width"] * 0.5, viewport["y"] + viewport["height"] * 0.5
+    before = navigation.status()
+    depth  = len(editor.call("get_undo_redo_stack").get("undo", []))
+    editor.call("set_active_tool", {"tool": "navigation_paint"})
+    try:
+        editor.call("mouse_wheel", {"x": cx, "y": cy, "dy": 0.0})
+        editor.wait_frames(3)
+        editor.call("mouse_drag", {"from": [cx, cy], "to": [cx + 20.0, cy], "frames": 10, "hold": True, "button": "right"})
+        held = navigation.status()
+        editor.call("mouse_release", {"button": "right"})
+        editor.wait_idle()
+        after   = navigation.status()
+        entries = editor.call("get_undo_redo_stack").get("undo", [])
+        check("painting: a right drag of the Navigation Paint tool paints the polygons under the pointer blocked while held and "
+              "records one undo entry at the release",
+              (held.get("blocked_polygon_count", 0) > before.get("blocked_polygon_count", 0))
+              and (after.get("blocked_polygon_count") == held.get("blocked_polygon_count")) and (len(entries) == depth + 1)
+              and ("Navigation paint blocked" in entries[-1].get("description", "")),
+              f"blocked {before.get('blocked_polygon_count')} -> {held.get('blocked_polygon_count')} -> {after.get('blocked_polygon_count')}, "
+              f"entries {len(entries)} / {depth + 1}")
+        editor.call("undo")
+        editor.wait_idle()
+        check("painting: undo of the tool's stroke gives the totals from before it back", totals(navigation.status()) == totals(before),
+              json.dumps(totals(navigation.status())))
+    finally:
+        for button in editor.call("get_input_state").get("buttons", []):
+            editor.call("mouse_release", {"button": button})
+        editor.call("set_active_tool", {"tool": None})
+
+
 HEADLESS_EDITOR = "build_ninja_linux_vulkan_headless/bin/editor"
 DEBUG_EDITOR    = "build/Ninja_Vulkan_Debug/bin/editor"
 
@@ -846,6 +1070,7 @@ def main():
         editor = Editor(args.editor)
         run(editor, work)
         check_saving(editor, work)
+        check_painting(editor, work)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
     finally:

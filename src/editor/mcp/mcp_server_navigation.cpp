@@ -21,6 +21,7 @@
 #   include "config/generated/scene_export_settings.hpp"
 #   include "navigation/make_navigation_build_settings.hpp"
 #   include "navigation/navigation_mesh.hpp"
+#   include "scene/navigation_paint_stroke.hpp"
 #   include "scene/scene_navigation.hpp"
 #   include "scene/viewport_scene_view.hpp"
 #   include "scene/viewport_scene_views.hpp"
@@ -148,6 +149,8 @@ namespace {
         {"reachable_area",          status.totals.reachable_area},
         {"steep_polygon_count",     status.totals.steep_polygon_count},
         {"steep_area",              status.totals.steep_area},
+        {"blocked_polygon_count",   status.totals.blocked_polygon_count},
+        {"blocked_area",            status.totals.blocked_area},
         {"tile_count",              status.statistics.tile_count},
         {"input_mesh_count",        status.statistics.input_mesh_count},
         {"input_shape_count",       status.statistics.input_shape_count},
@@ -391,6 +394,73 @@ auto Mcp_server::action_navigation_clear(const json& args) -> std::string
     return make_json_content(json{{"scene_name", scene_root->get_name()}, {"cleared", was_available}}).dump();
 }
 
+// doc/editor/navigation.md "Painting": one stroke of the Navigation Paint tool, one dab per point.
+auto Mcp_server::action_navigation_paint(const json& args) -> std::string
+{
+    std::string error;
+    const std::shared_ptr<Scene_root> scene_root = find_unique_scene(m_context, args.value("scene_name", ""), error);
+    if (!scene_root) {
+        return make_error_content("navigation_paint: " + error);
+    }
+    const std::string area_name = (args.contains("area") && args.at("area").is_string()) ? args.at("area").get<std::string>() : std::string{};
+    Navigation_area area{Navigation_area::walkable};
+    if (area_name == "walkable") {
+        area = Navigation_area::walkable;
+    } else if (area_name == "blocked") {
+        area = Navigation_area::blocked;
+    } else if (area_name == "steep") {
+        area = Navigation_area::steep;
+    } else {
+        return make_error_content("navigation_paint: 'area' must be \"walkable\", \"blocked\" or \"steep\"");
+    }
+    if (!args.contains("radius") || !args.at("radius").is_number()) {
+        return make_error_content("navigation_paint: 'radius' must be a number of meters");
+    }
+    const float radius = args.at("radius").get<float>();
+    if (!std::isfinite(radius) || (radius < 0.0f) || (radius > c_navigation_paint_max_radius)) {
+        return make_error_content(fmt::format("navigation_paint: radius {} is outside 0 .. {} m", radius, c_navigation_paint_max_radius));
+    }
+    if (!args.contains("points") || !args.at("points").is_array() || args.at("points").empty()) {
+        return make_error_content("navigation_paint: 'points' must be a non-empty array of [x, y, z] in the scene root's space");
+    }
+    std::vector<glm::vec3> points;
+    for (const json& point : args.at("points")) {
+        glm::vec3 value{0.0f};
+        if (!read_vec3_argument(json{{"point", point}}, "point", value, error)) {
+            return make_error_content("navigation_paint: each point must be an array of three finite numbers [x, y, z]");
+        }
+        points.push_back(value);
+    }
+    Navigation_paint_stroke stroke{m_context};
+    const std::string refusal = stroke.begin(scene_root, area);
+    if (!refusal.empty()) {
+        return make_error_content("navigation_paint: " + refusal);
+    }
+    for (const glm::vec3& point : points) {
+        static_cast<void>(stroke.dab(point, radius));
+    }
+    const std::size_t changed = stroke.end();
+    log_mcp->info("navigation_paint: {} {} polygons in '{}' over {} points, radius {} m", changed, c_str(area), scene_root->get_name(), points.size(), radius);
+    const Navigation_status status = scene_root->get_navigation().get_status();
+    return make_json_content(json{
+        {"scene_name",              scene_root->get_name()},
+        {"area",                    area_name},
+        {"radius",                  radius},
+        {"changed_polygon_count",   changed},
+        {"recorded",                changed > 0},
+        {"polygon_count",           status.totals.polygon_count},
+        {"reachable_polygon_count", status.totals.reachable_polygon_count},
+        {"island_count",            status.totals.island_count},
+        {"reachable_island_count",  status.totals.reachable_island_count},
+        {"total_area",              status.totals.total_area},
+        {"reachable_area",          status.totals.reachable_area},
+        {"steep_polygon_count",     status.totals.steep_polygon_count},
+        {"steep_area",              status.totals.steep_area},
+        {"blocked_polygon_count",   status.totals.blocked_polygon_count},
+        {"blocked_area",            status.totals.blocked_area}
+    }).dump();
+}
+
 // The per-view Navigation Mesh settings of the Debug Visualization popup (doc/editor/navigation.md "Visualization").
 auto Mcp_server::action_navigation_set_visualization(const json& args) -> std::string
 {
@@ -511,6 +581,8 @@ auto Mcp_server::query_navigation_summary(const json& args) -> std::string
         {"polygon_count",          status.totals.polygon_count},
         {"steep_polygon_count",    status.totals.steep_polygon_count},
         {"steep_area",             status.totals.steep_area},
+        {"blocked_polygon_count",  status.totals.blocked_polygon_count},
+        {"blocked_area",           status.totals.blocked_area},
         {"island_count",           islands.size()},
         {"reachable_island_count", mesh->get_reachable_island_count()},
         {"returned_island_count",  islands_json.size()},
@@ -661,7 +733,7 @@ auto Mcp_server::query_navigation_mesh(const json& args) -> std::string
             {"tile",      polygon.tile},
             {"vertices",  polygon_vertices},
             {"area",      polygon.area},
-            {"area_type", (polygon.area_type == Navigation_area::steep) ? "steep" : "walkable"},
+            {"area_type", c_str(polygon.area_type)},
             {"reachable", polygon.reachable}
         });
     }
@@ -672,6 +744,7 @@ auto Mcp_server::query_navigation_mesh(const json& args) -> std::string
         {"bounds_max",     make_vec3_json(mesh->get_bounds_max())},
         {"polygon_count",  polygons.size()},
         {"steep_polygon_count", mesh->get_totals().steep_polygon_count},
+        {"blocked_polygon_count", mesh->get_totals().blocked_polygon_count},
         {"matching_count", matching},
         {"returned_count", polygons_json.size()},
         {"truncated",      polygons_json.size() < matching},
