@@ -1303,10 +1303,21 @@ def capture(editor, path):
     return reply.get("path", absolute)
 
 
-def loud_pixel_count(path):
-    """Pixels close to the loud magenta of the style check."""
+def loud_pixel_counts(path):
+    """Pixels of the loud magenta of the style check: (full strength, dimmed).
+
+    Where geometry hides the line it draws at Hidden Strength (doc/editor/curves.md), blended over the
+    scene: red and blue stay high, green well below both. A curve on the ground is hidden over part of its width."""
     _, _, pixels = pav.decode_png(path)
-    return sum(1 for i in range(0, len(pixels), 4) if (pixels[i] > 200) and (pixels[i + 1] < 60) and (pixels[i + 2] > 200))
+    full = 0
+    dimmed = 0
+    for i in range(0, len(pixels), 4):
+        r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+        if (r > 200) and (g < 60) and (b > 200):
+            full += 1
+        elif (r > 150) and (b > 150) and (g < (min(r, b) - 60)):
+            dimmed += 1
+    return full, dimmed
 
 
 def look_at_curve(editor, scene, curve_name, height=14.0, back=16.0, index=None):
@@ -1595,9 +1606,13 @@ def check_style_file(editor_path):
     editor.call("select_items", {"scene_name": scene, "ids": []})
     settle(editor, 5)
     plain = capture(editor, os.path.join("logs", "curve_level_style_unselected.png"))
-    count, count_plain = loud_pixel_count(loud), loud_pixel_count(plain)
-    print(f"loud style image: {loud}: {count} magenta pixels selected, {count_plain} unselected", flush=True)
-    check(f"a magenta curve_selected_color and width {LOUD_WIDTH} in editor_settings.json draw the selected curve magenta at the next start", (count > 3000) and (count_plain < 100), f"{count} vs {count_plain}")
+    (full, dimmed), (full_plain, dimmed_plain) = loud_pixel_counts(loud), loud_pixel_counts(plain)
+    count, count_plain = full + dimmed, full_plain + dimmed_plain
+    print(f"loud style image: {loud}: {full} + {dimmed} dimmed magenta pixels selected, {full_plain} + {dimmed_plain} unselected", flush=True)
+    check(f"a magenta curve_selected_color and width {LOUD_WIDTH} in editor_settings.json draw the selected curve magenta at the next start "
+          "(full strength where visible, Hidden Strength where the ground hides it)",
+          (full > 300) and (count > 3000) and (count_plain < 100),
+          f"{full} + {dimmed} dimmed vs {full_plain} + {dimmed_plain}")
     editor.stop()
 
 
