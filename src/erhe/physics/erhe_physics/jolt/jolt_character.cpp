@@ -63,8 +63,8 @@ Jolt_character::Jolt_character(Jolt_world& world, const Character_create_info& c
     // CharacterVirtual pushes once per contact in each of its moves, so the push and the weight are erhe's (push_bodies()).
     settings->mMass                        = 0.0f;
     settings->mMaxStrength                 = 0.0f;
-    // No mEnhancedInternalEdgeRemoval: its contact normals (a face's) disagree with the move's validating sweep (an
-    // active edge's) at a convex edge between steep triangles, where the sweep then cuts every slide to nothing.
+    // No mEnhancedInternalEdgeRemoval: at a convex edge between two steep triangles a face hit drops the neighbour's
+    // edge contact, leaving only the face plane, and the move's validating sweep then meets that edge and cuts every slide to zero.
     settings->mEnhancedInternalEdgeRemoval = false;
     // Only contacts on the bottom sphere support the character.
     settings->mSupportingVolume            = JPH::Plane{JPH::Vec3::sAxisY(), -create_info.radius};

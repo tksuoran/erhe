@@ -181,7 +181,37 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
   kit pieces, and reports no path to an unreachable one. Group
   `--only-game`: a scripted play collects every pickup and ends in the win
   state; a second one is touched by a bot and returns to the start.
-- The user's windowed test: play the level with keyboard and mouse.
+- The user's windowed test: play the level with keyboard and mouse ("User's
+  windowed test").
+
+## User's windowed test
+
+What the headless runs cannot show, since the platform window layer, the
+OS cursor and the user's judgment are not on their path (`doc/editor/game.md`
+"MCP"). Open `res/editor/assets/character_test_level/character_test_level.glb`,
+build its navigation mesh (Mesh > Build Navigation Mesh) and press F6 over
+its viewport:
+
+- Space held: the platform's key repeats jump once.
+- W held, then the pointer moved over another window, or W released after
+  an app switch: the player stops and does not walk on.
+- Play started and stopped (F6, Commands > Game) with a move key or the
+  right mouse button held: no move or look carries over into play or out of
+  it.
+- The look drag (right drag) holds the cursor in the viewport, also when F6
+  stops play in the middle of the drag.
+- Closing the window during play exits cleanly.
+- Deleting the player during play ends the round while play goes on; F6
+  then stops, and an undo brings the player back at its start.
+- The HUD's look and placement over the viewport.
+- Pickups disappear when collected and come back at the stop.
+- The bots' chase: how they follow, turn and catch.
+- The Characters debug visualization: the capsules' ground state colors and
+  the bots' path corners.
+- The Physics window's line for a playing scene that simulates with the
+  simulation setting off.
+- A second open scene stays still while the level plays.
+- Rulings G1 - G10 ("Rulings") as they play.
 
 ## Build order
 
@@ -204,8 +234,8 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
 5. Built: the test level, `scripts/creations/creation_27_character_test_level.py`
    (`make_level()` derives every station from the navigation agent values),
    its scene `res/editor/assets/character_test_level/` and
-   `doc/editor/character_test_level.md`. Step 9 made the pickups `Pickup`
-   items.
+   `doc/editor/character_test_level.md`. Its pickups are `Pickup` items
+   (step 9).
 6. Built: `character_verify.py --only-stations`, the controller stations
    with the navigation mesh against each outcome (R4), passing on both
    backends. The controller walks along the floor with no press into it and
@@ -235,14 +265,24 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
    "Rules", "Pickups", "HUD"): the characters' bodies and touch sensors in
    `erhe::physics`, the `Pickup` group, `Game`, the bots' goals following the
    player at events, and `character_verify.py --only-game` on both backends.
-   The Jolt character no longer stops dead at the foot corner of a ramp too
-   steep to walk, where the navigation mesh routes with no margin against
-   steep ground (`doc/erhe/physics.md` "Characters").
-10. Final pass: the full unit test executables, the full verify script,
-    `ctest`, the documents (one for the character controller and one for
-    the game under `doc/editor/`, indexed in `doc/README.md`, with the
-    links from the documents this plan extends), then the user's windowed
-    test.
+   The Jolt character slides past the foot corner of a ramp too steep to
+   walk, where the navigation mesh routes with no margin against steep
+   ground (`doc/erhe/physics.md` "Characters").
+10. Run on 2026-12-01, Debug, Jolt in `build_xcode_metal_headless` and
+    Box3D in `build_xcode_metal4_headless_box3d`: both trees build every
+    target, and the null backend builds `erhe_physics` and `editor`; the
+    unit test executables of the touched areas, `ctest` (deviceless and
+    `editor`) and the full `character_verify.py` pass on both backends, as
+    do `physics_drag_joint_sweep.py` and
+    `joint_constraint_assets_verify.py`; `navigation_verify.py`,
+    `viewport_context_menu_verify.py`, `viewport_input_focus_verify.py` and
+    `level_tools_verify.py` pass on Jolt. The editor runs use the committed
+    `config/` (`doc/plans/open_items.md` "Verify scripts" on the window set).
+    The documents are `doc/editor/character_controller.md`,
+    `doc/editor/game.md` and `doc/editor/character_test_level.md`, linked
+    from `doc/editor/editor.md`, `terrain.md`, `level_tools.md`,
+    and `navigation.md`. What remains is the user's
+    windowed test ("User's windowed test").
 
 Steps 2 - 6 deliver the key requirement on their own.
 
@@ -272,7 +312,12 @@ windowed test.
   controllers in "Later".
 - G6 The character's look. Recommended: a capsule mesh with a facing mark
   now; an animated rigged character in "Later".
-
+- G7 Play and the simulation setting. Orchestrator's ruling, 2026-11-30,
+  replacing the earlier one: play does not change the editor-wide setting
+  (`Physics_config::dynamic_enable`); a playing scene's physics steps while
+  it plays whatever that setting, and every other open scene steps as the
+  setting says. Built (`App_scenes::is_simulating()`, `doc/editor/game.md`
+  "Play and stop").
 - G8 Staying on the ground. Orchestrator's ruling, 2026-11-30, awaiting the
   user's review: a grounded character that does not jump stays on the ground
   over crests at walk speed. Built: the controller asks for a velocity along
@@ -291,12 +336,6 @@ windowed test.
   that meet leave no groove and a box's edges are where it is drawn. Cost:
   touching box pairs take Jolt's EPA penetration path instead of the cheaper
   convex-radius one.
-- G7 Play and the simulation setting. Orchestrator's ruling, 2026-11-30,
-  replacing the earlier one: play does not change the editor-wide setting
-  (`Physics_config::dynamic_enable`); a playing scene's physics steps while
-  it plays whatever that setting, and every other open scene steps as the
-  setting says. Built (`App_scenes::is_simulating()`, `doc/editor/game.md`
-  "Play and stop").
 
 ## Later
 

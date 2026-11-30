@@ -190,7 +190,7 @@ person orbit (ruling G4 of `doc/plans/simple_game.md`):
   hit, so level geometry does not come between the camera and the
   character; on Box3D the probe ends 3.75 to 5 mm into the surface it hits
   (`doc/erhe/physics.md` "Box3D backend"). Only level geometry shortens it
-  (ruling D5 of `doc/plans/simple_game.md`): its filter ignores every
+  (D5 of `doc/plans/simple_game.md`): its filter ignores every
   character's body (`Query_characters::ignore`, `doc/erhe/physics.md`
   "Characters"), the player's own and the bots' passing behind it. The boom returns to full length at the first pose without a hit.
 - `Game_play` drives an existing viewport camera node of the scene: the
@@ -395,7 +395,8 @@ ImGui and `erhe::commands` to the game's commands, `Game_play` and the
   the yaw by 1.57 rad and the boom is full length; that W and D walk within
   0.5 degrees of the camera's forward and right; that a W held while the
   pointer leaves the viewport for another shown ImGui window (the largest that
-  does not overlap the viewport, from `get_imgui_windows`; none is a failure)
+  lies inside the OS window and does not overlap the viewport, from
+  `get_imgui_windows` and `get_imgui_hosts`; none is a failure)
   stops moving the player, with `get_input_state`'s `hovered_scene` no longer
   the level; that Space jumps to
   the jump height (within 3 cm), a held Space jumps once and repeated

@@ -39,6 +39,9 @@ import sys
 from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
 from ik_interactive_pass_verify import DEFAULT_EDITOR, Editor, ensure_group_open, ensure_row_visible, launch_editor
 
+# ImGui's ConfigMacOSXBehaviors swaps Cmd and Ctrl, so an ImGui shortcut's Ctrl is Cmd on macOS.
+IMGUI_CTRL = ["super"] if sys.platform == "darwin" else ["ctrl"]
+
 BOX = "Focus Box"
 DROP_BRUSH = "Drop Brush"
 
@@ -154,7 +157,7 @@ def check_name_field(s: Session):
     old_name = s.box_name()
     e.call("imgui_click", {"window": "Properties", "id": name_row["id"]})
     e.advance(3)
-    e.key("a", ["ctrl"])  # still over the field: select the whole name
+    e.key("a", IMGUI_CTRL)  # still over the field: select the whole name
     center = s.viewport_center()
     e.move(center[0], center[1])
     e.advance(4)

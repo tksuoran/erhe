@@ -372,6 +372,9 @@ opening the file loads them ("Storage").
   that rebuilt 4 chunks 7.6 ms; 256 chunks (1024 x 1024 samples) 0.46 s
   at the create and at the open, whose whole open then takes 2.2 s (1.7 s
   of it the chunk build).
+- Game characters walk the chunk bodies like any static body
+  (`doc/editor/character_controller.md`; the stations of
+  `doc/editor/character_test_level.md`).
 
 ## Content on the terrain
 

@@ -132,10 +132,9 @@ is being built and waits for the user's review of its rulings.
     the planner's recommendations, as item 31; the user reviews the
     answers F1 - F10 and tests windowed
     (`doc/plans/terrain_content_follow.md` "Build order").
-33. Simple game (a character controller shared by the player and the
-    bots, a test level of terrain and kit shapes): being built on the
-    planner's recommendations G1 - G6; continue at the first unbuilt step
-    of `doc/plans/simple_game.md` "Build order".
+33. Simple game: built through step 10; waits for the user's windowed
+    test and review of rulings G1 - G10 (`doc/plans/simple_game.md`
+    "User's windowed test", "Rulings").
 
 ## Quest session follow-ups
 
@@ -419,6 +418,18 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   drop the outline cache (`Level_kits::on_scene_materials_changed()` runs
   only when a Material itself is the inserted or removed item), so a layout
   naming such a material keeps its outline until its next value change.
+- Deleting a selected node with a rigid body and undoing the delete logs
+  "node <name> already in physics disabled nodes"
+  (`Scene_root`'s selection handling in `scene/scene_root.cpp`): the
+  restored node is still listed as acquired by the selection.
+- A bot blocked by another bot reports `stuck` and stays until its next
+  planning event (`doc/editor/character_controller.md` "Bots"); in a
+  round the game's rules give it the player's position again after each
+  stuck time, outside a round nothing does. Local avoidance is in
+  `doc/plans/simple_game.md` "Later".
+- The navigation mesh may join a ledge in (`max_climb`, `max_climb` + the
+  cell height], which the character does not climb; a bot sent over one
+  ends `stuck` (`doc/editor/character_test_level.md`).
 - Kit shapes: `nature.hill` takes at most 60 segments (the triangle ceiling
   binds at every in-range value), so a piece saved with 61 - 64 segments
   no longer reads its parameters; for the user to rule whether such pieces
@@ -731,26 +742,28 @@ carrying 1,000 items.
   needs a wrapper that starts the editor and sets its `PORT`.
 - `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
   failed once of two runs on Linux headless (2026-11-20); not looked into.
-- `level_tools_verify.py` depends on which windows the tracked
-  `config/editor/desktop_windows.json` shows: with `"operations": false`
-  twelve Brush tool hover / click placement checks fail (`--only-brush-normal`),
-  and with `"asset_browser": false` one Create > Level Kit node-row click
-  fails (`--only-create-menu`); four `ctest -L editor` cases
-  (`imgui_click_focuses_a_text_field...`, `imgui_hover_and_scroll...`,
-  `imgui_scroll_to_item...`, `capture_screenshot_annotates_imgui_items`)
-  fail the same way. `ERHE_DEFAULT_LAYOUT=1` covers the dock layout only.
-  To look at: why a hidden window changes viewport hover and clicks, and
-  whether scripted runs should take their window set from the run and not
-  from the file. `level_tools_verify.py --cwd <dir>` runs against a copy of
-  the committed config until then.
-- Linux headless Release tree, 2026-11-20, with locally modified
-  `config/editor/desktop_windows.json` and `editor_settings.json` in the
-  working tree: `level_tools_verify.py --only-brush-normal` fails 11 of 51
-  (the pointer over the slab hovers the origin, clicks place nothing),
-  `--only-create-menu` 1 of 48 (Create > Level Kit > Basic > Block on a node
-  row), and `ctest -L editor` 4 `Mcp_test.imgui_*` / `capture_screenshot_annotates_imgui_items`
-  tests ("No item labelled 'Merge'"). Cause not looked into; first check
-  whether they pass with the committed config files.
+- `ERHE_DEFAULT_LAYOUT=1` covers the dock layout only: window visibility
+  comes from the tracked `config/editor/desktop_windows.json` (and settings
+  from `editor_settings.json`), so a windowed session's edits to them change
+  scripted runs. With `"operations": false` twelve Brush tool hover / click
+  placement checks of `level_tools_verify.py --only-brush-normal` fail (11
+  of 51 on a Linux Release tree), with `"asset_browser": false` one Create >
+  Level Kit node-row click of `--only-create-menu`. A file that hides
+  `Viewport_window 1` and shows `Viewport_window 2` fails eight
+  `ctest -L editor` cases on both macOS headless trees (2026-12-01:
+  `injected_pointer_click_selects_the_mesh_under_it`,
+  `mouse_wheel_over_a_viewport_zooms_the_camera`,
+  `mouse_drag_on_a_transform_handle_moves_the_selection`,
+  `imgui_click_focuses_a_text_field_that_type_text_edits`,
+  `imgui_hover_and_scroll_act_on_the_resolved_target`,
+  `imgui_scroll_to_item_brings_a_clipped_item_into_view`,
+  `capture_screenshot_annotates_imgui_items`,
+  `property_row_is_addressable_by_its_label`), which pass with the
+  committed file. A test launcher could take the window set from the run,
+  as `ERHE_DEFAULT_LAYOUT` does the dock layout; until then
+  `level_tools_verify.py --cwd <dir>` runs against a copy of the committed
+  config. To look at: why a hidden Operations window changes viewport hover
+  and clicks.
 - Deterministic clock and no time-based sleeps (AGENTS.md "Waiting for the
   editor: no time-based sleeps"; `doc/testing.md` "Verify scripts"). The
   scripts that launch the editor through `prepared_asset_verify.Editor` and
@@ -785,11 +798,6 @@ carrying 1,000 items.
   building it from scratch takes about 5 minutes. `ERHE_VERIFY` /
   `ERHE_FATAL` stay active; `assert()` and the libraries' debug checks do
   not.
-
-- The tracked config files `desktop_windows.json` and
-  `editor_settings.json` still change a headless run when a windowed session
-  modified them; a test launcher could ignore them as `ERHE_DEFAULT_LAYOUT`
-  does the dock layout.
 
 ## Editor features
 

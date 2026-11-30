@@ -462,7 +462,7 @@ radians (yaw 0 faces -Z, "Types").
   refused); `bot_speed_scale` sets `Character.bot_speed_scale`. Returns
   `{scene_name, node, node_id, kind, overrides, settings, bot}` with the
   resolved settings and bot values (`{speed_scale}`).
-- `game_play {scene_name, player_node_id}` / `game_stop {scene_name}` /
+- `game_play {scene_name, player_node_id, round, player_driver}` / `game_stop {scene_name}` /
   `get_game_state {scene_name}`: "Play"; each returns `{scene_name, playing,
   character_count, playing_count, step_count, simulation_running}` and the
   fields of `doc/editor/game.md` "MCP", plus `stopped` (it was playing) from
@@ -546,8 +546,8 @@ stuck time short of the slowest legitimate progress).
 `scripts/character_verify.py` (`--editor <binary>`, default the macOS or
 Linux headless Debug editor) launches the headless editor through
 `prepared_asset_verify.Editor` (`doc/testing.md` "Verify scripts") and runs
-its check groups; it is extended by the later steps of
-`doc/plans/simple_game.md`. Group `--only-basic`: in a new scene with a
+its check groups in one editor, in the order below; without an `--only-*`
+argument it runs all of them. Group `--only-basic`: in a new scene with a
 static box floor, `character_create` makes a player with two overrides whose
 capsule takes the navigation agent defaults, under a "Carrier" node;
 `character_set_input` is refused before play; `game_play` starts one
@@ -572,8 +572,7 @@ Group `--only-stations` (`--level <file>`, `--trace <station>`) runs the
 stations of the character test level (`doc/editor/character_test_level.md`):
 every station's character at once, one fixed step per editor frame under
 manual time, so every step is read, and the navigation mesh against each
-outcome (R4). Group `--only-play` plays the test level with a player
-(`doc/editor/game.md` "Verification"); it exits the editor, so it runs last.
+outcome (R4).
 
 Group `--only-bots` opens the test level, builds its navigation mesh and runs
 bots under manual time, one fixed step per editor frame, every step of every
@@ -610,6 +609,9 @@ a play with the level's player and a bot following a goal reports the
 drivers `player` and `bot`, and `character_set_input` is refused for the bot.
 The group logs no warning or error, and `character_set_goal` is refused
 before play and for a character of kind `player`. Both backends pass.
+
+Groups `--only-game` and `--only-play` follow (`doc/editor/game.md`
+"Verification"); the play group exits the editor, so it runs last.
 
 ## Future work
 

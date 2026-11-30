@@ -501,6 +501,28 @@ TEST(Character, walks_over_a_box_edge_ending_on_another_box_top_at_a_constant_he
     EXPECT_EQ(record.not_on_ground_steps, 0);
 }
 
+TEST(Character, walks_across_the_seam_of_a_compound_of_two_abutting_boxes_at_a_constant_height)
+{
+    // The seam between two sub-shapes of one body is no bump.
+    Character_scene scene;
+    Compound_shape_create_info compound_create_info;
+    for (const float x : {-2.0f, 2.0f}) {
+        compound_create_info.children.push_back(Compound_child{
+            .shape     = ICollision_shape::create_box_shape_shared(glm::vec3{2.0f, 0.5f, 2.0f}),
+            .transform = Transform{glm::mat3{1.0f}, glm::vec3{x, 0.0f, 0.0f}}
+        });
+    }
+    scene.add_body(ICollision_shape::create_compound_shape_shared(compound_create_info), glm::vec3{0.0f, -0.5f, 0.0f});
+    ICharacter* character = scene.add_character(glm::vec3{-2.0f, 0.0f, 0.0f});
+    walk_at_240_hz(scene, *character, glm::vec3{0.0f}, 30);
+    ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+    const Walk_record record = walk_at_240_hz(scene, *character, glm::vec3{4.0f, 0.0f, 0.0f}, 180);
+    EXPECT_GT(character->get_position().x, 0.5f);
+    EXPECT_NEAR(record.min_y, 0.0f, 1.0e-3f);
+    EXPECT_NEAR(record.max_y, 0.0f, 1.0e-3f);
+    EXPECT_EQ(record.not_on_ground_steps, 0);
+}
+
 namespace {
 
 // Walks at a ledge of the given height, its face at x = 2, for 1.5 s at 4 m/s; where the feet end and how high they rose.
@@ -1210,6 +1232,86 @@ TEST(Character, slides_past_the_foot_corner_of_a_ramp_too_steep_to_walk)
     walk_at_240_hz(scene, *character, 4.0f * direction, 240);
     EXPECT_LT(character->get_position().x, -1.0f);
     EXPECT_LT(character->get_position().y, 0.05f);
+}
+
+namespace {
+
+// Jolt's CharacterVirtualSettings::mCharacterPadding and Box3d_character's contact margin.
+constexpr float c_character_contact_distance{0.02f};
+
+class Plane_walk_record
+{
+public:
+    float min_gap            {1.0e9f};
+    float max_gap            {-1.0e9f};
+    int   not_on_ground_steps{0};
+};
+
+// Steps of step_dt, composed as walk_at_240_hz(); the gap is the bottom sphere's distance from the plane less its radius.
+auto walk_on_plane(
+    Character_scene&  scene,
+    ICharacter&       character,
+    const glm::vec3   walk_velocity,
+    const int         step_count,
+    const float       step_dt,
+    const glm::vec3   plane_point,
+    const glm::vec3   plane_normal,
+    const float       radius
+) -> Plane_walk_record
+{
+    Plane_walk_record record;
+    for (int i = 0; i < step_count; ++i) {
+        glm::vec3 velocity = walk_velocity;
+        if (character.get_ground_state() == Character_ground_state::on_ground) {
+            velocity = along_floor(character, walk_velocity);
+        } else {
+            velocity.y = character.get_linear_velocity().y + (gravity.y * step_dt);
+        }
+        character.set_linear_velocity(velocity);
+        character.update(step_dt);
+        scene.m_world->update_fixed_step(step_dt);
+        const glm::vec3 center = character.get_position() + glm::vec3{0.0f, radius, 0.0f};
+        const float     gap    = glm::dot(center - plane_point, plane_normal) - radius;
+        record.min_gap = std::min(record.min_gap, gap);
+        record.max_gap = std::max(record.max_gap, gap);
+        if (character.get_ground_state() != Character_ground_state::on_ground) {
+            ++record.not_on_ground_steps;
+        }
+    }
+    return record;
+}
+
+} // anonymous namespace
+
+// Catches: internal edges of a planar walkable slope felt as bumps or ledges by a walk crossing them at an angle - the
+// grid lines and the cells' diagonals - uphill and downhill, at the editor's 240 Hz and at 60 Hz.
+TEST(Character, walks_diagonally_across_a_tessellated_walkable_slope_on_the_plane)
+{
+    const float     angle        = glm::radians(30.0f);
+    const float     rise         = glm::tan(angle);
+    const glm::vec3 plane_normal = glm::normalize(glm::vec3{-rise, 1.0f, 0.0f});
+    const float     radius       = 0.3f;
+    const glm::vec3 diagonal     = glm::normalize(glm::vec3{1.0f, 0.0f, -1.0f});
+    for (const int rate : {240, 60}) {
+        const float step_dt = 1.0f / static_cast<float>(rate);
+        Character_scene scene;
+        add_height_grid_mesh(scene, -6.0f, 6.0f, -6.0f, 6.0f, 0.25f, [rise](const float x, const float) -> float { return x * rise; });
+        ICharacter* character = scene.add_character(glm::vec3{-3.0f, (-3.0f * rise) + (radius * ((1.0f / glm::cos(angle)) - 1.0f)) + 0.005f, 3.0f});
+        walk_on_plane(scene, *character, glm::vec3{0.0f}, rate / 4, step_dt, glm::vec3{0.0f}, plane_normal, radius);
+        ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground) << rate << " Hz";
+        const glm::vec3 start = character->get_position();
+        // 1.5 s at 4 m/s uphill toward +x -z, then back down.
+        const Plane_walk_record up   = walk_on_plane(scene, *character,  4.0f * diagonal, (3 * rate) / 2, step_dt, glm::vec3{0.0f}, plane_normal, radius);
+        const glm::vec3         apex = character->get_position();
+        const Plane_walk_record down = walk_on_plane(scene, *character, -4.0f * diagonal, (3 * rate) / 2, step_dt, glm::vec3{0.0f}, plane_normal, radius);
+        EXPECT_GT(apex.x - start.x, 3.0f) << rate << " Hz";
+        EXPECT_LT(character->get_position().x - apex.x, -3.0f) << rate << " Hz";
+        for (const Plane_walk_record& record : {up, down}) {
+            EXPECT_EQ(record.not_on_ground_steps, 0) << rate << " Hz";
+            EXPECT_GE(record.min_gap, -1.0e-3f) << rate << " Hz";
+            EXPECT_LE(record.max_gap, c_character_contact_distance) << rate << " Hz";
+        }
+    }
 }
 
 // Catches: trial placement that counts a character's body, its touch sensor or a sensor as an obstacle, though nothing

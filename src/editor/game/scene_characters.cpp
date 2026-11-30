@@ -929,8 +929,14 @@ void Scene_characters::after_world_step()
         }
     }
     m_trigger_enters.clear();
+    const std::size_t pickup_event_count = static_cast<std::size_t>(std::count_if(
+        m_round_events.begin(), m_round_events.end(),
+        [](const Round_event& round_event) { return round_event.kind == Round_event_kind::pickup; }
+    ));
     Round_step_result result{};
     m_game.apply_step(m_round_events, result);
+    // The round plays and each listed pickup is one not collected yet, so each one collects.
+    ERHE_VERIFY(result.collected_count == pickup_event_count);
     if (result.collected_count > 0) {
         for (const Round_event& round_event : m_round_events) {
             if (round_event.kind == Round_event_kind::pickup) {

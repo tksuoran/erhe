@@ -249,11 +249,13 @@ Backends:
   `StartTrackingContactChanges()` and `FinishTrackingContactChanges()` for the floor sticking
   rule above (`jolt/jolt_character.cpp`), with stair stepping up `max_climb`, stick to floor down
   `max_climb`, a supporting volume of the
-  bottom hemisphere, Jolt's active-edge test for triangle meshes (no
-  `mEnhancedInternalEdgeRemoval`: its contacts carry a face's normal while the sweep that validates each move
-  meets the same edge with the edge's normal, so at a convex edge between two steep triangles, such as a terrain
-  ramp's foot corner, the solver slides along the face and the sweep cuts every slide to nothing and the character
-  stops dead), and the world's
+  bottom hemisphere, Jolt's active-edge test for triangle meshes, and no `mEnhancedInternalEdgeRemoval`:
+  with it on, at a convex edge between two steep triangles (a terrain ramp's foot corner) a face hit drops the
+  neighbouring triangle's edge contact, leaving only the face plane, and the sweep that validates each move then
+  meets that edge and cuts every slide to zero, so the character stops dead. With it off, internal edges are
+  removed only by the active-edge test within one welded triangle mesh: a ghost contact at the seam between the
+  sub-shapes of one compound body, or at an edge of a mesh with unwelded vertices, is not removed (the flat seam
+  of a compound of two abutting boxes is walked level, see the tests below). The character uses the world's
   temporary allocator, so a steady-state `update()` allocates nothing of its own. The character
   is created with zero `mMass` and `mMaxStrength`, since `CharacterVirtual` pushes once per contact
   in each of its moves (up to three times the bound per step, through the stair
@@ -309,8 +311,11 @@ Backends:
 Tests: `test/test_character.cpp`, run on both simulating backends (standing, slopes under and
 over the limit, sticking to a slope walking down, sliding down steep ground, a wall, a ceiling, pushing within the force bound, the collision filter, a
 sensor, falling off an edge, falling at g off an edge above a steep face at 240 Hz, a triangle mesh floor,
-a tessellated flat mesh floor, two abutting boxes and a box edge ending on another box's coplanar
-top walked at a constant feet height and on the ground every step, a tessellated 50 degree mesh
+a tessellated flat mesh floor, two abutting boxes, the seam of a compound of two abutting boxes and a
+box edge ending on another box's coplanar top walked at a constant feet height and on the ground every
+step, a tessellated 30 degree mesh slope walked up and down diagonally across its edges at 240 and
+60 Hz on the ground every step with the capsule's gap to the plane within the 0.02 m contact distance
+(Jolt's character padding, Box3D's contact margin), a tessellated 50 degree mesh
 ramp not climbed, a ledge of `max_climb` climbed and one 0.02 m higher not, a sweep of ledges climbed
 from 0.05 m to `max_climb` and none from 0.02 m above it to the capsule's height, the ground body leaving the world and being
 destroyed, the achieved velocity, teleport, determinism, the push bound per update and per body,

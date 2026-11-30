@@ -1682,12 +1682,15 @@ def viewport_point(editor, viewport):
 def outside_point(editor, viewport):
     """The center of the largest shown, non-child ImGui window that lies within the OS window and does not overlap the
     viewport's rectangle: a place the pointer can leave the viewport to whatever the window set is. None without one."""
+    host = next((h for h in editor.call("get_imgui_hosts", {})["hosts"] if h["default"]), None)
+    if host is None:
+        return None
     vx0, vy0 = viewport["x"], viewport["y"]
     vx1, vy1 = vx0 + viewport["width"], vy0 + viewport["height"]
     best = None
     for window in shown_windows(editor):
         x0, y0, w, h = window["x"], window["y"], window["width"], window["height"]
-        if (x0 < 0.0) or (y0 < 0.0):
+        if (x0 < 0.0) or (y0 < 0.0) or (x0 + w > host["width"]) or (y0 + h > host["height"]):
             continue
         if (x0 < vx1) and (vx0 < x0 + w) and (y0 < vy1) and (vy0 < y0 + h):
             continue

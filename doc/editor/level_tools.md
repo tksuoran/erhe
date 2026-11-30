@@ -274,7 +274,8 @@ a `Brush`. `get_brush(values)` returns the cached brush or makes it:
   authored flag `Editor_item_flags::pass_through` (saved by name): the
   mesh is no ground, neither navigation input (`doc/editor/navigation.md`
   "Input") nor a surface for snap to surface and the support report
-  ("Surface placement").
+  ("Surface placement"). Game characters walk the pieces' bodies
+  (`doc/editor/character_controller.md`, `doc/editor/character_test_level.md`).
 - Kit brushes belong to no content library: a scene file carries pieces and
   no kit brushes. Every piece of one mesh key shares the brush's geometry,
   part primitives, GPU buffers and collision shape.
