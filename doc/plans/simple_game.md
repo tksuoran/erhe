@@ -1,6 +1,6 @@
 # Simple game: a character controller, a test level, a player and bots
 
-Status: proposed
+Status: in progress
 
 The plan for a small playable game inside the editor. Its key requirement
 is one basic character controller that moves the player's character and the
@@ -18,7 +18,7 @@ toward goals of their own. The game is deliberately small: its purpose is
 to prove the character controller, the level content and the navigation
 mesh against each other, and to give later gameplay work a base.
 
-The game rule (question G2) is a collection game: the player gathers the
+The game rule (ruling G2) is a collection game: the player gathers the
 pickups placed on the level, the bots chase the player, and a bot that
 touches the player sends the player back to the start.
 
@@ -93,7 +93,7 @@ touches the player sends the player back to the start.
   and teleport. The Box3D backend implements it when Box3D offers a mover
   of the same kind, and the null backend implements a character that moves
   by its wanted velocity without collision; until then the game needs
-  `ERHE_PHYSICS_LIBRARY=jolt` (question G3 holds the alternative).
+  `ERHE_PHYSICS_LIBRARY=jolt` (ruling G3 holds the alternative).
 - D2 `Character_controller` is the game-facing layer over `ICharacter`. It
   turns a `Character_input` into the wanted velocity: acceleration and
   braking on the ground, reduced control in the air, gravity, the jump
@@ -178,7 +178,7 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
 
 ## Build order
 
-1. The user's rulings on "For the user to rule on".
+1. The rulings ("Rulings").
 2. `erhe::physics`: `ICharacter` (D1) and the scene queries (D6), Jolt and
    null backends, unit tests, `CHANGELOG.md`, `doc/erhe/physics.md`.
 3. `Character_controller` and its types (D2) with unit tests.
@@ -196,13 +196,13 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
     links from the documents this plan extends), then the user's windowed
     test.
 
-Steps 2 - 6 deliver the key requirement on their own and are worth landing
-before the rulings on G2 and G4 are needed.
+Steps 2 - 6 deliver the key requirement on their own.
 
-## For the user to rule on
+## Rulings
 
-Each question carries the planner's recommendation; step 1 collects the
-answers.
+User, 2026-11-30: "You choose, work independently". Each ruling is the
+planner's recommendation, built on; the user reviews them with the
+windowed test.
 
 - G1 Where the game lives. Recommended: a play state of the editor (D5),
   since the terrain, the level kit and the navigation mesh are editor code.
