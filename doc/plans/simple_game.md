@@ -1,0 +1,240 @@
+# Simple game: a character controller, a test level, a player and bots
+
+Status: proposed
+
+The plan for a small playable game inside the editor. Its key requirement
+is one basic character controller that moves the player's character and the
+bots alike. It extends [../editor/editor.md](../editor/editor.md) and builds
+on [../erhe/physics.md](../erhe/physics.md),
+[../editor/terrain.md](../editor/terrain.md),
+[../editor/level_tools.md](../editor/level_tools.md) and
+[../editor/navigation.md](../editor/navigation.md).
+
+## Goal
+
+A user opens the test level, enters play, and walks a character over a
+height field terrain and level kit pieces while bots walk the same level
+toward goals of their own. The game is deliberately small: its purpose is
+to prove the character controller, the level content and the navigation
+mesh against each other, and to give later gameplay work a base.
+
+The game rule (question G2) is a collection game: the player gathers the
+pickups placed on the level, the bots chase the player, and a bot that
+touches the player sends the player back to the start.
+
+## Requirements
+
+- R1 (key): a basic character controller is designed and implemented. It
+  moves an upright capsule through the scene's physics world from a
+  `Character_input` (R3) at each fixed step:
+  - walks on ground up to the maximum slope and slides down steeper ground;
+  - steps up ledges up to the maximum climb (the steps of a kit stairs);
+  - stays on the ground walking down slopes and stairs;
+  - falls under the world's gravity and jumps;
+  - is stopped by walls and slides along them;
+  - pushes dynamic bodies with a bounded force;
+  - reports its state: grounded or airborne, ground normal, ground body,
+    velocity.
+- R2: the controller collides with what the scene already collides with: the
+  terrain chunks' triangle mesh bodies (`doc/editor/terrain.md`
+  "Collision") and the kit pieces' bodies (triangle mesh, convex hull and
+  box; `doc/editor/level_tools.md` "Kit brushes"). No collision data is
+  authored for the game alone.
+- R3: one controller, two drivers. `Character_input` holds the wanted move
+  direction on the ground plane, the wanted facing, the speed scale, and the
+  jump request. The controller reads a `Character_input` and nothing else
+  about who drives it. The player's driver fills it from the input
+  commands; a bot's driver fills it from its path. A player's character and
+  a bot's character are the same `Character_controller` type with the same
+  code path, and differ in their driver and their `Character_settings`
+  values only.
+- R4: the capsule and the walk limits come from one place. Radius, height,
+  maximum slope and maximum climb default to the scene's navigation settings
+  (`agent_radius`, `agent_height`, `agent_max_slope`, `agent_max_climb`;
+  `doc/editor/navigation.md` "Settings"), so a path the navigation mesh
+  offers is a path the controller can walk.
+- R5: a test level holds a height field terrain and level kit shapes, laid
+  out as stations that each exercise one item of R1 ("Test level"). A
+  script builds it, so it is rebuilt when a shape or the terrain changes.
+- R6: bots plan with the scene's navigation mesh
+  (`Navigation_mesh::find_path()`, "Islands and queries") and follow the
+  path's corners through `Character_input`.
+- R7: the controller steps in the physics fixed step, under
+  `Scene_root::get_physics_step_mutex()`, and with
+  `ERHE_DETERMINISTIC_CLOCK=1` a run is the same on every run and machine.
+  A steady-state step allocates nothing (`AGENTS.md` "Run-time Memory
+  Allocation Discipline").
+- R8: every requirement above has an automated check that runs on the
+  headless build ("Verification").
+
+## What exists and what is missing
+
+| Need | State |
+|---|---|
+| Collision of the terrain and the kit pieces | Built: static bodies in the scene's physics world |
+| Capsule shape | Built: `ICollision_shape::create_capsule_shape()` |
+| Trigger volumes (pickups, the bot's touch) | Built: `IWorld::set_on_trigger_enter()` / `set_on_trigger_exit()` |
+| Fixed step and deterministic clock | Built: `Time::for_each_fixed_step`, `ERHE_DETERMINISTIC_CLOCK` |
+| Path queries | Built on desktop: `find_nearest_point()`, `find_path()`; absent on Android (`ERHE_USE_DETOUR` is off there) |
+| Scene queries of the physics world | Missing: `IWorld` has the two trial placement overlap tests only; no ray cast, shape cast or contact query |
+| A kinematic character | Missing in `erhe::physics`. Jolt ships `CharacterVirtual` |
+| Play state of the editor | Missing: the simulation runs or pauses, but nothing routes input to a character, follows it with a camera, or restores the scene afterwards |
+| A character's visual | A capsule mesh is enough for this plan; rigs, skins and animation playback exist for a later animated character |
+
+## Design
+
+- D1 Controller on the backend's character. `erhe::physics` gets
+  `ICharacter`, created by `IWorld::create_character()` from a
+  `Character_create_info` (capsule, maximum slope, maximum climb, mass,
+  push force, collision filter). The Jolt backend implements it with
+  `JPH::CharacterVirtual` and its extended update (stair stepping, stick to
+  floor). `ICharacter` exposes: set the wanted velocity, step, read
+  position, ground state, ground normal, ground body and ground velocity,
+  and teleport. The Box3D backend implements it when Box3D offers a mover
+  of the same kind, and the null backend implements a character that moves
+  by its wanted velocity without collision; until then the game needs
+  `ERHE_PHYSICS_LIBRARY=jolt` (question G3 holds the alternative).
+- D2 `Character_controller` is the game-facing layer over `ICharacter`. It
+  turns a `Character_input` into the wanted velocity: acceleration and
+  braking on the ground, reduced control in the air, gravity, the jump
+  impulse, coyote time and jump buffering in fixed steps, the turn rate
+  toward the wanted facing. Its types (`Character_input`,
+  `Character_settings`, `Character_state`, `Character_controller`) depend on
+  `erhe::physics` and glm only, so their unit tests build without the
+  editor (the precedent is `editor_navigation_tests`).
+- D3 Drivers. `Character_driver` is the interface with one call,
+  `update(const Character_state&, Character_input&)`, run once per fixed
+  step before the controller. `Player_driver` reads the game's input
+  commands (move axes, look, jump; keyboard and mouse first) and the
+  camera's yaw. `Bot_driver` owns a goal and a caller-owned
+  `Navigation_path_result`, steers toward the next corner and requests a
+  jump never (the navigation mesh has no jump links). A bot plans again
+  when its goal moves farther than a threshold, when it leaves its path,
+  and when it reaches the path's end; those are the events, so no plan
+  runs per step.
+- D4 Characters in the scene. A character is an item on a node: its kind
+  (player or bot), its `Character_settings` overrides and, for a bot, its
+  behaviour values. The node is where the character starts; in play the
+  controller writes the node's transform after the physics steps, where
+  `Node_physics_system` writes the bodies' (`doc/editor/scene.md`). The item
+  is saved with the scene like the navigation seeds are.
+- D5 Play state. `Play` enters from the editor's edit state: it saves the
+  physics world state (`IWorld::save_state()`) and the transforms of the
+  nodes the game moves, creates the controllers and drivers, routes the
+  game's commands ahead of the tools, and switches the hovered viewport to
+  a follow camera (third person, an orbit boom shortened by a ray cast of
+  D6 so level geometry does not hide the character). `Stop` removes the
+  controllers and restores the saved state. Edit state stays as it is
+  today.
+- D6 Scene queries. `IWorld` gets `cast_ray()` and `cast_shape()` with a
+  collision filter, filling a caller-owned result. The follow camera, the
+  bots' line of sight and the test level checks use them.
+- D7 Game rules. Pickups and the bots' touch are sensor bodies read through
+  the trigger events. `Game` holds the score, the start point and the play
+  result, and draws a small ImGui HUD. It updates on the trigger events and
+  on the play state changes.
+- D8 MCP. `character_create`, `character_set_input`, `character_set_goal`,
+  `get_character_state`, `game_play`, `game_stop`, `get_game_state` let a
+  script drive and read everything a user can, which is what the verify
+  script uses.
+
+## Test level
+
+`scripts/creations/` gets a script that builds the level through the MCP
+server (`erhe-creations` skill) and saves it as a scene; a document under
+`doc/editor/` lists the stations, as
+`doc/editor/joint_constraint_test_asset.md` does for the joint stations.
+
+- Terrain: one height field with a flat start area, a ramp at half the
+  slope limit, a ramp just under the limit, a ramp just over it, a bowl,
+  a ridge and a steep cliff.
+- Level kit: a floor with walls and a doorway as wide as the capsule plus a
+  margin, a stairs layout onto a platform, a ramp piece, a bridge over a
+  terrain gap, a ledge at the maximum climb and one just above it, a low
+  ceiling at the capsule height and one just under it, rocks (convex hull
+  collision) to walk around, and a few dynamic boxes to push.
+- Navigation: a seed at the start area and a built navigation mesh, so the
+  stations a bot must reach lie on the reachable area and the ones it must
+  not (over the slope limit, above the climb limit) lie off it.
+- Game content: a player start, three bot starts, the pickups.
+
+## Verification
+
+- Unit tests (`erhe_physics` tests for `ICharacter`, a controller test
+  executable for D2): on shapes built in the test - a plane, a slope under
+  and over the limit, a step under and over the climb, a wall, a ceiling, a
+  dynamic box - each item of R1 holds, and two runs of the same inputs give
+  bit-equal positions.
+- `scripts/character_verify.py`, on the headless build with
+  `ERHE_DETERMINISTIC_CLOCK=1` and `ERHE_DEFAULT_LAYOUT=1`, opens the test
+  level and, per station, drives a character with `character_set_input`
+  and reads `get_character_state` until the awaited state or a timeout: it
+  arrives where R1 says it does and stays out where R1 says it is stopped.
+  Group `--only-bots`: each bot reaches a goal across the terrain and the
+  kit pieces, and reports no path to an unreachable one. Group
+  `--only-game`: a scripted play collects every pickup and ends in the win
+  state; a second one is touched by a bot and returns to the start.
+- The user's windowed test: play the level with keyboard and mouse.
+
+## Build order
+
+1. The user's rulings on "For the user to rule on".
+2. `erhe::physics`: `ICharacter` (D1) and the scene queries (D6), Jolt and
+   null backends, unit tests, `CHANGELOG.md`, `doc/erhe/physics.md`.
+3. `Character_controller` and its types (D2) with unit tests.
+4. Scene integration: the character item, the fixed step drive, the node
+   writeback, a debug visualization of the capsule and the ground state,
+   the character MCP tools (D4, D8).
+5. The test level script, its scene and its document ("Test level").
+6. `character_verify.py`, the controller stations. R1 and R2 are met here.
+7. Play state, `Player_driver`, the follow camera (D3, D5).
+8. `Bot_driver` and `character_set_goal`; the `--only-bots` group (D3, R6).
+9. Game rules, pickups, HUD; the `--only-game` group (D7).
+10. Final pass: the full unit test executables, the full verify script,
+    `ctest`, the documents (one for the character controller and one for
+    the game under `doc/editor/`, indexed in `doc/README.md`, with the
+    links from the documents this plan extends), then the user's windowed
+    test.
+
+Steps 2 - 6 deliver the key requirement on their own and are worth landing
+before the rulings on G2 and G4 are needed.
+
+## For the user to rule on
+
+Each question carries the planner's recommendation; step 1 collects the
+answers.
+
+- G1 Where the game lives. Recommended: a play state of the editor (D5),
+  since the terrain, the level kit and the navigation mesh are editor code.
+  Alternative: a separate executable beside `src/example`, which first
+  needs the terrain item, the kit pieces and the navigation mesh moved into
+  libraries.
+- G2 The game rule. Recommended: the collection game of "Goal".
+  Alternatives: tag (bots flee, the player catches them), or a race against
+  the bots between two points.
+- G3 The controller's collision core. Recommended: D1, the backend's
+  character (Jolt `CharacterVirtual`), which brings stair stepping and
+  floor sticking that are costly to get right. Alternative: only the
+  queries of D6 in `erhe::physics` and a collide-and-slide loop of erhe's
+  own on top, which runs the same on every backend and costs several steps
+  more.
+- G4 The camera. Recommended: third person with an orbit boom. Alternative:
+  first person.
+- G5 Input. Recommended: keyboard and mouse now; a gamepad and the Quest
+  controllers in "Later".
+- G6 The character's look. Recommended: a capsule mesh with a facing mark
+  now; an animated rigged character in "Later".
+
+## Later
+
+- Bots on Android / Quest: needs Detour there
+  (`doc/plans/navigation_mesh.md` U6), and play in the headset with the
+  controllers as the player's driver.
+- An animated character: a rig, walk / run / jump / fall animations blended
+  from `Character_state`.
+- Moving platforms: the controller follows a kinematic ground body's
+  velocity.
+- Jump links and drop-downs in the navigation mesh (Detour off-mesh
+  connections), so bots jump.
+- Local avoidance between bots (Detour crowd).
+- Gamepad input.

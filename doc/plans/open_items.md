@@ -17,7 +17,8 @@ ask the user which to pick. Item 14 starts with writing its plan. Items 15,
 17, 18 and 20 wait for the user's review. Item 21 continues at its final pass. Item 22 waits
 for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
-being built and wait for the user's review of their rulings.
+being built and wait for the user's review of their rulings. Item 33
+waits for the user's rulings.
 
 0. The user rulings on the D8 coder decisions ("Prepared assets" below,
    `doc/plans/prepared_assets_design.md` D8).
@@ -131,6 +132,9 @@ being built and wait for the user's review of their rulings.
     the planner's recommendations, as item 31; the user reviews the
     answers F1 - F10 and tests windowed
     (`doc/plans/terrain_content_follow.md` "Build order").
+33. Simple game (a character controller shared by the player and the
+    bots, a test level of terrain and kit shapes): the user's rulings G1 -
+    G6, then the build order (`doc/plans/simple_game.md`).
 
 ## Quest session follow-ups
 

@@ -1239,4 +1239,5 @@ The HTTP server (cpp-httplib) runs on a background thread. All requests are queu
 - Parallel part construction: `doc/plans/parallel_editor_init.md`
 - Keyframing and timeline: `doc/plans/animation_keyframing.md`
 - Dope sheet and curve editor: `doc/plans/timeline_editor.md`
+- Simple game, character controller and play state: `doc/plans/simple_game.md`
 - Render thread: headset verification, upload job queue and OpenGL, Metal audit: `doc/editor/render_thread.md` "Future work"
