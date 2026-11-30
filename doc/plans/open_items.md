@@ -675,8 +675,6 @@ carrying 1,000 items.
   `terrain_create` takes about 7 s in one MCP call against the client's
   10 s timeout; with another editor run beside it the whole run stops
   with TimeoutError (2026-11-30). Run it alone.
-- `scripts/pvs_verify.py` heavy section admits 0 meshes: the world-space
-  bake keeps every mesh with node physics in node space.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
   the script attaches to whatever editor holds port 3743.
 - `Mcp_test.property_row_is_addressable_by_its_label` fails in the
