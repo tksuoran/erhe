@@ -1035,6 +1035,12 @@ def undo_viewport(rig: Rig, count=1):
         rig.e.key("z", ["ctrl"])
 
 
+def undo_recorded(rig: Rig, depth_before):
+    """undo_viewport() for each entry recorded since `depth_before`: a drag that
+    ends in its start pose records nothing (doc/editor/transform.md "Undo record")."""
+    undo_viewport(rig, rig.e.undo_depth() - depth_before)
+
+
 def circle(radius, steps):
     """A closed circle in the world XZ plane through the drag start."""
     return [[radius * (math.cos(t) - 1.0), 0.0, radius * math.sin(t)]
@@ -1826,6 +1832,7 @@ def section_8(rig: Rig):
     # the start pose.
     rig.pose(BENT)
     start = rig.snapshot()
+    depth = rig.e.undo_depth()
     a = [0.4, -0.3, 0.2]
     path = ramp(a, 6) + [add(a, d) for d in ([0.3, 0.0, 0.0], [0.3, 0.3, -0.2], [0.0, 0.3, -0.4], [0.0, 0.0, 0.0])]
     path += [scale(a, 1.0 - ((i + 1) / 6)) for i in range(6)]
@@ -1837,7 +1844,7 @@ def section_8(rig: Rig):
     check_true("8.2 Solve From 'Drag Start' (the default): the same target by two paths gives the same pose, "
                "back at the start the start pose",
                (revisit < 1.0e-3) and (back < 1.0e-3), f"revisit difference={revisit:.2e} deg back-at-start difference={back:.2e} deg")
-    undo_viewport(rig)
+    undo_recorded(rig, depth)
 
     solve_from_check(rig)
     pole_ease_check(rig)
@@ -1851,7 +1858,9 @@ def solve_from_check(rig: Rig):
     the way under Solve From 'Previous Step' - the end pose differs from the
     start pose by more than 1 degree on some bone - where 'Drag Start'
     restores the start pose; no step of either moves a joint more than
-    JUMP_RATIO times the target's step; each drag is one undo step."""
+    JUMP_RATIO times the target's step. The Previous Step drag is one undo
+    step; the Drag Start drag ends in its start pose and records nothing
+    (doc/editor/transform.md "Undo record")."""
     e = rig.e
     rig.pose(BENT)
     start = rig.snapshot()
@@ -1868,7 +1877,7 @@ def solve_from_check(rig: Rig):
         depth = e.undo_depth()
         samples = rig.translate_drag(TIP, path, sample=rig.snapshot)
         undo_steps = e.undo_depth() - depth
-        undo_viewport(rig)
+        undo_recorded(rig, depth)
         back = max(q_angle_deg(start["rotations"][b], samples[-1]["rotations"][b]) for b in BONES)
         largest = 0.0
         previous_state = start
@@ -1885,8 +1894,8 @@ def solve_from_check(rig: Rig):
     ok_prev, back_prev, ratio_prev, undo_prev = run("Previous Step")
     ok_start, back_start, ratio_start, undo_start = run("Drag Start")  # also restores the default
     check_true("8.4 Solve From 'Previous Step': out of reach and back ends in a different pose (> 1 deg on some bone), "
-               "'Drag Start' restores the start pose; each drag is one undo step",
-               ok_prev and ok_start and (back_prev > 1.0) and (back_start < 1.0e-3) and (undo_prev == 1) and (undo_start == 1),
+               "'Drag Start' restores the start pose; the Previous Step drag is one undo step, the Drag Start drag records nothing",
+               ok_prev and ok_start and (back_prev > 1.0) and (back_start < 1.0e-3) and (undo_prev == 1) and (undo_start == 0),
                f"combo ok={ok_prev and ok_start} Previous Step back-at-start difference={back_prev:.2f} deg, "
                f"Drag Start {back_start:.2e} deg; undo steps {undo_prev} / {undo_start}")
     check_true(f"8.4 Solve From: no step of either drag moves a joint more than {JUMP_RATIO:.0f}x the target's step",
@@ -1981,9 +1990,10 @@ def pole_ease_check(rig: Rig):
     gradually - its angle off the pole is (1 - w) times the drag-start angle,
     w = min(d / (Pole Ease Distance * reach), 1), so it falls from the start
     angle to 0 and stays 0 once w reaches 1 - and dragging back to the start
-    restores the start pose (Solve From 'Drag Start'); one undo step. The
-    'Pole Ease Distance' row is shown only while Ease In is chosen. Pole
-    Alignment goes back to 'Snap' afterwards."""
+    restores the start pose (Solve From 'Drag Start'), so that drag records
+    nothing (doc/editor/transform.md "Undo record"), and the same drag released
+    at its far end is one undo step. The 'Pole Ease Distance' row is shown
+    only while Ease In is chosen. Pole Alignment goes back to 'Snap' afterwards."""
     e = rig.e
     rig.clear_settings()
     rig.pose(BENT)
@@ -2013,8 +2023,12 @@ def pole_ease_check(rig: Rig):
     start_off = swivel_to(start["positions"], pole_position)
     depth = e.undo_depth()
     samples = rig.translate_drag(TIP, path, sample=rig.snapshot)
-    undo_steps = e.undo_depth() - depth
-    undo_viewport(rig)
+    undo_back = e.undo_depth() - depth
+    undo_recorded(rig, depth)
+    depth = e.undo_depth()
+    rig.translate_drag(TIP, path[:steps])
+    undo_out = e.undo_depth() - depth
+    undo_recorded(rig, depth)
 
     worst_curve = 0.0
     worst_on_pole = 0.0
@@ -2035,15 +2049,16 @@ def pole_ease_check(rig: Rig):
     hidden_again = e.find_item("Transform", "Pole Ease Distance") is None
     rig.set_prop("bone_1", "Ik.pole_target", None)
     check_true("8.5 Pole Alignment 'Ease In': the bend's angle off the pole falls from the start angle as (1 - w) of it "
-               "and is 0 once w reaches 1; back at the start the start pose; one undo step; "
+               "and is 0 once w reaches 1; back at the start the start pose, recording nothing; the drag released "
+               "at its far end is one undo step; "
                "'Pole Ease Distance' shown only under Ease In",
                ok and restored and hidden_under_snap and shown_under_ease and hidden_again
                and (worst_curve <= 2.0) and (worst_on_pole <= 2.0) and (increases == 0)
-               and (back < 1.0e-3) and (undo_steps == 1),
+               and (back < 1.0e-3) and (undo_back == 0) and (undo_out == 1),
                f"combo ok={ok and restored}, row hidden/shown/hidden={hidden_under_snap}/{shown_under_ease}/{hidden_again}; "
                f"start {start_off:+.1f} deg off the pole, largest deviation from (1 - w) x start={worst_curve:.2f} deg, "
                f"off the pole at w >= 1 <= {worst_on_pole:.2f} deg, increases={increases}; "
-               f"back-at-start difference={back:.2e} deg; undo steps {undo_steps}")
+               f"back-at-start difference={back:.2e} deg; undo steps back at the start {undo_back}, at the far end {undo_out}")
 
 
 # The random sweep: settings per bone, one of these, drawn per scenario.
