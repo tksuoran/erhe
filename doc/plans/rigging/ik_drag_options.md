@@ -416,7 +416,9 @@ combos in the Transform window, as a user does:
    pole decreases from the drag-start angle to 0 as `w` grows and is 0 once
    `w` reaches 1; dragging back to the start restores the start pose (Drag
    Start).
-4. Each option combination above is one undo step per drag.
+4. Each option combination above is one undo step per drag that ends off
+   its start pose; a drag that ends in its start pose records nothing
+   (`doc/editor/transform.md` "Undo record").
 5. The unit tests of `ik_apply_pole` cover the weight: 0 leaves the positions
    untouched, 1 is the full swivel, 0.5 half the angle.
 

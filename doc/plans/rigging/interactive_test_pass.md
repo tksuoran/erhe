@@ -285,15 +285,17 @@ Measured (checks 8.1 - 8.6):
    in the Move tool's combo: a drag pulling the chain straight out of reach
    and back to its start ends in a pose more than 1 degree off the start
    pose on some bone, where "Drag Start" restores the start pose; no step of
-   either drag moves a joint more than 5 times the target's step, and each
-   drag is one undo step. The check leaves Solve From at "Drag Start".
+   either drag moves a joint more than 5 times the target's step; the
+   "Previous Step" drag is one undo step and the "Drag Start" drag, which
+   ends in its start pose, records nothing. The check leaves Solve From at "Drag Start".
 5. Pole Alignment "Ease In" (`ik_drag_options.md` 3.6 criterion 3), chosen
    in the Move tool's combo with Pole Ease Distance 0.4 typed into its
    slider, a pole on `bone_1` 60 degrees off the start bend: over a drag of
    the hand straight toward the root, the bend's angle off the pole is
    (1 - w) times the drag-start angle, w = min(d / (0.4 * reach), 1), so it
    falls to 0 and stays there once w reaches 1; back at the start the start
-   pose; one undo step. The Pole Ease Distance row is shown only while Ease
+   pose, and that drag records nothing; the same drag released at its far
+   end is one undo step. The Pole Ease Distance row is shown only while Ease
    In is chosen. The check leaves Pole Alignment at "Snap".
 6. Mid-Chain Drag "Pin Chain End" (`ik_drag_options.md` 3.6 criterion 1),
    chosen in the Move tool's combo: dragging `bone_1` along the circle that

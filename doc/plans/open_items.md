@@ -666,11 +666,6 @@ carrying 1,000 items.
   `parsers/physics_import.cpp` are never filled since the fastgltf 1.0
   port (its collider geometry has no node): remove them or keep them for
   a later format.
-- `scripts/ik_interactive_pass_verify.py` section 8: checks 8.4 and 8.5
-  fail on Linux ("Previous Step back-at-start difference=0.00 deg; undo
-  steps 0 / 0"), the same in a `--section 7 --section 8` run and in a full
-  run (69 pass, 2 fail); not investigated. The section never ran on Linux
-  before.
 - With nothing explicitly active and several scenes open, the hovered
   view's scene becomes the active scene without an
   `Active_scene_changed_message` (`Selection::get_active_scene_root()`,
@@ -724,11 +719,6 @@ carrying 1,000 items.
   called from `properties.cpp`), and the script selects the material without
   expanding that node. The script also has no port or editor option: it
   needs a wrapper that starts the editor and sets its `PORT`.
-- `curve_verify.py` fails 1 of 157 on Linux headless (2026-11-20): "a
-  magenta curve_selected_color ... draw the selected curve magenta at the
-  next start (848 vs 0)". Reported cause, not confirmed: the curve tool's
-  point gizmos (commit "curve tool: the pointer brings a translate gizmo to
-  the nearest point") cover most of the selected curve in the image.
 - `ctest -L editor`: `Mcp_test.undo_of_gltf_import_clears_the_animation_target`
   failed once of two runs on Linux headless (2026-11-20); not looked into.
 - `level_tools_verify.py` depends on which windows the tracked
