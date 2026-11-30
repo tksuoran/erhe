@@ -976,7 +976,10 @@ void Transform_tool::adjust_translation(const glm::vec3 translation)
         return;
     }
     m_last_drag_translation = translation;
-    if (translation == glm::vec3{0.0f}) {
+    // Under Solve From 'Previous Step' the pose back at the start depends on the path (R26): IK solves it.
+    const bool ik_solves_from_previous_step =
+        m_ik_drag.is_active() && (m_ik_drag.get_options().solve_from == Ik_solve_from::previous_step);
+    if ((translation == glm::vec3{0.0f}) && !ik_solves_from_previous_step) {
         // The step's pose is the start pose exactly; the surface options snap it as any step.
         restore_start_entries();
         apply_drag_surface_step();

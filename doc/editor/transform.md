@@ -204,7 +204,10 @@ either, `all_paths` included), and a moved layout's preview ends as at any
 record. An identity delta - an unmoved pointer, a pointer back on the press
 pixel, an unmoved box scale face, a value edited back to its start - puts
 every entry back at its drag-start pose exactly (`restore_start_pose()`)
-rather than recomposing it, so it compares equal. A zero translate step with
+rather than recomposing it, so it compares equal. A zero translate step of an
+IK drag under Solve From 'Previous Step' is the exception: IK solves it from
+the previous step's pose, which depends on the path
+(`doc/plans/rigging/ik_drag_options.md` R26). A zero translate step with
 surface snap or orient on then snaps to the surface as any step does (`doc/editor/level_tools.md`
 "Transform tool"): a hovering piece snaps and records, a snapped one stays
 equal. The connector snap does not snap a drag that has not moved
