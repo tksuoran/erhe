@@ -73,6 +73,13 @@ indistinguishable from a real one to every consumer.
   and `null_window` answers `get_cursor_position()` with (0, 0) and keeps no
   modifier state, so an injected button or wheel event is preceded by a move
   event to its position rather than relying on the window's own cursor.
+- `Context_window::set_mouse_wheel_direction()` (`Mouse_wheel_direction`
+  `normal` or `inverted`) negates both axes of every device wheel step
+  before it becomes an input event; injected events are left as they are.
+- On macOS the system turns Shift + a vertical wheel step into a horizontal
+  scroll; `handle_mouse_wheel_event()` gives it back as a vertical step
+  (Shift held, `y` 0, `x` not 0), so a Shift + wheel binding reads `y` on
+  every platform.
 - Relative-hold consumers (`set_cursor_relative_hold()`, fly camera mouse
   look) read `dx` / `dy` off move events, so an injected move fills them;
   `null_window` ignores the hold request itself.

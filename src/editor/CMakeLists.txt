@@ -1343,6 +1343,8 @@ set(_config_sources
     ${_config_out}/scene_export_settings.cpp
     ${_config_out}/light_cluster_binning.hpp
     ${_config_out}/light_cluster_binning.cpp
+    ${_config_out}/mouse_wheel_direction_setting.hpp
+    ${_config_out}/mouse_wheel_direction_setting.cpp
     ${_config_out}/radiance_cascades_merge_mode.hpp
     ${_config_out}/radiance_cascades_merge_mode.cpp
     ${_config_out}/radiance_cascades_direction_jitter.hpp

@@ -168,6 +168,12 @@ extern auto c_str(Mouse_button button) -> const char*;
 [[nodiscard]] extern auto mouse_button_from_string(std::string_view name) -> Mouse_button;
 #pragma endregion Keycode
 
+// How a device wheel step reaches the input events (doc/erhe/window.md "Mouse wheel direction").
+enum class Mouse_wheel_direction : unsigned int {
+    normal = 0,
+    inverted
+};
+
 enum class Input_event_type : unsigned int {
     no_event                =  0,
     key_event               =  1,

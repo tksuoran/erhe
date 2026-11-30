@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::window`: `Context_window::set_mouse_wheel_direction()` with `Mouse_wheel_direction` (`normal`, `inverted`)
+  negates device wheel steps; on macOS a Shift + vertical wheel step, which the system delivers as a horizontal
+  scroll, is an input event with the step in `y`.
+
 - `erhe::scene_renderer`: the depth pull (`doc/erhe/scene_renderer.md` "Depth pull") - `Base_render_parameters::depth_pull`,
   the camera block field `depth_pull` (`Camera_struct::depth_pull`) and the trailing `depth_pull` argument of
   `Camera_buffer::update()` and `update_views()`; `Content_wide_line_record::depth_pull`, the `depth_pull` argument of

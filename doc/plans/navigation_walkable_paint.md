@@ -235,6 +235,32 @@ Step 6 is built too: the span tops ("Span tops"), the setting
    group, and the whole suites run again only when such a fix touches
    shared code.
 
+## State on 2026-11-30
+
+Built and committed on the branch `terrain`, unpushed: the brush radius
+down to 0, the visualization's depth bias, polygon painting, the span
+tops, and the mouse wheel direction setting with the macOS Shift + wheel
+step (`doc/editor/input_bindings.md` "Mouse wheel direction"; the user
+tested the wheel windowed: "works ok").
+
+Run per unit on the headless Metal Debug tree only: `editor_navigation_tests`,
+`scripts/navigation_verify.py` (108 of 108 after the span tops), the
+`--only-navigation` and `--only-walkability-tool` groups of
+`scripts/terrain_verify.py` (with a longer MCP request timeout,
+`doc/plans/open_items.md` "Verify scripts").
+
+For the final pass, not run yet: the whole of `scripts/terrain_verify.py`
+(its radius refusal check sends -0.2 since the radius limit is 0), `ctest`,
+the GPU unit tests (`erhe_scene_renderer_gpu_tests` compiles with the
+depth pull, never run), the Vulkan and OpenGL builds, the windowed Debug
+tree, a headset view of the depth pull.
+
+Open with the user: the windowed test of the Navigation Paint tool, the
+depth bias and the span tops ("User test"); whether the terrain's
+walkability layer is removed ("Polygon painting", open point); whether a
+Clear during an open paint stroke is refused (it makes the stroke's undo a
+logged no-op).
+
 ## User test
 
 Windowed, on a terrain with a sculpted plateau and a seed on the ground:

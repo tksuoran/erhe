@@ -54,6 +54,15 @@ user test are `doc/plans/terrain.md`, `doc/plans/terrain_design.md` and
   coder is out of context, reruns the step's group and says in the report
   that the change was not reviewed again.
 
+- For a list of requested changes the orchestrator makes the small ones
+  itself and gives each larger one to an Opus coder, reviewing the diff
+  itself: "Use opus coder, you review" and "Small code changes you can do
+  yourself" (user, 2026-11-30). Rulings the request leaves open go into
+  the plan with the orchestrator's choice, for the user to review at the
+  windowed test.
+- For a windowed test the user asks for the Metal 4 Release editor
+  (`build_xcode_metal4`, 2026-11-30).
+
 ## Review workflow traps
 
 - A reviewer that probes the built editor over MCP finds what a diff read

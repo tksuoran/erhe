@@ -170,6 +170,11 @@ void Context_window::handle_mouse_button_event(int64_t timestamp, int button, bo
     static_cast<void>(pressed);
 }
 
+void Context_window::set_mouse_wheel_direction(Mouse_wheel_direction)
+{
+    // No device wheel.
+}
+
 void Context_window::handle_mouse_wheel_event(int64_t timestamp, float x, float y)
 {
     static_cast<void>(timestamp);

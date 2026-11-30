@@ -109,6 +109,7 @@ public:
 
     void set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback);
     void inject_input_event                  (const Input_event& event);
+    void set_mouse_wheel_direction           (Mouse_wheel_direction direction);
 
     [[nodiscard]] auto get_modifier_mask () const -> Key_modifier_mask;
     [[nodiscard]] auto get_device_pointer() const -> void*; // This would be an ID3D11Device, HGLRC/GLXContext, ID3D12Device, etc
@@ -197,6 +198,7 @@ private:
     bool                       m_is_window_visible             {false};
     bool                       m_mouse_inside_window           {false};
     bool                       m_use_raw_mouse                 {false};
+    Mouse_wheel_direction      m_mouse_wheel_direction         {Mouse_wheel_direction::normal};
     Window_configuration       m_configuration;
     float                      m_pixel_density             {1.0f};
     float                      m_last_mouse_x             {0.0f};

@@ -97,3 +97,11 @@ opened from the Window menu or the Settings window's User Interface group
 
 `Mcp_test.set_command_bindings_replaces_the_default_chord` rebinds Undo to
 Ctrl+U through these tools and checks the chords with `key_press`.
+
+## Mouse wheel direction
+
+The Settings window's "Mouse Wheel Direction" (`Editor_settings_config::mouse_wheel_direction`,
+`Mouse_wheel_direction_setting`: `platform_default`, `normal`, `inverted`) sets which way a device
+wheel step counts for the tools and the user interface alike. `platform_default` is inverted on
+macOS and normal elsewhere. `apply_mouse_wheel_direction()` gives it to the window at startup and
+at the combo's edit (`doc/erhe/window.md`); wheel events injected over MCP are not inverted.

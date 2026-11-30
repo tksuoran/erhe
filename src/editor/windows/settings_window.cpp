@@ -26,6 +26,9 @@
 #include "config/generated/culling_classification.hpp"
 #include "config/generated/indirect_diffuse_source.hpp"
 #include "config/generated/light_cluster_binning.hpp"
+#include "config/generated/mouse_wheel_direction_setting.hpp"
+#include "erhe_window/window.hpp"
+#include "erhe_window/window_event_handler.hpp"
 #include "config/generated/graph_node_previews_config_serialization.hpp"
 #include "config/generated/grid_config_serialization.hpp"
 #include "config/generated/hotbar_config_serialization.hpp"
@@ -88,6 +91,19 @@
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 namespace editor {
+
+void apply_mouse_wheel_direction(erhe::window::Context_window& window, const Mouse_wheel_direction_setting setting)
+{
+#if defined(__APPLE__)
+    const bool platform_inverted = true;
+#else
+    const bool platform_inverted = false;
+#endif
+    const bool inverted =
+        (setting == Mouse_wheel_direction_setting::inverted) ||
+        ((setting == Mouse_wheel_direction_setting::platform_default) && platform_inverted);
+    window.set_mouse_wheel_direction(inverted ? erhe::window::Mouse_wheel_direction::inverted : erhe::window::Mouse_wheel_direction::normal);
+}
 
 Settings_window::Settings_window(
     erhe::imgui::Imgui_renderer& imgui_renderer,
@@ -864,6 +880,11 @@ void Settings_window::imgui()
             // render nodes' light binning (doc/plans/clustered_lights.md C4).
             static_cast<void>(imgui_enum_combo("##", settings.light_cluster_binning));
         }, "Where the light cluster lists of clustered light shading are binned: a compute pass on the GPU, or the CPU on the render thread. Both produce the same lists.");
+        add_entry(Property_row_id::settings_mouse_wheel_direction, "Mouse Wheel Direction", [this, &settings](){
+            if (imgui_enum_combo("##", settings.mouse_wheel_direction)) {
+                apply_mouse_wheel_direction(*m_context.context_window, settings.mouse_wheel_direction);
+            }
+        }, "Which way a mouse wheel step counts, for the tools and the user interface alike. The platform default inverts it on macOS.");
         add_config_section(settings.camera_controls);
         // Default Visual Style for new viewports - shown near the top since it
         // is one of the more commonly edited sections.

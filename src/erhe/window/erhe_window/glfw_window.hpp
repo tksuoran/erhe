@@ -109,6 +109,7 @@ public:
 
     void set_input_event_synthesizer_callback(std::function<void(Context_window& context_window)> callback);
     void inject_input_event                  (const Input_event& event);
+    void set_mouse_wheel_direction           (Mouse_wheel_direction direction);
 
     void set_text_input_area(int x, int y, int w, int h);
     void start_text_input   ()                          ;
@@ -134,6 +135,7 @@ private:
     bool                     m_is_mouse_captured   {false};
     bool                     m_is_window_visible   {false};
     bool                     m_use_raw_mouse       {false};
+    Mouse_wheel_direction    m_mouse_wheel_direction{Mouse_wheel_direction::normal};
     GLFWcursor*              m_mouse_cursor        [Mouse_cursor_COUNT]{};
     Window_configuration     m_configuration;
     double                   m_last_mouse_x        {0.0};

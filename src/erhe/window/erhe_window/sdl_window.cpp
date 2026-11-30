@@ -1593,8 +1593,24 @@ void Context_window::handle_mouse_button_event(int64_t timestamp, int button, bo
     );
 }
 
+void Context_window::set_mouse_wheel_direction(const Mouse_wheel_direction direction)
+{
+    m_mouse_wheel_direction = direction;
+}
+
 void Context_window::handle_mouse_wheel_event(int64_t timestamp, float x, float y)
 {
+#if defined(__APPLE__)
+    // macOS turns Shift + vertical wheel into a horizontal scroll (SDL negates x): give the vertical step back.
+    if (((get_modifier_mask() & Key_modifier_bit_shift) != 0) && (y == 0.0f) && (x != 0.0f)) {
+        y = -x;
+        x = 0.0f;
+    }
+#endif
+    if (m_mouse_wheel_direction == Mouse_wheel_direction::inverted) {
+        x = -x;
+        y = -y;
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::mouse_wheel_event,

@@ -116,9 +116,12 @@ being built and wait for the user's review of their rulings.
     (`doc/plans/terrain_design_2_3.md` "Final pass"); unpushed. The user
     decides the two points at the end of that section and the push.
 30. Navigation mesh on terrain: steep ground as an area, a smooth
-    automatic border and painted walkability. Steps 1 to 5 are built; the
-    user's windowed test is next, then the final pass
-    (`doc/plans/navigation_walkable_paint.md` "Build order").
+    automatic border, polygon painting (the Navigation Paint tool), the
+    visualization's depth bias and the span tops. All built; the user's
+    windowed test is under way, then the user's ruling on the terrain's
+    walkability layer and the final pass
+    (`doc/plans/navigation_walkable_paint.md` "Build order" and "State on
+    2026-11-30").
 31. Terrain surface materials, first round (tint and wetness painting,
     macro variation): built on the planner's recommendations (user,
     2026-11-30: "Work independently, i'll review later"); the user reviews
@@ -675,6 +678,10 @@ carrying 1,000 items.
   `terrain_create` takes about 7 s in one MCP call against the client's
   10 s timeout; with another editor run beside it the whole run stops
   with TimeoutError (2026-11-30). Run it alone.
+- `scripts/terrain_verify.py` on a Debug editor on macOS: `terrain_create`
+  of the navigation and walkability tool groups takes longer than the
+  client's 10 s request timeout (2026-11-30). The groups pass with a longer
+  timeout; the script needs one of its own for that call.
 - `scripts/viewport_input_focus_verify.py` needs `--launch`: without it
   the script attaches to whatever editor holds port 3743.
 - `Mcp_test.property_row_is_addressable_by_its_label` fails in the

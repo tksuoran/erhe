@@ -2972,6 +2972,7 @@ public:
 
             // Window and graphics context creation - in main thread
             m_window = create_window(m_graphics_config, m_window_config, m_editor_settings);
+            apply_mouse_wheel_direction(*m_window, m_editor_settings.mouse_wheel_direction);
 
 #if defined(ERHE_XR_LIBRARY_OPENXR)
             // First-phase OpenXR initialization: build Xr_instance before the

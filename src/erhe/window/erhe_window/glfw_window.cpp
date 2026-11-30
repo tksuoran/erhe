@@ -949,8 +949,17 @@ void Context_window::handle_mouse_button_event(int64_t timestamp_ns, int button,
     );
 }
 
+void Context_window::set_mouse_wheel_direction(const Mouse_wheel_direction direction)
+{
+    m_mouse_wheel_direction = direction;
+}
+
 void Context_window::handle_mouse_wheel_event(int64_t timestamp_ns, double x, double y)
 {
+    if (m_mouse_wheel_direction == Mouse_wheel_direction::inverted) {
+        x = -x;
+        y = -y;
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::mouse_wheel_event,

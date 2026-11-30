@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Editor_settings_config",
-    version=26,
+    version=27,
     short_desc="Editor settings",
     long_desc="Runtime-editable settings saved to editor_settings.json.",
     developer=False,
@@ -92,6 +92,16 @@ struct("Editor_settings_config",
         field("threading",            StructRef("Threading_config"),     added_in=1),
         # Background offline-compiler analysis (doc/editor/shader_analytics.md).
         field("shader_analytics",     StructRef("Shader_analytics_config"), added_in=14),
+        field(
+            "mouse_wheel_direction",
+            EnumRef("Mouse_wheel_direction_setting"),
+            added_in=27,
+            default="Mouse_wheel_direction_setting::platform_default",
+            short_desc="Mouse Wheel Direction",
+            long_desc="Which way a mouse wheel step counts, for the tools and the user interface alike: the platform default inverts it on macOS, where the system reverses the wheel.",
+            visible=True,
+            developer=False
+        ),
         field(
             "post_processing",
             Bool,

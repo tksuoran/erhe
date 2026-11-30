@@ -13,7 +13,14 @@ namespace erhe::imgui { class Imgui_windows; }
 
 struct Graphics_preset_entry;
 
+namespace erhe::window { class Context_window; }
+
+enum class Mouse_wheel_direction_setting : unsigned int;
+
 namespace editor {
+
+// Gives the window the direction the setting names: platform_default is inverted on macOS and normal elsewhere.
+void apply_mouse_wheel_direction(erhe::window::Context_window& window, Mouse_wheel_direction_setting setting);
 
 class App_context;
 class App_message_bus;

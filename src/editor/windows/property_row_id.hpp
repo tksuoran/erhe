@@ -228,6 +228,7 @@ enum class Property_row_id : uint32_t
     settings_pvs_stream_radius,
     settings_content_draws,
     settings_light_cluster_binning,
+    settings_mouse_wheel_direction,
     settings_viewport,
     settings_clear_color,
     settings_indirect_diffuse,
