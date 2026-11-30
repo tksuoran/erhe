@@ -205,7 +205,7 @@ into a scene. Every function runs on whichever thread owns the
   which asserts it with `ERHE_VERIFY`; callers taking outside input (the
   terrain tool, MCP) test it first: every field finite, the shape one of
   `Brush_shape` (`is_valid_brush_shape()`) and the radius in
-  (0, `get_max_dab_radius(spacing)`], 256 sample spacings
+  [0, `get_max_dab_radius(spacing)`], 256 sample spacings
   (`max_dab_radius_samples`). The radius bound keeps the dab's samples
   within 513 x 513 (the scratch adds a border of one) and its dirty chunks
   within 9 x 9; the sample range is clamped to the allocated bounds in float
@@ -582,7 +582,7 @@ The painted part of a terrain's walkability for the navigation mesh
   rectangle of samples whose value changed and, with a
   `Walkability_stroke_record`, captures their tiles first, as `apply_dab()`
   does. `is_valid_walkability_dab()` is its precondition (`ERHE_VERIFY`):
-  centre, radius and centre height finite, the radius in (0,
+  centre, radius and centre height finite, the radius in [0,
   `get_max_dab_radius()`], the shape and the value of their enums.
 
 ## Color layer

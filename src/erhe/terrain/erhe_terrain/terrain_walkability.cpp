@@ -28,7 +28,7 @@ auto is_valid_walkability_dab(const Terrain_data& terrain, const Walkability_dab
 {
     return
         std::isfinite(dab.center.x) && std::isfinite(dab.center.y) &&
-        std::isfinite(dab.radius) && (dab.radius > 0.0f) && (dab.radius <= get_max_dab_radius(terrain.get_sample_spacing())) &&
+        std::isfinite(dab.radius) && (dab.radius >= 0.0f) && (dab.radius <= get_max_dab_radius(terrain.get_sample_spacing())) &&
         is_valid_brush_shape(dab.shape) && std::isfinite(dab.center_height) &&
         is_valid_walkability(dab.value);
 }

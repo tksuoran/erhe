@@ -231,7 +231,7 @@ static constexpr int max_dab_radius_samples = 256;
 // The allocated samples a dab of this centre and radius can reach, clamped in float before the conversion to int;
 // the shared geometry of the height and surface dabs.
 [[nodiscard]] auto get_dab_sample_rectangle(const Terrain_data& terrain, glm::vec2 center, float radius) -> Sample_rectangle;
-// The fields every dab has are finite and the radius is in (0, get_max_dab_radius()].
+// The fields every dab has are finite and the radius is in [0, get_max_dab_radius()].
 [[nodiscard]] auto is_valid_dab_shape(const Terrain_data& terrain, glm::vec2 center, float radius, float strength, float falloff, float time_step) -> bool;
 
 // Caller-owned buffers of apply_dab(), reused from dab to dab.
@@ -244,7 +244,7 @@ public:
 };
 
 // Every field finite, the shape and the patch anchor values of their enums and the radius in
-// (0, get_max_dab_radius()]: the precondition of apply_dab() and apply_smudge_dab().
+// [0, get_max_dab_radius()]: the precondition of apply_dab() and apply_smudge_dab().
 [[nodiscard]] auto is_valid_brush_dab(const Terrain_data& terrain, const Brush_dab& dab) -> bool;
 
 // Applies one valid dab, not a smudge, to the allocated samples and returns the rectangle of samples it changed; a

@@ -32,7 +32,7 @@ public:
     std::vector<Walkability>  samples;
 };
 
-// Every field finite, the shape and the value of their enums, the radius in (0, get_max_dab_radius()].
+// Every field finite, the shape and the value of their enums, the radius in [0, get_max_dab_radius()].
 [[nodiscard]] auto is_valid_walkability_dab(const Terrain_data& terrain, const Walkability_dab& dab) -> bool;
 
 // Applies one valid dab and returns the rectangle of samples whose value changed; with a record, the tiles are

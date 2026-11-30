@@ -635,7 +635,7 @@ TEST(Terrain_walkability_death_test, rejects_invalid_input)
     Terrain_data terrain{1.0f, 64};
     static_cast<void>(terrain.add_region(glm::ivec2{0, 0}));
     EXPECT_FALSE(erhe::terrain::is_valid_walkability(static_cast<Walkability>(3)));
-    EXPECT_FALSE(erhe::terrain::is_valid_walkability_dab(terrain, Walkability_dab{.radius = 0.0f}));
+    EXPECT_FALSE(erhe::terrain::is_valid_walkability_dab(terrain, Walkability_dab{.radius = -1.0f}));
     EXPECT_FALSE(erhe::terrain::is_valid_walkability_dab(terrain, Walkability_dab{.radius = 300.0f}));
     EXPECT_FALSE(erhe::terrain::is_valid_walkability_dab(terrain, Walkability_dab{.value = static_cast<Walkability>(7)}));
     EXPECT_TRUE (erhe::terrain::is_valid_walkability_dab(terrain, Walkability_dab{}));

@@ -1007,7 +1007,8 @@ edit keeps every other change of the stack out until the stroke is recorded.
 - The stroke reports its dab count and the most chunks one rebuild built.
 
 Brush limits (`terrain/terrain_settings.hpp`, one definition for the tool,
-its Tool Properties widgets and MCP): radius 0.5 .. 200 m and at most
+its Tool Properties widgets and MCP): radius 0 .. 200 m (a brush of
+radius 0 changes only a sample exactly under its centre) and at most
 `get_max_dab_radius()` of the terrain's spacing (`get_max_brush_radius()`:
 256 sample spacings, 64 m at 0.25 m), sculpt strength 0.01 .. 100 (for
 smudge the pickup rate per second of the patch's cells), spray strength 0.01 ..
@@ -1308,8 +1309,9 @@ the section, or without the fields of a later version, reads the defaults.
   circles to the new heights. The release of the stroke's button ends the stroke (one
   undo entry, or none when nothing changed). Escape cancels it. Losing the
   tool's priority ends an open stroke as a release does.
-- Shift and the wheel scale the radius by 1.1 per step within 0.5 .. 200 m
-  (T4.3). A change of a value, by the wheel or a Tool Properties widget,
+- Shift and the wheel scale the radius by 1.1 per step within 0 .. 200 m
+  (T4.3): a step down from under 0.01 m gives 0, a step up from there starts
+  at 0.01 m. A change of a value, by the wheel or a Tool Properties widget,
   applies to the open stroke's next dab and to the brush at once; a stroke
   follows its own button's operation and entry and keeps its layer (an
   operation of the other layer applies from the next stroke), and a newly

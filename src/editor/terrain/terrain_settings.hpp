@@ -54,7 +54,7 @@ static constexpr float       max_height_map_scale     = 1.0e4f;
 static constexpr float       max_height_map_offset    = 1.0e6f;
 
 // The brush limits of the Terrain tool and MCP terrain_stroke (doc/editor/terrain.md "Terrain tool").
-static constexpr float       min_brush_radius         = 0.5f;
+static constexpr float       min_brush_radius         = 0.0f;
 static constexpr float       max_brush_radius         = 200.0f;
 static constexpr float       min_brush_strength       = 0.01f;
 static constexpr float       max_brush_strength       = 100.0f;
@@ -64,6 +64,7 @@ static constexpr float       max_brush_time_step      = 1.0f;
 static constexpr float       max_tool_dab_time_step   = 0.05f;
 static constexpr std::size_t max_stroke_point_count   = 4096;
 static constexpr float       brush_radius_wheel_step  = 1.1f;
+static constexpr float       brush_radius_wheel_floor = 0.01f; // the wheel steps between 0 and this in one step
 
 // Spray strength: full blends per second (doc/editor/terrain.md "Terrain tool").
 static constexpr float       min_spray_strength       = 0.01f;

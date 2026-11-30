@@ -538,7 +538,7 @@ TEST(Terrain_color_death_test, rejects_invalid_input)
     Terrain_data terrain{1.0f, 64};
     static_cast<void>(terrain.add_region(glm::ivec2{0, 0}));
     EXPECT_TRUE (erhe::terrain::is_valid_color_dab(terrain, Color_dab{}));
-    EXPECT_FALSE(erhe::terrain::is_valid_color_dab(terrain, Color_dab{.radius = 0.0f}));
+    EXPECT_FALSE(erhe::terrain::is_valid_color_dab(terrain, Color_dab{.radius = -1.0f}));
     EXPECT_FALSE(erhe::terrain::is_valid_color_dab(terrain, Color_dab{.radius = 300.0f}));
     EXPECT_FALSE(erhe::terrain::is_valid_color_dab(terrain, Color_dab{.strength = std::nanf("")}));
     EXPECT_FALSE(erhe::terrain::is_valid_color_dab(terrain, Color_dab{.operation = static_cast<Color_operation>(3)}));

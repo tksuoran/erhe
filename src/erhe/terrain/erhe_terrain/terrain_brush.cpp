@@ -114,7 +114,7 @@ auto is_valid_dab_shape(
 {
     return
         std::isfinite(center.x) && std::isfinite(center.y) &&
-        std::isfinite(radius) && (radius > 0.0f) && (radius <= get_max_dab_radius(terrain.get_sample_spacing())) &&
+        std::isfinite(radius) && (radius >= 0.0f) && (radius <= get_max_dab_radius(terrain.get_sample_spacing())) &&
         std::isfinite(strength) && std::isfinite(falloff) && std::isfinite(time_step);
 }
 

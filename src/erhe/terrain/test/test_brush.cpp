@@ -686,6 +686,8 @@ TEST(Terrain_brush_death_test, rejects_non_finite_dabs)
         large.radius = 256.5f;
         EXPECT_FALSE(erhe::terrain::is_valid_brush_dab(terrain, large));
         large.radius = 0.0f;
+        EXPECT_TRUE(erhe::terrain::is_valid_brush_dab(terrain, large));
+        large.radius = -1.0f;
         EXPECT_FALSE(erhe::terrain::is_valid_brush_dab(terrain, large));
         large.radius = 1.0f;
         large.falloff = nan;

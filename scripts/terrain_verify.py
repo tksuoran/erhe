@@ -2098,7 +2098,7 @@ def run_sculpt(editor, scene):
     for label, arguments in (
         ("an empty point list",                 {"points": []}),
         ("4097 points",                         {"points": [sculpt_world(20.0, 20.0)] * 4097}),
-        ("a radius below 0.5 m",                {"radius": 0.2}),
+        ("a radius below 0 m",                  {"radius": -0.2}),
         ("a radius above 200 m",                {"radius": 250.0}),
         ("an unknown operation",                {"operation": "dig"}),
         ("an operation that is not a string",   {"operation": 5}),

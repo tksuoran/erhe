@@ -843,7 +843,9 @@ auto Terrain_tool::adjust_radius(const float wheel_steps) -> bool
     if (!is_enabled() || (scene_view == nullptr) || !is_pointer_in_view(*scene_view) || (wheel_steps == 0.0f) || !std::isfinite(wheel_steps)) {
         return false;
     }
-    set_radius(m_config.radius * std::pow(brush_radius_wheel_step, wheel_steps));
+    const float base   = (wheel_steps > 0.0f) ? std::max(m_config.radius, brush_radius_wheel_floor) : m_config.radius;
+    const float scaled = base * std::pow(brush_radius_wheel_step, wheel_steps);
+    set_radius(((wheel_steps < 0.0f) && (scaled < brush_radius_wheel_floor)) ? 0.0f : scaled);
     return true;
 }
 
