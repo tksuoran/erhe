@@ -208,7 +208,10 @@ So moving a node, editing its mesh, adding or removing a mesh or editing a
 setting invalidates it at the edit, and the undo makes it valid again
 (R3.3); nothing is compared per frame. The form is available when every
 admitted node is valid and neither the scene nor the settings changed since
-the bake. A new bake makes the missing items and reinstalls the form. The
+the bake. A bake that admits no node (every mesh carries physics, as in a
+level of kit pieces) installs an empty form that is available too: it draws
+every mesh from its source, and the PVS bakes on it (`doc/editor/pvs.md`
+"Bake"). A new bake makes the missing items and reinstalls the form. The
 status of `doc/editor/prepared_assets.md` "Status" follows the same change
 sites and counts the World-space mesh items present and missing.
 

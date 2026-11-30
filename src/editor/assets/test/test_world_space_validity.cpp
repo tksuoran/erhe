@@ -170,3 +170,15 @@ TEST_F(World_space_validity_test, undone_scene_and_settings_changes_restore_avai
     EXPECT_FALSE(validity.get_status().settings_changed);
     EXPECT_TRUE(validity.get_status().is_available());
 }
+
+// A bake that admits no node (every mesh carries physics) still installs a form: the PVS bakes on it.
+TEST(World_space_validity, a_bake_that_admits_no_node_is_available)
+{
+    editor::World_space_validity validity;
+    EXPECT_FALSE(validity.get_status().is_available());
+    validity.reset(nullptr, {}, "settings-a");
+    const editor::World_space_form_status status = validity.get_status();
+    EXPECT_TRUE(status.baked);
+    EXPECT_EQ(status.admitted_count, 0u);
+    EXPECT_TRUE(status.is_available());
+}

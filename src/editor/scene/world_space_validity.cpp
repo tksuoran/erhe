@@ -35,7 +35,7 @@ namespace {
 
 auto World_space_form_status::is_available() const -> bool
 {
-    return baked && (admitted_count > 0) && (missing_count == 0) && !scene_changed && !settings_changed;
+    return baked && (missing_count == 0) && !scene_changed && !settings_changed;
 }
 
 auto World_space_validity::Entry::is_valid() const -> bool
