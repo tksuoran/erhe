@@ -169,6 +169,16 @@ def scene_formats(client):
     return {scene["name"]: scene.get("source_format") for scene in client.call("list_scenes")["scenes"]}
 
 
+def usd_support_available(client):
+    """False when the editor was built with ERHE_USD_LIBRARY=none: the tool is
+    listed in every build and answers with that error."""
+    try:
+        answer = client.call("describe_usd_file", {"path": USD_PATH})
+    except RuntimeError as error:
+        return "USD support not built" not in str(error)
+    return "USD support not built" not in str(answer)
+
+
 def load_scene_file(client, path, timeout_s=180.0):
     """File > Load Scene plus the wait for the scene it queues.
 
@@ -452,11 +462,11 @@ def main():
         )
 
         # --- criterion 12: a USD save names the IK settings it drops (R26) ---
-        usd_scene = load_scene_file(client, USD_PATH)
-        opened.append(usd_scene)
-        if scene_formats(client).get(usd_scene) != "usd":
-            print(f"  [SKIP] 12 USD save warning ({USD_PATH} did not open as a USD scene; USD support not built?)")
+        if not usd_support_available(client):
+            print("  [SKIP] 12 USD save warning (editor built with ERHE_USD_LIBRARY=none)")
         else:
+            usd_scene = load_scene_file(client, USD_PATH)
+            opened.append(usd_scene)
             client.call("import_gltf", {"scene_name": usd_scene, "path": GLTF_PATH})
             wait_idle(client)
             client.call(
