@@ -273,6 +273,7 @@ themselves (see `doc/agents/windows.md`):
 
 -   `scripts/configure_xcode_metal.sh` -- Metal backend (`build_xcode_metal`)
 -   `scripts/configure_xcode_metal4.sh` -- Metal 4 backend (`build_xcode_metal4`, `ERHE_GRAPHICS_API=metal4`)
+-   `scripts/configure_xcode_metal4_box3d.sh` -- Metal 4 backend with Box3D physics (`build_xcode_metal4_box3d`, `ERHE_PHYSICS_LIBRARY=box3d`)
 -   `scripts/configure_xcode_metal_asan.sh` -- Metal with AddressSanitizer
 -   `scripts/configure_xcode_metal_headless.sh` -- Headless Metal (`doc/erhe/metal_headless.md`)
 -   `scripts/configure_xcode_vulkan.sh` -- Vulkan backend (MoltenVK or KosmicKrisp)

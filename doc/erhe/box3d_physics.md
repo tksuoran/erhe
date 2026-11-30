@@ -25,6 +25,14 @@ scripts\build_ninja_win_vulkan_box3d.bat editor
 build_ninja_win_vulkan_box3d\bin\erhe_physics_tests.exe
 ```
 
+On macOS (Metal 4):
+
+```bash
+scripts/configure_xcode_metal4_box3d.sh
+cmake --build build_xcode_metal4_box3d --target erhe_physics_tests --config Debug
+build_xcode_metal4_box3d/bin/Debug/erhe_physics_tests
+```
+
 Headless build for MCP-driven verification and `capture_screenshot`:
 
 ```bat
