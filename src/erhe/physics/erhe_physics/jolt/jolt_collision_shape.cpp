@@ -182,7 +182,9 @@ auto Jolt_collision_shape::make_scale_valid(const glm::vec3 scale) const -> glm:
 Jolt_box_shape::Jolt_box_shape(const glm::vec3 half_extents)
     : m_half_extents{half_extents}
 {
-    m_shape_settings = new JPH::BoxShapeSettings(to_jolt(half_extents));
+    // Sharp edges, as the box is drawn and as Box3D's box hull is: Jolt's default 0.05 m convex radius rounds them, so
+    // two boxes that meet leave a groove along the seam and a ledge's top edge sits lower than its face.
+    m_shape_settings = new JPH::BoxShapeSettings(to_jolt(half_extents), 0.0f);
     auto result = m_shape_settings->Create();
     ERHE_VERIFY(result.IsValid());
     m_jolt_shape = result.Get();
