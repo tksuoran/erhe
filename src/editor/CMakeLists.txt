@@ -263,6 +263,12 @@ erhe_target_sources_grouped(
     init_status_display.hpp
     input_bindings_store.cpp
     input_bindings_store.hpp
+    game/character_controller.cpp
+    game/character_controller.hpp
+    game/character_driver.hpp
+    game/character_input.hpp
+    game/character_settings.hpp
+    game/character_state.hpp
     geometry_graph/geometry_graph.cpp
     geometry_graph/geometry_graph.hpp
     geometry_graph/geometry_graph_mesh.cpp
@@ -1802,6 +1808,10 @@ endif ()
 if (${ERHE_BUILD_TESTS})
     add_subdirectory(assets/test)
     add_subdirectory(brushes/test)
+    # The character controller tests drive the Jolt character (doc/editor/character_controller.md).
+    if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
+        add_subdirectory(game/test)
+    endif ()
     add_subdirectory(level/test)
     add_subdirectory(mcp/test)
     if (ERHE_USE_RECAST)

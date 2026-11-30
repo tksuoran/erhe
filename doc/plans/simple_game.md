@@ -183,13 +183,18 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
 1. The rulings ("Rulings").
 2. Built: `erhe::physics` `ICharacter` (D1) and the scene queries (D6),
    `doc/erhe/physics.md` "Characters" and "Scene queries". The Box3D
-   backend's part is unbuilt (no Box3D tree on the machine that wrote it).
-3. `Character_controller` and its types (D2) with unit tests.
+   backend builds and passes `erhe_physics_tests` in
+   `build_xcode_metal4_box3d` with the non-colliding character.
+3. Built: `Character_controller` and its types (D2), `Character_driver`
+   (D3's interface), `editor_game_tests`, `doc/editor/character_controller.md`.
 4. Scene integration: the character item, the fixed step drive, the node
    writeback, a debug visualization of the capsule and the ground state,
    the character MCP tools (D4, D8).
 5. The test level script, its scene and its document ("Test level").
 6. `character_verify.py`, the controller stations. R1 and R2 are met here.
+   One station is a slot 0.5 m wide between two 0.3 m blocks: a character
+   in it reports steep ground and cannot walk along it (it can jump out);
+   find the cause there.
 7. Play state, `Player_driver`, the follow camera (D3, D5).
 8. `Bot_driver` and `character_set_goal`; the `--only-bots` group (D3, R6).
 9. Game rules, pickups, HUD; the `--only-game` group (D7).
@@ -235,8 +240,6 @@ windowed test.
   controllers as the player's driver.
 - An animated character: a rig, walk / run / jump / fall animations blended
   from `Character_state`.
-- Moving platforms: the controller follows a kinematic ground body's
-  velocity.
 - Jump links and drop-downs in the navigation mesh (Detour off-mesh
   connections), so bots jump.
 - Local avoidance between bots (Detour crowd).

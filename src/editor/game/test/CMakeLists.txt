@@ -1,0 +1,29 @@
+set(_target "editor_game_tests")
+add_executable(${_target}
+    main.cpp
+    # The editor sources under test are compiled directly into the test
+    # executable: the editor itself is an executable, so there is no editor
+    # library to link against. The character types need erhe::physics and glm only.
+    ${CMAKE_CURRENT_SOURCE_DIR}/../character_controller.cpp
+    test_character_controller.cpp
+)
+
+# "game/character_controller.hpp" is reached relative to the editor source root.
+target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+
+target_link_libraries(${_target}
+    PRIVATE
+        erhe::physics
+        erhe::file
+        erhe::item
+        erhe::log
+        glm::glm-header-only
+        GTest::gtest
+)
+
+erhe_target_settings(${_target} "erhe/tests")
+
+add_dependencies(erhe_tests ${_target})
+
+include(GoogleTest)
+gtest_discover_tests(${_target})
