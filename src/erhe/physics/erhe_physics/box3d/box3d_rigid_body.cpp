@@ -106,8 +106,11 @@ Box3d_rigid_body::Box3d_rigid_body(Box3d_world& world, const IRigid_body_create_
     body_def.position        = to_box3d(create_info.position);
     body_def.rotation        = to_box3d(create_info.orientation);
     // The material carries damping; a body without one uses the defaults.
-    body_def.linearDamping   = m_physics_material ? m_physics_material->get_linear_damping () : c_default_linear_damping;
-    body_def.angularDamping  = m_physics_material ? m_physics_material->get_angular_damping() : c_default_angular_damping;
+    m_linear_damping         = m_physics_material ? m_physics_material->get_linear_damping () : c_default_linear_damping;
+    m_angular_damping        = m_physics_material ? m_physics_material->get_angular_damping() : c_default_angular_damping;
+    const bool is_dynamic    = (m_motion_mode == Motion_mode::e_dynamic);
+    body_def.linearDamping   = is_dynamic ? m_linear_damping  : 0.0f;
+    body_def.angularDamping  = is_dynamic ? m_angular_damping : 0.0f;
     body_def.gravityScale    = create_info.gravity_factor;
     body_def.enableSleep     = true;
     body_def.userData        = this;
@@ -166,7 +169,6 @@ void Box3d_rigid_body::set_collision_shape(const std::shared_ptr<ICollision_shap
         b3DestroyShape(shape_id, false);
     }
     m_shape_ids.clear();
-    m_derived_hulls.clear(); // after the shapes that referenced them
     m_collision_shape = collision_shape;
     m_inertia_override.reset(); // the override was the old shape's inertia
     b3ShapeDef shape_def = make_shape_def();
@@ -182,7 +184,6 @@ void Box3d_rigid_body::attach_shapes(b3ShapeDef& shape_def)
     context.body          = m_body;
     context.shape_def     = &shape_def;
     context.shape_ids     = &m_shape_ids;
-    context.derived_hulls = &m_derived_hulls;
     context.debug_label   = m_debug_label.empty() ? "<unnamed>" : m_debug_label.c_str();
 
     shape->attach_to_body(context, b3Transform_identity, glm::vec3{1.0f});
@@ -257,7 +258,6 @@ Box3d_rigid_body::~Box3d_rigid_body() noexcept
     m_world.forget_sensor_overlaps_for_body(this);
 
     // Destroying the body destroys its shapes and any joints attached to it.
-    // The derived hulls this body owns are released by m_derived_hulls.
     b3DestroyBody(m_body);
     m_is_valid = false;
 }
@@ -314,7 +314,7 @@ auto Box3d_rigid_body::is_moving() const -> bool
 
 auto Box3d_rigid_body::get_angular_damping() const -> float
 {
-    return m_is_valid ? b3Body_GetAngularDamping(m_body) : 0.0f;
+    return m_is_valid ? m_angular_damping : 0.0f;
 }
 
 auto Box3d_rigid_body::get_angular_velocity() const -> glm::vec3
@@ -368,7 +368,7 @@ auto Box3d_rigid_body::get_gravity_factor() const -> float
 
 auto Box3d_rigid_body::get_linear_damping() const -> float
 {
-    return m_is_valid ? b3Body_GetLinearDamping(m_body) : 0.0f;
+    return m_is_valid ? m_linear_damping : 0.0f;
 }
 
 auto Box3d_rigid_body::get_linear_velocity() const -> glm::vec3
@@ -522,10 +522,19 @@ void Box3d_rigid_body::set_angular_velocity(const glm::vec3& velocity)
 
 void Box3d_rigid_body::set_damping(const float linear_damping, const float angular_damping)
 {
-    if (m_is_valid) {
-        b3Body_SetLinearDamping (m_body, linear_damping);
-        b3Body_SetAngularDamping(m_body, angular_damping);
+    m_linear_damping  = linear_damping;
+    m_angular_damping = angular_damping;
+    apply_damping();
+}
+
+void Box3d_rigid_body::apply_damping()
+{
+    if (!m_is_valid) {
+        return;
     }
+    const bool is_dynamic = (m_motion_mode == Motion_mode::e_dynamic);
+    b3Body_SetLinearDamping (m_body, is_dynamic ? m_linear_damping  : 0.0f);
+    b3Body_SetAngularDamping(m_body, is_dynamic ? m_angular_damping : 0.0f);
 }
 
 void Box3d_rigid_body::set_friction(const float friction)
@@ -576,6 +585,7 @@ void Box3d_rigid_body::set_motion_mode(const Motion_mode motion_mode)
     b3Body_SetType(m_body, to_box3d_body_type(motion_mode));
     // The type change derives the mass from the shapes again; the explicit mass and inertia override go back on.
     apply_mass();
+    apply_damping();
     if (motion_mode == Motion_mode::e_dynamic) {
         b3Body_SetAwake(m_body, true);
     }

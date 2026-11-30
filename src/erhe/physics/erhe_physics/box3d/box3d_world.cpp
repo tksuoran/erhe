@@ -1,5 +1,5 @@
 #include "erhe_physics/box3d/box3d_world.hpp"
-#include "erhe_physics/non_colliding_character.hpp"
+#include "erhe_physics/box3d/box3d_character.hpp"
 #include "erhe_physics/box3d/box3d_constraint.hpp"
 #include "erhe_physics/box3d/box3d_material_registry.hpp"
 #include "erhe_physics/box3d/box3d_overlap_query.hpp"
@@ -626,6 +626,78 @@ auto Box3d_world::overlap_candidate_callback(const b3ShapeId shape_id, void* con
     return true;
 }
 
+auto Box3d_world::get_query_filter() -> b3QueryFilter
+{
+    b3QueryFilter query_filter = b3DefaultQueryFilter();
+    query_filter.categoryBits = UINT64_MAX;
+    query_filter.maskBits     = UINT64_MAX;
+    return query_filter;
+}
+
+auto Box3d_world::get_query_body(const b3ShapeId shape_id, const int filter_index, const IRigid_body* const ignored_body) const -> Box3d_rigid_body*
+{
+    if (b3Shape_IsSensor(shape_id)) {
+        return nullptr;
+    }
+    Box3d_rigid_body* const body = resolve_body(shape_id);
+    if ((body == nullptr) || (body == ignored_body)) {
+        return nullptr;
+    }
+    if (!m_filter_table.should_collide(filter_index, body->get_filter_index())) {
+        return nullptr;
+    }
+    return body;
+}
+
+auto Box3d_world::get_query_filter_index(const Scene_query_filter& filter) -> int
+{
+    // recompile() re-reads the lists, so an edit of the filter is seen by the next cast.
+    return filter.collision_filter ? m_filter_table.recompile(filter.collision_filter) : Box3d_collision_filter_table::no_collision_filter;
+}
+
+auto Box3d_world::cast_result_callback(
+    const b3ShapeId shape_id,
+    const b3Pos     point,
+    const b3Vec3    normal,
+    const float     fraction,
+    const uint64_t  user_material_id,
+    const int       triangle_index,
+    const int       child_index,
+    void*           context
+) -> float
+{
+    static_cast<void>(user_material_id);
+    static_cast<void>(triangle_index);
+    static_cast<void>(child_index);
+    Cast_query_context* const query_context = static_cast<Cast_query_context*>(context);
+    Box3d_rigid_body*   const body          = query_context->world->get_query_body(shape_id, query_context->filter_index, query_context->ignored_body);
+    if (body == nullptr) {
+        return -1.0f; // skip this shape and continue
+    }
+    // Shapes arrive in any order; clipping the cast at each hit leaves the closest.
+    if ((query_context->body == nullptr) || (fraction < query_context->fraction)) {
+        query_context->fraction = fraction;
+        query_context->body     = body;
+        query_context->point    = point;
+        query_context->normal   = normal;
+    }
+    return fraction;
+}
+
+namespace {
+
+void set_miss(const glm::vec3& translation, Scene_query_hit& hit)
+{
+    hit.has_hit    = false;
+    hit.fraction   = 1.0f;
+    hit.distance   = glm::length(translation);
+    hit.position   = glm::vec3{0.0f};
+    hit.normal     = glm::vec3{0.0f};
+    hit.rigid_body = nullptr;
+}
+
+} // anonymous namespace
+
 auto Box3d_world::cast_ray(
     const glm::vec3&          origin,
     const glm::vec3&          translation,
@@ -633,10 +705,27 @@ auto Box3d_world::cast_ray(
     Scene_query_hit&          hit
 ) -> bool
 {
-    static_cast<void>(origin);
-    static_cast<void>(filter);
-    hit = Scene_query_hit{.distance = glm::length(translation)};
-    return false;
+    set_miss(translation, hit);
+    if (glm::dot(translation, translation) == 0.0f) {
+        return false;
+    }
+
+    Cast_query_context context{
+        .world        = this,
+        .filter_index = get_query_filter_index(filter),
+        .ignored_body = filter.ignored_body
+    };
+    b3World_CastRay(m_world, to_box3d(origin), to_box3d(translation), get_query_filter(), &Box3d_world::cast_result_callback, &context);
+    if (context.body == nullptr) {
+        return false;
+    }
+    hit.has_hit    = true;
+    hit.fraction   = context.fraction;
+    hit.distance   = context.fraction * glm::length(translation);
+    hit.position   = from_box3d(context.point);
+    hit.normal     = from_box3d(context.normal);
+    hit.rigid_body = context.body;
+    return true;
 }
 
 auto Box3d_world::cast_shape(
@@ -647,16 +736,40 @@ auto Box3d_world::cast_shape(
     Scene_query_hit&          hit
 ) -> bool
 {
-    static_cast<void>(shape);
-    static_cast<void>(start);
-    static_cast<void>(filter);
-    hit = Scene_query_hit{.distance = glm::length(translation)};
-    return false;
+    set_miss(translation, hit);
+    if (glm::dot(translation, translation) == 0.0f) {
+        return false;
+    }
+
+    // The proxy points are relative to the start origin, which keeps the cast precise far from the world origin.
+    const b3Transform start_rotation{b3Vec3_zero, to_box3d(glm::quat_cast(start.basis))};
+    m_cast_proxies.clear();
+    static_cast<const Box3d_collision_shape&>(shape).append_cast_proxies(m_cast_proxies, start_rotation, glm::vec3{1.0f});
+
+    Cast_query_context context{
+        .world        = this,
+        .filter_index = get_query_filter_index(filter),
+        .ignored_body = filter.ignored_body
+    };
+    for (const Box3d_cast_proxy& cast_proxy : m_cast_proxies) {
+        const b3ShapeProxy proxy{cast_proxy.points.data(), cast_proxy.count, cast_proxy.radius};
+        b3World_CastShape(m_world, to_box3d(start.origin), &proxy, to_box3d(translation), get_query_filter(), &Box3d_world::cast_result_callback, &context);
+    }
+    if (context.body == nullptr) {
+        return false;
+    }
+    hit.has_hit    = true;
+    hit.fraction   = context.fraction;
+    hit.distance   = context.fraction * glm::length(translation);
+    hit.position   = from_box3d(context.point);
+    hit.normal     = from_box3d(context.normal);
+    hit.rigid_body = context.body;
+    return true;
 }
 
 auto Box3d_world::create_character(const Character_create_info& create_info) -> std::unique_ptr<ICharacter>
 {
-    return std::make_unique<Non_colliding_character>(create_info);
+    return std::make_unique<Box3d_character>(*this, create_info);
 }
 
 } // namespace erhe::physics

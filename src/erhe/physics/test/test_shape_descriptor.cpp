@@ -1,5 +1,8 @@
 #include "erhe_physics/box3d/box3d_collision_shape.hpp"
 #include "erhe_physics/icollision_shape.hpp"
+#include "erhe_physics/irigid_body.hpp"
+#include "erhe_physics/iworld.hpp"
+#include "erhe_physics/transform.hpp"
 
 #include <gtest/gtest.h>
 
@@ -186,4 +189,36 @@ TEST(shape_descriptor, compound_mass_uses_the_parallel_axis_theorem)
     // Each child contributes its own I_xx (m * 8 / 12) plus m * d^2 = 8 * 4.
     const float expected_xx = 2.0f * (((child_mass * 8.0f) / 12.0f) + (child_mass * 4.0f));
     EXPECT_NEAR(mass_properties.inertia_tensor[0][0], expected_xx, 1e-1f);
+}
+
+// A non-uniformly scaled capsule is its hull, scaled along the world axes of an Axis X capsule. Jolt's capsule takes a
+// uniform scale only (it asserts), so this case is not shared.
+TEST(shape_descriptor, non_uniformly_scaled_axis_x_capsule_is_hit_and_casts_at_its_scaled_extent)
+{
+    std::unique_ptr<erhe::physics::IWorld> world = erhe::physics::IWorld::create_unique();
+    erhe::physics::IRigid_body_create_info box_info;
+    box_info.collision_shape = ICollision_shape::create_box_shape_shared(glm::vec3{1.0f});
+    box_info.motion_mode     = erhe::physics::Motion_mode::e_static;
+    box_info.position        = glm::vec3{5.0f, 0.0f, 0.0f}; // face at x = 4
+    const std::shared_ptr<erhe::physics::IRigid_body> box = world->create_rigid_body_shared(box_info);
+    world->add_rigid_body(box.get());
+
+    const std::shared_ptr<ICollision_shape> capsule = ICollision_shape::create_scaled_shape_shared(
+        ICollision_shape::create_capsule_shape_shared(Axis::X, 0.25f, 1.0f),
+        glm::vec3{2.0f, 1.0f, 1.0f}
+    );
+    erhe::physics::Scene_query_hit hit;
+    EXPECT_TRUE(world->cast_shape(*capsule, erhe::physics::Transform{glm::mat3{1.0f}, glm::vec3{0.0f}}, glm::vec3{10.0f, 0.0f, 0.0f}, erhe::physics::Scene_query_filter{}, hit));
+    EXPECT_NEAR(hit.distance, 4.0f - 1.5f, 6.0e-3f); // tip at 2 * (0.5 + 0.25)
+
+    erhe::physics::IRigid_body_create_info capsule_info;
+    capsule_info.collision_shape = capsule;
+    capsule_info.motion_mode     = erhe::physics::Motion_mode::e_static;
+    capsule_info.position        = glm::vec3{5.0f, 0.0f, 10.0f};
+    const std::shared_ptr<erhe::physics::IRigid_body> capsule_body = world->create_rigid_body_shared(capsule_info);
+    world->add_rigid_body(capsule_body.get());
+    EXPECT_TRUE(world->cast_ray(glm::vec3{0.0f, 0.0f, 10.0f}, glm::vec3{10.0f, 0.0f, 0.0f}, erhe::physics::Scene_query_filter{}, hit));
+    EXPECT_NEAR(hit.distance, 3.5f, 1.0e-3f);
+    world->remove_rigid_body(capsule_body.get());
+    world->remove_rigid_body(box.get());
 }

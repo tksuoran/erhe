@@ -21,7 +21,7 @@
 #include <memory>
 #include <vector>
 
-// Character_controller on the Jolt character: the behaviours of doc/plans/simple_game.md R1 at the editor's fixed step.
+// Character_controller on the build's backend character: the behaviours of doc/plans/simple_game.md R1 at the editor's fixed step.
 
 namespace {
 

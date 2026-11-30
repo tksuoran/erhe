@@ -53,6 +53,14 @@ void Box3d_scaled_shape::attach_to_body(
     inner->attach_to_body(context, local_transform, scale * m_scale);
 }
 
+void Box3d_scaled_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const Box3d_collision_shape* inner = as_box3d_shape(m_shape);
+    if (inner != nullptr) {
+        inner->append_cast_proxies(proxies, transform, scale * m_scale);
+    }
+}
+
 auto Box3d_scaled_shape::compute_mass_data(const float density) const -> b3MassData
 {
     const Box3d_collision_shape* inner = as_box3d_shape(m_shape);
@@ -108,6 +116,14 @@ void Box3d_uniform_scaling_shape::attach_to_body(
         return;
     }
     inner->attach_to_body(context, local_transform, scale * m_scale);
+}
+
+void Box3d_uniform_scaling_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const Box3d_collision_shape* inner = as_box3d_shape(m_shape);
+    if (inner != nullptr) {
+        inner->append_cast_proxies(proxies, transform, scale * m_scale);
+    }
 }
 
 auto Box3d_uniform_scaling_shape::compute_mass_data(const float density) const -> b3MassData
@@ -174,6 +190,14 @@ void Box3d_offset_center_of_mass_shape::attach_to_body(
         context.has_center_of_mass_offset = true;
     }
     inner->attach_to_body(context, local_transform, scale);
+}
+
+void Box3d_offset_center_of_mass_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const Box3d_collision_shape* inner = as_box3d_shape(m_shape);
+    if (inner != nullptr) {
+        inner->append_cast_proxies(proxies, transform, scale);
+    }
 }
 
 auto Box3d_offset_center_of_mass_shape::compute_mass_data(const float density) const -> b3MassData

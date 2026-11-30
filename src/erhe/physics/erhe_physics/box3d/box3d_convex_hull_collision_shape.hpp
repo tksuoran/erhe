@@ -12,6 +12,7 @@ public:
     ~Box3d_convex_hull_collision_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data(float density) const -> b3MassData override;
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type    override { return Collision_shape_type::e_convex_hull; }

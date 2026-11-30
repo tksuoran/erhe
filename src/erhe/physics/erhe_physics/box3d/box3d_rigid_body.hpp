@@ -94,6 +94,8 @@ private:
     // Derives mass and inertia from the shapes (whose density is the
     // material's), then applies the explicit mass and inertia override.
     void apply_mass     ();
+    // Box3D damps every awake body; only a dynamic body gets the damping, as in Jolt.
+    void apply_damping  ();
     [[nodiscard]] auto is_moving() const -> bool;
 
     Box3d_world&                      m_world;
@@ -110,6 +112,8 @@ private:
     bool                              m_is_valid        {false};
     bool                              m_reported_awake  {false};
     int                               m_filter_index    {-1};
+    float                             m_linear_damping  {0.0f};
+    float                             m_angular_damping {0.0f};
 
     // Mass inputs kept so a material change can re-derive the mass from the
     // new density while the body has no explicit mass.
@@ -127,7 +131,6 @@ private:
 
     // Box3D resources owned by this body.
     std::vector<b3ShapeId>            m_shape_ids       {};
-    std::vector<Box3d_hull>           m_derived_hulls   {};
 };
 
 } // namespace erhe::physics

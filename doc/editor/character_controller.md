@@ -97,8 +97,8 @@ both relative to the ground it stands on. Each step:
   `ground_braking * dt` toward rest without one. Airborne, it moves toward
   a target by at most `air_control * ground_acceleration * dt` and keeps its
   value without one.
-- Steep ground: the Jolt character (`JPH::CharacterVirtual::ExtendedUpdate()`)
-  cancels the part of the given velocity that walks up steep ground, so the
+- Steep ground: `ICharacter` (`doc/erhe/physics.md` "Characters") cancels
+  the part of the given velocity that walks up steep ground, so the
   character slides down and does not walk up; the air rules below reset the
   own horizontal velocity to the achieved one once it leaves that ground.
 - Jump: a request stays live for `jump_buffer_time` (rounded to steps) after
@@ -160,10 +160,11 @@ settings' agent values (`doc/editor/navigation.md` "Settings").
 ## Verification
 
 `editor_game_tests` (`src/editor/game/test/test_character_controller.cpp`)
-runs the controller on the Jolt character at the editor's 240 Hz fixed step
-on shapes built in the test; it is built when `ERHE_PHYSICS_LIBRARY` is
-`jolt`. Its cases: acceleration to the walk speed and braking to rest, the
-speed scale and its clamp, the move direction clamp, walking up and down a
+runs the controller on the backend's character at the editor's 240 Hz fixed
+step on shapes built in the test; it is built when `ERHE_PHYSICS_LIBRARY` is
+`jolt` or `box3d`, and both backends pass the same cases. Its cases:
+acceleration to the walk speed and braking to rest, the speed scale and its
+clamp, the move direction clamp, walking up and down a
 ramp under the limit at the walk speed along the surface, stopping at a
 ramp over the limit, sliding down steep ground and leaving it without
 uphill velocity, standing on a ramp without creeping (ground normal and

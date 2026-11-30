@@ -3,6 +3,7 @@
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/iworld.hpp"
+#include "erhe_physics/transform.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,16 +11,19 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <vector>
 
-// ICharacter on the Jolt backend (JPH::CharacterVirtual): the walk limits of doc/plans/simple_game.md R1.
+// ICharacter on the build's backend: the walk limits of doc/plans/simple_game.md R1.
 
 namespace {
 
 using erhe::physics::Character_create_info;
 using erhe::physics::Collision_filter;
+using erhe::physics::Compound_child;
+using erhe::physics::Compound_shape_create_info;
 using erhe::physics::Character_ground_state;
 using erhe::physics::ICharacter;
 using erhe::physics::ICollision_shape;
@@ -27,6 +31,7 @@ using erhe::physics::IRigid_body;
 using erhe::physics::IRigid_body_create_info;
 using erhe::physics::IWorld;
 using erhe::physics::Motion_mode;
+using erhe::physics::Transform;
 
 constexpr float     dt     {1.0f / 60.0f};
 constexpr glm::vec3 gravity{0.0f, -9.81f, 0.0f};
@@ -72,6 +77,13 @@ public:
         m_world->add_rigid_body(body.get());
         m_bodies.push_back(body);
         return body.get();
+    }
+
+    // Leaves the world and is destroyed.
+    void destroy_body(IRigid_body* body)
+    {
+        remove_body(body);
+        m_removed_bodies.pop_back();
     }
 
     // Leaves the world; the body stays alive until the scene ends.
@@ -147,7 +159,7 @@ public:
 
 } // anonymous namespace
 
-TEST(Character_jolt, stands_on_a_box_floor)
+TEST(Character, stands_on_a_box_floor)
 {
     Character_scene scene;
     IRigid_body* floor     = scene.add_floor();
@@ -165,7 +177,7 @@ TEST(Character_jolt, stands_on_a_box_floor)
     EXPECT_NEAR(glm::length(character->get_ground_velocity()), 0.0f, 1.0e-4f);
 }
 
-TEST(Character_jolt, walks_up_a_slope_under_the_maximum_slope)
+TEST(Character, walks_up_a_slope_under_the_maximum_slope)
 {
     Character_scene scene;
     scene.add_floor();
@@ -181,7 +193,7 @@ TEST(Character_jolt, walks_up_a_slope_under_the_maximum_slope)
     EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
 }
 
-TEST(Character_jolt, does_not_climb_a_slope_over_the_maximum_slope)
+TEST(Character, does_not_climb_a_slope_over_the_maximum_slope)
 {
     Character_scene scene;
     scene.add_floor();
@@ -194,7 +206,7 @@ TEST(Character_jolt, does_not_climb_a_slope_over_the_maximum_slope)
     EXPECT_LT(position.x, 2.0f);
 }
 
-TEST(Character_jolt, steps_up_a_ledge_up_to_the_maximum_climb)
+TEST(Character, steps_up_a_ledge_up_to_the_maximum_climb)
 {
     Character_scene scene;
     scene.add_floor();
@@ -209,7 +221,7 @@ TEST(Character_jolt, steps_up_a_ledge_up_to_the_maximum_climb)
     EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
 }
 
-TEST(Character_jolt, is_stopped_by_a_ledge_over_the_maximum_climb)
+TEST(Character, is_stopped_by_a_ledge_over_the_maximum_climb)
 {
     Character_scene scene;
     scene.add_floor();
@@ -223,7 +235,7 @@ TEST(Character_jolt, is_stopped_by_a_ledge_over_the_maximum_climb)
     EXPECT_NEAR(position.y, 0.0f, 0.05f);
 }
 
-TEST(Character_jolt, is_stopped_by_a_wall_and_slides_along_it)
+TEST(Character, is_stopped_by_a_wall_and_slides_along_it)
 {
     Character_scene scene;
     scene.add_floor();
@@ -237,7 +249,7 @@ TEST(Character_jolt, is_stopped_by_a_wall_and_slides_along_it)
     EXPECT_GT(position.z, 3.0f);
 }
 
-TEST(Character_jolt, does_not_enter_under_a_ceiling_lower_than_its_height)
+TEST(Character, does_not_enter_under_a_ceiling_lower_than_its_height)
 {
     {
         Character_scene scene;
@@ -257,7 +269,7 @@ TEST(Character_jolt, does_not_enter_under_a_ceiling_lower_than_its_height)
     }
 }
 
-TEST(Character_jolt, pushes_a_dynamic_box)
+TEST(Character, pushes_a_dynamic_box)
 {
     Character_scene scene;
     scene.add_floor();
@@ -275,7 +287,7 @@ TEST(Character_jolt, pushes_a_dynamic_box)
     EXPECT_GT(character->get_position().x, 1.0f);
 }
 
-TEST(Character_jolt, falls_when_it_walks_off_an_edge)
+TEST(Character, falls_when_it_walks_off_an_edge)
 {
     Character_scene scene;
     scene.add_floor(2.0f); // edge at x = 2
@@ -290,7 +302,7 @@ TEST(Character_jolt, falls_when_it_walks_off_an_edge)
     EXPECT_EQ(character->get_ground_body(), nullptr);
 }
 
-TEST(Character_jolt, stands_and_walks_on_a_triangle_mesh_floor)
+TEST(Character, stands_and_walks_on_a_triangle_mesh_floor)
 {
     Character_scene scene;
     const std::array<float, 12> points{
@@ -313,7 +325,7 @@ TEST(Character_jolt, stands_and_walks_on_a_triangle_mesh_floor)
     EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
 }
 
-TEST(Character_jolt, teleport_places_the_feet_and_refreshes_the_ground_state)
+TEST(Character, teleport_places_the_feet_and_refreshes_the_ground_state)
 {
     Character_scene scene;
     scene.add_floor();
@@ -328,7 +340,7 @@ TEST(Character_jolt, teleport_places_the_feet_and_refreshes_the_ground_state)
     EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
 }
 
-TEST(Character_jolt, two_identical_runs_give_bit_equal_positions)
+TEST(Character, two_identical_runs_give_bit_equal_positions)
 {
     const auto run = []() -> std::array<glm::vec3, 2> {
         Character_scene scene;
@@ -356,7 +368,7 @@ TEST(Character_jolt, two_identical_runs_give_bit_equal_positions)
     }
 }
 
-TEST(Character_jolt, ground_body_is_null_once_the_body_leaves_the_world)
+TEST(Character, ground_body_is_null_once_the_body_leaves_the_world)
 {
     Character_scene scene;
     IRigid_body* floor     = scene.add_floor();
@@ -368,7 +380,7 @@ TEST(Character_jolt, ground_body_is_null_once_the_body_leaves_the_world)
     EXPECT_EQ(character->get_ground_body(), nullptr);
 }
 
-TEST(Character_jolt, sticks_to_the_floor_walking_down_a_slope)
+TEST(Character, sticks_to_the_floor_walking_down_a_slope)
 {
     Character_scene scene;
     scene.add_floor();
@@ -389,7 +401,7 @@ TEST(Character_jolt, sticks_to_the_floor_walking_down_a_slope)
     EXPECT_NEAR(character->get_position().y, 0.0f, 0.05f);
 }
 
-TEST(Character_jolt, slides_down_steep_ground)
+TEST(Character, slides_down_steep_ground)
 {
     Character_scene scene;
     scene.add_floor();
@@ -409,9 +421,9 @@ TEST(Character_jolt, slides_down_steep_ground)
     EXPECT_NEAR(character->get_position().y, 0.0f, 0.05f);
 }
 
-TEST(Character_jolt, push_force_is_bounded)
+TEST(Character, push_force_is_bounded)
 {
-    // At most 100 N against the 0.5 * 500 kg * 9.81 m/s^2 friction of the heavy box; the light box moves.
+    // At most 100 N against the 0.6 * 500 kg * 9.81 m/s^2 friction of the heavy box; the light box moves.
     Character_scene scene;
     scene.add_floor();
     const std::shared_ptr<ICollision_shape> box_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.5f});
@@ -434,7 +446,7 @@ TEST(Character_jolt, push_force_is_bounded)
     EXPECT_LT  (heavy_pusher->get_position().x, 1.5f);
 }
 
-TEST(Character_jolt, collision_filter_lets_it_pass_bodies_it_does_not_collide_with)
+TEST(Character, collision_filter_lets_it_pass_bodies_it_does_not_collide_with)
 {
     Character_scene scene;
     scene.add_floor();
@@ -461,7 +473,7 @@ TEST(Character_jolt, collision_filter_lets_it_pass_bodies_it_does_not_collide_wi
     EXPECT_LT(blocked->get_position().x, 2.0f);
 }
 
-TEST(Character_jolt, sensor_does_not_block_it)
+TEST(Character, sensor_does_not_block_it)
 {
     Character_scene scene;
     scene.add_floor();
@@ -479,7 +491,7 @@ TEST(Character_jolt, sensor_does_not_block_it)
     EXPECT_GT(character->get_position().x, 3.5f);
 }
 
-TEST(Character_jolt, achieved_velocity_is_the_last_displacement_over_dt)
+TEST(Character, achieved_velocity_is_the_last_displacement_over_dt)
 {
     Character_scene scene;
     scene.add_floor();
@@ -497,4 +509,191 @@ TEST(Character_jolt, achieved_velocity_is_the_last_displacement_over_dt)
 
     character->set_position(glm::vec3{-5.0f, 0.0f, 0.0f});
     EXPECT_EQ(character->get_achieved_velocity(), glm::vec3{0.0f});
+}
+
+TEST(Character, push_force_bound_holds_per_body)
+{
+    // A 30 kg box and a compound of two boxes with the same size and mass.
+    Character_scene scene;
+    scene.add_floor();
+    const glm::quat identity{1.0f, 0.0f, 0.0f, 0.0f};
+    IRigid_body* box = scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{0.5f}), glm::vec3{2.0f, 0.5f, -3.0f}, identity, Motion_mode::e_dynamic, 30.0f);
+    Compound_shape_create_info compound_create_info;
+    for (const float x : {-0.25f, 0.25f}) {
+        compound_create_info.children.push_back(Compound_child{
+            .shape     = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f, 0.5f, 0.5f}),
+            .transform = Transform{glm::mat3{1.0f}, glm::vec3{x, 0.0f, 0.0f}}
+        });
+    }
+    IRigid_body* compound = scene.add_body(ICollision_shape::create_compound_shape_shared(compound_create_info), glm::vec3{2.0f, 0.5f, 3.0f}, identity, Motion_mode::e_dynamic, 30.0f);
+    ICharacter* box_pusher      = scene.add_character(glm::vec3{0.0f, 0.0f, -3.0f});
+    ICharacter* compound_pusher = scene.add_character(glm::vec3{0.0f, 0.0f,  3.0f});
+    for (int i = 0; i < 180; ++i) {
+        for (ICharacter* character : {box_pusher, compound_pusher}) {
+            const glm::vec3 current  = character->get_linear_velocity();
+            const float     vertical = (character->get_ground_state() == Character_ground_state::on_ground) ? 0.0f : (current.y + (gravity.y * dt));
+            character->set_linear_velocity(glm::vec3{2.0f, vertical, 0.0f});
+            character->update(dt);
+        }
+        scene.m_world->update_fixed_step(dt);
+    }
+    const float box_x      = glm::vec3{box->get_world_transform()[3]}.x;
+    const float compound_x = glm::vec3{compound->get_world_transform()[3]}.x;
+    EXPECT_NEAR(compound_x, box_x, 0.05f);
+    EXPECT_NEAR(box_x, 2.0f, 0.05f); // 100 N is below the 0.6 * 30 kg * 9.81 m/s^2 = 177 N of friction
+}
+
+TEST(Character, is_not_supported_from_the_first_step_rising_off_the_floor)
+{
+    Character_scene scene;
+    scene.add_floor();
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    scene.walk(*character, glm::vec3{0.0f}, 10);
+    ASSERT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+
+    const float rise_dt = 1.0f / 240.0f;
+    character->set_linear_velocity(glm::vec3{0.0f, 1.0f, 0.0f});
+    character->update(rise_dt);
+    scene.m_world->update_fixed_step(rise_dt);
+    EXPECT_NE(character->get_ground_state(), Character_ground_state::on_ground);
+    EXPECT_FALSE(character->is_supported());
+}
+
+TEST(Character, keeps_its_floor_among_more_contacts_than_its_capacity)
+{
+    // Two dense triangle mesh walls 0.01 m from the capsule give far more contacts than it keeps; the floor must stay one.
+    Character_scene scene;
+    constexpr int   cells_y   = 40;
+    constexpr int   cells_z   = 6;
+    constexpr float cell_size = 0.05f;
+    std::vector<float>    points;
+    std::vector<uint32_t> indices;
+    for (int z = 0; z <= cells_z; ++z) {
+        for (int y = 0; y <= cells_y; ++y) {
+            points.push_back(0.0f);
+            points.push_back(static_cast<float>(y) * cell_size);
+            points.push_back((static_cast<float>(z) * cell_size) - 0.15f);
+        }
+    }
+    std::vector<uint32_t> reversed_indices;
+    for (int z = 0; z < cells_z; ++z) {
+        for (int y = 0; y < cells_y; ++y) {
+            const uint32_t i0 = static_cast<uint32_t>((z * (cells_y + 1)) + y);
+            const uint32_t i1 = i0 + 1;
+            const uint32_t i2 = i0 + static_cast<uint32_t>(cells_y + 1);
+            const uint32_t i3 = i2 + 1;
+            for (const uint32_t index : {i0, i1, i2, i1, i3, i2}) {
+                indices.push_back(index);
+            }
+            for (const uint32_t index : {i0, i2, i1, i1, i2, i3}) {
+                reversed_indices.push_back(index);
+            }
+        }
+    }
+    // Both windings, so the walls are double sided.
+    indices.insert(indices.end(), reversed_indices.begin(), reversed_indices.end());
+    const int point_count    = static_cast<int>(points.size() / 3);
+    const int triangle_count = static_cast<int>(indices.size() / 3);
+    for (const float x : {-0.31f, 0.31f}) {
+        scene.add_body(ICollision_shape::create_mesh_shape_shared(points.data(), point_count, 3 * sizeof(float), indices.data(), triangle_count), glm::vec3{x, 0.0f, 0.0f});
+    }
+    // Kinematic, so Box3D gathers it after the static walls.
+    scene.add_body(
+        ICollision_shape::create_box_shape_shared(glm::vec3{20.0f, 0.5f, 20.0f}),
+        glm::vec3{0.0f, -0.5f, 0.0f},
+        glm::quat{1.0f, 0.0f, 0.0f, 0.0f},
+        Motion_mode::e_kinematic_non_physical
+    );
+    ICharacter* character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    scene.walk(*character, glm::vec3{0.0f}, 60);
+    EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+    EXPECT_NEAR(character->get_position().y, 0.0f, 0.01f);
+}
+
+TEST(Character, ground_body_is_null_once_the_body_is_destroyed)
+{
+    Character_scene scene;
+    IRigid_body* floor     = scene.add_floor();
+    ICharacter*  character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    scene.walk(*character, glm::vec3{0.0f}, 10);
+    ASSERT_EQ(character->get_ground_body(), floor);
+
+    scene.destroy_body(floor);
+    EXPECT_EQ(character->get_ground_body(), nullptr);
+    scene.walk(*character, glm::vec3{1.0f, 0.0f, 0.0f}, 10);
+    EXPECT_EQ(character->get_ground_body(), nullptr);
+    EXPECT_EQ(character->get_ground_state(), Character_ground_state::in_air);
+}
+
+TEST(Character, gives_a_body_at_most_max_push_force_times_dt_per_update)
+{
+    Character_scene scene;
+    scene.add_floor();
+    const float  mass = 5.0f;
+    IRigid_body* box  = scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{0.5f}), glm::vec3{2.0f, 0.5f, 0.0f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, Motion_mode::e_dynamic, mass);
+    ICharacter*  character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    const float  bound     = 100.0f * dt; // Character_create_info::max_push_force
+    float        max_gain  = 0.0f;
+    for (int i = 0; i < 120; ++i) {
+        const glm::vec3 current  = character->get_linear_velocity();
+        const float     vertical = (character->get_ground_state() == Character_ground_state::on_ground) ? 0.0f : (current.y + (gravity.y * dt));
+        character->set_linear_velocity(glm::vec3{4.0f, vertical, 0.0f});
+        // The momentum the box gains in update() alone is the character's impulse; the world step adds friction.
+        const glm::vec3 before = box->get_linear_velocity();
+        character->update(dt);
+        const float gain = mass * glm::length(box->get_linear_velocity() - before);
+        max_gain = std::max(max_gain, gain);
+        EXPECT_LE(gain, bound * 1.001f) << "step " << i;
+        scene.m_world->update_fixed_step(dt);
+    }
+    EXPECT_GT(max_gain, 0.9f * bound);
+}
+
+TEST(Character, is_blocked_by_and_slides_along_a_dynamic_body_it_cannot_move)
+{
+    Character_scene scene;
+    scene.add_floor();
+    IRigid_body* wall = scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{0.5f, 1.0f, 6.0f}), glm::vec3{2.5f, 1.0f, 0.0f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, Motion_mode::e_dynamic, 2000.0f);
+    ICharacter*  character = scene.add_character(glm::vec3{0.0f, 0.0f, 0.0f});
+    scene.walk(*character, glm::vec3{2.0f, 0.0f, 2.0f}, 90);
+
+    EXPECT_NEAR(glm::vec3{wall->get_world_transform()[3]}.x, 2.5f, 0.01f);
+    EXPECT_LT(character->get_position().x, 2.0f - 0.25f);
+    EXPECT_GT(character->get_position().z, 2.0f);
+}
+
+TEST(Character, stands_on_a_dynamic_body)
+{
+    Character_scene scene;
+    scene.add_floor();
+    IRigid_body* platform = scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{1.5f, 0.25f, 1.5f}), glm::vec3{0.0f, 0.25f, 0.0f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, Motion_mode::e_dynamic, 200.0f);
+    ICharacter*  character = scene.add_character(glm::vec3{0.0f, 0.6f, 0.0f});
+    scene.walk(*character, glm::vec3{0.0f}, 120);
+
+    EXPECT_EQ(character->get_ground_state(), Character_ground_state::on_ground);
+    EXPECT_EQ(character->get_ground_body(), platform);
+    EXPECT_NEAR(character->get_position().y, 0.5f, 0.05f);
+    EXPECT_NEAR(glm::vec3{platform->get_world_transform()[3]}.y, 0.25f, 0.02f);
+}
+
+TEST(Character, presses_a_dynamic_ground_body_with_its_weight_only)
+{
+    Character_scene scene;
+    scene.add_floor();
+    const float  platform_mass = 200.0f;
+    IRigid_body* platform = scene.add_body(ICollision_shape::create_box_shape_shared(glm::vec3{1.5f, 0.25f, 1.5f}), glm::vec3{0.0f, 0.25f, 0.0f}, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, Motion_mode::e_dynamic, platform_mass);
+    ICharacter*  character = scene.add_character(glm::vec3{0.0f, 0.5f, 0.0f});
+    scene.walk(*character, glm::vec3{0.0f}, 30);
+    ASSERT_EQ(character->get_ground_body(), platform);
+
+    // The step presses the character onto its ground with one step of gravity, as the controller does.
+    const float weight_impulse = 70.0f * -gravity.y * dt; // Character_create_info::mass
+    for (int i = 0; i < 10; ++i) {
+        character->set_linear_velocity(glm::vec3{0.0f, gravity.y * dt, 0.0f});
+        const glm::vec3 before = platform->get_linear_velocity();
+        character->update(dt);
+        const float downward_gain = -platform_mass * (platform->get_linear_velocity().y - before.y);
+        EXPECT_NEAR(downward_gain, weight_impulse, 0.01f * weight_impulse) << "step " << i;
+        scene.m_world->update_fixed_step(dt);
+    }
 }

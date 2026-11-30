@@ -2,6 +2,7 @@ set(_target "erhe_physics_tests")
 add_executable(${_target}
     main.cpp
     test_body_activation.cpp
+    test_character.cpp
     test_collision_filter_properties.cpp
     test_joint_drives.cpp
     test_joint_limits.cpp
@@ -10,12 +11,13 @@ add_executable(${_target}
     test_motion_mode_change.cpp
     test_overlap_query.cpp
     test_rigid_body_shape_swap.cpp
+    test_scene_queries.cpp
     test_six_dof_classifier.cpp
 )
 
 # The limits each backend enforces (erhe::physics::get_enforced_joint_limits).
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
-    target_sources(${_target} PRIVATE test_character_jolt.cpp test_convex_hull_jolt.cpp test_enforced_joint_limits_jolt.cpp test_penetration_depth_jolt.cpp test_scene_queries_jolt.cpp test_shape_scale_jolt.cpp)
+    target_sources(${_target} PRIVATE test_convex_hull_jolt.cpp test_enforced_joint_limits_jolt.cpp test_penetration_depth_jolt.cpp test_shape_scale_jolt.cpp)
 endif ()
 
 # Box3d_world internals (collision filter interning, hull point generation,

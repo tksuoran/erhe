@@ -195,8 +195,15 @@ its world.
 - Collision: the character collides with every non-sensor body that a body carrying its
   `collision_filter` would collide with ("Scene queries" states the test). Sensors never block
   it. The filter is compiled when it is assigned, at creation and by `set_collision_filter()`,
-  which is how an edit of the filter reaches the character, as for `IRigid_body`. It pushes a dynamic body with at most `max_push_force` newtons and presses on the body it
-  stands on with its `mass` under the world's gravity. Dynamic bodies do not push the character.
+  which is how an edit of the filter reaches the character, as for `IRigid_body`. Dynamic bodies do not push the character.
+- Pushing (`character_push.hpp`, the same on both simulating backends): after its move, each
+  `update()` gives every dynamic body it touches the impulse that brings the body's velocity at
+  the contact, along the contact normal, up to the character's set velocity (with the body's
+  effective mass at that point), at most `max_push_force * dt` per body over all of that body's
+  contacts (`Character_push_budget`, 64 bodies). A dynamic body it stands on also gets
+  `mass * gravity * dt` at the ground point, and the push on that body loses its part along
+  gravity, so the ground carries the weight and nothing more in that direction. Sensors and bodies the collision filter rejects are
+  never pushed.
 - The character is destroyed before its world.
 
 Backends:
@@ -204,19 +211,46 @@ Backends:
 - Jolt: `JPH::CharacterVirtual` and its `ExtendedUpdate()` (`jolt/jolt_character.cpp`), with
   stair stepping up `max_climb`, stick to floor down `max_climb`, a supporting volume of the
   bottom hemisphere, enhanced internal edge removal for triangle meshes, and the world's
-  temporary allocator, so a steady-state `update()` allocates nothing of its own. The round
+  temporary allocator, so a steady-state `update()` allocates nothing of its own. The character
+  is created with zero `mMass` and `mMaxStrength`, since `CharacterVirtual` pushes once per contact
+  in each of its moves (up to three times the bound per step, through the stair
+  walk's moves), and erhe pushes from `GetActiveContacts()` after `ExtendedUpdate()`. The round
   bottom rides over an edge up to `radius * (1 - cos(max_slope_angle))` higher than
   `max_climb`, plus the 0.02 m character padding; a navigation mesh built with the same
   `max_climb` therefore offers only ledges the character climbs. Two runs of the same inputs
   give bit-equal positions (Jolt is built with `CROSS_PLATFORM_DETERMINISTIC`).
-- null and Box3D: `Non_colliding_character` (`non_colliding_character.hpp`), which moves by
-  velocity times `dt`, touches nothing and reports `in_air` ("Box3D backend" table).
+- Box3D: `Box3d_character` (`box3d/box3d_character.cpp`), erhe's update on Box3D's mover
+  queries after Box3D's mover sample. It gathers the planes of the shapes within 0.02 m of the
+  capsule (`b3World_CollideMover()` with the capsule grown by that margin), solves the rest of
+  the move against them (`b3SolvePlanes()`), casts the solved move (`b3World_CastMover()`) and
+  repeats, at most five times; a solved move shorter than 1e-5 m is not made, so a character at
+  rest keeps its exact position and the slowest it moves is 1e-5 m / `dt`. At most 64 contacts
+  are kept; past that a deeper contact replaces the shallowest one. Ground steeper than
+  `max_slope_angle` adds a vertical plane, so walking into it does not climb it while gravity still slides the character down. The ground
+  state follows `JPH::CharacterVirtual`: the gathered planes are the contacts, those below the
+  center of the bottom sphere support the character unless it moves away from them (faster than
+  1e-4 m/s along the normal, relative to the body), and the ground normal and ground velocity
+  average the supporting contacts up to 85 degrees from up. Floor sticking: a character that was
+  supported, is not and whose velocity does not point up casts down `max_climb` and lands, and
+  supports there without the moving-away test. Stairs: a supported
+  character short of its horizontal move and moving into a contact too steep to walk moves up
+  `max_climb`, forward by the missing part (at least 0.02 m) and down, and keeps that when it
+  lands at least 0.01 m higher on walkable ground, or on a nosing with walkable ground 0.15 m
+  further ahead. It pushes from the contacts it ends the update with. The capsule rests
+  touching the ground, so the round bottom rides over an edge up to `radius * (1 - cos(max_slope_angle))` higher than
+  `max_climb`. The contacts sit in fixed-capacity arrays and Box3D steps single-threaded, so a
+  steady-state `update()` allocates nothing and two runs of the same inputs give bit-equal
+  positions.
+- null: `Non_colliding_character` (`non_colliding_character.hpp`), which moves by velocity
+  times `dt`, touches nothing and reports `in_air`.
 
-Tests: `test/test_character_jolt.cpp` (standing, slopes under and over the limit, sticking to a
-slope walking down, sliding down steep ground, ledges under and over the climb, a wall, a
-ceiling, pushing within the force bound, the collision filter, a sensor, falling off an edge, a
-triangle mesh floor, the ground body leaving the world, the achieved velocity, teleport,
-determinism).
+Tests: `test/test_character.cpp`, run on both simulating backends (standing, slopes under and
+over the limit, sticking to a slope walking down, sliding down steep ground, ledges under and
+over the climb, a wall, a ceiling, pushing within the force bound, the collision filter, a
+sensor, falling off an edge, a triangle mesh floor, the ground body leaving the world and being
+destroyed, the achieved velocity, teleport, determinism, the push bound per update and per body,
+a dynamic body too heavy to move, standing on a dynamic body, rising off the floor, more contacts
+than the Box3D character keeps).
 
 ## Scene queries
 
@@ -239,9 +273,14 @@ allocates once, and re-reads its lists at each cast, so an edit is seen by the n
 - Jolt: `NarrowPhaseQuery::CastRay()` / `CastShape()` with a closest-hit collector, the moving
   layer's broad phase and object layer filters and `Jolt_query_body_filter` (sensor, ignored
   body and the collision group test of `Jolt_group_filter`). Triangle back faces are not hit.
-- null and Box3D: no hit ("Box3D backend" table).
+- Box3D: `b3World_CastRay()` / `b3World_CastShape()` with a callback that skips sensors, the
+  ignored body and the bodies the filter test rejects, and keeps the closest hit. The cast shape
+  becomes convex proxies placed as its body shapes would be (`append_cast_proxies()`): a
+  compound casts each child, a triangle mesh casts nothing. Triangle back faces are not hit. The
+  distance is within 5 mm ("Box3D backend" table).
+- null: no hit.
 
-Tests: `test/test_scene_queries_jolt.cpp`.
+Tests: `test/test_scene_queries.cpp`, run on both simulating backends.
 
 ## Dependencies
 - External: glm, Jolt Physics (when `ERHE_PHYSICS_LIBRARY=jolt`), Box3D (when
@@ -277,12 +316,13 @@ Tests: `test/test_scene_queries_jolt.cpp`.
   builds for the simulating backends (`jolt`, `box3d`). Every build runs the
   backend-neutral tests, which step a real `IWorld` through the interface (body
   activation, trial-placement overlap queries, six-DOF joints: the fold of a fixed
-  translation, a distance range, acceleration-mode position and velocity drives). A
+  translation, a distance range, acceleration-mode position and velocity drives, the
+  character, the scene queries). A
   `box3d` build adds the Box3D-specific
   tests: pure logic (hull builder, shape descriptors, collision filter table, six-DOF
   classifier) and the activation / sensor events `Box3d_world` synthesizes. A `jolt`
   build adds the `*_jolt.cpp` tests: convex hulls, enforced joint limits, penetration
-  depth, shape scale, the character and the scene queries.
+  depth, shape scale.
 - KHR_physics_rigid_bodies support, its design and its known limitations are described in
   `doc/erhe/khr_physics_rigid_bodies_support.md`. Jolt-imposed limits: triangle mesh shapes are
   static/kinematic only; sensors must be non-static to detect static bodies (callers create
@@ -332,8 +372,10 @@ anything non-trivial here.
 | six-DOF joint softness               | stiffest the step allows  | `constraintHertz` asks for more than Box3D's clamp (a quarter of the substep rate); Box3D's soft joints are stiff relative to the effective mass at the joint, which is tiny across the swing plane of a body hanging far from its joint, so the 60 Hz default gave way ~2 mm per newton there |
 | static shape change or removal       | wakes the touching bodies | `b3DestroyShape()` and `b3DestroyBody()` always wake them, so a terrain stroke wakes every body resting on a rebuilt chunk |
 | height fields                        | not exposed               | erhe has no height field shape type |
-| `ICharacter`                         | moves without collision   | Box3D has mover queries (`b3World_CastMover()`, `b3World_CollideMover()`) and no character with stair stepping and floor sticking |
-| `cast_ray` / `cast_shape`            | no hit                    | the backend does not map them onto `b3World_CastRayClosest()` / `b3World_CastShape()` |
+| `ICharacter`                         | `Box3d_character`         | Box3D has mover queries and no character; stair stepping, floor sticking, the ground state and pushing are erhe's ("Characters") |
+| character contacts per update        | 64                        | fixed capacity, so `update()` does not allocate |
+| `cast_shape` of a triangle mesh      | no hit                    | Box3D casts convex proxies only |
+| `cast_shape` distance                | within 5 mm               | the cast stops at `B3_LINEAR_SLOP` (5 mm) between cores: a sphere or capsule ends 5 mm into the surface, a hull 5 mm short of it |
 
 Backend-specific design notes:
 - **Collision shapes are descriptors.** Box3D has no standalone shape object -- shapes are

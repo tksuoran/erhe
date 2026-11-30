@@ -47,3 +47,40 @@ TEST(Motion_mode_change, a_static_body_made_dynamic_lands_on_a_static_body)
     world->remove_rigid_body(block.get());
     world->remove_rigid_body(ground.get());
 }
+
+// Only a dynamic body is damped; damping set while kinematic takes effect when it is dynamic again.
+TEST(Motion_mode_change, only_a_dynamic_body_is_damped)
+{
+    std::unique_ptr<IWorld> world = IWorld::create_unique();
+    world->set_gravity(glm::vec3{0.0f});
+
+    IRigid_body_create_info info;
+    info.collision_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f});
+    info.motion_mode     = Motion_mode::e_dynamic;
+    info.mass            = 1.0f;
+    info.debug_label     = "body";
+    const std::shared_ptr<IRigid_body> body = world->create_rigid_body_shared(info);
+    world->add_rigid_body(body.get());
+    body->set_damping(0.05f, 0.05f);
+
+    const auto speed_after_one_second = [&world, &body]() -> float {
+        body->set_linear_velocity(glm::vec3{1.0f, 0.0f, 0.0f});
+        for (int step = 0; step < 60; ++step) {
+            world->update_fixed_step(1.0 / 60.0);
+        }
+        return body->get_linear_velocity().x;
+    };
+
+    EXPECT_LT(speed_after_one_second(), 0.99f);
+
+    body->set_motion_mode(Motion_mode::e_kinematic_physical);
+    EXPECT_FLOAT_EQ(speed_after_one_second(), 1.0f);
+    body->set_damping(0.5f, 0.5f);
+    EXPECT_FLOAT_EQ(speed_after_one_second(), 1.0f);
+    EXPECT_FLOAT_EQ(body->get_linear_damping(), 0.5f);
+
+    body->set_motion_mode(Motion_mode::e_dynamic);
+    EXPECT_LT(speed_after_one_second(), 0.7f);
+
+    world->remove_rigid_body(body.get());
+}

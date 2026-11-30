@@ -1808,8 +1808,8 @@ endif ()
 if (${ERHE_BUILD_TESTS})
     add_subdirectory(assets/test)
     add_subdirectory(brushes/test)
-    # The character controller tests drive the Jolt character (doc/editor/character_controller.md).
-    if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
+    # The character controller tests drive the backend's character (doc/editor/character_controller.md).
+    if ((${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt") OR (${ERHE_PHYSICS_LIBRARY} STREQUAL "box3d"))
         add_subdirectory(game/test)
     endif ()
     add_subdirectory(level/test)

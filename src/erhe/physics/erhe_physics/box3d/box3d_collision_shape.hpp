@@ -7,6 +7,7 @@
 
 #include <box3d/box3d.h>
 
+#include <array>
 #include <vector>
 
 namespace erhe::physics {
@@ -31,7 +32,6 @@ public:
     b3BodyId                          body                     {};
     const b3ShapeDef*                 shape_def                {nullptr};
     std::vector<b3ShapeId>*           shape_ids                {nullptr};
-    std::vector<Box3d_hull>*          derived_hulls            {nullptr};
     const char*                       debug_label              {"<unnamed>"};
 
     // Reported back to the body after all shapes have been attached.
@@ -42,10 +42,11 @@ public:
 
 // Composes a child's placement under a parent that itself carries a transform
 // and a scale. Box3D applies scale before rotation (p' = R * (S * p) + t), so
-// the composition is exact when the parent scale is uniform, or when the child
-// rotation maps the scale axes onto themselves. Otherwise the true result is a
-// shear, which no rigid body engine represents; the caller warns and the
-// componentwise scale product is used. Jolt has the same limitation.
+// each child axis is stretched by the parent scale along its direction in the
+// parent frame; that is exact when the parent scale is uniform, or when the
+// child rotation maps the scale axes onto themselves (an Axis rotation does).
+// Otherwise the true result is a shear, which no rigid body engine represents;
+// the caller warns and the per-axis stretch is used. Jolt has the same limitation.
 class Composed_placement
 {
 public:
@@ -66,6 +67,23 @@ public:
 
 // Rotation carrying erhe's Axis onto Box3D's canonical +Y axis of revolution.
 [[nodiscard]] auto axis_rotation(Axis axis) -> b3Quat;
+
+// One convex piece of a shape for b3World_CastShape(): points in the cast's frame and a radius.
+class Box3d_cast_proxy
+{
+public:
+    std::array<b3Vec3, B3_MAX_SHAPE_CAST_POINTS> points{};
+    int                                          count {0};
+    float                                        radius{0.0f};
+};
+
+// Appends the hull's points placed as attach_hull_to_body() places them; nothing for a null hull.
+void append_hull_cast_proxy(
+    std::vector<Box3d_cast_proxy>& proxies,
+    const b3HullData*              hull,
+    const b3Transform&             transform,
+    const glm::vec3&               scale
+);
 
 class Box3d_collision_shape : public ICollision_shape
 {
@@ -88,6 +106,13 @@ public:
         const b3Transform&    local_transform,
         const glm::vec3&      scale
     ) const = 0;
+
+    // The convex pieces of this shape placed as attach_to_body() places it; a mesh or an empty shape has none.
+    virtual void append_cast_proxies(
+        std::vector<Box3d_cast_proxy>& proxies,
+        const b3Transform&             transform,
+        const glm::vec3&               scale
+    ) const;
 
     // Mass, center and inertia in the shape's own local frame at the given
     // density. Mesh shapes report zero mass: Box3D has no b3ComputeMeshMass,
@@ -118,6 +143,7 @@ public:
     ~Box3d_box_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data(float density) const -> b3MassData               override;
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type                  override { return Collision_shape_type::e_box; }
@@ -136,6 +162,7 @@ public:
     ~Box3d_sphere_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data(float density) const -> b3MassData  override;
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type     override { return Collision_shape_type::e_sphere; }
@@ -143,7 +170,8 @@ public:
     [[nodiscard]] auto describe         () const -> std::string              override;
 
 private:
-    float m_radius;
+    float      m_radius;
+    Box3d_hull m_hull; // what a non-uniform scale attaches and casts
 };
 
 class Box3d_capsule_shape : public Box3d_collision_shape
@@ -153,6 +181,7 @@ public:
     ~Box3d_capsule_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data(float density) const -> b3MassData  override;
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type     override { return Collision_shape_type::e_capsule; }
@@ -162,9 +191,10 @@ public:
     [[nodiscard]] auto describe         () const -> std::string              override;
 
 private:
-    Axis  m_axis;
-    float m_radius;
-    float m_length; // axial distance between the two cap sphere centers
+    Axis       m_axis;
+    float      m_radius;
+    float      m_length; // axial distance between the two cap sphere centers
+    Box3d_hull m_hull;   // what a non-uniform scale attaches and casts
 };
 
 class Box3d_tapered_capsule_shape : public Box3d_collision_shape
@@ -174,6 +204,7 @@ public:
     ~Box3d_tapered_capsule_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data (float density) const -> b3MassData override;
     [[nodiscard]] auto get_shape_type    () const -> Collision_shape_type    override { return Collision_shape_type::e_tapered_capsule; }
@@ -198,6 +229,7 @@ public:
     ~Box3d_cylinder_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data(float density) const -> b3MassData  override;
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type     override { return Collision_shape_type::e_cylinder; }
@@ -218,6 +250,7 @@ public:
     ~Box3d_tapered_cylinder_shape() noexcept override = default;
 
     void attach_to_body(Shape_attach_context& context, const b3Transform& local_transform, const glm::vec3& scale) const override;
+    void append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const override;
 
     [[nodiscard]] auto compute_mass_data (float density) const -> b3MassData override;
     [[nodiscard]] auto get_shape_type    () const -> Collision_shape_type    override { return Collision_shape_type::e_tapered_cylinder; }

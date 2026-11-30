@@ -35,6 +35,7 @@ public:
 
 private:
     void refresh_contacts();
+    void push_bodies(float dt);
 
     Jolt_world&                                   m_world;
     std::shared_ptr<Collision_filter>             m_collision_filter;
@@ -42,6 +43,8 @@ private:
     JPH::CharacterVirtual::ExtendedUpdateSettings m_update_settings;
     JPH::Ref<JPH::CharacterVirtual>               m_character;
     glm::vec3                                     m_achieved_velocity{0.0f};
+    float                                         m_mass;
+    float                                         m_max_push_force;
 };
 
 } // namespace erhe::physics

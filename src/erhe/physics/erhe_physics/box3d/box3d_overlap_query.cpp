@@ -95,7 +95,6 @@ public:
     b3Vec3 points[B3_MAX_SHAPE_CAST_POINTS] = {};
     int    count                            {0};
     float  radius                           {0.0f};
-    bool   is_exact                         {true};
 };
 
 // Builds the proxy in the frame given by to_mesh_frame, since b3OverlapMesh
@@ -125,29 +124,11 @@ public:
             if (hull_points == nullptr) {
                 break;
             }
-            if (geometry.hull->vertexCount <= B3_MAX_SHAPE_CAST_POINTS) {
-                for (int i = 0; i < geometry.hull->vertexCount; ++i) {
-                    proxy.points[i] = b3TransformPoint(to_mesh_frame, hull_points[i]);
-                }
-                proxy.count = geometry.hull->vertexCount;
-                break;
+            static_assert(B3_MAX_SHAPE_CAST_POINTS >= B3_MAX_HULL_VERTICES, "every hull fits a shape proxy");
+            for (int i = 0; i < geometry.hull->vertexCount; ++i) {
+                proxy.points[i] = b3TransformPoint(to_mesh_frame, hull_points[i]);
             }
-            // A proxy is capped at B3_MAX_SHAPE_CAST_POINTS points but a hull may
-            // carry up to B3_MAX_HULL_VERTICES (128), so a dense hull falls back
-            // to its bounding box: a superset of the hull, hence conservative in
-            // the same direction the boolean mesh test already is.
-            const b3AABB  aabb       = geometry.hull->aabb;
-            const b3Vec3  bounds[2]  = {aabb.lowerBound, aabb.upperBound};
-            for (int corner = 0; corner < 8; ++corner) {
-                const b3Vec3 point{
-                    bounds[(corner & 1) != 0 ? 1 : 0].x,
-                    bounds[(corner & 2) != 0 ? 1 : 0].y,
-                    bounds[(corner & 4) != 0 ? 1 : 0].z
-                };
-                proxy.points[corner] = b3TransformPoint(to_mesh_frame, point);
-            }
-            proxy.count    = 8;
-            proxy.is_exact = false;
+            proxy.count = geometry.hull->vertexCount;
             break;
         }
         default: {

@@ -6,6 +6,7 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace erhe::physics {
@@ -43,12 +44,18 @@ auto compose_placement(
     const glm::vec3 scaled_child_origin = parent_scale * from_box3d(child_transform.p);
     result.transform.p = to_box3d(from_box3d(parent_transform.p) + (from_box3d(parent_transform.q) * scaled_child_origin));
     result.transform.q = b3MulQuat(parent_transform.q, child_transform.q);
-    result.scale       = parent_scale * child_scale;
-    // Exact when the parent scale is uniform, or when the child adds no
-    // rotation for a non-uniform parent scale to shear.
-    result.is_exact =
-        is_uniform_scale(parent_scale) ||
-        (std::abs(child_transform.q.s) >= (1.0f - 1e-5f));
+    // Each child axis is stretched by the parent scale along its direction in the parent frame.
+    const glm::quat child_rotation = from_box3d(child_transform.q);
+    bool maps_axes_onto_axes = true;
+    for (int axis = 0; axis < 3; ++axis) {
+        glm::vec3 unit{0.0f};
+        unit[axis] = 1.0f;
+        const glm::vec3 rotated = child_rotation * unit;
+        result.scale[axis] = glm::length(parent_scale * rotated) * child_scale[axis];
+        const glm::vec3 abs_rotated = glm::abs(rotated);
+        maps_axes_onto_axes = maps_axes_onto_axes && (std::max(abs_rotated.x, std::max(abs_rotated.y, abs_rotated.z)) >= (1.0f - 1e-5f));
+    }
+    result.is_exact = is_uniform_scale(parent_scale) || maps_axes_onto_axes;
     return result;
 }
 
@@ -68,6 +75,10 @@ auto Box3d_collision_shape::compute_mass_data(float) const -> b3MassData
 auto Box3d_collision_shape::contains_mesh() const -> bool
 {
     return false;
+}
+
+void Box3d_collision_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>&, const b3Transform&, const glm::vec3&) const
+{
 }
 
 void Box3d_collision_shape::calculate_local_inertia(const float mass, glm::mat4& inertia) const
@@ -140,6 +151,27 @@ void attach_hull_to_body(
     context.shape_ids->push_back(shape_id);
 }
 
+void append_hull_cast_proxy(
+    std::vector<Box3d_cast_proxy>& proxies,
+    const b3HullData*              hull,
+    const b3Transform&             transform,
+    const glm::vec3&               scale
+)
+{
+    if (hull == nullptr) {
+        return;
+    }
+    Box3d_cast_proxy& proxy = proxies.emplace_back();
+    const b3Vec3* points = b3GetHullPoints(hull);
+    proxy.count  = std::min(hull->vertexCount, static_cast<int>(proxy.points.size()));
+    proxy.radius = 0.0f;
+    for (int i = 0; i < proxy.count; ++i) {
+        // Scale before rotation, as b3CreateTransformedHullShape() applies it.
+        const b3Vec3 scaled = to_box3d(scale * from_box3d(points[i]));
+        proxy.points[static_cast<std::size_t>(i)] = b3TransformPoint(transform, scaled);
+    }
+}
+
 // -----------------------------------------------------------------------------
 // Box3d_empty_shape
 // -----------------------------------------------------------------------------
@@ -174,6 +206,11 @@ void Box3d_box_shape::attach_to_body(
     attach_hull_to_body(context, m_hull.get(), local_transform, scale, "box");
 }
 
+void Box3d_box_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    append_hull_cast_proxy(proxies, m_hull.get(), transform, scale);
+}
+
 auto Box3d_box_shape::compute_mass_data(const float density) const -> b3MassData
 {
     if (!m_hull.is_valid()) {
@@ -193,6 +230,7 @@ auto Box3d_box_shape::describe() const -> std::string
 
 Box3d_sphere_shape::Box3d_sphere_shape(const float radius)
     : m_radius{radius}
+    , m_hull  {create_sphere_hull(radius)}
 {
 }
 
@@ -213,13 +251,24 @@ void Box3d_sphere_shape::attach_to_body(
     }
 
     // A non-uniformly scaled sphere is an ellipsoid, which Box3D cannot
-    // represent, so it is promoted to a tessellated hull owned by the body.
+    // represent, so it is promoted to the descriptor's tessellated hull.
     log_physics->debug(
         "box3d body '{}': sphere under non-uniform scale ({}, {}, {}) promoted to a convex hull",
         context.debug_label, scale.x, scale.y, scale.z
     );
-    context.derived_hulls->push_back(create_sphere_hull(m_radius));
-    attach_hull_to_body(context, context.derived_hulls->back().get(), local_transform, scale, "scaled sphere");
+    attach_hull_to_body(context, m_hull.get(), local_transform, scale, "scaled sphere");
+}
+
+void Box3d_sphere_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    if (!is_uniform_scale(scale)) {
+        append_hull_cast_proxy(proxies, m_hull.get(), transform, scale);
+        return;
+    }
+    Box3d_cast_proxy& proxy = proxies.emplace_back();
+    proxy.points[0] = transform.p;
+    proxy.count     = 1;
+    proxy.radius    = m_radius * uniform_scale_factor(scale);
 }
 
 auto Box3d_sphere_shape::compute_mass_data(const float density) const -> b3MassData
@@ -243,6 +292,7 @@ Box3d_capsule_shape::Box3d_capsule_shape(const Axis axis, const float radius, co
     : m_axis  {axis}
     , m_radius{radius}
     , m_length{length}
+    , m_hull  {create_capsule_hull(radius, 0.5f * length)}
 {
 }
 
@@ -280,8 +330,25 @@ void Box3d_capsule_shape::attach_to_body(
         "box3d body '{}': capsule under non-uniform scale ({}, {}, {}) promoted to a convex hull",
         context.debug_label, scale.x, scale.y, scale.z
     );
-    context.derived_hulls->push_back(create_capsule_hull(m_radius, 0.5f * m_length));
-    attach_hull_to_body(context, context.derived_hulls->back().get(), placement.transform, placement.scale, "scaled capsule");
+    attach_hull_to_body(context, m_hull.get(), placement.transform, placement.scale, "scaled capsule");
+}
+
+void Box3d_capsule_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const b3Transform        axis_transform{b3Vec3_zero, axis_rotation(m_axis)};
+    const Composed_placement placement = compose_placement(transform, scale, axis_transform, glm::vec3{1.0f});
+    if (!is_uniform_scale(scale)) {
+        append_hull_cast_proxy(proxies, m_hull.get(), placement.transform, placement.scale);
+        return;
+    }
+    const float     factor      = uniform_scale_factor(scale);
+    const glm::vec3 axis_vector = from_box3d(placement.transform.q) * glm::vec3{0.0f, 0.5f * m_length * factor, 0.0f};
+    const glm::vec3 origin      = from_box3d(placement.transform.p);
+    Box3d_cast_proxy& proxy = proxies.emplace_back();
+    proxy.points[0] = to_box3d(origin - axis_vector);
+    proxy.points[1] = to_box3d(origin + axis_vector);
+    proxy.count     = 2;
+    proxy.radius    = m_radius * factor;
 }
 
 auto Box3d_capsule_shape::compute_mass_data(const float density) const -> b3MassData
@@ -327,6 +394,13 @@ void Box3d_tapered_capsule_shape::attach_to_body(
     attach_hull_to_body(context, m_hull.get(), placement.transform, placement.scale, "tapered capsule");
 }
 
+void Box3d_tapered_capsule_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const b3Transform        axis_transform{b3Vec3_zero, axis_rotation(m_axis)};
+    const Composed_placement placement = compose_placement(transform, scale, axis_transform, glm::vec3{1.0f});
+    append_hull_cast_proxy(proxies, m_hull.get(), placement.transform, placement.scale);
+}
+
 auto Box3d_tapered_capsule_shape::compute_mass_data(const float density) const -> b3MassData
 {
     if (!m_hull.is_valid()) {
@@ -363,6 +437,13 @@ void Box3d_cylinder_shape::attach_to_body(
     const b3Transform axis_transform{b3Vec3_zero, axis_rotation(m_axis)};
     const Composed_placement placement = compose_placement(local_transform, scale, axis_transform, glm::vec3{1.0f});
     attach_hull_to_body(context, m_hull.get(), placement.transform, placement.scale, "cylinder");
+}
+
+void Box3d_cylinder_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const b3Transform        axis_transform{b3Vec3_zero, axis_rotation(m_axis)};
+    const Composed_placement placement = compose_placement(transform, scale, axis_transform, glm::vec3{1.0f});
+    append_hull_cast_proxy(proxies, m_hull.get(), placement.transform, placement.scale);
 }
 
 auto Box3d_cylinder_shape::compute_mass_data(const float density) const -> b3MassData
@@ -405,6 +486,13 @@ void Box3d_tapered_cylinder_shape::attach_to_body(
     const b3Transform axis_transform{b3Vec3_zero, axis_rotation(m_axis)};
     const Composed_placement placement = compose_placement(local_transform, scale, axis_transform, glm::vec3{1.0f});
     attach_hull_to_body(context, m_hull.get(), placement.transform, placement.scale, "tapered cylinder");
+}
+
+void Box3d_tapered_cylinder_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    const b3Transform        axis_transform{b3Vec3_zero, axis_rotation(m_axis)};
+    const Composed_placement placement = compose_placement(transform, scale, axis_transform, glm::vec3{1.0f});
+    append_hull_cast_proxy(proxies, m_hull.get(), placement.transform, placement.scale);
 }
 
 auto Box3d_tapered_cylinder_shape::compute_mass_data(const float density) const -> b3MassData

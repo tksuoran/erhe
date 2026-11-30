@@ -1,0 +1,97 @@
+#pragma once
+
+#include "erhe_physics/icharacter.hpp"
+
+#include <glm/glm.hpp>
+
+#include <box3d/box3d.h>
+
+#include <array>
+#include <memory>
+
+namespace erhe::physics {
+
+class Box3d_world;
+
+// ICharacter on Box3D's mover queries; the model is in doc/erhe/physics.md "Characters".
+class Box3d_character : public ICharacter
+{
+public:
+    Box3d_character(Box3d_world& world, const Character_create_info& create_info);
+    ~Box3d_character() noexcept override;
+
+    Box3d_character           (const Box3d_character&) = delete;
+    Box3d_character& operator=(const Box3d_character&) = delete;
+
+    // Implements ICharacter
+    void set_linear_velocity  (const glm::vec3& velocity) override;
+    auto get_linear_velocity  () const -> glm::vec3       override;
+    auto get_achieved_velocity() const -> glm::vec3       override;
+    void update               (float dt)                  override;
+    void set_collision_filter (const std::shared_ptr<Collision_filter>& filter) override;
+    auto get_position         () const -> glm::vec3       override;
+    void set_position         (const glm::vec3& position) override;
+    auto get_ground_state     () const -> Character_ground_state override;
+    auto is_supported         () const -> bool            override;
+    auto get_ground_normal    () const -> glm::vec3       override;
+    auto get_ground_velocity  () const -> glm::vec3       override;
+    auto get_ground_body      () const -> IRigid_body*    override;
+
+private:
+    static constexpr int c_max_contacts = 64;
+
+    enum class Velocity_check : unsigned int { apply, skip };
+
+    // A shape within the contact margin of the capsule.
+    class Contact
+    {
+    public:
+        glm::vec3 normal    {0.0f}; // unit, out of the touched shape
+        glm::vec3 point     {0.0f}; // closest point on the touched shape, relative to the feet
+        float     separation{0.0f}; // negative when penetrating
+        b3ShapeId shape_id  {};
+    };
+
+    [[nodiscard]] static auto plane_result_callback(b3ShapeId shape_id, const b3PlaneResult* planes, int plane_count, void* context) -> bool;
+    [[nodiscard]] static auto mover_filter_callback(b3ShapeId shape_id, void* context) -> bool;
+
+    void collect_contacts();
+    [[nodiscard]] auto solve        (const glm::vec3& target_delta) -> glm::vec3;
+    [[nodiscard]] auto cast         (const glm::vec3& translation) -> float;
+    void               slide        (const glm::vec3& displacement);
+    void               classify     (Velocity_check velocity_check);
+    void               refresh      (Velocity_check velocity_check);
+    void               stick_to_floor();
+    [[nodiscard]] auto can_walk_stairs() const -> bool;
+    [[nodiscard]] auto walk_stairs  (const glm::vec3& step_forward) -> bool;
+    [[nodiscard]] auto step_down_at (const glm::vec3& up_position, const glm::vec3& step_forward, float down_distance) -> bool;
+    void               push_bodies  (float dt);
+
+    Box3d_world&                              m_world;
+    std::shared_ptr<Collision_filter>         m_collision_filter;
+    int                                       m_filter_index;
+    float                                     m_radius;
+    float                                     m_cos_max_slope;
+    float                                     m_max_climb;
+    float                                     m_mass;
+    float                                     m_max_push_force;
+    b3Capsule                                 m_capsule;       // relative to the feet
+    b3Capsule                                 m_probe_capsule; // m_capsule grown by the contact margin
+    glm::vec3                                 m_position         {0.0f};
+    glm::vec3                                 m_velocity         {0.0f};
+    glm::vec3                                 m_achieved_velocity{0.0f};
+
+    std::array<Contact, c_max_contacts>              m_contacts{};
+    int                                              m_contact_count{0};
+    std::array<b3CollisionPlane, 2 * c_max_contacts> m_planes{};
+    int                                              m_plane_count{0};
+
+    Character_ground_state m_ground_state   {Character_ground_state::in_air};
+    glm::vec3              m_ground_normal  {0.0f};
+    glm::vec3              m_ground_velocity{0.0f};
+    b3BodyId               m_ground_body_id {};
+    glm::vec3              m_ground_point   {0.0f}; // world space
+    bool                   m_contact_overflow_logged{false};
+};
+
+} // namespace erhe::physics

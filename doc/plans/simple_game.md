@@ -90,10 +90,11 @@ touches the player sends the player back to the start.
   `JPH::CharacterVirtual` and its extended update (stair stepping, stick to
   floor). `ICharacter` exposes: set the wanted velocity, step, read
   position, ground state, ground normal, ground body and ground velocity,
-  and teleport. The Box3D backend implements it when Box3D offers a mover
-  of the same kind, and the null backend implements a character that moves
-  by its wanted velocity without collision; until then the game needs
-  `ERHE_PHYSICS_LIBRARY=jolt` (ruling G3 holds the alternative).
+  and teleport. The Box3D backend implements it as `Box3d_character` on
+  Box3D's mover queries (`b3World_CollideMover()`, `b3SolvePlanes()`,
+  `b3World_CastMover()`) with erhe's stair stepping, floor sticking and
+  pushing, and the null backend implements a character that moves by its
+  wanted velocity without collision.
 - D2 `Character_controller` is the game-facing layer over `ICharacter`. It
   turns a `Character_input` into the wanted velocity: acceleration and
   braking on the ground, reduced control in the air, gravity, the jump
@@ -183,8 +184,9 @@ server (`erhe-creations` skill) and saves it as a scene; a document under
 1. The rulings ("Rulings").
 2. Built: `erhe::physics` `ICharacter` (D1) and the scene queries (D6),
    `doc/erhe/physics.md` "Characters" and "Scene queries". The Box3D
-   backend builds and passes `erhe_physics_tests` in
-   `build_xcode_metal4_box3d` with the non-colliding character.
+   backend has its own character and casts, and passes the same
+   `erhe_physics_tests` and `editor_game_tests` cases in
+   `build_xcode_metal4_box3d`.
 3. Built: `Character_controller` and its types (D2), `Character_driver`
    (D3's interface), `editor_game_tests`, `doc/editor/character_controller.md`.
 4. Scene integration: the character item, the fixed step drive, the node

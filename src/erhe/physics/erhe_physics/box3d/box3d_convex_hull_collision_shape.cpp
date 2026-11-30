@@ -23,6 +23,11 @@ void Box3d_convex_hull_collision_shape::attach_to_body(
     attach_hull_to_body(context, m_hull.get(), local_transform, scale, "convex hull");
 }
 
+void Box3d_convex_hull_collision_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    append_hull_cast_proxy(proxies, m_hull.get(), transform, scale);
+}
+
 auto Box3d_convex_hull_collision_shape::compute_mass_data(const float density) const -> b3MassData
 {
     if (!m_hull.is_valid()) {

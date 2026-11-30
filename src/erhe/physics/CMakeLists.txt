@@ -35,6 +35,8 @@ endif ()
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "box3d")
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_physics/box3d/box3d_character.cpp
+        erhe_physics/box3d/box3d_character.hpp
         erhe_physics/box3d/box3d_collision_filter_table.cpp
         erhe_physics/box3d/box3d_collision_filter_table.hpp
         erhe_physics/box3d/box3d_collision_shape.cpp
@@ -92,6 +94,8 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     erhe_physics/box3d_six_dof_classifier.cpp
     erhe_physics/box3d_six_dof_classifier.hpp
+    erhe_physics/character_push.cpp
+    erhe_physics/character_push.hpp
     erhe_physics/collision_filter.cpp
     erhe_physics/collision_filter.hpp
     erhe_physics/icharacter.cpp

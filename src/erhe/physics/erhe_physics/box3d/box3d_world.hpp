@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_physics/box3d/box3d_collision_filter_table.hpp"
+#include "erhe_physics/box3d/box3d_collision_shape.hpp"
 #include "erhe_physics/iworld.hpp"
 
 #include <box3d/box3d.h>
@@ -41,8 +42,10 @@ class Box3d_rigid_body;
 // | resting body added with joints       | enters awake              | sleeping a body sleeps its whole island
 // | static shape change or removal       | wakes the touching bodies | b3DestroyShape() and b3DestroyBody() always wake them
 // | height fields                        | not exposed               | erhe has no height field shape type
-// | ICharacter                           | moves without collision   | mover queries only, no character with stair stepping and floor sticking
-// | cast_ray / cast_shape                | no hit                    | not mapped onto b3World_CastRayClosest() / b3World_CastShape()
+// | ICharacter                           | Box3d_character           | Box3D has mover queries and no character; stair stepping, floor sticking, the ground state and pushing are erhe's
+// | character contacts per update        | 64                        | fixed capacity, so update() does not allocate
+// | cast_shape of a triangle mesh        | no hit                    | Box3D casts convex proxies only
+// | cast_shape distance                  | within 5 mm               | the cast stops at B3_LINEAR_SLOP between cores: a sphere or capsule ends 5 mm into the surface, a hull 5 mm short of it
 class Box3d_world : public IWorld
 {
 public:
@@ -100,6 +103,13 @@ public:
     // Box3D specific
     [[nodiscard]] auto get_box3d_world  () const -> b3WorldId                    { return m_world; }
     [[nodiscard]] auto get_filter_table ()       -> Box3d_collision_filter_table& { return m_filter_table; }
+
+    // The erhe body of a shape a scene query or a character may hit (doc/erhe/physics.md "Scene queries"):
+    // null for a sensor, ignored_body, a body the filter does not collide with, or a shape without an erhe body.
+    [[nodiscard]] auto get_query_body(b3ShapeId shape_id, int filter_index, const IRigid_body* ignored_body) const -> Box3d_rigid_body*;
+
+    // Category and mask bits that pass every shape whose body collides at all (Box3d_rigid_body's b3Filter).
+    [[nodiscard]] static auto get_query_filter() -> b3QueryFilter;
 
     // Box3D joints require two valid bodies (src/joint.c rejects b3_nullBodyId),
     // so a six-DOF constraint with rigid_body_b == nullptr ("constrain to
@@ -160,6 +170,24 @@ private:
 
     [[nodiscard]] static auto overlap_candidate_callback(b3ShapeId shape_id, void* context) -> bool;
 
+    class Cast_query_context
+    {
+    public:
+        const Box3d_world* world         {nullptr};
+        int                filter_index  {Box3d_collision_filter_table::no_collision_filter};
+        const IRigid_body* ignored_body  {nullptr};
+        float              fraction      {1.0f};
+        Box3d_rigid_body*  body          {nullptr};
+        b3Pos              point         {};
+        b3Vec3             normal        {};
+    };
+
+    [[nodiscard]] static auto cast_result_callback(
+        b3ShapeId shape_id, b3Pos point, b3Vec3 normal, float fraction, uint64_t user_material_id,
+        int triangle_index, int child_index, void* context
+    ) -> float;
+    [[nodiscard]] auto get_query_filter_index(const Scene_query_filter& filter) -> int;
+
     // Ordered pair of body pointers, so a pair has one canonical key.
     using Body_pair_key = std::pair<const Box3d_rigid_body*, const Box3d_rigid_body*>;
 
@@ -200,6 +228,8 @@ private:
     mutable std::vector<const Box3d_rigid_body*> m_overlap_candidates;
     // Broad-phase hit list of activate_bodies_in_box(), cleared at point of use.
     std::vector<Box3d_rigid_body*>               m_wake_candidates;
+    // Convex pieces of the shape of cast_shape(), cleared at point of use.
+    std::vector<Box3d_cast_proxy>                m_cast_proxies;
 
     std::function<void(IRigid_body*)>         m_on_body_activated_callback;
     std::function<void(IRigid_body*)>         m_on_body_deactivated_callback;

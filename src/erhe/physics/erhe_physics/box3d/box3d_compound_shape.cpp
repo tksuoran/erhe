@@ -39,6 +39,18 @@ void Box3d_compound_shape::attach_to_body(
     }
 }
 
+void Box3d_compound_shape::append_cast_proxies(std::vector<Box3d_cast_proxy>& proxies, const b3Transform& transform, const glm::vec3& scale) const
+{
+    for (const Compound_child& child : m_children) {
+        const Box3d_collision_shape* child_shape = static_cast<const Box3d_collision_shape*>(child.shape.get());
+        if (child_shape == nullptr) {
+            continue;
+        }
+        const Composed_placement placement = compose_placement(transform, scale, to_box3d(child.transform), glm::vec3{1.0f});
+        child_shape->append_cast_proxies(proxies, placement.transform, placement.scale);
+    }
+}
+
 auto Box3d_compound_shape::compute_mass_data(const float density) const -> b3MassData
 {
     // Accumulate the children with the parallel axis theorem, in the compound's

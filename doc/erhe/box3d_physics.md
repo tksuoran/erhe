@@ -49,7 +49,9 @@ the bottom of `src/erhe/physics/CMakeLists.txt`); a box3d tree adds this
 backend's own cases to the suite. They cover the pure logic (hull builder,
 shape descriptors, collision filter table, six-DOF classifier) and world-level
 behavior that steps a real `Box3d_world` (activation and sensor events,
-trial-placement overlap queries).
+trial-placement overlap queries). The character and scene query tests, and
+`editor_game_tests` (`doc/editor/character_controller.md` "Verification"), run
+on this backend as on Jolt.
 
 ## Deferred by decision -- do NOT treat these as bugs
 
@@ -88,10 +90,14 @@ bite.
   With an even count the widest sampled ring sits off the equator and every
   generated sphere and capsule comes out about 5% too thin.
 - **Scale is applied before rotation**: p' = R * (S * p) + t, as
-  `b3CloneAndTransformHull` does it. Composing a child under a scaled parent is
-  exact only when the parent scale is uniform or the child adds no rotation;
-  otherwise the true result is a shear, which no rigid body engine represents.
-  Jolt has the same limitation.
+  `b3CloneAndTransformHull` does it, so `compose_placement()` stretches each
+  child axis by the parent scale along that axis' direction in the parent
+  frame. That is exact when the parent scale is uniform or the child rotation
+  maps the axes onto axes, as an `Axis` X or Z rotation does (a cylinder X
+  scaled (2, 1, 1) is twice as long along X, as on Jolt). A non-uniform scale
+  over any other child rotation is a shear, which no rigid body engine
+  represents; the per-axis stretch approximates it, between the smallest and
+  the largest scale. Jolt has the same limitation.
 - **A shape's creation transform and scale are BAKED into the shape** at create
   time (see the comment in `b3CreateTransformedHullShape`). So
   `b3Shape_GetHull` and friends return geometry already in the body frame,
@@ -115,6 +121,11 @@ bite.
   `teleport()` always uses `b3Body_SetTransform` and never induces a velocity.
 - **Box3D has no `b3ComputeMeshMass`**, so a dynamic body containing a triangle
   mesh is reported and created static instead of simulating with no inertia.
+- **Box3D damps every awake body, kinematic ones included**, while Jolt damps
+  only dynamic bodies. A non-dynamic body gets zero Box3D damping and keeps the
+  material's values for `get_linear_damping()` / `get_angular_damping()`;
+  `set_motion_mode()` applies them again, so a kinematic platform keeps its
+  velocity.
 
 ### Filtering and materials
 
@@ -233,10 +244,25 @@ bite.
   `b3CollideHullAndTriangle`, with no public way to iterate a mesh's
   triangles), so a mesh can only be tested with the boolean `b3OverlapMesh`,
   and the tolerance is ignored there. Warned once.
-- A `b3ShapeProxy` is capped at `B3_MAX_SHAPE_CAST_POINTS` (64) points but a
-  hull may carry up to `B3_MAX_HULL_VERTICES` (128), so a dense hull falls back
-  to its bounding box for the mesh proxy: a superset, hence conservative the
-  same way the boolean test already is.
+- **The mover queries report less than a contact.** `b3World_CollideMover()`
+  reports only shapes within the capsule's radius (separation at most zero)
+  and `b3World_CastMover()` returns a fraction with no normal and ignores
+  shapes the capsule starts deeply inside, so `Box3d_character` gathers its
+  contacts with a capsule grown by its contact margin and classifies the
+  ground from those planes.
+- **`b3SolvePlanes()` allows `B3_LINEAR_SLOP` of penetration** and the mover
+  cast stops `B3_LINEAR_SLOP` into the hit shape. The character adds the slop
+  to each plane offset, so it rests touching, and resolves the cast's overlap
+  with a zero move after a floor stick or a stair step. The shape cast's
+  distance error is in `doc/erhe/physics.md` "Box3D backend".
+- **Queries return sensor shapes.** The ray, shape and mover callbacks skip
+  them (`Box3d_world::get_query_body()`), along with the ignored body and the
+  bodies the collision filter test rejects.
+- A ray that starts inside a hull hits it at fraction 0 with a zero normal,
+  which meets the `IWorld::cast_ray()` contract (fraction 0, undefined
+  normal).
+- A `b3ShapeProxy` holds up to `B3_MAX_SHAPE_CAST_POINTS` points, which is
+  `B3_MAX_HULL_VERTICES` (128), so every hull fits its proxy.
 
 ## Solver configuration
 
