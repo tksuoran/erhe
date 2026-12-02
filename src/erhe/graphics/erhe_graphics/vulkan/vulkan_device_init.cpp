@@ -2234,6 +2234,13 @@ Device_impl::Device_impl(
     if (is_kosmickrisp) {
         log_startup->info("Driver workaround (KosmicKrisp): reading storage-image LUTs via sampler in compute (WORKAROUND_NO_COMPUTE_STORAGE_IMAGE_READ)");
     }
+#if defined(ERHE_OS_LINUX)
+    const bool is_nvidia_proprietary = (m_driver_properties.driverID == VK_DRIVER_ID_NVIDIA_PROPRIETARY);
+    m_info.workaround_no_swapchain_present_scaling = is_nvidia_proprietary;
+    if (is_nvidia_proprietary) {
+        log_startup->info("Driver workaround (NVIDIA Linux): swapchains created without present scaling");
+    }
+#endif
     m_info.use_multi_draw_indirect_arb = false;
     m_info.use_ray_query                    = enable_ray_query;
     m_info.ray_query_disabled_by_capture_layer = m_ray_tracing_blocked_by_capture_layer;

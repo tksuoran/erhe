@@ -917,18 +917,18 @@ auto Surface_impl::update_swapchain(Vulkan_swapchain_create_info& out_swapchain_
         (current_transform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR) ||
         (current_transform == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR);
 
-    // Source the target extent from the window's pixel size rather than from
-    // surface_capabilities.currentExtent. On Windows / Linux the two are
-    // expected to match, but the window size is the authoritative
-    // user-intended extent. On macOS with
-    // SDL_HINT_VIDEO_METAL_AUTO_RESIZE_DRAWABLE disabled (Vulkan path, see
-    // sdl_window.cpp), surface_capabilities.currentExtent equals the last
-    // CAMetalLayer.drawableSize MoltenVK set, i.e. the PREVIOUS swapchain's
-    // imageExtent -- stale on resize. The window's SDL_GetWindowSizeInPixels
-    // result reflects the new pixel size. If no Context_window is attached
-    // (headless), fall back to currentExtent.
+    // MoltenVK's currentExtent is the previous swapchain's (pinned drawableSize), so
+    // macOS uses the window size. Elsewhere currentExtent is authoritative: during an
+    // X11 resize SDL's size lags it, and a mismatch makes NVIDIA scale every present.
     VkExtent2D extent{.width = 0, .height = 0};
-    if (m_surface_create_info.context_window != nullptr) {
+#if defined(ERHE_OS_MACOS) || defined(ERHE_OS_ANDROID)
+    const bool use_window_extent = (m_surface_create_info.context_window != nullptr);
+#else
+    const bool use_window_extent =
+        (m_surface_create_info.context_window != nullptr) &&
+        (surface_capabilities.currentExtent.width == std::numeric_limits<uint32_t>::max());
+#endif
+    if (use_window_extent) {
         extent.width  = static_cast<uint32_t>(m_surface_create_info.context_window->get_width ());
         extent.height = static_cast<uint32_t>(m_surface_create_info.context_window->get_height());
     } else if (
@@ -991,7 +991,9 @@ auto Surface_impl::update_swapchain(Vulkan_swapchain_create_info& out_swapchain_
     }
 
     uint32_t graphics_queue_family_index = m_device_impl.get_graphics_queue_family_index();
-    bool     use_scaling                 = m_device_impl.get_capabilities().m_surface_maintenance1;
+    bool     use_scaling                 =
+        m_device_impl.get_capabilities().m_surface_maintenance1 &&
+        !m_device_impl.get_info().workaround_no_swapchain_present_scaling;
 
     // Scaling behavior options:
     //  - VK_PRESENT_SCALING_ONE_TO_ONE_BIT_KHR

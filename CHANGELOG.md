@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `Device_info::workaround_no_swapchain_present_scaling` - set for the NVIDIA Vulkan driver on Linux,
+  where a present on a scaled swapchain after a window resize fails; swapchains are then created without present
+  scaling (`doc/erhe/shader_workarounds.md`).
 - `erhe::commands`: `Commands::set_input_focus_host()` / `get_input_focus_host()` - while a host is set, input
   events reach only the commands of that host; at each change the commands that lose the input get the releases of
   held keys on their both-edge key bindings and their Ready or running mouse gesture ends. `Command::is_focus_only()`

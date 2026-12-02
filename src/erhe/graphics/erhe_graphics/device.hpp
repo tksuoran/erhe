@@ -441,6 +441,11 @@ public:
     // "#pragma optionNV(unroll none)" (doc/erhe/shader_workarounds.md).
     bool workaround_unrolled_runtime_array_index_out_of_bounds{false};
 
+    // NVIDIA Vulkan driver (595.x, Linux X11): with VkSwapchainPresentScalingCreateInfoKHR,
+    // a present after the window resized fails internally ("Failed to initialize scaled
+    // swapchain images (-2)"). C++ only: swapchains are created without present scaling.
+    bool workaround_no_swapchain_present_scaling{false};
+
     // limits
     int max_compute_workgroup_count[3] = { 1, 1, 1 };
     int max_compute_workgroup_size [3] = { 1, 1, 1 };

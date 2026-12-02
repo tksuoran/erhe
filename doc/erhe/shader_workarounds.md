@@ -103,6 +103,26 @@ no define.
   affected driver without the flag.
 - **Remove when**: the AMD Windows driver honours the view's min level.
 
+### `Device_info::workaround_no_swapchain_present_scaling` (C++ only)
+
+- **Limitation**: the NVIDIA Vulkan driver on Linux X11 (595.99.02, RTX 5070
+  Laptop) fails inside `vkQueuePresentKHR` when a swapchain created with
+  `VkSwapchainPresentScalingCreateInfoKHR` is presented after the window
+  resized: it reports "Failed to initialize scaled swapchain images (-2)"
+  through the debug messenger (an error, so the editor stops). The validation
+  layer reports nothing for the same calls.
+- **Device flag**: set in `vulkan_device_init.cpp` for
+  `VK_DRIVER_ID_NVIDIA_PROPRIETARY` on Linux.
+- **C++ side**: `Surface_impl::update_swapchain()` (`vulkan_surface.cpp`)
+  leaves the present scaling create info out of the swapchain chain; a present
+  after a resize returns out of date / suboptimal and the swapchain is
+  recreated at the surface's `currentExtent`. Every other driver keeps present
+  scaling.
+- **Reproduce**: drag-resize the windowed editor's window on the affected
+  driver without the flag; the error follows within a few seconds.
+- **Remove when**: the NVIDIA Linux driver presents scaled swapchains without
+  the error.
+
 ### `WORKAROUND_NO_COMPUTE_STORAGE_IMAGE_READ`
 
 - **Limitation**: Mesa KosmicKrisp (Vulkan-on-Metal, `VK_DRIVER_ID_MESA_KOSMICKRISP`)
