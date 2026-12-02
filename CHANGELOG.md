@@ -83,7 +83,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `Dynamic_range` switches it at run time, and HDR swapchains get `VK_EXT_hdr_metadata`. The Metal layer uses EDR
   (`RGBA16Float`, extended linear sRGB) when HDR is preferred. The OpenGL swapchain reports the default
   framebuffer the driver created (a float one as `format_16_vec4_float` / scRGB, a 10-bit one as
-  `format_packed1010102_vec4_unorm`); Vulkan and OpenGL screenshot readback converts 10-bit, scRGB and HDR10 swapchains to sRGB
+  `format_packed1010102_vec4_unorm`); Vulkan and OpenGL screenshot readback converts 10-bit, scRGB and HDR10 swapchains
+  to sRGB, Metal readback the EDR layer; the shared pixel conversions are in `erhe_graphics/readback_conversion.hpp`
   (`doc/erhe/graphics.md` "Surface output transfer").
 - `erhe::dataformat`: `Format::format_packed1010102_vec4_bgra_unorm` (blue in the low bits;
   `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, `MTLPixelFormatBGR10A2Unorm`), appended after the depth formats.

@@ -5,6 +5,7 @@
 #include "erhe_graphics/metal4/metal4_submission.hpp"
 #include "erhe_graphics/metal4/metal4_surface.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/readback_conversion.hpp"
 #include "erhe_graphics/scoped_transient_object_pool.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -25,18 +26,25 @@ namespace {
 // already being recorded.
 constexpr std::size_t c_emulated_texture_count = 3;
 
-[[nodiscard]] auto is_supported_capture_format(const MTL::PixelFormat pixel_format) -> bool
+// Bytes per pixel of the formats convert_capture_buffer() converts; 0 for others.
+[[nodiscard]] auto get_capture_pixel_size(const MTL::PixelFormat pixel_format) -> std::size_t
 {
-    // The readback conversion only understands 4x8-bit RGBA / BGRA.
     switch (pixel_format) {
         case MTL::PixelFormatBGRA8Unorm:
         case MTL::PixelFormatBGRA8Unorm_sRGB:
         case MTL::PixelFormatRGBA8Unorm:
         case MTL::PixelFormatRGBA8Unorm_sRGB:
-            return true;
+            return 4;
+        case MTL::PixelFormatRGBA16Float: // EDR layer, extended linear sRGB
+            return 8;
         default:
-            return false;
+            return 0;
     }
+}
+
+[[nodiscard]] auto is_supported_capture_format(const MTL::PixelFormat pixel_format) -> bool
+{
+    return get_capture_pixel_size(pixel_format) != 0;
 }
 
 } // anonymous namespace
@@ -327,7 +335,8 @@ void Swapchain_impl::record_capture(const uint64_t frame_id, Command_buffer_impl
 
     const uint32_t    width      = static_cast<uint32_t>(texture->width());
     const uint32_t    height     = static_cast<uint32_t>(texture->height());
-    const std::size_t byte_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4;
+    const std::size_t pixel_size = get_capture_pixel_size(pixel_format);
+    const std::size_t byte_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * pixel_size;
     if (byte_count == 0) {
         return;
     }
@@ -352,7 +361,7 @@ void Swapchain_impl::record_capture(const uint64_t frame_id, Command_buffer_impl
         MTL::Size{width, height, 1},
         m_capture_buffer,
         0,                                    // destination offset
-        static_cast<NS::UInteger>(width) * 4, // bytes per row
+        static_cast<NS::UInteger>(width * pixel_size), // bytes per row
         byte_count                            // bytes per image
     );
     blit->endEncoding();
@@ -387,6 +396,11 @@ void Swapchain_impl::convert_capture_buffer(std::vector<std::byte>& out_rgba8) c
         (m_capture_pixel_format == static_cast<unsigned long>(MTL::PixelFormatBGRA8Unorm)) ||
         (m_capture_pixel_format == static_cast<unsigned long>(MTL::PixelFormatBGRA8Unorm_sRGB));
     out_rgba8.resize(pixel_count * 4);
+    if (m_capture_pixel_format == static_cast<unsigned long>(MTL::PixelFormatRGBA16Float)) {
+        // EDR: 1.0 is SDR white
+        convert_extended_linear_rgba16f_to_srgb_rgba8(source, pixel_count, 1.0f, Readback_alpha::opaque, out_rgba8.data());
+        return;
+    }
     for (std::size_t i = 0; i < pixel_count; ++i) {
         const std::byte* in  = source + i * 4;
         std::byte*       out = out_rgba8.data() + i * 4;
@@ -430,7 +444,8 @@ auto Swapchain_impl::read_back_emulated(uint32_t& out_width, uint32_t& out_heigh
 
     const uint32_t    width      = m_emulated_width;
     const uint32_t    height     = m_emulated_height;
-    const std::size_t byte_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4;
+    const std::size_t pixel_size = get_capture_pixel_size(pixel_format);
+    const std::size_t byte_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * pixel_size;
     if ((byte_count == 0) || !ensure_capture_buffer(byte_count)) {
         return false;
     }
@@ -451,7 +466,7 @@ auto Swapchain_impl::read_back_emulated(uint32_t& out_width, uint32_t& out_heigh
         MTL::Size{width, height, 1},
         m_capture_buffer,
         0,                                    // destination offset
-        static_cast<NS::UInteger>(width) * 4, // bytes per row
+        static_cast<NS::UInteger>(width * pixel_size), // bytes per row
         byte_count                            // bytes per image
     );
     blit->endEncoding();

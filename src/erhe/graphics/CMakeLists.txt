@@ -427,6 +427,8 @@ erhe_target_sources_grouped(
     erhe_graphics/sampler.cpp
     erhe_graphics/scoped_container_access.cpp
     erhe_graphics/scoped_debug_group.cpp
+    erhe_graphics/readback_conversion.cpp
+    erhe_graphics/readback_conversion.hpp
     erhe_graphics/scoped_gpu_zone.cpp
     erhe_graphics/scoped_transient_object_pool.cpp
     erhe_graphics/scoped_worker_context.cpp

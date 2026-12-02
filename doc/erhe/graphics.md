@@ -1163,7 +1163,10 @@ Screenshot readback (`Device::capture_last_frame`) returns sRGB encoded
 RGBA8. On Vulkan 8-bit and 10-bit `srgb_nonlinear` content is copied;
 `extended_srgb_linear` (`R16G16B16A16_SFLOAT`) and `hdr10_st2084` are
 divided by the SDR white level the frame was captured with, clamped to SDR
-white and encoded. Metal captures 8-bit layers only.
+white and encoded. On Metal an 8-bit layer is copied and an EDR
+(`RGBA16Float`) layer, where SDR white is 1.0, is clamped and encoded the
+same way. The conversions shared by the backends are in
+`erhe_graphics/readback_conversion.hpp`.
 
 The selected format and colorspace are logged at `info`. The editor logs the
 transfer at startup ("Window output transfer"). Future work:

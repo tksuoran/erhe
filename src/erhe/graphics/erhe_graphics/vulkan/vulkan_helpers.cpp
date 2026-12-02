@@ -1,6 +1,7 @@
 #include "erhe_graphics/vulkan/vulkan_helpers.hpp"
 #include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/readback_conversion.hpp"
 #include "erhe_graphics/state/depth_stencil_state.hpp"
 #include "erhe_utility/bit_helpers.hpp"
 #include "erhe_verify/verify.hpp"
@@ -1911,29 +1912,6 @@ void cmd_pipeline_image_barriers2(
 
 namespace {
 
-[[nodiscard]] auto half_to_float(const uint16_t h) -> float
-{
-    const uint32_t sign     = (h >> 15u) & 0x1u;
-    const uint32_t exponent = (h >> 10u) & 0x1fu;
-    const uint32_t mantissa = h & 0x3ffu;
-    float value = 0.0f;
-    if (exponent == 0u) {
-        value = std::ldexp(static_cast<float>(mantissa), -24);
-    } else if (exponent == 31u) {
-        value = (mantissa != 0u) ? 0.0f : std::numeric_limits<float>::max(); // NaN reads as black
-    } else {
-        value = std::ldexp(static_cast<float>(mantissa | 0x400u), static_cast<int>(exponent) - 25);
-    }
-    return (sign != 0u) ? -value : value;
-}
-
-[[nodiscard]] auto linear_to_srgb8(const float linear) -> std::byte
-{
-    const float c       = std::clamp(linear, 0.0f, 1.0f);
-    const float encoded = (c <= 0.0031308f) ? (12.92f * c) : ((1.055f * std::pow(c, 1.0f / 2.4f)) - 0.055f);
-    return static_cast<std::byte>(static_cast<uint8_t>(std::lround(encoded * 255.0f)));
-}
-
 // SMPTE ST 2084 EOTF: encoded value to linear, 1.0 is 10000 nits.
 [[nodiscard]] auto pq_to_linear(const float encoded) -> float
 {
@@ -1986,15 +1964,7 @@ void convert_readback_to_rgba8(
     out_rgba8.resize(pixel_count * 4u);
     const float sdr_white = std::max(sdr_white_level, 1.0e-3f);
     if (source_color_space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
-        for (std::size_t i = 0; i < pixel_count; ++i) {
-            uint16_t halfs[4];
-            std::memcpy(&halfs[0], source + (i * 8u), sizeof(halfs));
-            const std::size_t o = i * 4u;
-            for (std::size_t c = 0; c < 3; ++c) {
-                out_rgba8[o + c] = linear_to_srgb8(half_to_float(halfs[c]) / sdr_white);
-            }
-            out_rgba8[o + 3] = static_cast<std::byte>(static_cast<uint8_t>(std::lround(std::clamp(half_to_float(halfs[3]), 0.0f, 1.0f) * 255.0f)));
-        }
+        convert_extended_linear_rgba16f_to_srgb_rgba8(source, pixel_count, sdr_white, Readback_alpha::from_source, out_rgba8.data());
         return;
     }
     if (source_color_space == VK_COLOR_SPACE_HDR10_ST2084_EXT) {

@@ -19,7 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions and a macOS build. Item 36 waits for a macOS session.
+waits for the user's HDR decisions. Item 36 waits for a macOS session.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -137,7 +137,7 @@ waits for the user's HDR decisions and a macOS build. Item 36 waits for a macOS 
 34. HDR and wide-gamut window output: HDR on Linux Wayland needs the
     user's three decisions (`doc/plans/hdr_output.md` "Verification",
     "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
-    "Desktop mirror") and the Metal step S7 on macOS.
+    "Desktop mirror").
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b with item 36); phase 9 (material
     ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").

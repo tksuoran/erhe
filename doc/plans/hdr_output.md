@@ -71,16 +71,15 @@ write the swapchain agree on one output encoding. Extends
   the Vulkan swapchain re-queries the formats and is recreated at the next
   frame begin; `Window_imgui_host` recreates its render pass on a format
   change.
-- S7 (written, not compiled). Metal: `RGBA16Float` with
+- S7 (done). Metal: `RGBA16Float` with
   `wantsExtendedDynamicRangeContent` and the extended linear sRGB colorspace
   on `CAMetalLayer` (both Metal backends), reported through
-  `Surface::get_color_space()`; chosen at creation only. Build and run on a
-  macOS machine.
+  `Surface::get_color_space()`; chosen at creation only. Screenshot readback
+  of the `RGBA16Float` layer.
 - S8 (done). HDR10: `HDR10_ST2084` with the PQ encode and the Rec.709 to
   Rec.2020 conversion, `Output_transfer::pq`.
 - S9 (done). `VK_EXT_hdr_metadata` for HDR swapchains.
 - S10 (done). Vulkan screenshot readback of scRGB and HDR10 swapchains.
-  Metal captures 8-bit layers only.
 - S11. The OpenXR mirror window writes the swapchain with a blit, which
   applies no output transfer, so mirror mode keeps `shader_output_transfer`
   off. Depends on `doc/plans/xr.md` "Desktop mirror" (under OpenXR the
@@ -140,8 +139,20 @@ The 10-bit `shader_srgb` UI differed from the 8-bit and scRGB runs on
 anti-aliased text (mean 2.4 / 255 over the UI), because ImGui blends on
 encoded values on a `_UNORM` target; 10-bit pairs now come last (R3), and
 `color_bit_depth: 10` selects `R8G8B8A8_SRGB`. Open: HDR on Linux (below),
-HDR10 (selected only where nothing else is offered), the
-`Rendertarget_imgui_host` tonemap and everything of S7.
+HDR10 (selected only where nothing else is offered) and the
+`Rendertarget_imgui_host` tonemap.
+
+On macOS (Apple M4 Pro, built-in Liquid Retina XDR display) the windowed
+Metal 4 and Metal 3 Debug editors with `prefer_high_dynamic_range: true` log
+"Metal layer: RGBA16Float, extended linear sRGB (EDR)" and the
+`extended_linear` output transfer. SDL reports the screen's EDR headroom,
+which macOS raises from 1.2 to 16 over about a second once the EDR layer is
+shown; the HDR state callback fires at each step and the viewport tonemap
+peak follows it. `capture_screenshot` of the EDR runs matches the Metal 4
+SDR run (`BGRA8Unorm_sRGB`, `hardware_srgb`, tonemap peak 1.0) in mean
+brightness within 0.1/255, in the UI and in the viewport, with 0.2% of the
+viewport pixels differing by more than 2/255. The HDR highlights themselves
+are judged on the display; the capture clamps them to SDR white.
 
 On Linux with HDR on (Ubuntu 26.04, GNOME 50 Wayland, Mesa 26.0 radeonsi /
 RADV, Radeon 890M, Dell 27", SDL with its Wayland driver, Release trees
@@ -209,4 +220,5 @@ Open decisions (user):
   validation errors, and the viewport tonemap follows.
 - A viewport moved into a `Rendertarget_imgui_host` tonemaps to 1.0.
 - macOS (S7): with an EDR capable display the layer is `RGBA16Float`
-  ("Metal layer: RGBA16Float, extended linear sRGB (EDR)").
+  ("Metal layer: RGBA16Float, extended linear sRGB (EDR)"), and
+  `capture_screenshot` matches the SDR run.
