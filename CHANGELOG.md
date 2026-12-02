@@ -69,6 +69,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::window`: `Window_configuration::hdr_reference_white_nits` and `Context_window::set_hdr_reference_white_nits()`
   set the SDR white level reported while HDR is enabled (0 follows the OS); `Window_hdr_state::os_sdr_white_level`
   keeps the OS value (`doc/erhe/window.md` "HDR state").
+- `erhe::window`: `Window_hdr_state::hdr_potential_headroom` (the largest headroom the display reaches; on macOS the
+  screen's potential EDR headroom, which also decides `hdr_enabled`) and `white_level_is_absolute` (false on macOS,
+  where the reference white does not apply).
 - `erhe::renderer`: `Text_renderer::render()` takes a `color_scale` that multiplies the 8-bit text colors, so text
   reaches SDR white on an scRGB swapchain (`doc/erhe/renderer.md`).
 - `erhe::window`: `Context_window::get_hdr_state()` returns `Window_hdr_state` (HDR enabled, SDR white level, HDR

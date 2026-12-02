@@ -66,13 +66,16 @@ auto imgui_enum_combo(const char* label, E& value) -> bool
 // including translation unit must include the struct's generated header).
 // on_edit, when set, runs when any field of the section is changed: the edit
 // site of settings whose consumers are not read per frame.
+// get_disabled_reason, when set, returns for a field that has no effect on
+// this platform the reason; the field is shown disabled with it as tooltip.
 template <typename T>
 void add_config_section(
     Property_editor&             editor,
     bool                         show_developer,
     T&                           section,
     const char*                  label_override = nullptr,
-    const std::function<void()>& on_edit        = {}
+    const std::function<void()>& on_edit        = {},
+    const std::function<const char*(const erhe::codegen::Field_info&)>& get_disabled_reason = {}
 )
 {
     const erhe::codegen::Struct_info& struct_info = get_struct_info(static_cast<const std::remove_reference_t<T>*>(nullptr));
@@ -103,6 +106,16 @@ void add_config_section(
         std::string tooltip = (field.long_desc != nullptr && field.long_desc[0] != '\0')
             ? std::string{field.long_desc}
             : std::string{};
+        const char* const disabled_reason = get_disabled_reason ? get_disabled_reason(field) : nullptr;
+        if (disabled_reason != nullptr) {
+            tooltip = tooltip.empty() ? std::string{disabled_reason} : (std::string{disabled_reason} + "\n\n" + tooltip);
+            editor.add_entry({Property_row_id::config_field, static_cast<uint64_t>(&field - fields.data())}, std::string{entry_label}, [&section, &field]() {
+                ImGui::BeginDisabled();
+                static_cast<void>(imgui_field(&section, field));
+                ImGui::EndDisabled();
+            }, std::move(tooltip));
+            continue;
+        }
         editor.add_entry({Property_row_id::config_field, static_cast<uint64_t>(&field - fields.data())}, std::string{entry_label}, [&section, &field, on_edit]() {
             if (imgui_field(&section, field) && on_edit) {
                 on_edit();

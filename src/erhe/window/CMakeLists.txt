@@ -38,6 +38,15 @@ if (${ERHE_WINDOW_LIBRARY} STREQUAL "sdl")
             erhe_window/sdl_window_x11.hpp
         )
     endif()
+    if (APPLE)
+        # AppKit: the potential EDR headroom of the window's screen (sdl_window_apple.mm)
+        erhe_target_sources_grouped(
+            ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+            erhe_window/sdl_window_apple.hpp
+            erhe_window/sdl_window_apple.mm
+        )
+        target_link_libraries(${_target} PRIVATE "-framework AppKit")
+    endif()
 endif()
 
 if (${ERHE_WINDOW_LIBRARY} STREQUAL "none")

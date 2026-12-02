@@ -215,6 +215,7 @@ enum class Property_row_id : uint32_t
     settings_button_row,
     settings_startup_configuration,
     settings_button_row_2,
+    settings_window_hdr_state,
     settings_editor_settings,
     settings_post_processing,
     settings_draw_lists,

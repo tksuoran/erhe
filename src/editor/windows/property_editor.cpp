@@ -289,7 +289,7 @@ void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
             if (naming_items) {
                 erhe::imgui::set_recorded_item_labels(first_item_index, entry.label);
             }
-            row_hovered = row_hovered || ImGui::IsItemHovered();
+            row_hovered = row_hovered || ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled); // a disabled row's tooltip says why
             if (m_state != nullptr) {
                 if (ImGui::IsItemDeactivatedAfterEdit()) {
                     set_dirty_completed();

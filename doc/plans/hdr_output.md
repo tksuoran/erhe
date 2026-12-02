@@ -30,7 +30,8 @@ write the swapchain agree on one output encoding. Extends
   pipelines take the swapchain format from it; both 10-bit channel orders
   have a `Format`.
 - R4. The window reports its HDR state (`Window_hdr_state`: HDR enabled, SDR
-  white level, HDR headroom, OS SDR white level) and calls a callback when it
+  white level, HDR headroom, OS SDR white level, potential headroom, whether
+  the white level is absolute) and calls a callback when it
   changes (`SDL_EVENT_WINDOW_HDR_STATE_CHANGED`,
   `set_hdr_reference_white_nits()`).
 - R8. With HDR enabled, SDR white is the editor's reference white
@@ -38,7 +39,9 @@ write the swapchain agree on one output encoding. Extends
   BT.2408), editable live in the Settings window; 0 follows the OS SDR white
   level (user decision 2026-12-02: both behaviors, the erhe value as the
   default). macOS always follows the OS SDR white level, because EDR
-  values are relative to it and not nit counts.
+  values are relative to it and not nit counts; the Settings window shows
+  the value disabled there, with the reason as tooltip. The "Window HDR
+  State" row below it shows the current and the potential headroom.
 - R5. The editor prefers an HDR swapchain when `window.json`
   `prefer_high_dynamic_range` is set and the window's display has HDR
   enabled, at startup and when the HDR state changes
@@ -153,7 +156,9 @@ peak follows it. `capture_screenshot` of the EDR runs matches the Metal 4
 SDR run (`BGRA8Unorm_sRGB`, `hardware_srgb`, tonemap peak 1.0) in mean
 brightness within 0.1/255, in the UI and in the viewport, with 0.2% of the
 viewport pixels differing by more than 2/255. The HDR highlights themselves
-are judged on the display; the capture clamps them to SDR white.
+are judged on the display; the capture clamps them to SDR white. The HDR
+state line reports the potential headroom ("HDR headroom 5.093777
+(potential 16)").
 
 On Linux with HDR on (Ubuntu 26.04, GNOME 50 Wayland, Mesa 26.0 radeonsi /
 RADV, Radeon 890M, Dell 27", SDL with its Wayland driver, Release trees

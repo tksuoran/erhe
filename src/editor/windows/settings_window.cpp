@@ -745,8 +745,13 @@ void Settings_window::imgui()
     // Thin forwarder to the shared reflection renderer (windows/config_ui.hpp),
     // so the many call sites below stay terse. label_override gives a distinct
     // group header when the same struct type is shown more than once.
-    auto add_config_section = [this, show_developer](auto& section, const char* label_override = nullptr, const std::function<void()>& on_edit = {}) {
-        editor::add_config_section(*this, show_developer, section, label_override, on_edit);
+    auto add_config_section = [this, show_developer](
+        auto&                                                               section,
+        const char*                                                         label_override      = nullptr,
+        const std::function<void()>&                                        on_edit             = {},
+        const std::function<const char*(const erhe::codegen::Field_info&)>& get_disabled_reason = {}
+    ) {
+        editor::add_config_section(*this, show_developer, section, label_override, on_edit, get_disabled_reason);
     };
 
     push_group(Property_row_id::settings_startup_configuration, "Startup Configuration", ImGuiTreeNodeFlags_Framed);
@@ -772,8 +777,31 @@ void Settings_window::imgui()
                 if (m_context.context_window != nullptr) {
                     m_context.context_window->set_hdr_reference_white_nits(m_context.window_config->hdr_reference_white_nits);
                 }
+            },
+            [this](const erhe::codegen::Field_info& field) -> const char* {
+                const bool is_reference_white = (std::string_view{field.name} == "hdr_reference_white_nits");
+                if (!is_reference_white || (m_context.context_window == nullptr) || m_context.context_window->get_hdr_state().white_level_is_absolute) {
+                    return nullptr;
+                }
+                return "No effect on this display: SDR white is the system SDR white, which the display brightness sets.";
             }
         );
+        if (m_context.context_window != nullptr) {
+            add_entry(
+                Property_row_id::settings_window_hdr_state,
+                "Window HDR State",
+                [this]() {
+                    const erhe::window::Window_hdr_state hdr_state = m_context.context_window->get_hdr_state();
+                    if (hdr_state.hdr_enabled) {
+                        ImGui::Text("headroom %.2f of %.2f", hdr_state.hdr_headroom, hdr_state.hdr_potential_headroom);
+                    } else {
+                        ImGui::TextUnformatted("SDR");
+                    }
+                },
+                "The HDR state of the display the window is on. Headroom is the display peak relative to SDR white, now and "
+                "at the most the display reaches; the viewport tonemap peak follows the current value."
+            );
+        }
     }
     add_entry(Property_row_id::settings_button_row_2, "", [this, button_size](){
         if (ImGui::Button("Save Config", button_size)) {

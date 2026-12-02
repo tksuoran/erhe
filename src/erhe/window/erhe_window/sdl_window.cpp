@@ -28,6 +28,9 @@
 #if defined(ERHE_OS_WINDOWS)
 # include <wtsapi32.h> // WTSQuerySessionInformationW (is_session_locked)
 #endif
+#if defined(__APPLE__)
+# include "erhe_window/sdl_window_apple.hpp"
+#endif
 
 #if defined(ERHE_GRAPHICS_API_OPENGL)
 # if defined(ERHE_OS_WINDOWS)
@@ -573,12 +576,22 @@ void Context_window::update_hdr_state()
     }
     const SDL_PropertiesID properties  = SDL_GetWindowProperties(window);
     const float            os_white    = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
-    const Window_hdr_state os_hdr_state{
+    Window_hdr_state os_hdr_state{
         .hdr_enabled        = SDL_GetBooleanProperty(properties, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false),
         .sdr_white_level    = os_white,
         .hdr_headroom       = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f),
         .os_sdr_white_level = os_white
     };
+#if defined(__APPLE__)
+    // EDR values are relative to the system SDR white, which the display brightness sets: no value is a nit count.
+    // The current headroom is 1.0 at full brightness also on an EDR display, so the potential one tells the capability.
+    void* const ns_window = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+    os_hdr_state.white_level_is_absolute = false;
+    os_hdr_state.hdr_potential_headroom  = std::max(os_hdr_state.hdr_headroom, get_potential_edr_headroom(ns_window));
+    os_hdr_state.hdr_enabled             = os_hdr_state.hdr_enabled || (os_hdr_state.hdr_potential_headroom > 1.0f);
+#else
+    os_hdr_state.hdr_potential_headroom = os_hdr_state.hdr_headroom;
+#endif
     {
         const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
         m_os_hdr_state = os_hdr_state;
@@ -592,26 +605,22 @@ void Context_window::apply_hdr_reference_white()
     {
         const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
         hdr_state = m_os_hdr_state;
-#if defined(__APPLE__)
-        // EDR values are relative to the system SDR white, which the display brightness sets: no value is a nit count.
-        const bool white_level_is_absolute = false;
-#else
-        const bool white_level_is_absolute = true;
-#endif
-        if (white_level_is_absolute && hdr_state.hdr_enabled && (m_hdr_reference_white_nits > 0.0f)) {
+        if (hdr_state.white_level_is_absolute && hdr_state.hdr_enabled && (m_hdr_reference_white_nits > 0.0f)) {
             // The display peak stays; the headroom is what is left above the reference white.
             const float peak = hdr_state.os_sdr_white_level * hdr_state.hdr_headroom;
-            hdr_state.sdr_white_level = m_hdr_reference_white_nits / 80.0f;
-            hdr_state.hdr_headroom    = std::max(1.0f, peak / hdr_state.sdr_white_level);
+            hdr_state.sdr_white_level        = m_hdr_reference_white_nits / 80.0f;
+            hdr_state.hdr_headroom           = std::max(1.0f, peak / hdr_state.sdr_white_level);
+            hdr_state.hdr_potential_headroom = hdr_state.hdr_headroom;
         }
         m_hdr_state = hdr_state;
     }
     log_window->info(
-        "Window HDR state: HDR {}, SDR white level {} (OS {}), HDR headroom {}",
+        "Window HDR state: HDR {}, SDR white level {} (OS {}), HDR headroom {} (potential {})",
         hdr_state.hdr_enabled ? "enabled" : "disabled",
         hdr_state.sdr_white_level,
         hdr_state.os_sdr_white_level,
-        hdr_state.hdr_headroom
+        hdr_state.hdr_headroom,
+        hdr_state.hdr_potential_headroom
     );
 }
 
