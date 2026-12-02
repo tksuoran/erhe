@@ -139,9 +139,59 @@ error in either run.
 The 10-bit `shader_srgb` UI differed from the 8-bit and scRGB runs on
 anti-aliased text (mean 2.4 / 255 over the UI), because ImGui blends on
 encoded values on a `_UNORM` target; 10-bit pairs now come last (R3), and
-`color_bit_depth: 10` selects `R8G8B8A8_SRGB`. Open: a Linux run, HDR10
-(selected only where nothing else is offered), the
+`color_bit_depth: 10` selects `R8G8B8A8_SRGB`. Open: HDR on Linux (below),
+HDR10 (selected only where nothing else is offered), the
 `Rendertarget_imgui_host` tonemap and everything of S7.
+
+On Linux with HDR on (Ubuntu 26.04, GNOME 50 Wayland, Mesa 26.0 radeonsi /
+RADV, Radeon 890M, Dell 27", SDL with its Wayland driver, Release trees
+`build_ninja_linux` and `build_ninja_linux_vulkan`) neither backend
+outputs HDR:
+
+- The window reports "HDR enabled, SDR white level 2.5375, HDR headroom
+  49.26". SDL's Wayland driver takes the headroom from the luminance range
+  of the compositor's preferred image description (10000 nits over the 203
+  nit reference, the PQ signal range) and ignores its target luminance, so
+  the headroom is not the display's peak and the tonemap compresses almost
+  nothing. The first log line of a run has also shown "OS 1.775".
+- OpenGL, `prefer_high_dynamic_range: false`: `format_8_vec4_srgb` /
+  `hardware_srgb`, the picture is right, no GL error.
+- OpenGL, `prefer_high_dynamic_range: true`: "Default framebuffer: red 16
+  bits, float", `format_16_vec4_float` / `extended_linear`, no GL error,
+  and `capture_screenshot` matches the 8-bit run in the UI (mean
+  difference 0.003 / 255). On the display the UI is too dark (user,
+  2026-12-02): Mesa's Wayland EGL has float configs but no scRGB or PQ
+  colorspace extension (`EGL_KHR_gl_colorspace` only), and SDL reads the
+  compositor's color information without setting an image description on
+  the window, so the compositor shows the linear values as sRGB encoded.
+- Vulkan, `prefer_high_dynamic_range: true`: `B8G8R8A8_SRGB` /
+  `SRGB_NONLINEAR` / `hardware_srgb`, an SDR picture. The Wayland surface
+  offers no `EXTENDED_SRGB_LINEAR` pair. It offers `R16G16B16A16_SFLOAT`,
+  both 10-bit formats and both 8-bit formats, each with `SRGB_NONLINEAR`,
+  `BT709_LINEAR`, `BT709_NONLINEAR`, `BT2020_LINEAR`, `DISPLAY_P3_LINEAR`,
+  `DISPLAY_P3_NONLINEAR`, `HDR10_ST2084` and `PASS_THROUGH`. The 10-bit
+  HDR10 pair scores below every 8-bit pair (R3), and the float pairs with
+  `BT709_LINEAR` and `HDR10_ST2084` have no output transfer.
+- Mutter's `wp_color_manager_v1` (version 2) supports parametric image
+  descriptions, `set_primaries`, `set_tf_power`, `set_luminances`, the
+  named transfers gamma 2.2, bt1886, `ext_linear`, sRGB and `st2084_pq`,
+  and the sRGB and BT.2020 primaries; it does not advertise
+  `windows_scrgb`.
+
+Open decisions (user):
+
+- Vulkan on Wayland: add `R16G16B16A16_SFLOAT` + `BT709_LINEAR` as an HDR
+  pair (linear Rec.709 in a float buffer). To verify first: which value
+  Mesa and the compositor show as SDR white there (expected 1.0, where
+  scRGB has the SDR white level), and what `capture_screenshot` reads back.
+- OpenGL on Wayland: either `erhe::window` attaches an scRGB image
+  description (sRGB primaries, `ext_linear`, luminances) to the SDL
+  window's `wl_surface` through `wp_color_management_v1`, or the OpenGL
+  window on Linux stays 8-bit sRGB (a float framebuffer is requested only
+  where the platform presents it as scRGB).
+- The headroom on Wayland: read the display's peak from the image
+  description's target luminance (the same protocol) in place of SDL's
+  value, for both backends.
 
 - Build `editor` (Vulkan Debug) and the OpenGL tree's `erhe_graphics`,
   `erhe_imgui` and `erhe_window` objects.

@@ -137,10 +137,10 @@ user's review of its plan.
 33. Simple game: built through step 10; waits for the user's windowed
     test and review of rulings G1 - G10 (`doc/plans/simple_game.md`
     "User's windowed test", "Rulings").
-34. HDR and wide-gamut window output: built except S11 (OpenXR mirror,
-    after `doc/plans/xr.md` "Desktop mirror"); the user's Linux run, and
-    the Metal step S7 on macOS
-    (`doc/plans/hdr_output.md` "Steps", "Verification").
+34. HDR and wide-gamut window output: HDR on Linux Wayland needs the
+    user's three decisions (`doc/plans/hdr_output.md` "Verification",
+    "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
+    "Desktop mirror") and the Metal step S7 on macOS.
 35. Analytic 3D SDF nodes in the geometry graph: plan written, waits for
     the user's review before phase 1
     (`doc/plans/geometry_graph/sdf3d.md` "Phases").
