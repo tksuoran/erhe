@@ -138,6 +138,9 @@ class Device_frame_in_flight
 {
 public:
     VkFence         submit_fence  {VK_NULL_HANDLE};
+    // Installed by Swapchain_impl::setup_frame, not yet attached to a submit;
+    // update_frame_completion attaches it to the frame's final submit.
+    bool            submit_fence_unsubmitted{false};
     // Legacy single-pool fields used by the existing begin_frame/end_frame
     // single-cb-per-frame path. To be removed once that path is migrated
     // off Device_frame_in_flight onto the new per-thread pool model.

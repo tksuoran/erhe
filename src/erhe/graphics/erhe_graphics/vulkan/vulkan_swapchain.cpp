@@ -83,7 +83,8 @@ void Swapchain_impl::release_resources()
     for (size_t i = 0; i < m_submit_history.size(); ++i) {
         Device_frame_in_flight& device_frame = m_device_impl.get_device_frame_in_flight(i);
         recycle_fence(device_frame.submit_fence);
-        device_frame.submit_fence = VK_NULL_HANDLE;
+        device_frame.submit_fence             = VK_NULL_HANDLE;
+        device_frame.submit_fence_unsubmitted = false;
     }
     for (Swapchain_frame_in_flight& frame : m_submit_history) {
         if (frame.acquire_semaphore_pending_recycle) {
@@ -1182,6 +1183,7 @@ void Swapchain_impl::setup_frame(const uint64_t frame_id)
     }
 
     device_frame.submit_fence                = get_fence();
+    device_frame.submit_fence_unsubmitted    = true;
     ERHE_VERIFY(frame.acquire_semaphore == VK_NULL_HANDLE);
     frame.acquire_semaphore                  = get_semaphore();
     frame.acquire_semaphore_pending_recycle  = true;

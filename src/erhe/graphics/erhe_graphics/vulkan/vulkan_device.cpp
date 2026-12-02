@@ -1688,18 +1688,7 @@ void Device_impl::submit_command_buffers(std::span<Command_buffer* const> comman
         .pSignalSemaphoreInfos    = submit_info_aggregate.signal_semaphores.data(),
     };
 
-    // Bridge: Swapchain_impl::setup_frame still allocates and waits on
-    // Device_frame_in_flight::submit_fence to gate its own per-slot
-    // bookkeeping (acquire-semaphore recycle, swapchain_garbage cleanup).
-    // The fence used to be signaled by the legacy end_frame submit; that
-    // branch is gone, so when a cb engaged the swapchain we attach the
-    // slot fence to this submit. Goes away with the legacy
-    // setup_frame/submit_fence path.
-    VkFence submit_fence = submit_info_aggregate.fence;
-    if (!submit_info_aggregate.swapchains_to_present.empty() && (submit_fence == VK_NULL_HANDLE)) {
-        const size_t slot = get_frame_slot_index(frame_id);
-        submit_fence = m_device_submit_history[slot].submit_fence;
-    }
+    const VkFence submit_fence = submit_info_aggregate.fence;
 
     ERHE_VULKAN_TRACE(
         "submit_command_buffers: vkQueueSubmit2 cb_count={} wait_sem_count={} signal_sem_count={} fence=0x{:x} swapchains_to_present={}",
@@ -2394,11 +2383,19 @@ void Device_impl::update_frame_completion(const uint64_t frame_id)
         .signalSemaphoreInfoCount = 1,
         .pSignalSemaphoreInfos    = &signal_semaphore_info,
     };
+    // Swapchain_impl::setup_frame's slot fence rides on this submit, so it signals
+    // also when the frame acquired no image and presented nothing.
+    Device_frame_in_flight& device_frame = m_device_submit_history[get_frame_slot_index(frame_id)];
+    VkFence                 submit_fence = VK_NULL_HANDLE;
+    if (device_frame.submit_fence_unsubmitted) {
+        submit_fence                          = device_frame.submit_fence;
+        device_frame.submit_fence_unsubmitted = false;
+    }
     ERHE_VULKAN_TRACE("vkQueueSubmit2() end of frame timeline semaphore @ frame id = {}", frame_id);
     {
         ERHE_PROFILE_SCOPE("vkQueueSubmit2");
         const std::lock_guard<std::mutex> queue_lock{m_queue_mutex};
-        result = vkQueueSubmit2(m_vulkan_graphics_queue, 1, &submit_info, VK_NULL_HANDLE);
+        result = vkQueueSubmit2(m_vulkan_graphics_queue, 1, &submit_info, submit_fence);
         if (result != VK_SUCCESS) {
             log_context->critical("vkQueueSubmit2() failed with {} {}", static_cast<int32_t>(result), c_str(result));
             report_device_fault("end_frame vkQueueSubmit2");

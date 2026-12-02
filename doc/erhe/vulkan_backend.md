@@ -242,8 +242,8 @@ their per-slot state by the frame id of the command buffer that drives them
   semaphores to this command buffer. Both pass the command buffer's frame id
   to the swapchain.
 - **`submit_command_buffers(span)`** -- verifies every cb belongs to the same
-  frame and keys the frame time record, the present target / holdback and
-  the swapchain bridge fence slot on it; performs any CPU-side
+  frame and keys the frame time record and the present target / holdback
+  on it; performs any CPU-side
   `vkWaitForFences` for registered `wait_for_cpu_completion_of`
   dependencies, splices all wait/signal semaphores into one
   `VkSubmitInfo2`, appends the device-owned frame-end command buffer (the
@@ -699,7 +699,11 @@ present modes when available. Swapchain recreation on `VK_SUBOPTIMAL_KHR` /
 Every frame entry point of `Swapchain_impl` takes the frame id of the
 command buffer that drives it (`Command_buffer_impl::get_frame_id()`), and
 the per-slot state (`m_submit_history`, the device's per-slot fence and
-command pool) is the slot of that id (`get_slot_index(frame_id)`):
+command pool) is the slot of that id (`get_slot_index(frame_id)`).
+`setup_frame` installs the slot fence and `update_frame_completion`
+(`end_frame`) attaches it to the frame's final submit, so it signals also
+for a frame whose acquire failed and that presented nothing. The entry
+points:
 `wait_frame` (from `wait_for_swapchain`), `begin_frame` and the acquire
 (from `begin_swapchain`), the semaphores `collect_synchronization` splices
 into the submit, `acquire_swapchain_framebuffer` and `record_capture` (from
