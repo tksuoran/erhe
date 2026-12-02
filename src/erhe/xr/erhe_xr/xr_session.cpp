@@ -666,6 +666,7 @@ auto Xr_session::color_format_score(const erhe::dataformat::Format pixelformat) 
         case erhe::dataformat::Format::format_8_vec4_unorm:             return 1;
         case erhe::dataformat::Format::format_8_vec4_srgb:              return 0; // wrong color space in quest
         case erhe::dataformat::Format::format_packed1010102_vec4_unorm: return 3;
+        case erhe::dataformat::Format::format_packed1010102_vec4_bgra_unorm: return 3;
         case erhe::dataformat::Format::format_packed111110_vec3_unorm:  return 4;
         case erhe::dataformat::Format::format_16_vec3_float:            return 6;
         case erhe::dataformat::Format::format_16_vec4_float:            return 5;

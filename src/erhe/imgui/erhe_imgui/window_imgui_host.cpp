@@ -66,14 +66,19 @@ Window_imgui_host::Window_imgui_host(
 
 void Window_imgui_host::update_render_pass(int width, int height)
 {
+    // The swapchain render pass bakes the color format; it changes with the
+    // window's dynamic range (Surface::request_dynamic_range).
+    const erhe::dataformat::Format color_format = m_graphics_device.get_surface_color_format();
     if (
         m_render_pass &&
         (m_render_pass->get_render_target_width () == width) &&
-        (m_render_pass->get_render_target_height() == height)
+        (m_render_pass->get_render_target_height() == height) &&
+        (m_render_pass_color_format == color_format)
     )
     {
         return;
     }
+    m_render_pass_color_format = color_format;
 
     // Tear down the timer before its render pass.
     m_gpu_timer.reset();
@@ -317,8 +322,13 @@ void Window_imgui_host::execute_rendergraph_node(erhe::graphics::Command_buffer&
     erhe::graphics::Render_command_encoder render_encoder = m_graphics_device.make_render_command_encoder(command_buffer);
     erhe::graphics::Scoped_render_pass scoped_render_pass{*m_render_pass.get(), command_buffer};
     // This host renders directly into the swapchain image, so it must apply the
-    // presentation pre-rotation (Android landscape on a portrait-native panel).
-    m_imgui_renderer.render_draw_data(render_encoder, *m_render_pass, get_draw_data(), m_graphics_device.get_surface_transform());
+    // presentation pre-rotation (Android landscape on a portrait-native panel)
+    // and the swapchain's output transfer.
+    const Imgui_output_transfer output = make_imgui_output_transfer(
+        m_graphics_device.get_surface_output_transfer(),
+        m_context_window.get_hdr_state().sdr_white_level
+    );
+    m_imgui_renderer.render_draw_data(render_encoder, *m_render_pass, get_draw_data(), m_graphics_device.get_surface_transform(), output);
 }
 
 auto Window_imgui_host::get_viewport() const -> erhe::math::Viewport

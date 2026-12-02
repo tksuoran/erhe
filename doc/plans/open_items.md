@@ -18,7 +18,8 @@ ask the user which to pick. Item 14 starts with writing its plan. Items 15,
 for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
-is being built and waits for the user's review of its rulings.
+is being built and waits for the user's review of its rulings. Item 34
+waits for a windowed run on an HDR display and a macOS build.
 
 0. The user rulings on the D8 coder decisions ("Prepared assets" below,
    `doc/plans/prepared_assets_design.md` D8).
@@ -135,6 +136,10 @@ is being built and waits for the user's review of its rulings.
 33. Simple game: built through step 10; waits for the user's windowed
     test and review of rulings G1 - G10 (`doc/plans/simple_game.md`
     "User's windowed test", "Rulings").
+34. HDR and wide-gamut window output: built except S11 (OpenXR mirror,
+    after `doc/plans/xr.md` "Desktop mirror"); a windowed run on an HDR
+    display, and the Metal step S7 on macOS
+    (`doc/plans/hdr_output.md` "Steps", "Verification").
 
 ## Quest session follow-ups
 

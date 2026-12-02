@@ -102,6 +102,13 @@ public:
 // parameters; out is assigned (capacity kept).
 void compute_post_processing_weights(const Post_processing_parameters& parameters, std::size_t level_count, std::vector<float>& out);
 
+// Where a Post_processing_node's output is shown: the tonemap maps to the
+// window's output peak or to SDR white (doc/editor/post_processing.md "Output peak").
+enum class Post_processing_output : unsigned int {
+    window = 0, // the window swapchain, through Window_imgui_host
+    image  = 1  // an SDR image: a scene image capture, a Rendertarget_imgui_host
+};
+
 class Post_processing_node : public erhe::rendergraph::Rendergraph_node
 {
 public:
@@ -109,9 +116,13 @@ public:
         erhe::graphics::Device&         graphics_device,
         erhe::rendergraph::Rendergraph& rendergraph,
         Post_processing&                post_processing,
+        Post_processing_output          output,
         erhe::utility::Debug_label      debug_label
     );
     ~Post_processing_node() noexcept override;
+
+    // Main thread: the viewport moved between ImGui hosts.
+    void set_output(Post_processing_output output);
 
     // Implements Rendergraph_node
     auto get_type_name() const -> std::string_view override { return "Post_processing_node"; }
@@ -139,6 +150,8 @@ public:
     // Render phase: the copy of the parameters the prepare phase of the
     // rendered frame made (verified).
     [[nodiscard]] auto get_render_parameters() const -> const Post_processing_parameters&;
+    // Render phase: the tonemap output peak the prepare phase chose.
+    [[nodiscard]] auto get_render_output_peak() const -> float;
 
     // Any thread: copies the pyramid layout the render phase built last into
     // `out` (assign, capacity kept).
@@ -178,7 +191,9 @@ private:
     Post_processing&                                      m_post_processing;
     mutable std::mutex                                    m_pyramid_info_mutex;
     Post_processing_pyramid_info                          m_pyramid_info; // written by update_size (render phase), read by get_pyramid_info
+    Post_processing_output                                m_output;
     Prepared_frame_values<Post_processing_parameters>     m_frame_parameters; // M2 copies of `parameters`, read by the render phase
+    Prepared_frame_values<float>                          m_frame_output_peak;
     std::vector<float>                                    m_render_weights;   // render phase: the uploaded mix weights
 };
 
@@ -202,6 +217,8 @@ public:
         std::size_t mix_weight           {0}; // float
         std::size_t tonemap_luminance_max{0}; // float
         std::size_t tonemap_alpha        {0}; // float
+        std::size_t output_peak          {0}; // float
+        std::size_t padding0             {0}; // float
     };
 
     Post_processing(erhe::graphics::Device& graphics_device, erhe::graphics::Command_buffer& init_command_buffer, App_context& context);
@@ -211,8 +228,15 @@ public:
     [[nodiscard]] auto create_node(
         erhe::graphics::Device&         graphics_device,
         erhe::rendergraph::Rendergraph& rendergraph,
+        Post_processing_output          output,
         erhe::utility::Debug_label      debug_label
     ) -> std::shared_ptr<Post_processing_node>;
+
+    // Any thread: the window display's peak relative to SDR white.
+    void set_window_hdr_headroom(float hdr_headroom);
+    // The peak window output nodes tonemap to: the HDR headroom for an HDR
+    // swapchain (extended linear or PQ), else 1.0.
+    [[nodiscard]] auto get_window_output_peak(erhe::graphics::Output_transfer output_transfer) const -> float;
 
     [[nodiscard]] auto get_nodes() -> const std::vector<std::shared_ptr<Post_processing_node>>&;
     void post_process(Post_processing_node& node, erhe::graphics::Command_buffer& command_buffer);
@@ -273,6 +297,8 @@ private:
     static constexpr size_t s_max_level_count = 20;
 
     App_context&                                       m_context;
+    mutable std::mutex                                 m_window_hdr_headroom_mutex;
+    float                                              m_window_hdr_headroom{1.0f};
     std::vector<std::shared_ptr<Post_processing_node>> m_nodes;
     std::unique_ptr<erhe::graphics::Texture_heap>      m_texture_heap;
     erhe::graphics::Fragment_outputs                   m_fragment_outputs;

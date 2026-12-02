@@ -2,6 +2,7 @@
 
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_rendergraph/rendergraph_node.hpp"
+#include "erhe_dataformat/dataformat.hpp"
 #include "erhe_math/viewport.hpp"
 
 #include <functional>
@@ -72,6 +73,7 @@ private:
     erhe::window::Context_window&                m_context_window;
     erhe::graphics::Device&                      m_graphics_device;
     std::unique_ptr<erhe::graphics::Render_pass> m_render_pass;
+    erhe::dataformat::Format                     m_render_pass_color_format{erhe::dataformat::Format::format_undefined};
     std::unique_ptr<erhe::graphics::Gpu_timer>   m_gpu_timer;
     bool                                         m_is_visible         {false};
     float                                        m_this_frame_dt_s    {0.0f};

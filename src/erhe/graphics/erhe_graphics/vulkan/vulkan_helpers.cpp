@@ -9,8 +9,12 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <array>
+#include <limits>
 #include <sstream>
 
 namespace erhe::graphics {
@@ -850,10 +854,11 @@ auto to_vulkan(const erhe::dataformat::Format format) -> VkFormat
         case erhe::dataformat::Format::format_32_vec4_sint            : return VK_FORMAT_R32G32B32A32_SINT;
         case erhe::dataformat::Format::format_32_vec4_float           : return VK_FORMAT_R32G32B32A32_SFLOAT;
 
-        case erhe::dataformat::Format::format_packed1010102_vec4_unorm: return VK_FORMAT_A2R10G10B10_UNORM_PACK32;
-        case erhe::dataformat::Format::format_packed1010102_vec4_snorm: return VK_FORMAT_A2R10G10B10_SNORM_PACK32;
-        case erhe::dataformat::Format::format_packed1010102_vec4_uint : return VK_FORMAT_A2R10G10B10_UINT_PACK32;
-        case erhe::dataformat::Format::format_packed1010102_vec4_sint : return VK_FORMAT_A2R10G10B10_SINT_PACK32;
+        case erhe::dataformat::Format::format_packed1010102_vec4_unorm: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+        case erhe::dataformat::Format::format_packed1010102_vec4_snorm: return VK_FORMAT_A2B10G10R10_SNORM_PACK32;
+        case erhe::dataformat::Format::format_packed1010102_vec4_uint : return VK_FORMAT_A2B10G10R10_UINT_PACK32;
+        case erhe::dataformat::Format::format_packed1010102_vec4_sint : return VK_FORMAT_A2B10G10R10_SINT_PACK32;
+        case erhe::dataformat::Format::format_packed1010102_vec4_bgra_unorm: return VK_FORMAT_A2R10G10B10_UNORM_PACK32;
         case erhe::dataformat::Format::format_packed111110_vec3_unorm : return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
 
         case erhe::dataformat::Format::format_bc1_rgb_unorm           : return VK_FORMAT_BC1_RGB_UNORM_BLOCK;
@@ -961,10 +966,11 @@ auto to_erhe(const VkFormat format) -> erhe::dataformat::Format
         case VK_FORMAT_R32G32B32A32_UINT       : return erhe::dataformat::Format::format_32_vec4_uint            ;
         case VK_FORMAT_R32G32B32A32_SINT       : return erhe::dataformat::Format::format_32_vec4_sint            ;
         case VK_FORMAT_R32G32B32A32_SFLOAT     : return erhe::dataformat::Format::format_32_vec4_float           ;
-        case VK_FORMAT_A2R10G10B10_UNORM_PACK32: return erhe::dataformat::Format::format_packed1010102_vec4_unorm;
-        case VK_FORMAT_A2R10G10B10_SNORM_PACK32: return erhe::dataformat::Format::format_packed1010102_vec4_snorm;
-        case VK_FORMAT_A2R10G10B10_UINT_PACK32 : return erhe::dataformat::Format::format_packed1010102_vec4_uint ;
-        case VK_FORMAT_A2R10G10B10_SINT_PACK32 : return erhe::dataformat::Format::format_packed1010102_vec4_sint ;
+        case VK_FORMAT_A2B10G10R10_UNORM_PACK32: return erhe::dataformat::Format::format_packed1010102_vec4_unorm;
+        case VK_FORMAT_A2B10G10R10_SNORM_PACK32: return erhe::dataformat::Format::format_packed1010102_vec4_snorm;
+        case VK_FORMAT_A2B10G10R10_UINT_PACK32 : return erhe::dataformat::Format::format_packed1010102_vec4_uint ;
+        case VK_FORMAT_A2B10G10R10_SINT_PACK32 : return erhe::dataformat::Format::format_packed1010102_vec4_sint ;
+        case VK_FORMAT_A2R10G10B10_UNORM_PACK32: return erhe::dataformat::Format::format_packed1010102_vec4_bgra_unorm;
         case VK_FORMAT_B10G11R11_UFLOAT_PACK32 : return erhe::dataformat::Format::format_packed111110_vec3_unorm ;
         case VK_FORMAT_BC1_RGB_UNORM_BLOCK     : return erhe::dataformat::Format::format_bc1_rgb_unorm           ;
         case VK_FORMAT_BC1_RGB_SRGB_BLOCK      : return erhe::dataformat::Format::format_bc1_rgb_srgb            ;
@@ -1903,17 +1909,139 @@ void cmd_pipeline_image_barriers2(
     vkCmdPipelineBarrier2(cmd, &dep_info);
 }
 
+namespace {
+
+[[nodiscard]] auto half_to_float(const uint16_t h) -> float
+{
+    const uint32_t sign     = (h >> 15u) & 0x1u;
+    const uint32_t exponent = (h >> 10u) & 0x1fu;
+    const uint32_t mantissa = h & 0x3ffu;
+    float value = 0.0f;
+    if (exponent == 0u) {
+        value = std::ldexp(static_cast<float>(mantissa), -24);
+    } else if (exponent == 31u) {
+        value = (mantissa != 0u) ? 0.0f : std::numeric_limits<float>::max(); // NaN reads as black
+    } else {
+        value = std::ldexp(static_cast<float>(mantissa | 0x400u), static_cast<int>(exponent) - 25);
+    }
+    return (sign != 0u) ? -value : value;
+}
+
+[[nodiscard]] auto linear_to_srgb8(const float linear) -> std::byte
+{
+    const float c       = std::clamp(linear, 0.0f, 1.0f);
+    const float encoded = (c <= 0.0031308f) ? (12.92f * c) : ((1.055f * std::pow(c, 1.0f / 2.4f)) - 0.055f);
+    return static_cast<std::byte>(static_cast<uint8_t>(std::lround(encoded * 255.0f)));
+}
+
+// SMPTE ST 2084 EOTF: encoded value to linear, 1.0 is 10000 nits.
+[[nodiscard]] auto pq_to_linear(const float encoded) -> float
+{
+    const float m1 = 0.1593017578125f;
+    const float m2 = 78.84375f;
+    const float c1 = 0.8359375f;
+    const float c2 = 18.8515625f;
+    const float c3 = 18.6875f;
+    const float ep = std::pow(std::clamp(encoded, 0.0f, 1.0f), 1.0f / m2);
+    return std::pow(std::max(ep - c1, 0.0f) / (c2 - (c3 * ep)), 1.0f / m1);
+}
+
+} // anonymous namespace
+
+auto get_readback_pixel_size(const VkFormat format, const VkColorSpaceKHR color_space) -> uint32_t
+{
+    switch (color_space) {
+        case VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: {
+            switch (format) {
+                case VK_FORMAT_R8G8B8A8_SRGB:
+                case VK_FORMAT_R8G8B8A8_UNORM:
+                case VK_FORMAT_B8G8R8A8_SRGB:
+                case VK_FORMAT_B8G8R8A8_UNORM:
+                case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+                case VK_FORMAT_A2B10G10R10_UNORM_PACK32: return 4;
+                default:                                 return 0;
+            }
+        }
+        case VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: {
+            return (format == VK_FORMAT_R16G16B16A16_SFLOAT) ? 8 : 0;
+        }
+        case VK_COLOR_SPACE_HDR10_ST2084_EXT: {
+            return ((format == VK_FORMAT_A2R10G10B10_UNORM_PACK32) || (format == VK_FORMAT_A2B10G10R10_UNORM_PACK32)) ? 4 : 0;
+        }
+        default: {
+            return 0;
+        }
+    }
+}
+
 void convert_readback_to_rgba8(
     const VkFormat          source_format,
+    const VkColorSpaceKHR   source_color_space,
+    const float             sdr_white_level,
     const std::byte*        source,
     const std::size_t       pixel_count,
     std::vector<std::byte>& out_rgba8
 )
 {
+    out_rgba8.resize(pixel_count * 4u);
+    const float sdr_white = std::max(sdr_white_level, 1.0e-3f);
+    if (source_color_space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
+        for (std::size_t i = 0; i < pixel_count; ++i) {
+            uint16_t halfs[4];
+            std::memcpy(&halfs[0], source + (i * 8u), sizeof(halfs));
+            const std::size_t o = i * 4u;
+            for (std::size_t c = 0; c < 3; ++c) {
+                out_rgba8[o + c] = linear_to_srgb8(half_to_float(halfs[c]) / sdr_white);
+            }
+            out_rgba8[o + 3] = static_cast<std::byte>(static_cast<uint8_t>(std::lround(std::clamp(half_to_float(halfs[3]), 0.0f, 1.0f) * 255.0f)));
+        }
+        return;
+    }
+    if (source_color_space == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
+        const bool  is_argb = (source_format == VK_FORMAT_A2R10G10B10_UNORM_PACK32);
+        const float scale   = 10000.0f / (sdr_white * 80.0f); // 10000 nits units to SDR white units
+        for (std::size_t i = 0; i < pixel_count; ++i) {
+            uint32_t packed = 0;
+            std::memcpy(&packed, source + (i * 4u), sizeof(packed));
+            const float low  = static_cast<float>((packed >>  0u) & 0x3ffu) / 1023.0f;
+            const float mid  = static_cast<float>((packed >> 10u) & 0x3ffu) / 1023.0f;
+            const float high = static_cast<float>((packed >> 20u) & 0x3ffu) / 1023.0f;
+            const float r2020 = pq_to_linear(is_argb ? high : low) * scale;
+            const float g2020 = pq_to_linear(mid) * scale;
+            const float b2020 = pq_to_linear(is_argb ? low : high) * scale;
+            const std::size_t o = i * 4u;
+            out_rgba8[o + 0] = linear_to_srgb8(( 1.6605f * r2020) - (0.5876f * g2020) - (0.0728f * b2020));
+            out_rgba8[o + 1] = linear_to_srgb8((-0.1246f * r2020) + (1.1329f * g2020) - (0.0083f * b2020));
+            out_rgba8[o + 2] = linear_to_srgb8((-0.0182f * r2020) - (0.1006f * g2020) + (1.1187f * b2020));
+            out_rgba8[o + 3] = static_cast<std::byte>(((packed >> 30u) & 0x3u) * 85u);
+        }
+        return;
+    }
+    if (
+        (source_format == VK_FORMAT_A2R10G10B10_UNORM_PACK32) ||
+        (source_format == VK_FORMAT_A2B10G10R10_UNORM_PACK32)
+    ) {
+        const bool is_argb = (source_format == VK_FORMAT_A2R10G10B10_UNORM_PACK32);
+        for (std::size_t i = 0; i < pixel_count; ++i) {
+            uint32_t packed = 0;
+            std::memcpy(&packed, source + (i * 4u), sizeof(packed));
+            const uint32_t low  = (packed >>  0u) & 0x3ffu;
+            const uint32_t mid  = (packed >> 10u) & 0x3ffu;
+            const uint32_t high = (packed >> 20u) & 0x3ffu;
+            const uint32_t a2   = (packed >> 30u) & 0x3u;
+            const uint32_t r10  = is_argb ? high : low;
+            const uint32_t b10  = is_argb ? low  : high;
+            const std::size_t o = i * 4u;
+            out_rgba8[o + 0] = static_cast<std::byte>(r10 >> 2u);
+            out_rgba8[o + 1] = static_cast<std::byte>(mid >> 2u);
+            out_rgba8[o + 2] = static_cast<std::byte>(b10 >> 2u);
+            out_rgba8[o + 3] = static_cast<std::byte>(a2 * 85u);
+        }
+        return;
+    }
     const bool is_bgra =
         (source_format == VK_FORMAT_B8G8R8A8_SRGB) ||
         (source_format == VK_FORMAT_B8G8R8A8_UNORM);
-    out_rgba8.resize(pixel_count * 4u);
     for (std::size_t i = 0; i < pixel_count; ++i) {
         const std::size_t o  = i * 4u;
         const std::byte   c0 = source[o + 0];

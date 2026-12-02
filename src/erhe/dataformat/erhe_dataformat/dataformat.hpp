@@ -130,8 +130,13 @@ enum class Format : unsigned int {
     format_s8_uint,             // a one-component, 8-bit unsigned integer format that has 8 bits in the stencil component
     //format_d16_unorm_s8_uint,   // a two-component, 24-bit format that has 16 unsigned normalized bits in the depth component and 8 unsigned integer bits in the stencil component
     format_d24_unorm_s8_uint,   // a two-component, 32-bit packed format that has 8 unsigned integer bits in the stencil component, and 24 unsigned normalized bits in the depth component
-    format_d32_sfloat_s8_uint   // a two-component format that has 32 signed float bits in the depth component and 8 unsigned integer bits in the stencil component.
+    format_d32_sfloat_s8_uint,  // a two-component format that has 32 signed float bits in the depth component and 8 unsigned integer bits in the stencil component.
                                 // There are optionally 24 bits that are unused
+
+    // B in the low 10 bits, A in the top 2 (VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+    // MTLPixelFormatBGR10A2Unorm); format_packed1010102_vec4_unorm has R in the
+    // low 10 bits. Appended last so stored Format values keep their meaning.
+    format_packed1010102_vec4_bgra_unorm
 };
 
 enum class Format_kind {

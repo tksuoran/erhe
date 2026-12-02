@@ -535,6 +535,8 @@ auto Emulated_swapchain_impl::read_back_last_frame(
 
         convert_readback_to_rgba8(
             m_color_format,
+            VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+            1.0f,
             static_cast<const std::byte*>(staging_info.pMappedData),
             static_cast<std::size_t>(pixel_count),
             out_rgba8

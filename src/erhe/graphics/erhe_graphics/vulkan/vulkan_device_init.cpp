@@ -541,7 +541,9 @@ Device_impl::Device_impl(
 
     m_capabilities.m_surface_capabilities2 = m_instance_extensions.m_VK_KHR_get_surface_capabilities2;
 
-    if (!headless && !m_instance_extensions.m_VK_KHR_surface_maintenance1) {
+    // Also beside the KHR one: VK_EXT_swapchain_maintenance1, which a device
+    // without the KHR swapchain extension (Mesa) gets, requires the EXT one.
+    if (!headless) {
         check_instance_extension(VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME, m_instance_extensions.m_VK_EXT_surface_maintenance1);
     }
 

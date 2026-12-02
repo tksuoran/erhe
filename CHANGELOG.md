@@ -9,6 +9,24 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::window`: `Context_window::get_hdr_state()` returns `Window_hdr_state` (HDR enabled, SDR white level, HDR
+  headroom of the window's display); `register_hdr_state_changed_callback()` is called from `poll_events()` when it
+  changes. `Display_info::hdr_enabled`. After window creation `Window_configuration::color_bit_depth` is the
+  effective depth on OpenGL (8 with GLFW) and the requested depth on the other backends (`doc/erhe/window.md` "HDR
+  state").
+- `erhe::graphics`: `Surface_color_space`, `Surface::get_color_space()`, `Output_transfer` (with `pq` for HDR10),
+  `Device::get_surface_output_transfer()` and `Device::get_surface_color_format()`;
+  `Surface_create_info::shader_output_transfer` makes `_UNORM` sRGB, scRGB and HDR10 swapchain pairs candidates. The
+  Vulkan surface selects an HDR pair when `prefer_high_dynamic_range` is set, `Surface::request_dynamic_range()` with
+  `Dynamic_range` switches it at run time, and HDR swapchains get `VK_EXT_hdr_metadata`. The Metal layer uses EDR
+  (`RGBA16Float`, extended linear sRGB) when HDR is preferred. The OpenGL swapchain reports a 10-bit format for a
+  10-bit context; Vulkan screenshot readback converts 10-bit, scRGB and HDR10 swapchains to sRGB
+  (`doc/erhe/graphics.md` "Surface output transfer").
+- `erhe::dataformat`: `Format::format_packed1010102_vec4_bgra_unorm` (blue in the low bits;
+  `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, `MTLPixelFormatBGR10A2Unorm`), appended after the depth formats.
+- `erhe::imgui`: `Imgui_output_transfer` (`scale`, `transfer`) and `make_imgui_output_transfer()`, the new last
+  parameter of `Imgui_renderer::render_draw_data()`; `Window_imgui_host` passes the swapchain's transfer and
+  recreates its render pass when the swapchain format changes (`doc/erhe/imgui.md` "Output transfer").
 - `erhe::graphics`: `Device_info::workaround_no_swapchain_present_scaling` - set for the NVIDIA Vulkan driver on Linux,
   where a present on a scaled swapchain after a window resize fails; swapchains are then created without present
   scaling (`doc/erhe/shader_workarounds.md`).
@@ -606,6 +624,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::graphics`: on Vulkan `format_packed1010102_vec4_{unorm,snorm,uint,sint}` map to the `A2B10G10R10` formats
+  (red in the low bits, as on OpenGL and Metal and as `erhe::dataformat` packs them) instead of `A2R10G10B10`.
 - `erhe::physics`: `IWorld::would_body_intersect_world()` counts no sensor and no character's body as an obstacle;
   the Jolt backend's `Jolt_obstacle_body_filter`. The Jolt character no longer sets `mEnhancedInternalEdgeRemoval`
   (it stopped the character dead at a convex edge between steep triangles); its body layer `CHARACTER` pairs with

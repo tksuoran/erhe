@@ -484,6 +484,7 @@ flowchart TD
 - [plans/graph_editor.md](plans/graph_editor.md) (proposed): Graph editor: remaining shared-layer work
 - [plans/graphics_tests.md](plans/graphics_tests.md) (proposed): Graphics tests: outstanding work
 - [plans/graphics_tests_agfx_port.md](plans/graphics_tests_agfx_port.md) (proposed): Port agfx GPU tests to erhe_graphics_gpu_tests: remaining work
+- [plans/hdr_output.md](plans/hdr_output.md) (in progress): HDR and wide-gamut window output: requirements, steps (all built except the OpenXR mirror; Metal EDR uncompiled), verification on an HDR display and on macOS
 - [plans/id_renderer.md](plans/id_renderer.md) (proposed): ID renderer coverage
 - [plans/init_status_display.md](plans/init_status_display.md) (proposed): Multi-threaded init status reporting
 - [plans/leaf_material.md](plans/leaf_material.md) (proposed): Leaf material remaining work: textures, baked translucency, ray query path, USD

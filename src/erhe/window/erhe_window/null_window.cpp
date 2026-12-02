@@ -48,6 +48,8 @@ auto Context_window::get_display_refresh_rate() const -> float { return 0.0f; }
 auto Context_window::get_display_refresh_period_seconds() const -> double { return 0.0; }
 auto Context_window::get_display_name() const -> std::string { return {}; }
 void Context_window::register_display_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
+auto Context_window::get_hdr_state() const -> Window_hdr_state { return Window_hdr_state{}; }
+void Context_window::register_hdr_state_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
 auto Context_window::enumerate_displays() const -> std::vector<Display_info> { return {}; }
 
 void Context_window::register_redraw_callback(std::function<void()> callback)

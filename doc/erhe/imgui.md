@@ -61,6 +61,24 @@ or an XR quad layer. Over a transparent clear the result is premultiplied
 color, which is what the swapchain composite alpha (`doc/erhe/graphics.md`
 "Swapchain composite alpha") and `erhe::xr::Quad_layer` expect.
 
+## Output transfer
+
+`Imgui_renderer::render_draw_data()` takes an `Imgui_output_transfer`
+(`scale`, `transfer`): the fragment shader multiplies the linear color by
+`scale`, then applies the sRGB encode for `Output_transfer::shader_srgb` or
+the Rec.709 to Rec.2020 conversion and PQ encode for `Output_transfer::pq`
+(the draw block's `output_transfer` vec4). The default (scale 1,
+`hardware_srgb`) suits `_SRGB` and float render targets, which the
+render-to-texture hosts use. `make_imgui_output_transfer(transfer,
+sdr_white_level)` sets the scale: the SDR white level for `extended_linear`,
+the SDR white level in units of 10000 nits for `pq`, 1 otherwise.
+`Window_imgui_host` builds it from `Device::get_surface_output_transfer()`
+and the window's `Window_hdr_state` each frame it renders
+(`doc/erhe/graphics.md` "Surface output transfer"), and recreates its
+swapchain render pass when `Device::get_surface_color_format()` changes. With
+a shader encode, blending happens on encoded values instead of linear ones,
+which shows only on translucent edges.
+
 ## Cross splitter (Dear ImGui fork feature)
 
 erhe's Dear ImGui (the in-tree copy `src/imgui/imgui/`, file-identical to the

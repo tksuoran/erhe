@@ -31,7 +31,8 @@ void main()
 
 #if defined(LAST_PASS)
     vec3 color = mix(curr, down, post_processing.mix_weight);
-    out_color.rgb = PBRNeutralToneMapping(color);
+    // The display peak relative to SDR white; 1.0 for SDR output.
+    out_color.rgb = PBRNeutralToneMapping(color, post_processing.output_peak);
     // The final output keeps the input's alpha (transparent background where the sky is off).
     out_color.a = textureLod(s_input, v_texcoord, 0.0).a;
 #else

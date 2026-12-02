@@ -131,6 +131,33 @@ layout(location = 2) flat in uint v_texture_id;
 layout(location = 3) flat in uint v_array_layer;
 #endif
 
+vec3 linear_to_srgb(vec3 c)
+{
+    return mix(
+        c * 12.92,
+        (1.055 * pow(c, vec3(1.0 / 2.4))) - 0.055,
+        greaterThan(c, vec3(0.0031308))
+    );
+}
+
+// Linear Rec.709 in units of 10000 nits to PQ (SMPTE ST 2084) Rec.2020.
+vec3 linear_rec709_to_pq_rec2020(vec3 c)
+{
+    const mat3 rec709_to_rec2020 = mat3(
+        vec3(0.6274, 0.0691, 0.0164),
+        vec3(0.3293, 0.9195, 0.0880),
+        vec3(0.0433, 0.0114, 0.8956)
+    );
+    const float m1 = 0.1593017578125;
+    const float m2 = 78.84375;
+    const float c1 = 0.8359375;
+    const float c2 = 18.8515625;
+    const float c3 = 18.6875;
+    vec3 y  = clamp(rec709_to_rec2020 * c, vec3(0.0), vec3(1.0));
+    vec3 ym = pow(y, vec3(m1));
+    return pow((c1 + (c2 * ym)) / (1.0 + (c3 * ym)), vec3(m2));
+}
+
 void main()
 {
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
@@ -154,10 +181,25 @@ void main()
     }
 #endif
     out_color = v_color * texture_sample;
+    out_color.rgb *= draw.output_transfer.x;
+    if (draw.output_transfer.y == 1.0) {
+        out_color.rgb = linear_to_srgb(max(out_color.rgb, vec3(0.0)));
+    } else if (draw.output_transfer.y == 2.0) {
+        out_color.rgb = linear_rec709_to_pq_rec2020(out_color.rgb);
+    }
 }
 )NUL";
 
 } // anonymous namespace
+
+auto make_imgui_output_transfer(const erhe::graphics::Output_transfer transfer, const float sdr_white_level) -> Imgui_output_transfer
+{
+    switch (transfer) {
+        case erhe::graphics::Output_transfer::extended_linear: return Imgui_output_transfer{.scale = sdr_white_level, .transfer = transfer};
+        case erhe::graphics::Output_transfer::pq:              return Imgui_output_transfer{.scale = sdr_white_level * (80.0f / 10000.0f), .transfer = transfer};
+        default:                                               return Imgui_output_transfer{.scale = 1.0f, .transfer = transfer};
+    }
+}
 
 #pragma region Imgui_program_interface
 Imgui_program_interface::Imgui_program_interface(erhe::graphics::Device& graphics_device)
@@ -181,6 +223,7 @@ Imgui_program_interface::Imgui_program_interface(erhe::graphics::Device& graphic
         .scale                       = draw_parameter_block.add_vec4  ("scale"        )->get_offset_in_parent(),
         .translate                   = draw_parameter_block.add_vec4  ("translate"    )->get_offset_in_parent(),
         .clip_rotation               = draw_parameter_block.add_vec4  ("clip_rotation")->get_offset_in_parent(),
+        .output_transfer             = draw_parameter_block.add_vec4  ("output_transfer")->get_offset_in_parent(),
         .draw_parameter_struct_array = draw_parameter_block.add_struct(
             "draw_parameters",
             &draw_parameter_struct,
@@ -1262,7 +1305,8 @@ void Imgui_renderer::render_draw_data(
     erhe::graphics::Render_command_encoder& render_encoder,
     const erhe::graphics::Render_pass&      render_pass,
     const Imgui_draw_data_copy&             draw_data,
-    erhe::graphics::Surface_transform       transform
+    erhe::graphics::Surface_transform       transform,
+    const Imgui_output_transfer&            output
 )
 {
     SPDLOG_LOGGER_TRACE(log_frame, "begin Imgui_renderer::render_draw_data()");
@@ -1489,9 +1533,17 @@ void Imgui_renderer::render_draw_data(
             const std::span<const float> scale_cpu_data        {&scale        [0], 2};
             const std::span<const float> translate_cpu_data    {&translate    [0], 2};
             const std::span<const float> clip_rotation_cpu_data{&clip_rotation[0], 4};
+            // y: 0 no encode, 1 sRGB encode, 2 PQ encode (the fragment shader above)
+            const float encode =
+                (output.transfer == erhe::graphics::Output_transfer::shader_srgb) ? 1.0f :
+                (output.transfer == erhe::graphics::Output_transfer::pq)          ? 2.0f :
+                0.0f;
+            const float output_transfer[4] = {output.scale, encode, 0.0f, 0.0f};
+            const std::span<const float> output_transfer_cpu_data{&output_transfer[0], 4};
             write(draw_parameter_gpu_data, draw_parameter_write_offset + m_imgui_program_interface.block_offsets.scale,         scale_cpu_data);
             write(draw_parameter_gpu_data, draw_parameter_write_offset + m_imgui_program_interface.block_offsets.translate,     translate_cpu_data);
             write(draw_parameter_gpu_data, draw_parameter_write_offset + m_imgui_program_interface.block_offsets.clip_rotation, clip_rotation_cpu_data);
+            write(draw_parameter_gpu_data, draw_parameter_write_offset + m_imgui_program_interface.block_offsets.output_transfer, output_transfer_cpu_data);
             draw_parameter_write_offset += m_imgui_program_interface.block_offsets.draw_parameter_struct_array;
 
             const ImVec2 clip_off   = draw_data.display_pos;

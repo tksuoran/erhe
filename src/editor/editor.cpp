@@ -2685,6 +2685,22 @@ public:
         return openxr ? nullptr : context_window;
     }
 
+    // Main thread: the window's HDR state changed. The swapchain switches
+    // its format at the next frame begin; the tonemap peak follows it.
+    void on_window_hdr_state_changed()
+    {
+        const erhe::window::Window_hdr_state hdr_state = m_window->get_hdr_state();
+        if (m_window_shader_output_transfer) {
+            const erhe::graphics::Dynamic_range dynamic_range =
+                (m_window_config.prefer_high_dynamic_range && hdr_state.hdr_enabled)
+                    ? erhe::graphics::Dynamic_range::high
+                    : erhe::graphics::Dynamic_range::standard;
+            m_graphics_device->get_surface()->request_dynamic_range(dynamic_range);
+        }
+        m_post_processing->set_window_hdr_headroom(hdr_state.hdr_headroom);
+        log_startup->info("Window HDR headroom for the viewport tonemap: {}", hdr_state.hdr_headroom);
+    }
+
     [[nodiscard]] auto create_window(
         const Graphics_config&        graphics_config,
         const Window_config&          window_config,
@@ -3013,11 +3029,20 @@ public:
             // Graphics context state init after window - in main thread
             {
                 ERHE_PROFILE_SCOPE("erhe::graphics::Device");
+                // The OpenXR mirror pass writes the swapchain with the scene
+                // shaders, which implement no output transfer (doc/plans/hdr_output.md S11).
+                const bool window_is_imgui_only = !(m_app_context.OpenXR && m_app_context.OpenXR_mirror);
+                m_window_shader_output_transfer = window_is_imgui_only;
+                const bool prefer_hdr =
+                    window_is_imgui_only &&
+                    m_window_config.prefer_high_dynamic_range &&
+                    m_window->get_hdr_state().hdr_enabled;
                 m_graphics_device = std::make_unique<erhe::graphics::Device>(
                     erhe::graphics::Surface_create_info{
                         .context_window            = m_window.get(),
                         .prefer_low_bandwidth      = false,
-                        .prefer_high_dynamic_range = false
+                        .prefer_high_dynamic_range = prefer_hdr,
+                        .shader_output_transfer    = window_is_imgui_only
                     },
                     m_graphics_config,
                     [](erhe::graphics::Message_severity severity, const std::string& error_message, const std::string& callstack) {
@@ -3043,6 +3068,10 @@ public:
                     vulkan_xr_creators_ptr
                 );
                 log_startup->info("Reverse depth: {}", m_graphics_device->get_reverse_depth() ? "on" : "off");
+                log_startup->info(
+                    "Window output transfer: {}",
+                    erhe::graphics::c_str(m_graphics_device->get_surface_output_transfer())
+                );
             }
 
             // RenderDoc capture is auto-initialized by Device based on Graphics_config
@@ -3575,6 +3604,8 @@ public:
             ERHE_INIT_STEP_BEGIN("Post_processing")
             {
                 m_post_processing = std::make_unique<Post_processing>(*m_graphics_device.get(), *m_app_context.current_command_buffer, m_app_context);
+                m_post_processing->set_window_hdr_headroom(m_window->get_hdr_state().hdr_headroom);
+                m_window->register_hdr_state_changed_callback([this]() { on_window_hdr_state_changed(); });
                 m_sky_renderer = std::make_unique<Sky_renderer>(
                     *m_graphics_device.get(),
                     *m_app_context.current_command_buffer,
@@ -4872,6 +4903,7 @@ public:
     uint32_t          m_swapchain_width       {0};
     uint32_t          m_swapchain_height      {0};
     std::atomic<bool> m_request_resize_pending{false};
+    bool              m_window_shader_output_transfer{false};
 
     auto on_window_resize_event(const erhe::window::Input_event& input_event) -> bool override
     {

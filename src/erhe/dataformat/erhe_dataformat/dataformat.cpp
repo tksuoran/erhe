@@ -256,6 +256,7 @@ auto c_str(const Format format) -> const char*
         case Format::format_32_vec4_sint:             return "format_32_vec4_sint";
         case Format::format_32_vec4_float:            return "format_32_vec4_float";
         case Format::format_packed1010102_vec4_unorm: return "format_packed1010102_vec4_unorm";
+        case Format::format_packed1010102_vec4_bgra_unorm: return "format_packed1010102_vec4_bgra_unorm";
         case Format::format_packed1010102_vec4_snorm: return "format_packed1010102_vec4_snorm";
         case Format::format_packed1010102_vec4_uint:  return "format_packed1010102_vec4_uint";
         case Format::format_packed1010102_vec4_sint:  return "format_packed1010102_vec4_sint";
@@ -363,6 +364,7 @@ auto get_format_kind(const Format format) -> Format_kind
         case Format::format_32_vec4_sint:             return Format_kind::format_kind_signed_integer;
         case Format::format_32_vec4_float:            return Format_kind::format_kind_float;
         case Format::format_packed1010102_vec4_unorm: return Format_kind::format_kind_float;
+        case Format::format_packed1010102_vec4_bgra_unorm: return Format_kind::format_kind_float;
         case Format::format_packed1010102_vec4_snorm: return Format_kind::format_kind_float;
         case Format::format_packed1010102_vec4_uint:  return Format_kind::format_kind_unsigned_integer;
         case Format::format_packed1010102_vec4_sint:  return Format_kind::format_kind_signed_integer;
@@ -474,6 +476,7 @@ auto get_component_count(const Format format) -> std::size_t
         case Format::format_32_vec4_float:            return 4;
 
         case Format::format_packed1010102_vec4_unorm: return 4;
+        case Format::format_packed1010102_vec4_bgra_unorm: return 4;
         case Format::format_packed1010102_vec4_snorm: return 4;
         case Format::format_packed1010102_vec4_uint:  return 4;
         case Format::format_packed1010102_vec4_sint:  return 4;
@@ -586,6 +589,7 @@ auto get_component_byte_size(const Format format) -> std::size_t
         case Format::format_32_vec4_float:            return 4;
 
         case Format::format_packed1010102_vec4_unorm: return 0;
+        case Format::format_packed1010102_vec4_bgra_unorm: return 0;
         case Format::format_packed1010102_vec4_snorm: return 0;
         case Format::format_packed1010102_vec4_uint:  return 0;
         case Format::format_packed1010102_vec4_sint:  return 0;
@@ -701,6 +705,7 @@ auto has_color(const Format format) -> bool
         case Format::format_32_vec4_float:            return true;
 
         case Format::format_packed1010102_vec4_unorm: return true;
+        case Format::format_packed1010102_vec4_bgra_unorm: return true;
         case Format::format_packed1010102_vec4_snorm: return true;
         case Format::format_packed1010102_vec4_uint:  return true;
         case Format::format_packed1010102_vec4_sint:  return true;
@@ -813,6 +818,7 @@ auto get_format_size_bytes(const Format format) -> std::size_t
         case Format::format_32_vec4_float:            return 4 * 4;
 
         case Format::format_packed1010102_vec4_unorm: return 4;
+        case Format::format_packed1010102_vec4_bgra_unorm: return 4;
         case Format::format_packed1010102_vec4_snorm: return 4;
         case Format::format_packed1010102_vec4_uint:  return 4;
         case Format::format_packed1010102_vec4_sint:  return 4;
@@ -993,6 +999,7 @@ auto get_rgba_size_bytes(const Format format) -> std::size_t
 
         case Format::format_packed1010102_vec4_unorm:
         case Format::format_packed1010102_vec4_snorm:
+        case Format::format_packed1010102_vec4_bgra_unorm:
         case Format::format_packed1010102_vec4_uint:
         case Format::format_packed1010102_vec4_sint:
         case Format::format_packed111110_vec3_unorm:
@@ -1008,6 +1015,7 @@ auto get_rgb_size_bytes(const Format format) -> std::size_t
     switch (format) {
         case Format::format_packed1010102_vec4_unorm:
         case Format::format_packed1010102_vec4_snorm:
+        case Format::format_packed1010102_vec4_bgra_unorm:
         case Format::format_packed1010102_vec4_uint:
         case Format::format_packed1010102_vec4_sint:
             return 10;
@@ -1047,6 +1055,7 @@ auto get_alpha_size_bits(const Format format) -> std::size_t
     switch (format) {
         case Format::format_packed1010102_vec4_unorm:
         case Format::format_packed1010102_vec4_snorm:
+        case Format::format_packed1010102_vec4_bgra_unorm:
         case Format::format_packed1010102_vec4_uint:
         case Format::format_packed1010102_vec4_sint:
             return 2;
@@ -2098,6 +2107,13 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
         case Format::format_packed1010102_vec4_unorm: {
             const uint32_t packed = glm::packUnorm3x10_1x2(
                 glm::vec4{f_value[0] / scale, f_value[1] / scale, f_value[2] / scale, f_value[3] / scale}
+            );
+            memcpy(dst, &packed, sizeof(uint32_t));
+            break;
+        }
+        case Format::format_packed1010102_vec4_bgra_unorm: {
+            const uint32_t packed = glm::packUnorm3x10_1x2(
+                glm::vec4{f_value[2] / scale, f_value[1] / scale, f_value[0] / scale, f_value[3] / scale}
             );
             memcpy(dst, &packed, sizeof(uint32_t));
             break;

@@ -144,7 +144,12 @@ auto Swapchain_impl::has_stencil() const -> bool
 
 auto Swapchain_impl::get_color_format() const -> erhe::dataformat::Format
 {
-    return erhe::dataformat::Format::format_8_vec4_srgb; // GL default framebuffer is sRGB
+    // The default framebuffer is sRGB capable only at 8 bits (sdl_window.cpp);
+    // a 10-bit one stores the values the shader writes.
+    if (m_context_window && (m_context_window->get_window_configuration().color_bit_depth > 8)) {
+        return erhe::dataformat::Format::format_packed1010102_vec4_unorm;
+    }
+    return erhe::dataformat::Format::format_8_vec4_srgb;
 }
 
 auto Swapchain_impl::get_depth_format() const -> erhe::dataformat::Format

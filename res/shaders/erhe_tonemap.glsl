@@ -37,9 +37,10 @@ vec3 tonemap_aces(vec3 x) {
     return (x * (a * x + b)) / (x * (c * x + d) + e);
 }
 
-// Input color is non-negative and resides in the Linear Rec. 709 color space.
-// Output color is also Linear Rec. 709, but in the [0, 1] range.
-vec3 PBRNeutralToneMapping( vec3 color ) {
+// Khronos PBR Neutral. Input color is non-negative linear Rec. 709. Output is
+// linear Rec. 709 in [0, output_peak]; the toe and the shoulder start stay at
+// SDR values and only the shoulder's target follows output_peak (1.0 for SDR).
+vec3 PBRNeutralToneMapping(vec3 color, float output_peak) {
   const float startCompression = 0.8 - 0.04;
   const float desaturation = 0.15;
 
@@ -50,8 +51,8 @@ vec3 PBRNeutralToneMapping( vec3 color ) {
   float peak = max(color.r, max(color.g, color.b));
   if (peak < startCompression) return color;
 
-  const float d = 1. - startCompression;
-  float newPeak = 1. - d * d / (peak + d - startCompression);
+  float d = output_peak - startCompression;
+  float newPeak = output_peak - ((d * d) / (peak + d - startCompression));
   color *= newPeak / peak;
 
   float g = 1. - 1. / (desaturation * (peak - newPeak) + 1.);

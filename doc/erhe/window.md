@@ -31,6 +31,11 @@ Platform windowing abstraction over SDL and GLFW. Provides window creation, Open
 - The Vulkan swapchain's composite alpha follows the setting (`doc/erhe/graphics.md` "Swapchain composite alpha").
 - `erhe::imgui::Window_imgui_host` draws its root window without a background (`ImGuiWindowFlags_NoBackground`) and pushes a transparent `WindowBg` around `ImGui::DockSpace()`, whose `PassthruCentralNode` mode otherwise fills the dockspace under docked windows with `WindowBg`; windows keep their own backgrounds.
 
+## HDR state
+`Context_window::get_hdr_state()` returns the `Window_hdr_state` of the display the window is on: whether HDR is enabled, the SDR white level in units of 80 nits (the scRGB value of SDR white) and the HDR headroom (the display peak relative to SDR white). The SDL window reads `SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN`, `SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT` and `SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT` when it opens and on `SDL_EVENT_WINDOW_HDR_STATE_CHANGED`, which SDL sends when HDR is switched on or off and when the window moves to a display with other values; it then logs the state and calls the callback set with `register_hdr_state_changed_callback()` from `poll_events()`. The getter takes a mutex, so the render thread may read it. GLFW and the null window report SDR (disabled, 1.0, 1.0) and never call the callback. `enumerate_displays()` reports `Display_info::hdr_enabled` per display, and `log_displays()` logs it.
+
+`Window_configuration::color_bit_depth` is a request. On OpenGL the SDL window reads the effective depth back from the context and stores it; on the other backends the value stays the requested one and the graphics backend picks the swapchain format from it (`doc/erhe/graphics.md` "Surface output transfer").
+
 ## Dependencies
 - SDL3 (when `ERHE_WINDOW_LIBRARY_SDL`)
 - Xlib (Linux Vulkan builds with SDL, for the transparent window visual)
@@ -83,3 +88,6 @@ indistinguishable from a real one to every consumer.
 - Relative-hold consumers (`set_cursor_relative_hold()`, fly camera mouse
   look) read `dx` / `dy` off move events, so an injected move fills them;
   `null_window` ignores the hold request itself.
+
+## Future work
+- [plans/hdr_output.md](../plans/hdr_output.md) - HDR window output: verification on an HDR display.

@@ -32,7 +32,21 @@ Surface_impl::Surface_impl(Device_impl& device_impl, const Surface_create_info& 
                 m_metal_layer = static_cast<CA::MetalLayer*>(SDL_Metal_GetLayer(m_sdl_metal_view));
                 if (m_metal_layer != nullptr) {
                     m_metal_layer->setDevice(device_impl.get_mtl_device());
-                    m_metal_layer->setPixelFormat(MTL::PixelFormatBGRA8Unorm_sRGB);
+                    m_extended_dynamic_range =
+                        create_info.prefer_high_dynamic_range &&
+                        create_info.shader_output_transfer;
+                    if (m_extended_dynamic_range) {
+                        // 1.0 is SDR white; values above it use the display's EDR headroom.
+                        m_metal_layer->setPixelFormat(MTL::PixelFormatRGBA16Float);
+                        CAMetalLayer* const layer = (CAMetalLayer*)m_metal_layer;
+                        layer.wantsExtendedDynamicRangeContent = YES;
+                        CGColorSpaceRef color_space = CGColorSpaceCreateWithName(kCGColorSpaceExtendedLinearSRGB);
+                        layer.colorspace = color_space;
+                        CGColorSpaceRelease(color_space);
+                        log_startup->info("Metal layer: RGBA16Float, extended linear sRGB (EDR)");
+                    } else {
+                        m_metal_layer->setPixelFormat(MTL::PixelFormatBGRA8Unorm_sRGB);
+                    }
                     // Readable drawables, so the swapchain can blit a
                     // frame into a buffer for Device::capture_last_frame
                     // (Swapchain_impl::record_capture). Framebuffer-only
@@ -99,6 +113,16 @@ auto Surface_impl::get_metal_layer() const -> CA::MetalLayer*
 auto Surface_impl::is_headless() const -> bool
 {
     return m_metal_layer == nullptr;
+}
+
+auto Surface_impl::is_extended_dynamic_range() const -> bool
+{
+    return m_extended_dynamic_range;
+}
+
+auto Surface_impl::get_color_space() const -> Surface_color_space
+{
+    return m_extended_dynamic_range ? Surface_color_space::extended_srgb_linear : Surface_color_space::srgb_nonlinear;
 }
 
 void Surface_impl::apply_frame_pacing_tier(const Frame_pacing_tier tier)

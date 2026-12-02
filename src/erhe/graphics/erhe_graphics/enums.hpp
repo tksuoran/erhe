@@ -37,6 +37,30 @@ enum class Surface_transform : unsigned int {
     rotate_270 = 3
 };
 
+// Colorspace of the window swapchain images (Surface::get_color_space).
+enum class Surface_color_space : unsigned int {
+    srgb_nonlinear       = 0, // SDR, the display expects sRGB encoded values
+    extended_srgb_linear = 1, // scRGB: linear Rec.709, 1.0 is 80 nits, may exceed 1.0
+    hdr10_st2084         = 2, // HDR10: Rec.2020 primaries, PQ encoded, 1.0 is 10000 nits
+    other                = 3  // Display P3, ...: not produced by erhe shaders
+};
+
+// Which kind of swapchain the window prefers (Surface::request_dynamic_range).
+enum class Dynamic_range : unsigned int {
+    standard = 0,
+    high     = 1
+};
+
+// How the final pass maps linear Rec.709 shader output (1.0 is SDR white) to
+// the window swapchain (Device::get_surface_output_transfer,
+// doc/erhe/graphics.md "Surface output transfer").
+enum class Output_transfer : unsigned int {
+    hardware_srgb   = 0, // _SRGB format: write linear, the hardware encodes
+    shader_srgb     = 1, // _UNORM format with an sRGB display: the shader encodes
+    extended_linear = 2, // extended_srgb_linear: write linear times the SDR white level
+    pq              = 3  // hdr10_st2084: the shader converts to Rec.2020 and PQ encodes
+};
+
 enum class Glsl_type
 {
     invalid = 0,
@@ -666,6 +690,9 @@ enum class Message_severity : unsigned int {
 };
 
 [[nodiscard]] auto c_str(Message_severity message_severity) -> const char*;
+[[nodiscard]] auto c_str(Surface_color_space color_space) -> const char*;
+[[nodiscard]] auto c_str(Output_transfer     output_transfer) -> const char*;
+[[nodiscard]] auto c_str(Dynamic_range       dynamic_range) -> const char*;
 [[nodiscard]] auto c_str(Barrier_scope    barrier_scope   ) -> const char*;
 
 } // namespace erhe::graphics

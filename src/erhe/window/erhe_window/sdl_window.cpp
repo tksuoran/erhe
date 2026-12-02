@@ -553,6 +553,41 @@ void Context_window::register_display_changed_callback(std::function<void()> cal
     m_display_changed_callback = std::move(callback);
 }
 
+auto Context_window::get_hdr_state() const -> Window_hdr_state
+{
+    const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
+    return m_hdr_state;
+}
+
+void Context_window::register_hdr_state_changed_callback(std::function<void()> callback)
+{
+    m_hdr_state_changed_callback = std::move(callback);
+}
+
+void Context_window::update_hdr_state()
+{
+    SDL_Window* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
+    if (window == nullptr) {
+        return;
+    }
+    const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
+    const Window_hdr_state hdr_state{
+        .hdr_enabled     = SDL_GetBooleanProperty(properties, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN,  false),
+        .sdr_white_level = SDL_GetFloatProperty  (properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f),
+        .hdr_headroom    = SDL_GetFloatProperty  (properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT,    1.0f)
+    };
+    {
+        const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
+        m_hdr_state = hdr_state;
+    }
+    log_window->info(
+        "Window HDR state: HDR {}, SDR white level {}, HDR headroom {}",
+        hdr_state.hdr_enabled ? "enabled" : "disabled",
+        hdr_state.sdr_white_level,
+        hdr_state.hdr_headroom
+    );
+}
+
 auto Context_window::enumerate_displays() const -> std::vector<Display_info>
 {
     std::vector<Display_info> displays;
@@ -574,6 +609,7 @@ auto Context_window::enumerate_displays() const -> std::vector<Display_info>
         info.name         = (name != nullptr) ? name : "";
         info.primary      = (id == primary);
         info.hosts_window = (id == window_display);
+        info.hdr_enabled  = SDL_GetBooleanProperty(SDL_GetDisplayProperties(id), SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false);
         if (mode != nullptr) {
             info.width        = mode->w;
             info.height       = mode->h;
@@ -595,11 +631,12 @@ void Context_window::log_displays() const
     log_window->info("Displays: {}", displays.size());
     for (const Display_info& display : displays) {
         log_window->info(
-            "  '{}' {}x{} @ {:.3f} Hz ({:.3f} ms){}{}",
+            "  '{}' {}x{} @ {:.3f} Hz ({:.3f} ms){}{}{}",
             display.name, display.width, display.height,
             display.refresh_rate, display.refresh_period_seconds * 1000.0,
             display.primary      ? ", primary" : "",
-            display.hosts_window ? ", hosts the window" : ""
+            display.hosts_window ? ", hosts the window" : "",
+            display.hdr_enabled  ? ", HDR enabled" : ""
         );
     }
     if (displays.size() > 1) {
@@ -654,19 +691,6 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         if (!sdl_init_ok) {
             fputs("Failed to initialize SDL\n", stderr);
             return false;
-        }
-
-        {
-            int num_displays = 0;
-            SDL_DisplayID* displays = SDL_GetDisplays(&num_displays);
-            for (int i = 0; i < num_displays; i++) {
-                SDL_PropertiesID prop_id = SDL_GetDisplayProperties(displays[i]);
-                if (!SDL_GetBooleanProperty(prop_id, SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false)) {
-                    log_window->info("Display with ID {} does not have HDR enabled.", displays[i]);
-                } else {
-                    log_window->info("Display with ID {} has HDR enabled.", displays[i]);
-                }
-            }
         }
     }
 
@@ -967,17 +991,20 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     }
 #endif
 
+#if defined(ERHE_GRAPHICS_API_OPENGL)
     int red_size = 0;
     int green_size = 0;
     int blue_size = 0;
     SDL_GL_GetAttribute(SDL_GL_RED_SIZE,   &red_size);
     SDL_GL_GetAttribute(SDL_GL_GREEN_SIZE, &green_size);
     SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE,  &blue_size);
+    log_window->info("OpenGL context color depth red = {}, green = {}, blue = {}", red_size, green_size, blue_size);
+#endif
     m_pixel_density = SDL_GetWindowPixelDensity(sdl_window);
     const float display_scale = SDL_GetWindowDisplayScale(sdl_window);
     log_displays();
-    log_window->info("Window color depth red = {}, green = {}, blue = {}", red_size, green_size, blue_size);
     log_window->info("Window pixel density = {}, display scale = {}", m_pixel_density, display_scale);
+    update_hdr_state();
 
 #if defined(ERHE_GRAPHICS_API_VULKAN)
     Uint32 vulkan_instance_extension_count = 0;
@@ -1012,7 +1039,11 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     s_window_count++;
     m_is_mouse_relative_hold_enabled = false;
     m_configuration = configuration;
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+    // Effective depth of the GL default framebuffer; the other backends pick
+    // the swapchain format from the requested depth.
     m_configuration.color_bit_depth = red_size;
+#endif
     SDL_GetMouseState(&m_last_mouse_x, &m_last_mouse_y);
 
     const bool event_watch_ok = SDL_AddEventWatch(Context_window_SDL_EventFilter, static_cast<void*>(this));
@@ -1241,6 +1272,13 @@ void Context_window::handle_sdl_event(void* sdl_event)
                 // and decides.
                 if (m_display_changed_callback) {
                     m_display_changed_callback();
+                }
+                break;
+            }
+            case SDL_EVENT_WINDOW_HDR_STATE_CHANGED: {
+                update_hdr_state();
+                if (m_hdr_state_changed_callback) {
+                    m_hdr_state_changed_callback();
                 }
                 break;
             }

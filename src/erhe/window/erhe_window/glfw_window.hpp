@@ -79,6 +79,8 @@ public:
     [[nodiscard]] auto get_display_refresh_period_seconds() const -> double;
     [[nodiscard]] auto get_display_name() const -> std::string;
     void register_display_changed_callback(std::function<void()> callback);
+    [[nodiscard]] auto get_hdr_state() const -> Window_hdr_state;
+    void register_hdr_state_changed_callback(std::function<void()> callback);
     // Every display the window system reports, with its current mode and
     // which one hosts the window; empty when unknown.
     [[nodiscard]] auto enumerate_displays() const -> std::vector<Display_info>;

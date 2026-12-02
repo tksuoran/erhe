@@ -41,6 +41,8 @@ Post_processing::Offsets::Offsets(erhe::graphics::Shader_resource& block)
     , mix_weight           {block.add_float("mix_weight"           )->get_offset_in_parent()}
     , tonemap_luminance_max{block.add_float("tonemap_luminance_max")->get_offset_in_parent()}
     , tonemap_alpha        {block.add_float("tonemap_alpha"        )->get_offset_in_parent()}
+    , output_peak          {block.add_float("output_peak"          )->get_offset_in_parent()}
+    , padding0             {block.add_float("padding0"             )->get_offset_in_parent()}
 {
 }
 
@@ -88,13 +90,16 @@ Post_processing_node::Post_processing_node(
     erhe::graphics::Device&         graphics_device,
     erhe::rendergraph::Rendergraph& rendergraph,
     Post_processing&                post_processing,
+    const Post_processing_output    output,
     erhe::utility::Debug_label      debug_label
 )
     : erhe::rendergraph::Rendergraph_node{rendergraph, debug_label}
     , m_graphics_device{graphics_device}
     , m_post_processing{post_processing}
+    , m_output         {output}
 {
     m_frame_parameters.resize(graphics_device.get_number_of_frames_in_flight());
+    m_frame_output_peak.resize(graphics_device.get_number_of_frames_in_flight());
     register_input ("texture", erhe::rendergraph::Rendergraph_node_key::viewport_texture);
     register_output("texture", erhe::rendergraph::Rendergraph_node_key::viewport_texture);
 }
@@ -132,6 +137,20 @@ void Post_processing_node::prepare_rendergraph_node(const uint64_t frame_index)
     // A plain copy of the live parameters (the window's sliders are their
     // change sites); the weights vector keeps its capacity.
     m_frame_parameters.prepare(frame_index) = parameters;
+    m_frame_output_peak.prepare(frame_index) = (m_output == Post_processing_output::window)
+        ? m_post_processing.get_window_output_peak(m_graphics_device.get_surface_output_transfer())
+        : 1.0f;
+}
+
+void Post_processing_node::set_output(const Post_processing_output output)
+{
+    m_output = output;
+}
+
+auto Post_processing_node::get_render_output_peak() const -> float
+{
+    erhe::utility::Thread_roles::assert_frame_phase(erhe::utility::Frame_phase::r_render);
+    return m_frame_output_peak.get(m_graphics_device.get_frame_index());
 }
 
 auto Post_processing_node::get_render_parameters() const -> const Post_processing_parameters&
@@ -428,6 +447,7 @@ void Post_processing_node::update_parameters()
     // they were edited for this pyramid; otherwise (never edited, or the
     // pyramid was rebuilt for a new size since) the curve gives them.
     const Post_processing_parameters& frame_parameters = get_render_parameters();
+    const float                       output_peak      = get_render_output_peak();
     if (frame_parameters.weights.size() == level_count) {
         m_render_weights.assign(frame_parameters.weights.begin(), frame_parameters.weights.end());
     } else {
@@ -463,6 +483,7 @@ void Post_processing_node::update_parameters()
         write<float   >(float_data, write_offset + offsets.mix_weight,            m_render_weights.at(source_level));
         write<float   >(float_data, write_offset + offsets.tonemap_luminance_max, frame_parameters.tonemap_luminance_max);
         write<float   >(float_data, write_offset + offsets.tonemap_alpha,         frame_parameters.tonemap_alpha);
+        write<float   >(float_data, write_offset + offsets.output_peak,           output_peak);
         write_offset += level_offset_size;
     }
     parameter_buffer_range.bytes_written(byte_count);
@@ -767,12 +788,31 @@ Post_processing::~Post_processing() noexcept = default;
 auto Post_processing::create_node(
     erhe::graphics::Device&         graphics_device,
     erhe::rendergraph::Rendergraph& rendergraph,
+    const Post_processing_output    output,
     erhe::utility::Debug_label      debug_label
 ) -> std::shared_ptr<Post_processing_node>
 {
-    std::shared_ptr<Post_processing_node> new_node = erhe::rendergraph::make_rendergraph_node<Post_processing_node>(graphics_device, rendergraph, *this, debug_label);
+    std::shared_ptr<Post_processing_node> new_node = erhe::rendergraph::make_rendergraph_node<Post_processing_node>(graphics_device, rendergraph, *this, output, debug_label);
     m_nodes.push_back(new_node);
     return new_node;
+}
+
+void Post_processing::set_window_hdr_headroom(const float hdr_headroom)
+{
+    const std::lock_guard<std::mutex> lock{m_window_hdr_headroom_mutex};
+    m_window_hdr_headroom = std::max(1.0f, hdr_headroom);
+}
+
+auto Post_processing::get_window_output_peak(const erhe::graphics::Output_transfer output_transfer) const -> float
+{
+    const bool hdr_swapchain =
+        (output_transfer == erhe::graphics::Output_transfer::extended_linear) ||
+        (output_transfer == erhe::graphics::Output_transfer::pq);
+    if (!hdr_swapchain) {
+        return 1.0f;
+    }
+    const std::lock_guard<std::mutex> lock{m_window_hdr_headroom_mutex};
+    return m_window_hdr_headroom;
 }
 
 auto Post_processing::get_nodes() -> const std::vector<std::shared_ptr<Post_processing_node>>&

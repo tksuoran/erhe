@@ -680,21 +680,23 @@ created, so RenderDoc and the validation layer show named markers.
 
 `Surface_impl` (`vulkan_surface.cpp`) owns the `VkSurfaceKHR` and scores surface
 formats and present modes. Format scoring evaluates the (format, color space)
-pair together: `_SRGB` + `SRGB_NONLINEAR` is the correct SDR combination and
-scores highest, `_UNORM` + `SRGB_NONLINEAR` is penalized to last resort (linear
-output displayed without the sRGB transfer looks dark), and `_SFLOAT` +
-`EXTENDED_SRGB_LINEAR` is valid for HDR. It honors
-`Window_configuration::color_bit_depth` and
-`Surface_create_info::prefer_high_dynamic_range`.
+pair together, as `doc/erhe/graphics.md` "Surface output transfer" states.
 
 `Swapchain_impl` (`vulkan_swapchain.cpp`) owns the `VkSwapchainKHR`, per-image
 views and framebuffers, an app-managed depth image (format chosen via
 `Device_impl::choose_depth_stencil_format`, recreated on resize), per-frame
 acquire/present semaphores recycled through `Device_sync_pool`,
 and a present-history queue for safe cleanup of present semaphores and old
-swapchains. It supports `VK_EXT_swapchain_maintenance1` and FIFO-latest-ready
-present modes when available. Swapchain recreation on `VK_SUBOPTIMAL_KHR` /
-`VK_ERROR_OUT_OF_DATE_KHR` is handled in `present()`.
+swapchains. It supports `VK_KHR_swapchain_maintenance1` /
+`VK_EXT_swapchain_maintenance1` and FIFO-latest-ready present modes when
+available; the instance enables `VK_EXT_surface_maintenance1` whenever it is
+offered, also beside `VK_KHR_surface_maintenance1`, because the EXT swapchain
+extension (the one Mesa offers) requires it. Swapchain recreation on
+`VK_SUBOPTIMAL_KHR` / `VK_ERROR_OUT_OF_DATE_KHR` is handled in `present()`, a
+resize request or a pending `Surface::request_dynamic_range()` at the next
+frame begin. After every (re)initialization an HDR swapchain gets its
+`VK_EXT_hdr_metadata` (`Swapchain_impl::update_hdr_metadata`,
+`doc/erhe/graphics.md` "Surface output transfer").
 
 Every frame entry point of `Swapchain_impl` takes the frame id of the
 command buffer that drives it (`Command_buffer_impl::get_frame_id()`), and
@@ -794,11 +796,15 @@ capture on `Swapchain_impl`; the next swapchain render pass epilogue
 image into a persistent staging buffer inside the frame's own command buffer
 (`record_capture`: PRESENT_SRC -> TRANSFER_SRC -> PRESENT_SRC round trip,
 before the present executes); a later `capture_last_frame()` call collects the
-pixels (`read_back_capture`: drains the GPU, converts BGRA/RGBA to packed
-RGBA8, rejects captures older than a couple of frames). The swapchain is
-created with `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` when
+pixels (`read_back_capture`: drains the GPU, converts to sRGB encoded
+RGBA8 with `convert_readback_to_rgba8`, rejects captures older than a couple
+of frames). The conversion covers 8-bit and 10-bit `SRGB_NONLINEAR`,
+`R16G16B16A16_SFLOAT` scRGB and 10-bit HDR10; it divides HDR content by the
+SDR white level recorded with the capture. The swapchain is created with
+`VK_IMAGE_USAGE_TRANSFER_SRC_BIT` when
 `VkSurfaceCapabilitiesKHR::supportedUsageFlags` allows it; without that (or
-with a non-4x8-bit surface format) capture reports unsupported. The MCP
+with another format and colorspace pair, `get_readback_pixel_size()` 0)
+capture reports unsupported. The MCP
 server bridges the one-frame gap by deferring the `capture_screenshot`
 request to the next frame's `process_queued_requests()` pass
 (`m_deferred_requests` in `mcp_server.hpp`).

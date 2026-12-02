@@ -124,6 +124,39 @@ auto Device::get_surface_transform() -> Surface_transform
     }
     return surface->get_surface_transform();
 }
+auto Device::get_surface_output_transfer() -> Output_transfer
+{
+    Surface* surface = m_impl->get_surface();
+    if (surface == nullptr) {
+        return Output_transfer::hardware_srgb;
+    }
+    switch (surface->get_color_space()) {
+        case Surface_color_space::extended_srgb_linear: return Output_transfer::extended_linear;
+        case Surface_color_space::hdr10_st2084:         return Output_transfer::pq;
+        default: break;
+    }
+    const erhe::dataformat::Format color_format = get_surface_color_format();
+    if ((color_format == erhe::dataformat::Format::format_undefined) || erhe::dataformat::is_srgb(color_format)) {
+        return Output_transfer::hardware_srgb;
+    }
+    return Output_transfer::shader_srgb;
+}
+auto Device::get_surface_color_format() -> erhe::dataformat::Format
+{
+    Surface* surface = m_impl->get_surface();
+    if (surface == nullptr) {
+        return erhe::dataformat::Format::format_undefined;
+    }
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+    return surface->get_color_format();
+#else
+    const Swapchain* swapchain = surface->get_swapchain();
+    return (swapchain != nullptr)
+        ? swapchain->get_color_format()
+        : erhe::dataformat::Format::format_8_vec4_srgb;
+#endif
+}
+
 auto Device::capture_last_frame(
     int&                      out_width,
     int&                      out_height,

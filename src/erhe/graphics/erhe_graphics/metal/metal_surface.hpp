@@ -31,6 +31,12 @@ public:
     // keys the same decision on Context_window::has_vulkan_surface().
     [[nodiscard]] auto is_headless() const -> bool;
 
+    // Extended dynamic range (EDR): an RGBA16Float layer with the extended
+    // linear sRGB colorspace, chosen at creation when HDR is preferred and the
+    // final pass applies the output transfer (doc/erhe/graphics.md "Surface output transfer").
+    [[nodiscard]] auto is_extended_dynamic_range() const -> bool;
+    [[nodiscard]] auto get_color_space          () const -> Surface_color_space;
+
     // Size of the emulated backbuffer, taken from the context window.
     [[nodiscard]] auto get_backbuffer_width () const -> int;
     [[nodiscard]] auto get_backbuffer_height() const -> int;
@@ -68,6 +74,7 @@ private:
     Surface_create_info        m_surface_create_info;
     std::unique_ptr<Swapchain> m_swapchain;
     CA::MetalLayer*            m_metal_layer{nullptr};
+    bool                       m_extended_dynamic_range{false};
     void*                      m_sdl_metal_view{nullptr};
 };
 

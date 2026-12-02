@@ -8,6 +8,7 @@
     "gl_minor": 6,
     "size": [2304,1440],
     "color_bit_depth": 10,
+    "prefer_high_dynamic_range": false,
     "high_pixel_density": true,
     "use_finish": false,
     "use_sleep": false,

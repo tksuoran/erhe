@@ -9,7 +9,11 @@ Graphics-API-agnostic pixel and vertex data format definitions. Provides a compr
 provides vertex format descriptions for building vertex attribute layouts.
 
 ## Key Types
-- `Format` -- Enum with ~70 entries covering all common pixel/vertex data formats.
+- `Format` -- Enum with ~70 entries covering all common pixel/vertex data formats. The
+  10-10-10-2 formats `format_packed1010102_vec4_*` hold red in the low 10 bits (Vulkan
+  `A2B10G10R10`, OpenGL `GL_RGB10_A2`, Metal `RGB10A2`); `format_packed1010102_vec4_bgra_unorm`
+  holds blue there (Vulkan `A2R10G10B10`, Metal `BGR10A2`, no OpenGL equivalent). New values
+  are appended at the end, so stored `Format` values keep their meaning.
 - `Format_kind` -- Classifies a format as unsigned_integer, signed_integer, float, or depth_stencil.
 - `Vertex_attribute` -- A single vertex attribute: format, usage type, usage index, byte offset.
 - `Vertex_attribute_usage` -- Enum: position, tangent, bitangent, normal, color, joint_indices, joint_weights, tex_coord, custom.

@@ -187,7 +187,9 @@ auto Swapchain_impl::has_stencil() const -> bool { return false; }
 
 auto Swapchain_impl::get_color_format() const -> erhe::dataformat::Format
 {
-    return erhe::dataformat::Format::format_8_vec4_bgra_srgb;
+    return m_surface_impl.is_extended_dynamic_range()
+        ? erhe::dataformat::Format::format_16_vec4_float
+        : erhe::dataformat::Format::format_8_vec4_bgra_srgb;
 }
 
 auto Swapchain_impl::get_depth_format() const -> erhe::dataformat::Format

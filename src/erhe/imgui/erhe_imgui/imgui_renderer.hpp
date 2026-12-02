@@ -98,12 +98,24 @@ public:
     std::vector<std::uint8_t>      pixels         {};
 };
 
+// How render_draw_data() writes its target (doc/erhe/imgui.md "Output transfer").
+class Imgui_output_transfer
+{
+public:
+    float                           scale   {1.0f}; // multiplies the linear color before the encode
+    erhe::graphics::Output_transfer transfer{erhe::graphics::Output_transfer::hardware_srgb};
+};
+
+// sdr_white_level in units of 80 nits (erhe::window::Window_hdr_state).
+[[nodiscard]] auto make_imgui_output_transfer(erhe::graphics::Output_transfer transfer, float sdr_white_level) -> Imgui_output_transfer;
+
 class Imgui_draw_parameter_block_offsets
 {
 public:
     std::size_t scale                      {0}; // vec2
     std::size_t translate                  {0}; // vec2
     std::size_t clip_rotation              {0}; // vec4 (column-major mat2: c0=xy, c1=zw)
+    std::size_t output_transfer            {0}; // vec4 (x: scale, y: 1.0 for sRGB encode)
     std::size_t draw_parameter_struct_array{0}; // struct
 };
 
@@ -200,13 +212,16 @@ public:
     // portrait-native panel) to the final swapchain pass: it rotates clip space
     // and swaps the framebuffer viewport for 90/270. Defaults to identity, which
     // every offscreen / render-to-texture host (and all desktop platforms) uses.
+    // output maps the linear color to the target; the default suits _SRGB and
+    // float render targets.
     // Render thread: draws a host's draw data copy of the frame being
     // recorded (Imgui_host::get_draw_data()).
     void render_draw_data(
         erhe::graphics::Render_command_encoder& encoder,
         const erhe::graphics::Render_pass&      render_pass,
         const Imgui_draw_data_copy&             draw_data,
-        erhe::graphics::Surface_transform       transform = erhe::graphics::Surface_transform::identity
+        erhe::graphics::Surface_transform       transform = erhe::graphics::Surface_transform::identity,
+        const Imgui_output_transfer&            output    = Imgui_output_transfer{}
     );
 
     // Main thread, the start of the ImGui phase: frame_index is the device

@@ -655,6 +655,7 @@ Scene_image_capture::Scene_image_capture(App_context& context, const Scene_image
             *m_context.graphics_device,
             rendergraph,
             *m_context.post_processing,
+            Post_processing_output::image,
             erhe::utility::Debug_label{"Post processing for scene image"}
         );
     }

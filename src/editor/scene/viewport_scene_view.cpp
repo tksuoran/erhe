@@ -1393,6 +1393,19 @@ void Viewport_scene_view::queue_mesh_form(const Mesh_form form)
     );
 }
 
+void Viewport_scene_view::set_post_processing_node(const std::shared_ptr<Post_processing_node>& post_processing_node)
+{
+    m_post_processing_node = post_processing_node;
+}
+
+void Viewport_scene_view::set_post_processing_output(const Post_processing_output output)
+{
+    const std::shared_ptr<Post_processing_node> post_processing_node = m_post_processing_node.lock();
+    if (post_processing_node) {
+        post_processing_node->set_output(output);
+    }
+}
+
 void Viewport_scene_view::set_mesh_form(const Mesh_form form)
 {
     m_mesh_form = form;

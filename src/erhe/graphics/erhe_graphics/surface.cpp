@@ -43,6 +43,24 @@ auto Surface::get_surface_transform() const -> Surface_transform
 #endif
 }
 
+auto Surface::get_color_space() const -> Surface_color_space
+{
+#if defined(ERHE_GRAPHICS_API_VULKAN) || defined(ERHE_GRAPHICS_API_METAL)
+    return m_impl->get_color_space();
+#else
+    return Surface_color_space::srgb_nonlinear;
+#endif
+}
+
+void Surface::request_dynamic_range(const Dynamic_range dynamic_range)
+{
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+    m_impl->request_dynamic_range(dynamic_range);
+#else
+    static_cast<void>(dynamic_range);
+#endif
+}
+
 #if defined(ERHE_GRAPHICS_API_VULKAN)
 auto Surface::get_color_format() -> erhe::dataformat::Format
 {

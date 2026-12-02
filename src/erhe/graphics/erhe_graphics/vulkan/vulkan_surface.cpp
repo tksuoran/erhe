@@ -316,10 +316,13 @@ void Surface_impl::fail()
     m_physical_device = VK_NULL_HANDLE;
     m_surface_formats.clear();
     m_present_modes.clear();
-    m_surface_format = {
-        .format     = VK_FORMAT_UNDEFINED,
-        .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
-    };
+    {
+        const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
+        m_surface_format = {
+            .format     = VK_FORMAT_UNDEFINED,
+            .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+        };
+    }
     m_present_mode = VK_PRESENT_MODE_FIFO_KHR;
     m_image_count = 0;
 }
@@ -329,7 +332,13 @@ auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_for
     const int requested_bit_depth = (m_surface_create_info.context_window != nullptr)
         ? m_surface_create_info.context_window->get_window_configuration().color_bit_depth
         : 8;
-    const bool prefer_hdr = m_surface_create_info.prefer_high_dynamic_range;
+    const bool prefer_hdr             = m_surface_create_info.prefer_high_dynamic_range;
+    const bool shader_output_transfer = m_surface_create_info.shader_output_transfer;
+
+    // Pipelines take the swapchain format through erhe::dataformat::Format.
+    if (to_vulkan(to_erhe(surface_format.format)) != surface_format.format) {
+        return 0.0f;
+    }
 
     // Classify the format
     bool is_srgb_format  = false; // format applies linear-to-sRGB OETF on write
@@ -347,28 +356,19 @@ auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_for
             return 0.0f;
     }
 
-    // Score format + colorSpace as a pair.
-    //
-    // erhe shaders output linear color. The format+colorSpace combination must
-    // ensure correct display:
-    //
-    //   _SRGB format + SRGB_NONLINEAR:        HW encodes sRGB, display expects sRGB.  Correct.
-    //   _UNORM format + SRGB_NONLINEAR:        Linear stored as-is, display expects sRGB. Dark.
-    //   _SFLOAT format + EXTENDED_SRGB_LINEAR:  Linear stored, compositor converts. Correct (HDR).
-    //   _UNORM 10-bit + HDR10_ST2084:           Needs PQ encoding in shader. Not supported.
-    //
-    // Reject mismatched pairs that would produce incorrect output.
-
+    // Score format + colorSpace as a pair (doc/erhe/graphics.md "Surface
+    // output transfer"): the pair must have an Output_transfer the final
+    // pass implements.
     const VkColorSpaceKHR color_space = surface_format.colorSpace;
 
     if (color_space == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-        // Standard SDR path. Only correct when the format has sRGB OETF.
-        if (!is_srgb_format) {
-            // UNORM + SRGB_NONLINEAR = linear values displayed as sRGB = dark.
-            // Give a low but non-zero score as a last-resort fallback.
+        if (is_float_format) {
+            return 0.0f;
+        }
+        if (!is_srgb_format && !shader_output_transfer) {
+            // Linear values displayed as sRGB look dark: last resort only.
             return 1.0f;
         }
-        // sRGB format + SRGB_NONLINEAR: the correct SDR combination.
         float score = 100.0f;
         if (bit_depth == requested_bit_depth) {
             score += 40.0f;
@@ -376,24 +376,39 @@ auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_for
         if (!prefer_hdr) {
             score += 20.0f; // SDR preference bonus
         }
+        if (is_srgb_format) {
+            score += 1.0f; // hardware encode wins a tie with shader encode
+        }
         return score;
     }
 
     if (color_space == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
-        // scRGB linear HDR path. Only makes sense with float formats.
-        if (!is_float_format) {
+        // scRGB: float formats, scaled by the SDR white level in the shader.
+        if (!is_float_format || !shader_output_transfer) {
             return 0.0f;
         }
         float score = 80.0f;
         if (prefer_hdr) {
-            score += 40.0f; // HDR preference bonus
+            score += 100.0f; // HDR preference bonus: above every SDR pair
         }
         return score;
     }
 
-    // Other color spaces (HDR10_ST2084, Display P3, BT2020, etc.)
-    // require shader-side transfer functions erhe does not currently implement.
-    // Score low so they are only selected if nothing else is available.
+    if (color_space == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
+        // HDR10: 10-bit UNORM, Rec.2020 conversion and PQ encode in the shader.
+        // Below scRGB: float keeps precision and needs no encode.
+        if ((bit_depth != 10) || !shader_output_transfer) {
+            return 0.0f;
+        }
+        float score = 60.0f;
+        if (prefer_hdr) {
+            score += 100.0f;
+        }
+        return score;
+    }
+
+    // Other color spaces (Display P3, BT2020 linear, ...) need transfer
+    // functions erhe does not implement.
     return 0.5f;
 }
 
@@ -585,6 +600,7 @@ auto Surface_impl::get_present_mode_score(const VkPresentModeKHR present_mode) c
 
 auto Surface_impl::get_surface_format() const -> VkSurfaceFormatKHR
 {
+    const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
     return m_surface_format;
 }
 
@@ -615,13 +631,70 @@ void Surface_impl::choose_surface_format()
         const float score = get_surface_format_score(surface_format);
         log_context->debug("  format {} colorspace {} score {}", c_str(surface_format.format), c_str(surface_format.colorSpace), score);
 
-        if (score > best_score) {
+        if ((score > 0.0f) && (score > best_score)) {
             best_score      = score;
             selected_format = surface_format;
         }
     }
-    m_surface_format = selected_format;
-    log_context->debug("Selected surface format {} color space {}", c_str(m_surface_format.format), c_str(m_surface_format.colorSpace));
+    if (selected_format.format == VK_FORMAT_UNDEFINED) {
+        log_context->error("No surface format has an output transfer erhe implements");
+    }
+    {
+        const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
+        m_surface_format = selected_format;
+    }
+    log_context->info("Selected surface format {} color space {}", c_str(selected_format.format), c_str(selected_format.colorSpace));
+}
+
+void Surface_impl::request_dynamic_range(const Dynamic_range dynamic_range)
+{
+    const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
+    m_requested_dynamic_range = dynamic_range;
+    m_dynamic_range_requested = true;
+}
+
+auto Surface_impl::is_format_change_requested() const -> bool
+{
+    const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
+    return m_dynamic_range_requested;
+}
+
+// Swapchain owner thread. Re-queries the offered formats (they change with the
+// display's HDR mode) and re-chooses; true when the format changed.
+auto Surface_impl::apply_requested_dynamic_range() -> bool
+{
+    Dynamic_range      dynamic_range{Dynamic_range::standard};
+    VkSurfaceFormatKHR old_format{};
+    {
+        const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
+        if (!m_dynamic_range_requested) {
+            return false;
+        }
+        m_dynamic_range_requested = false;
+        dynamic_range             = m_requested_dynamic_range;
+        old_format                = m_surface_format;
+    }
+    if (m_headless || (m_surface == VK_NULL_HANDLE) || (m_physical_device == VK_NULL_HANDLE)) {
+        return false;
+    }
+
+    uint32_t format_count{0};
+    VkResult result = vkGetPhysicalDeviceSurfaceFormatsKHR(m_physical_device, m_surface, &format_count, nullptr);
+    if ((result != VK_SUCCESS) || (format_count == 0)) {
+        log_context->warn("vkGetPhysicalDeviceSurfaceFormatsKHR() failed with {} {}", static_cast<int32_t>(result), c_str(result));
+        return false;
+    }
+    m_surface_formats.resize(format_count);
+    result = vkGetPhysicalDeviceSurfaceFormatsKHR(m_physical_device, m_surface, &format_count, m_surface_formats.data());
+    if (result != VK_SUCCESS) {
+        log_context->warn("vkGetPhysicalDeviceSurfaceFormatsKHR() failed with {} {}", static_cast<int32_t>(result), c_str(result));
+        return false;
+    }
+    m_surface_create_info.prefer_high_dynamic_range = (dynamic_range == Dynamic_range::high);
+    log_context->info("Surface dynamic range request: {}", c_str(dynamic_range));
+    choose_surface_format();
+    const VkSurfaceFormatKHR new_format = get_surface_format();
+    return (new_format.format != old_format.format) || (new_format.colorSpace != old_format.colorSpace);
 }
 
 void Surface_impl::choose_present_mode()
@@ -761,7 +834,10 @@ auto Surface_impl::recreate_for_new_window() -> bool
     // vkAcquireNextImageKHR.
     m_surface_formats.clear();
     m_present_modes.clear();
-    m_surface_format   = {.format = VK_FORMAT_UNDEFINED, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    {
+        const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
+        m_surface_format = {.format = VK_FORMAT_UNDEFINED, .colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    }
     m_present_mode     = VK_PRESENT_MODE_FIFO_KHR;
     m_image_count      = 0;
     m_swapchain_extent = {.width = 0, .height = 0};
@@ -837,6 +913,16 @@ namespace {
 }
 
 } // anonymous namespace
+
+auto Surface_impl::get_color_space() const -> Surface_color_space
+{
+    switch (get_surface_format().colorSpace) {
+        case VK_COLOR_SPACE_SRGB_NONLINEAR_KHR:       return Surface_color_space::srgb_nonlinear;
+        case VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: return Surface_color_space::extended_srgb_linear;
+        case VK_COLOR_SPACE_HDR10_ST2084_EXT:         return Surface_color_space::hdr10_st2084;
+        default:                                      return Surface_color_space::other;
+    }
+}
 
 auto Surface_impl::get_surface_transform() const -> Surface_transform
 {
@@ -978,11 +1064,13 @@ auto Surface_impl::update_swapchain(Vulkan_swapchain_create_info& out_swapchain_
     extent.width  = std::max(extent.width,  surface_capabilities.minImageExtent.width);
     extent.height = std::max(extent.height, surface_capabilities.minImageExtent.height);
 
-    // Recreate when the native extent changed OR the surface transform changed.
+    // Recreate when the format, the native extent or the surface transform changed.
     // A LandscapeLeft <-> LandscapeRight flip keeps the native extent identical
     // but flips the transform between ROTATE_90 and ROTATE_270, which still needs
     // a new swapchain (and a different pre-rotation in the renderer).
+    const bool format_changed = apply_requested_dynamic_range();
     if (
+        !format_changed &&
         (extent.width      == m_swapchain_extent.width ) &&
         (extent.height     == m_swapchain_extent.height) &&
         (current_transform == m_swapchain_transform)

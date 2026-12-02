@@ -355,7 +355,8 @@ Screenshot capture (`Device::capture_last_frame`) differs accordingly. Windowed,
 a drawable cannot be read after presentation, so capture is armed
 (`Device::request_frame_capture`) and the swapchain render pass epilogue blits
 the composited drawable into a persistent shared buffer on the frame's own
-command buffer. Headless, the ring textures stay owned and readable, so
+command buffer; it reads 8-bit layers only, so an EDR (`RGBA16Float`) layer
+is not captured. Headless, the ring textures stay owned and readable, so
 `request_frame_capture` is a no-op and `capture_last_frame` blits the ring
 texture of the newest composited frame that has ended (frame pipelining may
 have the render thread compositing the next one) on a fresh command buffer

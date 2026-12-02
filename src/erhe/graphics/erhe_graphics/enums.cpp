@@ -34,6 +34,37 @@ auto to_string(Buffer_usage usage) -> std::string
     process_flag(Buffer_usage::shader_device_address,              "shader_device_address");
     return ss.str();
 }
+auto c_str(const Surface_color_space color_space) -> const char*
+{
+    switch (color_space) {
+        case Surface_color_space::srgb_nonlinear:       return "srgb_nonlinear";
+        case Surface_color_space::extended_srgb_linear: return "extended_srgb_linear";
+        case Surface_color_space::hdr10_st2084:         return "hdr10_st2084";
+        case Surface_color_space::other:                return "other";
+        default:                                        return "?";
+    }
+}
+
+auto c_str(const Output_transfer output_transfer) -> const char*
+{
+    switch (output_transfer) {
+        case Output_transfer::hardware_srgb:   return "hardware_srgb";
+        case Output_transfer::shader_srgb:     return "shader_srgb";
+        case Output_transfer::extended_linear: return "extended_linear";
+        case Output_transfer::pq:              return "pq";
+        default:                               return "?";
+    }
+}
+
+auto c_str(const Dynamic_range dynamic_range) -> const char*
+{
+    switch (dynamic_range) {
+        case Dynamic_range::standard: return "standard";
+        case Dynamic_range::high:     return "high";
+        default:                      return "?";
+    }
+}
+
 auto c_str(Memory_usage memory_usage) -> const char*
 {
     switch (memory_usage) {
@@ -489,6 +520,7 @@ auto to_glsl_attribute_type(const erhe::dataformat::Format format) -> Glsl_type
         case Format::format_32_vec4_sint:             return Glsl_type::int_vec4;
         case Format::format_32_vec4_float:            return Glsl_type::float_vec4;
         case Format::format_packed1010102_vec4_unorm: return Glsl_type::float_vec4;
+        case Format::format_packed1010102_vec4_bgra_unorm: return Glsl_type::float_vec4;
         case Format::format_packed1010102_vec4_snorm: return Glsl_type::float_vec4;
         case Format::format_packed1010102_vec4_uint:  return Glsl_type::unsigned_int_vec4;
         case Format::format_packed1010102_vec4_sint:  return Glsl_type::int_vec4;

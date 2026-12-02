@@ -263,7 +263,8 @@ auto Swapchain_impl::begin_frame(const uint64_t frame_id, const Frame_begin_info
     };
 #endif
 
-    if (!frame_begin_info.request_resize) {
+    const bool recreate_requested = frame_begin_info.request_resize || m_surface_impl.is_format_change_requested();
+    if (!recreate_requested) {
 #if defined(ERHE_OS_MACOS)
         pin_drawable_size_to_swapchain_extent();
 #endif
@@ -271,7 +272,7 @@ auto Swapchain_impl::begin_frame(const uint64_t frame_id, const Frame_begin_info
     }
 
     if (
-        frame_begin_info.request_resize ||
+        recreate_requested ||
         (result == VK_SUBOPTIMAL_KHR) ||
         (result == VK_ERROR_OUT_OF_DATE_KHR) ||
         (result == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) // recreate re-acquires the exclusive mode
@@ -739,6 +740,44 @@ void Swapchain_impl::init_swapchain(const uint64_t frame_id)
     if (m_is_valid && recreate_swapchain) {
         init_swapchain(frame_id, swapchain_create_info);
     }
+    // Also when only the display's HDR state changed (Surface::request_dynamic_range).
+    if (m_is_valid) {
+        update_hdr_metadata();
+    }
+}
+
+// The content is Rec.709 (also in an HDR10 swapchain); the light levels come
+// from the window's display (erhe::window::Window_hdr_state).
+void Swapchain_impl::update_hdr_metadata()
+{
+    if (!m_device_impl.get_device_extensions().m_VK_EXT_hdr_metadata || (m_vulkan_swapchain == VK_NULL_HANDLE)) {
+        return;
+    }
+    const VkColorSpaceKHR color_space = m_surface_impl.get_surface_format().colorSpace;
+    if ((color_space != VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) && (color_space != VK_COLOR_SPACE_HDR10_ST2084_EXT)) {
+        return;
+    }
+    const erhe::window::Context_window* context_window = m_surface_impl.get_surface_create_info().context_window;
+    if (context_window == nullptr) {
+        return;
+    }
+    const erhe::window::Window_hdr_state hdr_state = context_window->get_hdr_state();
+    const float sdr_white_nits = hdr_state.sdr_white_level * 80.0f;
+    const float peak_nits      = sdr_white_nits * std::max(1.0f, hdr_state.hdr_headroom);
+    const VkHdrMetadataEXT hdr_metadata{
+        .sType                     = VK_STRUCTURE_TYPE_HDR_METADATA_EXT,
+        .pNext                     = nullptr,
+        .displayPrimaryRed         = VkXYColorEXT{.x = 0.640f,  .y = 0.330f},
+        .displayPrimaryGreen       = VkXYColorEXT{.x = 0.300f,  .y = 0.600f},
+        .displayPrimaryBlue        = VkXYColorEXT{.x = 0.150f,  .y = 0.060f},
+        .whitePoint                = VkXYColorEXT{.x = 0.3127f, .y = 0.3290f},
+        .maxLuminance              = peak_nits,
+        .minLuminance              = 0.0f,
+        .maxContentLightLevel      = peak_nits,
+        .maxFrameAverageLightLevel = sdr_white_nits
+    };
+    vkSetHdrMetadataEXT(m_device_impl.get_vulkan_device(), 1, &m_vulkan_swapchain, &hdr_metadata);
+    log_context->info("HDR metadata: SDR white {} nits, peak {} nits", sdr_white_nits, peak_nits);
 }
 
 void Swapchain_impl::init_swapchain(const uint64_t frame_id, Vulkan_swapchain_create_info& swapchain_create_info)
@@ -928,27 +967,21 @@ void Swapchain_impl::record_capture(const uint64_t frame_id, VkCommandBuffer com
         m_capture_requested = false;
         return;
     }
-    // The readback conversion (convert_readback_to_rgba8) only
-    // understands 4x8-bit RGBA/BGRA; skip capture for anything else
-    // (e.g. a 10-bit HDR surface format).
-    switch (m_swapchain_format) {
-        case VK_FORMAT_R8G8B8A8_SRGB:
-        case VK_FORMAT_R8G8B8A8_UNORM:
-        case VK_FORMAT_B8G8R8A8_SRGB:
-        case VK_FORMAT_B8G8R8A8_UNORM: {
-            break;
-        }
-        default: {
-            log_swapchain->warn("record_capture: unsupported swapchain format {} for screenshot readback", c_str(m_swapchain_format));
-            m_capture_requested = false;
-            return;
-        }
+    const VkColorSpaceKHR color_space = m_surface_impl.get_surface_format().colorSpace;
+    const uint32_t        pixel_size  = get_readback_pixel_size(m_swapchain_format, color_space);
+    if (pixel_size == 0) {
+        log_swapchain->warn(
+            "record_capture: unsupported swapchain format {} color space {} for screenshot readback",
+            c_str(m_swapchain_format), c_str(color_space)
+        );
+        m_capture_requested = false;
+        return;
     }
 
     const uint32_t     width    = m_swapchain_extent.width;
     const uint32_t     height   = m_swapchain_extent.height;
     const VkImage      image    = m_swapchain_objects.images[m_acquired_image_index];
-    const VkDeviceSize required = static_cast<VkDeviceSize>(width) * static_cast<VkDeviceSize>(height) * 4u;
+    const VkDeviceSize required = static_cast<VkDeviceSize>(width) * static_cast<VkDeviceSize>(height) * pixel_size;
     if ((image == VK_NULL_HANDLE) || (required == 0)) {
         m_capture_requested = false;
         return;
@@ -1048,8 +1081,11 @@ void Swapchain_impl::record_capture(const uint64_t frame_id, VkCommandBuffer com
         0, 0, nullptr, 0, nullptr, 1, &to_present
     );
 
-    m_capture_extent      = m_swapchain_extent;
-    m_capture_format      = m_swapchain_format;
+    const erhe::window::Context_window* context_window = m_surface_impl.get_surface_create_info().context_window;
+    m_capture_extent          = m_swapchain_extent;
+    m_capture_format          = m_swapchain_format;
+    m_capture_color_space     = color_space;
+    m_capture_sdr_white_level = (context_window != nullptr) ? context_window->get_hdr_state().sdr_white_level : 1.0f;
     m_capture_frame_index = frame_id;
     m_capture_requested   = false;
     m_capture_ready       = true;
@@ -1107,6 +1143,8 @@ auto Swapchain_impl::read_back_capture(
     const std::size_t pixel_count = static_cast<std::size_t>(m_capture_extent.width) * static_cast<std::size_t>(m_capture_extent.height);
     convert_readback_to_rgba8(
         m_capture_format,
+        m_capture_color_space,
+        m_capture_sdr_white_level,
         static_cast<const std::byte*>(m_capture_allocation_info.pMappedData),
         pixel_count,
         out_rgba8

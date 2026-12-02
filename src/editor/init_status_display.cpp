@@ -27,7 +27,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 
@@ -36,6 +38,70 @@ namespace editor {
 namespace {
 
 constexpr uint32_t c_text_color_abgr = 0xFFFFFFFFu; // opaque white
+
+// A linear Rec.709 color (1.0 is SDR white) as the window swapchain pass
+// writes it (doc/erhe/graphics.md "Surface output transfer"). The text
+// renderer writes its color as given, so the text color goes through this too.
+[[nodiscard]] auto apply_output_transfer(
+    const erhe::graphics::Output_transfer output_transfer,
+    const float                           sdr_white_level,
+    const std::array<double, 4>&          linear_color
+) -> std::array<double, 4>
+{
+    std::array<double, 4> encoded = linear_color;
+    switch (output_transfer) {
+        case erhe::graphics::Output_transfer::shader_srgb: {
+            for (std::size_t i = 0; i < 3; ++i) {
+                const double c = linear_color[i];
+                encoded[i] = (c <= 0.0031308) ? (12.92 * c) : ((1.055 * std::pow(c, 1.0 / 2.4)) - 0.055);
+            }
+            break;
+        }
+        case erhe::graphics::Output_transfer::extended_linear: {
+            for (std::size_t i = 0; i < 3; ++i) {
+                encoded[i] = linear_color[i] * static_cast<double>(sdr_white_level);
+            }
+            break;
+        }
+        case erhe::graphics::Output_transfer::pq: {
+            const double r = linear_color[0];
+            const double g = linear_color[1];
+            const double b = linear_color[2];
+            const std::array<double, 3> rec2020{
+                (0.6274 * r) + (0.3293 * g) + (0.0433 * b),
+                (0.0691 * r) + (0.9195 * g) + (0.0114 * b),
+                (0.0164 * r) + (0.0880 * g) + (0.8956 * b)
+            };
+            const double scale = static_cast<double>(sdr_white_level) * (80.0 / 10000.0);
+            for (std::size_t i = 0; i < 3; ++i) {
+                const double y  = std::clamp(rec2020[i] * scale, 0.0, 1.0);
+                const double ym = std::pow(y, 0.1593017578125);
+                encoded[i] = std::pow((0.8359375 + (18.8515625 * ym)) / (1.0 + (18.6875 * ym)), 78.84375);
+            }
+            break;
+        }
+        default: {
+            break;
+        }
+    }
+    return encoded;
+}
+
+// Text color packed as the text renderer takes it; channels clamp to 1.0, so
+// extended linear text stays at 80 nits when SDR white is brighter.
+[[nodiscard]] auto make_text_color_abgr(
+    const erhe::graphics::Output_transfer output_transfer,
+    const float                           sdr_white_level
+) -> uint32_t
+{
+    const std::array<double, 4> color = apply_output_transfer(output_transfer, sdr_white_level, {1.0, 1.0, 1.0, 1.0});
+    uint32_t packed = 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const uint32_t channel = static_cast<uint32_t>(std::lround(std::clamp(color[i], 0.0, 1.0) * 255.0));
+        packed = packed | (channel << (8u * static_cast<uint32_t>(i)));
+    }
+    return packed;
+}
 
 // Default clear color: very dark blue. Shown while text rendering is
 // available so the loading screen can write status lines onto it.
@@ -357,7 +423,10 @@ void Init_status_display::render_present_desktop()
         render_pass_descriptor.swapchain                          = swapchain;
         render_pass_descriptor.surface                            = surface;
         render_pass_descriptor.color_attachments[0].load_action   = erhe::graphics::Load_action::Clear;
-        render_pass_descriptor.color_attachments[0].clear_value   = m_render_clear_color;
+        const erhe::graphics::Output_transfer output_transfer = m_graphics_device.get_surface_output_transfer();
+        const float                           sdr_white_level = m_window.get_hdr_state().sdr_white_level;
+        const uint32_t                        text_color_abgr = make_text_color_abgr(output_transfer, sdr_white_level);
+        render_pass_descriptor.color_attachments[0].clear_value   = apply_output_transfer(output_transfer, sdr_white_level, m_render_clear_color);
         render_pass_descriptor.color_attachments[0].usage_before  = erhe::graphics::Image_usage_flag_bit_mask::present;
         render_pass_descriptor.color_attachments[0].layout_before = erhe::graphics::Image_layout::present_src;
         render_pass_descriptor.color_attachments[0].usage_after   = erhe::graphics::Image_usage_flag_bit_mask::present;
@@ -408,7 +477,7 @@ void Init_status_display::render_present_desktop()
                 const float offset_from_center =
                     (static_cast<float>(i) - (static_cast<float>(line_count - 1) * 0.5f)) * line_height;
                 const float y = center_y + dir * (offset_from_center + line_height * 0.5f);
-                m_text_renderer.print(glm::vec3{x, y, 0.0f}, c_text_color_abgr, line);
+                m_text_renderer.print(glm::vec3{x, y, 0.0f}, text_color_abgr, line);
                 if (log_lines) {
                     log_startup->info("Init: {}", line);
                 }

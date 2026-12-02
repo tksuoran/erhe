@@ -85,4 +85,7 @@ whose image the swapchain acquires and layout-tracks. Remaining on Vulkan:
 blit into the acquired window image of the frame - after `begin_swapchain`,
 from the swapchain's tracked layout to `TRANSFER_DST_OPTIMAL` and back to
 the layout the mirror render pass begins from - and verify the mirror with a
-headset.
+headset. A blit applies no output transfer, so mirror mode keeps the window
+swapchain SDR with hardware sRGB encode (`Surface_create_info::shader_output_transfer`
+off); `doc/plans/hdr_output.md` S11 replaces the blit by a pass that applies
+the transfer.

@@ -24,6 +24,7 @@
 #define IMVIEWGUIZMO_IMPLEMENTATION
 #include "ImViewGuizmo.h"
 
+#include "rendergraph/post_processing.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "tools/material_paint_tool.hpp"
@@ -38,6 +39,7 @@
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
+#include "erhe_imgui/window_imgui_host.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/render_pass.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -229,6 +231,12 @@ void Viewport_window::on_end()
 void Viewport_window::set_imgui_host(erhe::imgui::Imgui_host* imgui_host)
 {
     Imgui_window::set_imgui_host(imgui_host);
+    // A Rendertarget_imgui_host target is 8-bit sRGB: tonemap to SDR white there.
+    const std::shared_ptr<Viewport_scene_view> viewport_scene_view = m_viewport_scene_view.lock();
+    if (viewport_scene_view) {
+        const bool window_host = (dynamic_cast<erhe::imgui::Window_imgui_host*>(imgui_host) != nullptr);
+        viewport_scene_view->set_post_processing_output(window_host ? Post_processing_output::window : Post_processing_output::image);
+    }
 }
 
 void Viewport_window::draw_toolbar()

@@ -1124,6 +1124,8 @@ auto Device_impl::query_device_extensions(
     if (!headless) {
         check_device_extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME,                      device_extensions_out.m_VK_KHR_swapchain                     , 1.0f);
         check_device_extension(VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME,        device_extensions_out.m_VK_KHR_swapchain_maintenance1        , 2.0f);
+        // Mastering metadata for HDR swapchains (Swapchain_impl::update_hdr_metadata).
+        check_device_extension(VK_EXT_HDR_METADATA_EXTENSION_NAME,                   device_extensions_out.m_VK_EXT_hdr_metadata                  , 0.0f);
     }
     check_device_extension(VK_KHR_LOAD_STORE_OP_NONE_EXTENSION_NAME,             device_extensions_out.m_VK_KHR_load_store_op_none            , 2.0f);
     check_device_extension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,                device_extensions_out.m_VK_KHR_push_descriptor               , 1.0f);

@@ -426,9 +426,11 @@ auto Scene_views::create_viewport_scene_view(
             graphics_device,
             rendergraph,
             post_processing,
+            Post_processing_output::window,
             erhe::utility::Debug_label{fmt::format("Post processing for {}", name)}
         );
         m_post_processing_nodes.push_back(post_processing_node);
+        new_viewport->set_post_processing_node(post_processing_node);
         rendergraph.connect(erhe::rendergraph::Rendergraph_node_key::viewport_texture, new_viewport.get(), post_processing_node.get());
 
         // Overlay node draws the tool gizmo / hotbar rendertarget meshes on top

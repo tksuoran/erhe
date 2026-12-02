@@ -76,6 +76,7 @@ class Editor_settings_store;
 class Physics_window;
 class Post_processing;
 class Post_processing_node;
+enum class Post_processing_output : unsigned int;
 class Programs;
 class Render_context;
 class Scene_root;
@@ -209,6 +210,9 @@ public:
     // The form of the world-space bake's mesh nodes the view asks for (doc/editor/world_space_bake.md "Two forms").
     void queue_mesh_form(Mesh_form form);
     void set_mesh_form  (Mesh_form form);
+    // Main thread: the view's post-processing tonemaps for where its image is shown.
+    void set_post_processing_node  (const std::shared_ptr<Post_processing_node>& post_processing_node);
+    void set_post_processing_output(Post_processing_output output);
     [[nodiscard]] auto get_mesh_form() const -> Mesh_form;
     // Any thread: the overdraw statistics of the newest retired frame the
     // view counted (not valid before one retired, nor after the mode turned
@@ -304,6 +308,7 @@ private:
     // the content render pass stores depth/stencil and these resources draw the
     // tool / rendertarget overlay after post-processing, sharing that depth.
     bool                                         m_post_processing_enabled{false};
+    std::weak_ptr<Post_processing_node>          m_post_processing_node;
     std::shared_ptr<erhe::graphics::Texture>     m_overlay_color_texture;    // multisampled when MSAA, else == resolved
     std::shared_ptr<erhe::graphics::Texture>     m_overlay_resolved_texture; // single-sample output shown by ImGui
     std::unique_ptr<erhe::graphics::Render_pass> m_overlay_render_pass;

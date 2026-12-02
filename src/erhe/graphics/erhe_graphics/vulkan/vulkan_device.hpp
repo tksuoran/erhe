@@ -94,6 +94,7 @@ public:
     bool m_VK_KHR_ray_tracing_position_fetch    {false};
     bool m_VK_EXT_conservative_rasterization    {false};
     bool m_VK_EXT_memory_budget                 {false};
+    bool m_VK_EXT_hdr_metadata                  {false};
     bool m_VK_KHR_device_fault                  {false};
     bool m_VK_EXT_device_fault                  {false};
 };

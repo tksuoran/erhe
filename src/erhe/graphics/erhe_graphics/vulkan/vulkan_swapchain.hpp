@@ -207,6 +207,7 @@ private:
     // objects as garbage.
     void init_swapchain                        (uint64_t frame_id);
     void init_swapchain                        (uint64_t frame_id, Vulkan_swapchain_create_info& swapchain_create_info);
+    void update_hdr_metadata                   ();
     void init_swapchain_image                  (uint32_t index);
     void init_swapchain_framebuffer            (uint64_t frame_id, uint32_t index, VkRenderPass render_pass);
     void create_depth_image                    (uint32_t width, uint32_t height);
@@ -360,6 +361,8 @@ private:
     VkDeviceSize                             m_capture_buffer_size{0};
     VkExtent2D                               m_capture_extent{0, 0};
     VkFormat                                 m_capture_format{VK_FORMAT_UNDEFINED};
+    VkColorSpaceKHR                          m_capture_color_space{VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    float                                    m_capture_sdr_white_level{1.0f};
     std::vector<std::pair<VkBuffer, VmaAllocation>> m_capture_garbage;
 };
 

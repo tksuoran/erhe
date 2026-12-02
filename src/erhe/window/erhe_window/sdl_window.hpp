@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -169,6 +170,10 @@ public:
     // fullscreen: the refresh rate above, or how the display presents, may
     // have changed.
     void register_display_changed_callback(std::function<void()> callback);
+    // Thread-safe; updated by poll_events() on SDL_EVENT_WINDOW_HDR_STATE_CHANGED.
+    [[nodiscard]] auto get_hdr_state() const -> Window_hdr_state;
+    // Called from poll_events() after get_hdr_state() changed.
+    void register_hdr_state_changed_callback(std::function<void()> callback);
     // Every display the window system reports, with its current mode and
     // which one hosts the window; empty when unknown.
     [[nodiscard]] auto enumerate_displays() const -> std::vector<Display_info>;
@@ -183,6 +188,7 @@ private:
     // Dispatch a single SDL_Event (passed as void* to keep SDL out of this
     // public header). Shared by the timed-wait and poll paths in poll_events().
     void handle_sdl_event(void* sdl_event);
+    void update_hdr_state();
 
     struct Joystick_info
     {
@@ -216,6 +222,9 @@ private:
     std::function<void(Context_window& context_window)> m_input_event_synthesizer_callback;
     std::function<void()>      m_redraw_callback;
     std::function<void()>      m_display_changed_callback;
+    std::function<void()>      m_hdr_state_changed_callback;
+    mutable std::mutex         m_hdr_state_mutex;
+    Window_hdr_state           m_hdr_state;
 
     // Set by sdl_event_filter from the watch thread; read on the main
     // thread between frames. Atomic primitives only, not lock-free

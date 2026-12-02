@@ -15,6 +15,16 @@ public:
     double      refresh_period_seconds{0.0};  // exact, from the mode's numerator / denominator when reported
     bool        primary               {false};
     bool        hosts_window          {false}; // the display the window is on
+    bool        hdr_enabled           {false};
+};
+
+// HDR properties of the display the window is on (Context_window::get_hdr_state).
+class Window_hdr_state
+{
+public:
+    bool  hdr_enabled    {false};
+    float sdr_white_level{1.0f}; // SDR white in units of 80 nits (scRGB 1.0)
+    float hdr_headroom   {1.0f}; // display peak relative to SDR white
 };
 
 } // namespace erhe::window

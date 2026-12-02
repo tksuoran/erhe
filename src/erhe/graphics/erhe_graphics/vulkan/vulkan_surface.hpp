@@ -5,6 +5,7 @@
 #include "volk.h"
 
 #include <cstdint>
+#include <mutex>
 #include <vector>
 
 namespace erhe::window { class Context_window; }
@@ -79,12 +80,16 @@ public:
     // Presentation pre-rotation the swapchain was last (re)created with, mapped
     // to the backend-agnostic enum. See update_swapchain().
     [[nodiscard]] auto get_surface_transform() const -> Surface_transform;
+    [[nodiscard]] auto get_color_space      () const -> Surface_color_space;
+    void request_dynamic_range(Dynamic_range dynamic_range);
+    [[nodiscard]] auto is_format_change_requested() const -> bool;
 
 private:
     [[nodiscard]] auto choose_composite_alpha(VkCompositeAlphaFlagsKHR supported) -> VkCompositeAlphaFlagBitsKHR;
 
     void fail();
     void choose_surface_format();
+    [[nodiscard]] auto apply_requested_dynamic_range() -> bool;
     void choose_present_mode  ();
     [[nodiscard]] auto get_surface_format_score        (VkSurfaceFormatKHR surface_format) const -> float;
     [[nodiscard]] auto get_present_mode_score          (VkPresentModeKHR present_mode) const -> float;
@@ -96,7 +101,11 @@ private:
     VkSurfaceKHR                    m_surface         {VK_NULL_HANDLE};
     std::vector<VkSurfaceFormatKHR> m_surface_formats;
     std::vector<VkPresentModeKHR>   m_present_modes;
+    // Written on the thread that owns the swapchain, read from any thread.
+    mutable std::mutex              m_surface_format_mutex;
     VkSurfaceFormatKHR              m_surface_format  {};
+    bool                            m_dynamic_range_requested{false};
+    Dynamic_range                   m_requested_dynamic_range{Dynamic_range::standard};
     VkPresentModeKHR                m_present_mode    {VK_PRESENT_MODE_FIFO_KHR};
     uint32_t                        m_image_count     {0};
     VkExtent2D                      m_swapchain_extent{0, 0};

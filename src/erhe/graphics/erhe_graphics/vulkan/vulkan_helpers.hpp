@@ -51,10 +51,17 @@ void log_image_layout_transition(
     const char*                  source = nullptr
 );
 
-// Convert a read-back 4x8-bit color buffer (RGBA or BGRA order, per
-// source_format) to tightly packed RGBA8, alpha kept (swapchain screenshot readback).
+// Bytes per pixel of the formats convert_readback_to_rgba8 converts; 0 for others.
+[[nodiscard]] auto get_readback_pixel_size(VkFormat format, VkColorSpaceKHR color_space) -> uint32_t;
+
+// Convert a read-back swapchain color buffer to tightly packed sRGB RGBA8
+// (screenshot readback). sRGB nonlinear content (8-bit, 10-10-10-2) is copied;
+// scRGB (RGBA16F) and HDR10 (10-10-10-2 PQ) are mapped so SDR white
+// (sdr_white_level, units of 80 nits) is 1.0, then clamped and sRGB encoded.
 void convert_readback_to_rgba8(
     VkFormat                source_format,
+    VkColorSpaceKHR         source_color_space,
+    float                   sdr_white_level,
     const std::byte*        source,
     std::size_t             pixel_count,
     std::vector<std::byte>& out_rgba8

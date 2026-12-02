@@ -1030,6 +1030,82 @@ fragment shader too; not swept).
 ## Swapchain composite alpha
 The Vulkan swapchain uses `VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR` unless the window was created with `framebuffer_transparency` (`doc/erhe/window.md` "Window transparency"). Then it uses the first mode the surface supports out of `PRE_MULTIPLIED`, `POST_MULTIPLIED` and `INHERIT`. If the surface reports only `OPAQUE`, it keeps that, and whether the window shows through is up to the driver: the NVIDIA X11 driver reports only `OPAQUE` but still passes through the alpha of a depth-32 window. The choice and the supported set are logged once per change (`Surface_impl::choose_composite_alpha()`).
 
+## Surface output transfer
+
+Shaders that write the window swapchain output linear Rec.709 with 1.0 at SDR
+white. `Device::get_surface_output_transfer()` says how the final pass maps
+that to the swapchain:
+
+| `Output_transfer` | Swapchain | Final pass |
+| :--- | :--- | :--- |
+| `hardware_srgb` | `_SRGB` format, `srgb_nonlinear` | writes linear; the hardware encodes |
+| `shader_srgb` | `_UNORM` format, `srgb_nonlinear` | applies the sRGB encode in the shader |
+| `extended_linear` | float format, `extended_srgb_linear` (scRGB, 1.0 is 80 nits; on Metal EDR 1.0 is SDR white) | multiplies by the SDR white level (`erhe::window::Window_hdr_state`) |
+| `pq` | 10-bit `_UNORM` format, `hdr10_st2084` | multiplies by the SDR white level in units of 10000 nits, converts Rec.709 to Rec.2020 and applies the PQ (SMPTE ST 2084) encode |
+
+`Surface::get_color_space()` reports the colorspace (`Surface_color_space`)
+and `Device::get_surface_color_format()` the swapchain format. The OpenGL
+swapchain reports `format_packed1010102_vec4_unorm` for a 10-bit context,
+whose default framebuffer has no sRGB encode, and `format_8_vec4_srgb`
+otherwise; its colorspace is `srgb_nonlinear`. Without a surface, and for a
+swapchain format of `format_undefined` (the null backend), the transfer is
+`hardware_srgb`. Every pass that writes the window swapchain applies the
+transfer; the editor's startup status display encodes its clear color and
+its text color on the CPU, and its text stays at 80 nits in
+`extended_linear`, because the text color is 8-bit.
+
+The Vulkan surface scores each (format, colorspace) pair
+(`Surface_impl::get_surface_format_score()`):
+
+- Only formats that round-trip through `erhe::dataformat::Format` are
+  candidates, since pipelines take the swapchain format from it. The 10-bit
+  formats are `format_packed1010102_vec4_unorm` (`A2B10G10R10_UNORM_PACK32`,
+  red in the low bits) and `format_packed1010102_vec4_bgra_unorm`
+  (`A2R10G10B10_UNORM_PACK32`). A pair scoring 0 is never selected; when no
+  pair scores above 0 the surface logs an error.
+- `_SRGB` with `srgb_nonlinear` is a full candidate. `_UNORM` with
+  `srgb_nonlinear` is a full candidate when
+  `Surface_create_info::shader_output_transfer` is set (the application's
+  final pass applies the transfer) and a last resort otherwise. Among full
+  candidates `Window_configuration::color_bit_depth` picks the bit depth and
+  hardware encode wins a tie.
+- The HDR pairs need `shader_output_transfer`: a float format with
+  `extended_srgb_linear`, and below it a 10-bit `_UNORM` format with
+  `hdr10_st2084`. With `Surface_create_info::prefer_high_dynamic_range` set
+  they win over every SDR pair.
+- Other colorspaces (Display P3, BT.2020 linear) are a last resort.
+
+`Surface::request_dynamic_range(Dynamic_range)` (any thread) changes the
+preference at run time: at the next frame begin the Vulkan swapchain
+re-queries the surface formats, which change with the display's HDR mode,
+re-chooses, and is recreated when the pair changed. Render passes of the
+swapchain bake its format, so their owners recreate them when
+`Device::get_surface_color_format()` differs from the format they were built
+for (`erhe::imgui::Window_imgui_host`); pipelines key on the format and
+follow. The other backends ignore the request.
+
+With `VK_EXT_hdr_metadata`, an `extended_srgb_linear` or `hdr10_st2084`
+swapchain gets `VkHdrMetadataEXT` at every (re)initialization: Rec.709
+primaries and D65 white (the content gamut), maximum luminance and maximum
+content light level at the display peak (SDR white level times HDR
+headroom), maximum frame average light level at SDR white.
+
+The Metal backends choose at creation: with `prefer_high_dynamic_range` and
+`shader_output_transfer` the `CAMetalLayer` is `RGBA16Float` with
+`wantsExtendedDynamicRangeContent` and `kCGColorSpaceExtendedLinearSRGB`
+(`extended_srgb_linear`, swapchain format `format_16_vec4_float`), and
+`BGRA8Unorm_sRGB` otherwise.
+
+Screenshot readback (`Device::capture_last_frame`) returns sRGB encoded
+RGBA8. On Vulkan 8-bit and 10-bit `srgb_nonlinear` content is copied;
+`extended_srgb_linear` (`R16G16B16A16_SFLOAT`) and `hdr10_st2084` are
+divided by the SDR white level the frame was captured with, clamped to SDR
+white and encoded. Metal captures 8-bit layers only.
+
+The selected format and colorspace are logged at `info`. The editor logs the
+transfer at startup ("Window output transfer"). Future work:
+[plans/hdr_output.md](../plans/hdr_output.md).
+
 ## Present calibration cache
 
 The present calibration (`present_calibration.hpp`; the probes are described

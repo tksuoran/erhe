@@ -47,6 +47,7 @@ auto to_mtl_pixel_format(const erhe::dataformat::Format format) -> MTL::PixelFor
         case F::format_32_vec4_sint:    return MTL::PixelFormatRGBA32Sint;
         case F::format_32_vec4_float:   return MTL::PixelFormatRGBA32Float;
         case F::format_packed1010102_vec4_unorm: return MTL::PixelFormatRGB10A2Unorm;
+        case F::format_packed1010102_vec4_bgra_unorm: return MTL::PixelFormatBGR10A2Unorm;
         case F::format_packed1010102_vec4_uint:  return MTL::PixelFormatRGB10A2Uint;
         case F::format_packed111110_vec3_unorm:  return MTL::PixelFormatRG11B10Float;
         case F::format_bc1_rgb_unorm:   return MTL::PixelFormatBC1_RGBA;

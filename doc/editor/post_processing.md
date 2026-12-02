@@ -239,6 +239,8 @@ Per-mip-level uniform data, aligned to device buffer alignment:
 | mix_weight | float | Blend weight for this level |
 | tonemap_luminance_max | float | HDR tone mapping max luminance |
 | tonemap_alpha | float | HDR tone mapping alpha |
+| output_peak | float | Tonemap output peak relative to SDR white ("Output peak") |
+| padding0 | float | Rounds the block to 16 bytes |
 
 ## Samplers
 
@@ -255,7 +257,31 @@ All passes use a fullscreen triangle (3 vertices, no vertex buffers):
 - Color blend: disabled
 - Topology: triangle
 
+## Output peak
+
+The last upsample pass tonemaps with `PBRNeutralToneMapping(color, output_peak)`
+(`res/shaders/erhe_tonemap.glsl`): the shoulder compresses toward
+`output_peak`, the display peak relative to SDR white, which is 1.0 for SDR
+output. A `Post_processing_node` has a `Post_processing_output`: `window`
+(a viewport shown in the editor window) or `image` (an SDR image: a scene
+image capture, or a viewport shown in a `Rendertarget_imgui_host`, whose
+target is 8-bit sRGB). `Viewport_window::set_imgui_host()` sets it on the
+view's node (`Viewport_scene_view::set_post_processing_output()`) when the
+viewport moves between hosts. A `window` node copies
+`Post_processing::get_window_output_peak()` into the frame it prepares: the
+window display's HDR headroom when the window swapchain's output transfer
+is `extended_linear` or `pq` (`doc/erhe/graphics.md` "Surface output
+transfer"), 1.0 otherwise; an `image` node uses 1.0. The editor sets the
+headroom (`Post_processing::set_window_hdr_headroom()`) at startup and from
+the window's HDR state callback, which also asks the surface for the
+matching dynamic range (`Surface::request_dynamic_range()`); it logs the
+headroom ("Window HDR headroom for the viewport tonemap"). The toe and the
+start of the shoulder stay at their SDR values, so only highlights use the
+extra range. Values above 1.0 survive into the RGBA16F pyramid and reach the
+swapchain through `Window_imgui_host`, which applies the output transfer.
+
 ## Future work
 
 - [plans/post_processing.md](../plans/post_processing.md) - debug per-mip
   barrier tracker.
+- [plans/hdr_output.md](../plans/hdr_output.md) - HDR window output.
