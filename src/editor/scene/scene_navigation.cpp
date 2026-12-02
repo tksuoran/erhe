@@ -302,9 +302,9 @@ void Scene_navigation::install_loaded(
                 state.admitted        = is_terrain_navigation_input(terrain);
                 state.content_matches = (hash_terrain_navigation_content(terrain.get_data()) == state.content_hash);
             } else {
-                const erhe::scene::Mesh& mesh = static_cast<const erhe::scene::Mesh&>(*node);
-                state.shapes_match = state.shapes_known && shapes_equal(mesh, state.shapes);
-                state.admitted     = is_navigation_input_admitted(mesh, mesh.get_flag_bits());
+                const erhe::scene::Mesh& input_mesh = static_cast<const erhe::scene::Mesh&>(*node);
+                state.shapes_match = state.shapes_known && shapes_equal(input_mesh, state.shapes);
+                state.admitted     = is_navigation_input_admitted(input_mesh, input_mesh.get_flag_bits());
             }
             if (!state.is_valid()) {
                 ++m_invalid_count;

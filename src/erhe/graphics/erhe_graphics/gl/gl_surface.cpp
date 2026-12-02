@@ -27,4 +27,9 @@ Surface_impl::~Surface_impl() noexcept = default;
     return m_swapchain.get();
 }
 
+auto Surface_impl::get_color_space() const -> Surface_color_space
+{
+    return m_swapchain->get_impl().get_color_space();
+}
+
 } // namespace erhe::graphics

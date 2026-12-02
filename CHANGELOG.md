@@ -9,6 +9,13 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::window`: `Window_configuration::prefer_high_dynamic_range` - the OpenGL SDL window requests a float (scRGB)
+  framebuffer when it is set and the primary display has HDR on, else 8-bit sRGB capable.
+- `erhe::window`: `Window_configuration::hdr_reference_white_nits` and `Context_window::set_hdr_reference_white_nits()`
+  set the SDR white level reported while HDR is enabled (0 follows the OS); `Window_hdr_state::os_sdr_white_level`
+  keeps the OS value (`doc/erhe/window.md` "HDR state").
+- `erhe::renderer`: `Text_renderer::render()` takes a `color_scale` that multiplies the 8-bit text colors, so text
+  reaches SDR white on an scRGB swapchain (`doc/erhe/renderer.md`).
 - `erhe::window`: `Context_window::get_hdr_state()` returns `Window_hdr_state` (HDR enabled, SDR white level, HDR
   headroom of the window's display); `register_hdr_state_changed_callback()` is called from `poll_events()` when it
   changes. `Display_info::hdr_enabled`. After window creation `Window_configuration::color_bit_depth` is the
@@ -19,8 +26,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `Surface_create_info::shader_output_transfer` makes `_UNORM` sRGB, scRGB and HDR10 swapchain pairs candidates. The
   Vulkan surface selects an HDR pair when `prefer_high_dynamic_range` is set, `Surface::request_dynamic_range()` with
   `Dynamic_range` switches it at run time, and HDR swapchains get `VK_EXT_hdr_metadata`. The Metal layer uses EDR
-  (`RGBA16Float`, extended linear sRGB) when HDR is preferred. The OpenGL swapchain reports a 10-bit format for a
-  10-bit context; Vulkan screenshot readback converts 10-bit, scRGB and HDR10 swapchains to sRGB
+  (`RGBA16Float`, extended linear sRGB) when HDR is preferred. The OpenGL swapchain reports the default
+  framebuffer the driver created (a float one as `format_16_vec4_float` / scRGB, a 10-bit one as
+  `format_packed1010102_vec4_unorm`); Vulkan and OpenGL screenshot readback converts 10-bit, scRGB and HDR10 swapchains to sRGB
   (`doc/erhe/graphics.md` "Surface output transfer").
 - `erhe::dataformat`: `Format::format_packed1010102_vec4_bgra_unorm` (blue in the low bits;
   `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, `MTLPixelFormatBGR10A2Unorm`), appended after the depth formats.

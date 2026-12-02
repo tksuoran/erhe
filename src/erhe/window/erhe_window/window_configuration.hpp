@@ -33,6 +33,8 @@ public:
     bool            framebuffer_transparency{false};
     bool            high_pixel_density      {false};
     bool            enable_joystick         {false}; // SDL joystick init costs about 1 s on Windows (GameInput)
+    float           hdr_reference_white_nits{0.0f};  // SDR white with HDR enabled; 0 follows the OS SDR white level
+    bool            prefer_high_dynamic_range{false}; // OpenGL: a float (scRGB) framebuffer when the primary display has HDR on
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     bool            use_finish              {false};
     int             gl_major                {4};

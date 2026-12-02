@@ -23,14 +23,21 @@ write the swapchain agree on one output encoding. Extends
   `erhe::graphics::Device::get_surface_output_transfer()`).
 - R3. A `_UNORM` swapchain with `SRGB_NONLINEAR`, and every HDR pair, is
   selected only for an application whose final pass applies the transfer
-  (`Surface_create_info::shader_output_transfer`); the configured color bit
-  depth picks between 8-bit sRGB and 10-bit UNORM. Only formats that
+  (`Surface_create_info::shader_output_transfer`). 10-bit pairs (SDR and
+  HDR10) come after every 8-bit and scRGB pair, because their transfer runs
+  before blending (user decision 2026-12-02). Only formats that
   round-trip through `erhe::dataformat::Format` are candidates, because
   pipelines take the swapchain format from it; both 10-bit channel orders
   have a `Format`.
 - R4. The window reports its HDR state (`Window_hdr_state`: HDR enabled, SDR
-  white level, HDR headroom) and calls a callback when it changes
-  (`SDL_EVENT_WINDOW_HDR_STATE_CHANGED`).
+  white level, HDR headroom, OS SDR white level) and calls a callback when it
+  changes (`SDL_EVENT_WINDOW_HDR_STATE_CHANGED`,
+  `set_hdr_reference_white_nits()`).
+- R8. With HDR enabled, SDR white is the editor's reference white
+  (`window.json` `hdr_reference_white_nits`, default 203 nits, ITU-R
+  BT.2408), editable live in the Settings window; 0 follows the OS SDR white
+  level (user decision 2026-12-02: both behaviors, the erhe value as the
+  default).
 - R5. The editor prefers an HDR swapchain when `window.json`
   `prefer_high_dynamic_range` is set and the window's display has HDR
   enabled, at startup and when the HDR state changes
@@ -42,14 +49,16 @@ write the swapchain agree on one output encoding. Extends
 - R7. `Window_configuration::color_bit_depth` after window creation is the
   effective depth on OpenGL (read back from the SDL context; 8 with GLFW,
   whose context is always 8-bit sRGB capable) and the requested
-  depth on the other backends, where the graphics backend picks the swapchain
-  format.
+  depth on the other backends. The OpenGL SDL window requests a float
+  framebuffer when `Window_configuration::prefer_high_dynamic_range` is set
+  and the primary display has HDR on, else 8-bit sRGB capable.
 
 ## Steps
 
 - S1 (done). Window HDR state, the HDR state callback, R7.
 - S2 (done). `Surface_color_space`, `Output_transfer`, R2, R3; the OpenGL
-  swapchain reports a 10-bit format when the context has 10 bits.
+  swapchain reports the format and colorspace of the default framebuffer
+  the driver created (a float one is scRGB).
 - S3 (done). ImGui output stage: `Imgui_output_transfer` in the draw block;
   `Window_imgui_host` derives it from the device and the window HDR state.
 - S4 (done). Editor: `prefer_high_dynamic_range` in `window.json`,
@@ -81,6 +90,12 @@ write the swapchain agree on one output encoding. Extends
 - S12 (done). `format_packed1010102_vec4_bgra_unorm`
   (`A2R10G10B10_UNORM_PACK32`); `format_packed1010102_vec4_unorm` maps to
   `A2B10G10R10_UNORM_PACK32` on Vulkan, as on OpenGL and Metal.
+- S14 (done). OpenGL pixel format from the HDR preference (R7): float only
+  with HDR on at creation, which the AMD Windows driver keeps as scRGB when
+  HDR is switched off later.
+- S13 (done). Reference white (R8) applied in the window's HDR state, so
+  ImGui, the tonemap headroom, the startup display, the HDR metadata and the
+  screenshot readback all use it.
 
 ## Verification
 
@@ -95,16 +110,45 @@ anti-aliased UI text edges (blending on encoded values). The OpenGL tree
 compiles `erhe_graphics`, `erhe_window` and `erhe_imgui`. S6 - S10 and S12
 are built and pass the SDR run (Intel Arc, Mesa: `B8G8R8A8_SRGB`,
 `VK_EXT_hdr_metadata` enabled, no validation error); their HDR paths need a display stack that
-offers HDR formats (Windows with HDR on, or Wayland with color management)
-and are open, as is everything of S7.
+offers HDR formats (Windows with HDR on, or Wayland with color management).
+
+On Windows 11 with HDR on (AMD, Dell U2725QE, SDR white level 2.25, HDR
+headroom 3.6) the windowed Vulkan Debug editor with the validation layer
+logs no validation error (BestPractices warnings only) in these runs:
+
+- `color_bit_depth: 8`: `R8G8B8A8_SRGB` / `hardware_srgb`.
+- `color_bit_depth: 10`: `A2B10G10R10_UNORM_PACK32` + `SRGB_NONLINEAR` /
+  `shader_srgb`.
+- `prefer_high_dynamic_range: true`: `R16G16B16A16_SFLOAT` +
+  `EXTENDED_SRGB_LINEAR` / `extended_linear`, "HDR metadata: SDR white 180
+  nits, peak 648.5 nits"; its `capture_screenshot` matches the 8-bit run in
+  the UI (mean difference 0.004 / 255) and in the viewport.
+- Toggling HDR in the OS while the HDR run is up switches to the 10-bit
+  `SRGB_NONLINEAR` pair ("Surface dynamic range request: standard") and
+  back to scRGB ("high", new HDR metadata), each frame encoded correctly.
+
+The windowed OpenGL Debug editor on the same machine: `color_bit_depth: 10`
+gets a float default framebuffer from the AMD driver ("Default framebuffer:
+red 16 bits, float"), reported as `format_16_vec4_float` /
+`extended_srgb_linear` / `extended_linear`; the user sees HDR on the
+display, the UI matches the Vulkan 8-bit run (mean difference 0.04 / 255),
+and the OS HDR toggle moves the tonemap headroom (1, then 3.5).
+`color_bit_depth: 8` gets `format_8_vec4_srgb` / `hardware_srgb`. No GL
+error in either run.
+
+The 10-bit `shader_srgb` UI differed from the 8-bit and scRGB runs on
+anti-aliased text (mean 2.4 / 255 over the UI), because ImGui blends on
+encoded values on a `_UNORM` target; 10-bit pairs now come last (R3), and
+`color_bit_depth: 10` selects `R8G8B8A8_SRGB`. Open: a Linux run, HDR10
+(selected only where nothing else is offered), the
+`Rendertarget_imgui_host` tonemap and everything of S7.
 
 - Build `editor` (Vulkan Debug) and the OpenGL tree's `erhe_graphics`,
   `erhe_imgui` and `erhe_window` objects.
 - Run the editor windowed with the validation layer: the log names the
   selected surface format, colorspace and output transfer; no validation
   errors.
-- `color_bit_depth: 10` on Vulkan selects a 10-bit UNORM format with shader
-  encode where the surface offers one; the UI matches the 8-bit sRGB run.
+- `color_bit_depth: 10` on Vulkan still selects the 8-bit `_SRGB` pair.
 - On a display with HDR enabled and `prefer_high_dynamic_range: true`: the
   scRGB pair (or HDR10 where only that is offered) is selected, the log
   shows "HDR metadata", the UI brightness matches the SDR run, highlights in

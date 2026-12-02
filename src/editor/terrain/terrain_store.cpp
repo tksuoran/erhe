@@ -551,10 +551,10 @@ public:
             return fmt::format("the palette is not an array of at most {} entries", erhe::terrain::surface_entry_count);
         }
         for (std::size_t entry = 0; entry < palette->size(); ++entry) {
-            const nlohmann::json& name = (*palette)[entry];
-            if (name.is_string() && !name.get<std::string>().empty()) {
-                out.palette_names[entry] = name.get<std::string>();
-            } else if (!name.is_null()) {
+            const nlohmann::json& palette_name = (*palette)[entry];
+            if (palette_name.is_string() && !palette_name.get<std::string>().empty()) {
+                out.palette_names[entry] = palette_name.get<std::string>();
+            } else if (!palette_name.is_null()) {
                 return fmt::format("palette entry {} is neither a material name nor null", entry);
             }
         }
@@ -1481,9 +1481,9 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
         for (const Item_info& info : items.terrains) {
             const std::string key_text = info.key.to_hex();
             Loaded_terrain loaded{};
-            const std::string problem = parse_terrain_meta(info.meta, loaded);
-            if (!problem.empty()) {
-                log_terrain->error("Terrain container '{}': terrain item {} does not read ({}); skipped", container_text, key_text, problem);
+            const std::string meta_problem = parse_terrain_meta(info.meta, loaded);
+            if (!meta_problem.empty()) {
+                log_terrain->error("Terrain container '{}': terrain item {} does not read ({}); skipped", container_text, key_text, meta_problem);
                 ++problem_count;
                 continue;
             }

@@ -174,6 +174,9 @@ public:
     [[nodiscard]] auto get_hdr_state() const -> Window_hdr_state;
     // Called from poll_events() after get_hdr_state() changed.
     void register_hdr_state_changed_callback(std::function<void()> callback);
+    // Main thread. The white SDR content renders at while HDR is enabled, in nits; 0 follows the OS.
+    // Calls the HDR state changed callback.
+    void set_hdr_reference_white_nits(float nits);
     // Every display the window system reports, with its current mode and
     // which one hosts the window; empty when unknown.
     [[nodiscard]] auto enumerate_displays() const -> std::vector<Display_info>;
@@ -189,6 +192,7 @@ private:
     // public header). Shared by the timed-wait and poll paths in poll_events().
     void handle_sdl_event(void* sdl_event);
     void update_hdr_state();
+    void apply_hdr_reference_white();
 
     struct Joystick_info
     {
@@ -225,6 +229,8 @@ private:
     std::function<void()>      m_hdr_state_changed_callback;
     mutable std::mutex         m_hdr_state_mutex;
     Window_hdr_state           m_hdr_state;
+    Window_hdr_state           m_os_hdr_state;
+    float                      m_hdr_reference_white_nits{0.0f};
 
     // Set by sdl_event_filter from the watch thread; read on the main
     // thread between frames. Atomic primitives only, not lock-free

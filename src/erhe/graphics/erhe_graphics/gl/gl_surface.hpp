@@ -19,7 +19,8 @@ public:
     Surface_impl(Device_impl& device_impl, const Surface_create_info& create_info);
     ~Surface_impl() noexcept;
 
-    [[nodiscard]] auto get_swapchain() -> Swapchain*;
+    [[nodiscard]] auto get_swapchain  () -> Swapchain*;
+    [[nodiscard]] auto get_color_space() const -> Surface_color_space;
 
 private:
     Device_impl&               m_device_impl;

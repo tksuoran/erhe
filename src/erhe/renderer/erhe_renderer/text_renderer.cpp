@@ -109,6 +109,8 @@ Text_renderer::Text_renderer(
     }
     , m_clip_from_window_resource  {m_projection_block.add_mat4 ("clip_from_window")}
     , m_texture_resource           {m_projection_block.add_uvec2("texture")}
+    , m_color_scale_resource       {m_projection_block.add_float("color_scale")}
+    , m_padding_resource           {m_projection_block.add_float("padding")}
     , m_vertex_data_resource{
         m_vertex_ssbo_block.add_uvec4("data", erhe::graphics::Shader_resource::unsized_array)
     } // x,y | z,w | color | u,v
@@ -116,6 +118,7 @@ Text_renderer::Text_renderer(
     , m_u_clip_from_window_offset      {m_clip_from_window_resource    ->get_offset_in_parent()}
     , m_u_texture_size                 {m_texture_resource             ->get_size_bytes()}
     , m_u_texture_offset               {m_texture_resource             ->get_offset_in_parent()}
+    , m_u_color_scale_offset           {m_color_scale_resource         ->get_offset_in_parent()}
     , m_u_vertex_data_size             {m_vertex_data_resource         ->get_size_bytes()}
     , m_u_vertex_data_offset           {m_vertex_data_resource         ->get_offset_in_parent()}
     , m_fragment_outputs{
@@ -141,8 +144,8 @@ Text_renderer::Text_renderer(
             .bindings = {
                 {.binding_point = m_projection_block.get_binding_point(),
                     .type = erhe::graphics::Binding_type::uniform_buffer,
-                    // projection.clip_from_window read in text.vert only.
-                    .stage_flags = erhe::graphics::Shader_stage_flags::vertex},
+                    // clip_from_window and texture read in text.vert, color_scale in text.frag.
+                    .stage_flags = erhe::graphics::Shader_stage_flags::vertex | erhe::graphics::Shader_stage_flags::fragment},
                 {.binding_point = m_vertex_ssbo_block.get_binding_point(),
                     .type = erhe::graphics::Binding_type::storage_buffer,
                     // Vertex pulling: vertex data read in text.vert only.
@@ -340,7 +343,8 @@ void Text_renderer::render(
     const erhe::graphics::Render_pass&      render_pass,
     erhe::math::Viewport                    viewport,
     const bool                              multiview,
-    const std::size_t                       frame_slot
+    const std::size_t                       frame_slot,
+    const float                             color_scale
 )
 {
     ERHE_PROFILE_FUNCTION();
@@ -432,6 +436,7 @@ void Text_renderer::render(
         const std::span<std::byte> gpu_data = projection_buffer_range.get_span();
         write(gpu_data, m_u_clip_from_window_offset, as_span(clip_from_window));
         write(gpu_data, m_u_texture_offset,          as_span(shader_handle));
+        write(gpu_data, m_u_color_scale_offset,      as_span(color_scale));
         projection_buffer_range.bytes_written(m_projection_block.get_size_bytes());
         projection_buffer_range.close();
         m_projection_buffer.bind(encoder, projection_buffer_range);

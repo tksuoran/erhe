@@ -706,7 +706,7 @@ void Viewport_scene_view::record_content_render_pass(Render_context& context, co
     // Text (gizmo readouts, hover labels) defers with the debug rendering so
     // the two stay consistent - both WYSIWYG, neither bloomed / tonemapped.
     if (!m_post_processing_enabled && state.tools_frame_slot.has_value()) {
-        m_context.text_renderer->render(encoder, *m_render_target.get_render_pass(), context.viewport, false, state.tools_frame_slot.value());
+        m_context.text_renderer->render(encoder, *m_render_target.get_render_pass(), context.viewport, false, state.tools_frame_slot.value(), 1.0f);
     }
 }
 
@@ -882,7 +882,7 @@ void Viewport_scene_view::render_overlay_pass(
     // the overlay meshes (meshes first, debug lines on top, text last).
     if (m_post_processing_enabled && state.tools_frame_slot.has_value()) {
         m_context.debug_renderer->render(encoder, *m_overlay_render_pass, projection_viewport, false, state.tools_frame_slot.value());
-        m_context.text_renderer ->render(encoder, *m_overlay_render_pass, projection_viewport, false, state.tools_frame_slot.value());
+        m_context.text_renderer ->render(encoder, *m_overlay_render_pass, projection_viewport, false, state.tools_frame_slot.value(), 1.0f);
     }
 }
 

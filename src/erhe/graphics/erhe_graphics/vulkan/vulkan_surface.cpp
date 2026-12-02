@@ -329,9 +329,6 @@ void Surface_impl::fail()
 
 auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_format) const -> float
 {
-    const int requested_bit_depth = (m_surface_create_info.context_window != nullptr)
-        ? m_surface_create_info.context_window->get_window_configuration().color_bit_depth
-        : 8;
     const bool prefer_hdr             = m_surface_create_info.prefer_high_dynamic_range;
     const bool shader_output_transfer = m_surface_create_info.shader_output_transfer;
 
@@ -358,7 +355,8 @@ auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_for
 
     // Score format + colorSpace as a pair (doc/erhe/graphics.md "Surface
     // output transfer"): the pair must have an Output_transfer the final
-    // pass implements.
+    // pass implements. 10-bit pairs come last: their transfer is applied in
+    // the shader before blending, so blending runs on encoded values.
     const VkColorSpaceKHR color_space = surface_format.colorSpace;
 
     if (color_space == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
@@ -369,10 +367,10 @@ auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_for
             // Linear values displayed as sRGB look dark: last resort only.
             return 1.0f;
         }
-        float score = 100.0f;
-        if (bit_depth == requested_bit_depth) {
-            score += 40.0f;
+        if (bit_depth == 10) {
+            return 3.0f;
         }
+        float score = 100.0f;
         if (!prefer_hdr) {
             score += 20.0f; // SDR preference bonus
         }
@@ -396,15 +394,10 @@ auto Surface_impl::get_surface_format_score(const VkSurfaceFormatKHR surface_for
 
     if (color_space == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
         // HDR10: 10-bit UNORM, Rec.2020 conversion and PQ encode in the shader.
-        // Below scRGB: float keeps precision and needs no encode.
         if ((bit_depth != 10) || !shader_output_transfer) {
             return 0.0f;
         }
-        float score = 60.0f;
-        if (prefer_hdr) {
-            score += 100.0f;
-        }
-        return score;
+        return prefer_hdr ? 4.0f : 2.0f;
     }
 
     // Other color spaces (Display P3, BT2020 linear, ...) need transfer

@@ -2779,6 +2779,9 @@ public:
         configuration.swap_interval            = window_config.swap_interval;
         configuration.enable_joystick          = window_config.enable_joystick;
         configuration.color_bit_depth          = window_config.color_bit_depth;
+        configuration.hdr_reference_white_nits = window_config.hdr_reference_white_nits;
+        // The OpenXR mirror pass applies no output transfer (doc/plans/hdr_output.md S11).
+        configuration.prefer_high_dynamic_range = window_config.prefer_high_dynamic_range && !(m_app_context.OpenXR && m_app_context.OpenXR_mirror);
 
         if (m_app_context.OpenXR) {
             configuration.swap_interval = 0;

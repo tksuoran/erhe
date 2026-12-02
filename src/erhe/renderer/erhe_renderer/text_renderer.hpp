@@ -91,7 +91,8 @@ public:
         const erhe::graphics::Render_pass&      render_pass,
         erhe::math::Viewport                    viewport,
         bool                                    multiview,
-        std::size_t                             frame_slot
+        std::size_t                             frame_slot,
+        float                                   color_scale // multiplies the 8-bit text colors, e.g. by the scRGB SDR white level
     );
     void release_frames();
 
@@ -115,11 +116,14 @@ private:
     erhe::graphics::Shader_resource        m_vertex_ssbo_block;
     erhe::graphics::Shader_resource*       m_clip_from_window_resource;
     erhe::graphics::Shader_resource*       m_texture_resource;
+    erhe::graphics::Shader_resource*       m_color_scale_resource;
+    erhe::graphics::Shader_resource*       m_padding_resource; // block size to a multiple of 16 bytes (std140)
     erhe::graphics::Shader_resource*       m_vertex_data_resource;
     std::size_t                            m_u_clip_from_window_size        {0};
     std::size_t                            m_u_clip_from_window_offset      {0};
     std::size_t                            m_u_texture_size                 {0};
     std::size_t                            m_u_texture_offset               {0};
+    std::size_t                            m_u_color_scale_offset           {0};
     std::size_t                            m_u_vertex_data_size             {0};
     std::size_t                            m_u_vertex_data_offset           {0};
     erhe::graphics::Fragment_outputs       m_fragment_outputs;

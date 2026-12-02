@@ -45,7 +45,7 @@ auto Surface::get_surface_transform() const -> Surface_transform
 
 auto Surface::get_color_space() const -> Surface_color_space
 {
-#if defined(ERHE_GRAPHICS_API_VULKAN) || defined(ERHE_GRAPHICS_API_METAL)
+#if defined(ERHE_GRAPHICS_API_VULKAN) || defined(ERHE_GRAPHICS_API_METAL) || defined(ERHE_GRAPHICS_API_OPENGL)
     return m_impl->get_color_space();
 #else
     return Surface_color_space::srgb_nonlinear;

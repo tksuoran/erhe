@@ -45,9 +45,11 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   render role iterates the buckets that existed when it started.
 - `Text_renderer::set_frame_slot(slot)` tags the prints that follow (the
   caller passes the debug renderer's slot, so a view's text and lines travel
-  together); `print(position, color, text)` queues text; `render(encoder,
-  render_pass, viewport, multiview, frame_slot)` draws and releases one
-  slot's prints; `release_frames()` drops the prints never drawn. The slot
+  together); `print(position, color, text)` queues text (8-bit RGBA);
+  `render(encoder, render_pass, viewport, multiview, frame_slot,
+  color_scale)` draws and releases one slot's prints, with the text colors
+  multiplied by `color_scale` (the SDR white level on an scRGB swapchain,
+  1.0 otherwise); `release_frames()` drops the prints never drawn. The slot
   restarts at 0 in each device frame. A program
   with one view (the init pump, hextiles) prints into slot 0 and renders it.
 

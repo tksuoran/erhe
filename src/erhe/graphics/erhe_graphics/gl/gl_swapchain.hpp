@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/swapchain.hpp"
 
 #include <cstddef>
@@ -33,6 +34,7 @@ public:
     [[nodiscard]] auto has_depth       () const -> bool;
     [[nodiscard]] auto has_stencil    () const -> bool;
     [[nodiscard]] auto get_color_format() const -> erhe::dataformat::Format;
+    [[nodiscard]] auto get_color_space () const -> Surface_color_space;
     [[nodiscard]] auto get_depth_format() const -> erhe::dataformat::Format;
 
     // Screenshot capture (Device::capture_last_frame), the same one-shot
@@ -49,6 +51,8 @@ private:
     Device_impl&                  m_device_impl;
     Surface_impl&                 m_surface_impl;
     erhe::window::Context_window* m_context_window{nullptr};
+    erhe::dataformat::Format      m_color_format  {erhe::dataformat::Format::format_8_vec4_srgb};
+    bool                          m_float_framebuffer{false};
 
     bool                          m_capture_requested  {false};
     bool                          m_capture_ready      {false};
@@ -56,6 +60,7 @@ private:
     uint32_t                      m_capture_width      {0};
     uint32_t                      m_capture_height     {0};
     std::vector<std::byte>        m_capture_pixels;
+    std::vector<float>            m_capture_floats;
 };
 
 } // namespace erhe::graphics

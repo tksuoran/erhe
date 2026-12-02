@@ -765,7 +765,15 @@ void Settings_window::imgui()
         add_config_section(*m_context.text_renderer_config);
     }
     if (m_context.window_config != nullptr) {
-        add_config_section(*m_context.window_config);
+        add_config_section(
+            *m_context.window_config,
+            nullptr,
+            [this]() {
+                if (m_context.context_window != nullptr) {
+                    m_context.context_window->set_hdr_reference_white_nits(m_context.window_config->hdr_reference_white_nits);
+                }
+            }
+        );
     }
     add_entry(Property_row_id::settings_button_row_2, "", [this, button_size](){
         if (ImGui::Button("Save Config", button_size)) {

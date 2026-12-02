@@ -785,10 +785,7 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
     m_info.independent_depth_stencil_resolve      = true;
     m_info.independent_depth_stencil_resolve_none = true;
 
-    if (
-        (surface_create_info.context_window != nullptr) &&
-        (surface_create_info.context_window->get_window_configuration().color_bit_depth <= 8)
-    ) {
+    if ((m_surface != nullptr) && erhe::dataformat::is_srgb(m_surface->get_swapchain()->get_impl().get_color_format())) {
         gl::enable(gl::Enable_cap::framebuffer_srgb);
     }
 

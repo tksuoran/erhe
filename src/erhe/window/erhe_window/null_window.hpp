@@ -73,6 +73,9 @@ public:
     void register_display_changed_callback(std::function<void()> callback);
     [[nodiscard]] auto get_hdr_state() const -> Window_hdr_state;
     void register_hdr_state_changed_callback(std::function<void()> callback);
+    // Main thread. The white SDR content renders at while HDR is enabled, in nits; 0 follows the OS.
+    // Calls the HDR state changed callback.
+    void set_hdr_reference_white_nits(float nits);
     // Every display the window system reports, with its current mode and
     // which one hosts the window; empty when unknown.
     [[nodiscard]] auto enumerate_displays() const -> std::vector<Display_info>;

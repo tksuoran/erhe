@@ -616,10 +616,10 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
             const float     share  = last ? 0.97f : (0.45f + (0.5f * static_cast<float>(k) / static_cast<float>(detail.leaves - 1)));
             const float     turn   = last ? (0.3f * next_signed(random)) : ((((k % 2) == 0) ? 1.0f : -1.0f) * random.next_range(0.6f, 1.1f));
             const glm::vec3 out    = around_y(azimuth + turn);
-            const float     length = leaf_length * random.next_range(0.75f, 1.15f);
+            const float     size   = leaf_length * random.next_range(0.75f, 1.15f);
             const float     lift   = random.next_range(0.0f, 0.25f);
             const float     droop  = random.next_range(0.25f, 0.55f);
-            add_bamboo_leaf(builder, anchor + (share * (tip - anchor)), out, length, 0.24f * length, lift, droop);
+            add_bamboo_leaf(builder, anchor + (share * (tip - anchor)), out, size, 0.24f * size, lift, droop);
         }
     }
 }

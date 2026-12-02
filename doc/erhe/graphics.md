@@ -1045,14 +1045,26 @@ that to the swapchain:
 
 `Surface::get_color_space()` reports the colorspace (`Surface_color_space`)
 and `Device::get_surface_color_format()` the swapchain format. The OpenGL
-swapchain reports `format_packed1010102_vec4_unorm` for a 10-bit context,
-whose default framebuffer has no sRGB encode, and `format_8_vec4_srgb`
-otherwise; its colorspace is `srgb_nonlinear`. Without a surface, and for a
+swapchain reads the default framebuffer the driver created
+(`GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE` and `_RED_SIZE` of
+`GL_BACK_LEFT`) and logs it ("Default framebuffer: ..."): a float one is
+`format_16_vec4_float` with `extended_srgb_linear` (Windows composites it
+as scRGB), a deeper than 8-bit
+normalized one is `format_packed1010102_vec4_unorm` with `srgb_nonlinear`
+and no sRGB encode, and an 8-bit one is `format_8_vec4_srgb` with
+`srgb_nonlinear` (`GL_FRAMEBUFFER_SRGB` enabled). The pixel format is fixed
+at window creation; the SDL window requests a float framebuffer only for
+`Window_configuration::prefer_high_dynamic_range` with HDR on at the
+primary display, and 8-bit sRGB capable otherwise (`doc/erhe/window.md`).
+The AMD Windows driver fixes how a float framebuffer is presented when the
+window is created: one created with HDR on stays scRGB after HDR is
+switched off, one created with HDR off shows its values as sRGB-encoded
+(too dark). Requesting float only with HDR on keeps to the first case. Without a surface, and for a
 swapchain format of `format_undefined` (the null backend), the transfer is
 `hardware_srgb`. Every pass that writes the window swapchain applies the
 transfer; the editor's startup status display encodes its clear color and
-its text color on the CPU, and its text stays at 80 nits in
-`extended_linear`, because the text color is 8-bit.
+its text color on the CPU, and in `extended_linear` draws white text with
+the SDR white level as the `Text_renderer::render()` color scale.
 
 The Vulkan surface scores each (format, colorspace) pair
 (`Surface_impl::get_surface_format_score()`):
@@ -1063,16 +1075,22 @@ The Vulkan surface scores each (format, colorspace) pair
   red in the low bits) and `format_packed1010102_vec4_bgra_unorm`
   (`A2R10G10B10_UNORM_PACK32`). A pair scoring 0 is never selected; when no
   pair scores above 0 the surface logs an error.
-- `_SRGB` with `srgb_nonlinear` is a full candidate. `_UNORM` with
+- `_SRGB` with `srgb_nonlinear` is a full candidate. An 8-bit `_UNORM` with
   `srgb_nonlinear` is a full candidate when
   `Surface_create_info::shader_output_transfer` is set (the application's
-  final pass applies the transfer) and a last resort otherwise. Among full
-  candidates `Window_configuration::color_bit_depth` picks the bit depth and
-  hardware encode wins a tie.
-- The HDR pairs need `shader_output_transfer`: a float format with
-  `extended_srgb_linear`, and below it a 10-bit `_UNORM` format with
-  `hdr10_st2084`. With `Surface_create_info::prefer_high_dynamic_range` set
-  they win over every SDR pair.
+  final pass applies the transfer) and a last resort otherwise; hardware
+  encode wins a tie.
+- scRGB (a float format with `extended_srgb_linear`) needs
+  `shader_output_transfer`; with
+  `Surface_create_info::prefer_high_dynamic_range` set it wins over every
+  SDR pair.
+- The 10-bit pairs come after all of the above: a 10-bit `_UNORM` format
+  with `srgb_nonlinear`, and with `hdr10_st2084` (above the SDR one when HDR
+  is preferred). Their transfer runs in the shader before blending, so
+  blending runs on encoded values and anti-aliased and translucent UI
+  comes out darker than on the `_SRGB` and scRGB pairs. They are selected
+  only when the surface offers nothing else;
+  `Window_configuration::color_bit_depth` does not pick the Vulkan format.
 - Other colorspaces (Display P3, BT.2020 linear) are a last resort.
 
 `Surface::request_dynamic_range(Dynamic_range)` (any thread) changes the

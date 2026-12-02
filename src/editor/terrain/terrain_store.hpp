@@ -38,6 +38,12 @@ enum class Terrain_container_state : unsigned int
 class Terrain_store_entry
 {
 public:
+    Terrain_store_entry() = default;
+    Terrain_store_entry(const Terrain_store_entry&) = delete;
+    auto operator=(const Terrain_store_entry&) -> Terrain_store_entry& = delete;
+    Terrain_store_entry(Terrain_store_entry&&) = default;
+    auto operator=(Terrain_store_entry&&) -> Terrain_store_entry& = default;
+
     std::uint64_t                                       storage_id{0};
     std::string                                         name;
     std::string                                         meta;

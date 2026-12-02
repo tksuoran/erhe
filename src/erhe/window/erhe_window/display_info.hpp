@@ -22,9 +22,10 @@ public:
 class Window_hdr_state
 {
 public:
-    bool  hdr_enabled    {false};
-    float sdr_white_level{1.0f}; // SDR white in units of 80 nits (scRGB 1.0)
-    float hdr_headroom   {1.0f}; // display peak relative to SDR white
+    bool  hdr_enabled       {false};
+    float sdr_white_level   {1.0f}; // the white SDR content renders at, in units of 80 nits (scRGB 1.0)
+    float hdr_headroom      {1.0f}; // display peak relative to sdr_white_level
+    float os_sdr_white_level{1.0f}; // the OS SDR white level (Windows: SDR content brightness)
 };
 
 } // namespace erhe::window

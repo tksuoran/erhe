@@ -13,6 +13,7 @@
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/printf.h>
+#include <algorithm>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_keyboard.h>
@@ -570,22 +571,54 @@ void Context_window::update_hdr_state()
     if (window == nullptr) {
         return;
     }
-    const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
-    const Window_hdr_state hdr_state{
-        .hdr_enabled     = SDL_GetBooleanProperty(properties, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN,  false),
-        .sdr_white_level = SDL_GetFloatProperty  (properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f),
-        .hdr_headroom    = SDL_GetFloatProperty  (properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT,    1.0f)
+    const SDL_PropertiesID properties  = SDL_GetWindowProperties(window);
+    const float            os_white    = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
+    const Window_hdr_state os_hdr_state{
+        .hdr_enabled        = SDL_GetBooleanProperty(properties, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false),
+        .sdr_white_level    = os_white,
+        .hdr_headroom       = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f),
+        .os_sdr_white_level = os_white
     };
     {
         const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
+        m_os_hdr_state = os_hdr_state;
+    }
+    apply_hdr_reference_white();
+}
+
+void Context_window::apply_hdr_reference_white()
+{
+    Window_hdr_state hdr_state{};
+    {
+        const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
+        hdr_state = m_os_hdr_state;
+        if (hdr_state.hdr_enabled && (m_hdr_reference_white_nits > 0.0f)) {
+            // The display peak stays; the headroom is what is left above the reference white.
+            const float peak = hdr_state.os_sdr_white_level * hdr_state.hdr_headroom;
+            hdr_state.sdr_white_level = m_hdr_reference_white_nits / 80.0f;
+            hdr_state.hdr_headroom    = std::max(1.0f, peak / hdr_state.sdr_white_level);
+        }
         m_hdr_state = hdr_state;
     }
     log_window->info(
-        "Window HDR state: HDR {}, SDR white level {}, HDR headroom {}",
+        "Window HDR state: HDR {}, SDR white level {} (OS {}), HDR headroom {}",
         hdr_state.hdr_enabled ? "enabled" : "disabled",
         hdr_state.sdr_white_level,
+        hdr_state.os_sdr_white_level,
         hdr_state.hdr_headroom
     );
+}
+
+void Context_window::set_hdr_reference_white_nits(const float nits)
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
+        m_hdr_reference_white_nits = std::max(0.0f, nits);
+    }
+    apply_hdr_reference_white();
+    if (m_hdr_state_changed_callback) {
+        m_hdr_state_changed_callback();
+    }
 }
 
 auto Context_window::enumerate_displays() const -> std::vector<Display_info>
@@ -830,18 +863,25 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     }
 
 #if defined(ERHE_GRAPHICS_API_OPENGL)
-    // The configured color depth is a request: the effective depth is read
-    // back from the created context below and stored in m_configuration, and
-    // every consumer (sRGB framebuffer enable, swapchain format) keys off that
-    // effective value. A GL driver without a 10-bit visual (NVIDIA GLX on an
-    // 8-bit X screen) rejects the request, so creation retries at 8 bits.
+    // The pixel format is fixed for the window's lifetime: a float framebuffer
+    // (scRGB) when HDR is preferred and the primary display has HDR on, else
+    // 8-bit sRGB capable, where blending runs on linear values (a 10-bit
+    // framebuffer would need the sRGB encode before blending). The GL
+    // swapchain reads the created format back; a refused float request
+    // retries at 8 bits.
+    const bool request_float_framebuffer =
+        configuration.prefer_high_dynamic_range &&
+        SDL_GetBooleanProperty(SDL_GetDisplayProperties(SDL_GetPrimaryDisplay()), SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false);
     const auto set_color_depth_attributes = [](const int color_bit_depth) {
+        const bool float_buffers = (color_bit_depth > 8);
         SDL_GL_SetAttribute(SDL_GL_RED_SIZE,   color_bit_depth);
         SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, color_bit_depth);
         SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,  color_bit_depth);
-        SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, color_bit_depth <= 8 ? 1 : 0);
+        SDL_GL_SetAttribute(SDL_GL_FLOATBUFFERS,             float_buffers ? 1 : 0);
+        SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, float_buffers ? 0 : 1);
     };
-    set_color_depth_attributes(configuration.color_bit_depth);
+    const int requested_color_bit_depth = request_float_framebuffer ? 16 : 8;
+    set_color_depth_attributes(requested_color_bit_depth);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,     configuration.use_depth   ? 24 : 0);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,   configuration.use_stencil ?  8 : 0);
     // For debugging:
@@ -874,11 +914,11 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         ERHE_PROFILE_SCOPE("SDL_CreateWindow");
         sdl_window = SDL_CreateWindow(configuration.title.c_str(), configuration.size.x, configuration.size.y, window_flags);
 #if defined(ERHE_GRAPHICS_API_OPENGL)
-        if ((sdl_window == nullptr) && (configuration.color_bit_depth > 8)) {
+        if ((sdl_window == nullptr) && (requested_color_bit_depth > 8)) {
             const char* const sdl_error = SDL_GetError();
             log_window->warn(
-                "No GL visual with {}-bit color: {}; retrying with 8-bit color",
-                configuration.color_bit_depth,
+                "No GL visual with {}-bit float color: {}; retrying with 8-bit color",
+                requested_color_bit_depth,
                 (sdl_error != nullptr) ? sdl_error : ""
             );
             set_color_depth_attributes(8);
@@ -1004,6 +1044,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
     const float display_scale = SDL_GetWindowDisplayScale(sdl_window);
     log_displays();
     log_window->info("Window pixel density = {}, display scale = {}", m_pixel_density, display_scale);
+    m_hdr_reference_white_nits = std::max(0.0f, configuration.hdr_reference_white_nits);
     update_hdr_state();
 
 #if defined(ERHE_GRAPHICS_API_VULKAN)

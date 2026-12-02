@@ -50,6 +50,7 @@ auto Context_window::get_display_name() const -> std::string { return {}; }
 void Context_window::register_display_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
 auto Context_window::get_hdr_state() const -> Window_hdr_state { return Window_hdr_state{}; }
 void Context_window::register_hdr_state_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
+void Context_window::set_hdr_reference_white_nits(const float nits) { static_cast<void>(nits); }
 auto Context_window::enumerate_displays() const -> std::vector<Display_info> { return {}; }
 
 void Context_window::register_redraw_callback(std::function<void()> callback)

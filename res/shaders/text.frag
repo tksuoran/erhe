@@ -29,7 +29,7 @@ void main(void)
     float inside  = c.r;
     float outline = c.g;
     float alpha   = max(inside, outline);
-    vec3  color   = v_color.a * v_color.rgb * inside;
+    vec3  color   = projection.color_scale * v_color.a * v_color.rgb * inside;
 
     out_color = vec4(color, v_color.a * alpha);
 }

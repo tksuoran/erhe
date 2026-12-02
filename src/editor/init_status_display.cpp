@@ -87,20 +87,31 @@ constexpr uint32_t c_text_color_abgr = 0xFFFFFFFFu; // opaque white
     return encoded;
 }
 
-// Text color packed as the text renderer takes it; channels clamp to 1.0, so
-// extended linear text stays at 80 nits when SDR white is brighter.
+// Text color packed as the text renderer takes it. Extended linear white
+// exceeds 1.0, so it stays white here and Text_renderer::render() scales it
+// (text_color_scale()).
 [[nodiscard]] auto make_text_color_abgr(
     const erhe::graphics::Output_transfer output_transfer,
     const float                           sdr_white_level
 ) -> uint32_t
 {
-    const std::array<double, 4> color = apply_output_transfer(output_transfer, sdr_white_level, {1.0, 1.0, 1.0, 1.0});
+    const std::array<double, 4> color = (output_transfer == erhe::graphics::Output_transfer::extended_linear)
+        ? std::array<double, 4>{1.0, 1.0, 1.0, 1.0}
+        : apply_output_transfer(output_transfer, sdr_white_level, {1.0, 1.0, 1.0, 1.0});
     uint32_t packed = 0;
     for (std::size_t i = 0; i < 4; ++i) {
         const uint32_t channel = static_cast<uint32_t>(std::lround(std::clamp(color[i], 0.0, 1.0) * 255.0));
         packed = packed | (channel << (8u * static_cast<uint32_t>(i)));
     }
     return packed;
+}
+
+[[nodiscard]] auto text_color_scale(
+    const erhe::graphics::Output_transfer output_transfer,
+    const float                           sdr_white_level
+) -> float
+{
+    return (output_transfer == erhe::graphics::Output_transfer::extended_linear) ? sdr_white_level : 1.0f;
 }
 
 // Default clear color: very dark blue. Shown while text rendering is
@@ -273,7 +284,7 @@ void Init_status_display::render_text_overlay(
             // layer; the per-layer fallback (view_mask = 0) renders into
             // one array slice at a time.
             // The init pump prints into frame slot 0 (the renderer's default).
-            m_text_renderer.render(encoder, xr_render_pass, viewport, view_mask != 0u, 0);
+            m_text_renderer.render(encoder, xr_render_pass, viewport, view_mask != 0u, 0, 1.0f);
         }
     }
 }
@@ -484,7 +495,7 @@ void Init_status_display::render_present_desktop()
             }
 
             // The init pump prints into frame slot 0 (the renderer's default).
-            m_text_renderer.render(encoder, render_pass, viewport, false, 0);
+            m_text_renderer.render(encoder, render_pass, viewport, false, 0, text_color_scale(output_transfer, sdr_white_level));
 
         }
 
