@@ -193,8 +193,8 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
         erhe::graphics::Shader_resource::Block_create_info{
             .name          = "cull_lod_levels",
             .binding_point = static_cast<int>(lod_levels_binding_point),
-            .type          = erhe::graphics::Shader_resource::Type::shader_storage_block,
-            .writeonly     = true
+            .type          = erhe::graphics::Shader_resource::Type::shader_storage_block
+            // not writeonly: the change counters are atomicAdd targets, which read
         }
     }
     , m_lod_previous_levels_block{
