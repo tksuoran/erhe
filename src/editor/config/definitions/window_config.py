@@ -113,7 +113,7 @@ struct("Window_config",
             added_in=1,
             default="203.0f",
             short_desc="HDR Reference White (nits)",
-            long_desc="With HDR enabled, the brightness in nits that SDR white (the UI, and viewport values up to 1.0) renders at; viewport highlights reach up to the display peak above it. 203 nits is the ITU-R BT.2408 reference white. 0 follows the OS SDR white level (Windows: SDR content brightness).",
+            long_desc="With HDR enabled, the brightness in nits that SDR white (the UI, and viewport values up to 1.0) renders at; viewport highlights reach up to the display peak above it. 203 nits is the ITU-R BT.2408 reference white. 0 follows the OS SDR white level (Windows: SDR content brightness). macOS always follows the OS SDR white level.",
             visible=True,
             developer=False
         ),

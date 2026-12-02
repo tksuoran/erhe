@@ -37,7 +37,8 @@ write the swapchain agree on one output encoding. Extends
   (`window.json` `hdr_reference_white_nits`, default 203 nits, ITU-R
   BT.2408), editable live in the Settings window; 0 follows the OS SDR white
   level (user decision 2026-12-02: both behaviors, the erhe value as the
-  default).
+  default). macOS always follows the OS SDR white level, because EDR
+  values are relative to it and not nit counts.
 - R5. The editor prefers an HDR swapchain when `window.json`
   `prefer_high_dynamic_range` is set and the window's display has HDR
   enabled, at startup and when the HDR state changes

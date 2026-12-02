@@ -592,7 +592,13 @@ void Context_window::apply_hdr_reference_white()
     {
         const std::lock_guard<std::mutex> lock{m_hdr_state_mutex};
         hdr_state = m_os_hdr_state;
-        if (hdr_state.hdr_enabled && (m_hdr_reference_white_nits > 0.0f)) {
+#if defined(__APPLE__)
+        // EDR values are relative to the system SDR white, which the display brightness sets: no value is a nit count.
+        const bool white_level_is_absolute = false;
+#else
+        const bool white_level_is_absolute = true;
+#endif
+        if (white_level_is_absolute && hdr_state.hdr_enabled && (m_hdr_reference_white_nits > 0.0f)) {
             // The display peak stays; the headroom is what is left above the reference white.
             const float peak = hdr_state.os_sdr_white_level * hdr_state.hdr_headroom;
             hdr_state.sdr_white_level = m_hdr_reference_white_nits / 80.0f;
