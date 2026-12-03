@@ -378,23 +378,6 @@ void Headset_view::attach_to_scene(std::shared_ptr<Scene_root> scene_root, erhe:
     // The headlamp follows the headset into the scene it is homed in.
     m_headlamp.attach(m_root_camera, glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, 0.15f, 0.0f}));
 
-#if defined(ERHE_OS_ANDROID)
-    // Quest: the headlamp is on and the only light from the first homing
-    // (doc/editor/tools.md "Headlamp"); the Scene Control window changes
-    // both afterwards.
-    if (!m_default_headlamp_applied) {
-        m_default_headlamp_applied = true;
-        m_headlamp.enable();
-        if ((m_app_context.app_settings != nullptr) && (m_app_context.app_message_bus != nullptr)) {
-            Graphics_settings&    graphics = m_app_context.app_settings->graphics;
-            Graphics_preset_entry preset   = graphics.current_graphics_preset;
-            set_headlamp_only_lighting(preset, m_headlamp.get_cast_shadow());
-            graphics.apply_limits(preset);
-            graphics.apply_preset(preset, *m_app_context.app_message_bus);
-            log_xr->info("Headlamp only lighting applied (Android default)");
-        }
-    }
-#endif
 
     // The loading screen is done: released once no frame in flight renders
     // it (prepare_render_view()).
@@ -2172,7 +2155,7 @@ void Headset_view::update_camera_node()
     // failure the previous frustum is kept.
     const bool eye_views_located = (m_headset != nullptr) && m_headset->locate_views(m_located_eye_views);
     if (eye_views_located) {
-        cache_combined_eye_frustum(m_located_eye_views, orientation);
+        cache_combined_eye_frustum(m_located_eye_views, position, orientation);
     }
     update_root_camera_projection();
 
@@ -2284,7 +2267,11 @@ void Headset_view::prepare_wide_line_feed(const uint64_t frame_index, const std:
     m_app_context.app_rendering->prepare_wide_line_feed(context, host_system_time_ns, slot.feed);
 }
 
-void Headset_view::cache_combined_eye_frustum(std::span<const erhe::xr::Render_view> views, const glm::quat& head_orientation)
+void Headset_view::cache_combined_eye_frustum(
+    std::span<const erhe::xr::Render_view> views,
+    const glm::vec3&                       head_position,
+    const glm::quat&                       head_orientation
+)
 {
     if (views.empty()) {
         return; // nothing located this frame; keep the previous frustum
@@ -2308,6 +2295,7 @@ void Headset_view::cache_combined_eye_frustum(std::span<const erhe::xr::Render_v
     float z_near    =  std::numeric_limits<float>::max();
     float z_far     = -std::numeric_limits<float>::max();
     float projection_scale = 0.0f;
+    m_head_space_eye_frustum_count = 0;
     for (const erhe::xr::Render_view& view : views) {
         const glm::quat head_from_eye = head_from_world * view.view_pose.orientation;
         const float     tan_left      = std::tan(view.fov_left );
@@ -2320,8 +2308,16 @@ void Headset_view::cache_combined_eye_frustum(std::span<const erhe::xr::Render_v
             glm::vec3{tan_left,  tan_down, -1.0f},
             glm::vec3{tan_right, tan_down, -1.0f}
         };
-        for (const glm::vec3& eye_corner : eye_corners) {
-            const glm::vec3 d          = head_from_eye * eye_corner;
+        Head_space_eye_frustum* head_space_eye = nullptr;
+        if (m_head_space_eye_frustum_count < s_max_head_space_eye_frusta) {
+            head_space_eye = &m_head_space_eye_frusta[m_head_space_eye_frustum_count++];
+            head_space_eye->position = head_from_world * (view.view_pose.position - head_position);
+        }
+        for (std::size_t corner_index = 0; corner_index < eye_corners.size(); ++corner_index) {
+            const glm::vec3 d          = head_from_eye * eye_corners[corner_index];
+            if (head_space_eye != nullptr) {
+                head_space_eye->corner_directions[corner_index] = d;
+            }
             const float     horizontal = std::atan2(d.x, -d.z);
             const float     vertical   = std::atan2(d.y, -d.z);
             fov_left  = std::min(fov_left,  horizontal);
@@ -2856,6 +2852,40 @@ auto Headset_view::is_active() const -> bool
 auto Headset_view::get_camera() const -> std::shared_ptr<erhe::scene::Camera>
 {
     return m_root_camera;
+}
+
+auto Headset_view::get_binocular_extents_at_depth(const float depth, erhe::scene::Projection::Fov_sides& out_extents) const -> bool
+{
+    if (m_head_space_eye_frustum_count == 0) {
+        return false;
+    }
+    float left  = -std::numeric_limits<float>::max();
+    float right =  std::numeric_limits<float>::max();
+    float up    =  std::numeric_limits<float>::max();
+    float down  = -std::numeric_limits<float>::max();
+    for (std::size_t eye_index = 0; eye_index < m_head_space_eye_frustum_count; ++eye_index) {
+        const Head_space_eye_frustum& eye = m_head_space_eye_frusta[eye_index];
+        // Each corner ray meets the plane; the inner bound of each side's two
+        // corners keeps a canted eye's quadrilateral cross-section conservative.
+        std::array<glm::vec2, 4> points{};
+        for (std::size_t corner_index = 0; corner_index < points.size(); ++corner_index) {
+            const glm::vec3& direction = eye.corner_directions[corner_index];
+            if (direction.z >= 0.0f) {
+                return false; // the ray does not reach a plane in front of the head
+            }
+            const float t = (-depth - eye.position.z) / direction.z;
+            points[corner_index] = glm::vec2{eye.position + (t * direction)};
+        }
+        left  = std::max(left,  std::max(points[0].x, points[2].x));
+        right = std::min(right, std::min(points[1].x, points[3].x));
+        up    = std::min(up,    std::min(points[0].y, points[1].y));
+        down  = std::max(down,  std::max(points[2].y, points[3].y));
+    }
+    if ((right <= left) || (up <= down)) {
+        return false;
+    }
+    out_extents = erhe::scene::Projection::Fov_sides{left, right, up, down};
+    return true;
 }
 
 auto Headset_view::get_projection_scale(const float view_distance) const -> float

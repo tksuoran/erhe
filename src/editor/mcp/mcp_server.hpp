@@ -534,6 +534,7 @@ private:
     auto action_set_viewport_style        (const nlohmann::json& args) -> std::string;
     auto action_set_viewport_mesh_form    (const nlohmann::json& args) -> std::string;
     auto action_set_headset_scene         (const nlohmann::json& args) -> std::string;
+    auto action_set_headlamp              (const nlohmann::json& args) -> std::string;
     auto query_occlusion_check            (const nlohmann::json& args) -> std::string;
     auto query_fragment_invocations       (const nlohmann::json& args) -> std::string;
     auto action_load_shader_analytics     (const nlohmann::json& args) -> std::string;

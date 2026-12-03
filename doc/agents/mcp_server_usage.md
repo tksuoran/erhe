@@ -1322,6 +1322,15 @@ in `get_gpu_timers` show which scene the headset renders.
 
 Returns: `{queued, scene_name}`; an error when no scene has that name.
 
+### set_headlamp
+
+Enable (`enabled` true) or disable the OpenXR headset's headlamp, the spot
+light on the headset camera (`doc/editor/tools.md` "Headlamp"); the same as
+the Scene Control window's headlamp button. It starts disabled. Omit
+`enabled` to read the state.
+
+Returns: `{enabled, cast_shadow}`; an error without an OpenXR headset.
+
 ### get_occlusion_check
 
 The gate of the raster occlusion test: the next frame with occlusion views

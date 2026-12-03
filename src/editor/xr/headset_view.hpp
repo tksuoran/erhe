@@ -365,6 +365,9 @@ public:
     // the views' rows together (view count x eye image height).
     [[nodiscard]] auto get_overdraw_statistics() const -> erhe::scene_renderer::Overdraw_statistics override;
     auto get_camera            () const -> std::shared_ptr<erhe::scene::Camera> override;
+    // The head-space rectangle on the plane z = -depth that every eye sees
+    // (left / right in x, up / down in y, meters); false before the eye views are located.
+    auto get_binocular_extents_at_depth(float depth, erhe::scene::Projection::Fov_sides& out_extents) const -> bool;
     auto get_projection_scale (float view_distance) const -> float                                override;
     auto get_shadow_render_node() const -> Shadow_render_node*                  override;
     auto get_rendergraph_node  () -> erhe::rendergraph::Rendergraph_node*       override;
@@ -372,6 +375,7 @@ public:
     // The headset's part of the Scene Control window (OpenXR only).
     void scene_control_imgui(erhe::imgui::Imgui_host* imgui_host);
     [[nodiscard]] auto get_headlamp_cast_shadow() const -> bool { return m_headlamp.get_cast_shadow(); }
+    [[nodiscard]] auto get_headlamp() -> Headlamp& { return m_headlamp; }
 
     void add_finger_input(const Finger_point& finger_point);
 
@@ -454,8 +458,13 @@ private:
     // The union is published to clients ONLY through Scene_view::get_camera()
     // (m_root_camera): the shadow fit, the hotbar placement and the transform
     // tool's off-screen indicator all consume it there. Do not add another
-    // per-eye reduction; extend this one if a client needs more.
-    void cache_combined_eye_frustum(std::span<const erhe::xr::Render_view> views, const glm::quat& head_orientation);
+    // per-eye reduction; extend this one if a client needs more. It also keeps
+    // the eye frusta in head space for get_binocular_extents_at_depth().
+    void cache_combined_eye_frustum(
+        std::span<const erhe::xr::Render_view> views,
+        const glm::vec3&                       head_position,
+        const glm::quat&                       head_orientation
+    );
     void update_root_camera_projection();
     // M2, after update_root_camera_projection(): the world-space planes of
     // the headset color passes' culling view of the prepared frame, from the
@@ -583,7 +592,6 @@ private:
     erhe::message_bus::Subscription<Asset_load_failed_message> m_asset_load_failed_subscription; // while the loading screen is up
     // Carried by the root camera (head space), 15 cm above the eye midpoint.
     Headlamp                                             m_headlamp{m_app_context};
-    bool                                                 m_default_headlamp_applied{false};
     Hit_test_timing                                      m_hit_test_timing;      // prepare phase
     Hit_test_timing                                      m_id_pick_timing;       // render phase
     erhe::scene_renderer::Overdraw_view_state            m_overdraw_view_state;
@@ -606,6 +614,16 @@ private:
     float                                                m_combined_eye_z_far {200.0f};
     bool                                                 m_combined_eye_fov_valid{false};
     std::size_t                                          m_combined_eye_view_count{0};
+    // The located eye frusta in head space (cache_combined_eye_frustum()).
+    class Head_space_eye_frustum
+    {
+    public:
+        glm::vec3                position;
+        std::array<glm::vec3, 4> corner_directions; // left-up, right-up, left-down, right-down
+    };
+    static constexpr std::size_t                         s_max_head_space_eye_frusta{4};
+    std::array<Head_space_eye_frustum, s_max_head_space_eye_frusta> m_head_space_eye_frusta{};
+    std::size_t                                          m_head_space_eye_frustum_count{0};
     // Reused scratch for the early per-frame view locate (cleared + refilled by
     // Headset::locate_views; persists only to keep its capacity across frames).
     std::vector<erhe::xr::Render_view>                   m_located_eye_views;

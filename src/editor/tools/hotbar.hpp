@@ -270,6 +270,8 @@ private:
     Hotbar_anchor m_anchor{Hotbar_anchor::bottom}; // resolved from config (platform_default -> bottom desktop / top OpenXR)
     float         m_height{0.06f};                 // apparent height as a fraction of the viewport vertical extent
     float         m_padding{0.0f};                 // extra inward gap from the anchored frustum plane, fraction of viewport vertical extent
+    float         m_xr_padding{0.0f};              // OpenXR: m_padding when the hotbar follows the headset camera
+    float         m_xr_fov_margin{0.0f};           // OpenXR: inset of the binocular view on every side, fraction of its extent
 
     std::size_t        m_slot      {0};
     std::size_t        m_slot_first{0};

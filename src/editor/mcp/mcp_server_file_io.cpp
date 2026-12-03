@@ -833,6 +833,35 @@ auto Mcp_server::action_set_headset_scene(const json& args) -> std::string
     }).dump();
 }
 
+auto Mcp_server::action_set_headlamp(const json& args) -> std::string
+{
+    // The MCP counterpart of the Scene Control window's headset headlamp button.
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+    if (!m_context.OpenXR || (m_context.headset_view == nullptr)) {
+        return make_error_content("set_headlamp: no OpenXR headset");
+    }
+    Headlamp& headlamp = m_context.headset_view->get_headlamp();
+    if (args.contains("enabled")) {
+        const json& value = args["enabled"];
+        if (!value.is_boolean()) {
+            return make_error_content("set_headlamp: 'enabled' must be a boolean");
+        }
+        if (value.get<bool>()) {
+            headlamp.enable();
+        } else {
+            headlamp.disable();
+        }
+    }
+    return make_json_content(json{
+        {"enabled",     headlamp.is_enabled()},
+        {"cast_shadow", headlamp.get_cast_shadow()}
+    }).dump();
+#else
+    static_cast<void>(args);
+    return make_error_content("set_headlamp: no OpenXR headset");
+#endif
+}
+
 auto Mcp_server::make_reset_result() -> std::string
 {
     json result = m_reset_counts;

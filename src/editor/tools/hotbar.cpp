@@ -320,6 +320,8 @@ Hotbar::Hotbar(
     m_z          = hotbar_config.z;
     m_height     = hotbar_config.height;
     m_padding    = hotbar_config.padding;
+    m_xr_fov_margin = hotbar_config.xr_fov_margin;
+    m_xr_padding    = hotbar_config.xr_padding;
     m_anchor     = resolve_hotbar_anchor(hotbar_config.anchor, app_context.OpenXR);
 
     if (!m_enabled) {
@@ -793,6 +795,8 @@ void Hotbar::update_node_transform()
         m_z       = config.z;
         m_height  = config.height;
         m_padding = config.padding;
+        m_xr_fov_margin = config.xr_fov_margin;
+        m_xr_padding    = config.xr_padding;
         m_anchor  = resolve_hotbar_anchor(config.anchor, m_context.OpenXR);
     }
 
@@ -843,17 +847,37 @@ void Hotbar::update_node_transform()
             // camera axis. A perspective projection gives its sides as angles;
             // an orthographic projection gives them as the extents themselves,
             // the same at every depth.
-            const bool  orthographic = projection->is_orthographic();
-            const float extent_left  = orthographic ? fov.left  : (depth * std::tan(fov.left ));
-            const float extent_right = orthographic ? fov.right : (depth * std::tan(fov.right));
-            const float extent_up    = orthographic ? fov.up    : (depth * std::tan(fov.up   ));
-            const float extent_down  = orthographic ? fov.down  : (depth * std::tan(fov.down ));
+            const bool orthographic = projection->is_orthographic();
+            float extent_left  = orthographic ? fov.left  : (depth * std::tan(fov.left ));
+            float extent_right = orthographic ? fov.right : (depth * std::tan(fov.right));
+            float extent_up    = orthographic ? fov.up    : (depth * std::tan(fov.up   ));
+            float extent_down  = orthographic ? fov.down  : (depth * std::tan(fov.down ));
+            float padding      = m_padding;
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+            // The camera's fov is the union of the eyes; fit what both eyes see,
+            // inset by the margin (doc/editor/tools.md "Hotbar").
+            erhe::scene::Projection::Fov_sides binocular{0.0f, 0.0f, 0.0f, 0.0f};
+            if (
+                m_context.OpenXR &&
+                (m_context.headset_view != nullptr) &&
+                (camera == m_context.headset_view->get_camera()) &&
+                m_context.headset_view->get_binocular_extents_at_depth(depth, binocular)
+            ) {
+                const float inset_x = m_xr_fov_margin * (binocular.right - binocular.left);
+                const float inset_y = m_xr_fov_margin * (binocular.up    - binocular.down);
+                extent_left  = binocular.left  + inset_x;
+                extent_right = binocular.right - inset_x;
+                extent_up    = binocular.up    - inset_y;
+                extent_down  = binocular.down  + inset_y;
+                padding      = m_xr_padding;
+            }
+#endif
 
             // Vertical extent of the frustum at the hotbar depth, in meters. Both
             // the constant-size scaling and the padding are expressed as fractions
             // of this, so they stay a constant on-screen size regardless of FOV.
             const float frustum_full_height = extent_up - extent_down;
-            const float padding_offset      = m_padding * frustum_full_height;
+            const float padding_offset      = padding * frustum_full_height;
 
             float half_height = 0.0f;
             if (m_use_radial) {

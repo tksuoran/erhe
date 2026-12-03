@@ -13298,6 +13298,19 @@
     "name": "set_occlusion_culling"
   },
   {
+    "description": "Enable or disable the OpenXR headset's headlamp (doc/editor/tools.md \"Headlamp\"): the spot light on the headset camera that follows the headset into the scene it is homed in, as the Scene Control window's headlamp button. It starts disabled. The first enable adds the light. Omit enabled to read the state. Fails without an OpenXR headset.",
+    "inputSchema": {
+      "properties": {
+        "enabled": {
+          "description": "true or false",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "set_headlamp"
+  },
+  {
     "description": "Set the editor's PVS culling setting (Editor_settings_config::pvs_culling, doc/editor/pvs.md; the live setting, saved only by a Settings window save): on applies the potentially visible set rule of the scene's database to the viewports' color views on both culling classification paths (cpu and gpu): an entry with a baked column inside a view's frustum is culled when the column's bit is clear in every grid cell holding a corner of the view's query box (the viewport camera position +- pvs_query_margin, default 0.05 m; an orthographic camera gets none). A corner outside the grid or in a page without a PVS keeps every entry. Only a ready database culls (absent or stale: nothing); previews, thumbnails, render_scene_image, the id pass, the shadow passes and the headset get no PVS culling. Takes effect at the next frame's render settings snapshot. Counts: get_pvs_status views, get_composition_passes last_pvs_*, get_cull_classification_check pvs_*. Omit enabled to read the setting.",
     "inputSchema": {
       "properties": {

@@ -154,6 +154,20 @@ world position. These inputs move it, in M2:
   along world +Y at 2 m/s while held, read from the action state in
   `Headset_view::update_fixed_step()`. Nothing else binds them.
 
+## Hotbar
+
+The Hotbar quad sits `hotbar.z` in front of the camera of the hovered view,
+facing it, offset by `hotbar.x` and touching the top or bottom of the view
+(`hotbar.anchor`, inset by `hotbar.padding`). Its height is `hotbar.height` of
+the view's vertical extent at that depth, capped so that every slot fits the
+horizontal extent. On the desktop the extents are the camera's frustum at the
+hotbar's depth. Under OpenXR, with the headset camera, they are the rectangle
+at that depth that both eyes see (`Headset_view::get_binocular_extents_at_depth()`,
+from each eye's located pose and fov), inset on every side by
+`hotbar.xr_fov_margin` (default 0.06) of its width and height, which keeps
+the hotbar off the blurry lens edges, and `hotbar.xr_padding` (default 0.27,
+tuned on Quest 3) replaces `hotbar.padding`.
+
 ## Hud
 
 The Hud quad (`Hud`, `tools/hud.hpp`) hosts the ImGui windows under OpenXR.
@@ -210,9 +224,8 @@ showing another scene) moves it into that scene. Closing the camera's scene
 or removing the camera detaches it; deleting the light itself disables it
 (the next Add creates a new one). Intensity (slider up to 20000 and
 100 - 5000 shortcut buttons) and shadows apply at once. It is
-`session_only`: never saved. On Android (Quest) the headset's headlamp is
-added and enabled at the headset's first homing, and the "Headlamp only"
-lighting is applied with it; the Scene Control window changes both.
+`session_only`: never saved. The headset's headlamp starts disabled on every
+platform; the MCP tool `set_headlamp` enables and disables it.
 
 ## Scene Control window
 
