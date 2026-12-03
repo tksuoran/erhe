@@ -725,7 +725,13 @@ auto Mcp_server::process_queued_requests() -> int
 // batch among them, is refused. validate_tool_list_against_dispatch() verifies each name is a dispatched tool.
 auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
 {
-    static constexpr std::array<std::string_view, 40> tools{
+    // The Detour-only queries are dispatched tools only with ERHE_USE_DETOUR.
+#if defined(ERHE_USE_DETOUR)
+    constexpr std::size_t tool_count = 40;
+#else
+    constexpr std::size_t tool_count = 38;
+#endif
+    static constexpr std::array<std::string_view, tool_count> tools{
         "get_async_status",
         "wait_frames",
         "list_scenes",
@@ -762,8 +768,10 @@ auto Mcp_server::get_live_edit_tools() -> std::span<const std::string_view>
         "terrain_raycast",
         "terrain_get_tool_settings",
         "get_navigation_status",
+#if defined(ERHE_USE_DETOUR)
         "get_navigation_summary",
         "get_navigation_mesh",
+#endif
         // Stops a background solve; changes no scene, undo or asset state.
         "terrain_cancel_texture_coordinates",
         // A shutdown abandons an open live edit (~Editor()), as closing the window does.
