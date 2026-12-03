@@ -714,9 +714,32 @@ before it (no render encoder open).
   through the heap's), so every render pipeline qualifies. The other
   backends ignore the field.
 
+## SPIR-V debug info
+
+`Glslang_shader_stages` picks the SPIR-V debug info before it compiles
+(`glsl_to_spirv.cpp`, `get_spirv_options()`):
+
+- Android builds compile with no debug info (`generateDebugInfo` and the
+  non-semantic debug info off).
+- Elsewhere the modules carry `OpLine` / `OpSource` debug info, and
+  non-semantic debug info (`NonSemantic.Shader.DebugInfo.100` with the
+  source, which RenderDoc uses for source-level shader debugging) where the
+  module's consumer accepts it. glslang declares
+  `SPV_KHR_relaxed_extended_instruction` in a large shader's module when its
+  non-semantic debug info needs forward references, and a Vulkan device
+  accepts that module only with the `VK_KHR_shader_relaxed_extended_instruction`
+  feature enabled (`Device_info::shader_relaxed_extended_instruction`). So
+  Vulkan emits non-semantic debug info only on a device with that feature,
+  Metal (SPIRV-Cross, the flag false) never, and OpenGL always (the driver
+  compiles the GLSL; the SPIR-V feeds only the reports).
+
+The choice is part of the `Spirv_cache` key, so a module cached under one
+choice is never loaded under the other.
+
 ## SPIR-V optimization
 
-`Graphics_config::spirv_optimization` (default off) runs the SPIRV-Tools
+`Graphics_config::spirv_optimization` (default off; always on on Android,
+where the editor turns it on at startup) runs the SPIRV-Tools
 optimizer on every shader stage that `Glslang_shader_stages` compiles
 (`glsl_to_spirv.cpp`, `optimize_spirv()`): spirv-opt's performance passes
 (`Optimizer::RegisterPerformancePasses(true)`) with the entry point interface
@@ -957,8 +980,8 @@ without ray query) and one module that crashes the compiler (the ImGui
 renderer's vertex shader, which samples the texture heap and a sampler
 array; signal 11 on every core); Mali-G620 and Mali-G1 accept the ray-query
 modules too but reject the modules carrying
-`SPV_KHR_relaxed_extended_instruction` (non-semantic debug info erhe
-already recompiles without on devices lacking the feature). Bifrost cores
+`SPV_KHR_relaxed_extended_instruction` (non-semantic debug info, which
+erhe leaves out on devices lacking the feature; "SPIR-V debug info"). Bifrost cores
 become analyzable with the heap path of
 `doc/plans/vulkan_texture_heap_sampler_array.md`. The compiler takes, for a
 SPIR-V module, only the API, the stage and entry point (detected from the

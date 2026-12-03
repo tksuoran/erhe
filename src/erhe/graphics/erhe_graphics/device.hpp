@@ -316,10 +316,8 @@ public:
     // NonSemantic.Shader.DebugInfo.100 needs forward references (large
     // shaders). Vulkan sets this when the
     // VK_KHR_shader_relaxed_extended_instruction feature was enabled; false
-    // elsewhere. Glslang_shader_stages::link_program falls back to compiling
-    // the affected stage without non-semantic debug info when unsupported -
-    // otherwise vkCreateShaderModule rejects the module
-    // (VK_ERROR_INITIALIZATION_FAILED on AMD).
+    // elsewhere. Without it shaders compile with no non-semantic debug info
+    // (doc/erhe/graphics.md "SPIR-V debug info").
     bool shader_relaxed_extended_instruction {false};
 
     // The device supports ray query but use_ray_query was forced off because

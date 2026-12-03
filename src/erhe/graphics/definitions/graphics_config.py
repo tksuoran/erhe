@@ -153,7 +153,7 @@ struct("Graphics_config",
             added_in=4,
             default="false",
             short_desc="Optimize SPIR-V (profiling)",
-            long_desc="Run the SPIRV-Tools optimizer's performance passes on every shader stage after glslang (the shader interface and the non-semantic debug info are kept, so GPU profilers still map samples to source lines; an optimized module that fails validation is logged and the unoptimized one is used). For profiling runs: the editor's --benchmark mode turns it on, and the environment variable ERHE_SPIRV_OPTIMIZATION=1|0 overrides the file. Optimized and unoptimized SPIR-V are cached under different keys. Change requires restart.",
+            long_desc="Run the SPIRV-Tools optimizer's performance passes on every shader stage after glslang (the shader interface and the non-semantic debug info are kept, so GPU profilers still map samples to source lines; an optimized module that fails validation is logged and the unoptimized one is used). For profiling runs: the editor's --benchmark mode turns it on, the editor always turns it on on Android, and the environment variable ERHE_SPIRV_OPTIMIZATION=1|0 overrides the file. Optimized and unoptimized SPIR-V are cached under different keys. Change requires restart.",
             visible=True,
             developer=False
         ),

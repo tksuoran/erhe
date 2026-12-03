@@ -2828,6 +2828,13 @@ public:
             log_startup->info("--benchmark: spirv_optimization false -> true (erhe_graphics.json not modified)");
             m_graphics_config.spirv_optimization = true;
         }
+#if defined(ERHE_OS_ANDROID)
+        // Android always runs optimized shaders (doc/erhe/graphics.md "SPIR-V optimization").
+        if (!m_graphics_config.spirv_optimization) {
+            log_startup->info("Android: spirv_optimization false -> true (erhe_graphics.json not modified)");
+            m_graphics_config.spirv_optimization = true;
+        }
+#endif
         apply_graphics_config_environment_overrides(m_graphics_config);
         if (!shader_variant_browser_directory.empty()) {
             log_startup->info("--shader-variant-browser: shader_variant_browser_directory = '{}' (erhe_graphics.json not modified)", shader_variant_browser_directory);

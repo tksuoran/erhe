@@ -156,8 +156,16 @@ constexpr unsigned int c_link_messages{
     EShMsgDisplayErrorColumn     // Display error message column aswell as line
 };
 
+// Android builds carry no debug info; Non-semantic debug info is further
+// gated per device by get_spirv_options().
+#if defined(ERHE_OS_ANDROID)
+constexpr bool c_spirv_debug_info = false;
+#else
+constexpr bool c_spirv_debug_info = true;
+#endif
+
 const glslang::SpvOptions c_spirv_options{
-    .generateDebugInfo                = true,
+    .generateDebugInfo                = c_spirv_debug_info,
     .stripDebugInfo                   = false,
     .disableOptimizer                 = true,
     .optimizeSize                     = false,
@@ -165,8 +173,8 @@ const glslang::SpvOptions c_spirv_options{
     // glslang's own validation pass; the optimized modules are validated in
     // optimize_spirv() below.
     .validate                         = false,
-    .emitNonSemanticShaderDebugInfo   = true,
-    .emitNonSemanticShaderDebugSource = true,
+    .emitNonSemanticShaderDebugInfo   = c_spirv_debug_info,
+    .emitNonSemanticShaderDebugSource = c_spirv_debug_info,
     .compileOnly                      = false,
     .optimizerAllowExpandedIDBound    = false
 };
@@ -190,7 +198,7 @@ auto hash_spv_options(const glslang::SpvOptions& options, uint64_t seed) -> uint
 // The Spirv_cache key component for the settings above plus the linked
 // glslang version (the same source compiles to different SPIR-V across
 // glslang versions). Computed once per process.
-auto compute_compile_settings_hash() -> uint64_t
+auto compute_compile_settings_hash(const glslang::SpvOptions& spirv_options) -> uint64_t
 {
     uint64_t seed = erhe::hash::c_seed;
     seed = erhe::hash::hash(static_cast<uint64_t>(GLSLANG_VERSION_MAJOR), seed);
@@ -206,10 +214,9 @@ auto compute_compile_settings_hash() -> uint64_t
     seed = erhe::hash::hash(static_cast<uint8_t>(c_forward_compatible),   seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(c_parse_messages),      seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(c_link_messages),       seed);
-    seed = hash_spv_options(c_spirv_options, seed);
+    seed = hash_spv_options(spirv_options, seed);
     return seed;
 }
-const uint64_t c_compile_settings_hash = compute_compile_settings_hash();
 
 // SPIR-V optimization (Graphics_config::spirv_optimization; doc/erhe/graphics.md
 // "SPIR-V optimization"): the optimized modules are cached under their own
@@ -220,18 +227,57 @@ constexpr spv_target_env c_spirv_tools_target_env = SPV_ENV_VULKAN_1_3;
 #else
 constexpr spv_target_env c_spirv_tools_target_env = SPV_ENV_OPENGL_4_5;
 #endif
-auto compute_optimized_compile_settings_hash() -> uint64_t
+auto compute_optimized_compile_settings_hash(const uint64_t compile_settings_hash) -> uint64_t
 {
     const char* const spirv_tools_version = spvSoftwareVersionString();
-    uint64_t seed = erhe::hash::hash(spirv_tools_version, std::strlen(spirv_tools_version), c_compile_settings_hash);
+    uint64_t seed = erhe::hash::hash(spirv_tools_version, std::strlen(spirv_tools_version), compile_settings_hash);
     seed = erhe::hash::hash(static_cast<uint8_t>(1), seed); // performance passes, interface preserved
     return seed;
 }
-const uint64_t c_optimized_compile_settings_hash = compute_optimized_compile_settings_hash();
+
+// Non-semantic debug info makes glslang declare SPV_KHR_relaxed_extended_instruction
+// in large shaders, so it is emitted only where the module's consumer accepts that
+// (doc/erhe/graphics.md "SPIR-V debug info").
+enum class Non_semantic_debug_info : unsigned int { off = 0, on = 1 };
+
+[[nodiscard]] auto get_non_semantic_debug_info(const Device& device) -> Non_semantic_debug_info
+{
+    if (!c_spirv_debug_info) {
+        return Non_semantic_debug_info::off;
+    }
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+    static_cast<void>(device);
+    return Non_semantic_debug_info::on; // the GL driver compiles the GLSL; the SPIR-V only feeds reports
+#else
+    return device.get_info().shader_relaxed_extended_instruction ? Non_semantic_debug_info::on : Non_semantic_debug_info::off;
+#endif
+}
+
+[[nodiscard]] auto get_spirv_options_for(const Non_semantic_debug_info non_semantic_debug_info) -> glslang::SpvOptions
+{
+    const bool emit = (non_semantic_debug_info == Non_semantic_debug_info::on);
+    glslang::SpvOptions options = c_spirv_options;
+    options.emitNonSemanticShaderDebugInfo   = emit;
+    options.emitNonSemanticShaderDebugSource = emit;
+    return options;
+}
+
+[[nodiscard]] auto get_spirv_options(const Device& device) -> glslang::SpvOptions
+{
+    return get_spirv_options_for(get_non_semantic_debug_info(device));
+}
 
 [[nodiscard]] auto get_compile_settings_hash(const Device& device) -> uint64_t
 {
-    return device.get_graphics_config().spirv_optimization ? c_optimized_compile_settings_hash : c_compile_settings_hash;
+    static const uint64_t off_hash = compute_compile_settings_hash(get_spirv_options_for(Non_semantic_debug_info::off));
+    static const uint64_t on_hash  = compute_compile_settings_hash(get_spirv_options_for(Non_semantic_debug_info::on));
+    static const uint64_t hashes[2][2] = {
+        { off_hash, compute_optimized_compile_settings_hash(off_hash) },
+        { on_hash,  compute_optimized_compile_settings_hash(on_hash)  }
+    };
+    const unsigned int non_semantic = static_cast<unsigned int>(get_non_semantic_debug_info(device));
+    const unsigned int optimized    = device.get_graphics_config().spirv_optimization ? 1u : 0u;
+    return hashes[non_semantic][optimized];
 }
 
 
@@ -572,37 +618,6 @@ auto Glslang_shader_stages::get_last_link_log() const -> const std::string&
     return m_last_link_log;
 }
 
-// True when the SPIR-V module declares the named OpExtension. Used to detect
-// SPV_KHR_relaxed_extended_instruction, which glslang emits when non-semantic
-// debug info needs forward references - a device without the matching Vulkan
-// feature must reject such a module at vkCreateShaderModule time.
-[[nodiscard]] auto spirv_declares_extension(const std::vector<unsigned int>& spirv, const char* extension_name) -> bool
-{
-    constexpr unsigned int op_extension = 10u;
-    constexpr unsigned int op_function  = 54u;
-    std::size_t word_index = 5; // skip header
-    while (word_index < spirv.size()) {
-        const unsigned int instruction = spirv[word_index];
-        const unsigned int opcode      = instruction & 0xffffu;
-        const unsigned int word_count  = instruction >> 16u;
-        if (word_count == 0) {
-            break; // malformed
-        }
-        if (opcode == op_function) {
-            break; // extensions only appear before functions
-        }
-        if ((opcode == op_extension) && (word_index + word_count <= spirv.size())) {
-            const char* const literal = reinterpret_cast<const char*>(&spirv[word_index + 1]);
-            const std::size_t max_length = (word_count - 1) * sizeof(unsigned int);
-            if (strncmp(literal, extension_name, max_length) == 0) {
-                return true;
-            }
-        }
-        word_index += word_count;
-    }
-    return false;
-}
-
 auto Glslang_shader_stages::link_program(Device& device) -> bool
 {
     if (m_glslang_shaders.empty()) {
@@ -738,38 +753,8 @@ auto Glslang_shader_stages::link_program(Device& device) -> bool
         };
 
         if (!from_cache) {
-            generate(c_spirv_options);
+            generate(get_spirv_options(device));
             store_in_cache();
-        }
-
-        // Non-semantic debug info can force glslang to declare
-        // SPV_KHR_relaxed_extended_instruction (forward references in the
-        // debug instructions). A device without the matching feature must
-        // reject such a module, so recompile this stage without non-semantic
-        // debug info and overwrite the cache entry (also heals cache entries
-        // written by a run that did not have this fallback).
-        if (
-            !device.get_info().shader_relaxed_extended_instruction &&
-            spirv_declares_extension(m_spirv_shaders[stage], "SPV_KHR_relaxed_extended_instruction")
-        ) {
-            log_program->warn(
-                "{} {} stage SPIR-V declares SPV_KHR_relaxed_extended_instruction which this device does not support; "
-                "recompiling without non-semantic debug info",
-                create_info.name,
-                glslang_stage_name(stage)
-            );
-            glslang::SpvOptions fallback_options = c_spirv_options;
-            fallback_options.emitNonSemanticShaderDebugInfo   = false;
-            fallback_options.emitNonSemanticShaderDebugSource = false;
-            generate(fallback_options);
-            store_in_cache();
-            if (spirv_declares_extension(m_spirv_shaders[stage], "SPV_KHR_relaxed_extended_instruction")) {
-                log_program->error(
-                    "{} {} stage SPIR-V still declares SPV_KHR_relaxed_extended_instruction without non-semantic debug info",
-                    create_info.name,
-                    glslang_stage_name(stage)
-                );
-            }
         }
 
         if (create_info.dump_spirv_disassembly) {
@@ -860,12 +845,6 @@ auto Glslang_shader_stages::try_load_all_from_cache(Device& device) -> bool
         std::vector<unsigned int> spirv = m_cache->get_module(key);
         if (spirv.empty()) {
             return false; // Cache miss on any stage means we must compile all
-        }
-        if (
-            !device.get_info().shader_relaxed_extended_instruction &&
-            spirv_declares_extension(spirv, "SPV_KHR_relaxed_extended_instruction")
-        ) {
-            return false; // Unloadable on this device - recompile with the link_program fallback
         }
         if (report != nullptr) {
             const std::optional<Spirv_cache_record> record = m_cache->get_record(key);
