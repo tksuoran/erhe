@@ -243,7 +243,7 @@ if (ERHE_FETCH_ONETBB)
             "TBB_EXAMPLES OFF"
             "TBB_STRICT OFF"
             "TBBMALLOC_BUILD OFF"
-            "TBB_INSTALL OFF"
+            "TBB_INSTALL ON" # OpenVDB's export set needs tbb in an export set
     )
     set(BUILD_SHARED_LIBS ${ERHE_SAVED_BUILD_SHARED_LIBS})
     unset(ERHE_SAVED_BUILD_SHARED_LIBS)
@@ -298,23 +298,18 @@ endif ()
     set(ERHE_GEOGRAM_WITH_TBB ON)
 
     # Static OpenVDB core in its minimal configuration: TBB is the only
-    # dependency. Delayed loading OFF also drops the Boost requirement;
-    # Blosc/ZLib only affect .vdb file I/O, which erhe does not use yet; when
-    # .vdb import/export is added, enabling them needs c-blosc 1.x (OpenVDB
-    # uses the Blosc 1 API, blosc.h + blosc_compress_ctx, which c-blosc2 does
-    # not provide) plus zlib, both via find_package redirects like TBB's.
-    # CONCURRENT_MALLOC only selects the allocator linked into OpenVDB's own
-    # binaries and unit tests (not built); erhe's allocator choice is
-    # ERHE_MALLOC_LIBRARY. v13.0.0 is the newest release whose
-    # CMake works as an add_subdirectory subproject (master has regressed
-    # to CMAKE_SOURCE_DIR-relative paths).
+    # dependency (delayed loading OFF drops Boost; ZLib/Zstd only compress
+    # .vdb files). The fork tag marks an unmodified upstream master commit:
+    # releases v13.1.0..v14.0.0 break as a subproject; the first release with
+    # upstream PR #2416 obsoletes the fork. doc/plans/geometry_graph/openvdb_sdf.md.
     CPMAddPackage(
         NAME              openvdb
-        VERSION           13.0.0
-        GIT_TAG           v13.0.0
+        VERSION           14.0.0
+        GIT_TAG           erhe-2026-12-03
         GIT_SHALLOW       TRUE
-        GITHUB_REPOSITORY AcademySoftwareFoundation/openvdb
+        GITHUB_REPOSITORY tksuoran/openvdb
         OPTIONS
+            "OPENVDB_ABI_VERSION_NUMBER 14" # else a tree configured with v13 keeps ABI 13 cached
             "OPENVDB_BUILD_CORE ON"
             "OPENVDB_CORE_SHARED OFF"
             "OPENVDB_CORE_STATIC ON"
@@ -327,8 +322,8 @@ endif ()
             "OPENVDB_ENABLE_UNINSTALL OFF"
             "OPENVDB_CXX_STRICT OFF"
             "CONCURRENT_MALLOC None"
-            "USE_BLOSC OFF"
             "USE_ZLIB OFF"
+            "USE_ZSTD OFF"
             "USE_IMATH_HALF OFF"
             "USE_EXPLICIT_INSTANTIATION OFF"
             "USE_CCACHE OFF"

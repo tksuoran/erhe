@@ -37,8 +37,9 @@ lacks hits it the same way - and SDF just makes it easy to reach.
   repository, is header-only and costs no extra dependency) and sample it
   shader-side through `PNanoVDB.h` for a raymarched SDF preview before
   meshing.
-- `.vdb` asset import and export, which means revisiting `USE_BLOSC` and
-  `USE_ZLIB` for file compatibility with DCC tools.
+- `.vdb` asset import and export, which means revisiting `USE_ZLIB` and
+  `USE_ZSTD` for file compatibility with DCC tools (Blosc is bundled in the
+  core since OpenVDB 14).
 - Wider TBB adoption where other dependencies benefit. Geogram already adopts
   the shared `TBB::tbb` target through `GEOGRAM_WITH_TBB`, which follows the
   voxel option; promote it to an independent `ERHE_USE_TBB` option when
@@ -48,8 +49,21 @@ lacks hits it the same way - and SDF just makes it easy to reach.
 
 These cost real time when the dependency is touched again:
 
-- **OpenVDB master cannot be `add_subdirectory`'d**: it regressed to
-  `CMAKE_SOURCE_DIR`-relative CMake paths. Stay on release tags.
+- **Releases v13.1.0 to v14.0.0 cannot be `add_subdirectory`'d**: their
+  core CMake uses `CMAKE_SOURCE_DIR`-relative paths. Upstream PR #2416 (on
+  master after v14.0.0) fixes it, so erhe pins the fork `tksuoran/openvdb`
+  at a tag (`erhe-<date>`) on an unmodified upstream master commit; the first
+  upstream release with the fix brings the pin back to
+  `AcademySoftwareFoundation/openvdb`.
+- **The OpenVDB core installs an export set** (`OpenVDBTargets`, since 14).
+  CMake then requires every target `openvdb_static` links to be in an export
+  set, so oneTBB is configured with `TBB_INSTALL ON`.
+- **OpenVDB writes its ABI back to the cache**: a tree configured with an
+  older release keeps `OPENVDB_ABI_VERSION_NUMBER` at the old value and fails
+  the deprecated-ABI check, so the option block sets the ABI explicitly;
+  bump it with the pin.
+- **`USE_ZSTD` defaults ON** and finds a system libzstd; the option block
+  turns it off to keep the core free of host packages.
 - **OpenVDB static on MSVC force-switches consumers to `/MT`** unless
   `CMAKE_MSVC_RUNTIME_LIBRARY` is set; the option block pins `/MD`.
 - **Upstream OpenVDB calls `find_package(TBB REQUIRED)`** rather than checking
@@ -57,5 +71,8 @@ These cost real time when the dependency is touched again:
   `CMAKE_FIND_PACKAGE_REDIRECTS_DIR` shim that asserts the CPM-provided target
   exists.
 - The Boost dependency is only inside the `OPENVDB_USE_DELAYED_LOADING` guard,
-  Blosc and ZLib only affect `.vdb` compression, and `USE_IMATH_HALF=OFF` uses
+  ZLib and Zstd only affect `.vdb` compression, and `USE_IMATH_HALF=OFF` uses
   the internal half type - so the minimal core needs TBB and nothing else.
+- `CONCURRENT_MALLOC` only selects the allocator of OpenVDB's own binaries
+  and unit tests, which are not built; erhe's allocator is
+  `ERHE_MALLOC_LIBRARY`.
