@@ -194,6 +194,15 @@ previous frame's deformed mesh ID pick, the analytic tool hovers, the grid
 and the quad composition layers (Hud, Hotbar). The render phase records the
 ID pick pass (`update_id_render()`).
 
+The ray to a tool or rendertarget hit writes depth where it is in front of
+the scene (`Debug_renderer_config::write_depth`): with the Hud and Hotbar
+quad layers depth tested against the projection depth
+(`XR_FB_composition_layer_depth_test`), the ray then shows in front of the
+quad it points at. A ray that hits a rendertarget narrows back to zero
+width over its last 12 cm and ends 3 cm before the quad, leaving the ImGui
+cursor at the hit uncovered. A runtime without that test composites the quads over
+the whole projection layer, the ray included.
+
 The Scene Control window's "Controller Ray Scene Object Hits" checkbox (main
 thread; copied into the frame's settings slot by `prepare_render_view()`
 for the render phase) turns off the hits on 3D scene objects: the content

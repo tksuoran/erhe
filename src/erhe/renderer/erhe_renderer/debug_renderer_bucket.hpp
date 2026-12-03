@@ -39,6 +39,9 @@ public:
     // primitives show through geometry undimmed (e.g. skin bones inside a
     // mesh). Per-fragment strength is still the vertex color's alpha.
     bool                           xray             {false};
+    // The visible pass's core draw writes depth, so a compositor that depth
+    // tests its layers against the frame (OpenXR quad layers) sees the lines.
+    bool                           write_depth      {false};
 };
 
 auto operator==(const Debug_renderer_config& lhs, const Debug_renderer_config& rhs) -> bool;

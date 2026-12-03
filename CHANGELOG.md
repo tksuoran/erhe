@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::renderer`: `Debug_renderer_config::write_depth` - the bucket's visible pass writes depth
+  (`doc/erhe/renderer.md` "Notes").
 - `erhe::window`: `Window_configuration::prefer_high_dynamic_range` - the OpenGL SDL window requests a float (scRGB)
   framebuffer when it is set and the primary display has HDR on, else 8-bit sRGB capable.
 - `erhe::window`: `Window_configuration::hdr_reference_white_nits` and `Context_window::set_hdr_reference_white_nits()`

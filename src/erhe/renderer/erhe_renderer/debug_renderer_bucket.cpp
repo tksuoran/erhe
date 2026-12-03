@@ -29,7 +29,8 @@ bool operator==(const Debug_renderer_config& lhs, const Debug_renderer_config& r
         (lhs.draw_visible      == rhs.draw_visible     ) &&
         (lhs.draw_hidden       == rhs.draw_hidden      ) &&
         (lhs.thin_lines        == rhs.thin_lines       ) &&
-        (lhs.xray              == rhs.xray             );
+        (lhs.xray              == rhs.xray             ) &&
+        (lhs.write_depth       == rhs.write_depth      );
 }
 
 auto Debug_renderer_shader_key::derive(const Debug_renderer_config& config) -> Debug_renderer_shader_key
@@ -122,7 +123,7 @@ auto Debug_renderer_bucket::Debug_renderer_bucket::make_pipeline(const Pass_kind
             .rasterization  = rasterization,
             .depth_stencil  = {
                 .depth_test_enable   = true,
-                .depth_write_enable  = false,
+                .depth_write_enable  = m_config.write_depth && visible && (draw == Draw_kind::core),
                 .depth_compare_op    = depth_compare_op,
                 .stencil_test_enable = true,
                 .stencil_front = {

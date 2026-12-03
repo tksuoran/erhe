@@ -819,7 +819,10 @@ void Headset_view::render(const Render_context& render_context)
                     .stencil_reference = 5, // over gizmo rings (2), planes (3), arrows (4), see above
                     .draw_visible      = true,
                     .draw_hidden       = true,
-                    .xray              = true
+                    .xray              = true,
+                    // The Hud / Hotbar quad layers are depth tested against the
+                    // projection depth: the ray must be in it to show in front.
+                    .write_depth       = true
                 }
             );
             xray_line_renderer.set_thickness(4.0f);
@@ -863,6 +866,23 @@ void Headset_view::render(const Render_context& render_context)
                         sphere_ray_color, 2.0f, ray_stop->position
                     );
                 }
+            } else if (ray_stop->kind == 2) {
+                // Rendertarget hit: narrow back to zero width before the quad and
+                // stop short of it, keeping the ImGui cursor at the hit visible.
+                constexpr float rendertarget_gap   = 0.03f; // meters left free before the quad
+                constexpr float rendertarget_taper = 0.12f; // meters over which the width returns to zero
+                const float end_t   = std::max(ray_stop->t - rendertarget_gap, 0.0f);
+                const float taper_t = std::max(end_t - rendertarget_taper, 0.5f * end_t);
+                const glm::vec3 taper_start = position + taper_t * direction;
+                const glm::vec3 end         = position + end_t   * direction;
+                xray_line_renderer.add_line(
+                    ray_stop->color, 0.0f, position,
+                    ray_stop->color, 2.0f, taper_start
+                );
+                xray_line_renderer.add_line(
+                    ray_stop->color, 2.0f, taper_start,
+                    ray_stop->color, 0.0f, end
+                );
             } else {
                 xray_line_renderer.add_line(
                     ray_stop->color, 0.0f, position,

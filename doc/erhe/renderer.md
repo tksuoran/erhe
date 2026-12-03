@@ -68,6 +68,12 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   1. **Compute shader** (wide lines): lines stored as SSBO data, expanded to triangles by compute shader, rendered as GL_TRIANGLES.
   2. **Direct** (triangles, thin lines): vertices drawn straight from the vertex buffer with the primitive's own topology.
 - `Debug_renderer_config::primitive_type` is `line` (the default) or `triangle`; any other type fails an `ERHE_VERIFY` when its bucket is created. There is no point primitive.
+- Debug lines write no depth, except in a bucket with
+  `Debug_renderer_config::write_depth`: its visible pass's core draw writes
+  depth (the fringe and the hidden pass do not), so a compositor that depth
+  tests layers against the frame's depth sees the lines. The headset's
+  controller ray to a tool or rendertarget uses it
+  (`doc/editor/tools.md` "Headset controller ray").
 - Buckets use `etl::vector` (fixed capacity) so that element addresses remain stable.
 - `Primitive_renderer` is move-only; obtain one per frame per config.
 - `Primitive_renderer::set_minor_lines(Minor_lines::skip)` makes the shape
