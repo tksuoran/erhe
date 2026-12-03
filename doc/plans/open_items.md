@@ -185,6 +185,20 @@ user's review of its plan.
 - Metal counts overdraw per sample under MSAA
   (`doc/plans/overdraw_visualization.md`).
 - The right trigger still selects while travelling.
+- Run the `game` Quest APK on the headset (Linux build, 2026-12-03): the
+  first launch from `game` aborted at startup in
+  `validate_tool_list_against_dispatch()` (Detour-only names in the live
+  edit tool list); commit `71f2a5095` fixes it, built for Quest but not run
+  yet. Then recheck on `game` what the user checked on `terrain`: the
+  hotbar fit (`doc/editor/tools.md` "Hotbar"), the headlamp off at start,
+  the controller ray in front of the Hud with its tapered tip
+  (`doc/editor/tools.md` "Headset controller ray").
+- Branches (user decision): the six Android / Quest commits of 2026-12-03
+  (`95cf7f737` .. `a407ce415`) are on `terrain` and cherry-picked onto the
+  local `game` branch (with `71f2a5095` on top); none is pushed. Decide
+  whether they leave `terrain`, and where the two local commits of
+  `local/worker-a` (the OpenGL `cull_lod_levels` writeonly fix and the Linux
+  HDR findings) go.
 - An APK update (`adb install -r`) keeps the `config/` and
   `res/editor/assets/` copies the first launch migrated to the writable
   directory (`main.cpp`, `erhe::file`), so new defaults and
