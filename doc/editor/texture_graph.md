@@ -175,7 +175,7 @@ ones still missing are the backlog, prioritized in
 | Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | Missing; requires iterate-buffer machinery (`gen_iterate_buffer.gd`), which erhe does not have. |
 | Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | Missing; the per-node seed and reseed system covers part of the use case. |
 | Editor conveniences          | ~8     | `comment`, `remote`, `export`, `portal`, `text`, `webcam` (engine) | 2 | 1 | 0.5 | Missing; low value in erhe (PNG export and MCP scripting already cover the main uses). |
-| 3D SDF + raymarching         | 42     | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_boolean`, `sdf3d_revolution`, `raymarching`, `material_raymarching` | 5 | 2 | 0.4 | Out of scope (no `sdf3d` type planned). |
+| 3D SDF + raymarching         | 42     | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_boolean`, `sdf3d_revolution`, `raymarching`, `material_raymarching` | 5 | 2 | 0.4 | Out of scope for the texture graph (no `sdf3d` type planned); the shape and operation nodes are planned as geometry graph nodes in `doc/plans/geometry_graph/sdf3d.md`. |
 | 3D / mesh-based textures     | 42     | `tex3d_*` (36), `mesh`, `mesh_curvature`, `brush_triplanar`, `sphere`, `box`, `mwf_*` workflow nodes | 5 | 1 | 0.2 | Out of scope (erhe texture graph is 2D `vec2 uv` only). |
 | Painting                     | 3      | `brush`, `brush_3d`, `brush_select_from_id` | 5 | 1 | 0.2 | Out of scope (interactive paint pipeline). |
 

@@ -467,5 +467,7 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
   the attribute projection node.
 - [plans/geometry_graph/openvdb_sdf.md](../plans/geometry_graph/openvdb_sdf.md) -
   the remaining SDF work.
+- [plans/geometry_graph/sdf3d.md](../plans/geometry_graph/sdf3d.md) -
+  analytic 3D SDF function nodes (the Material Maker sdf3d family).
 - [plans/geometry_graph/creation_tools.md](../plans/geometry_graph/creation_tools.md) -
   the authoring tools the AI creations still lack.
