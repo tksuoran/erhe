@@ -257,6 +257,28 @@ launcher script on macOS; the message is harmless. The Python 3 that comes
 with Xcode (`/usr/bin/python3`) is enough for the build-time codegen and
 for the Quest helper scripts.
 
+On Linux Android Studio is a tarball unpacked anywhere (`<android-studio>`,
+for example `~/Applications/android-studio`); its wizard puts the SDK in
+`$HOME/Android/Sdk` and accepts the SDK license there. The setup is the
+macOS one with these values:
+
+```sh
+export JAVA_HOME=<android-studio>/jbr
+export ANDROID_HOME="$HOME/Android/Sdk"
+curl -sSLO https://dl.google.com/android/repository/commandlinetools-linux-<build>_latest.zip
+sha1sum commandlinetools-linux-<build>_latest.zip    # compare with the <checksum>
+```
+
+then the same `unzip`, `mv` and `sdkmanager` lines. The distribution's
+`python3` serves the codegen and the helper scripts. adb reaches a USB device
+only when udev gives the user access to it:
+`python3 scripts/setup_android_udev_linux.py` (it re-runs itself through
+sudo; `--dry-run` shows what it does) writes
+`/etc/udev/rules.d/51-android.rules` with a rule for the Quest (USB vendor
+id `2833`) that gives group `plugdev` access, reloads the rules and checks
+that the user is in that group. Without the rule `adb devices` lists the
+headset as `no permissions`.
+
 On Windows the wrapper scripts in `scripts/` probe for `ANDROID_HOME` and
 `JAVA_HOME`; `doc/quest.md` lists their invocations. On Linux and macOS
 there is no wrapper: run `gradlew` from `android-project/` with both
