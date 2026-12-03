@@ -185,6 +185,13 @@ user's review of its plan.
 - Metal counts overdraw per sample under MSAA
   (`doc/plans/overdraw_visualization.md`).
 - The right trigger still selects while travelling.
+- An APK update (`adb install -r`) keeps the `config/` and
+  `res/editor/assets/` copies the first launch migrated to the writable
+  directory (`main.cpp`, `erhe::file`), so new defaults and
+  `config/editor/mcp_tools.json` reach the device only through a clean
+  reinstall: an updated editor logs "tool 'set_headlamp' has a handler but
+  is missing" (2026-12-03). `mcp_tools.json` describes the build and is
+  not user state; decide which files are migrated and when they refresh.
 
 ## Prepared assets
 
