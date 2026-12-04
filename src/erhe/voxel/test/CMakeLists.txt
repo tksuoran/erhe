@@ -3,6 +3,7 @@ add_executable(${_target}
     main.cpp
     test_grid.cpp
     test_openvdb_smoke.cpp
+    test_sdf_rasterize.cpp
 )
 
 target_link_libraries(${_target}
@@ -11,6 +12,7 @@ target_link_libraries(${_target}
         erhe::geometry
         erhe::log
         erhe::math
+        erhe::sdf
         openvdb
         GTest::gtest
 )

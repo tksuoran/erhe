@@ -193,6 +193,7 @@ flowchart TD
     scene --> primitive
     scene_renderer --> message_bus
     scene_renderer --> renderer
+    sdf --> math
     task --> graphics
     terrain --> log
     texgen --> verify
@@ -202,6 +203,7 @@ flowchart TD
     usd --> scene
     utility --> verify
     voxel --> geometry
+    voxel --> sdf
     window --> dataformat
     window --> defer
     window --> time
@@ -279,6 +281,7 @@ flowchart TD
 - [erhe/scene.md](erhe/scene.md) (mostly stable): A glTF-like 3D scene graph providing hierarchical transforms, prim classes (see "Prim levels"), per-node value groups (physics, layout, grid, ...), animations, and scene management
 - [erhe/scene_format_support.md](erhe/scene_format_support.md) (mostly stable): glTF and USD feature support matrix: what erhe reads and writes of each format, and the gaps
 - [erhe/scene_renderer.md](erhe/scene_renderer.md) (stable): Renders `erhe::scene` content (meshes, lights, shadows, skinning) to the GPU
+- [erhe/sdf.md](erhe/sdf.md) (experimental): Signed distance function library: function objects, descriptor table, GLSL emitter for the raymarched preview
 - [erhe/shader_variants.md](erhe/shader_variants.md) (stable): standard.{vert,frag} uber-shader variant system
 - [erhe/shader_workarounds.md](erhe/shader_workarounds.md) (stable): Driver-capability shader defines and workaround policy
 - [erhe/shadow_tight_fit.md](erhe/shadow_tight_fit.md) (mostly stable): Shadow tight-fit optimization: landed steps and remaining candidates

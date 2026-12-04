@@ -184,6 +184,7 @@ if (_gpu_tests_supported)
         test_vertex_stage_sampler.cpp
         test_ray_query.cpp
         test_ray_query_attributes.cpp
+        test_sdf_glsl.cpp
     )
 
     # GL-specific worker-context tests: worker-side texture upload and
@@ -202,6 +203,7 @@ if (_gpu_tests_supported)
             erhe::texgen
             erhe::window
             erhe::dataformat
+            erhe::sdf
             erhe::verify
             GTest::gtest
     )

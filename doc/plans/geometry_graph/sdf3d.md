@@ -446,8 +446,7 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 1a | Shared lists: `src/erhe/sdf/` with its `CMakeLists.txt` and test `CMakeLists.txt` listing every file of units 1b - 7b as an empty source, `src/erhe/CMakeLists.txt`, the `erhe::voxel` and editor link lines, the editor source list entries, the `erhe_graphics_gpu_tests` entry for the cross-check file, the license file (D12), the document stub and index line | S | `sonnet` | - |
-| 1b | Phase 1 | L | `opus` | 1a |
+| 1b | Phase 1 | L | `opus` | - |
 | 2a | Phase 2 | M | `opus` | 1b |
 | 3a | Phase 3 | M | `opus` | 1b |
 | 4a | Payload, pin key, `Sdf_function_node`, factory, palette, round trips, verify script with group `nodes` | L | `opus` | 1b |
@@ -468,7 +467,7 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 1 | 1a, then 1b (main clone) | - |
+| 1 | 1b (main clone) | - |
 | 2 | 2a | 3a |
 | 3 | 4a | 5a, 5b, 5c |
 | 4 | 4b | 5d |
@@ -506,7 +505,7 @@ answer (locations only) into the brief:
   `CPM_SOURCE_CACHE=<main clone>/.cpm_cache scripts/configure_ninja_linux_vulkan_headless.sh -DERHE_VOXEL_LIBRARY=openvdb`
   (its cache holds `none`) and built in full once, before step 2. The
   orchestrator starts both worker builds while 1b runs.
-- A unit that adds no file needs no reconfigure, since 1a lists every file.
+- A unit that adds no file needs no reconfigure, since unit 1a (`b362f54db`) lists every file.
 - GPU tests and a validation run need the Vulkan SDK environment of
   `memory-bank/local/context.md`. Verify scripts run in a worker worktree or
   a detached worktree at head, where `config/editor/` is the committed one.
@@ -537,10 +536,10 @@ four checkpoints only:
 
 | Checkpoint | After | Given | Asked |
 |---|---|---|---|
-| F1 core API | 1b, 2a, 3a integrated | `git diff <before 1a>..<head> -- src/erhe/sdf src/erhe/voxel src/erhe/graphics/test`; D1 - D5, D10 | Is the interface sufficient for every node of D7 (bounds, local Lipschitz, GLSL)? Culling correctness of `from_function`; the closedness argument of D3; thread safety of `Sdf_scratch` |
+| F1 core API | 1b, 2a, 3a integrated | `git diff 5c933c189..<head> -- src/erhe/sdf src/erhe/voxel src/erhe/graphics/test`; D1 - D5, D10 | Is the interface sufficient for every node of D7 (bounds, local Lipschitz, GLSL)? Culling correctness of `from_function`; the closedness argument of D3; thread safety of `Sdf_scratch` |
 | F2 graph plumbing | 4a, 4b integrated | the diff of `src/editor` since F1; D1, D5, `doc/editor/geometry_nodes.md` "SDF" | Shadow-clone rules (warnings from payloads, no state written in `evaluate()`), undo and serialization of descriptor parameters, the `none` configuration |
 | F3 preview | 6a, 6b integrated | the diff since F2 of `src/editor` and `res/shaders`; D10, D11 | Recompile and update triggers (no per-frame work), depth composition, uniform block layout, behaviour on OpenGL and Metal as far as the source shows |
-| F4 final | the last unit, before the final pass | `git diff <before 1a>..<head> --stat` and the files it picks; this plan | Anything the plan states that the code does not do; AGENTS.md rules across the series |
+| F4 final | the last unit, before the final pass | `git diff 5c933c189..<head> --stat` and the files it picks; this plan | Anything the plan states that the code does not do; AGENTS.md rules across the series |
 
 A Fable review returns at most 40 lines: findings with `file:line`, each
 marked blocking, should fix or note, and one verdict line. The orchestrator

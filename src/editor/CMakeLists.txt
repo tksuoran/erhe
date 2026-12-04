@@ -341,6 +341,10 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/mesh_torus_node.hpp
     geometry_graph/nodes/passthrough_node.cpp
     geometry_graph/nodes/passthrough_node.hpp
+    geometry_graph/nodes/sdf_function_node.cpp
+    geometry_graph/nodes/sdf_function_node.hpp
+    geometry_graph/nodes/sdf_raymarch_node.cpp
+    geometry_graph/nodes/sdf_raymarch_node.hpp
     geometry_graph/nodes/subdivide_node.cpp
     geometry_graph/nodes/subdivide_node.hpp
     geometry_graph/nodes/transform_from_node.cpp
@@ -751,6 +755,8 @@ erhe_target_sources_grouped(
     renderers/ray_trace_scene.hpp
     renderers/scene_tlas.cpp
     renderers/scene_tlas.hpp
+    renderers/sdf_raymarch_renderer.cpp
+    renderers/sdf_raymarch_renderer.hpp
     renderers/sky_renderer.cpp
     renderers/sky_renderer.hpp
     renderers/trace_lights.cpp
@@ -1198,8 +1204,12 @@ endif ()
 if (${ERHE_VOXEL_LIBRARY} STREQUAL "openvdb")
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        geometry_graph/nodes/sdf_function_from_grid_node.cpp
+        geometry_graph/nodes/sdf_function_from_grid_node.hpp
         geometry_graph/nodes/sdf_nodes.cpp
         geometry_graph/nodes/sdf_nodes.hpp
+        geometry_graph/nodes/sdf_rasterize_node.cpp
+        geometry_graph/nodes/sdf_rasterize_node.hpp
     )
     target_link_libraries(${_target} PRIVATE erhe::voxel)
 endif ()
@@ -1683,6 +1693,7 @@ target_link_libraries(
         erhe::rendergraph
         erhe::scene
         erhe::scene_renderer
+        erhe::sdf
         erhe::task
         erhe::terrain
         erhe::texgen

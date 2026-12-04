@@ -4,6 +4,9 @@ add_library(erhe::voxel ALIAS ${_target})
 
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_voxel/grid_function.cpp
+    erhe_voxel/grid_function.hpp
+    erhe_voxel/sdf_rasterize.cpp
     erhe_voxel/voxel.cpp
     erhe_voxel/voxel.hpp
 )
@@ -14,6 +17,7 @@ target_link_libraries(${_target}
     PUBLIC
         erhe::geometry
         erhe::math
+        erhe::sdf
         glm::glm-header-only
     PRIVATE
         openvdb
