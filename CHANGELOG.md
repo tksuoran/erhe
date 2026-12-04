@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::voxel`: `initialize_logging()` and `log_openvdb` (category `erhe.voxel.openvdb`); OpenVDB log output goes
+  to erhe logging instead of `std::cerr` (`doc/erhe/voxel.md` "Logging").
 - `erhe::sdf`: `clamp_distance_min()` and `clamp_distance_shrunk()` (the trusted band of a tree node from its
   children, `doc/erhe/sdf.md` "Trusted band").
 - `erhe::sdf`: `sdf_hash.hpp` - `sdf_hash()` and `sdf_hash_float()` (pcg4d lattice hash shared by the C++ and GLSL

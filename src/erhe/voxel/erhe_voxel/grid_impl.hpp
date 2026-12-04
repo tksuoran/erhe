@@ -10,11 +10,17 @@
 
 namespace erhe::voxel {
 
+// Defined in voxel_log.cpp: forwards OpenVDB log output to log_openvdb.
+void register_openvdb_log_sink();
+
 // openvdb::initialize() is idempotent but not free; run it once.
 inline void ensure_openvdb_initialized()
 {
     static std::once_flag once{};
-    std::call_once(once, [](){ openvdb::initialize(); });
+    std::call_once(once, [](){
+        openvdb::initialize();
+        register_openvdb_log_sink();
+    });
 }
 
 [[nodiscard]] inline auto make_transform(const float voxel_size) -> openvdb::math::Transform::Ptr

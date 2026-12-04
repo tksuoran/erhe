@@ -284,6 +284,9 @@
 #if defined(ERHE_USD_LIBRARY_LIGHTUSD)
 #include "erhe_usd/usd_log.hpp"
 #endif
+#if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
+#include "erhe_voxel/voxel_log.hpp"
+#endif
 #include "erhe_window/clipboard.hpp"
 #include "erhe_utility/thread_roles.hpp"
 
@@ -6347,6 +6350,9 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
         erhe::ui::initialize_logging();
 #if defined(ERHE_USD_LIBRARY_LIGHTUSD)
         erhe::usd::initialize_logging();
+#endif
+#if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
+        erhe::voxel::initialize_logging();
 #endif
 #if defined(ERHE_XR_LIBRARY_OPENXR)
         erhe::xr::initialize_logging();

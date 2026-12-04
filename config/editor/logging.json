@@ -150,6 +150,7 @@
     "erhe.ui.font": "info",
     "erhe.ui.text_buffer": "info",
     "erhe.usd": "info",
+    "erhe.voxel.openvdb": "info",
     "erhe.window.renderdoc": "info",
     "erhe.window.space_mouse": "info",
     "erhe.window.window": "info",

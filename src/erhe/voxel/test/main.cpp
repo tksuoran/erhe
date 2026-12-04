@@ -1,6 +1,9 @@
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
 
+#include "erhe_voxel/voxel_log.hpp"
+#include "erhe_log/log.hpp"
+
 #include <geogram/basic/common.h>
 #include <gtest/gtest.h>
 #include <spdlog/spdlog.h>
@@ -11,6 +14,8 @@
 // dereference a null spdlog pointer.
 void initialize_test_logging()
 {
+    erhe::log::initialize_log_sinks();
+    erhe::voxel::initialize_logging();
     GEO::initialize(GEO::GEOGRAM_INSTALL_NONE);
     erhe::geometry::register_geogram_attribute_types();
 

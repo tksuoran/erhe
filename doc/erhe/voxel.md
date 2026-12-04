@@ -101,6 +101,14 @@ voxels of the clamp plateau stay unwritten by the trusted band test of step
 function yet"); its GLSL form is planned in
 doc/plans/geometry_graph/nanovdb_preview.md.
 
+## Logging
+
+`erhe::voxel::initialize_logging()` creates `log_openvdb` (category
+`erhe.voxel.openvdb`); it runs before the first `Grid` is created. The first
+`Grid` registers an `openvdb::logging::Sink` that forwards OpenVDB messages
+to that logger at the matching level, and removes OpenVDB's default sink,
+which writes to `std::cerr`.
+
 ## NanoVDB
 
 The OpenVDB package is configured with NanoVDB (`OPENVDB_BUILD_NANOVDB`, the
