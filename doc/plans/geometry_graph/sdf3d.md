@@ -458,16 +458,14 @@ units in one row of the lane table run at the same time.
 |---|---|---|---|---|
 | F3f | F3 review fixes: take_evaluation_state() only for evaluated shadows (blocking), sdf_raymarch plan kept from evaluate(), depth clamp, near-plane cut, D11 per-frame wording, naming and style | M | `opus` | - |
 | 7b | `sdf2d_from_curve` | M | `opus` | - |
-| 8a | `sdf_function_from_grid`, batch-sample function class, group `grids` | S | `opus` | - |
-| 8b | PNanoVDB leaf in the preview | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
+| 8b | PNanoVDB leaf in the preview (`Grid_function` has no GLSL form yet: `Sdf_glsl_emitter::set_unsupported`; trilinear grid gradients reach about 1.22 at sharp features, so scale the march step) | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
 coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 4 | 8a | F3f |
-| 5 | - | 7b |
+| 4 | 7b | F3f |
 | 7 | 8b (after item 36 V2, V3) | - |
 
 The files of two units in one step do not overlap: every descriptor group
