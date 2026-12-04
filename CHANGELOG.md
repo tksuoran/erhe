@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: `Sdf_function::get_lipschitz()` takes one radius per center (`std::span<const float> radii`);
+  `Sdf_parameter_type::polyline_type` (`polyline_value`, `get_polyline()`), `make_bool_parameter()`,
+  `make_polyline_parameter()`; `Sdf_glsl_emitter::add_vec4_array_parameter()` and `Sdf_glsl_array_parameter`
+  (`doc/erhe/sdf.md`).
 - `erhe::sdf`: `Sdf_glsl_emitter` composes the GLSL form of a function tree into an `Sdf_glsl_program` (source with
   `vec2 sdf_map(vec3 p)`, `source_hash`, the `parameter_slots` of the 256-`vec4` parameter block, `over_capacity`);
   `sdf_glsl_hash()`; `emit_glsl` of the nine exemplars (`doc/erhe/sdf.md` "GLSL emitter").

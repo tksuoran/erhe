@@ -120,9 +120,36 @@ TEST(Sdf_scratch, reuses_capacity)
         const Sdf_scratch::Float_buffer inner{scratch, 50};
         EXPECT_NE(inner.get().data(), first_data);
     }
-    const Sdf_scratch::Float_buffer again{scratch, 80};
-    EXPECT_EQ(again.get().data(), first_data);
-    EXPECT_EQ(again.get().size(), 80u);
+    {
+        const Sdf_scratch::Float_buffer again{scratch, 80};
+        EXPECT_EQ(again.get().data(), first_data);
+        EXPECT_EQ(again.get().size(), 80u);
+        again.get()[79] = 7.0f;
+    }
+    // Alternating sizes at one depth neither reallocate nor refill.
+    const Sdf_scratch::Float_buffer larger{scratch, 100};
+    EXPECT_EQ(larger.get().data(), first_data);
+    EXPECT_EQ(larger.get().size(), 100u);
+    EXPECT_EQ(larger.get()[79], 7.0f);
+}
+
+TEST(Sdf_parameter, bool_and_polyline_helpers)
+{
+    const erhe::sdf::Sdf_parameter_descriptor flag = erhe::sdf::make_bool_parameter("flag", "Flag", 1);
+    EXPECT_EQ(flag.type, erhe::sdf::Sdf_parameter_type::bool_type);
+    EXPECT_EQ(flag.default_value.int_value, 1);
+
+    const std::vector<glm::vec2> square{{-0.5f, -0.5f}, {0.5f, -0.5f}, {0.5f, 0.5f}, {-0.5f, 0.5f}};
+    const erhe::sdf::Sdf_parameter_descriptor polyline = erhe::sdf::make_polyline_parameter("points", "Points", square);
+    EXPECT_EQ(polyline.type, erhe::sdf::Sdf_parameter_type::polyline_type);
+    EXPECT_EQ(polyline.default_value.polyline_value, square);
+
+    const Sdf_function_descriptor descriptor{.name = "test", .parameters = {flag, polyline}};
+    Sdf_parameter_values values{descriptor};
+    EXPECT_TRUE(values.get_bool("flag"));
+    EXPECT_EQ(values.get_polyline("points").size(), square.size());
+    values.set_value("points", erhe::sdf::Sdf_parameter_value{.polyline_value = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}}});
+    EXPECT_EQ(values.get_polyline("points").size(), 3u);
 }
 
 TEST_P(Sdf_descriptor, values)
@@ -187,7 +214,8 @@ TEST_P(Sdf_descriptor, bounds_and_lipschitz)
         const erhe::math::Aabb region = get_sampling_region(*function);
         const erhe::math::Aabb bounds = function->get_bounds();
 
-        // Negative samples lie in get_bounds().
+        // Negative samples lie in get_bounds(); a profile's bounds are its xy box, z extent [0, 0].
+        const bool profile = (function->get_dimension() == 2);
         if (!erhe::sdf::is_unbounded(bounds)) {
             const std::vector<glm::vec3> positions = random_points(random, region.min, region.max, 8192);
             std::vector<float> distances(positions.size());
@@ -197,7 +225,10 @@ TEST_P(Sdf_descriptor, bounds_and_lipschitz)
                 if (distances[i] >= 0.0f) {
                     continue;
                 }
-                const glm::vec3 p = positions[i];
+                glm::vec3 p = positions[i];
+                if (profile) {
+                    p.z = 0.0f;
+                }
                 const bool inside =
                     glm::all(glm::greaterThanEqual(p, bounds.min - glm::vec3{sample_tolerance})) &&
                     glm::all(glm::lessThanEqual   (p, bounds.max + glm::vec3{sample_tolerance}));
@@ -217,8 +248,9 @@ TEST_P(Sdf_descriptor, bounds_and_lipschitz)
         float worst_ratio = 0.0f;
         for (const float radius : {0.02f, 0.1f, 0.4f}) {
             const std::vector<glm::vec3> centers = random_points(random, region.min, region.max, center_count);
-            std::vector<float> lipschitz(center_count);
-            function->get_lipschitz(centers, radius, lipschitz, scratch);
+            const std::vector<float> radii(center_count, radius);
+            std::vector<float>       lipschitz(center_count);
+            function->get_lipschitz(centers, radii, lipschitz, scratch);
             std::vector<glm::vec3> pair_points(center_count * pair_count * 2);
             for (std::size_t c = 0; c < center_count; ++c) {
                 for (std::size_t k = 0; k < (pair_count * 2); ++k) {

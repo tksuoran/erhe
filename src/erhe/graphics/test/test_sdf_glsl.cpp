@@ -52,6 +52,9 @@ constexpr float       c_tolerance   = 1.0e-4f * (2.0f * c_half_extent);
 // An id differs at a tie when the CPU id itself changes within this offset along an axis.
 constexpr float       c_tie_offset  = c_tolerance;
 constexpr float       c_max_tie_fraction = 0.01f;
+// A distance differs at a discontinuity when get_lipschitz() is infinite within this radius.
+constexpr float       c_discontinuity_radius       = c_tolerance;
+constexpr float       c_max_discontinuity_fraction = 0.01f;
 
 constexpr const char* c_main_source = R"glsl(
 layout(local_size_x = GROUP_SIZE) in;
@@ -83,23 +86,57 @@ auto get_descriptor_names() -> std::vector<std::string>
     return names;
 }
 
-// The defaults, then the parameters of each sample set, with the make_sdf_test_input() children.
-auto make_test_functions(const Sdf_function_descriptor& descriptor) -> std::vector<Function_ptr>
+class Test_function
+{
+public:
+    std::string  label;
+    Function_ptr function;
+};
+
+// The defaults, the parameters of each sample set, then each other enum value and bool value
+// over the defaults, with the make_sdf_test_input() children.
+auto make_test_functions(const Sdf_function_descriptor& descriptor) -> std::vector<Test_function>
 {
     std::vector<Function_ptr> inputs;
     for (std::size_t i = 0, end = descriptor.inputs.size(); i < end; ++i) {
         inputs.push_back(erhe::sdf::make_sdf_test_input(i, descriptor.inputs[i].dimension));
     }
-    std::vector<Function_ptr> functions;
-    functions.push_back(descriptor.make(inputs, Sdf_parameter_values{descriptor}));
-    for (const Sdf_sample_set& sample_set : descriptor.sample_sets) {
+    std::vector<Test_function> functions;
+    functions.push_back(Test_function{.label = "defaults", .function = descriptor.make(inputs, Sdf_parameter_values{descriptor})});
+    for (std::size_t set_index = 0, set_end = descriptor.sample_sets.size(); set_index < set_end; ++set_index) {
         Sdf_parameter_values values{descriptor};
-        for (const Sdf_parameter_override& parameter : sample_set.parameters) {
+        for (const Sdf_parameter_override& parameter : descriptor.sample_sets[set_index].parameters) {
             values.set_value(parameter.name, parameter.value);
         }
-        functions.push_back(descriptor.make(inputs, values));
+        functions.push_back(Test_function{.label = "sample set " + std::to_string(set_index), .function = descriptor.make(inputs, values)});
+    }
+    for (const erhe::sdf::Sdf_parameter_descriptor& parameter : descriptor.parameters) {
+        int value_count = 0;
+        if (parameter.type == erhe::sdf::Sdf_parameter_type::enum_type) {
+            value_count = static_cast<int>(parameter.enum_labels.size());
+        } else if (parameter.type == erhe::sdf::Sdf_parameter_type::bool_type) {
+            value_count = 2;
+        }
+        for (int value = 0; value < value_count; ++value) {
+            if (value == parameter.default_value.int_value) {
+                continue;
+            }
+            Sdf_parameter_values values{descriptor};
+            values.set_value(parameter.name, erhe::sdf::Sdf_parameter_value{.int_value = value});
+            functions.push_back(Test_function{.label = parameter.name + " = " + std::to_string(value), .function = descriptor.make(inputs, values)});
+        }
     }
     return functions;
+}
+
+// True when get_lipschitz() reports a discontinuity within c_discontinuity_radius of position.
+auto is_near_discontinuity(const Sdf_function& function, const glm::vec3 position, erhe::sdf::Sdf_scratch& scratch) -> bool
+{
+    const std::array<glm::vec3, 1> center{position};
+    const std::array<float, 1>     radius{c_discontinuity_radius};
+    std::array<float, 1>           lipschitz{0.0f};
+    function.get_lipschitz(center, radius, lipschitz, scratch);
+    return std::isinf(lipschitz[0]);
 }
 
 auto get_samples_per_second(const std::chrono::steady_clock::duration duration) -> double
@@ -228,10 +265,10 @@ TEST_P(Sdf_glsl, cross_check)
     std::vector<glm::vec2> gpu_values   (c_point_count);
     erhe::sdf::Sdf_scratch scratch;
 
-    const std::vector<Function_ptr> functions = make_test_functions(*descriptor);
+    const std::vector<Test_function> functions = make_test_functions(*descriptor);
     for (std::size_t function_index = 0, function_count = functions.size(); function_index < function_count; ++function_index) {
-        SCOPED_TRACE("parameter set " + std::to_string(function_index));
-        const Sdf_function& function = *functions[function_index];
+        SCOPED_TRACE(functions[function_index].label);
+        const Sdf_function& function = *functions[function_index].function;
 
         erhe::sdf::Sdf_glsl_emitter emitter;
         const Sdf_glsl_program      program = emitter.emit(function);
@@ -294,18 +331,25 @@ TEST_P(Sdf_glsl, cross_check)
         const std::chrono::steady_clock::duration cpu_duration = std::chrono::steady_clock::now() - cpu_start;
 
         std::size_t distance_mismatches = 0;
+        std::size_t discontinuities     = 0;
         std::size_t id_mismatches       = 0;
         std::size_t id_ties             = 0;
         std::size_t first_bad           = 0;
         float       max_difference      = 0.0f;
         for (std::size_t i = 0; i < c_point_count; ++i) {
             const float difference = std::abs(gpu_values[i].x - cpu_distances[i]);
-            max_difference = std::max(max_difference, difference);
             if (!(difference <= c_tolerance)) { // a NaN fails too
-                if ((distance_mismatches == 0) && (id_mismatches == 0)) {
-                    first_bad = i;
+                if (is_near_discontinuity(function, positions[i], scratch)) {
+                    ++discontinuities;
+                } else {
+                    max_difference = std::max(max_difference, difference);
+                    if ((distance_mismatches == 0) && (id_mismatches == 0)) {
+                        first_bad = i;
+                    }
+                    ++distance_mismatches;
                 }
-                ++distance_mismatches;
+            } else {
+                max_difference = std::max(max_difference, difference);
             }
             if (gpu_values[i].y != cpu_ids[i]) {
                 if (is_near_id_tie(function, positions[i], cpu_ids[i], scratch)) {
@@ -320,9 +364,9 @@ TEST_P(Sdf_glsl, cross_check)
         }
 
         get_log().info(
-            "Sdf_glsl.cross_check {} set {}: max |gpu - cpu| {:.3g}, CPU {:.3g} samples/s (one thread, batches of {}), "
-            "GPU {:.3g} samples/s (dispatch with submit and wait)",
-            descriptor->name, function_index, max_difference,
+            "Sdf_glsl.cross_check {} {}: max |gpu - cpu| {:.3g} away from discontinuities ({}), CPU {:.3g} samples/s "
+            "(one thread, batches of {}), GPU {:.3g} samples/s (dispatch with submit and wait)",
+            descriptor->name, functions[function_index].label, max_difference, discontinuities,
             get_samples_per_second(cpu_duration), c_batch_size, get_samples_per_second(gpu_duration)
         );
 
@@ -336,6 +380,8 @@ TEST_P(Sdf_glsl, cross_check)
             << gpu_values[first_bad].y << ", cpu " << cpu_ids[first_bad];
         EXPECT_LE(static_cast<float>(id_ties), c_max_tie_fraction * static_cast<float>(c_point_count))
             << id_ties << " id differences were taken as ties";
+        EXPECT_LE(static_cast<float>(discontinuities), c_max_discontinuity_fraction * static_cast<float>(c_point_count))
+            << discontinuities << " distance differences were taken as discontinuities";
     }
 }
 

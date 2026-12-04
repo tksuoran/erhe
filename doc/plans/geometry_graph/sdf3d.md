@@ -83,11 +83,11 @@ public:
         std::span<float>           ids,      // empty when the caller needs distances only
         Sdf_scratch&               scratch
     ) const = 0;
-    // Bound on the gradient length over the sphere (centers[i], radius);
+    // Bound on the gradient length over the sphere (centers[i], radii[i]);
     // infinity where the function is discontinuous inside the sphere.
     virtual void get_lipschitz(
         std::span<const glm::vec3> centers,
-        float                      radius,
+        std::span<const float>     radii,
         std::span<float>           bounds,
         Sdf_scratch&               scratch
     ) const = 0;
@@ -113,8 +113,8 @@ public:
 
 `get_lipschitz` takes the region because the bound of a deformation depends
 on where it is evaluated. A domain operation with local bound `L_t` over the
-sphere queries its child on the sphere (`T(center)`, `L_t * radius`) and
-returns `L_t * child`.
+sphere queries its child on the sphere (`T(centers[i])`, `L_t * radii[i]`),
+one radius per center, and returns `L_t * child`.
 
 | Node kind | Local Lipschitz bound | `is_exact` |
 |---|---|---|
@@ -167,23 +167,26 @@ set of `g` is closed inside the sampled region for every `f`, so the sign
 flood fill and `volumeToMesh` see a closed surface: an unbounded function or
 a too-small box gives a shape cut flat at the box, never an open band.
 `clipped` is true when a voxel within one voxel of the surface takes its
-value from `box_distance`.
+value from `box_distance` where `f` is negative.
 
 Steps of `from_function`:
 
 1. Cover the box with blocks of 32^3 voxels aligned to the OpenVDB leaf
    lattice. In one batch, evaluate `g` at the block centers and
    `get_lipschitz` over the blocks' bounding spheres (radius `R`, the half
-   diagonal). A block is kept when `abs(g) <= L * R + background`.
+   diagonal). A block is kept when `abs(g) <= L * (R + background)`.
 2. Split each kept block into its 64 leaves (8^3 voxels) and repeat the test
    at the leaf centers with the leaf radius.
-3. For each kept leaf, evaluate its 512 voxel centers in one batch. A leaf
-   with a value inside the band is written, clamped to +/- background.
+3. For each kept leaf, evaluate its 512 voxel centers in one batch. The band
+   is `abs(g) < L * background` with the leaf's `L` (every voxel when `L`
+   is infinite); a leaf with a voxel in the band is written as `g / L`
+   clamped to +/- background.
 4. Steps 1 - 3 run under `tbb::parallel_for` over the 32^3 blocks, each
    thread filling its own tree; the trees are merged afterwards.
-5. Sign-flood-fill and prune the grid. When `is_exact()` is false, rebuild
-   the level set (`openvdb::tools::levelSetRebuild`) so the grid holds a
-   true distance for `sdf_offset` and `sdf_smooth`.
+5. Sign-flood-fill and prune the grid. When `is_exact()` is false or the
+   result is clipped, rebuild the level set
+   (`openvdb::tools::levelSetRebuild`) so the grid holds a true distance
+   for `sdf_offset` and `sdf_smooth`.
 
 The sample count is proportional to the surface area in voxels where the
 bound is finite, and to the volume of the box where it is infinite
@@ -215,7 +218,9 @@ of the texture graph's `erhe::texgen::Node_descriptor`:
 - `inputs`: function pins, each single-link or multi-link, each with the
   dimension it accepts (D6);
 - `parameters`: `float`, `vec3`, `int`, `enum` (with value labels), `bool`,
-  each with default, range and step;
+  each with default, range and step, and `polyline` (a closed
+  `std::vector<glm::vec2>` the node fills from a captured curve; no widget,
+  not serialized; the descriptor's default polyline serves the tests);
 - `make`: a function pointer that builds the tree node from the input trees
   and the parameter values;
 - `sample_sets`: parameter overrides with fixed positions and their expected
@@ -257,8 +262,10 @@ sources:
 - `sdf2d_from_curve`: the closed curve path of a scene curve node
   (`doc/editor/curves.md`), read from its baked table as a polyline in the
   curve's local xy plane, captured on the main thread as the external-item
-  source nodes do. Its GLSL reads the polyline from the parameter block
-  (D10), up to 64 points.
+  source nodes do. The polyline is a `polyline` parameter (D5); its GLSL
+  reads the points from a run of `vec4` slots of the parameter block
+  (`Sdf_glsl_emitter::add_vec4_array_parameter`, D10), up to 64 points
+  packed two per slot, with the count as an `int` slot.
 
 ### D7 Node list
 
@@ -326,16 +333,18 @@ GLSL form:
 - `float`, `vec3` and `int` parameters are slots of one `vec4` array in a
   uniform block of fixed capacity (256 `vec4`; layout per
   `doc/erhe/gpu_coding_rules.md`), written in tree order; a tree that needs
-  more shows a warning in place of the preview. Enum and bool parameters and
-  the topology are in the source.
+  more shows a warning in place of the preview. An array parameter (the
+  polyline of D6) takes a run of slots of fixed capacity. Enum and bool
+  parameters and the topology are in the source.
 - The emitter returns the source, a hash of it, and the parameter values. A
   parameter edit changes only the values; the shader is recompiled when the
   hash changes.
 - `Sdf_glsl.cross_check` composes each descriptor (with primitive children
   where it has inputs) into a compute shader, evaluates a seeded point set,
   reads the distances and ids back and compares them with `evaluate()`:
-  absolute difference at most `1e-4` of the point set's extent, ids equal
-  away from ties. It runs on the backend of the tree it is built in (Vulkan
+  absolute difference at most `1e-4` of the point set's extent away from
+  discontinuities (infinite `get_lipschitz`), ids equal away from ties. It
+  covers the defaults, the sample sets and every enum and bool value. It runs on the backend of the tree it is built in (Vulkan
   headless; OpenGL and Metal where a GPU test device exists).
 
 ### D11 Raymarched preview

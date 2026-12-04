@@ -40,16 +40,18 @@ enum class Sdf_parameter_type : unsigned int {
     float_type = 0,
     vec3_type  = 1,
     int_type   = 2,
-    enum_type  = 3, // int_value is the index into enum_labels
-    bool_type  = 4  // int_value is 0 or 1
+    enum_type     = 3, // int_value is the index into enum_labels
+    bool_type     = 4, // int_value is 0 or 1
+    polyline_type = 5  // polyline_value; filled by the node, no widget, not serialized
 };
 
 class Sdf_parameter_value
 {
 public:
-    float     float_value{0.0f};
-    glm::vec3 vec3_value {0.0f};
-    int       int_value  {0};
+    float                  float_value   {0.0f};
+    glm::vec3              vec3_value    {0.0f};
+    int                    int_value     {0};
+    std::vector<glm::vec2> polyline_value{}; // a closed polyline, the last point joins the first
 };
 
 class Sdf_parameter_descriptor
@@ -98,6 +100,19 @@ public:
     std::initializer_list<std::string_view> enum_labels
 ) -> Sdf_parameter_descriptor;
 
+[[nodiscard]] auto make_bool_parameter(
+    std::string_view name,
+    std::string_view label,
+    int              default_value // 0 or 1, as stored in Sdf_parameter_value::int_value
+) -> Sdf_parameter_descriptor;
+
+// The default is a closed polyline, so that the table suites cover the function.
+[[nodiscard]] auto make_polyline_parameter(
+    std::string_view           name,
+    std::string_view           label,
+    std::span<const glm::vec2> default_polyline
+) -> Sdf_parameter_descriptor;
+
 // Parameter values of one node, in descriptor order; lookups by name are for cold code (make).
 class Sdf_parameter_values
 {
@@ -112,6 +127,7 @@ public:
     [[nodiscard]] auto get_int       (std::string_view name) const -> int;
     [[nodiscard]] auto get_enum      (std::string_view name) const -> int;
     [[nodiscard]] auto get_bool      (std::string_view name) const -> bool;
+    [[nodiscard]] auto get_polyline  (std::string_view name) const -> std::span<const glm::vec2>;
     void set_value(std::string_view name, const Sdf_parameter_value& value);
 
 private:

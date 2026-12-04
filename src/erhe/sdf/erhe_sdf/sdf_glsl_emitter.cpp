@@ -108,6 +108,22 @@ auto Sdf_glsl_emitter::add_int_parameter(const int value) -> std::string
     return "floatBitsToInt(" + add_float_parameter(std::bit_cast<float>(value)) + ")";
 }
 
+auto Sdf_glsl_emitter::add_vec4_array_parameter(const std::span<const glm::vec4> values, const std::size_t capacity) -> Sdf_glsl_array_parameter
+{
+    ERHE_VERIFY(values.size() <= capacity);
+    const Sdf_glsl_array_parameter array{.first_slot = m_slots.size(), .capacity = capacity};
+    m_slots.insert(m_slots.end(), values.begin(), values.end());
+    m_slots.resize(array.first_slot + capacity, glm::vec4{0.0f});
+    return array;
+}
+
+auto Sdf_glsl_array_parameter::get_element(const std::string_view index) const -> std::string
+{
+    return
+        std::string{c_sdf_glsl_parameter_block} + "." + c_sdf_glsl_parameter_member +
+        "[" + std::to_string(first_slot) + " + (" + std::string{index} + ")]";
+}
+
 void Sdf_glsl_emitter::set_body(const std::string_view body)
 {
     ERHE_VERIFY(!m_body_stack.empty()); // only from emit_glsl()

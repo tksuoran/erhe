@@ -172,7 +172,7 @@ constexpr const char* c_glsl_sd_octahedron =
 class Sdf_primitive : public Sdf_function
 {
 public:
-    void get_lipschitz(std::span<const glm::vec3>, float, const std::span<float> bounds, Sdf_scratch&) const override
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, const std::span<float> bounds, Sdf_scratch&) const override
     {
         std::fill(bounds.begin(), bounds.end(), 1.0f);
     }
@@ -204,7 +204,7 @@ public:
     }
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&
     ) const override
@@ -214,7 +214,7 @@ public:
         for (std::size_t i = 0, end = centers.size(); i < end; ++i) {
             if (m_r0 == m_r1) {
                 bounds[i] = 1.0f;
-            } else if (std::abs(centers[i][m_axis]) > (m_l + radius)) {
+            } else if (std::abs(centers[i][m_axis]) > (m_l + radii[i])) {
                 bounds[i] = 1.0f; // the sphere is beyond the segment: end caps only
             } else {
                 bounds[i] = std::sqrt(1.0f + (slope * slope));
@@ -325,7 +325,7 @@ public:
     }
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&
     ) const override
@@ -340,7 +340,7 @@ public:
                 bounds[i] = 1.0f;
                 continue;
             }
-            const float rho = distance_to_sphere_from_origin(centers[i], radius);
+            const float rho = distance_to_sphere_from_origin(centers[i], radii[i]);
             bounds[i] = (rho > 0.0f) ? (2.0f + (kappa * kappa * std::max(1.0f, (r_max / rho) - 1.0f))) : sdf_infinity;
         }
     }

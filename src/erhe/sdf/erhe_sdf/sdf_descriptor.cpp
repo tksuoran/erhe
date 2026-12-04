@@ -90,6 +90,41 @@ auto make_enum_parameter(
     return result;
 }
 
+auto make_bool_parameter(
+    const std::string_view name,
+    const std::string_view label,
+    const int              default_value
+) -> Sdf_parameter_descriptor
+{
+    return Sdf_parameter_descriptor{
+        .name          = std::string{name},
+        .label         = std::string{label},
+        .type          = Sdf_parameter_type::bool_type,
+        .default_value = Sdf_parameter_value{.int_value = (default_value != 0) ? 1 : 0},
+        .min_value     = 0.0f,
+        .max_value     = 1.0f,
+        .step          = 1.0f
+    };
+}
+
+auto make_polyline_parameter(
+    const std::string_view           name,
+    const std::string_view           label,
+    const std::span<const glm::vec2> default_polyline
+) -> Sdf_parameter_descriptor
+{
+    ERHE_VERIFY(default_polyline.size() >= 3); // a closed polyline
+    return Sdf_parameter_descriptor{
+        .name          = std::string{name},
+        .label         = std::string{label},
+        .type          = Sdf_parameter_type::polyline_type,
+        .default_value = Sdf_parameter_value{.polyline_value = std::vector<glm::vec2>{default_polyline.begin(), default_polyline.end()}},
+        .min_value     = 0.0f,
+        .max_value     = 0.0f,
+        .step          = 0.0f
+    };
+}
+
 auto Sdf_function_descriptor::find_parameter(const std::string_view parameter_name) const -> std::optional<std::size_t>
 {
     for (std::size_t i = 0, end = parameters.size(); i < end; ++i) {
@@ -158,6 +193,11 @@ auto Sdf_parameter_values::get_bool(const std::string_view name) const -> bool
     return get_value(name).int_value != 0;
 }
 
+auto Sdf_parameter_values::get_polyline(const std::string_view name) const -> std::span<const glm::vec2>
+{
+    return get_value(name).polyline_value;
+}
+
 void Sdf_parameter_values::set_value(const std::string_view name, const Sdf_parameter_value& value)
 {
     m_values[get_index(name)] = value;
@@ -191,7 +231,7 @@ public:
         std::fill(distances.begin(), distances.end(), 100.0f);
         std::fill(ids.begin(), ids.end(), 0.0f);
     }
-    void get_lipschitz(std::span<const glm::vec3>, float, const std::span<float> bounds, Sdf_scratch&) const override
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, const std::span<float> bounds, Sdf_scratch&) const override
     {
         std::fill(bounds.begin(), bounds.end(), 0.0f);
     }
@@ -251,16 +291,16 @@ public:
         }
         std::fill(ids.begin(), ids.end(), m_id);
     }
-    void get_lipschitz(std::span<const glm::vec3>, float, const std::span<float> bounds, Sdf_scratch&) const override
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, const std::span<float> bounds, Sdf_scratch&) const override
     {
         std::fill(bounds.begin(), bounds.end(), 1.0f);
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
+        glm::vec3 half_size = (m_shape == Shape::box) ? m_size : glm::vec3{m_size.x};
         if (m_dimension == 2) {
-            return erhe::math::Aabb{};
+            half_size.z = 0.0f; // a profile's bounds are its xy box
         }
-        const glm::vec3 half_size = (m_shape == Shape::box) ? m_size : glm::vec3{m_size.x};
         return erhe::math::Aabb{.min = m_center - half_size, .max = m_center + half_size};
     }
     auto is_exact() const -> bool override

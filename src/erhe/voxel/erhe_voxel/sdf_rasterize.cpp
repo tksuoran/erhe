@@ -79,6 +79,7 @@ public:
     erhe::sdf::Sdf_scratch        scratch;
     std::vector<glm::vec3>        positions;
     std::vector<float>            f_values;
+    std::vector<float>            radii;
     std::vector<float>            lipschitz;
     std::vector<bool>             keep;
     bool                          clipped{false};
@@ -154,20 +155,23 @@ private:
         return std::sqrt(3.0f) * cell_center_offset(size);
     }
 
-    // Evaluates g at state.positions and sets state.keep where the sphere may hold a band voxel.
+    // Evaluates g at state.positions, sets state.lipschitz to the bound L of g over each sphere
+    // and state.keep where the sphere may hold a band voxel (abs(g) < L * background).
     void cull(Thread_state& state, const float radius) const
     {
         const std::size_t count = state.positions.size();
         state.f_values.resize(count);
+        state.radii.assign(count, radius);
         state.lipschitz.resize(count);
         state.keep.resize(count);
         m_function.evaluate(state.positions, state.f_values, {}, state.scratch);
-        m_function.get_lipschitz(state.positions, radius, state.lipschitz, state.scratch);
+        m_function.get_lipschitz(state.positions, state.radii, state.lipschitz, state.scratch);
         state.statistics.evaluated_point_count += static_cast<std::int64_t>(count);
         for (std::size_t i = 0; i < count; ++i) {
             const float g = std::max(state.f_values[i], m_box_distance(state.positions[i]));
             const float l = std::max(state.lipschitz[i], 1.0f); // the box distance has bound 1
-            state.keep[i] = (std::abs(g) <= ((l * radius) + m_background));
+            state.lipschitz[i] = l;
+            state.keep[i] = (std::abs(g) <= (l * (radius + m_background)));
         }
     }
 
@@ -190,18 +194,21 @@ private:
         }
         cull(state, cell_radius(leaf_size));
 
-        // Copy the keep flags: rasterize_leaf() reuses the batch buffers.
-        std::array<bool, leaves_per_block> keep{};
+        // Copy the keep flags and bounds: rasterize_leaf() reuses the batch buffers.
+        std::array<bool, leaves_per_block>  keep{};
+        std::array<float, leaves_per_block> lipschitz{};
         std::copy(state.keep.begin(), state.keep.end(), keep.begin());
+        std::copy(state.lipschitz.begin(), state.lipschitz.end(), lipschitz.begin());
         for (std::size_t i = 0; i < leaves_per_block; ++i) {
             if (keep[i]) {
-                rasterize_leaf(leaf_origins[i], state);
+                rasterize_leaf(leaf_origins[i], lipschitz[i], state);
             }
         }
     }
 
-    // Step 3: the 512 voxels of one leaf in one batch.
-    void rasterize_leaf(const openvdb::Coord& leaf_origin, Thread_state& state) const
+    // Step 3: the 512 voxels of one leaf in one batch. The band is abs(g) < L * background, L the
+    // leaf's bound (>= 1): where the gradient exceeds 1, a voxel next to the surface has abs(g) > background.
+    void rasterize_leaf(const openvdb::Coord& leaf_origin, const float lipschitz, Thread_state& state) const
     {
         using Leaf = openvdb::FloatTree::LeafNodeType;
         ++state.statistics.kept_leaf_count;
@@ -214,15 +221,16 @@ private:
         m_function.evaluate(state.positions, state.f_values, {}, state.scratch);
         state.statistics.evaluated_point_count += static_cast<std::int64_t>(voxels_per_leaf);
 
-        bool in_band = false;
+        const float band    = lipschitz * m_background; // infinity: every voxel of the leaf is active
+        bool        in_band = false;
         for (std::size_t i = 0; i < voxels_per_leaf; ++i) {
             const float f = state.f_values[i];
             const float b = m_box_distance(state.positions[i]);
             const float g = std::max(f, b);
-            if (std::abs(g) < m_background) {
+            if (std::abs(g) < band) {
                 in_band = true;
             }
-            if ((b > f) && (std::abs(g) <= m_voxel_size)) {
+            if ((f < 0.0f) && (b > f) && (std::abs(g) <= m_voxel_size)) {
                 state.clipped = true;
             }
             state.f_values[i] = g;
@@ -232,14 +240,18 @@ private:
         }
 
         ++state.statistics.written_leaf_count;
+        // Stored as g / L, a lower bound of the distance that keeps the zero crossings of the leaf;
+        // clamped to +/- background (an infinite L stores g clamped).
+        const float scale = std::isinf(lipschitz) ? 1.0f : (1.0f / lipschitz);
         Leaf* leaf = state.tree->touchLeaf(leaf_origin);
         ERHE_VERIFY(leaf != nullptr);
         for (openvdb::Index offset = 0; offset < voxels_per_leaf; ++offset) {
-            const float g = state.f_values[offset];
-            if (std::abs(g) < m_background) {
-                leaf->setValueOn(offset, g);
+            const float g     = state.f_values[offset];
+            const float value = std::clamp(g * scale, -m_background, m_background);
+            if (std::abs(g) < band) {
+                leaf->setValueOn(offset, value);
             } else {
-                leaf->setValueOff(offset, std::clamp(g, -m_background, m_background));
+                leaf->setValueOff(offset, value);
             }
         }
     }
@@ -316,10 +328,11 @@ auto Grid::from_function(
         accumulate(statistics, state.statistics);
     }
 
-    // Step 5: signs of the tiles and inactive voxels, then a true distance for an inexact function.
+    // Step 5: signs of the tiles and inactive voxels, then a true distance for an inexact function
+    // or a clipped result (max(f, box_distance) is not a distance outside).
     openvdb::tools::signedFloodFill(tree);
     openvdb::tools::pruneLevelSet(tree);
-    if (!function.is_exact() && !tree.empty()) {
+    if ((!function.is_exact() || clipped) && !tree.empty()) {
         openvdb::FloatGrid::Ptr rebuilt = openvdb::tools::levelSetRebuild(
             *grid,
             0.0f,

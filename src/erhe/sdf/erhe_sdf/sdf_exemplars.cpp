@@ -136,7 +136,7 @@ public:
         }
         std::fill(ids.begin(), ids.end(), 0.0f);
     }
-    void get_lipschitz(std::span<const glm::vec3>, float, const std::span<float> bounds, Sdf_scratch&) const override
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, const std::span<float> bounds, Sdf_scratch&) const override
     {
         std::fill(bounds.begin(), bounds.end(), 1.0f);
     }
@@ -174,7 +174,7 @@ public:
         }
         std::fill(ids.begin(), ids.end(), 0.0f);
     }
-    void get_lipschitz(std::span<const glm::vec3>, float, const std::span<float> bounds, Sdf_scratch&) const override
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, const std::span<float> bounds, Sdf_scratch&) const override
     {
         std::fill(bounds.begin(), bounds.end(), 1.0f);
     }
@@ -225,7 +225,7 @@ public:
         }
         std::fill(ids.begin(), ids.end(), 0.0f);
     }
-    void get_lipschitz(std::span<const glm::vec3>, float, const std::span<float> bounds, Sdf_scratch&) const override
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, const std::span<float> bounds, Sdf_scratch&) const override
     {
         std::fill(bounds.begin(), bounds.end(), 1.0f);
     }
@@ -281,14 +281,14 @@ public:
 
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&                     scratch
     ) const override
     {
         const Sdf_scratch::Float_buffer b_bounds{scratch, centers.size()};
-        m_a->get_lipschitz(centers, radius, bounds, scratch);
-        m_b->get_lipschitz(centers, radius, b_bounds.get(), scratch);
+        m_a->get_lipschitz(centers, radii, bounds, scratch);
+        m_b->get_lipschitz(centers, radii, b_bounds.get(), scratch);
         for (std::size_t i = 0, end = centers.size(); i < end; ++i) {
             bounds[i] = std::max(bounds[i], b_bounds.get()[i]);
         }
@@ -517,7 +517,7 @@ public:
     }
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&                     scratch
     ) const override
@@ -527,7 +527,7 @@ public:
         for (std::size_t i = 0, end = centers.size(); i < end; ++i) {
             q[i] = centers[i] - m_translation;
         }
-        m_child->get_lipschitz(q, radius, bounds, scratch);
+        m_child->get_lipschitz(q, radii, bounds, scratch);
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
@@ -582,7 +582,7 @@ public:
     }
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&                     scratch
     ) const override
@@ -592,7 +592,7 @@ public:
         for (std::size_t i = 0, end = centers.size(); i < end; ++i) {
             q[i] = m_matrix * centers[i];
         }
-        m_child->get_lipschitz(q, radius, bounds, scratch);
+        m_child->get_lipschitz(q, radii, bounds, scratch);
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
@@ -650,17 +650,20 @@ public:
     }
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&                     scratch
     ) const override
     {
-        const Sdf_scratch::Vec3_buffer mapped{scratch, centers.size()};
-        const std::span<glm::vec3>     q = mapped.get();
+        const Sdf_scratch::Vec3_buffer  mapped       {scratch, centers.size()};
+        const Sdf_scratch::Float_buffer mapped_radii {scratch, centers.size()};
+        const std::span<glm::vec3>      q = mapped.get();
+        const std::span<float>          r = mapped_radii.get();
         for (std::size_t i = 0, end = centers.size(); i < end; ++i) {
             q[i] = centers[i] / m_scale;
+            r[i] = radii[i] / m_scale;
         }
-        m_child->get_lipschitz(q, radius / m_scale, bounds, scratch);
+        m_child->get_lipschitz(q, r, bounds, scratch);
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
@@ -721,27 +724,28 @@ public:
     }
     void get_lipschitz(
         const std::span<const glm::vec3> centers,
-        const float                      radius,
+        const std::span<const float>     radii,
         const std::span<float>           bounds,
         Sdf_scratch&                     scratch
     ) const override
     {
         // Local bound of the map over each sphere: 1 + |rate| * rho, rho the largest axis distance.
-        const std::size_t              count = centers.size();
-        const Sdf_scratch::Vec3_buffer mapped {scratch, count};
-        const Sdf_scratch::Float_buffer local{scratch, count};
-        const std::span<glm::vec3>     q = mapped.get();
-        const std::span<float>         l = local.get();
-        float                          largest_local = 1.0f;
+        // The child is queried on the image sphere (twist(center), l * radius) of each sphere.
+        const std::size_t               count = centers.size();
+        const Sdf_scratch::Vec3_buffer  mapped      {scratch, count};
+        const Sdf_scratch::Float_buffer mapped_radii{scratch, count};
+        const Sdf_scratch::Float_buffer local       {scratch, count};
+        const std::span<glm::vec3>      q = mapped.get();
+        const std::span<float>          r = mapped_radii.get();
+        const std::span<float>          l = local.get();
         for (std::size_t i = 0; i < count; ++i) {
             const glm::vec3 c   = centers[i];
-            const float     rho = glm::length(glm::vec2{c[m_u_axis], c[m_v_axis]}) + radius;
+            const float     rho = glm::length(glm::vec2{c[m_u_axis], c[m_v_axis]}) + radii[i];
             l[i] = 1.0f + (std::abs(m_rate) * rho);
             q[i] = twist(c);
-            largest_local = std::max(largest_local, l[i]);
+            r[i] = l[i] * radii[i];
         }
-        // One child radius per batch: the largest image radius of the batch's spheres.
-        m_child->get_lipschitz(q, largest_local * radius, bounds, scratch);
+        m_child->get_lipschitz(q, r, bounds, scratch);
         for (std::size_t i = 0; i < count; ++i) {
             bounds[i] *= l[i];
         }

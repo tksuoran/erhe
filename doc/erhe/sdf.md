@@ -14,13 +14,17 @@ doc/plans/geometry_graph/sdf3d.md.
   `std::shared_ptr<const Sdf_function>`. `evaluate(positions, distances, ids,
   scratch)` fills a batch of distances and, when `ids` is not empty, the
   material ids (the id of the nearest primitive by the Material Maker boolean
-  rules; 0 for a tree without a color node). `get_lipschitz(centers, radius,
-  bounds, scratch)` bounds the gradient length over each sphere (infinity
-  where the function is discontinuous there). `get_bounds()` is a
+  rules; 0 for a tree without a color node). `get_lipschitz(centers, radii,
+  bounds, scratch)` bounds the gradient length over each sphere
+  (`centers[i]`, `radii[i]`), infinity where the function is discontinuous
+  there; a domain operation with local bound `L_t` queries its child on
+  (`T(centers[i])`, `L_t * radii[i]`). `get_bounds()` is a
   conservative box of the negative region; an invalid (default) `Aabb` means
   unbounded, and an empty intersection is a zero-size box. `is_exact()` is
   true for a true distance on both sides, `get_dimension()` is 3, or 2 for a
-  profile that reads `positions.xy`. `emit_glsl(Sdf_glsl_emitter&)` writes
+  profile that reads `positions.xy`. A profile's `get_bounds()` is its box
+  in the xy plane with the z extent [0, 0]; the bounds test of a profile
+  compares the xy coordinates only. `emit_glsl(Sdf_glsl_emitter&)` writes
   the GLSL form. `evaluate_point()` is the single-point form for cold code.
 - Bounds helpers -- `is_unbounded()`, `bounds_union()`,
   `bounds_intersection()`, `bounds_grown()`, `bounds_transformed()`; each
@@ -30,17 +34,25 @@ doc/plans/geometry_graph/sdf3d.md.
   `std::vector<float>` buffers. `Sdf_scratch::Vec3_buffer` and
   `Sdf_scratch::Float_buffer` acquire a buffer of a given size in their
   constructor and release it in their destructor (scoped, last in first
-  out); capacity is kept, so steady-state batches allocate nothing. Each
+  out); a buffer grows only and is handed out as a span of the requested
+  size, so steady-state batches neither allocate nor refill. Each
   evaluating thread owns one scratch and passes it down the tree.
 - `Sdf_function_descriptor` -- one record per node type: `name` (the
   Material Maker name, also the factory type name), `label`, `group`,
   `inputs` (`Sdf_input_descriptor`: name, label, `Sdf_link_mode` single or
   multi link, `Sdf_accepted_dimension`), `parameters`
   (`Sdf_parameter_descriptor`: name, label, `Sdf_parameter_type` float /
-  vec3 / int / enum / bool, default `Sdf_parameter_value`, range, step, enum
-  labels; built with `make_float_parameter()`, `make_vec3_parameter()`,
-  `make_int_parameter()`, `make_enum_parameter()`), `make` and
+  vec3 / int / enum / bool / polyline, default `Sdf_parameter_value`, range,
+  step, enum labels; built with `make_float_parameter()`,
+  `make_vec3_parameter()`, `make_int_parameter()`, `make_enum_parameter()`,
+  `make_bool_parameter()`, `make_polyline_parameter()`), `make` and
   `sample_sets`.
+- Polyline parameters -- `polyline_value` holds a closed polyline
+  (`std::vector<glm::vec2>`, the last point joining the first). The editor
+  node fills it from the captured curve; it has no widget and is not
+  serialized. The descriptor's default is a closed polyline, so the table
+  suites and the cross-check cover the function without a curve.
+  `Sdf_parameter_values::get_polyline()` reads it.
 - `Sdf_make_function` -- `make(inputs, parameters)` builds the tree node
   from the input trees (in descriptor order; a null entry is unconnected) and
   an `Sdf_parameter_values`. `get_sdf_input(inputs, index)` returns the
@@ -97,7 +109,14 @@ text)` adds Material Maker `global` text once per name.
 `add_float_parameter()`, `add_vec3_parameter()` and `add_int_parameter()`
 place a value in the parameter block and return the GLSL expression that
 reads it; `set_body()` gives the statements of the function, with `p` its
-argument.
+argument. `add_vec4_array_parameter(values, capacity)` places a run of
+`capacity` contiguous `vec4` slots (the values, padded with zeros) and
+returns an `Sdf_glsl_array_parameter` (`first_slot`, `capacity`) whose
+`get_element(index)` is the GLSL expression of the slot at a GLSL int
+index, for a loop in the body. The fixed capacity keeps the source
+independent of the value count; the count goes in with
+`add_int_parameter()`. A polyline of up to 64 points packs two points per
+slot (`xy`, `zw`) in 32 slots.
 
 The parameter block is the uniform block `sdf_parameters` with the member
 `vec4 slots[256]` (`c_sdf_glsl_parameter_block`,
@@ -130,18 +149,24 @@ defaults and the parameters of every sample set:
   in spheres of radius 0.02, 0.1 and 0.4 stay under `get_lipschitz()`; an
   `is_exact()` function has unit gradient at 95 % of the points.
 
-`Sdf_scratch.reuses_capacity` checks the buffer reuse.
+`Sdf_scratch.reuses_capacity` checks the buffer reuse;
+`Sdf_parameter.bool_and_polyline_helpers` the bool and polyline parameters.
 
 `Sdf_glsl_emit.*` (deviceless) checks that a shared subtree and a library
 function are emitted once, that a parameter edit keeps source and hash and an
 enum or topology edit changes the hash, that a tree over the capacity is
-reported, and that every descriptor emits `sdf_map`.
+reported, that an array parameter takes contiguous zero-padded slots and a
+change of its value count keeps the source, and that every descriptor emits
+`sdf_map`.
 
 `Sdf_glsl.cross_check` in `erhe_graphics_gpu_tests`
 (`--gtest_filter='*Sdf_glsl.*/<name>'`) composes each descriptor, for the
-defaults and every sample set, with the test inputs into a compute shader,
-evaluates 262144 seeded points in [-1, 1]^3 and compares with `evaluate()`:
-distances within 1e-4 of the extent (2e-4), ids equal except at ties (a
+defaults, every sample set and each other value of every enum and bool
+parameter (one at a time over the defaults), with the test inputs into a
+compute shader, evaluates 262144 seeded points in [-1, 1]^3 and compares
+with `evaluate()`: distances within 1e-4 of the extent (2e-4) except at
+discontinuities (a point where `get_lipschitz()` over the sphere of radius
+2e-4 is infinite; at most 1 % of the points), ids equal except at ties (a
 point whose CPU id changes within 2e-4 along an axis; at most 1 % of the
 points). It logs samples per second of the CPU form (one thread, batches of
 4096) and of the GPU form (the dispatch timed with its submit and wait).

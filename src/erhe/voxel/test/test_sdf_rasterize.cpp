@@ -10,6 +10,8 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -46,7 +48,7 @@ public:
     }
     void get_lipschitz(
         std::span<const glm::vec3>,
-        float,
+        std::span<const float>,
         const std::span<float> bounds,
         erhe::sdf::Sdf_scratch&
     ) const override
@@ -109,6 +111,76 @@ void expect_closed_mesh(const erhe::voxel::Grid& grid)
     EXPECT_EQ(count_boundary_edges(geometry), 0u);
 }
 
+// Exact distance to the box shrunk by the band, as the rasterizer clips with it.
+auto shrunk_box_distance(const erhe::math::Aabb& box, const float shrink, const glm::vec3 p) -> float
+{
+    const glm::vec3 q = glm::abs(p - box.center()) - ((0.5f * box.diagonal()) - glm::vec3{shrink});
+    return glm::length(glm::max(q, glm::vec3{0.0f})) + std::min(std::max(q.x, std::max(q.y, q.z)), 0.0f);
+}
+
+auto floor_div(const int a, const int b) -> int
+{
+    const int q = a / b;
+    return (((a % b) != 0) && ((a < 0) != (b < 0))) ? (q - 1) : q;
+}
+
+// Leaves with a voxel in the rasterizer's band abs(g) < L * background, g = max(f, box distance) and
+// L the function's bound over the leaf sphere (at least 1), over the 32^3 blocks covering the box.
+auto get_reference_leaves(
+    const erhe::voxel::Grid_create_info& create_info,
+    const erhe::sdf::Sdf_function&       function,
+    const erhe::math::Aabb&              box
+) -> std::set<std::tuple<int, int, int>>
+{
+    const float      voxel_size = create_info.voxel_size;
+    const float      background = voxel_size * static_cast<float>(create_info.narrow_band_width);
+    const glm::ivec3 index_min{glm::floor(box.min / voxel_size)};
+    const glm::ivec3 index_max{glm::ceil (box.max / voxel_size)};
+    glm::ivec3 first{0};
+    glm::ivec3 last {0};
+    for (int axis = 0; axis < 3; ++axis) {
+        first[axis] = floor_div(index_min[axis], 32) * 32;
+        last [axis] = (floor_div(index_max[axis], 32) * 32) + 31;
+    }
+    const float leaf_offset = 3.5f * voxel_size;
+    const float leaf_radius = std::sqrt(3.0f) * leaf_offset;
+
+    std::set<std::tuple<int, int, int>> leaves;
+    erhe::sdf::Sdf_scratch scratch;
+    std::vector<glm::vec3> points;
+    std::vector<float>     values;
+    for (int lx = first.x; lx <= last.x; lx += 8) {
+        for (int ly = first.y; ly <= last.y; ly += 8) {
+            for (int lz = first.z; lz <= last.z; lz += 8) {
+                const glm::vec3 origin = glm::vec3{static_cast<float>(lx), static_cast<float>(ly), static_cast<float>(lz)} * voxel_size;
+                const std::array<glm::vec3, 1> center{origin + glm::vec3{leaf_offset}};
+                const std::array<float, 1>     radius{leaf_radius};
+                std::array<float, 1>           lipschitz{0.0f};
+                function.get_lipschitz(center, radius, lipschitz, scratch);
+                const float band = std::max(lipschitz[0], 1.0f) * background;
+                points.clear();
+                for (int x = 0; x < 8; ++x) {
+                    for (int y = 0; y < 8; ++y) {
+                        for (int z = 0; z < 8; ++z) {
+                            points.push_back(glm::vec3{static_cast<float>(lx + x), static_cast<float>(ly + y), static_cast<float>(lz + z)} * voxel_size);
+                        }
+                    }
+                }
+                values.resize(points.size());
+                function.evaluate(points, values, {}, scratch);
+                for (std::size_t i = 0; i < points.size(); ++i) {
+                    const float g = std::max(values[i], shrunk_box_distance(box, background, points[i]));
+                    if (std::abs(g) < band) {
+                        leaves.insert({lx, ly, lz});
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return leaves;
+}
+
 } // anonymous namespace
 
 TEST(Sdf_rasterize, sphere_matches_make_sphere)
@@ -160,33 +232,37 @@ TEST(Sdf_rasterize, twisted_box_loses_no_leaf)
     EXPECT_FALSE(result.clipped);
     EXPECT_FALSE(result.grid.is_empty());
 
-    // Dense reference: every leaf with a voxel inside the band.
-    const float      voxel_size = create_info.voxel_size;
-    const float      background = voxel_size * static_cast<float>(create_info.narrow_band_width);
-    const glm::ivec3 index_min{glm::floor(box.min / voxel_size)};
-    const glm::ivec3 index_max{glm::ceil (box.max / voxel_size)};
-    std::set<std::tuple<int, int, int>> reference_leaves;
-    erhe::sdf::Sdf_scratch  scratch;
-    std::vector<glm::vec3>  row;
-    std::vector<float>      distances;
-    for (int x = index_min.x; x <= index_max.x; ++x) {
-        for (int y = index_min.y; y <= index_max.y; ++y) {
-            row.clear();
-            for (int z = index_min.z; z <= index_max.z; ++z) {
-                row.push_back(glm::vec3{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)} * voxel_size);
-            }
-            distances.resize(row.size());
-            twisted->evaluate(row, distances, {}, scratch);
-            for (std::size_t i = 0; i < row.size(); ++i) {
-                if (std::abs(distances[i]) < background) {
-                    const int z = index_min.z + static_cast<int>(i);
-                    reference_leaves.insert({x & ~7, y & ~7, z & ~7});
-                }
-            }
-        }
-    }
+    // Dense reference: every leaf with a voxel inside the band, by the rasterizer's criterion.
+    const std::set<std::tuple<int, int, int>> reference_leaves = get_reference_leaves(create_info, *twisted, box);
     EXPECT_EQ(result.statistics.written_leaf_count, static_cast<std::int64_t>(reference_leaves.size()));
     EXPECT_LT(result.statistics.kept_leaf_count, result.statistics.block_count * 64);
+}
+
+TEST(Sdf_rasterize, steep_twist_gives_closed_mesh)
+{
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    const Function_ptr box_function = make_function("sdf3d_box", {}, {{"sx", 1.0f}, {"sy", 0.3f}, {"sz", 1.0f}, {"r", 0.0f}});
+    const Function_ptr twisted      = make_function("twist", {box_function}, {{"angle", 360.0f}}, {{"axis", 1}});
+
+    // Near the vertical edges the gradient exceeds the band width in voxels: without the
+    // distance band whole leaves across the surface stay unwritten (volume about 0.1 of the box).
+    {
+        erhe::sdf::Sdf_scratch         scratch;
+        const std::array<glm::vec3, 1> center{glm::vec3{1.0f, 0.0f, 1.0f}};
+        const std::array<float, 1>     radius{create_info.voxel_size};
+        std::array<float, 1>           lipschitz{0.0f};
+        twisted->get_lipschitz(center, radius, lipschitz, scratch);
+        ASSERT_GT(lipschitz[0], static_cast<float>(create_info.narrow_band_width));
+    }
+
+    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *twisted, erhe::math::Aabb{});
+    const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(create_info, *twisted, box);
+    EXPECT_FALSE(result.clipped);
+    expect_closed_mesh(result.grid);
+
+    // Twist preserves volume: the untwisted box.
+    const float expected = 2.0f * 0.6f * 2.0f;
+    EXPECT_NEAR(result.grid.get_volume(), expected, 0.02f * expected);
 }
 
 TEST(Sdf_rasterize, plane_gives_closed_clipped_mesh)

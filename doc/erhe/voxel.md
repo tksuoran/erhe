@@ -38,26 +38,33 @@ the exact distance to `box` shrunk inward by the narrow band. The zero set of
 `g` is closed inside the box for every `f`: an unbounded function or a box
 too small for the shape gives a shape cut flat at the shrunk box.
 `clipped` is true when a voxel within one voxel of the surface takes its
-value from `box_distance`.
+value from `box_distance` where `f` is negative (the box cuts the interior).
+The band is defined in distance: a voxel is in the band when
+`abs(g) < L * background`, `L` the bound of its leaf, so a function whose
+gradient exceeds 1 still has every voxel next to its surface in the band.
 
 1. The box is covered with blocks of 32^3 voxels aligned to the OpenVDB leaf
    lattice. `g` is evaluated at the block centers in one batch and
    `get_lipschitz` over their bounding spheres (radius `R`, the half
    diagonal of the voxel centers); a block is kept when
-   `abs(g) <= L * R + background`, with `L` the larger of the function's
+   `abs(g) <= L * (R + background)`, with `L` the larger of the function's
    bound and 1 (the bound of `box_distance`). An infinite bound keeps the
    block.
 2. The 64 leaves (8^3 voxels) of a kept block are tested the same way.
 3. The 512 voxels of a kept leaf are evaluated in one batch. A leaf with a
-   value inside the band is written: voxels inside the band active, the
-   others inactive at +/- background.
+   voxel inside the band is written: voxels inside the band active, the
+   others inactive. Each voxel stores `g / L` (a lower bound of the
+   distance, with the zero crossings of `g` inside the leaf) clamped to
+   +/- background; with an infinite `L` every voxel is active and stores
+   `g` clamped.
 4. Blocks run under `tbb::parallel_for` in tasks of 8; each thread owns an
    OpenVDB tree and an `erhe::sdf::Sdf_scratch`, and its batch buffers keep
    their capacity, so the evaluation allocates nothing in steady state. The
    trees are merged afterwards (leaves are disjoint).
 5. The tree is sign-flood-filled and pruned. When `function.is_exact()` is
-   false, `openvdb::tools::levelSetRebuild` replaces the grid with one that
-   holds a true distance, so `offset` and `smooth` see a level set.
+   false or the result is clipped (`g` is not a distance outside the box),
+   `openvdb::tools::levelSetRebuild` replaces the grid with one that holds
+   a true distance, so `offset` and `smooth` see a level set.
 
 The work is proportional to the surface area in voxels where the Lipschitz
 bound is finite, and to the box volume where it is infinite.

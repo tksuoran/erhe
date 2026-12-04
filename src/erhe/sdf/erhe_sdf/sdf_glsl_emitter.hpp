@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -29,6 +30,17 @@ public:
     bool                   over_capacity  {false};
 };
 
+// A run of `capacity` contiguous vec4 slots starting at first_slot.
+class Sdf_glsl_array_parameter
+{
+public:
+    std::size_t first_slot{0};
+    std::size_t capacity  {0};
+
+    // GLSL expression of the vec4 at the GLSL int expression `index`.
+    [[nodiscard]] auto get_element(std::string_view index) const -> std::string;
+};
+
 // Composes the GLSL form of a function tree (doc/erhe/sdf.md "GLSL emitter").
 class Sdf_glsl_emitter
 {
@@ -45,6 +57,10 @@ public:
     [[nodiscard]] auto add_float_parameter(float value) -> std::string;
     [[nodiscard]] auto add_vec3_parameter (glm::vec3 value) -> std::string;
     [[nodiscard]] auto add_int_parameter  (int value) -> std::string;
+
+    // `values` padded with zeros to `capacity` slots; a fixed capacity keeps the source
+    // independent of the value count (pass the count with add_int_parameter()).
+    [[nodiscard]] auto add_vec4_array_parameter(std::span<const glm::vec4> values, std::size_t capacity) -> Sdf_glsl_array_parameter;
 
     // Statements of the function of the node being emitted; `p` is its vec3 argument.
     void set_body(std::string_view body);

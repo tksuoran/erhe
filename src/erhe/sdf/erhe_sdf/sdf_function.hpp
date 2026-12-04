@@ -27,8 +27,10 @@ public:
         // Inner vectors keep their heap storage when the outer vector reallocates.
         std::vector<T>& buffer = m_buffers[m_depth];
         ++m_depth;
-        buffer.resize(count);
-        return std::span<T>{buffer};
+        if (buffer.size() < count) { // grow only: alternating sizes at one depth do not refill
+            buffer.resize(count);
+        }
+        return std::span<T>{buffer}.first(count);
     }
     void release_to(const std::size_t depth)
     {
@@ -115,11 +117,11 @@ public:
         Sdf_scratch&               scratch
     ) const = 0;
 
-    // Bound on the gradient length over each sphere (centers[i], radius);
+    // Bound on the gradient length over each sphere (centers[i], radii[i]);
     // sdf_infinity where the function is discontinuous inside the sphere.
     virtual void get_lipschitz(
         std::span<const glm::vec3> centers,
-        float                      radius,
+        std::span<const float>     radii,
         std::span<float>           bounds,
         Sdf_scratch&               scratch
     ) const = 0;

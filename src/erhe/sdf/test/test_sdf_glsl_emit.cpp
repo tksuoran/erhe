@@ -13,6 +13,7 @@
 namespace {
 
 using erhe::sdf::Sdf_function;
+using erhe::sdf::Sdf_glsl_array_parameter;
 using erhe::sdf::Sdf_function_descriptor;
 using erhe::sdf::Sdf_glsl_emitter;
 using erhe::sdf::Sdf_glsl_program;
@@ -71,6 +72,47 @@ auto enum_value(const int index) -> Sdf_parameter_value
 {
     return Sdf_parameter_value{.int_value = index};
 }
+
+// A polyline consumer: two points per vec4 slot, the point count as an int parameter.
+class Test_polyline_function : public Sdf_function
+{
+public:
+    static constexpr std::size_t slot_capacity = 32; // 64 points
+
+    Test_polyline_function(std::vector<glm::vec2> points, Sdf_glsl_array_parameter& out_array)
+        : m_points{std::move(points)}, m_out_array{out_array}
+    {
+    }
+
+    void evaluate(std::span<const glm::vec3>, std::span<float>, std::span<float>, erhe::sdf::Sdf_scratch&) const override {}
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, std::span<float>, erhe::sdf::Sdf_scratch&) const override {}
+    auto get_bounds() const -> erhe::math::Aabb override { return erhe::math::Aabb{}; }
+    auto is_exact  () const -> bool override { return false; }
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
+    {
+        std::vector<glm::vec4> packed((m_points.size() + 1) / 2, glm::vec4{0.0f});
+        for (std::size_t i = 0, end = m_points.size(); i < end; ++i) {
+            packed[i / 2][static_cast<glm::length_t>(2 * (i % 2))]     = m_points[i].x;
+            packed[i / 2][static_cast<glm::length_t>(2 * (i % 2) + 1)] = m_points[i].y;
+        }
+        const std::string scale = emitter.add_float_parameter(2.0f);
+        const std::string count = emitter.add_int_parameter(static_cast<int>(m_points.size()));
+        m_out_array = emitter.add_vec4_array_parameter(packed, slot_capacity);
+        emitter.set_body(
+            "    float d = 1.0e9;\n"
+            "    for (int i = 0; i < " + count + "; ++i) {\n"
+            "        vec4 pair = " + m_out_array.get_element("i / 2") + ";\n"
+            "        vec2 point = ((i % 2) == 0) ? pair.xy : pair.zw;\n"
+            "        d = min(d, length(p.xy - point));\n"
+            "    }\n"
+            "    return vec2(d * " + scale + ", 0.0);\n"
+        );
+    }
+
+private:
+    std::vector<glm::vec2>    m_points;
+    Sdf_glsl_array_parameter& m_out_array;
+};
 
 } // anonymous namespace
 
@@ -156,6 +198,41 @@ TEST(Sdf_glsl_emit, over_capacity_reported)
     const Sdf_glsl_program over = emit(*make("sdf3d_translate", {fits}, {}));
     EXPECT_EQ(over.parameter_slots.size(), erhe::sdf::sdf_glsl_parameter_capacity + 1);
     EXPECT_TRUE(over.over_capacity);
+}
+
+TEST(Sdf_glsl_emit, array_parameter_takes_contiguous_slots)
+{
+    const std::vector<glm::vec2> triangle{{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}};
+    const std::vector<glm::vec2> square  {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}, {0.0f, -1.0f}};
+
+    Sdf_glsl_array_parameter array_a;
+    Sdf_glsl_array_parameter array_b;
+    const Function_ptr       sphere = make("sdf3d_sphere", {}, {});
+    const Function_ptr       a      = make("sdf3d_boolean", {sphere, std::make_shared<Test_polyline_function>(triangle, array_a)}, {});
+    const Function_ptr       b      = make("sdf3d_boolean", {sphere, std::make_shared<Test_polyline_function>(square,   array_b)}, {});
+    const Sdf_glsl_program   program_a = emit(*a);
+    const Sdf_glsl_program   program_b = emit(*b);
+
+    // Slot 0: the sphere radius, the scale and the count; then the 32 array slots.
+    EXPECT_EQ(array_a.first_slot, 1u);
+    EXPECT_EQ(array_a.capacity, Test_polyline_function::slot_capacity);
+    ASSERT_EQ(program_a.parameter_slots.size(), 1u + Test_polyline_function::slot_capacity);
+    EXPECT_EQ(program_a.parameter_slots[1], glm::vec4(0.0f, 0.0f, 1.0f, 0.0f));
+    EXPECT_EQ(program_a.parameter_slots[2], glm::vec4(0.0f, 1.0f, 0.0f, 0.0f));
+    for (std::size_t i = 3; i < program_a.parameter_slots.size(); ++i) {
+        EXPECT_EQ(program_a.parameter_slots[i], glm::vec4{0.0f}) << "slot " << i;
+    }
+    EXPECT_EQ(
+        array_a.get_element("i / 2"),
+        std::string{erhe::sdf::c_sdf_glsl_parameter_block} + "." + erhe::sdf::c_sdf_glsl_parameter_member + "[1 + (i / 2)]"
+    );
+    EXPECT_EQ(count_occurrences(program_a.source, array_a.get_element("i / 2")), 1u) << program_a.source;
+
+    // A different point count changes only the slots.
+    EXPECT_EQ(program_a.source,      program_b.source);
+    EXPECT_EQ(program_a.source_hash, program_b.source_hash);
+    EXPECT_NE(program_a.parameter_slots, program_b.parameter_slots);
+    EXPECT_EQ(program_b.parameter_slots[3], glm::vec4(0.0f, -1.0f, 0.0f, 0.0f));
 }
 
 TEST(Sdf_glsl_emit, every_descriptor_emits_sdf_map)
