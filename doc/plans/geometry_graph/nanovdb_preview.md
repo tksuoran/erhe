@@ -422,7 +422,6 @@ above (the vendored header of P0 is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| V3 | Phase 4. Written and uncommitted in `../erhe-worker-a`; waits on the fork: `PNanoVDB.h` sizes the `pnanovdb_grid_type_*` const arrays (line 1165 on) and `pnanovdb_grid_type_constants` (line 1913) by `PNANOVDB_GRID_TYPE_CAP` 32 but gives 28 initializers, which GLSL rejects (ruling R3). After the `GIT_TAG` bump: copy the fixed header over the vendored one, delete the worktree's `spirv_cache/` entries of the `Pnanovdb` test, re-run its row | M | `opus` | V2 |
 | E2 | The grid leaf (D11, D14), the conversion cache in `Grid_function`, `Sdf_grid_function.emit_glsl_*`, `Sdf_grid_glsl.cross_check` (D17) with the helper moved into `erhe::gpu_test_support` | M | `opus` | V2, V3, E1 |
 | R1 | Phase 6 in the renderer: D7 - D10, D16, the status and its text, both fragment shaders, the release calls | L | `opus` | E2 |
 | R2 | The `grids` group of D18 in `scripts/sdf_function_verify.py` | M | `sonnet` | R1 |
@@ -440,7 +439,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 3 | V3 (waits on the fork fix) | - |
 | 4 | E2 | - |
 | 5 | R1 | M1 |
 | 6 | R2 | - |
