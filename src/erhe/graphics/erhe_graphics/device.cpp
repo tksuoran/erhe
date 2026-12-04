@@ -12,6 +12,7 @@
 #if defined(ERHE_SPIRV)
 #   include "erhe_graphics/shader_variant_report.hpp"
 #   include "erhe_graphics/spirv_cache.hpp"
+#   include "glslang/Public/ShaderLang.h"
 #endif
 #include "erhe_graphics/surface.hpp"
 #include "erhe_graphics/swapchain.hpp"
@@ -72,6 +73,18 @@ auto make_present_calibration_store(const Graphics_config& graphics_config) -> s
 }
 
 } // anonymous namespace
+
+#if defined(ERHE_SPIRV)
+Device::Glslang_process::Glslang_process()
+{
+    glslang::InitializeProcess();
+}
+
+Device::Glslang_process::~Glslang_process() noexcept
+{
+    glslang::FinalizeProcess();
+}
+#endif
 
 Device::Device(
     const Surface_create_info&      surface_create_info,

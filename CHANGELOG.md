@@ -570,6 +570,12 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::graphics`: each `Device` holds a `glslang::InitializeProcess()` reference for its lifetime, so glslang's
+  built-in symbol tables live in its process pool instead of the first compiling thread's (`doc/erhe/vulkan_backend.md`).
+- `erhe::graphics`: `Base_render_pipeline::get_pipeline_for()` and `find_pipeline_for()` hash the variant key in place;
+  a hit copies no create info and allocates nothing (`doc/erhe/graphics.md`).
+- `erhe::graphics`: the `Spirv_cache` temporary file name carries the thread as well as the process, so two threads
+  storing one key do not collide.
 - `erhe::physics`: a character's floor sticking follows the set velocity - it sticks unless the velocity, relative to
   the ground's, has a part out of the floor's normal (a jump), so a character walking along the ground stays on it
   over crests - and no longer lands it on ground too steep to walk with no walkable ground within `max_climb` below,

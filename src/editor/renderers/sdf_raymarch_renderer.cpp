@@ -499,11 +499,13 @@ auto Sdf_raymarch_renderer::create_variant(
     );
 }
 
+auto Sdf_raymarch_renderer::Variant_key::is_same(const Variant_key& other) const -> bool
+{
+    return (source_hash == other.source_hash) && (front_face_flip == other.front_face_flip) && is_same_format(format, other.format);
+}
+
 auto Sdf_raymarch_renderer::request_variant(const Sdf_raymarch_program& program, const Variant_key& key) -> erhe::graphics::Render_pipeline*
 {
-    const auto is_key = [&key](const Variant_key& entry) -> bool {
-        return (entry.source_hash == key.source_hash) && (entry.front_face_flip == key.front_face_flip) && is_same_format(entry.format, key.format);
-    };
     {
         const std::lock_guard<std::mutex> lock{m_cache_mutex};
         const bool known_format = std::any_of(
@@ -513,12 +515,12 @@ auto Sdf_raymarch_renderer::request_variant(const Sdf_raymarch_program& program,
         if (!known_format) {
             m_viewport_formats.push_back(key.format);
         }
-        if (std::any_of(m_failed_variants.begin(), m_failed_variants.end(), is_key)) {
+        if (std::any_of(m_failed_variants.begin(), m_failed_variants.end(), [&key](const Variant_key& entry) -> bool { return entry.is_same(key); })) {
             return nullptr;
         }
         if (m_device.supports_worker_contexts()) {
             ++m_skipped_draw_count;
-            if (std::any_of(m_pending_variants.begin(), m_pending_variants.end(), is_key)) {
+            if (std::any_of(m_pending_variants.begin(), m_pending_variants.end(), [&key](const Variant_key& entry) -> bool { return entry.is_same(key); })) {
                 return nullptr;
             }
             m_pending_variants.push_back(key);
@@ -557,7 +559,7 @@ void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_program& program, c
     std::erase_if(
         m_pending_variants,
         [&key](const Variant_key& entry) -> bool {
-            return (entry.source_hash == key.source_hash) && (entry.front_face_flip == key.front_face_flip) && is_same_format(entry.format, key.format);
+            return entry.is_same(key);
         }
     );
     if (pipeline == nullptr) {

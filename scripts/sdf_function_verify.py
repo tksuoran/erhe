@@ -95,9 +95,15 @@ meanwhile, and its reply follows the line and carries the grid function
 without warnings. No reply takes longer than 1 s, the line names a
 worker thread (a device with worker contexts: every Vulkan build), and the
 thumbnail then draws (one capture_screenshot, responsive_thumbnail.png in
---preview-dir). The compile milliseconds are printed. A cold run is the
-caller's recipe: no spirv_cache/ and pipeline_cache/ in the working
-directory, MESA_SHADER_CACHE_DISABLE=true.
+--preview-dir). The compile milliseconds are printed, and a compile under
+500 ms fails the group: a cold run is the caller's recipe, no spirv_cache/
+and pipeline_cache/ in the working directory, MESA_SHADER_CACHE_DISABLE=true.
+The tree then feeds an sdf_raymarch bound to a scene node and draws in
+render_scene_image. Run alone, the editor has met no format, so a task logs
+"built viewport variant" for the tree's viewport program and the capture
+renders again (D24, D26); after the preview or grids group the program
+pre-creates the variant and the capture renders once. get_async_status
+then reports raymarch_variants 0.
 
 Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
@@ -751,7 +757,7 @@ RAYMARCH_GRAPH_NAME = "SDF Raymarch Check"
 RAYMARCH_CAMERA     = {"eye": [1.2, 0.9, 1.5], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
 
 
-def raymarch_coverage(editor, scene, image_dir, name):
+def raymarch_coverage(editor, scene, image_dir, name, timeout_s=10.0):
     """The pixels a linear base color debug render of the scene covers (no MSAA: uncovered pixels are NaN)."""
     os.makedirs(image_dir, exist_ok=True)
     path = os.path.join(image_dir, name)
@@ -759,7 +765,7 @@ def raymarch_coverage(editor, scene, image_dir, name):
         os.remove(path)
     editor.wait_idle()
     editor.call("render_scene_image", {"scene": scene, "camera": RAYMARCH_CAMERA, "width": 320, "height": 240, "output": "linear",
-                                       "shader_debug": 37, "msaa_samples": 0, "path": path})
+                                       "shader_debug": 37, "msaa_samples": 0, "path": path}, timeout_s=timeout_s)
     return pfm_coverage(path) if os.path.isfile(path) else None
 
 
@@ -1353,7 +1359,11 @@ def run_grids(editor, image_dir):
 
 RESPONSIVE_TIMEOUT   = 120.0
 RESPONSIVE_MAX_REPLY = 1.0
+# Under this the thumbnail compile came from a warm cache and the group proves nothing.
+RESPONSIVE_COLD_MS   = 500
 THUMBNAIL_BUILT      = re.compile(r"built thumbnail program ([0-9a-f]{16}) in (\d+) ms on (the main thread|a worker thread)")
+VIEWPORT_BUILT       = re.compile(r"built viewport program ([0-9a-f]{16}) in")
+CAPTURE_RENDERS_AGAIN = "a raymarch draw waits for its pipeline variant, the view renders again"
 
 
 def log_text_after(offset):
@@ -1365,8 +1375,10 @@ def log_text_after(offset):
         return ""
 
 
-def run_responsive(editor, image_dir):
-    """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers."""
+def run_responsive(editor, image_dir, formats_met):
+    """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers.
+
+    formats_met: an earlier group of this editor drew a raymarch into render_scene_image (D24 pre-creates its variant)."""
     editor.call("reset_editor_state")
     editor.wait_idle()
     if not has_rasterize(editor):
@@ -1431,6 +1443,8 @@ def run_responsive(editor, image_dir):
     check(f"no get_async_status reply took longer than {RESPONSIVE_MAX_REPLY} s", longest <= RESPONSIVE_MAX_REPLY,
           f"longest {longest:.3f} s over {replies} replies")
     check("the thumbnail program is built on a worker thread", match.group(3) == "a worker thread", match.group(0))
+    check(f"the thumbnail program compile is cold (at least {RESPONSIVE_COLD_MS} ms)", int(match.group(2)) >= RESPONSIVE_COLD_MS,
+          f"{match.group(2)} ms: remove spirv_cache/ and pipeline_cache/ and set MESA_SHADER_CACHE_DISABLE=true before the run")
 
     # The thumbnail draws: its buffer is uploaded when the run finishes (grids case 1).
     counts = wait_log_counts(editor, marker, uploaded=1)
@@ -1444,6 +1458,35 @@ def run_responsive(editor, image_dir):
     editor.call("capture_screenshot", {"path": thumbnail_path})
     check("capture_screenshot writes the graph window with the grid thumbnail",
           os.path.isfile(thumbnail_path) and (os.path.getsize(thumbnail_path) > 0), thumbnail_path)
+
+    # D24, D26: the tree in a viewport. With no format met, the viewport program pre-creates no variant: the
+    # render_scene_image draw requests it, a task builds it, and the capture renders again.
+    graph = Graph(editor)
+    viewport_marker = log_offset()
+    raymarch = graph.add("sdf_raymarch")["id"]
+    graph.connect(from_grid, 0, raymarch, 0)
+    editor.call("create_node", {"name": "responsive raymarch", "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": "responsive raymarch", "graph_mesh": GRAPH_NAME})
+    node, _ = wait_node(editor, graph, raymarch, lambda n: not warnings_of(n))
+    # A cold variant takes seconds (RADV without its shader cache); the capture defers until it exists.
+    covered = raymarch_coverage(editor, scene, image_dir, "responsive_viewport.pfm", timeout_s=RESPONSIVE_TIMEOUT)
+    check("the grid tree's sdf_raymarch draws in render_scene_image",
+          (not warnings_of(node)) and (covered is not None) and (len(covered) > 100),
+          f"warnings={warnings_of(node)} pixels={None if covered is None else len(covered)}")
+    viewport_text = log_text_after(viewport_marker)
+    viewport_match = VIEWPORT_BUILT.search(viewport_text)
+    check("the grid tree's viewport program is built", viewport_match is not None)
+    if viewport_match is not None:
+        variant_built = f"built viewport variant {viewport_match.group(1)}" in viewport_text
+        if formats_met:
+            check("a met format: the viewport program pre-created the variant, the capture renders once",
+                  (not variant_built) and (CAPTURE_RENDERS_AGAIN not in viewport_text), f"variant line {variant_built}")
+        else:
+            check(f"no format met: a task builds viewport variant {viewport_match.group(1)}", variant_built)
+            check("... and render_scene_image renders again once it exists (D26)", CAPTURE_RENDERS_AGAIN in viewport_text)
+    status = editor.call("get_async_status")
+    check("get_async_status reports raymarch_variants 0", status.get("raymarch_variants") == 0, f"{status.get('raymarch_variants')}")
 
 
 def main():
@@ -1478,7 +1521,8 @@ def main():
         if run_all or args.only_curves:
             run_curves(editor)
         if run_all or args.only_responsive:
-            run_responsive(editor, args.preview_dir)
+            # The preview and grids groups draw raymarches into render_scene_image first.
+            run_responsive(editor, args.preview_dir, formats_met=(run_all or args.only_preview or args.only_grids))
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

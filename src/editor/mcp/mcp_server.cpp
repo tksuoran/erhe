@@ -704,7 +704,7 @@ auto Mcp_server::process_queued_requests() -> int
         }
 
         if (m_defer_current_request) {
-            // The handler needs a rendered frame before it can answer (see
+            // The handler needs a later frame (a render, a finished run) to answer (see
             // the m_deferred_requests member comment): park the request,
             // promise unsettled, and re-run it on the next frame's pass.
             m_defer_current_request = false;
@@ -1350,7 +1350,7 @@ auto Mcp_server::action_batch(const json& args) -> std::string
             // Deferral re-runs a whole queued request on the next frame;
             // that cannot be honored for one call inside a batch.
             m_defer_current_request = false;
-            sub_result = make_error_content("Tool '" + tool + "' needs a rendered frame and cannot run inside a batch; call it on its own");
+            sub_result = make_error_content("Tool '" + tool + "' waits for a later frame (a render or a running evaluation) and cannot wait inside a batch; call it on its own");
         }
 
         // Sub-results are the handlers' MCP content envelopes; unwrap the

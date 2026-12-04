@@ -605,7 +605,14 @@ environment and the linked glslang version. `glsl_to_spirv.cpp` keeps those
 settings at file scope and computes the hash once per process, so a settings
 change or a glslang bump changes the key by itself; nothing is bumped by
 hand. `Spirv_cache::put` writes a temporary file and renames it over the
-entry, so a crash mid-write never leaves a partial `.spv` in the directory.
+entry, so a crash mid-write never leaves a partial `.spv` in the directory;
+the temporary file's name carries the process and the thread, so two
+threads storing one key write separate files. Each `Device` holds one
+`glslang::InitializeProcess()` reference from before its backend is
+created until after it is destroyed (glslang counts the references under
+its own mutex), so the built-in symbol tables live in glslang's process
+pool, shared by every compiling thread, and several devices in one
+process share them.
 The build-state machine (`init -> shader_compilation_started ->
 program_link_started -> ready`) returns early when a stage is already
 complete, so re-running compile/link is idempotent.

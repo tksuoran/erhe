@@ -1023,6 +1023,19 @@ public:
 private:
     [[nodiscard]] auto make_display_refresh_resolver(const Graphics_config& graphics_config) -> std::unique_ptr<Display_refresh_resolver>;
 
+#if defined(ERHE_SPIRV)
+    // One glslang::InitializeProcess() reference per device; glslang counts them under its own mutex.
+    class Glslang_process
+    {
+    public:
+        Glslang_process();
+        ~Glslang_process() noexcept;
+        Glslang_process(const Glslang_process&) = delete;
+        void operator=(const Glslang_process&) = delete;
+    };
+    // First member: initialized before and finalized after every compile of m_impl.
+    Glslang_process              m_glslang_process;
+#endif
     Device_message_callback      m_device_message_callback{};
     // Owned through unique_ptr so this header forward-declares their
     // types: Frame_time_recorder brings <chrono>, the caches <filesystem>

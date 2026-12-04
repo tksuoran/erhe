@@ -150,8 +150,8 @@ void Scene_image_view::prepare_composition(const uint64_t frame_index, const std
     if (!scene_root || !m_camera || (m_viewport.width < 1) || (m_viewport.height < 1)) {
         return;
     }
-    // The view renders in the first frame it prepares (has_rendered()): its LOD capture is that frame's.
-    if (!m_lod_capture_objects.empty() && !m_lod_capture_frame.has_value()) {
+    // The LOD capture is the kept frame's: the first prepared one, or a later one while skipped raymarch draws wait (D26).
+    if (!m_lod_capture_objects.empty() && (!m_lod_capture_frame.has_value() || m_waiting_for_raymarch_variants)) {
         erhe::scene_renderer::Draw_list_scene* const draw_list_scene = scene_root->get_draw_list_scene();
         if (draw_list_scene != nullptr) {
             draw_list_scene->request_lod_level_capture(m_lod_capture_objects, frame_index);

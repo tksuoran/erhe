@@ -164,6 +164,8 @@ private:
         std::uint64_t                          source_hash{0};
         erhe::graphics::Render_pass_format     format;
         erhe::graphics::Front_face_flip        front_face_flip{erhe::graphics::Front_face_flip::disabled};
+
+        [[nodiscard]] auto is_same(const Variant_key& other) const -> bool;
     };
 
     void write_parameters(std::span<std::byte> span, const Sdf_raymarch_input& input) const;

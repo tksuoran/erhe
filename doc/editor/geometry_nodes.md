@@ -186,7 +186,10 @@ contexts the draw creates the pipeline in place. The pending count is the
 `App_context::get_async_in_flight_count()`; the editor drains the executor
 at shutdown before the renderer goes. A `render_scene_image` view whose
 render skipped a draw this way renders again once nothing is pending, so the
-image holds the function. Each task logs the source hash, the flip and the
+image holds the function; the deferred request counts a variant being built
+as progress, so a cold build longer than the MCP request timeout does not
+expire it. Its LOD capture is requested again for each
+frame it prepares while it waits, so the capture is the kept frame's. Each task logs the source hash, the flip and the
 milliseconds. `Sdf_raymarch_renderer` is an `App_context` part shared by the
 thumbnails and the viewport pass. An `sdf_raymarch` node inside a group asset does
 not publish; the group node shows a warning when its subgraph holds one.

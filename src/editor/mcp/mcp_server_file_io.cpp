@@ -31,6 +31,7 @@
 #include "parsers/gltf_extensions_export.hpp"
 #include "parsers/physics_export.hpp"
 #include "prefabs/prefab_library.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/scene_id_capture.hpp"
 #include "scene/scene_image_capture.hpp"
 #include "scene/scene_root.hpp"
@@ -1896,6 +1897,10 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
     if (continuation) {
         const Scene_image_capture_state state = m_scene_image_capture->poll();
         if ((state == Scene_image_capture_state::rendering) || (state == Scene_image_capture_state::in_flight)) {
+            // A raymarch variant being built is progress: the capture renders again once it exists (D26).
+            if ((m_context.sdf_raymarch_renderer != nullptr) && (m_context.sdf_raymarch_renderer->get_pending_variant_count() != 0)) {
+                mark_current_request_progress();
+            }
             m_defer_current_request = true;
             return {};
         }

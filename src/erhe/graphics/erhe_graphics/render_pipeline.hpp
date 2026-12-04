@@ -203,7 +203,15 @@ public:
     Base_render_pipeline_create_info data;
 
 private:
-    [[nodiscard]] auto get_variant(const Render_pipeline_create_info& create_info) -> Render_pipeline*;
+    [[nodiscard]] auto find_variant   (uint64_t hash) const -> Render_pipeline*;
+    [[nodiscard]] auto create_variant (uint64_t hash, const Render_pipeline_create_info& create_info) -> Render_pipeline*;
+    [[nodiscard]] auto hash_format_key(
+        const Render_pass_format&              format,
+        const Shader_stages*                   shader_stages,
+        const Vertex_input_state*              vertex_input,
+        const erhe::dataformat::Vertex_format* vertex_format,
+        Front_face_flip                        front_face_flip
+    ) const -> uint64_t;
 
     Device*                                                        m_device{nullptr};
     mutable std::mutex                                             m_mutex;

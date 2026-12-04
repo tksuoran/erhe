@@ -10,6 +10,7 @@
 #include <functional>
 #include <sstream>
 #include <iomanip>
+#include <thread>
 
 #if defined(_WIN32)
 #   ifndef WIN32_LEAN_AND_MEAN
@@ -41,12 +42,14 @@ auto shader_type_string(Shader_type type) -> const char*
 // Process-unique suffix for the temporary file put() writes before the
 // atomic rename, so two processes storing the same entry never share a
 // temporary file.
-auto process_suffix() -> std::string
+// Process and thread: two threads storing the same key write separate files.
+auto temporary_suffix() -> std::string
 {
+    const std::size_t thread_hash = std::hash<std::thread::id>{}(std::this_thread::get_id());
 #if defined(_WIN32)
-    return std::to_string(static_cast<unsigned long>(GetCurrentProcessId()));
+    return fmt::format("{}.{:x}", static_cast<unsigned long>(GetCurrentProcessId()), thread_hash);
 #else
-    return std::to_string(static_cast<long>(getpid()));
+    return fmt::format("{}.{:x}", static_cast<long>(getpid()), thread_hash);
 #endif
 }
 
@@ -143,7 +146,7 @@ void Spirv_cache::put(const std::string& source, Shader_type stage, const uint64
 
     const std::string           hash           = get_key(source, stage, compile_settings_hash);
     const std::filesystem::path path           = cache_path(hash);
-    const std::filesystem::path temporary_path = m_cache_directory / (hash + ".spv.tmp." + process_suffix());
+    const std::filesystem::path temporary_path = m_cache_directory / (hash + ".spv.tmp." + temporary_suffix());
 
     {
         std::ofstream file{temporary_path, std::ios::binary | std::ios::trunc};

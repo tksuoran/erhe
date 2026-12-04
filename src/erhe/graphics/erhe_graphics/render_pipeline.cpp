@@ -214,50 +214,96 @@ auto Base_render_pipeline::operator=(Base_render_pipeline&& other) noexcept -> B
     return *this;
 }
 
-[[nodiscard]] auto Render_pipeline_create_info::get_hash() const -> uint64_t
+namespace {
+
+// The variant key read in place: a lookup copies no Debug_label (heap).
+class Pipeline_key
+{
+public:
+    const Base_render_pipeline_create_info& base;
+    const Rasterization_state&              rasterization;
+    const Color_blend_state*                color_blend;
+    const Color_blend_attachments&          color_blend_attachments;
+    Indirect_count_draw_support             indirect_count_draws;
+    const Shader_stages*                    shader_stages;
+    const Vertex_input_state*               vertex_input;
+    const erhe::dataformat::Vertex_format*  vertex_format;
+    const Render_pass_format&               format;
+};
+
+[[nodiscard]] auto hash_pipeline_key(const Pipeline_key& key) -> uint64_t
 {
     uint64_t 
-    v = erhe::hash::hash(&base.input_assembly,       sizeof(Input_assembly_state));
-    v = erhe::hash::hash(&base.multisample,          sizeof(Multisample_state), v);
-    v = erhe::hash::hash(&base.viewport_depth_range, sizeof(Viewport_depth_range_state), v);
-    v = erhe::hash::hash(&base.rasterization,        sizeof(Rasterization_state), v);
-    v = erhe::hash::hash(&base.depth_stencil,        sizeof(Depth_stencil_state), v);
-    v = erhe::hash::hash(&base.bind_group_layout,    sizeof(Bind_group_layout*), v);
-    v = erhe::hash::hash(static_cast<uint8_t>(base.indirect_count_draws), v);
-    if (base.color_blend != nullptr) {
-        v = erhe::hash::hash(base.color_blend, sizeof(Color_blend_state), v);
+    v = erhe::hash::hash(&key.base.input_assembly,       sizeof(Input_assembly_state));
+    v = erhe::hash::hash(&key.base.multisample,          sizeof(Multisample_state), v);
+    v = erhe::hash::hash(&key.base.viewport_depth_range, sizeof(Viewport_depth_range_state), v);
+    v = erhe::hash::hash(&key.rasterization,             sizeof(Rasterization_state), v);
+    v = erhe::hash::hash(&key.base.depth_stencil,        sizeof(Depth_stencil_state), v);
+    v = erhe::hash::hash(&key.base.bind_group_layout,    sizeof(Bind_group_layout*), v);
+    v = erhe::hash::hash(static_cast<uint8_t>(key.indirect_count_draws), v);
+    if (key.color_blend != nullptr) {
+        v = erhe::hash::hash(key.color_blend, sizeof(Color_blend_state), v);
     }
-    for (std::size_t i = 0; i < base.color_blend_attachments.size(); ++i) {
-        if (base.color_blend_attachments[i] != nullptr) {
+    for (std::size_t i = 0; i < key.color_blend_attachments.size(); ++i) {
+        if (key.color_blend_attachments[i] != nullptr) {
             v = erhe::hash::hash(static_cast<uint8_t>(i + 1), v);
-            v = erhe::hash::hash(base.color_blend_attachments[i], sizeof(Color_blend_state), v);
+            v = erhe::hash::hash(key.color_blend_attachments[i], sizeof(Color_blend_state), v);
         }
     }
-    if (shader_stages != nullptr) {
+    if (key.shader_stages != nullptr) {
         // Pointer
-        v = erhe::hash::hash(&shader_stages, sizeof(Shader_stages*), v);
+        v = erhe::hash::hash(&key.shader_stages, sizeof(Shader_stages*), v);
     }
-    if (vertex_input != nullptr) {
-        v = erhe::hash::hash(&vertex_input->get_data(), sizeof(Vertex_input_state_data), v);
+    if (key.vertex_input != nullptr) {
+        v = erhe::hash::hash(&key.vertex_input->get_data(), sizeof(Vertex_input_state_data), v);
     }
-    if (vertex_format != nullptr) {
-        v = erhe::hash::hash(vertex_format->get_hash(), v);
+    if (key.vertex_format != nullptr) {
+        v = erhe::hash::hash(key.vertex_format->get_hash(), v);
     }
-    v = erhe::hash::hash(static_cast<uint8_t>(color_attachment_count), v);
-    for (unsigned i = 0; i < color_attachment_count; ++i) {
-        v = erhe::hash::hash(static_cast<uint8_t>(color_attachment_formats[i]), v);
+    const Render_pass_format& format = key.format;
+    v = erhe::hash::hash(static_cast<uint8_t>(format.color_attachment_count), v);
+    for (unsigned i = 0; i < format.color_attachment_count; ++i) {
+        v = erhe::hash::hash(static_cast<uint8_t>(format.color_attachment_formats[i]), v);
     }
-    v = erhe::hash::hash(static_cast<uint8_t>(depth_attachment_format), v);
-    v = erhe::hash::hash(static_cast<uint8_t>(stencil_attachment_format), v);
-    v = erhe::hash::hash(static_cast<uint8_t>(sample_count), v);
-    v = erhe::hash::hash(static_cast<uint8_t>(view_mask), v);
+    v = erhe::hash::hash(static_cast<uint8_t>(format.depth_attachment_format), v);
+    v = erhe::hash::hash(static_cast<uint8_t>(format.stencil_attachment_format), v);
+    v = erhe::hash::hash(static_cast<uint8_t>(format.sample_count), v);
+    v = erhe::hash::hash(static_cast<uint8_t>(format.view_mask), v);
     // FDM presence: VK_EXT_fragment_density_map renderpass compatibility
     // requires the pipeline's compat-RP to have an FDM attachment iff the
     // in-use RP does. Different pipeline variants for FDM vs non-FDM
     // contexts -- include the bool in the variant cache key.
-    v = erhe::hash::hash(static_cast<uint8_t>(fragment_density_map ? 1u : 0u), v);
+    v = erhe::hash::hash(static_cast<uint8_t>(format.fragment_density_map ? 1u : 0u), v);
 
     return v;
+}
+
+} // namespace
+
+[[nodiscard]] auto Render_pipeline_create_info::get_hash() const -> uint64_t
+{
+    const Render_pass_format format{
+        .color_attachment_count    = color_attachment_count,
+        .color_attachment_formats  = color_attachment_formats,
+        .depth_attachment_format   = depth_attachment_format,
+        .stencil_attachment_format = stencil_attachment_format,
+        .sample_count              = sample_count,
+        .view_mask                 = view_mask,
+        .fragment_density_map      = fragment_density_map
+    };
+    return hash_pipeline_key(
+        Pipeline_key{
+            .base                    = base,
+            .rasterization           = base.rasterization,
+            .color_blend             = base.color_blend,
+            .color_blend_attachments = base.color_blend_attachments,
+            .indirect_count_draws    = base.indirect_count_draws,
+            .shader_stages           = shader_stages,
+            .vertex_input            = vertex_input,
+            .vertex_format           = vertex_format,
+            .format                  = format
+        }
+    );
 }
 
 auto Base_render_pipeline::get_pipeline_for(
@@ -276,49 +322,61 @@ auto Base_render_pipeline::get_pipeline_for(
         return nullptr;
     }
 
-    // Build a create info with format info from the render pass
+    const Color_blend_state* const effective_color_blend = (data.color_blend != nullptr) ? data.color_blend : color_blend;
+    const Color_blend_attachments& effective_attachments = (color_blend_attachments != nullptr) ? *color_blend_attachments : data.color_blend_attachments;
+    Rasterization_state rasterization = data.rasterization;
+    if (front_face_flip) {
+        rasterization = rasterization.with_winding_flip();
+    }
+    if (disable_face_culling) {
+        rasterization = rasterization.with_face_culling_disabled();
+    }
+    const Indirect_count_draw_support effective_indirect = (indirect_count_draws == Indirect_count_draw_support::enabled)
+        ? Indirect_count_draw_support::enabled
+        : data.indirect_count_draws;
+    const Render_pass_format format = make_render_pass_format(render_pass_desc);
+
+    const uint64_t hash = hash_pipeline_key(
+        Pipeline_key{
+            .base                    = data,
+            .rasterization           = rasterization,
+            .color_blend             = effective_color_blend,
+            .color_blend_attachments = effective_attachments,
+            .indirect_count_draws    = effective_indirect,
+            .shader_stages           = shader_stages,
+            .vertex_input            = vertex_input,
+            .vertex_format           = vertex_format,
+            .format                  = format
+        }
+    );
+    Render_pipeline* const existing = find_variant(hash);
+    if (existing != nullptr) {
+        return existing;
+    }
+
     Render_pipeline_create_info ci{
         .base          = data,
         .shader_stages = shader_stages,
         .vertex_input  = vertex_input,
         .vertex_format = vertex_format
     };
-
-    if (data.color_blend == nullptr) {
-        ci.base.color_blend = color_blend;
-    }
-    if (color_blend_attachments != nullptr) {
-        ci.base.color_blend_attachments = *color_blend_attachments;
-    }
-
-    if (front_face_flip) {
-        ci.base.rasterization = ci.base.rasterization.with_winding_flip();
-    }
-
-    if (disable_face_culling) {
-        ci.base.rasterization = ci.base.rasterization.with_face_culling_disabled();
-    }
-
-    if (indirect_count_draws == Indirect_count_draw_support::enabled) {
-        ci.base.indirect_count_draws = Indirect_count_draw_support::enabled;
-    }
-
-    ci.set_format_from_render_pass(render_pass_desc);
-    return get_variant(ci);
+    ci.base.color_blend             = effective_color_blend;
+    ci.base.color_blend_attachments = effective_attachments;
+    ci.base.rasterization           = rasterization;
+    ci.base.indirect_count_draws    = effective_indirect;
+    ci.set_format(format);
+    return create_variant(hash, ci);
 }
 
-auto Base_render_pipeline::get_variant(const Render_pipeline_create_info& ci) -> Render_pipeline*
+auto Base_render_pipeline::find_variant(const uint64_t hash) const -> Render_pipeline*
 {
-    const uint64_t hash = ci.get_hash();
+    std::lock_guard<std::mutex> lock{m_mutex};
+    const std::unordered_map<uint64_t, std::unique_ptr<Render_pipeline>>::const_iterator i = m_variants.find(hash);
+    return (i != m_variants.end()) ? i->second.get() : nullptr;
+}
 
-    {
-        std::lock_guard<std::mutex> lock{m_mutex};
-        auto it = m_variants.find(hash);
-        if (it != m_variants.end()) {
-            return it->second.get();
-        }
-    }
-
+auto Base_render_pipeline::create_variant(const uint64_t hash, const Render_pipeline_create_info& ci) -> Render_pipeline*
+{
     // Created outside the lock; a racing creator of the same key loses and its variant is destroyed.
     std::unique_ptr<Render_pipeline> pipeline = std::make_unique<Render_pipeline>(*m_device, ci);
     if (!pipeline->is_valid()) {
@@ -326,35 +384,9 @@ auto Base_render_pipeline::get_variant(const Render_pipeline_create_info& ci) ->
     }
 
     std::lock_guard<std::mutex> lock{m_mutex};
-    auto [it, inserted] = m_variants.emplace(hash, std::move(pipeline));
-    return it->second.get();
+    const std::pair<std::unordered_map<uint64_t, std::unique_ptr<Render_pipeline>>::iterator, bool> result = m_variants.emplace(hash, std::move(pipeline));
+    return result.first->second.get();
 }
-
-namespace {
-
-auto make_format_key(
-    const Base_render_pipeline_create_info& base,
-    const Render_pass_format&              format,
-    const Shader_stages*                   shader_stages,
-    const Vertex_input_state*              vertex_input,
-    const erhe::dataformat::Vertex_format* vertex_format,
-    const Front_face_flip                  front_face_flip
-) -> Render_pipeline_create_info
-{
-    Render_pipeline_create_info ci{
-        .base          = base,
-        .shader_stages = shader_stages,
-        .vertex_input  = vertex_input,
-        .vertex_format = vertex_format
-    };
-    if (front_face_flip == Front_face_flip::enabled) {
-        ci.base.rasterization = ci.base.rasterization.with_winding_flip();
-    }
-    ci.set_format(format);
-    return ci;
-}
-
-} // namespace
 
 auto Base_render_pipeline::find_pipeline_for(
     const Render_pass_format&              format,
@@ -364,10 +396,7 @@ auto Base_render_pipeline::find_pipeline_for(
     const Front_face_flip                  front_face_flip
 ) const -> Render_pipeline*
 {
-    const uint64_t hash = make_format_key(data, format, shader_stages, vertex_input, vertex_format, front_face_flip).get_hash();
-    std::lock_guard<std::mutex> lock{m_mutex};
-    auto it = m_variants.find(hash);
-    return (it != m_variants.end()) ? it->second.get() : nullptr;
+    return find_variant(hash_format_key(format, shader_stages, vertex_input, vertex_format, front_face_flip));
 }
 
 auto Base_render_pipeline::get_pipeline_for(
@@ -381,7 +410,48 @@ auto Base_render_pipeline::get_pipeline_for(
     if (m_device == nullptr) {
         return nullptr;
     }
-    return get_variant(make_format_key(data, format, shader_stages, vertex_input, vertex_format, front_face_flip));
+    const uint64_t hash = hash_format_key(format, shader_stages, vertex_input, vertex_format, front_face_flip);
+    Render_pipeline* const existing = find_variant(hash);
+    if (existing != nullptr) {
+        return existing;
+    }
+    Render_pipeline_create_info ci{
+        .base          = data,
+        .shader_stages = shader_stages,
+        .vertex_input  = vertex_input,
+        .vertex_format = vertex_format
+    };
+    if (front_face_flip == Front_face_flip::enabled) {
+        ci.base.rasterization = ci.base.rasterization.with_winding_flip();
+    }
+    ci.set_format(format);
+    return create_variant(hash, ci);
+}
+
+auto Base_render_pipeline::hash_format_key(
+    const Render_pass_format&              format,
+    const Shader_stages* const             shader_stages,
+    const Vertex_input_state* const        vertex_input,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Front_face_flip                  front_face_flip
+) const -> uint64_t
+{
+    const Rasterization_state rasterization = (front_face_flip == Front_face_flip::enabled)
+        ? data.rasterization.with_winding_flip()
+        : data.rasterization;
+    return hash_pipeline_key(
+        Pipeline_key{
+            .base                    = data,
+            .rasterization           = rasterization,
+            .color_blend             = data.color_blend,
+            .color_blend_attachments = data.color_blend_attachments,
+            .indirect_count_draws    = data.indirect_count_draws,
+            .shader_stages           = shader_stages,
+            .vertex_input            = vertex_input,
+            .vertex_format           = vertex_format,
+            .format                  = format
+        }
+    );
 }
 
 auto Base_render_pipeline::get_create_info() const -> const Base_render_pipeline_create_info&
