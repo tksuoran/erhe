@@ -57,7 +57,18 @@ no output (doc/erhe/sdf.md "Trusted band"), and undo takes the warning away.
 The band reaches a smooth boolean through a multi-link b input and through
 sdf3d_translate; sdf3d_rounded narrows it, or with a radius beyond it warns
 and gives no output. An sdf_raymarch fed a grid function shows no warning
-on the sink and draws.
+on the sink and draws. The D18 cases of doc/plans/geometry_graph/nanovdb_preview.md
+follow: one capture_screenshot of the graph window (the grid thumbnail,
+r2_thumbnail.png in --preview-dir); a voxelized box grid function through
+sdf_raymarch against the same grid through sdf_mesh, and a smooth boolean of
+a grid function and a sphere through sdf_raymarch against sdf_rasterize ->
+sdf_mesh, each with silhouettes overlapping by at least 97 % (the helpers of
+the preview group; r2_case2_*.png, r2_case3_*.png); a smooth union of two
+grid functions of different voxel sizes that draws with no sink warning; and
+the "uploaded sdf_buffer" / "released sdf_buffer" lines of logs/log.txt after
+a marker: no upload for a parameter edit downstream of the grid, one upload
+and one release for a voxel size edit upstream, and the first image back
+after its undo.
 
 Group curves (--only-curves): create_curve makes a closed square of corner
 points in its local xy plane and sdf2d_from_curve binds it by name
@@ -107,26 +118,41 @@ EDITED_PARAMETER = {"sdf3d_extrusion": "d"}
 CURVE_BOUND_TYPES = ("sdf2d_from_curve",)
 
 
+def call_patient(editor, tool, arguments=None):
+    """A call the server may drop as expired while the main thread compiles a preview program (seconds
+    on a cold cache for a grid tree): a dropped request was not run, so it is sent again."""
+    deadline = time.monotonic() + 120.0
+    while True:
+        try:
+            return editor.call(tool, arguments)
+        except RuntimeError as error:
+            if ("Request timed out" not in str(error)) or (time.monotonic() > deadline):
+                raise
+
+
 class Graph:
     """The geometry_graph_* tools on the Graph Mesh the window targets."""
 
     def __init__(self, editor):
         self.editor = editor
 
+    def call(self, tool, arguments=None):
+        return call_patient(self.editor, tool, arguments)
+
     def add(self, type_name):
-        return self.editor.call("geometry_graph_add_node", {"type": type_name})
+        return self.call("geometry_graph_add_node", {"type": type_name})
 
     def connect(self, source, source_slot, sink, sink_slot):
-        self.editor.call("geometry_graph_connect", {
+        self.call("geometry_graph_connect", {
             "source_node_id": source, "source_slot": source_slot, "sink_node_id": sink, "sink_slot": sink_slot
         })
 
     def set_parameters(self, node_id, parameters):
-        return self.editor.call("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
+        return self.call("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
 
     def get(self):
         """Waits for the graph evaluation to finish (get_geometry_graph is the barrier)."""
-        return self.editor.call("get_geometry_graph")
+        return self.call("get_geometry_graph")
 
     def node(self, node_id):
         for node in self.get()["nodes"]:
@@ -513,7 +539,7 @@ def run_rasterize(editor, image_path):
     if os.path.isfile(image_path):
         os.remove(image_path)
     camera = {"eye": [1.2, 0.9, 1.5], "target": [0.1, 0.05, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
-    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": image_path})
+    call_patient(editor, "render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": image_path})
     check("render_scene_image writes the smooth union PNG", os.path.isfile(image_path) and (os.path.getsize(image_path) > 0), image_path)
     print(f"  smooth union image: {image_path}")
 
@@ -593,6 +619,44 @@ def pfm_coverage(path):
     return covered
 
 
+def render_scene(editor, graph, scene, camera, image_dir, name, coverage=False):
+    """The decoded PNG of render_scene_image; with coverage also the covered pixels of a base color debug render."""
+    path = os.path.join(image_dir, name)
+    if os.path.isfile(path):
+        os.remove(path)
+    graph.get()
+    editor.wait_idle()
+    call_patient(editor, "render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": path})
+    ok = os.path.isfile(path) and (os.path.getsize(path) > 0)
+    check(f"render_scene_image writes {name}", ok, path)
+    pixels = decode_png(path)[2] if ok else None
+    if not coverage:
+        return pixels
+    # Linear with a debug mode and no MSAA: the pixels no surface covers are NaN.
+    pfm_path = os.path.splitext(path)[0] + ".pfm"
+    if os.path.isfile(pfm_path):
+        os.remove(pfm_path)
+    call_patient(editor, "render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "linear",
+                                       "shader_debug": 37, "msaa_samples": 0, "path": pfm_path})
+    pfm_ok = os.path.isfile(pfm_path)
+    check(f"render_scene_image writes {os.path.basename(pfm_path)}", pfm_ok, pfm_path)
+    return pixels, (pfm_coverage(pfm_path) if pfm_ok else None)
+
+
+def check_silhouette_overlap(label, raymarch_set, mesh_set):
+    """The raymarched and the meshed silhouettes overlap (intersection / union) by at least 97 %; returns the overlap."""
+    if (raymarch_set is None) or (mesh_set is None):
+        check(f"{label}: raymarched and meshed silhouettes overlap by at least 97 %", False, "no coverage image")
+        return 0.0
+    union_count = len(raymarch_set | mesh_set)
+    overlap = (len(raymarch_set & mesh_set) / union_count) if union_count else 0.0
+    print(f"  {label} silhouettes: raymarch {len(raymarch_set)} px, mesh {len(mesh_set)} px, overlap (intersection / union) {100.0 * overlap:.2f} %")
+    check(f"{label}: raymarched and meshed silhouettes overlap by at least 97 %",
+          (len(raymarch_set) > 1000) and (overlap >= 0.97),
+          f"raymarch={len(raymarch_set)} mesh={len(mesh_set)} overlap={overlap:.4f}")
+    return overlap
+
+
 def run_preview(editor, image_dir):
     """sdf_raymarch beside sdf_rasterize -> sdf_mesh: the raymarched and the meshed silhouettes agree."""
     editor.call("reset_editor_state")
@@ -643,27 +707,7 @@ def run_preview(editor, image_dir):
     camera = {"eye": [1.2, 0.9, 1.5], "target": [0.1, 0.05, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
 
     def render(name, coverage=False):
-        """The decoded PNG; with coverage also the covered pixels of a base color debug render."""
-        path = os.path.join(image_dir, name)
-        if os.path.isfile(path):
-            os.remove(path)
-        graph.get()
-        editor.wait_idle()
-        editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": path})
-        ok = os.path.isfile(path) and (os.path.getsize(path) > 0)
-        check(f"render_scene_image writes {name}", ok, path)
-        pixels = decode_png(path)[2] if ok else None
-        if not coverage:
-            return pixels
-        # Linear with a debug mode and no MSAA: the pixels no surface covers are NaN.
-        pfm_path = os.path.splitext(path)[0] + ".pfm"
-        if os.path.isfile(pfm_path):
-            os.remove(pfm_path)
-        editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "linear",
-                                           "shader_debug": 37, "msaa_samples": 0, "path": pfm_path})
-        pfm_ok = os.path.isfile(pfm_path)
-        check(f"render_scene_image writes {os.path.basename(pfm_path)}", pfm_ok, pfm_path)
-        return pixels, (pfm_coverage(pfm_path) if pfm_ok else None)
+        return render_scene(editor, graph, scene, camera, image_dir, name, coverage)
 
     # Raymarch only: the mesh chain is cut from the output, which then bakes empty.
     graph.editor.call("geometry_graph_disconnect", {"source_node_id": chain.mesh, "source_slot": 0, "sink_node_id": chain.output, "sink_slot": 0})
@@ -683,12 +727,7 @@ def run_preview(editor, image_dir):
     mesh_image, mesh_set = render("6b_mesh.png", coverage=True)
     if (raymarch_set is None) or (mesh_set is None):
         return
-    union_count = len(raymarch_set | mesh_set)
-    overlap = (len(raymarch_set & mesh_set) / union_count) if union_count else 0.0
-    print(f"  silhouettes: raymarch {len(raymarch_set)} px, mesh {len(mesh_set)} px, overlap (intersection / union) {100.0 * overlap:.2f} %")
-    check("raymarched and meshed silhouettes overlap by at least 97 %",
-          (len(raymarch_set) > 1000) and (overlap >= 0.97),
-          f"raymarch={len(raymarch_set)} mesh={len(mesh_set)} overlap={overlap:.4f}")
+    check_silhouette_overlap("smooth union", raymarch_set, mesh_set)
     # Both shown: the two shapes depth-test against each other (an image to look at).
     graph.connect(union["id"], 0, raymarch, 0)
     render("6b_both.png")
@@ -710,7 +749,7 @@ def raymarch_coverage(editor, scene, image_dir, name):
     if os.path.isfile(path):
         os.remove(path)
     editor.wait_idle()
-    editor.call("render_scene_image", {"scene": scene, "camera": RAYMARCH_CAMERA, "width": 320, "height": 240, "output": "linear",
+    call_patient(editor, "render_scene_image", {"scene": scene, "camera": RAYMARCH_CAMERA, "width": 320, "height": 240, "output": "linear",
                                        "shader_debug": 37, "msaa_samples": 0, "path": path})
     return pfm_coverage(path) if os.path.isfile(path) else None
 
@@ -993,10 +1032,70 @@ def run_curves(editor):
 
 
 BAND_WARNING         = "Parameters use up the narrow band"
+GRID_CAMERA          = {"eye": [1.2, 0.9, 1.5], "target": [0.1, 0.05, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
+LOG_WAIT_TIMEOUT     = 60.0
+
+
+def log_offset():
+    """The size of logs/log.txt: the marker a later log_counts() reads from."""
+    try:
+        return os.path.getsize(pav.LOG_PATH)
+    except OSError:
+        return 0
+
+
+def log_counts(offset):
+    """(uploaded, released) sdf_buffer lines the editor wrote after the marker (Sdf_raymarch_renderer, D8)."""
+    try:
+        with open(pav.LOG_PATH, "rb") as handle:
+            handle.seek(offset)
+            text = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return 0, 0
+    return text.count("uploaded sdf_buffer"), text.count("released sdf_buffer")
+
+
+def wait_log_counts(editor, offset, uploaded=0, released=0, timeout=LOG_WAIT_TIMEOUT):
+    """Waits, frame by frame, until at least that many upload and release lines follow the marker; returns the counts."""
+    deadline = time.monotonic() + timeout
+    counts = log_counts(offset)
+    while ((counts[0] < uploaded) or (counts[1] < released)) and (time.monotonic() < deadline):
+        editor.wait_frames(2)
+        counts = log_counts(offset)
+    return counts
+
+
+def bind_graph_to_scene_node(editor, scene, graph_name, node_name, with_light=False):
+    editor.call("create_node", {"name": node_name, "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": node_name, "graph_mesh": graph_name})
+    if with_light:
+        editor.call("create_light", {"scene_name": scene, "type": "point", "position": [1.5, 2.0, 2.0], "intensity": 20.0, "cast_shadow": False})
+    editor.wait_idle()
+
+
+def compare_raymarch_and_mesh(editor, graph, scene, image_dir, label, function_node, raymarch, mesh_node, output, image_prefix):
+    """function -> sdf_raymarch against mesh_node -> output, each drawn alone: the silhouettes overlap."""
+    graph.connect(mesh_node, 0, output, 0)
+    mesh_image, mesh_set = render_scene(editor, graph, scene, GRID_CAMERA, image_dir, f"{image_prefix}_mesh.png", coverage=True)
+    graph.editor.call("geometry_graph_disconnect", {"source_node_id": mesh_node, "source_slot": 0, "sink_node_id": output, "sink_slot": 0})
+    graph.connect(function_node, 0, raymarch, 0)
+    node, _ = wait_node(editor, graph, raymarch, lambda n: not warnings_of(n))
+    check(f"{label}: sdf_raymarch shows no warning", not warnings_of(node), f"{warnings_of(node)}")
+    raymarch_image, raymarch_set = render_scene(editor, graph, scene, GRID_CAMERA, image_dir, f"{image_prefix}_raymarch.png", coverage=True)
+    check_silhouette_overlap(label, raymarch_set, mesh_set)
+
+
+def new_graph_scene(editor, graph_name, node_name):
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": graph_name, "scene_name": scene})
+    bind_graph_to_scene_node(editor, scene, graph_name, node_name, with_light=True)
+    return scene, Graph(editor)
 
 
 def run_grids(editor, image_dir):
     """sdf_function_from_grid: a grid as a function in a smooth boolean, rasterized back to a mesh."""
+    grids_start = log_offset()
     editor.call("reset_editor_state")
     editor.wait_idle()
     check("palette category 'SDF' lists sdf_function_from_grid", "sdf_function_from_grid" in palette_types(editor, "SDF"),
@@ -1026,6 +1125,15 @@ def run_grids(editor, image_dir):
           and (function.get("bounded") is True) and (function.get("exact") is False),
           f"{function}")
     check("the grid function shows no preview warning", not warnings_of(node), f"{warnings_of(node)}")
+    # D18 case 1: the node thumbnail is raymarched once its buffer is uploaded; one screenshot of the graph window.
+    wait_log_counts(editor, grids_start, uploaded=1)
+    editor.call("geometry_graph_set_view", {"zoom": 1.0})
+    editor.wait_frames(10)
+    os.makedirs(image_dir, exist_ok=True)
+    thumbnail_path = os.path.join(image_dir, "r2_thumbnail.png")
+    editor.call("capture_screenshot", {"path": thumbnail_path})
+    check("capture_screenshot writes the graph window with the grid thumbnail",
+          os.path.isfile(thumbnail_path) and (os.path.getsize(thumbnail_path) > 0), thumbnail_path)
 
     box = graph.add("sdf3d_box")["id"]
     added_union = graph.add("sdf3d_smoothboolean")
@@ -1121,6 +1229,114 @@ def run_grids(editor, image_dir):
     check("sdf_raymarch fed a grid function: no warning on the sink, it draws",
           (not warnings_of(node)) and (covered is not None) and (len(covered) > 100),
           f"warnings={warnings_of(node)} pixels={None if covered is None else len(covered)}")
+
+    # D18 case 2: a voxelized box as a grid function, raymarched and meshed through sdf_mesh.
+    scene, g2 = new_graph_scene(editor, "SDF Grid Overlap", "grid overlap")
+    box_geometry = g2.add("box")["id"]
+    voxelize = g2.add("voxelize")["id"]
+    g2.set_parameters(voxelize, {"voxel_size": 0.05})
+    g2.connect(box_geometry, 0, voxelize, 0)
+    box_function = g2.add("sdf_function_from_grid")["id"]
+    g2.connect(voxelize, 0, box_function, 0)
+    raymarch2 = g2.add("sdf_raymarch")["id"]
+    g2.set_parameters(raymarch2, {"voxel_size": 0.02})
+    grid_mesh = g2.add("sdf_mesh")["id"]
+    output2 = g2.add("output")["id"]
+    g2.connect(voxelize, 0, grid_mesh, 0)
+    check("voxelize -> sdf_function_from_grid: the function has the narrow band and no warning",
+          (output_payload(g2.node(box_function)).get("type") == "sdf_function") and not warnings_of(g2.node(box_function)),
+          f"{output_payload(g2.node(box_function))} {warnings_of(g2.node(box_function))}")
+    compare_raymarch_and_mesh(editor, g2, scene, image_dir, "case 2, voxelized box", box_function, raymarch2, grid_mesh, output2, "r2_case2")
+
+    # D18 case 3: sdf3d_smoothboolean of the grid function and an sdf3d_sphere, raymarched and rasterized.
+    scene, g3 = new_graph_scene(editor, "SDF Grid Smooth", "grid smooth")
+    grid3 = grid_function(g3)
+    ball3 = g3.add("sdf3d_sphere")["id"]
+    g3.set_parameters(ball3, {"r": 0.25})
+    move3 = g3.add("sdf3d_translate")["id"]
+    g3.set_parameters(move3, {"x": 0.3, "y": 0.25, "z": 0.0})
+    g3.connect(ball3, 0, move3, 0)
+    smooth3 = g3.add("sdf3d_smoothboolean")
+    slots3 = [pin["slot"] for pin in smooth3["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    g3.connect(grid3, 0, smooth3["id"], slots3[0])
+    g3.connect(move3, 0, smooth3["id"], slots3[1])
+    g3.set_parameters(smooth3["id"], {"k": 0.05})
+    raymarch3 = g3.add("sdf_raymarch")["id"]
+    g3.set_parameters(raymarch3, {"voxel_size": 0.02})
+    chain3 = Mesh_chain(g3)
+    g3.set_parameters(chain3.rasterize, {"voxel_size": 0.02})
+    chain3.feed(smooth3["id"])
+    check("case 3: the smooth boolean of a grid function and a sphere has an output",
+          not is_empty_output(g3.node(smooth3["id"])), f"{warnings_of(g3.node(smooth3['id']))}")
+    compare_raymarch_and_mesh(editor, g3, scene, image_dir, "case 3, grid function smooth boolean sphere", smooth3["id"], raymarch3,
+                              chain3.mesh, chain3.output, "r2_case3")
+
+    # D18 case 4: a smooth union of two grid functions of different voxel sizes draws, with no warning on the sink.
+    scene, g4 = new_graph_scene(editor, "SDF Grid Two", "grid two")
+    grid4a = grid_function(g4)
+    grid4b_source = g4.add("sdf_sphere")["id"]
+    g4.set_parameters(grid4b_source, {"radius": 0.3, "voxel_size": 0.04})
+    grid4b = g4.add("sdf_function_from_grid")["id"]
+    g4.connect(grid4b_source, 0, grid4b, 0)
+    move4 = g4.add("sdf3d_translate")["id"]
+    g4.set_parameters(move4, {"x": 0.4})
+    g4.connect(grid4b, 0, move4, 0)
+    union4 = g4.add("sdf3d_smoothboolean")
+    slots4 = [pin["slot"] for pin in union4["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    g4.connect(grid4a, 0, union4["id"], slots4[0])
+    g4.connect(move4, 0, union4["id"], slots4[1])
+    g4.set_parameters(union4["id"], {"k": 0.05})
+    raymarch4 = g4.add("sdf_raymarch")["id"]
+    g4.connect(union4["id"], 0, raymarch4, 0)
+    node, _ = wait_node(editor, g4, raymarch4, lambda n: not warnings_of(n))
+    covered = raymarch_coverage(editor, scene, image_dir, "r2_case4.pfm")
+    check("case 4: a smooth union of two grid functions of different voxel sizes draws, no warning on the sink",
+          (not warnings_of(node)) and (covered is not None) and (len(covered) > 500),
+          f"warnings={warnings_of(node)} pixels={None if covered is None else len(covered)}")
+
+    # D18 case 5: the upload and release lines of the sdf_buffer.
+    upload_start = log_offset()
+    scene, g5 = new_graph_scene(editor, "SDF Grid Upload", "grid upload")
+    source5 = g5.add("sdf_sphere")["id"]
+    g5.set_parameters(source5, {"radius": 0.4, "voxel_size": 0.05})
+    grid5 = g5.add("sdf_function_from_grid")["id"]
+    g5.connect(source5, 0, grid5, 0)
+    move5 = g5.add("sdf3d_translate")["id"]
+    g5.connect(grid5, 0, move5, 0)
+    raymarch5 = g5.add("sdf_raymarch")["id"]
+    g5.set_parameters(raymarch5, {"voxel_size": 0.02})
+    g5.connect(move5, 0, raymarch5, 0)
+    node, _ = wait_node(editor, g5, raymarch5, lambda n: not warnings_of(n))
+    counts = wait_log_counts(editor, upload_start, uploaded=1)
+    first_image = render_scene(editor, g5, scene, GRID_CAMERA, image_dir, "r2_case5_first.png")
+    check("case 5: the first run uploads the sdf_buffer once", counts[0] >= 1, f"uploaded={counts[0]} released={counts[1]}")
+    editor.wait_frames(pav.NEGATIVE_WINDOW_FRAMES)
+    marker = log_offset()
+    g5.set_parameters(move5, {"x": 0.1})
+    moved_image = render_scene(editor, g5, scene, GRID_CAMERA, image_dir, "r2_case5_moved.png")
+    editor.wait_frames(pav.NEGATIVE_WINDOW_FRAMES)
+    counts = log_counts(marker)
+    print(f"  case 5, parameter edit downstream of the grid: uploaded={counts[0]} released={counts[1]}")
+    check("case 5: a parameter edit downstream of the grid adds no upload line", (counts[0] == 0) and (moved_image != first_image),
+          f"uploaded={counts[0]} released={counts[1]}")
+    editor.call("undo")
+    graph_state = g5.get()
+    marker = log_offset()
+    g5.set_parameters(source5, {"voxel_size": 0.04})
+    counts = wait_log_counts(editor, marker, uploaded=1)
+    render_scene(editor, g5, scene, GRID_CAMERA, image_dir, "r2_case5_voxel.png")
+    counts = wait_log_counts(editor, marker, uploaded=1, released=1)
+    editor.wait_frames(pav.NEGATIVE_WINDOW_FRAMES)
+    counts = log_counts(marker)
+    print(f"  case 5, voxel size edit upstream of the grid: uploaded={counts[0]} released={counts[1]}")
+    check("case 5: a voxel size edit upstream adds one upload line and one release line", counts == (1, 1),
+          f"uploaded={counts[0]} released={counts[1]}")
+    marker = log_offset()
+    editor.call("undo")
+    undone_image = render_scene(editor, g5, scene, GRID_CAMERA, image_dir, "r2_case5_undone.png")
+    counts = wait_log_counts(editor, marker)
+    print(f"  case 5, undo of the voxel size edit: uploaded={counts[0]} released={counts[1]}")
+    check("case 5: undo of the voxel size edit gives the first image again", undone_image == first_image)
 
 
 def main():
