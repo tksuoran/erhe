@@ -104,7 +104,6 @@ Exit code 0 = every check passed.
 """
 
 import argparse
-import json
 import math
 import os
 import re
@@ -114,7 +113,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -135,6 +133,9 @@ PROFILE_INPUT_TYPES = ("sdf3d_revolution", "sdf3d_extrusion")
 # The five probe points see no difference between the x and y extrusion of the default box profile, so its edit check uses d.
 EDITED_PARAMETER = {"sdf3d_extrusion": "d"}
 CURVE_BOUND_TYPES = ("sdf2d_from_curve",)
+
+
+BARRIER_TIMEOUT = 120.0
 
 
 class Graph:
@@ -158,8 +159,9 @@ class Graph:
         return self.call("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
 
     def get(self):
-        """Waits for the graph evaluation to finish (get_geometry_graph is the barrier)."""
-        return self.call("get_geometry_graph")
+        """Waits for the graph evaluation to finish (get_geometry_graph is the barrier); a run that
+        builds raymarch programs cold takes several seconds per program."""
+        return self.editor.call("get_geometry_graph", timeout_s=BARRIER_TIMEOUT)
 
     def node(self, node_id):
         for node in self.get()["nodes"]:
@@ -1363,21 +1365,6 @@ def log_text_after(offset):
         return ""
 
 
-def call_long(editor, tool, timeout):
-    """A tools/call whose reply may take longer than McpClient's 10 s socket timeout (a deferred barrier)."""
-    client = editor.client
-    request = {"jsonrpc": "2.0", "id": f"long-{tool}", "method": "tools/call", "params": {"name": tool, "arguments": {}}}
-    req = urllib.request.Request(client.url, data=json.dumps(request).encode("utf-8"), headers=client.headers)
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        reply = json.loads(response.read().decode("utf-8"))
-    if "error" in reply:
-        raise RuntimeError(f"JSON-RPC error from {tool}: {reply['error']}")
-    result = reply["result"]
-    if result.get("isError", False):
-        raise RuntimeError(f"Tool {tool} failed: {result['content'][0]['text']}")
-    return json.loads(result["content"][0]["text"])
-
-
 def run_responsive(editor, image_dir):
     """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers."""
     editor.call("reset_editor_state")
@@ -1401,7 +1388,7 @@ def run_responsive(editor, image_dir):
     def send_barrier():
         start = time.monotonic()
         try:
-            barrier["graph"] = call_long(editor, "get_geometry_graph", RESPONSIVE_TIMEOUT)
+            barrier["graph"] = editor.call("get_geometry_graph", timeout_s=RESPONSIVE_TIMEOUT)
         except Exception as error:  # noqa: BLE001 - reported by the checks below
             barrier["error"] = str(error)
         barrier["seconds"] = time.monotonic() - start

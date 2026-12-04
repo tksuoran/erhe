@@ -33,7 +33,7 @@ class McpClient:
             if token:
                 self.headers["Authorization"] = f"Bearer {token}"
 
-    def rpc(self, method: str, params: dict) -> dict:
+    def rpc(self, method: str, params: dict, timeout_s: float = 10.0) -> dict:
         self.next_id += 1
         request = {
             "jsonrpc": "2.0",
@@ -43,15 +43,16 @@ class McpClient:
         }
         data = json.dumps(request).encode("utf-8")
         req = urllib.request.Request(self.url, data=data, headers=self.headers)
-        with urllib.request.urlopen(req, timeout=10) as response:
+        with urllib.request.urlopen(req, timeout=timeout_s) as response:
             reply = json.loads(response.read().decode("utf-8"))
         if "error" in reply:
             raise RuntimeError(f"JSON-RPC error from {method}: {reply['error']}")
         return reply["result"]
 
-    def call(self, tool: str, arguments: dict | None = None) -> dict:
-        """Call a tool and return its JSON payload (parsed from the text content)."""
-        result = self.rpc("tools/call", {"name": tool, "arguments": arguments or {}})
+    def call(self, tool: str, arguments: dict | None = None, timeout_s: float = 10.0) -> dict:
+        """Call a tool and return its JSON payload (parsed from the text content).
+        A tool that waits for editor work (a deferred barrier) takes a longer timeout_s."""
+        result = self.rpc("tools/call", {"name": tool, "arguments": arguments or {}}, timeout_s)
         text = result["content"][0]["text"]
         if result.get("isError", False):
             raise RuntimeError(f"Tool {tool} failed: {text}")

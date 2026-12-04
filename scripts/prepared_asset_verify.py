@@ -234,8 +234,8 @@ class Editor:
         self.process.kill()
         raise RuntimeError("editor did not become ready")
 
-    def call(self, tool, arguments=None):
-        return self.client.call(tool, arguments or {})
+    def call(self, tool, arguments=None, timeout_s=10.0):
+        return self.client.call(tool, arguments or {}, timeout_s)
 
     def wait_frames(self, frames=1):
         """Returns after that many editor frames: the yield between readings of a condition no MCP
