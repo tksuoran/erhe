@@ -2,8 +2,9 @@
 
 Status: in progress
 
-Written 2026-12-04. "Execution" is the run-book for the session that builds
-it.
+Written 2026-12-04. Phases 1 - 8 are built and verified on Linux (Vulkan
+and OpenGL); what remains is the Metal check of a macOS session and the
+items of "Later".
 
 This plan extends `doc/erhe/voxel.md`, the "GLSL emitter" section of
 `doc/erhe/sdf.md` and the "Node previews" and "Viewport preview" paragraphs
@@ -637,7 +638,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 4 | K3, its fix units, the final pass | - |
 
 The files of two units in one step do not overlap: V1 has `voxel_log.*`,
 `grid_impl.hpp`, `test_voxel_log.cpp`, the voxel test `main.cpp` and the

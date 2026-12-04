@@ -441,7 +441,7 @@ or `erhe::voxel` adds its `CHANGELOG.md` line.
    the `sdf_raymarch` node and the viewport pass.
 7. **Profiles.** D6 and the "From profiles" row.
 8. **Grids as functions.** D8 (built, 8a); the grid leaf in the preview
-   shader (8b) is `doc/plans/geometry_graph/nanovdb_preview.md`.
+   shader (8b, built) is `doc/plans/geometry_graph/nanovdb_preview.md`.
 9. **Material ids.** `sdf3d_color` and D9.
 
 The documents change with the code: phase 1 creates the `erhe_sdf` document
@@ -463,7 +463,6 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 8b | The grid leaf in the preview: `doc/plans/geometry_graph/nanovdb_preview.md` "Execution" holds its units | - | - | - |
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
 coders at once): no unit of this plan is left to place.
