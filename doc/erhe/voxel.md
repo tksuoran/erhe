@@ -162,6 +162,13 @@ global it declares starts with `erhe_pnanovdb_` or `ERHE_PNANOVDB_`.
 difference from `Grid::sample` in voxels: `float32` 2e-6, `half16` 9.6e-4,
 `fp8` 1.1e-2, `fp16` 4.4e-5.
 
+The 8 corner reads are one loop, marked `[[dont_unroll]]` on Vulkan
+(`GL_EXT_control_flow_attributes`; OpenGL keeps a plain loop), and the
+raymarch shaders take their 6 normal taps in one loop: a driver compiles
+every inlined copy of `sdf_map`, and with the corners and taps unrolled
+RADV took 25 s to create the grid thumbnail pipeline, 2.5 s with both
+loops, with identical values. Keep both rolled.
+
 The preview value type is float32 (`c_preview_value_type`). The other types
 were measured (`Sdf_grid_glsl.value_type_table`, a sphere and a voxelized
 box at voxel sizes 0.02 / 0.01 / 0.005): half16 and fp16 buffers are 0.91 /

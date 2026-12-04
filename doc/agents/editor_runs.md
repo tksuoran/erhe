@@ -281,7 +281,10 @@ user the editor is ready only after looking at the result:
   (`doc/agents/macos.md` on new source files), and confirm no editor is
   running before the launch.
 - Read the MCP port from the `MCP server: listening` line that names the pid
-  just launched, never from the last such line in the log.
+  just launched, never from the last such line in the log. The same line
+  carries the build time: it is later than the commit the user is to see,
+  or the editor is a build from before it (a build started before a
+  cherry-pick links the older sources).
 - Treat every refused MCP call as a stop: a refused placement places nothing,
   and what is created after it (a surface-snapped layout before its ground)
   is wrong.

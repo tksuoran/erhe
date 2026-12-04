@@ -171,6 +171,10 @@ at the first failing gate:
    riskiest one (a test binary, an MCP query), with output trimmed to the
    lines that matter (`| Select-String`, `tail`).
 
+A reviewer that read the code and did not run it gives its explanation of
+an observed symptom as a hypothesis; the orchestrator confirms it with a
+repro before acting on it or recording it.
+
 Fixes go back to the same agent with `SendMessage` so it keeps its
 context; a new agent is started only when the first one has clearly lost
 the thread. Approved work is committed by the orchestrator with the

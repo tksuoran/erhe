@@ -141,6 +141,17 @@ usable frame, when the Visual Studio MCP flow (or WinDbg,
 `winget install Microsoft.WinDbg`) would have given the full callstack and
 locals.
 
+## Shading checks through the debug modes
+
+Before RenderDoc, a "renders wrong" mesh is checked headless with
+`render_scene_image` and its `shader_debug` argument (the
+`erhe::scene_renderer::Shader_debug` values in `shader_key.hpp`: 1 vertex
+normal, 2 fragment normal, 4 tangent, 15 N dot L, 24 metallic, 25
+roughness, 37 base color). Render the scene once per mode and sample a few
+pixels per face: the mode that is off names the input at fault (a mesh that
+rendered black had correct normals and N dot L but metallic 1.0, the
+library material its fallback took).
+
 ## GPU frame debugging (RenderDoc fork)
 
 For windowed Vulkan GPU debugging -- pipeline state, render targets, texture
