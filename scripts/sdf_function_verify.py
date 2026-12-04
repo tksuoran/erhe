@@ -235,7 +235,7 @@ def run_nodes(editor):
         actual_links = [pin["link_count"] for pin in node["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
         payload = output_payload(node)
         check(f"{type_name}: inputs connected, output is a function",
-              (actual_links == expected_links) and (payload.get("type") == "sdf_function") and (len(probes(node)) == 4),
+              (actual_links == expected_links) and (payload.get("type") == "sdf_function") and (len(probes(node)) == 5),
               f"links={actual_links} payload={payload}")
 
         if chain is not None:

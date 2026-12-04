@@ -133,7 +133,8 @@ namespace {
             glm::vec3{ 0.0f,   0.0f,  0.0f},
             glm::vec3{ 0.25f,  0.15f, 0.1f},
             glm::vec3{-0.2f,   0.3f, -0.1f},
-            glm::vec3{ 0.1f,  -0.25f, 0.3f}
+            glm::vec3{ 0.1f,  -0.25f, 0.3f},
+            glm::vec3{ 0.7f,   0.05f, 0.05f}  // outside deformations that keep a slab around an axis plane fixed
         };
         erhe::sdf::Sdf_scratch scratch;
         json probe_distances = json::array();
