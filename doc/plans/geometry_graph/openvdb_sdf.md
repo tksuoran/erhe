@@ -90,8 +90,8 @@ grid read from a `uint` storage buffer the including shader declares as
 
 A viewport preview of an `sdf` pin's grid, raymarched through V3 instead of
 meshed with `sdf_mesh`, so parameter edits show without `volumeToMesh`. It
-is phase 8 of `doc/plans/geometry_graph/sdf3d.md`: the grid is wrapped by
-`sdf_function_from_grid` and shown by that plan's raymarch renderer (its
+is unit 8b of `doc/plans/geometry_graph/sdf3d.md`: the grid is wrapped by
+`sdf_function_from_grid` (built in unit 8a) and shown by that plan's raymarch renderer (its
 D11 holds the editor design: the `sdf_raymarch` sink node, the viewport
 pass, the update on the graph's change). It follows V2 and V3.
 

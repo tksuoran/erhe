@@ -19,7 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions and a macOS build. Item 35 is being built.
+waits for the user's HDR decisions and a macOS build. Item 35 waits on item 36 V2 and V3 for its unit 8b.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -143,7 +143,7 @@ waits for the user's HDR decisions and a macOS build. Item 35 is being built.
     phase 9 (material ids) is future work
     (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. OpenVDB 14 and NanoVDB: OpenVDB log into erhe logging, NanoVDB
-    conversion and shader access (V1 - V3); V4 is phase 8 of item 35
+    conversion and shader access (V1 - V3); V4 is unit 8b of item 35
     (`doc/plans/geometry_graph/openvdb_sdf.md` "OpenVDB 14 and NanoVDB steps").
 
 ## Quest session follow-ups

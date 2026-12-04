@@ -128,7 +128,7 @@ one radius per center, and returns `L_t * child`.
 | `sdf3d_bend` | `(1 + abs(r) * rho) * child`; `rho` the largest `length(p.xy)` over the sphere | false |
 | `sdf3d_repeat`, `sdf3d_circle_repeat` | infinity when the sphere crosses a cell or sector boundary or the repeat axis; else child on the mapped sphere | false |
 | `sdf3d_fbm` | infinity (the noise lattice is discontinuous away from the surface) | false |
-| `sdf_function_from_grid` (D8) | 1 | false (clamped to the band) |
+| `sdf_function_from_grid` (D8) | sqrt(3) (trilinear sampling of a level set) | false (clamped to the band) |
 
 `get_bounds()` is a conservative box of the negative region:
 
@@ -294,7 +294,11 @@ Maker row stays in the texture graph's scope decision: `raymarching`,
 `Grid::sample()`; the function class lives in `erhe::voxel`. It lets a
 voxelized mesh take part in `sdf3d_smoothboolean` and the domain operations.
 Its distance is clamped to the narrow band, so the node reports the band
-width, and a smooth boolean whose `k` exceeds it shows a warning.
+width. `Sdf_function::get_clamp_distance()` is the trusted band, and every
+tree node forwards it (`doc/erhe/sdf.md` "Trusted band"); a node whose
+parameters use the band up (a smooth boolean's `k`, a rounding radius)
+outputs nothing and warns, as D6 does. `from_function` treats a value at or
+beyond the band as outside it, so the sqrt(3) bound keeps a narrow band.
 `Grid::sample()` gets a batch form with one OpenVDB accessor per call for
 this. Its GLSL reads the grid through PNanoVDB (D11, phase 8).
 
@@ -351,8 +355,8 @@ GLSL form:
 ### D11 Raymarched preview
 
 One renderer, `Sdf_raymarch_renderer` (editor), sphere-traces `sdf_map` in a
-fragment shader: step `d / L` with `L` the function's largest finite
-Lipschitz bound over its box (1 where it is infinite), at most 96 steps, the
+fragment shader: step `d / L` with `L` the largest finite
+Lipschitz bound over 4^3 cells of its box (1 when none is finite), at most 96 steps, the
 normal by central differences, a head light, and a fixed palette indexed by
 the id. It is built in every configuration and holds a cache of compiled
 shaders keyed by the source hash, compiled on the main thread when the
@@ -486,9 +490,7 @@ answer (locations only) into the brief:
 
 | Unit | Model | Question |
 |---|---|---|
-| 6a | `sonnet` | How `Texture_renderer` caches compiled shaders and renders into a texture; how `update_node_previews` renders a mesh preview and where a second kind of preview plugs in |
-| 6b | `sonnet` | Where the viewport composition passes are listed and how `Sky_renderer` is called from them; how the output node's product reaches `Geometry_graph_mesh_system`; how `render_scene_image` builds its passes |
-| 7b | `haiku` | Where the baked table of a scene curve is read and how `geometry_source_nodes` capture on the main thread |
+| 8b | `haiku` | Where V3 of `doc/plans/geometry_graph/openvdb_sdf.md` puts the PNanoVDB buffer and its shader include |
 
 ### Build trees
 
@@ -543,45 +545,12 @@ does not forward the review text.
 
 A brief follows "Brief contents" of the harness document. For the opus
 units it copies the unit's row, the phase text and the D sections named
-there. For the descriptor ports (5a - 5c, 7a) one fixed brief serves every
-batch; only its first three lines change:
-
-```
-Descriptors: <names>
-Source file: src/erhe/sdf/erhe_sdf/<file>.cpp (registration function <name>)
-Material Maker sources: <material-maker>/addons/material_maker/nodes/<name>.mmg each
-
-Read doc/plans/geometry_graph/sdf3d.md D2, D4, D5, D10, D12 and the exemplar
-descriptors in src/erhe/sdf/erhe_sdf/sdf_exemplars.cpp. For each descriptor:
-- parameters: names, defaults, ranges and enum labels of the .mmg;
-- C++ evaluate(): a batch loop over the .mmg expression, no allocation
-  (buffers from Sdf_scratch);
-- emit_glsl(): the .mmg global text and expression, parameters as slots;
-- get_bounds(), get_lipschitz(), is_exact() by the D2 tables;
-- sample_sets: at least 6 points (inside, outside, on the surface, on
-  each axis) under the make_sdf_test_input() children, with distances
-  from a float64 evaluation of the closed form (as sdf_exemplars.cpp);
-- the D12 header comment in the file.
-Scope: that one source file. No new test function, no CMake change.
-Verify: erhe_sdf_tests --gtest_filter='*Sdf_descriptor.*/<name>' and
-erhe_graphics_gpu_tests --gtest_filter='*Sdf_glsl.*/<name>' for each name
-(Vulkan SDK environment of memory-bank/local/context.md); no other suite.
-When a table suite fails for a bound the D2 table states, report the
-measured value; keep the test and the stated bound as they are.
-Report: the harness format, plus one line per descriptor for
-doc/editor/geometry_nodes.md and any deviation from the .mmg.
-Commit nothing.
-```
-
-The next batch goes to the same agent with `SendMessage` holding only the
-three changed lines.
+there.
 
 ### State
 
 After each commit the orchestrator removes the done unit's row from
-"Units" and "Lanes" and keeps this plan's status line current; when phase 6 is integrated the
-V4 entry of `doc/plans/geometry_graph/openvdb_sdf.md` and item 36 of
-`doc/plans/open_items.md` are rewritten to what remains (phase 8).
+"Units" and "Lanes" and keeps this plan's status line current.
 
 ## Later
 
