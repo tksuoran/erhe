@@ -27,76 +27,11 @@ lacks hits it the same way - and SDF just makes it easy to reach.
 - The mesh `Boolean_node` could adopt the multi-link b-pin pattern that
   `sdf_boolean` uses.
 
-## OpenVDB 14 and NanoVDB steps
+## OpenVDB log sink, NanoVDB and the raymarched grid preview
 
-Built in this order. Each step is checked by the test named in it alone
-(`AGENTS.md` "When to run the slow test suites").
-
-### V1 OpenVDB log into erhe logging
-
-OpenVDB logs through `openvdb::logging` (`openvdb/util/logging.h`), whose
-default `ConsoleSink` writes to `std::cerr` - outside `logs/log.txt` and the
-Android logcat `erhe` tag (`AGENTS.md` "Logging").
-
-- `erhe::voxel` gets its own logger, `voxel_log.hpp` / `voxel_log.cpp`
-  following `erhe_geometry/geometry_log.cpp`, with the category
-  `erhe.voxel.openvdb`, initialized wherever the other library loggers are.
-- `ensure_openvdb_initialized()` (`voxel.cpp`) registers, once, a subclass
-  of `openvdb::logging::Sink` whose `append(level, message, file, line)`
-  forwards to that logger at the matching level (`Debug`, `Info`, `Warn`,
-  `Error`, `Fatal` to debug, info, warn, error, critical), then removes the
-  default sink with `removeSink(ConsoleSink::defaultName())`. `append` runs
-  on the thread that logged and does not throw.
-- Check: an `erhe_voxel_tests` case logs through `OPENVDB_LOG_WARN` and finds
-  the message in the erhe log.
-
-### V2 NanoVDB in the build, CPU conversion
-
-- The OpenVDB option block in the top-level `CMakeLists.txt` adds
-  `OPENVDB_BUILD_NANOVDB ON`, `NANOVDB_BUILD_TOOLS OFF` (default ON),
-  `NANOVDB_USE_BLOSC OFF` (default ON; it builds a static `nanovdb_blosc`),
-  `NANOVDB_USE_OPENVDB ON` (conversion from OpenVDB grids) and leaves
-  `NANOVDB_USE_CUDA` at its default OFF. `nanovdb` is an INTERFACE target;
-  `erhe_voxel` links it PRIVATE.
-- `erhe::voxel::Grid` gains a conversion to a NanoVDB grid buffer through
-  `nanovdb::tools::createNanoGrid`, returned as bytes so consumers include no
-  NanoVDB header (the `Grid_impl` pimpl rule of `doc/erhe/voxel.md`). It is
-  a cold path (once per grid change); it may allocate. Grids are built on
-  the CPU with OpenVDB: NanoVDB's GPU builders (`MeshToGrid`,
-  `PointsToGrid`, `DilateGrid`, `MergeGrids`) are CUDA only.
-- The value type is a choice measured in V4: `float`, `Half` (NanoVDB 13.2)
-  or the quantized `Fp8` / `Fp16` / `FpN`; `PNanoVDB.h` reads all of them.
-- Check: an `erhe_voxel_tests` case converts a sphere grid and compares
-  NanoVDB samples on the CPU against `Grid::sample` at the same points.
-
-### V3 PNanoVDB in erhe shaders
-
-`nanovdb/PNanoVDB.h` compiles as GLSL with `PNANOVDB_GLSL` defined: 32-bit
-addressing, 64-bit values read as `uvec2` (no 64-bit integer extension), the
-grid read from a `uint` storage buffer the including shader declares as
-`pnanovdb_buf_data`, and HDDA ray stepping with
-`pnanovdb_hdda_zero_crossing` enabled by default.
-
-- Shaders are runtime files under `res/shaders/` resolved by
-  `erhe::graphics` `Glsl_includer`, and ship in the Android APK, so the
-  header has to be reachable there; how it gets there (vendored copy with
-  its license, or copied from the CPM source at configure time) is decided
-  in this step.
-- Check: a compute shader that includes it and samples a grid uploaded from
-  V2 compiles through glslang on Vulkan and OpenGL and through SPIRV-Cross
-  on Metal, and returns the V2 test's values.
-
-### V4 Raymarched SDF preview
-
-A viewport preview of an `sdf` pin's grid, raymarched through V3 instead of
-meshed with `sdf_mesh`, so parameter edits show without `volumeToMesh`. It
-is unit 8b of `doc/plans/geometry_graph/sdf3d.md`: the grid is wrapped by
-`sdf_function_from_grid` (built in unit 8a) and shown by that plan's raymarch renderer (its
-D11 holds the editor design: the `sdf_raymarch` sink node, the viewport
-pass, the update on the graph's change). It follows V2 and V3.
-
-- Check: `render_scene_image` of a graph with an SDF node shows the
-  raymarched surface where `sdf_mesh` of the same grid puts the mesh.
+The OpenVDB log sink, NanoVDB in the build with the CPU conversion,
+PNanoVDB in erhe shaders and the grid leaf of the raymarched preview are
+planned in `doc/plans/geometry_graph/nanovdb_preview.md`.
 
 ## Later ideas
 
@@ -107,9 +42,11 @@ pass, the update on the graph's change). It follows V2 and V3.
 - `.vdb` asset import and export, which means revisiting `USE_ZLIB` and
   `USE_ZSTD` for file compatibility with DCC tools (Blosc is bundled in the
   core since OpenVDB 14), through the `openvdb::codecs` I/O of OpenVDB 13.2.
-- Fog volumes (density grids from `.vdb` files) rendered through the V3
-  shader access, after `.vdb` import.
-- A baked scene SDF read on the GPU through V3 for distance queries (soft
+- Fog volumes (density grids from `.vdb` files) rendered through the
+  PNanoVDB shader access of `doc/plans/geometry_graph/nanovdb_preview.md`,
+  after `.vdb` import.
+- A baked scene SDF read on the GPU through that shader access for distance
+  queries (soft
   shadows, ambient occlusion, particle or foliage collision); nothing asks
   for it yet.
 - Wider TBB adoption where other dependencies benefit. Geogram already adopts

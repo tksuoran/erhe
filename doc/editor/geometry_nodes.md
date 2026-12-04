@@ -105,7 +105,7 @@ for an unbounded function) and the step scale 1 / L, L the largest finite
 the main thread unless its source hash is cached, so a parameter edit only
 uploads new parameter slots when the thumbnail renders. A tree over the
 parameter block capacity, a tree with no GLSL form
-(`Sdf_glsl_program::unsupported`, a grid function until phase 8b), or a
+(`Sdf_glsl_program::unsupported`: a grid function), or a
 failed compile shows a warning in place of the thumbnail, and nothing is
 compiled for the first two; `Geometry_graph_node::get_warnings()` reports it too, so it
 reaches `get_geometry_graph`.
@@ -610,5 +610,7 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
   the remaining SDF work.
 - [plans/geometry_graph/sdf3d.md](../plans/geometry_graph/sdf3d.md) -
   analytic 3D SDF function nodes (the Material Maker sdf3d family).
+- [plans/geometry_graph/nanovdb_preview.md](../plans/geometry_graph/nanovdb_preview.md) -
+  the raymarched preview of a grid function (NanoVDB).
 - [plans/geometry_graph/creation_tools.md](../plans/geometry_graph/creation_tools.md) -
   the authoring tools the AI creations still lack.

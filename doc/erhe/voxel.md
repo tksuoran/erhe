@@ -98,7 +98,8 @@ voxels of the clamp plateau stay unwritten by the trusted band test of step
 (`Sdf_grid_function.same_voxels_stay_a_band`, `finer_voxels_keep_box_edges`,
 `scaled_keeps_box_edges`).
 `emit_glsl()` marks the program unsupported ("No preview for a grid
-function yet") until phase 8b reads the grid through PNanoVDB.
+function yet"); its GLSL form is planned in
+doc/plans/geometry_graph/nanovdb_preview.md.
 
 ## Dependencies
 - OpenVDB (static core, PRIVATE; see top-level CMakeLists ERHE_VOXEL_LIBRARY block)
@@ -127,3 +128,5 @@ function yet") until phase 8b reads the grid through PNanoVDB.
 
 - [plans/geometry_graph/openvdb_sdf.md](../plans/geometry_graph/openvdb_sdf.md) -
   SDF geometry graph nodes built on this library.
+- [plans/geometry_graph/nanovdb_preview.md](../plans/geometry_graph/nanovdb_preview.md) -
+  NanoVDB conversion, PNanoVDB shader access and the raymarched grid preview.

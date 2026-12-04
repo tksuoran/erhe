@@ -300,7 +300,8 @@ parameters use the band up (a smooth boolean's `k`, a rounding radius)
 outputs nothing and warns, as D6 does. `from_function` treats a value at or
 beyond the band as outside it, so the sqrt(3) bound keeps a narrow band.
 `Grid::sample()` gets a batch form with one OpenVDB accessor per call for
-this. Its GLSL reads the grid through PNanoVDB (D11, phase 8).
+this. Its GLSL form is planned in
+`doc/plans/geometry_graph/nanovdb_preview.md`.
 
 ### D9 Material ids on the mesh
 
@@ -321,7 +322,7 @@ descriptor against each other. A GPU rasterize path is not built.
 |---|---|---|
 | Reaching the device from the evaluation worker | A command buffer belongs to the frame of the calling thread role (`doc/erhe/graphics.md` threading), and the evaluation worker is outside the frame bracket. The GPU jobs that read results back (`Pvs_bake_node`, `Lightmap_baker`) are stepped by the frame loop over several frames. A GPU rasterize is a job the worker posts and blocks on, one round trip of two or more frames per culling level | CPU |
 | Latency of an edit | A parameter edit rebuilds the CPU tree at once. A composed shader recompiles (glslang, pipeline creation) on every topology or enum edit; the SPIR-V cache helps only for a source seen before | CPU for grids; acceptable for the preview, where parameters are uniforms |
-| What bounds the run time | After sampling, the flood fill, `levelSetRebuild` and `volumeToMesh` run on the CPU in OpenVDB; NanoVDB's GPU builders are CUDA only (`doc/plans/geometry_graph/openvdb_sdf.md` V2). Sampling runs on all cores in batches. The cross-check test logs samples per second of both forms: on a Radeon 890M one CPU thread evaluates 0.8e8 (twist) to 1.6e9 (sphere), the GPU 6e8 - 1e9 timed around submit and wait | CPU |
+| What bounds the run time | After sampling, the flood fill, `levelSetRebuild` and `volumeToMesh` run on the CPU in OpenVDB; NanoVDB's GPU builders (`MeshToGrid`, `PointsToGrid`, `DilateGrid`, `MergeGrids`) are CUDA only. Sampling runs on all cores in batches. The cross-check test logs samples per second of both forms: on a Radeon 890M one CPU thread evaluates 0.8e8 (twist) to 1.6e9 (sphere), the GPU 6e8 - 1e9 timed around submit and wait | CPU |
 | Transfer | A band of N voxels reads back 4 N bytes (about 25 MB for 6 million voxels) and is then inserted leaf by leaf on the CPU, the same insertion the CPU path does | neutral |
 | Determinism | GPU results differ by driver and backend in the last bits (contraction, `sin` / `cos`), and a value that crosses zero or the band edge changes the voxel set and so facet counts. Graph tests and saved prepared results then depend on the GPU. The CPU result depends only on the build | CPU |
 | Headless and tests | Compute works in the headless Vulkan tree (`erhe_graphics_gpu_tests`); `erhe_sdf_tests` and `erhe_voxel_tests` have no device. Android has no OpenVDB, so no grid to fill | CPU for grids |
@@ -391,12 +392,9 @@ shown and once with only the mesh; the two silhouettes (pixels that differ
 from the background, decoded in pure Python) overlap by at least 97 %. A
 second image after an undo of a parameter edit equals the first.
 
-Grids: a tree that contains `sdf_function_from_grid` is previewed when its
-grid is on the GPU, which needs V2 (NanoVDB conversion) and V3 (PNanoVDB in
-shaders) of `doc/plans/geometry_graph/openvdb_sdf.md` (item 36 of
-`doc/plans/open_items.md` "Work order"). Phases 1 - 7 need nothing from
-item 36; phase 8 follows V2 and V3 and is that plan's V4. Until phase 8 such
-a tree shows a warning in place of its preview.
+Grids: a tree that contains `sdf_function_from_grid` shows a warning in
+place of its preview until `doc/plans/geometry_graph/nanovdb_preview.md`
+is built.
 
 ### D12 License of ported code
 
@@ -442,10 +440,8 @@ or `erhe::voxel` adds its `CHANGELOG.md` line.
 6. **Raymarched preview.** D11: the renderer and the node thumbnail, then
    the `sdf_raymarch` node and the viewport pass.
 7. **Profiles.** D6 and the "From profiles" row.
-8. **Grids as functions.** D8; with V2 and V3 of
-   `doc/plans/geometry_graph/openvdb_sdf.md` built, the PNanoVDB leaf in the
-   preview shader and its check (the raymarched grid where `sdf_mesh` of the
-   same grid puts the mesh).
+8. **Grids as functions.** D8 (built, 8a); the grid leaf in the preview
+   shader (8b) is `doc/plans/geometry_graph/nanovdb_preview.md`.
 9. **Material ids.** `sdf3d_color` and D9.
 
 The documents change with the code: phase 1 creates the `erhe_sdf` document
@@ -467,14 +463,10 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 8b | PNanoVDB leaf in the preview (`Grid_function` has no GLSL form yet: `Sdf_glsl_emitter::set_unsupported`; trilinear grid gradients reach about 1.22 at sharp features, so scale the march step) | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
+| 8b | The grid leaf in the preview: `doc/plans/geometry_graph/nanovdb_preview.md` "Execution" holds its units | - | - | - |
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
-coders at once):
-
-| Step | Lane A | Lane B |
-|---|---|---|
-| 7 | 8b (after item 36 V2, V3) | - |
+coders at once): no unit of this plan is left to place.
 
 The files of two units in one step do not overlap: every descriptor group
 has its own source file, the table is assembled from one registration
@@ -486,11 +478,8 @@ the orchestrator at integration from the lines each coder reports.
 ### Scouts
 
 Before the brief of a unit the orchestrator asks one scout, and puts the
-answer (locations only) into the brief:
-
-| Unit | Model | Question |
-|---|---|---|
-| 8b | `haiku` | Where V3 of `doc/plans/geometry_graph/openvdb_sdf.md` puts the PNanoVDB buffer and its shader include |
+answer (locations only) into the brief; no unit of this plan is left to
+scout.
 
 ### Build trees
 
@@ -516,7 +505,7 @@ answer (locations only) into the brief:
 | Units 1b, 5a - 5d, 7a (library part) | `erhe_sdf_tests --gtest_filter='*Sdf_descriptor.*/<name>'` for each descriptor of the unit (the suites are value-parameterized by descriptor name); for a unit that carries GLSL, `erhe_graphics_gpu_tests --gtest_filter='*Sdf_glsl.*/<name>'` as well |
 | 4a, 4b, 6b, 7a, 7b, 8a, 9a | the unit's group of `scripts/sdf_function_verify.py` (`--only-<group>`) |
 | 6a | one `capture_screenshot` of the graph window with three function nodes, read by the coder and by the orchestrator |
-| 6b, 8b | `--only-preview`; the orchestrator reads the two images once |
+| 6b | `--only-preview`; the orchestrator reads the two images once |
 | Final pass (once, after the last unit of the session) | `erhe_sdf_tests`, `erhe_voxel_tests`, `erhe_graphics_gpu_tests`, `erhe_texgen_tests`, all groups of `scripts/sdf_function_verify.py`, `scripts/geometry_nodes_smoke_test.py`, `ctest`, the OpenGL tree `build_ninja_linux` (build and editor start), the `none` build, `scripts/check_doc_links.py` |
 
 Every brief states that the coder runs the checks of its row and nothing
