@@ -49,15 +49,15 @@ debug render covers no pixel), while a sphere on the same sink draws.
 
 Group grids (--only-grids, OpenVDB builds): an sdf_sphere grid feeds
 sdf_function_from_grid, whose function reports the narrow band
-(clamp_distance) and shows the "no preview" warning in place of its preview;
+(clamp_distance) and shows no preview warning (its thumbnail is raymarched);
 sdf3d_smoothboolean of it and an sdf3d_box feeds sdf_rasterize -> sdf_mesh
 -> output and the mesh is non-empty, its trusted band the band less 5 k / 4;
 a smoothness k beyond the band gives the smooth boolean the band warning and
 no output (doc/erhe/sdf.md "Trusted band"), and undo takes the warning away.
 The band reaches a smooth boolean through a multi-link b input and through
 sdf3d_translate; sdf3d_rounded narrows it, or with a radius beyond it warns
-and gives no output. An sdf_raymarch fed a grid function shows the "no
-preview" warning on the sink and draws nothing.
+and gives no output. An sdf_raymarch fed a grid function shows no warning
+on the sink and draws.
 
 Group curves (--only-curves): create_curve makes a closed square of corner
 points in its local xy plane and sdf2d_from_curve binds it by name
@@ -992,7 +992,6 @@ def run_curves(editor):
         shutil.rmtree(work_directory, ignore_errors=True)
 
 
-GRID_PREVIEW_WARNING = "No preview for a grid function yet"
 BAND_WARNING         = "Parameters use up the narrow band"
 
 
@@ -1026,7 +1025,7 @@ def run_grids(editor, image_dir):
           (function.get("type") == "sdf_function") and math.isclose(band, 0.15, abs_tol=1.0e-4)
           and (function.get("bounded") is True) and (function.get("exact") is False),
           f"{function}")
-    check("the grid function shows the preview warning", has_warning(node, GRID_PREVIEW_WARNING), f"{warnings_of(node)}")
+    check("the grid function shows no preview warning", not warnings_of(node), f"{warnings_of(node)}")
 
     box = graph.add("sdf3d_box")["id"]
     added_union = graph.add("sdf3d_smoothboolean")
@@ -1042,8 +1041,8 @@ def run_grids(editor, image_dir):
     check("smooth boolean of the grid function and a box meshes",
           (sdf.get("type") == "sdf") and (vertex_count(mesh) > 0) and (clipped.get("value") is False),
           f"sdf={sdf} clipped={clipped} mesh={mesh} warnings={warnings_of(rasterize)}")
-    check("k inside the band: no band warning, the preview warning reaches the smooth boolean",
-          (not has_warning(union_node, BAND_WARNING)) and has_warning(union_node, GRID_PREVIEW_WARNING),
+    check("k inside the band: the smooth boolean shows no warning",
+          not warnings_of(union_node),
           f"{warnings_of(union_node)}")
     check("... its trusted band is the band less 5 k / 4",
           math.isclose(output_payload(union_node).get("clamp_distance", 0.0), 0.15 - (1.25 * 0.05), abs_tol=1.0e-4),
@@ -1109,7 +1108,19 @@ def run_grids(editor, image_dir):
         target.connect(grid, 0, function_node, 0)
         return function_node
 
-    check_raymarch_sink_refuses(editor, image_dir, "a grid function", grid_function, GRID_PREVIEW_WARNING)
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": RAYMARCH_GRAPH_NAME, "scene_name": scene})
+    raymarch_graph = Graph(editor)
+    raymarch = raymarch_graph.add("sdf_raymarch")["id"]
+    raymarch_graph.connect(grid_function(raymarch_graph), 0, raymarch, 0)
+    editor.call("create_node", {"name": "raymarch check", "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": "raymarch check", "graph_mesh": RAYMARCH_GRAPH_NAME})
+    node, _ = wait_node(editor, raymarch_graph, raymarch, lambda n: not warnings_of(n))
+    covered = raymarch_coverage(editor, scene, image_dir, "raymarch_grid.pfm")
+    check("sdf_raymarch fed a grid function: no warning on the sink, it draws",
+          (not warnings_of(node)) and (covered is not None) and (len(covered) > 100),
+          f"warnings={warnings_of(node)} pixels={None if covered is None else len(covered)}")
 
 
 def main():

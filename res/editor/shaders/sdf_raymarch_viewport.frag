@@ -8,12 +8,10 @@
 // whichever is farther, so the near plane cuts the shape; the shape is
 // max(f, distance to the box shrunk by the narrow band), as sdf_rasterize samples
 // it; a miss is discarded and a hit writes its depth. Prepended by
-// Sdf_raymarch_renderer: the sdf_parameters and sdf_host_viewport_view blocks and the
-// emitted vec2 sdf_map(vec3 p).
+// Sdf_raymarch_renderer: the sdf_parameters and sdf_host_viewport_view blocks (and
+// sdf_buffer for a program with buffer data) and the emitted vec2 sdf_map(vec3 p).
 
 layout(location = 0) in vec3 sdf_host_v_local;
-
-const int sdf_host_viewport_max_steps = 96;
 
 vec2 sdf_host_viewport_map(vec3 p, vec3 center, vec3 half_extents)
 {
@@ -50,6 +48,7 @@ void main()
     vec3  center       = 0.5 * (box_min + box_max);
     vec3  half_extents = 0.5 * (box_max - box_min) - vec3(sdf_host_viewport_view.box_max_shrink.w);
     vec4  camera       = sdf_host_viewport_view.camera_local;
+    int   max_steps    = int(sdf_host_viewport_view.depth_mode.z);
 
     // The ray through this fragment, as a line through sdf_host_v_local; t < 0 is toward the camera.
     vec3 rd = (camera.w > 0.5) ? normalize(sdf_host_v_local - camera.xyz) : -normalize(camera.xyz);
@@ -86,7 +85,7 @@ void main()
     float t       = 0.0;
     bool  hit     = false;
     vec2  value   = vec2(0.0);
-    for (int i = 0; i < sdf_host_viewport_max_steps; ++i) {
+    for (int i = 0; i < max_steps; ++i) {
         value = sdf_host_viewport_map(ro + rd * t, center, half_extents);
         if (value.x < epsilon * (1.0 + t)) {
             hit = true;
@@ -113,12 +112,16 @@ void main()
     }
     gl_FragDepth = clamp(depth, 0.0, 1.0); // a hit on the near plane may round past it
 
+    // Central differences; one sdf_map call site in a loop, so a large sdf_map (a grid leaf) is inlined once.
     float e = 1.0e-3 * extent;
-    vec3 n = vec3(
-        sdf_host_viewport_map(p + vec3(e, 0.0, 0.0), center, half_extents).x - sdf_host_viewport_map(p - vec3(e, 0.0, 0.0), center, half_extents).x,
-        sdf_host_viewport_map(p + vec3(0.0, e, 0.0), center, half_extents).x - sdf_host_viewport_map(p - vec3(0.0, e, 0.0), center, half_extents).x,
-        sdf_host_viewport_map(p + vec3(0.0, 0.0, e), center, half_extents).x - sdf_host_viewport_map(p - vec3(0.0, 0.0, e), center, half_extents).x
-    );
+    vec3  n = vec3(0.0);
+    for (int i = 0; i < 6; ++i) {
+        int   axis   = i >> 1;
+        float sign   = ((i & 1) == 0) ? 1.0 : -1.0;
+        vec3  offset = vec3(0.0);
+        offset[axis] = sign * e;
+        n[axis] += sign * sdf_host_viewport_map(p + offset, center, half_extents).x;
+    }
     float n_length = length(n);
     bool  near_cut = (t == 0.0) && (value.x < 0.0); // the march started inside the solid: a near-plane cap
     n = ((n_length > 0.0) && !near_cut) ? (n / n_length) : -rd;

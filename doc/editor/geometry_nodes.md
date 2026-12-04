@@ -110,6 +110,24 @@ failed compile shows a warning in place of the thumbnail, and nothing is
 compiled for the first two; `Geometry_graph_node::get_warnings()` reports it too, so it
 reaches `get_geometry_graph`.
 
+**Grid trees in the previews.** A function tree with an
+`sdf_function_from_grid` leaf carries the grid's NanoVDB words as emitter
+buffer data (`doc/erhe/voxel.md` "Grid function"). Its program declares the
+read-only `sdf_buffer` block (binding 2) and compiles with `res/shaders` on
+its include paths; programs without buffer data keep the plain layout. The
+GPU buffer is one `Sdf_raymarch_buffer` per buffer key: `prepare()` and
+`prepare_viewport()` (when a run finishes) attach it to the input, uploading
+it unless a live one with that key exists, and every holder of the input
+(the node preview, the published sink input, the mesh-system entry, the
+composition draw, an undo-held node) holds the buffer, so it is released
+with its last input; the backend defers the free past the frames in flight.
+A program whose buffer data exceeds 128 MiB gets the status "Grid too large
+for the preview" before any compile. The march takes at most
+96 + |box diagonal| / (T * step scale) steps, capped at 768, where T is the
+trusted band; the cap can leave holes on long grazing rays in very large
+boxes. A new program compiles its pipeline on the main thread when the run
+finishes (about 2.5 s for a grid tree on RADV with a cold cache).
+
 **Viewport preview.** The `sdf_raymarch` sink node (`nodes/sdf_raymarch_node`,
 built in every configuration, palette category "SDF") shows its input function
 in the scene viewports at every scene node the graph's `Graph_mesh` controls.

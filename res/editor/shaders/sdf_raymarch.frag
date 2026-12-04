@@ -6,11 +6,10 @@
 // Deviations (doc/plans/geometry_graph/sdf3d.md D11): the march is bounded by the
 // function's box and steps by d / L, the light is at the camera, and the color is
 // a fixed palette indexed by the id. Prepended by Sdf_raymarch_renderer: the
-// sdf_parameters and sdf_host_view blocks and the emitted vec2 sdf_map(vec3 p).
+// sdf_parameters and sdf_host_view blocks (and sdf_buffer for a program with buffer
+// data) and the emitted vec2 sdf_map(vec3 p).
 
 layout(location = 0) in vec2 sdf_host_ndc;
-
-const int sdf_host_max_steps = 96;
 
 vec3 sdf_host_palette(float id)
 {
@@ -31,13 +30,17 @@ vec3 sdf_host_palette(float id)
     return palette[index];
 }
 
+// Central differences; one sdf_map call site in a loop, so a large sdf_map (a grid leaf) is inlined once.
 vec3 sdf_host_normal(vec3 p, float e)
 {
-    vec3 n = vec3(
-        sdf_map(p + vec3(e, 0.0, 0.0)).x - sdf_map(p - vec3(e, 0.0, 0.0)).x,
-        sdf_map(p + vec3(0.0, e, 0.0)).x - sdf_map(p - vec3(0.0, e, 0.0)).x,
-        sdf_map(p + vec3(0.0, 0.0, e)).x - sdf_map(p - vec3(0.0, 0.0, e)).x
-    );
+    vec3 n = vec3(0.0);
+    for (int i = 0; i < 6; ++i) {
+        int   axis   = i >> 1;
+        float sign   = ((i & 1) == 0) ? 1.0 : -1.0;
+        vec3  offset = vec3(0.0);
+        offset[axis] = sign * e;
+        n[axis] += sign * sdf_map(p + offset).x;
+    }
     float len = length(n);
     return (len > 0.0) ? (n / len) : vec3(0.0, 0.0, 1.0);
 }
@@ -48,6 +51,7 @@ void main()
     vec3  box_max       = sdf_host_view.box_max_fov.xyz;
     float step_scale    = sdf_host_view.box_min_step.w;
     float tan_half_fov  = sdf_host_view.box_max_fov.w;
+    int   max_steps     = int(sdf_host_view.march.x);
 
     vec3 ro = (sdf_host_view.local_from_view * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     vec3 rd = normalize(mat3(sdf_host_view.local_from_view) * normalize(vec3(sdf_host_ndc * tan_half_fov, -1.0)));
@@ -70,7 +74,7 @@ void main()
     float t       = t_near;
     bool  hit     = false;
     vec2  value   = vec2(0.0);
-    for (int i = 0; i < sdf_host_max_steps; ++i) {
+    for (int i = 0; i < max_steps; ++i) {
         value = sdf_map(ro + rd * t);
         if (value.x < epsilon * (1.0 + t)) {
             hit = true;

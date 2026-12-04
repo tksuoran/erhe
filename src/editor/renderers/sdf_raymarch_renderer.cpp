@@ -7,6 +7,7 @@
 #include "scene/scene_view.hpp"
 
 #include "erhe_graphics/blit_command_encoder.hpp"
+#include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/enums.hpp"
@@ -88,6 +89,50 @@ constexpr int c_step_cells_per_axis = 4;
     return (lipschitz > 0.0f) ? (1.0f / lipschitz) : 1.0f;
 }
 
+// A program with buffer entries also declares sdf_buffer and includes erhe_pnanovdb.glsl from res/shaders.
+[[nodiscard]] auto get_interface_blocks(
+    const bool                             has_buffer,
+    const erhe::graphics::Shader_resource& parameters_block,
+    const erhe::graphics::Shader_resource& view_block,
+    const erhe::graphics::Shader_resource& buffer_block
+) -> std::vector<const erhe::graphics::Shader_resource*>
+{
+    if (has_buffer) {
+        return { &parameters_block, &view_block, &buffer_block };
+    }
+    return { &parameters_block, &view_block };
+}
+
+[[nodiscard]] auto get_include_paths(const bool has_buffer) -> std::vector<std::filesystem::path>
+{
+    if (has_buffer) {
+        return { get_shader_path(), std::filesystem::path{"res"} / std::filesystem::path{"shaders"} };
+    }
+    return { get_shader_path() };
+}
+
+constexpr int c_base_max_steps = 96;
+constexpr int c_cap_max_steps  = 768;
+
+// D16 of doc/plans/geometry_graph/nanovdb_preview.md: on the plateau of a trusted band T a step is
+// T * step_scale long, so crossing the box takes diagonal / (T * step_scale) steps.
+[[nodiscard]] auto get_max_steps(const erhe::sdf::Sdf_function& function, const erhe::math::Aabb& box, const float step_scale) -> int
+{
+    const float band = function.get_clamp_distance();
+    if (band >= erhe::sdf::sdf_infinity) {
+        return c_base_max_steps;
+    }
+    const float step_length = band * step_scale;
+    if (!(step_length > 0.0f)) {
+        return c_cap_max_steps;
+    }
+    const float crossing = std::ceil(glm::length(box.diagonal()) / step_length);
+    if (!std::isfinite(crossing) || (crossing >= static_cast<float>(c_cap_max_steps))) {
+        return c_cap_max_steps;
+    }
+    return std::min(c_base_max_steps + static_cast<int>(crossing), c_cap_max_steps);
+}
+
 } // anonymous namespace
 
 auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function) -> std::shared_ptr<const Sdf_raymarch_input>
@@ -105,6 +150,7 @@ auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function) -> std::sh
     box = erhe::sdf::bounds_grown(box, margin);
     input->box        = box;
     input->step_scale = get_step_scale(function, box);
+    input->max_steps  = get_max_steps(function, box, input->step_scale);
     return input;
 }
 
@@ -117,6 +163,7 @@ auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function, const erhe
     input->box_shrink = box_shrink;
     // max(f, box distance) has the larger of the two bounds; the box distance has 1.
     input->step_scale = std::min(get_step_scale(function, box), 1.0f);
+    input->max_steps  = get_max_steps(function, box, input->step_scale);
     return input;
 }
 
@@ -128,6 +175,7 @@ auto get_sdf_raymarch_status_text(const Sdf_raymarch_status status, const Sdf_ra
         case Sdf_raymarch_status::ready:          return "";
         case Sdf_raymarch_status::over_capacity:  return "Too many parameters for the preview";
         case Sdf_raymarch_status::compile_failed: return "Preview shader failed to compile";
+        case Sdf_raymarch_status::over_buffer_capacity: return "Grid too large for the preview";
         default:                                  return "";
     }
 }
@@ -158,6 +206,15 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
             .type          = erhe::graphics::Shader_resource::Type::uniform_block
         }
     }
+    , m_buffer_block{
+        device,
+        erhe::graphics::Shader_resource::Block_create_info{
+            .name          = erhe::sdf::c_sdf_glsl_buffer_block,
+            .binding_point = static_cast<int>(buffer_binding_point),
+            .type          = erhe::graphics::Shader_resource::Type::shader_storage_block,
+            .readonly      = true
+        }
+    }
     , m_bind_group_layout{
         device,
         erhe::graphics::Bind_group_layout_create_info{
@@ -177,6 +234,30 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
                 { .binding_point = view_binding_point,       .type = erhe::graphics::Binding_type::uniform_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::vertex | erhe::graphics::Shader_stage_flags::fragment }
             },
             .debug_label       = "Sdf_raymarch_renderer viewport",
+            .uses_texture_heap = false
+        }
+    }
+    , m_buffer_bind_group_layout{
+        device,
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings = {
+                { .binding_point = parameters_binding_point, .type = erhe::graphics::Binding_type::uniform_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::fragment },
+                { .binding_point = view_binding_point,       .type = erhe::graphics::Binding_type::uniform_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::fragment },
+                { .binding_point = buffer_binding_point,     .type = erhe::graphics::Binding_type::storage_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::fragment }
+            },
+            .debug_label       = "Sdf_raymarch_renderer buffer",
+            .uses_texture_heap = false
+        }
+    }
+    , m_viewport_buffer_bind_group_layout{
+        device,
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings = {
+                { .binding_point = parameters_binding_point, .type = erhe::graphics::Binding_type::uniform_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::fragment },
+                { .binding_point = view_binding_point,       .type = erhe::graphics::Binding_type::uniform_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::vertex | erhe::graphics::Shader_stage_flags::fragment },
+                { .binding_point = buffer_binding_point,     .type = erhe::graphics::Binding_type::storage_buffer, .stage_flags = erhe::graphics::Shader_stage_flags::fragment }
+            },
+            .debug_label       = "Sdf_raymarch_renderer viewport buffer",
             .uses_texture_heap = false
         }
     }
@@ -202,17 +283,19 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
     }
 
     m_parameters_block.add_vec4(erhe::sdf::c_sdf_glsl_parameter_member, erhe::sdf::sdf_glsl_parameter_capacity);
-    // std140: mat4 at 0, two vec4 at 64 and 80; 96 bytes.
+    m_buffer_block.add_uint(erhe::sdf::c_sdf_glsl_buffer_member, erhe::graphics::Shader_resource::unsized_array);
+    // std140: mat4 at 0, three vec4 at 64, 80 and 96; 112 bytes.
     m_local_from_view_offset = m_view_block.add_mat4("local_from_view")->get_offset_in_parent();
     m_box_min_offset         = m_view_block.add_vec4("box_min_step"   )->get_offset_in_parent(); // w: step scale
     m_box_max_offset         = m_view_block.add_vec4("box_max_fov"    )->get_offset_in_parent(); // w: tan of half fov
+    m_march_offset           = m_view_block.add_vec4("march"          )->get_offset_in_parent(); // x: max steps
 
     // std140: mat4 at 0, four vec4 at 64 - 112; 128 bytes.
     m_viewport_clip_from_local_offset = m_viewport_view_block.add_mat4("clip_from_local")->get_offset_in_parent();
     m_viewport_camera_offset          = m_viewport_view_block.add_vec4("camera_local"   )->get_offset_in_parent(); // w 1: position, w 0: direction toward the camera
     m_viewport_box_min_offset         = m_viewport_view_block.add_vec4("box_min_step"   )->get_offset_in_parent(); // w: step scale
     m_viewport_box_max_offset         = m_viewport_view_block.add_vec4("box_max_shrink" )->get_offset_in_parent(); // w: box shrink
-    m_viewport_depth_offset           = m_viewport_view_block.add_vec4("depth_mode"     )->get_offset_in_parent(); // x 1: clip z in [-w, w]; y 1: reverse depth
+    m_viewport_depth_offset           = m_viewport_view_block.add_vec4("depth_mode"     )->get_offset_in_parent(); // x 1: clip z in [-w, w]; y 1: reverse depth; z: max steps
 }
 
 Sdf_raymarch_renderer::~Sdf_raymarch_renderer() noexcept = default;
@@ -221,31 +304,34 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
 {
     ERHE_PROFILE_FUNCTION();
 
-    if (!input.program.unsupported.empty()) {
-        return Sdf_raymarch_status::unsupported;
-    }
-    if (input.program.over_capacity) {
-        return Sdf_raymarch_status::over_capacity;
+    const Sdf_raymarch_status refusal = get_refusal(input);
+    if (refusal != Sdf_raymarch_status::ready) {
+        return refusal;
     }
     Sdf_raymarch_program& compiled = m_cache[input.program.source_hash];
     if (compiled.thumbnail_compiled) {
+        if (compiled.valid) {
+            attach_buffer(input);
+        }
         return compiled.valid ? Sdf_raymarch_status::ready : Sdf_raymarch_status::compile_failed;
     }
     // A failure is cached too, so the same source is not compiled again.
     compiled.thumbnail_compiled = true;
+    compiled.has_buffer         = !input.program.buffer_entries.empty();
 
+    const erhe::graphics::Bind_group_layout* const bind_group_layout = compiled.has_buffer ? &m_buffer_bind_group_layout : &m_bind_group_layout;
     const std::string fragment_source = input.program.source + m_fragment_text;
     erhe::graphics::Shader_stages_create_info create_info{
         .name                = "sdf_raymarch",
-        .interface_blocks    = { &m_parameters_block, &m_view_block },
+        .interface_blocks    = get_interface_blocks(compiled.has_buffer, m_parameters_block, m_view_block, m_buffer_block),
         .fragment_outputs    = &m_fragment_outputs,
         .no_vertex_input     = true,
         .shaders = {
             { erhe::graphics::Shader_type::vertex_shader, get_shader_path() / std::filesystem::path{"sdf_raymarch.vert"} },
             { erhe::graphics::Shader_type::fragment_shader, std::string_view{fragment_source} }
         },
-        .extra_include_paths = { get_shader_path() },
-        .bind_group_layout   = &m_bind_group_layout
+        .extra_include_paths = get_include_paths(compiled.has_buffer),
+        .bind_group_layout   = bind_group_layout
     };
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, std::move(create_info));
     if (!prototype.is_valid()) {
@@ -261,7 +347,7 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
     pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
     pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
     pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
-    pipeline_create_info.base.bind_group_layout                 = &m_bind_group_layout;
+    pipeline_create_info.base.bind_group_layout                 = bind_group_layout;
     pipeline_create_info.base.color_blend                       = &erhe::graphics::Color_blend_state::color_blend_disabled;
     pipeline_create_info.shader_stages                          = compiled.shader_stages.get();
     pipeline_create_info.vertex_input                           = nullptr;
@@ -272,38 +358,43 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
     compiled.valid    = compiled.pipeline->is_valid();
     if (!compiled.valid) {
         log_graph_editor->warn("Sdf_raymarch_renderer: render pipeline is not valid (source hash {:016x})", input.program.source_hash);
+        return Sdf_raymarch_status::compile_failed;
     }
-    return compiled.valid ? Sdf_raymarch_status::ready : Sdf_raymarch_status::compile_failed;
+    attach_buffer(input);
+    return Sdf_raymarch_status::ready;
 }
 
 auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) -> Sdf_raymarch_status
 {
     ERHE_PROFILE_FUNCTION();
 
-    if (!input.program.unsupported.empty()) {
-        return Sdf_raymarch_status::unsupported;
-    }
-    if (input.program.over_capacity) {
-        return Sdf_raymarch_status::over_capacity;
+    const Sdf_raymarch_status refusal = get_refusal(input);
+    if (refusal != Sdf_raymarch_status::ready) {
+        return refusal;
     }
     Sdf_raymarch_program& compiled = m_cache[input.program.source_hash];
     if (compiled.viewport_compiled) {
+        if (compiled.viewport_valid) {
+            attach_buffer(input);
+        }
         return compiled.viewport_valid ? Sdf_raymarch_status::ready : Sdf_raymarch_status::compile_failed;
     }
     compiled.viewport_compiled = true;
+    compiled.has_buffer        = !input.program.buffer_entries.empty();
 
+    const erhe::graphics::Bind_group_layout* const bind_group_layout = compiled.has_buffer ? &m_viewport_buffer_bind_group_layout : &m_viewport_bind_group_layout;
     const std::string fragment_source = input.program.source + m_viewport_fragment_text;
     erhe::graphics::Shader_stages_create_info create_info{
         .name                = "sdf_raymarch_viewport",
-        .interface_blocks    = { &m_parameters_block, &m_viewport_view_block },
+        .interface_blocks    = get_interface_blocks(compiled.has_buffer, m_parameters_block, m_viewport_view_block, m_buffer_block),
         .fragment_outputs    = &m_fragment_outputs,
         .no_vertex_input     = true,
         .shaders = {
             { erhe::graphics::Shader_type::vertex_shader, get_shader_path() / std::filesystem::path{"sdf_raymarch_viewport.vert"} },
             { erhe::graphics::Shader_type::fragment_shader, std::string_view{fragment_source} }
         },
-        .extra_include_paths = { get_shader_path() },
-        .bind_group_layout   = &m_viewport_bind_group_layout
+        .extra_include_paths = get_include_paths(compiled.has_buffer),
+        .bind_group_layout   = bind_group_layout
     };
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, std::move(create_info));
     if (!prototype.is_valid()) {
@@ -326,21 +417,95 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
             .input_assembly    = erhe::graphics::Input_assembly_state::triangle,
             .rasterization     = rasterization.with_winding_flip_if(y_flip),
             .depth_stencil     = erhe::graphics::Depth_stencil_state::depth_test_enabled_stencil_test_disabled(reverse_depth),
-            .bind_group_layout = &m_viewport_bind_group_layout,
+            .bind_group_layout = bind_group_layout,
             .color_blend       = &erhe::graphics::Color_blend_state::color_blend_disabled
         }
     );
     compiled.viewport_valid = true;
+    attach_buffer(input);
     return Sdf_raymarch_status::ready;
 }
 
 auto Sdf_raymarch_renderer::find_viewport_program(const Sdf_raymarch_input& input) const -> const Sdf_raymarch_program*
 {
+    if (get_refusal(input) != Sdf_raymarch_status::ready) {
+        return nullptr;
+    }
     const std::unordered_map<std::uint64_t, Sdf_raymarch_program>::const_iterator it = m_cache.find(input.program.source_hash);
-    if (!input.program.unsupported.empty() || (it == m_cache.end()) || !it->second.viewport_valid) {
+    if ((it == m_cache.end()) || !it->second.viewport_valid) {
+        return nullptr;
+    }
+    if (it->second.has_buffer && !input.gpu_buffer) {
         return nullptr;
     }
     return &it->second;
+}
+
+auto Sdf_raymarch_renderer::get_refusal(const Sdf_raymarch_input& input) const -> Sdf_raymarch_status
+{
+    if (!input.program.unsupported.empty()) {
+        return Sdf_raymarch_status::unsupported;
+    }
+    if (input.program.over_capacity) {
+        return Sdf_raymarch_status::over_capacity;
+    }
+    if (input.program.over_buffer_capacity) {
+        return Sdf_raymarch_status::over_buffer_capacity;
+    }
+    return Sdf_raymarch_status::ready;
+}
+
+void Sdf_raymarch_renderer::attach_buffer(const Sdf_raymarch_input& input)
+{
+    const erhe::sdf::Sdf_glsl_program& program = input.program;
+    if (program.buffer_entries.empty() || input.gpu_buffer) {
+        return;
+    }
+    const std::unordered_map<std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>>::iterator it = m_buffers.find(program.buffer_key);
+    if (it != m_buffers.end()) {
+        input.gpu_buffer = it->second.lock();
+        if (input.gpu_buffer) {
+            return;
+        }
+    }
+    std::erase_if(
+        m_buffers,
+        [](const std::pair<const std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>>& entry) -> bool { return entry.second.expired(); }
+    );
+    std::shared_ptr<const Sdf_raymarch_buffer> buffer = std::make_shared<const Sdf_raymarch_buffer>(m_device, program);
+    m_buffers[program.buffer_key] = buffer;
+    input.gpu_buffer = std::move(buffer);
+}
+
+Sdf_raymarch_buffer::Sdf_raymarch_buffer(erhe::graphics::Device& device, const erhe::sdf::Sdf_glsl_program& program)
+    : byte_count{program.buffer_word_count * sizeof(std::uint32_t)}
+    , key       {program.buffer_key}
+{
+    // Once per data list, when a run finishes; the list is immutable, so the buffer is never written again.
+    std::vector<std::uint32_t> words(program.buffer_word_count, 0u);
+    for (const erhe::sdf::Sdf_glsl_buffer_entry& entry : program.buffer_entries) {
+        const std::vector<std::uint32_t>& data_words = entry.data->words;
+        std::copy(data_words.begin(), data_words.end(), words.begin() + static_cast<std::ptrdiff_t>(entry.word_offset));
+    }
+    buffer = std::make_unique<erhe::graphics::Buffer>(
+        device,
+        erhe::graphics::Buffer_create_info{
+            .capacity_byte_count                    = byte_count,
+            .memory_allocation_create_flag_bit_mask = erhe::graphics::Memory_allocation_create_flag_bit_mask::none,
+            .usage                                  = erhe::graphics::Buffer_usage::storage,
+            .required_memory_property_bit_mask      = erhe::graphics::Memory_property_flag_bit_mask::host_write,
+            .preferred_memory_property_bit_mask     = erhe::graphics::Memory_property_flag_bit_mask::device_local,
+            .init_data                              = words.data(),
+            .debug_label                            = erhe::utility::Debug_label{"Sdf_raymarch_renderer sdf_buffer"}
+        }
+    );
+    log_graph_editor->info("Sdf_raymarch_renderer: uploaded sdf_buffer {:016x}, {} bytes", key, byte_count);
+}
+
+// The backend defers freeing the memory past the frames in flight.
+Sdf_raymarch_buffer::~Sdf_raymarch_buffer() noexcept
+{
+    log_graph_editor->info("Sdf_raymarch_renderer: released sdf_buffer {:016x}, {} bytes", key, byte_count);
 }
 
 void Sdf_raymarch_renderer::write_parameters(const std::span<std::byte> span, const Sdf_raymarch_input& input) const
@@ -362,7 +527,7 @@ auto Sdf_raymarch_renderer::render(
 {
     ERHE_PROFILE_FUNCTION();
 
-    if (!target || !command_buffer.is_recording() || input.program.over_capacity || !input.program.unsupported.empty()) {
+    if (!target || !command_buffer.is_recording() || (get_refusal(input) != Sdf_raymarch_status::ready)) {
         return false;
     }
     const std::unordered_map<std::uint64_t, Sdf_raymarch_program>::const_iterator it = m_cache.find(input.program.source_hash);
@@ -370,6 +535,10 @@ auto Sdf_raymarch_renderer::render(
         return false;
     }
     const Sdf_raymarch_program& compiled = it->second;
+    const Sdf_raymarch_buffer*  buffer   = compiled.has_buffer ? input.gpu_buffer.get() : nullptr;
+    if (compiled.has_buffer && (buffer == nullptr)) {
+        return false;
+    }
 
     // Camera as in the mesh thumbnails (Brush_preview): from above-front, fitted to
     // the box's bounding sphere; the function turns by the node's orientation.
@@ -390,6 +559,7 @@ auto Sdf_raymarch_renderer::render(
     const glm::mat4 local_from_view  = local_from_world * world_from_view;
     const glm::vec4 box_min_step{input.box.min, input.step_scale};
     const glm::vec4 box_max_fov {input.box.max, std::tan(c_half_fov_y)};
+    const glm::vec4 march       {static_cast<float>(input.max_steps), 0.0f, 0.0f, 0.0f};
 
     const std::size_t parameter_bytes = m_parameters_block.get_size_bytes();
     const std::size_t view_bytes      = m_view_block.get_size_bytes();
@@ -406,6 +576,7 @@ auto Sdf_raymarch_renderer::render(
         std::memcpy(span.data() + m_local_from_view_offset, glm::value_ptr(local_from_view), sizeof(glm::mat4));
         std::memcpy(span.data() + m_box_min_offset,         glm::value_ptr(box_min_step),    sizeof(glm::vec4));
         std::memcpy(span.data() + m_box_max_offset,         glm::value_ptr(box_max_fov),     sizeof(glm::vec4));
+        std::memcpy(span.data() + m_march_offset,           glm::value_ptr(march),           sizeof(glm::vec4));
     }
     view_range.bytes_written(view_bytes);
     view_range.close();
@@ -434,8 +605,11 @@ auto Sdf_raymarch_renderer::render(
         const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
         encoder.set_viewport_rect(0, 0, width, height);
         encoder.set_scissor_rect (0, 0, width, height);
-        encoder.set_bind_group_layout(&m_bind_group_layout);
+        encoder.set_bind_group_layout(compiled.has_buffer ? &m_buffer_bind_group_layout : &m_bind_group_layout);
         encoder.set_render_pipeline(*compiled.pipeline);
+        if (compiled.has_buffer) {
+            encoder.set_buffer(erhe::graphics::Buffer_target::storage, buffer->buffer.get(), 0, buffer->byte_count, buffer_binding_point);
+        }
         m_parameters_buffer.bind(encoder, parameters_range);
         m_view_buffer.bind(encoder, view_range);
         encoder.draw_primitives(erhe::graphics::Primitive_type::triangle, 0, 3);
@@ -492,6 +666,10 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
         if (!draw.input || (draw.program == nullptr) || !draw.program->viewport_pipeline) {
             continue;
         }
+        const Sdf_raymarch_buffer* buffer = draw.input->gpu_buffer.get();
+        if (draw.program->has_buffer && (buffer == nullptr)) {
+            continue;
+        }
         // A zero scale has no inverse; nothing to draw either.
         const float determinant = glm::determinant(glm::mat3{draw.world_from_local});
         if (!std::isfinite(determinant) || (determinant == 0.0f)) {
@@ -516,6 +694,7 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
         const glm::vec4 camera_local     = local_from_world * camera_world;
         const glm::vec4 box_min_step  {input.box.min, input.step_scale};
         const glm::vec4 box_max_shrink{input.box.max, input.box_shrink};
+        const glm::vec4 depth_mode_steps{depth_mode.x, depth_mode.y, static_cast<float>(input.max_steps), 0.0f};
 
         erhe::graphics::Ring_buffer_range parameters_range = m_parameters_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, parameter_bytes);
         write_parameters(parameters_range.get_span(), input);
@@ -530,13 +709,16 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
             std::memcpy(span.data() + m_viewport_camera_offset,          glm::value_ptr(camera_local),    sizeof(glm::vec4));
             std::memcpy(span.data() + m_viewport_box_min_offset,         glm::value_ptr(box_min_step),    sizeof(glm::vec4));
             std::memcpy(span.data() + m_viewport_box_max_offset,         glm::value_ptr(box_max_shrink),  sizeof(glm::vec4));
-            std::memcpy(span.data() + m_viewport_depth_offset,           glm::value_ptr(depth_mode),      sizeof(glm::vec4));
+            std::memcpy(span.data() + m_viewport_depth_offset,           glm::value_ptr(depth_mode_steps), sizeof(glm::vec4));
         }
         view_range.bytes_written(view_bytes);
         view_range.close();
 
-        encoder.set_bind_group_layout(&m_viewport_bind_group_layout);
+        encoder.set_bind_group_layout(draw.program->has_buffer ? &m_viewport_buffer_bind_group_layout : &m_viewport_bind_group_layout);
         encoder.set_render_pipeline(*pipeline);
+        if (draw.program->has_buffer) {
+            encoder.set_buffer(erhe::graphics::Buffer_target::storage, buffer->buffer.get(), 0, buffer->byte_count, buffer_binding_point);
+        }
         m_parameters_buffer.bind(encoder, parameters_range);
         m_viewport_view_buffer.bind(encoder, view_range);
         encoder.set_viewport_rect(context.viewport.x, context.viewport.y, context.viewport.width, context.viewport.height);

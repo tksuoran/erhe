@@ -8,6 +8,15 @@
 #error "ERHE_PNANOVDB_VALUE_TYPE (an erhe::voxel::Nanovdb_value_type value) is not defined"
 #endif
 
+// A rolled corner loop keeps one inlined accessor read per sample; unrolled, the driver compile of a
+// raymarch shader takes seconds. glslang takes the attribute mid-shader, a GL driver may not.
+#if defined(VULKAN)
+#   extension GL_EXT_control_flow_attributes : require
+#   define ERHE_PNANOVDB_DONT_UNROLL [[dont_unroll]]
+#else
+#   define ERHE_PNANOVDB_DONT_UNROLL
+#endif
+
 #define PNANOVDB_GLSL
 #define pnanovdb_buf_data sdf_buffer.words
 #include "pnanovdb/PNanoVDB.h"
@@ -75,18 +84,16 @@ float erhe_pnanovdb_sample(int grid_byte_offset, vec3 index_position)
         }
     }
 
-    uint  unused_level = 0u;
-    float v001 = erhe_pnanovdb_read_value(accessor, base + ivec3(0, 0, 1), unused_level);
-    float v010 = erhe_pnanovdb_read_value(accessor, base + ivec3(0, 1, 0), unused_level);
-    float v011 = erhe_pnanovdb_read_value(accessor, base + ivec3(0, 1, 1), unused_level);
-    float v100 = erhe_pnanovdb_read_value(accessor, base + ivec3(1, 0, 0), unused_level);
-    float v101 = erhe_pnanovdb_read_value(accessor, base + ivec3(1, 0, 1), unused_level);
-    float v110 = erhe_pnanovdb_read_value(accessor, base + ivec3(1, 1, 0), unused_level);
-    float v111 = erhe_pnanovdb_read_value(accessor, base + ivec3(1, 1, 1), unused_level);
-
+    float v[8];
+    v[0] = v000;
+    ERHE_PNANOVDB_DONT_UNROLL
+    for (int i = 1; i < 8; ++i) {
+        uint unused_level = 0u;
+        v[i] = erhe_pnanovdb_read_value(accessor, base + ivec3((i >> 2) & 1, (i >> 1) & 1, i & 1), unused_level);
+    }
     return erhe_pnanovdb_lerp(
-        erhe_pnanovdb_lerp(erhe_pnanovdb_lerp(v000, v001, t.z), erhe_pnanovdb_lerp(v010, v011, t.z), t.y),
-        erhe_pnanovdb_lerp(erhe_pnanovdb_lerp(v100, v101, t.z), erhe_pnanovdb_lerp(v110, v111, t.z), t.y),
+        erhe_pnanovdb_lerp(erhe_pnanovdb_lerp(v[0], v[1], t.z), erhe_pnanovdb_lerp(v[2], v[3], t.z), t.y),
+        erhe_pnanovdb_lerp(erhe_pnanovdb_lerp(v[4], v[5], t.z), erhe_pnanovdb_lerp(v[6], v[7], t.z), t.y),
         t.x
     );
 }
