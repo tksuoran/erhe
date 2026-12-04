@@ -29,6 +29,7 @@
 #include "executor_status.hpp"
 #include "renderers/composition_pass.hpp"
 #include "renderers/lightmap_partitioner.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "config/generated/culling_classification.hpp"
 #include "config/generated/light_cluster_binning.hpp"
 #include "config/generated/light_shading_mode.hpp"
@@ -3585,9 +3586,10 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
     // commit; the scene only changes when the main thread executes it
     // (Operation_stack::update / Scene_commit_queue::flush). asset_loads
     // counts asset load tasks in flight, which change the scene when they
-    // publish. Idle means all five are zero. An in-flight lightmap prepare
+    // publish. raymarch_variants counts the SDF raymarch pipeline variants a
+    // draw requested (doc/editor/geometry_nodes.md "Viewport preview"). Idle means all six are zero. An in-flight lightmap prepare
     // holds pending for its whole flight and is detailed in the
-    // lightmap_prepare sub-object. The five terms are reported individually
+    // lightmap_prepare sub-object. The terms are reported individually
     // for diagnosis; "idle" is the verdict, and it comes from the single
     // predicate App_context::is_scene_load_in_flight() that the editor itself
     // gates on, so the tool and the editor cannot drift apart.
@@ -3597,6 +3599,7 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
         {"queued_operations",     (m_context.operation_stack    != nullptr) ? m_context.operation_stack->get_queued_count()     : 0u},
         {"pending_scene_commits", (m_context.scene_commit_queue != nullptr) ? m_context.scene_commit_queue->get_pending_count() : 0u},
         {"asset_loads",           (m_context.asset_manager      != nullptr) ? m_context.asset_manager->get_load_task_count()    : 0u},
+        {"raymarch_variants",     (m_context.sdf_raymarch_renderer != nullptr) ? m_context.sdf_raymarch_renderer->get_pending_variant_count() : 0u},
         {"idle",                  !m_context.is_scene_load_in_flight()}
     };
     // Background work is reported per owner and has a verdict of its own; it is not part of idle.

@@ -8,6 +8,7 @@
 #include "config/generated/sky_config.hpp"
 #include "editor_log.hpp"
 #include "renderers/render_context.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "renderers/sky_renderer.hpp"
 #include "rendergraph/overdraw_node.hpp"
 #include "rendergraph/post_processing.hpp"
@@ -367,6 +368,10 @@ void Scene_image_view::execute_rendergraph_node(erhe::graphics::Command_buffer& 
     if (!scene_root || !m_camera || (m_viewport.width < 1) || (m_viewport.height < 1)) {
         return;
     }
+    Sdf_raymarch_renderer* const sdf_raymarch_renderer = m_context.sdf_raymarch_renderer;
+    if (m_waiting_for_raymarch_variants && (sdf_raymarch_renderer->get_pending_variant_count() != 0)) {
+        return;
+    }
 
     // The frame's render context, built (with the composition's culling
     // views) by pre_execute_rendergraph_node() under the same gates.
@@ -436,6 +441,7 @@ void Scene_image_view::execute_rendergraph_node(erhe::graphics::Command_buffer& 
         }
     }
 
+    const std::uint64_t skipped_draw_count = (sdf_raymarch_renderer != nullptr) ? sdf_raymarch_renderer->get_skipped_draw_count() : 0u;
     if (m_forward_pass_timer != nullptr) {
         m_forward_pass_timer->begin(command_buffer);
     }
@@ -458,7 +464,12 @@ void Scene_image_view::execute_rendergraph_node(erhe::graphics::Command_buffer& 
     if (count_overdraw) {
         overdraw_counter->reduce(command_buffer, m_overdraw_view_state, frame_index);
     }
-    m_has_rendered = true;
+    // An image that skipped a raymarch draw would lack the function: render again (D26 of doc/plans/geometry_graph/nanovdb_preview.md).
+    m_waiting_for_raymarch_variants = (sdf_raymarch_renderer != nullptr) && (sdf_raymarch_renderer->get_skipped_draw_count() != skipped_draw_count);
+    m_has_rendered                  = !m_waiting_for_raymarch_variants;
+    if (m_waiting_for_raymarch_variants) {
+        log_render->info("Scene image capture: a raymarch draw waits for its pipeline variant, the view renders again");
+    }
 }
 
 auto Scene_image_view::get_overdraw_count_buffer(const uint64_t frame_index) const -> const erhe::graphics::Buffer*
@@ -525,6 +536,9 @@ void Scene_image_readback_node::execute_rendergraph_node(erhe::graphics::Command
         return; // recorded in an earlier frame
     }
 
+    if (m_view.is_waiting_for_raymarch_variants()) {
+        return; // the view renders again in a later frame
+    }
     if (!m_view.has_rendered()) {
         m_record.error = "the scene view did not render (scene closed or camera missing)";
         m_record.state = Scene_image_capture_state::failed;

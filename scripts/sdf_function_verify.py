@@ -131,18 +131,6 @@ EDITED_PARAMETER = {"sdf3d_extrusion": "d"}
 CURVE_BOUND_TYPES = ("sdf2d_from_curve",)
 
 
-def call_patient(editor, tool, arguments=None):
-    """A call the server may drop as expired while the main thread compiles a preview program (seconds
-    on a cold cache for a grid tree): a dropped request was not run, so it is sent again."""
-    deadline = time.monotonic() + 120.0
-    while True:
-        try:
-            return editor.call(tool, arguments)
-        except RuntimeError as error:
-            if ("Request timed out" not in str(error)) or (time.monotonic() > deadline):
-                raise
-
-
 class Graph:
     """The geometry_graph_* tools on the Graph Mesh the window targets."""
 
@@ -150,7 +138,7 @@ class Graph:
         self.editor = editor
 
     def call(self, tool, arguments=None):
-        return call_patient(self.editor, tool, arguments)
+        return self.editor.call(tool, arguments)
 
     def add(self, type_name):
         return self.call("geometry_graph_add_node", {"type": type_name})
@@ -552,7 +540,7 @@ def run_rasterize(editor, image_path):
     if os.path.isfile(image_path):
         os.remove(image_path)
     camera = {"eye": [1.2, 0.9, 1.5], "target": [0.1, 0.05, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
-    call_patient(editor, "render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": image_path})
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": image_path})
     check("render_scene_image writes the smooth union PNG", os.path.isfile(image_path) and (os.path.getsize(image_path) > 0), image_path)
     print(f"  smooth union image: {image_path}")
 
@@ -639,7 +627,7 @@ def render_scene(editor, graph, scene, camera, image_dir, name, coverage=False):
         os.remove(path)
     graph.get()
     editor.wait_idle()
-    call_patient(editor, "render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": path})
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": path})
     ok = os.path.isfile(path) and (os.path.getsize(path) > 0)
     check(f"render_scene_image writes {name}", ok, path)
     pixels = decode_png(path)[2] if ok else None
@@ -649,7 +637,7 @@ def render_scene(editor, graph, scene, camera, image_dir, name, coverage=False):
     pfm_path = os.path.splitext(path)[0] + ".pfm"
     if os.path.isfile(pfm_path):
         os.remove(pfm_path)
-    call_patient(editor, "render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "linear",
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "linear",
                                        "shader_debug": 37, "msaa_samples": 0, "path": pfm_path})
     pfm_ok = os.path.isfile(pfm_path)
     check(f"render_scene_image writes {os.path.basename(pfm_path)}", pfm_ok, pfm_path)
@@ -762,7 +750,7 @@ def raymarch_coverage(editor, scene, image_dir, name):
     if os.path.isfile(path):
         os.remove(path)
     editor.wait_idle()
-    call_patient(editor, "render_scene_image", {"scene": scene, "camera": RAYMARCH_CAMERA, "width": 320, "height": 240, "output": "linear",
+    editor.call("render_scene_image", {"scene": scene, "camera": RAYMARCH_CAMERA, "width": 320, "height": 240, "output": "linear",
                                        "shader_debug": 37, "msaa_samples": 0, "path": path})
     return pfm_coverage(path) if os.path.isfile(path) else None
 

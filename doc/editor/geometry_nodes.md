@@ -171,7 +171,23 @@ from the box entry point or the near plane, whichever is farther, so the near
 plane cuts the shape, with the cut facing the camera; it discards a miss and
 writes the hit depth through the view's clip transform and depth range, so the
 shape and the scene meshes occlude each other. A multiview (headset) view does
-not draw it. `Sdf_raymarch_renderer` is an `App_context` part shared by the
+not draw it. The viewport form is a pipeline per render pass format and
+front face flip, and no thread of the render phase creates one: the
+renderer keeps, under its cache mutex, the formats its viewport pass met,
+and `compile_viewport()` creates the unflipped pipeline of each of them
+before it inserts the entry. A draw looks its pipeline up
+(`Base_render_pipeline::find_pipeline_for()`); on a miss it skips the draw,
+adds the format to the list and, unless the key (source hash, format, flip)
+is already pending, adds the key to the pending list and spawns a task on the
+foreground executor that creates the pipeline and removes the key; a failed
+pipeline is recorded and never requested again. On a device without worker
+contexts the draw creates the pipeline in place. The pending count is the
+`raymarch_variants` term of `get_async_status` and of
+`App_context::get_async_in_flight_count()`; the editor drains the executor
+at shutdown before the renderer goes. A `render_scene_image` view whose
+render skipped a draw this way renders again once nothing is pending, so the
+image holds the function. Each task logs the source hash, the flip and the
+milliseconds. `Sdf_raymarch_renderer` is an `App_context` part shared by the
 thumbnails and the viewport pass. An `sdf_raymarch` node inside a group asset does
 not publish; the group node shows a warning when its subgraph holds one.
 `scripts/sdf_function_verify.py --only-preview` compares the raymarched and

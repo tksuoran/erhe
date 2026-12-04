@@ -26,6 +26,7 @@
 #include "erhe_scene/projection.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_sdf/sdf_function.hpp"
+#include "erhe_task/task.hpp"
 #include "erhe_utility/thread_roles.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -60,6 +61,18 @@ constexpr float                    c_unbounded_extent = 1.0f;
 namespace {
 
 constexpr int c_step_cells_per_axis = 4;
+
+[[nodiscard]] auto is_same_format(const erhe::graphics::Render_pass_format& lhs, const erhe::graphics::Render_pass_format& rhs) -> bool
+{
+    return
+        (lhs.color_attachment_count    == rhs.color_attachment_count   ) &&
+        (lhs.color_attachment_formats  == rhs.color_attachment_formats ) &&
+        (lhs.depth_attachment_format   == rhs.depth_attachment_format  ) &&
+        (lhs.stencil_attachment_format == rhs.stencil_attachment_format) &&
+        (lhs.sample_count              == rhs.sample_count             ) &&
+        (lhs.view_mask                 == rhs.view_mask                ) &&
+        (lhs.fragment_density_map      == rhs.fragment_density_map     );
+}
 
 // 1 / L, L the largest finite bound of D2 over the bounding spheres of 4^3 cells of the box; 1 when none is finite.
 [[nodiscard]] auto get_step_scale(const erhe::sdf::Sdf_function& function, const erhe::math::Aabb& box) -> float
@@ -183,8 +196,10 @@ auto get_sdf_raymarch_status_text(const Sdf_raymarch_status status, const Sdf_ra
     }
 }
 
-Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
-    : m_device{device}
+Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device, erhe::scene_renderer::Mesh_memory& mesh_memory, tf::Executor& executor)
+    : m_device     {device}
+    , m_mesh_memory{mesh_memory}
+    , m_executor   {executor}
     , m_parameters_block{
         device,
         erhe::graphics::Shader_resource::Block_create_info{
@@ -445,7 +460,121 @@ auto Sdf_raymarch_renderer::build_viewport(const Sdf_raymarch_input& input) -> S
         }
     );
     compiled.valid = true;
+
+    // The unflipped variant of every format the viewport pass met, so a known format draws at once.
+    std::vector<erhe::graphics::Render_pass_format> formats;
+    {
+        const std::lock_guard<std::mutex> lock{m_cache_mutex};
+        formats = m_viewport_formats;
+    }
+    for (const erhe::graphics::Render_pass_format& format : formats) {
+        if (create_variant(compiled, format, erhe::graphics::Front_face_flip::disabled) == nullptr) {
+            log_graph_editor->warn("Sdf_raymarch_renderer: viewport pipeline variant is not valid (source hash {:016x})", input.program.source_hash);
+        }
+    }
     return compiled;
+}
+
+auto Sdf_raymarch_renderer::find_variant(
+    const Sdf_raymarch_program&               program,
+    const erhe::graphics::Render_pass_format& format,
+    const erhe::graphics::Front_face_flip     front_face_flip
+) -> erhe::graphics::Render_pipeline*
+{
+    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
+    return program.viewport_pipeline->find_pipeline_for(
+        format, program.shader_stages.get(), empty_vertex_input.vertex_input.get(), &empty_vertex_input.vertex_format, front_face_flip
+    );
+}
+
+auto Sdf_raymarch_renderer::create_variant(
+    const Sdf_raymarch_program&               program,
+    const erhe::graphics::Render_pass_format& format,
+    const erhe::graphics::Front_face_flip     front_face_flip
+) -> erhe::graphics::Render_pipeline*
+{
+    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
+    return program.viewport_pipeline->get_pipeline_for(
+        format, program.shader_stages.get(), empty_vertex_input.vertex_input.get(), &empty_vertex_input.vertex_format, front_face_flip
+    );
+}
+
+auto Sdf_raymarch_renderer::request_variant(const Sdf_raymarch_program& program, const Variant_key& key) -> erhe::graphics::Render_pipeline*
+{
+    const auto is_key = [&key](const Variant_key& entry) -> bool {
+        return (entry.source_hash == key.source_hash) && (entry.front_face_flip == key.front_face_flip) && is_same_format(entry.format, key.format);
+    };
+    {
+        const std::lock_guard<std::mutex> lock{m_cache_mutex};
+        const bool known_format = std::any_of(
+            m_viewport_formats.begin(), m_viewport_formats.end(),
+            [&key](const erhe::graphics::Render_pass_format& format) -> bool { return is_same_format(format, key.format); }
+        );
+        if (!known_format) {
+            m_viewport_formats.push_back(key.format);
+        }
+        if (std::any_of(m_failed_variants.begin(), m_failed_variants.end(), is_key)) {
+            return nullptr;
+        }
+        if (m_device.supports_worker_contexts()) {
+            ++m_skipped_draw_count;
+            if (std::any_of(m_pending_variants.begin(), m_pending_variants.end(), is_key)) {
+                return nullptr;
+            }
+            m_pending_variants.push_back(key);
+        }
+    }
+    if (!m_device.supports_worker_contexts()) {
+        // No worker to hand it to (OpenGL without a window), where a variant creates no GL object.
+        erhe::graphics::Render_pipeline* const pipeline = create_variant(program, key.format, key.front_face_flip);
+        if (pipeline == nullptr) {
+            log_graph_editor->warn("Sdf_raymarch_renderer: viewport pipeline variant is not valid (source hash {:016x})", key.source_hash);
+            const std::lock_guard<std::mutex> lock{m_cache_mutex};
+            m_failed_variants.push_back(key);
+        }
+        return pipeline;
+    }
+    // The executor is drained at shutdown before the renderer and its program entries are destroyed.
+    erhe::task::spawn(m_executor, [this, &program, key]() { build_variant(program, key); });
+    return nullptr;
+}
+
+void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_program& program, const Variant_key& key)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
+    const erhe::graphics::Render_pipeline* const pipeline = create_variant(program, key.format, key.front_face_flip);
+    const std::chrono::steady_clock::time_point end_time = std::chrono::steady_clock::now();
+    log_graph_editor->info(
+        "Sdf_raymarch_renderer: built viewport variant {:016x}{} in {} ms{}",
+        key.source_hash,
+        (key.front_face_flip == erhe::graphics::Front_face_flip::enabled) ? " (flipped)" : "",
+        std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count(),
+        (pipeline != nullptr) ? "" : ", failed"
+    );
+    const std::lock_guard<std::mutex> lock{m_cache_mutex};
+    std::erase_if(
+        m_pending_variants,
+        [&key](const Variant_key& entry) -> bool {
+            return (entry.source_hash == key.source_hash) && (entry.front_face_flip == key.front_face_flip) && is_same_format(entry.format, key.format);
+        }
+    );
+    if (pipeline == nullptr) {
+        m_failed_variants.push_back(key);
+    }
+}
+
+auto Sdf_raymarch_renderer::get_pending_variant_count() const -> std::size_t
+{
+    const std::lock_guard<std::mutex> lock{m_cache_mutex};
+    return m_pending_variants.size();
+}
+
+auto Sdf_raymarch_renderer::get_skipped_draw_count() const -> std::uint64_t
+{
+    const std::lock_guard<std::mutex> lock{m_cache_mutex};
+    return m_skipped_draw_count;
 }
 
 auto Sdf_raymarch_renderer::find_program(const Sdf_raymarch_input& input, const Program_form form) const -> const Sdf_raymarch_program*
@@ -717,7 +846,7 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
         0.0f
     };
 
-    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = context.app_context.mesh_memory->get_empty_vertex_input();
+    const erhe::graphics::Render_pass_format format = erhe::graphics::make_render_pass_format(context.render_pass->get_descriptor());
     const std::size_t parameter_bytes = m_parameters_block.get_size_bytes();
     const std::size_t view_bytes      = m_viewport_view_block.get_size_bytes();
     erhe::graphics::Render_command_encoder& encoder = *context.encoder;
@@ -737,17 +866,18 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
             continue;
         }
         const Sdf_raymarch_input& input = *draw.source.input;
-        const bool front_face_flip = (determinant < 0.0f);
-        erhe::graphics::Render_pipeline* pipeline = draw.program->viewport_pipeline->get_pipeline_for(
-            context.render_pass->get_descriptor(),
-            nullptr,
-            draw.program->shader_stages.get(),
-            empty_vertex_input.vertex_input.get(),
-            &empty_vertex_input.vertex_format,
-            front_face_flip
-        );
+        const erhe::graphics::Front_face_flip front_face_flip = (determinant < 0.0f)
+            ? erhe::graphics::Front_face_flip::enabled
+            : erhe::graphics::Front_face_flip::disabled;
+        erhe::graphics::Render_pipeline* pipeline = find_variant(*draw.program, format, front_face_flip);
         if (pipeline == nullptr) {
-            continue;
+            pipeline = request_variant(
+                *draw.program,
+                Variant_key{.source_hash = input.program.source_hash, .format = format, .front_face_flip = front_face_flip}
+            );
+            if (pipeline == nullptr) {
+                continue;
+            }
         }
 
         const glm::mat4 local_from_world = glm::inverse(draw.world_from_local);

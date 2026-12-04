@@ -170,6 +170,9 @@ public:
     // renders once: a later frame of the chain (frame pipelining) renders
     // nothing.
     [[nodiscard]] auto has_rendered() const -> bool { return m_has_rendered; }
+    // Render phase: a render of the view skipped a raymarch draw whose pipeline variant a worker builds;
+    // the view renders again once none is pending (doc/editor/geometry_nodes.md "Viewport preview").
+    [[nodiscard]] auto is_waiting_for_raymarch_variants() const -> bool { return m_waiting_for_raymarch_variants; }
 
     // Render phase, after the view rendered in the same frame: light slot
     // (Light_projection_transforms::index) the render resolved the shadow
@@ -222,6 +225,7 @@ private:
     std::vector<Scene_image_shadow_light> m_shadow_lights;
     Scene_image_shadow_maps               m_shadow_maps;
     bool                                  m_has_rendered{false};
+    bool                                  m_waiting_for_raymarch_variants{false};
     // The prepared composition, one slot per frame in flight.
     Composer_frame_slots                  m_composer_slots;
     // Render phase owned, the frame being rendered: the render context

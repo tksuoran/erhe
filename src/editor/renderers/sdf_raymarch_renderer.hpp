@@ -2,6 +2,7 @@
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/fragment_outputs.hpp"
+#include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/ring_buffer_client.hpp"
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_math/aabb.hpp"
@@ -18,15 +19,15 @@
 #include <vector>
 
 namespace erhe::graphics {
-    class Base_render_pipeline;
     class Buffer;
     class Command_buffer;
     class Device;
-    class Render_pipeline;
     class Shader_stages;
     class Texture;
 }
+namespace erhe::scene_renderer { class Mesh_memory; }
 namespace erhe::sdf { class Sdf_function; }
+namespace tf { class Executor; }
 
 namespace editor {
 
@@ -104,7 +105,8 @@ public:
 class Sdf_raymarch_renderer
 {
 public:
-    explicit Sdf_raymarch_renderer(erhe::graphics::Device& device);
+    // executor runs the viewport pipeline variants a draw requests (doc/editor/geometry_nodes.md "Viewport preview").
+    Sdf_raymarch_renderer(erhe::graphics::Device& device, erhe::scene_renderer::Mesh_memory& mesh_memory, tf::Executor& executor);
     ~Sdf_raymarch_renderer() noexcept;
 
     Sdf_raymarch_renderer(const Sdf_raymarch_renderer&) = delete;
@@ -130,8 +132,15 @@ public:
     [[nodiscard]] auto find_viewport_program(const Sdf_raymarch_source& source) const -> const Sdf_raymarch_program*;
 
     // Render phase: draws each function's box into the view's current render pass (D11 of
-    // doc/plans/geometry_graph/sdf3d.md); a single-view context only.
+    // doc/plans/geometry_graph/sdf3d.md); a single-view context only. A draw whose pipeline variant
+    // does not exist yet is skipped and the variant requested from a task.
     void render_viewport(const Render_context& context, std::span<const Sdf_raymarch_draw> draws);
+
+    // Any thread: the requested viewport pipeline variants not built yet.
+    [[nodiscard]] auto get_pending_variant_count() const -> std::size_t;
+
+    // Render phase: counts the draws render_viewport() skipped for a variant still to be built.
+    [[nodiscard]] auto get_skipped_draw_count() const -> std::uint64_t;
 
     // Renders a thumbnail into level 0 of target (format_8_vec4_unorm) and rebuilds its mipmaps;
     // false when the program is not prepared and valid.
@@ -149,6 +158,14 @@ private:
 
     enum class Program_form : unsigned int { thumbnail = 0, viewport };
 
+    class Variant_key
+    {
+    public:
+        std::uint64_t                          source_hash{0};
+        erhe::graphics::Render_pass_format     format;
+        erhe::graphics::Front_face_flip        front_face_flip{erhe::graphics::Front_face_flip::disabled};
+    };
+
     void write_parameters(std::span<std::byte> span, const Sdf_raymarch_input& input) const;
     [[nodiscard]] auto get_refusal   (const Sdf_raymarch_input& input) const -> Sdf_raymarch_status; // ready: none
     [[nodiscard]] auto build_thumbnail(const Sdf_raymarch_input& input) -> Sdf_raymarch_program;
@@ -157,8 +174,14 @@ private:
     [[nodiscard]] auto find_program  (const Sdf_raymarch_input& input, Program_form form) const -> const Sdf_raymarch_program*;
     [[nodiscard]] auto prepare_form  (Sdf_raymarch_source& source, Program_form form) -> Sdf_raymarch_status;
     void find_or_upload_buffer       (const Sdf_raymarch_input& input, std::shared_ptr<const Sdf_raymarch_buffer>& buffer);
+    [[nodiscard]] auto find_variant  (const Sdf_raymarch_program& program, const erhe::graphics::Render_pass_format& format, erhe::graphics::Front_face_flip front_face_flip) -> erhe::graphics::Render_pipeline*;
+    [[nodiscard]] auto create_variant(const Sdf_raymarch_program& program, const erhe::graphics::Render_pass_format& format, erhe::graphics::Front_face_flip front_face_flip) -> erhe::graphics::Render_pipeline*;
+    [[nodiscard]] auto request_variant(const Sdf_raymarch_program& program, const Variant_key& key) -> erhe::graphics::Render_pipeline*;
+    void build_variant               (const Sdf_raymarch_program& program, const Variant_key& key);
 
     erhe::graphics::Device&                                 m_device;
+    erhe::scene_renderer::Mesh_memory&                      m_mesh_memory;
+    tf::Executor&                                           m_executor;
     std::string                                             m_fragment_text;          // sdf_raymarch.frag, appended to the emitted source
     std::string                                             m_viewport_fragment_text; // sdf_raymarch_viewport.frag, likewise
     erhe::graphics::Shader_resource                         m_parameters_block;
@@ -188,6 +211,13 @@ private:
     mutable std::mutex                                      m_cache_mutex;
     std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_thumbnail_programs;
     std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_viewport_programs;
+    // Under m_cache_mutex: the render pass formats the viewport pass met (a compile builds their unflipped
+    // variants), the variants a task builds, the variants that failed (never requested again), and the
+    // draws skipped for a variant still to come.
+    std::vector<erhe::graphics::Render_pass_format>         m_viewport_formats;
+    std::vector<Variant_key>                                m_pending_variants;
+    std::vector<Variant_key>                                m_failed_variants;
+    std::uint64_t                                           m_skipped_draw_count{0};
     // Keyed by buffer_key; main thread only. An entry expires with its last holder; expired ones are
     // pruned when a key is added.
     std::unordered_map<std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>> m_buffers;
