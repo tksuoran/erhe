@@ -422,7 +422,6 @@ above (the vendored header of P0 is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| R2 | The `grids` group of D18 in `scripts/sdf_function_verify.py` | M | `sonnet` | R1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee (P0: a configure
@@ -436,7 +435,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 6 | R2 | - |
 
 The files of two units in one step do not overlap: V1 has `voxel_log.*`,
 `grid_impl.hpp`, `test_voxel_log.cpp`, the voxel test `main.cpp` and the
