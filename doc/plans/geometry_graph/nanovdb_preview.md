@@ -624,11 +624,6 @@ above (the vendored header of P0 is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| G1 | D21 and `Base_render_pipeline_variants.*` in `erhe_graphics_gpu_tests`: `find_pipeline_for` is null before and the pointer of `get_pipeline_for` after; two threads creating one key leave one variant; the descriptor overload returns the same variant | S | `sonnet` | - |
-| G2 | D22 and a `Worker_context_gl_test` case: a program linked on a worker context draws on the main context | S | `opus` | - |
-| A1 | D20, D23, D25; the `responsive` group of D27 | M | `opus` | G1, G2 |
-| A2 | D24, D26; `call_patient()` removed (D27) | M | `opus` | A1 |
-| A3 | R6: the deferred barrier | S | `opus` | A1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee (P0: a configure
@@ -642,9 +637,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 1 | G1 (`../erhe-worker-a`) | G2 (main clone, the OpenGL tree) |
-| 2 | A1 (`../erhe-worker-a`) | - |
-| 3 | A2 (`../erhe-worker-a`) | A3 (`../erhe-worker-b`) |
 | 4 | K3, its fix units, the final pass | - |
 
 The files of two units in one step do not overlap: V1 has `voxel_log.*`,
@@ -675,10 +667,6 @@ answer (locations only, unless stated) into the brief:
 | R1 | `sonnet` | How a `Buffer` destroyed on the main thread is kept alive for frames in flight on Vulkan and Metal, and which editor renderer binds a persistent (not ring) storage buffer inside a render pass: the calls it makes, in order |
 | R1 | `haiku` | Where the graph window's run-finished handling calls `prepare()` and `prepare_viewport()`, and every place a `Sdf_raymarch_input` reference is dropped (`Geometry_graph_node`, `Graph_mesh`, `Geometry_graph_mesh_system`) |
 | R2 | `haiku` | Line ranges of `run_preview`, `run_grids`, `Mesh_chain`, `pfm_coverage` and the log-reading helper (if any) of `scripts/sdf_function_verify.py` |
-| G2 | `sonnet` | Where the GL backend first uses a program of a `Shader_stages` (render and compute encoders, state tracker), where `Buffer_impl` publishes and waits (the calls, in order), and whether the GL `Shader_stages_prototype` path touches anything main-context only (`ERHE_VERIFY_GL_THREAD_MAIN_CONTEXT`, the shader monitor) |
-| A1 | `sonnet` | S27: what glslang needs before a second thread compiles (process and thread initialization in the pinned glslang, where erhe calls it), and whether any erhe path compiles a shader off the main thread today; how a thread reports that it is the main thread (`erhe::utility::Thread_roles`) |
-| A1 | `haiku` | How a shadow node reaches renderer-side objects during a run (`set_preview_mesh_memory` and its readers), and which group nodes evaluate a subgraph inside the run |
-| A2 | `sonnet` | The states of `Scene_image_capture` and where the main thread learns that the capture's frame finished rendering; how a task is spawned from the render thread and drained at shutdown (`erhe::task::spawn`, the spawn guard of `doc/erhe/gl_worker_context_enforcement.md`); whether a scene viewport redraws every frame |
 
 ### Build trees
 
@@ -718,11 +706,6 @@ answer (locations only, unless stated) into the brief:
 | R1 | `scripts/sdf_function_verify.py --only-preview`; one `render_scene_image` of case 2 of the `grids` group built by hand over MCP, read by the coder and by the orchestrator; the same run once with validation on |
 | R2 | `scripts/sdf_function_verify.py --only-grids`; the orchestrator reads the thumbnail screenshot and the two images of case 2 once |
 | M1 | the measurement test and `erhe_voxel_gpu_tests` once per value type; no other suite |
-| G1 | `erhe_graphics_gpu_tests --gtest_filter='Base_render_pipeline_variants.*'` with validation |
-| G2 | OpenGL tree: `erhe_graphics_gpu_tests --gtest_filter='Worker_context_gl_test.*'` |
-| A1 | `scripts/sdf_function_verify.py --only-responsive`, cold, then `--only-grids`; `--only-responsive` once more with validation on. The coder reports the compile milliseconds and the longest reply |
-| A2 | `--only-preview` and `--only-grids`, each cold, with no `Request timed out` in the run; `--only-responsive`; `--only-preview` once with validation on; the orchestrator reads one raymarch image of `preview` |
-| A3 | `--only-responsive` extended by one `get_geometry_graph` sent during the cold compile, with `get_async_status` replies under 1 s beside it; `scripts/geometry_nodes_smoke_test.py` |
 | Final pass (once, after the last unit) | `erhe_sdf_tests`, `erhe_voxel_tests`, `erhe_graphics_tests`, `erhe_voxel_gpu_tests` and `erhe_graphics_gpu_tests` (validation on), all groups of `scripts/sdf_function_verify.py` (cold, D27), `--only-grids`, `--only-preview` and `--only-responsive` again with validation on, `scripts/geometry_nodes_smoke_test.py`, `mcp_server_tests` when A3 ran, `ctest`, the OpenGL list of D19 with `--only-responsive` and `Worker_context_gl_test.*`, the `none` build, `assembleQuestRelease` (build only: the unconditional renderer and emitter compile for Android and the tracked shader files stage), `scripts/check_doc_links.py` |
 
 Every brief states that the coder runs the checks of its row and nothing
