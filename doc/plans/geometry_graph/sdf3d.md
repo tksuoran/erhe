@@ -462,7 +462,6 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 7b | `sdf2d_from_curve` | M | `opus` | - |
 | 8b | PNanoVDB leaf in the preview (`Grid_function` has no GLSL form yet: `Sdf_glsl_emitter::set_unsupported`; trilinear grid gradients reach about 1.22 at sharp features, so scale the march step) | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
@@ -470,7 +469,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 4 | 7b | - |
 | 7 | 8b (after item 36 V2, V3) | - |
 
 The files of two units in one step do not overlap: every descriptor group
