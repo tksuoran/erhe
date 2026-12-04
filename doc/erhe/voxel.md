@@ -157,6 +157,16 @@ global it declares starts with `erhe_pnanovdb_` or `ERHE_PNANOVDB_`.
 difference from `Grid::sample` in voxels: `float32` 2e-6, `half16` 9.6e-4,
 `fp8` 1.1e-2, `fp16` 4.4e-5.
 
+The preview value type is float32 (`c_preview_value_type`). The other types
+were measured (`Sdf_grid_glsl.value_type_table`, a sphere and a voxelized
+box at voxel sizes 0.02 / 0.01 / 0.005): half16 and fp16 buffers are 0.91 /
+0.78 / 0.63 of float32 for the sphere and 0.93 / 0.84 / 0.68 for the box,
+within 7e-4 voxel of `Grid::sample`; fp8 buffers are 0.87 / 0.66 / 0.45 and
+0.90 / 0.76 / 0.52 but 0.011 - 0.012 voxel off. None is both at least 40 %
+smaller and within 0.01 voxel, and the GPU sample rates lie within
+run-to-run noise of each other. The GPU tests run per value type
+(`--gtest_filter='*/half16'`).
+
 ## Dependencies
 - OpenVDB (static core, PRIVATE; see top-level CMakeLists ERHE_VOXEL_LIBRARY block)
 - erhe::geometry (PUBLIC, `Geometry` in conversion API)

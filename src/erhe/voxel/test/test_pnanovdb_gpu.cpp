@@ -88,7 +88,7 @@ public:
 
 } // anonymous namespace
 
-class Pnanovdb : public erhe::graphics::test::Gpu_test
+class Pnanovdb : public erhe::graphics::test::Gpu_test, public ::testing::WithParamInterface<Nanovdb_value_type>
 {
 protected:
     void SetUp() override
@@ -100,7 +100,7 @@ protected:
 
 // D17 of doc/plans/geometry_graph/nanovdb_preview.md, first bullet: a sphere and a voxelized
 // box of different voxel sizes in one buffer, sampled at the Nanovdb.* point set.
-TEST_F(Pnanovdb, sample_matches_grid)
+TEST_P(Pnanovdb, sample_matches_grid)
 {
     const Grid sphere = Grid::make_sphere(Grid_create_info{.voxel_size = 0.05f}, glm::vec3{0.1f, -0.2f, 0.05f}, 0.5f);
     erhe::geometry::Geometry box_geometry{"box"};
@@ -207,6 +207,9 @@ TEST_F(Pnanovdb, sample_matches_grid)
         {Nanovdb_value_type::fp16,    1e-3, "fp16"   }
     };
     for (const Value_type_case& value_case : cases) {
+        if (value_case.value_type != GetParam()) {
+            continue;
+        }
         SCOPED_TRACE(value_case.name);
 
         // 8 words ahead of the first grid, so neither grid starts at byte 0.
@@ -334,5 +337,19 @@ TEST_F(Pnanovdb, sample_matches_grid)
         }
     }
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    value_types,
+    Pnanovdb,
+    ::testing::Values(Nanovdb_value_type::float32, Nanovdb_value_type::half16, Nanovdb_value_type::fp8, Nanovdb_value_type::fp16),
+    [](const ::testing::TestParamInfo<Nanovdb_value_type>& info) -> std::string {
+        switch (info.param) {
+            case Nanovdb_value_type::float32: return "float32";
+            case Nanovdb_value_type::half16:  return "half16";
+            case Nanovdb_value_type::fp8:     return "fp8";
+            default:                          return "fp16";
+        }
+    }
+);
 
 } // namespace erhe::voxel::test
