@@ -267,8 +267,8 @@ emitted source compiles on the three backends. The raymarch programs add
 `res/shaders` to their include paths.
 
 **D13 Reserved names.** The rule of `doc/erhe/sdf.md` "GLSL emitter" gains:
-globals whose names start with `pnanovdb_`, `PNANOVDB_`, `erhe_pnanovdb_` or
-`ERHE_PNANOVDB_` belong to the included files (S2); the block name
+globals whose names start with `pnanovdb_`, `PNANOVDB_`, `NANOVDB_`,
+`erhe_pnanovdb_` or `ERHE_PNANOVDB_` belong to the included files (S2); the block name
 `sdf_buffer` belongs to the emitter. No library function, host global or
 node-local name starts with those prefixes. The deviceless emit test checks
 the library names of every descriptor against the prefixes.
@@ -425,7 +425,6 @@ above (the vendored header of P0 is not counted).
 | E2 | The grid leaf (D11, D14), the conversion cache in `Grid_function`, `Sdf_grid_function.emit_glsl_*`, `Sdf_grid_glsl.cross_check` (D17) with the helper moved into `erhe::gpu_test_support` | M | `opus` | V2, V3, E1 |
 | R1 | Phase 6 in the renderer: D7 - D10, D16, the status and its text, both fragment shaders, the release calls | L | `opus` | E2 |
 | R2 | The `grids` group of D18 in `scripts/sdf_function_verify.py` | M | `sonnet` | R1 |
-| M1 | Phase 7 (V2 measured every buffer at about 2.5 MB, within 2 % across the value types: the dense root and internal node tables dominate, so the 40 % size rule of D5 is likely out of reach): the value type parameter of the two GPU tests and the measurement test; the table for the orchestrator | S | `sonnet` | E2 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee (P0: a configure
@@ -440,7 +439,7 @@ coders at once):
 | Step | Lane A | Lane B |
 |---|---|---|
 | 4 | E2 | - |
-| 5 | R1 | M1 |
+| 5 | R1 | - |
 | 6 | R2 | - |
 
 The files of two units in one step do not overlap: V1 has `voxel_log.*`,
