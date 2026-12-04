@@ -27,6 +27,7 @@ auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
     m_slots.clear();
     m_scalar_slot      = 0;
     m_scalar_component = 4;
+    m_unsupported.clear();
 
     const std::string root_name = emit_child(root);
 
@@ -37,6 +38,7 @@ auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
     program.source_hash     = sdf_glsl_hash(program.source);
     program.parameter_slots = m_slots;
     program.over_capacity   = (m_slots.size() > sdf_glsl_parameter_capacity);
+    program.unsupported     = m_unsupported;
     return program;
 }
 
@@ -58,6 +60,13 @@ auto Sdf_glsl_emitter::emit_child(const Sdf_function& child) -> std::string
     m_function_source += "vec2 " + name + "(vec3 p)\n{\n" + body + "}\n\n";
     m_function_names.emplace(&child, name);
     return name;
+}
+
+void Sdf_glsl_emitter::set_unsupported(const std::string_view reason)
+{
+    if (m_unsupported.empty()) {
+        m_unsupported = reason;
+    }
 }
 
 void Sdf_glsl_emitter::add_library_function(const std::string_view name, const std::string_view source)

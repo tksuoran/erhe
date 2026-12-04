@@ -130,6 +130,8 @@ public:
     [[nodiscard]] virtual auto get_bounds   () const -> erhe::math::Aabb = 0;
     [[nodiscard]] virtual auto is_exact     () const -> bool = 0;
     [[nodiscard]] virtual auto get_dimension() const -> int;
+    // evaluate() clamps the distance to +/- this (a narrow band); sdf_infinity when it does not clamp.
+    [[nodiscard]] virtual auto get_clamp_distance() const -> float;
     virtual void emit_glsl(Sdf_glsl_emitter& emitter) const = 0;
 
     // Single point convenience for cold callers and tests.

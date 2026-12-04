@@ -261,14 +261,16 @@ auto Grid::sample(const glm::vec3 position) const -> float
 void Grid::sample(const std::span<const glm::vec3> positions, const std::span<float> distances) const
 {
     ERHE_VERIFY(distances.size() == positions.size());
-    using Accessor = openvdb::FloatGrid::ConstAccessor;
-    const Accessor accessor = m_impl->grid()->getConstAccessor();
-    const openvdb::tools::GridSampler<Accessor, openvdb::tools::BoxSampler> sampler{accessor, m_impl->grid()->transform()};
+    // Unregistered: a registered accessor inserts itself into the tree's concurrent hash map (an allocation per call).
+    // GridSampler takes only registered accessors, so this is its wsSample() spelled out.
+    const openvdb::tree::ValueAccessor<const openvdb::FloatTree, false> accessor{m_impl->grid()->constTree()};
+    const openvdb::math::Transform& transform = m_impl->grid()->transform();
     for (std::size_t i = 0, end = positions.size(); i < end; ++i) {
         const glm::vec3 p = positions[i];
-        distances[i] = sampler.wsSample(
+        const openvdb::Vec3R index_position = transform.worldToIndex(
             openvdb::Vec3R{static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.z)}
         );
+        distances[i] = openvdb::tools::BoxSampler::sample(accessor, index_position);
     }
 }
 

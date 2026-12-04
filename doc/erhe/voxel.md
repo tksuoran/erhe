@@ -29,7 +29,8 @@ forced `none` on Android).
 - `Grid::from_function(create_info, function, box)` -- Rasterize an `erhe::sdf::Sdf_function` into a level set over `box` (world units); returns `Function_rasterize_result`: the `grid`, `clipped` and `statistics` (`Function_rasterize_statistics`: block, kept block, kept leaf and written leaf counts, evaluated points). See "Rasterizing a function".
 - `get_function_auto_box(create_info, function, unbounded_box)` -- The box `from_function` takes when the caller has none: the function's `get_bounds()` grown by the narrow band plus one voxel, or `unbounded_box` for an unbounded function.
 - `grid.sample(position)` -- Trilinear world-space signed distance, clamped to +/- background.
-- `grid.sample(positions, distances)` -- Batch form of `sample`; one OpenVDB accessor serves the whole batch, so nearby positions reuse its cached tree nodes.
+- `grid.sample(positions, distances)` -- Batch form of `sample`; one OpenVDB accessor serves the whole batch, so nearby positions reuse its cached tree nodes. The accessor is unregistered (no insert into the tree's accessor registry, so no allocation), and the call is safe from several threads at once while nothing modifies the grid.
+- `Grid_function` (`erhe_voxel/grid_function.hpp`) -- A grid as an `erhe::sdf::Sdf_function`; see "Grid function".
 - `grid.get_volume()` / `get_aabb()` / `get_active_voxel_count()` / `get_memory_usage()` / `is_empty()`.
 
 ## Rasterizing a function
@@ -68,6 +69,26 @@ gradient exceeds 1 still has every voxel next to its surface in the band.
 
 The work is proportional to the surface area in voxels where the Lipschitz
 bound is finite, and to the box volume where it is infinite.
+
+## Grid function
+`Grid_function` wraps a `std::shared_ptr<const Grid>` (grids are immutable
+while shared). `evaluate()` is the batch `Grid::sample`, one accessor per
+call, with ids 0; it runs on the TBB threads of `from_function`, which is
+safe because the accessor reads the tree and nothing writes it. The bounds
+are the active voxel box grown by the background (computed once; a grid
+with no active voxel gives a zero-size box). `get_clamp_distance()` is the
+background: the value is clamped to the band, so `is_exact()` is false.
+`get_lipschitz()` reports 1 (D2 of `doc/plans/geometry_graph/sdf3d.md`).
+Trilinear sampling of a smooth surface's band measures at most about 1.015
+(`Sdf_grid_function.gradient_bounded_inside_band`); at the edges and corners
+of a voxelized box it measures about 1.2, below the sqrt(3) bound of
+trilinear interpolation of samples whose neighbor differences are at most a
+voxel. `from_function` keeps the blocks and leaves of a clamped function wherever
+it is clamped (the background passes every block test), so its work is the
+box volume and does not depend on the bound;
+the voxels outside the band (`abs(g) >= background`) stay unwritten.
+`emit_glsl()` marks the program unsupported ("No preview for a grid
+function yet") until phase 8b reads the grid through PNanoVDB.
 
 ## Dependencies
 - OpenVDB (static core, PRIVATE; see top-level CMakeLists ERHE_VOXEL_LIBRARY block)

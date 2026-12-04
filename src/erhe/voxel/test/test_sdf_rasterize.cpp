@@ -1,8 +1,10 @@
 // Tests for erhe::voxel::Grid::from_function (doc/erhe/voxel.md "Rasterizing a function").
 
+#include "erhe_voxel/grid_function.hpp"
 #include "erhe_voxel/voxel.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/shapes/box.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_sdf/sdf_function.hpp"
 
@@ -402,4 +404,139 @@ TEST(Sdf_rasterize, repeat_in_explicit_box)
 
     const float expected = 9.0f * (4.0f / 3.0f) * 3.14159265f * radius * radius * radius;
     EXPECT_NEAR(result.grid.get_volume(), expected, 0.05f * expected);
+}
+
+namespace {
+
+auto make_grid_function(const erhe::voxel::Grid& grid) -> std::shared_ptr<const erhe::voxel::Grid_function>
+{
+    return std::make_shared<erhe::voxel::Grid_function>(std::make_shared<const erhe::voxel::Grid>(grid));
+}
+
+// Points on a lattice of spacing `step` over the box, offset off the voxel lattice.
+auto make_lattice_points(const erhe::math::Aabb& box, const float step) -> std::vector<glm::vec3>
+{
+    std::vector<glm::vec3> points;
+    for (float x = box.min.x + (0.37f * step); x < box.max.x; x += step) {
+        for (float y = box.min.y + (0.61f * step); y < box.max.y; y += step) {
+            for (float z = box.min.z + (0.13f * step); z < box.max.z; z += step) {
+                points.push_back(glm::vec3{x, y, z});
+            }
+        }
+    }
+    return points;
+}
+
+// Largest central-difference gradient length of the function over points whose distance is inside the band.
+auto get_max_gradient(const erhe::sdf::Sdf_function& function, const std::vector<glm::vec3>& points, const float band, const float h) -> float
+{
+    erhe::sdf::Sdf_scratch scratch;
+    float max_gradient = 0.0f;
+    for (const glm::vec3& p : points) {
+        if (std::abs(function.evaluate_point(p, scratch).x) >= band) {
+            continue;
+        }
+        glm::vec3 gradient{0.0f};
+        for (int axis = 0; axis < 3; ++axis) {
+            glm::vec3 offset{0.0f};
+            offset[axis] = h;
+            gradient[axis] = (function.evaluate_point(p + offset, scratch).x - function.evaluate_point(p - offset, scratch).x) / (2.0f * h);
+        }
+        max_gradient = std::max(max_gradient, glm::length(gradient));
+    }
+    return max_gradient;
+}
+
+} // anonymous namespace
+
+TEST(Sdf_grid_function, sampling_equals_grid_sample)
+{
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    const erhe::voxel::Grid grid     = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.1f, 0.0f, -0.05f}, 0.3f);
+    const std::shared_ptr<const erhe::voxel::Grid_function> function = make_grid_function(grid);
+
+    const std::vector<glm::vec3> points = make_lattice_points(make_box(glm::vec3{0.1f, 0.0f, -0.05f}, 0.45f), 0.031f);
+    std::vector<float> distances(points.size());
+    std::vector<float> ids      (points.size(), 7.0f);
+    erhe::sdf::Sdf_scratch scratch;
+    function->evaluate(points, distances, ids, scratch);
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        EXPECT_EQ(distances[i], grid.sample(points[i])) << "point " << i;
+        EXPECT_EQ(ids[i], 0.0f);
+    }
+    EXPECT_FALSE(function->is_exact());
+    EXPECT_EQ(function->get_clamp_distance(), grid.get_background());
+}
+
+TEST(Sdf_grid_function, bounds_contain_negative_region)
+{
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    erhe::geometry::Geometry box_geometry{"box"};
+    erhe::geometry::shapes::make_box(box_geometry.get_mesh(), 0.6f, 0.4f, 0.2f);
+    const erhe::voxel::Grid grid = erhe::voxel::Grid::from_geometry(create_info, box_geometry);
+    const std::shared_ptr<const erhe::voxel::Grid_function> function = make_grid_function(grid);
+
+    const erhe::math::Aabb bounds = function->get_bounds();
+    ASSERT_FALSE(erhe::sdf::is_unbounded(bounds));
+    const std::vector<glm::vec3> points = make_lattice_points(make_box(glm::vec3{0.0f}, 0.6f), 0.017f);
+    std::vector<float> distances(points.size());
+    erhe::sdf::Sdf_scratch scratch;
+    function->evaluate(points, distances, {}, scratch);
+    std::size_t negative_count = 0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        if (distances[i] < 0.0f) {
+            ++negative_count;
+            const glm::vec3 p = points[i];
+            EXPECT_TRUE(
+                (p.x >= bounds.min.x) && (p.y >= bounds.min.y) && (p.z >= bounds.min.z) &&
+                (p.x <= bounds.max.x) && (p.y <= bounds.max.y) && (p.z <= bounds.max.z)
+            ) << "point " << i;
+        }
+    }
+    EXPECT_GT(negative_count, 0u);
+
+    // An empty grid has no negative region: a zero-size box, not unbounded.
+    const std::shared_ptr<const erhe::voxel::Grid_function> empty = make_grid_function(erhe::voxel::Grid{create_info});
+    EXPECT_FALSE(erhe::sdf::is_unbounded(empty->get_bounds()));
+}
+
+TEST(Sdf_grid_function, gradient_bounded_inside_band)
+{
+    // get_lipschitz() reports 1 (D2 of doc/plans/geometry_graph/sdf3d.md); trilinear sampling of a smooth
+    // surface's band stays within it, sharp features exceed it (doc/erhe/voxel.md "Grid function").
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    const erhe::voxel::Grid grid = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.0f}, 0.35f);
+    const std::shared_ptr<const erhe::voxel::Grid_function> function = make_grid_function(grid);
+
+    const std::array<glm::vec3, 1> center{glm::vec3{0.0f}};
+    const std::array<float, 1>     radius{1.0f};
+    std::array<float, 1>           lipschitz{0.0f};
+    erhe::sdf::Sdf_scratch scratch;
+    function->get_lipschitz(center, radius, lipschitz, scratch);
+    EXPECT_EQ(lipschitz[0], 1.0f);
+
+    const std::vector<glm::vec3> points = make_lattice_points(make_box(glm::vec3{0.0f}, 0.45f), 0.0097f);
+    const float max_gradient = get_max_gradient(*function, points, grid.get_background(), 0.25f * create_info.voxel_size);
+    EXPECT_GT(max_gradient, 0.9f);
+    EXPECT_LE(max_gradient, 1.0f + 0.03f) << "max gradient " << max_gradient;
+
+    erhe::geometry::Geometry box_geometry{"box"};
+    erhe::geometry::shapes::make_box(box_geometry.get_mesh(), 0.6f, 0.4f, 0.2f);
+    const erhe::voxel::Grid box_grid = erhe::voxel::Grid::from_geometry(create_info, box_geometry);
+    const float box_max = get_max_gradient(*make_grid_function(box_grid), make_lattice_points(make_box(glm::vec3{0.0f}, 0.45f), 0.0097f), box_grid.get_background(), 0.25f * create_info.voxel_size);
+    EXPECT_GT(box_max, 1.0f);              // edges and corners: about 1.2 measured
+    EXPECT_LE(box_max, std::sqrt(3.0f));   // trilinear bound for samples with unit axis differences
+}
+
+TEST(Sdf_grid_function, rasterized_sphere_round_trips_volume)
+{
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    const erhe::voxel::Grid sphere = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.05f, -0.1f, 0.0f}, 0.4f);
+    const std::shared_ptr<const erhe::voxel::Grid_function> function = make_grid_function(sphere);
+
+    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *function, erhe::math::Aabb{});
+    const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(create_info, *function, box);
+    EXPECT_FALSE(result.clipped);
+    EXPECT_NEAR(result.grid.get_volume(), sphere.get_volume(), 0.02f * sphere.get_volume());
+    expect_closed_mesh(result.grid);
 }

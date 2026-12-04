@@ -11,6 +11,11 @@ auto Sdf_function::get_dimension() const -> int
     return 3;
 }
 
+auto Sdf_function::get_clamp_distance() const -> float
+{
+    return sdf_infinity;
+}
+
 auto Sdf_function::evaluate_point(const glm::vec3 position, Sdf_scratch& scratch) const -> glm::vec2
 {
     const std::array<glm::vec3, 1> positions{position};

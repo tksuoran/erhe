@@ -5,7 +5,9 @@
 #include "erhe_sdf/sdf_descriptor.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -46,9 +48,23 @@ private:
     // Read from the link sources, so a multi-link mix is seen whatever the link order.
     [[nodiscard]] auto find_dimension_problem() const -> std::optional<Dimension_problem>;
 
+    // sdf3d_smoothboolean: k is larger than the clamp distance (narrow band) of an input function.
+    class Band_problem
+    {
+    public:
+        float k   {0.0f};
+        float band{0.0f};
+    };
+
+    [[nodiscard]] auto find_band_problem(
+        std::span<const std::shared_ptr<const erhe::sdf::Sdf_function>> inputs,
+        const erhe::sdf::Sdf_parameter_values&                          parameters
+    ) const -> std::optional<Band_problem>;
+
     const erhe::sdf::Sdf_function_descriptor& m_descriptor;
     erhe::sdf::Sdf_parameter_values           m_parameter_values;
     std::optional<Dimension_problem>          m_dimension_problem; // set by evaluate()
+    std::optional<Band_problem>               m_band_problem;      // set by evaluate()
 };
 
 // Registers the descriptor parameters as properties, one owner subtype per descriptor; once, single-threaded.

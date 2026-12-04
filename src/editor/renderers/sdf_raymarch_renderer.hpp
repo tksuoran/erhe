@@ -52,10 +52,12 @@ enum class Sdf_raymarch_status : unsigned int
     pending = 0,    // not prepared yet
     ready,
     over_capacity,
-    compile_failed
+    compile_failed,
+    unsupported     // the function has no GLSL form (Sdf_glsl_program::unsupported)
 };
 
-[[nodiscard]] auto get_sdf_raymarch_status_text(Sdf_raymarch_status status) -> const char*;
+// The warning shown in place of the preview; for unsupported, the program's reason.
+[[nodiscard]] auto get_sdf_raymarch_status_text(Sdf_raymarch_status status, const Sdf_raymarch_input& input) -> const char*;
 
 // The compiled forms of one emitted source (one Sdf_raymarch_renderer cache entry).
 class Sdf_raymarch_program

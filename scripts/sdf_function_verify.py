@@ -43,9 +43,14 @@ The D6 rule: a 2D function on a 3D-only input shows the warning on the node
 (get_geometry_graph) and gives an empty output; a 2D and a 3D function linked
 to one multi-link input, or to the two inputs of a boolean, do the same.
 
-Later groups: grids.
+Group grids (--only-grids, OpenVDB builds): an sdf_sphere grid feeds
+sdf_function_from_grid, whose function reports the narrow band
+(clamp_distance) and shows the "no preview" warning in place of its preview;
+sdf3d_smoothboolean of it and an sdf3d_box feeds sdf_rasterize -> sdf_mesh
+-> output and the mesh is non-empty; a smoothness k beyond the band gives
+the smooth boolean its warning, and undo takes the warning away.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--image <png>] [--preview-dir <dir>]
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -768,6 +773,72 @@ def run_profiles(editor):
           any("mixes 2D and 3D" in warning for warning in warnings_of(node)) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
 
 
+GRID_PREVIEW_WARNING = "No preview for a grid function yet"
+BAND_WARNING         = "Smoothness"
+
+
+def run_grids(editor):
+    """sdf_function_from_grid: a grid as a function in a smooth boolean, rasterized back to a mesh."""
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    check("palette category 'SDF' lists sdf_function_from_grid", "sdf_function_from_grid" in palette_types(editor, "SDF"),
+          f"{palette_types(editor, 'SDF')}")
+    if not has_rasterize(editor):
+        check("palette category 'SDF' lists sdf_rasterize (an OpenVDB build)", False, f"{palette_types(editor, 'SDF')}")
+        return
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    added = graph.add("sdf_function_from_grid")
+    check("sdf_function_from_grid: one sdf input, one function output",
+          ([pin["key"] for pin in added["inputs"]] == [SDF_KEY]) and ([pin["key"] for pin in added["outputs"]] == [SDF_FUNCTION_KEY]),
+          f"inputs={added['inputs']} outputs={added['outputs']}")
+    from_grid = added["id"]
+
+    # Voxel size 0.05 and the default band of 3 voxels: the band is 0.15.
+    sphere = graph.add("sdf_sphere")["id"]
+    graph.set_parameters(sphere, {"radius": 0.4, "voxel_size": 0.05})
+    graph.connect(sphere, 0, from_grid, 0)
+    node = graph.node(from_grid)
+    function = output_payload(node)
+    band = function.get("clamp_distance", 0.0)
+    check("the function reports the narrow band, bounded and inexact",
+          (function.get("type") == "sdf_function") and math.isclose(band, 0.15, abs_tol=1.0e-4)
+          and (function.get("bounded") is True) and (function.get("exact") is False),
+          f"{function}")
+    check("the grid function shows the preview warning", has_warning(node, GRID_PREVIEW_WARNING), f"{warnings_of(node)}")
+
+    box = graph.add("sdf3d_box")["id"]
+    added_union = graph.add("sdf3d_smoothboolean")
+    union = added_union["id"]
+    function_slots = [pin["slot"] for pin in added_union["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    graph.connect(from_grid, 0, union, function_slots[0])
+    graph.connect(box, 0, union, function_slots[1])
+    graph.set_parameters(union, {"k": 0.05})
+    chain = Mesh_chain(graph)
+    chain.feed(union)
+    rasterize, sdf, clipped, mesh = chain.state()
+    union_node = graph.node(union)
+    check("smooth boolean of the grid function and a box meshes",
+          (sdf.get("type") == "sdf") and (vertex_count(mesh) > 0) and (clipped.get("value") is False),
+          f"sdf={sdf} clipped={clipped} mesh={mesh} warnings={warnings_of(rasterize)}")
+    check("k inside the band: no band warning, the preview warning reaches the smooth boolean",
+          (not has_warning(union_node, BAND_WARNING)) and has_warning(union_node, GRID_PREVIEW_WARNING),
+          f"{warnings_of(union_node)}")
+
+    graph.set_parameters(union, {"k": 0.4})
+    union_node = graph.node(union)
+    check("k beyond the band: the smooth boolean warns", has_warning(union_node, BAND_WARNING), f"{warnings_of(union_node)}")
+    rasterize, sdf, clipped, mesh = chain.state()
+    check("k beyond the band still meshes", vertex_count(mesh) > 0, f"mesh={mesh}")
+    editor.call("undo")
+    union_node = graph.node(union)
+    check("undo of the k edit takes the band warning away",
+          (not has_warning(union_node, BAND_WARNING)) and math.isclose(union_node["parameters"].get("k", 0.0), 0.05, abs_tol=1.0e-5),
+          f"parameters={union_node['parameters']} warnings={warnings_of(union_node)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -775,12 +846,13 @@ def main():
     parser.add_argument("--only-rasterize", action="store_true", help="run only the rasterize group")
     parser.add_argument("--only-profiles", action="store_true", help="run only the profiles group")
     parser.add_argument("--only-preview", action="store_true", help="run only the preview group")
+    parser.add_argument("--only-grids", action="store_true", help="run only the grids group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids)
 
     editor = Editor(args.editor)
     try:
@@ -792,6 +864,8 @@ def main():
             run_preview(editor, args.preview_dir)
         if run_all or args.only_profiles:
             run_profiles(editor)
+        if run_all or args.only_grids:
+            run_grids(editor)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

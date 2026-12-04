@@ -28,6 +28,7 @@ public:
     std::uint64_t          source_hash    {0};
     std::vector<glm::vec4> parameter_slots{}; // block contents in tree order; may exceed the capacity
     bool                   over_capacity  {false};
+    std::string            unsupported    {}; // non-empty: the tree has no GLSL form; the reason, for the host to show
 };
 
 // A run of `capacity` contiguous vec4 slots starting at first_slot.
@@ -65,6 +66,10 @@ public:
     // Statements of the function of the node being emitted; `p` is its vec3 argument.
     void set_body(std::string_view body);
 
+    // For a node without a GLSL form: marks the program unsupported (the first reason is kept);
+    // the node still sets a valid body, which a host never compiles.
+    void set_unsupported(std::string_view reason);
+
 private:
     [[nodiscard]] auto get_slot_expression(std::size_t slot, std::size_t component, std::size_t component_count) const -> std::string;
 
@@ -76,6 +81,7 @@ private:
     std::vector<glm::vec4>                               m_slots;
     std::size_t                                          m_scalar_slot     {0};
     std::size_t                                          m_scalar_component{4}; // 4: no partly filled scalar slot
+    std::string                                          m_unsupported;
 };
 
 // FNV-1a over the text.

@@ -183,7 +183,7 @@ auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
     if (m_preview_sdf && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
-        warnings.emplace_back(get_sdf_raymarch_status_text(m_preview_sdf_status));
+        warnings.emplace_back(get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf));
     }
     return warnings;
 }
@@ -456,7 +456,7 @@ void Geometry_graph_node::draw_preview(App_context& context)
 
     if (m_preview_sdf && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + size);
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", get_sdf_raymarch_status_text(m_preview_sdf_status));
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf));
         ImGui::PopTextWrapPos();
         return;
     }

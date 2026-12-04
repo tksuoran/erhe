@@ -98,9 +98,10 @@ auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function, const erhe
     return input;
 }
 
-auto get_sdf_raymarch_status_text(const Sdf_raymarch_status status) -> const char*
+auto get_sdf_raymarch_status_text(const Sdf_raymarch_status status, const Sdf_raymarch_input& input) -> const char*
 {
     switch (status) {
+        case Sdf_raymarch_status::unsupported:    return input.program.unsupported.c_str();
         case Sdf_raymarch_status::pending:        return "Preview pending";
         case Sdf_raymarch_status::ready:          return "";
         case Sdf_raymarch_status::over_capacity:  return "Too many parameters for the preview";
@@ -198,6 +199,9 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
 {
     ERHE_PROFILE_FUNCTION();
 
+    if (!input.program.unsupported.empty()) {
+        return Sdf_raymarch_status::unsupported;
+    }
     if (input.program.over_capacity) {
         return Sdf_raymarch_status::over_capacity;
     }
@@ -254,6 +258,9 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
 {
     ERHE_PROFILE_FUNCTION();
 
+    if (!input.program.unsupported.empty()) {
+        return Sdf_raymarch_status::unsupported;
+    }
     if (input.program.over_capacity) {
         return Sdf_raymarch_status::over_capacity;
     }
@@ -304,7 +311,7 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
 auto Sdf_raymarch_renderer::find_viewport_program(const Sdf_raymarch_input& input) const -> const Sdf_raymarch_program*
 {
     const auto it = m_cache.find(input.program.source_hash);
-    if ((it == m_cache.end()) || !it->second.viewport_valid) {
+    if (!input.program.unsupported.empty() || (it == m_cache.end()) || !it->second.viewport_valid) {
         return nullptr;
     }
     return &it->second;
@@ -329,7 +336,7 @@ auto Sdf_raymarch_renderer::render(
 {
     ERHE_PROFILE_FUNCTION();
 
-    if (!target || !command_buffer.is_recording() || input.program.over_capacity) {
+    if (!target || !command_buffer.is_recording() || input.program.over_capacity || !input.program.unsupported.empty()) {
         return false;
     }
     const auto it = m_cache.find(input.program.source_hash);

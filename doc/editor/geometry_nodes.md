@@ -98,8 +98,10 @@ for an unbounded function) and the step scale 1 / L from `get_lipschitz()`
 over the box's bounding sphere. `finish_evaluation()` compiles the program on
 the main thread unless its source hash is cached, so a parameter edit only
 uploads new parameter slots when the thumbnail renders. A tree over the
-parameter block capacity, or a failed compile, shows a warning in place of
-the thumbnail; `Geometry_graph_node::get_warnings()` reports it too, so it
+parameter block capacity, a tree with no GLSL form
+(`Sdf_glsl_program::unsupported`, a grid function until phase 8b), or a
+failed compile shows a warning in place of the thumbnail, and nothing is
+compiled for the first two; `Geometry_graph_node::get_warnings()` reports it too, so it
 reaches `get_geometry_graph`.
 
 **Viewport preview.** The `sdf_raymarch` sink node (`nodes/sdf_raymarch_node`,
@@ -150,7 +152,11 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   `sdf_offset` (clamped to twice the background, because
   `LevelSetFilter::offset` steps at about half-voxel CFL rate and an unclamped
   offset looks like a hang), `sdf_smooth` and `sdf_rasterize` (SDF function ->
-  sdf through `Grid::from_function`, plus a `clipped` bool output). A creator
+  sdf through `Grid::from_function`, plus a `clipped` bool output) and
+  `sdf_function_from_grid` (sdf -> SDF function: an `erhe::voxel::Grid_function`
+  sharing the input grid; its node and its payload summary's
+  `clamp_distance` report the narrow band, and an `sdf3d_smoothboolean`
+  whose `k` exceeds the band of a direct input warns). A creator
   node owns a voxel-size parameter; an operation node inherits its input
   grid's resolution. The
   payload alternative is `shared_ptr<erhe::voxel::Grid>` on pin key

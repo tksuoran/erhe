@@ -26,6 +26,8 @@ doc/plans/geometry_graph/sdf3d.md.
   in the xy plane with the z extent [0, 0]; the bounds test of a profile
   compares the xy coordinates only. `emit_glsl(Sdf_glsl_emitter&)` writes
   the GLSL form. `evaluate_point()` is the single-point form for cold code.
+  `get_clamp_distance()` is the distance beyond which `evaluate()` clamps
+  (the narrow band of a grid function), infinity for every other node.
 - Bounds helpers -- `is_unbounded()`, `bounds_union()`,
   `bounds_intersection()`, `bounds_grown()`, `bounds_transformed()`; each
   keeps an unbounded operand unbounded (intersection returns the other
@@ -109,8 +111,8 @@ position to the profile coordinates with the `axis` swizzle of their `.mmg`
 
 ## GLSL emitter
 `Sdf_glsl_emitter::emit(root)` returns an `Sdf_glsl_program`: `source`,
-`source_hash` (`sdf_glsl_hash()`, FNV-1a of the source), `parameter_slots`
-and `over_capacity`. The source holds the library functions, one function
+`source_hash` (`sdf_glsl_hash()`, FNV-1a of the source), `parameter_slots`,
+`over_capacity` and `unsupported`. The source holds the library functions, one function
 `vec2 sdf_node_<n>(vec3 p)` (distance, id) per tree node, and
 `vec2 sdf_map(vec3 p)` that calls the root. Every node function returns the
 id; a node without ids returns 0, as `evaluate()` does.
@@ -142,6 +144,10 @@ source text, so a `float` / `vec3` / `int` edit changes only
 `parameter_slots`, never `source` or `source_hash`. A tree that needs more
 than 256 slots sets `over_capacity`; `parameter_slots` still holds every
 slot.
+
+A node without a GLSL form calls `set_unsupported(reason)` and still sets a
+valid body; the program's `unsupported` then holds the first reason, and a
+host shows it instead of compiling the source.
 
 Reserved names: the emitted source declares globals only as library
 functions (the Material Maker names, kept as they are), `sdf_node_<n>` and

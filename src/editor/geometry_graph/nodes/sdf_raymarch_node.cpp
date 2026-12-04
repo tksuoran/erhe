@@ -207,7 +207,7 @@ void Sdf_raymarch_node::imgui()
         ImGui::TextColored(c_warning_color, "%s", c_too_small_text);
     }
     if (m_published && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
-        ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status));
+        ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status, *m_published));
     }
 }
 
@@ -225,7 +225,7 @@ auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
         warnings.emplace_back(c_too_small_text);
     }
     if (m_published && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
-        warnings.emplace_back(get_sdf_raymarch_status_text(m_status));
+        warnings.emplace_back(get_sdf_raymarch_status_text(m_status, *m_published));
     }
     return warnings;
 }

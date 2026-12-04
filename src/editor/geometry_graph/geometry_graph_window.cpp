@@ -566,6 +566,7 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "sdf_offset",  .label = "SDF Offset"},
                 Palette_entry{.type_name = "sdf_smooth",  .label = "SDF Smooth"},
                 Palette_entry{.type_name = "sdf_rasterize", .label = "SDF Rasterize"},
+                Palette_entry{.type_name = "sdf_function_from_grid", .label = "SDF Function from Grid"},
                 Palette_entry{.type_name = "sdf_mesh",    .label = "SDF Mesh"},
 #endif
                 Palette_entry{.type_name = "sdf_raymarch", .label = "SDF Raymarch"}

@@ -13,6 +13,12 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   inputs); descriptors `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`;
   `sdf3d_boolean`, `sdf3d_smoothboolean` and `sdf3d_translate` accept 2D or 3D inputs (`doc/erhe/sdf.md` "2D
   profiles").
+- `erhe::voxel`: `Grid_function` (`grid_function.hpp`) wraps a `std::shared_ptr<const Grid>` as an
+  `erhe::sdf::Sdf_function`; the batch `Grid::sample()` uses an unregistered accessor and is safe from several threads
+  (`doc/erhe/voxel.md` "Grid function").
+- `erhe::sdf`: `Sdf_function::get_clamp_distance()` (infinity unless `evaluate()` clamps);
+  `Sdf_glsl_emitter::set_unsupported()` and `Sdf_glsl_program::unsupported` for a tree with no GLSL form
+  (`doc/erhe/sdf.md` "GLSL emitter").
 - `erhe::sdf`: `Sdf_function::get_lipschitz()` takes one radius per center (`std::span<const float> radii`);
   `Sdf_parameter_type::polyline_type` (`polyline_value`, `get_polyline()`), `make_bool_parameter()`,
   `make_polyline_parameter()`; `Sdf_glsl_emitter::add_vec4_array_parameter()` and `Sdf_glsl_array_parameter`

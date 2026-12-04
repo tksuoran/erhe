@@ -53,6 +53,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -149,6 +150,10 @@ namespace {
             {"bounded",         !erhe::sdf::is_unbounded(bounds)},
             {"probe_distances", probe_distances}
         };
+        const float clamp_distance = function->get_clamp_distance();
+        if (std::isfinite(clamp_distance)) {
+            result["clamp_distance"] = clamp_distance; // the narrow band of a grid function
+        }
         if (!erhe::sdf::is_unbounded(bounds)) {
             result["bounds_min"] = {bounds.min.x, bounds.min.y, bounds.min.z};
             result["bounds_max"] = {bounds.max.x, bounds.max.y, bounds.max.z};

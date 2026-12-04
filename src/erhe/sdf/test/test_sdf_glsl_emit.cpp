@@ -114,6 +114,21 @@ private:
     Sdf_glsl_array_parameter& m_out_array;
 };
 
+// A node without a GLSL form.
+class Test_unsupported_function : public Sdf_function
+{
+public:
+    void evaluate(std::span<const glm::vec3>, std::span<float>, std::span<float>, erhe::sdf::Sdf_scratch&) const override {}
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, std::span<float>, erhe::sdf::Sdf_scratch&) const override {}
+    auto get_bounds() const -> erhe::math::Aabb override { return erhe::math::Aabb{}; }
+    auto is_exact  () const -> bool override { return false; }
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
+    {
+        emitter.set_unsupported("no GLSL form");
+        emitter.set_body("    return vec2(1.0e10, 0.0);\n");
+    }
+};
+
 } // anonymous namespace
 
 TEST(Sdf_glsl_emit, shared_subtree_emitted_once)
@@ -198,6 +213,22 @@ TEST(Sdf_glsl_emit, over_capacity_reported)
     const Sdf_glsl_program over = emit(*make("sdf3d_translate", {fits}, {}));
     EXPECT_EQ(over.parameter_slots.size(), erhe::sdf::sdf_glsl_parameter_capacity + 1);
     EXPECT_TRUE(over.over_capacity);
+}
+
+TEST(Sdf_glsl_emit, unsupported_reported)
+{
+    const Sdf_glsl_program supported = emit(*make("sdf3d_sphere", {}, {}));
+    EXPECT_TRUE(supported.unsupported.empty());
+
+    const Function_ptr     unsupported = std::make_shared<Test_unsupported_function>();
+    const Sdf_glsl_program program     = emit(*make("sdf3d_translate", {unsupported}, {}));
+    EXPECT_EQ(program.unsupported, "no GLSL form");
+    EXPECT_EQ(count_occurrences(program.source, "vec2 sdf_map(vec3 p)"), 1u);
+
+    // The emitter is reusable: a later supported tree is not marked.
+    Sdf_glsl_emitter emitter;
+    static_cast<void>(emitter.emit(*unsupported));
+    EXPECT_TRUE(emitter.emit(*make("sdf3d_sphere", {}, {})).unsupported.empty());
 }
 
 TEST(Sdf_glsl_emit, array_parameter_takes_contiguous_slots)

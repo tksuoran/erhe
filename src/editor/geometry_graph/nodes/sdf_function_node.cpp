@@ -319,11 +319,34 @@ auto Sdf_function_node::find_dimension_problem() const -> std::optional<Dimensio
     return {};
 }
 
+auto Sdf_function_node::find_band_problem(
+    const std::span<const std::shared_ptr<const erhe::sdf::Sdf_function>> inputs,
+    const erhe::sdf::Sdf_parameter_values&                                parameters
+) const -> std::optional<Band_problem>
+{
+    if (m_descriptor.name != "sdf3d_smoothboolean") {
+        return {};
+    }
+    // Only direct inputs: a smooth blend wider than a clamped input's band blends the clamp plateau.
+    float band = erhe::sdf::sdf_infinity;
+    for (const std::shared_ptr<const erhe::sdf::Sdf_function>& input : inputs) {
+        if (input) {
+            band = std::min(band, input->get_clamp_distance());
+        }
+    }
+    const float k = parameters.get_float("k");
+    if (k > band) {
+        return Band_problem{.k = k, .band = band};
+    }
+    return {};
+}
+
 void Sdf_function_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     // D6: a mixed or wrong-dimension input gives no output.
     m_dimension_problem = find_dimension_problem();
+    m_band_problem.reset();
     if (m_dimension_problem.has_value()) {
         set_output(0, Geometry_payload{});
         return;
@@ -351,6 +374,7 @@ void Sdf_function_node::evaluate(Geometry_graph&)
         }
     }
 
+    m_band_problem = find_band_problem(inputs, parameters);
     set_output(0, Geometry_payload{.value = m_descriptor.make(inputs, parameters)});
 }
 
@@ -431,11 +455,16 @@ void Sdf_function_node::imgui()
             ImGui::TextColored(c_warning_color, "Input %s needs %s", input_label(input).c_str(), expected_dimension_text(input));
         }
     }
+    if (m_band_problem.has_value()) {
+        ImGui::TextColored(c_warning_color, "Smoothness %.3f exceeds the narrow band %.3f of an input", m_band_problem->k, m_band_problem->band);
+    }
 }
 
 void Sdf_function_node::take_evaluation_state(const Geometry_graph_node& from)
 {
-    m_dimension_problem = static_cast<const Sdf_function_node&>(from).m_dimension_problem;
+    const Sdf_function_node& shadow = static_cast<const Sdf_function_node&>(from);
+    m_dimension_problem = shadow.m_dimension_problem;
+    m_band_problem      = shadow.m_band_problem;
 }
 
 auto Sdf_function_node::get_warnings() const -> std::vector<std::string>
@@ -448,6 +477,9 @@ auto Sdf_function_node::get_warnings() const -> std::vector<std::string>
         } else {
             warnings.push_back(fmt::format("Input {} needs {}", input_label(input), expected_dimension_text(input)));
         }
+    }
+    if (m_band_problem.has_value()) {
+        warnings.push_back(fmt::format("Smoothness {:.3f} exceeds the narrow band {:.3f} of an input", m_band_problem->k, m_band_problem->band));
     }
     return warnings;
 }
