@@ -99,11 +99,10 @@ thumbnail then draws (one capture_screenshot, responsive_thumbnail.png in
 500 ms fails the group: a cold run is the caller's recipe, no spirv_cache/
 and pipeline_cache/ in the working directory, MESA_SHADER_CACHE_DISABLE=true.
 The tree then feeds an sdf_raymarch bound to a scene node and draws in
-render_scene_image. Run alone, the editor has met no format, so a task logs
-"built viewport variant" for the tree's viewport program and the capture
-renders again (D24, D26); after the preview or grids group the program
-pre-creates the variant and the capture renders once. get_async_status
-then reports raymarch_variants 0.
+render_scene_image. The group runs first in its editor, which has met no
+format, so a task logs "built viewport variant" for the tree's viewport
+program and the capture renders again (D24, D26). get_async_status then
+reports raymarch_variants 0.
 
 Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
@@ -1375,10 +1374,9 @@ def log_text_after(offset):
         return ""
 
 
-def run_responsive(editor, image_dir, formats_met):
+def run_responsive(editor, image_dir):
     """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers.
-
-    formats_met: an earlier group of this editor drew a raymarch into render_scene_image (D24 pre-creates its variant)."""
+    Runs first in its editor: no program of the tree is built and no raymarch format is met yet."""
     editor.call("reset_editor_state")
     editor.wait_idle()
     if not has_rasterize(editor):
@@ -1479,12 +1477,8 @@ def run_responsive(editor, image_dir, formats_met):
     check("the grid tree's viewport program is built", viewport_match is not None)
     if viewport_match is not None:
         variant_built = f"built viewport variant {viewport_match.group(1)}" in viewport_text
-        if formats_met:
-            check("a met format: the viewport program pre-created the variant, the capture renders once",
-                  (not variant_built) and (CAPTURE_RENDERS_AGAIN not in viewport_text), f"variant line {variant_built}")
-        else:
-            check(f"no format met: a task builds viewport variant {viewport_match.group(1)}", variant_built)
-            check("... and render_scene_image renders again once it exists (D26)", CAPTURE_RENDERS_AGAIN in viewport_text)
+        check(f"no format met: a task builds viewport variant {viewport_match.group(1)}", variant_built)
+        check("... and render_scene_image renders again once it exists (D26)", CAPTURE_RENDERS_AGAIN in viewport_text)
     status = editor.call("get_async_status")
     check("get_async_status reports raymarch_variants 0", status.get("raymarch_variants") == 0, f"{status.get('raymarch_variants')}")
 
@@ -1508,6 +1502,8 @@ def main():
 
     editor = Editor(args.editor)
     try:
+        if run_all or args.only_responsive:
+            run_responsive(editor, args.preview_dir)
         if run_all or args.only_nodes:
             run_nodes(editor)
         if run_all or args.only_rasterize:
@@ -1520,9 +1516,6 @@ def main():
             run_grids(editor, args.preview_dir)
         if run_all or args.only_curves:
             run_curves(editor)
-        if run_all or args.only_responsive:
-            # The preview and grids groups draw raymarches into render_scene_image first.
-            run_responsive(editor, args.preview_dir, formats_met=(run_all or args.only_preview or args.only_grids))
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]
