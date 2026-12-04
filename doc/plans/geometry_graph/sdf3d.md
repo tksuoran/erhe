@@ -456,15 +456,14 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 4b | `sdf_rasterize` node, group `rasterize` | S | `opus` | - |
-| 5b | `sdf_primitives.cpp`: `sdf3d_box_frame`, `sdf3d_cut_sphere`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_angle` | M | `sonnet` | F1 fixes |
+| 5b | `sdf_primitives.cpp`: `sdf3d_box_frame`, `sdf3d_cut_sphere`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_angle` | M | `sonnet` | - |
 | 5c | `sdf_operations.cpp`: `sdf3d_morph`, `sdf3d_scale_xyz`, `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_bend` | M | `sonnet` (the 5a agent while under half its context) | 5b |
 | 5d | `sdf_repeat.cpp`: `sdf_hash`, `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_fbm` | M | `opus` | - |
 | 6a | `Sdf_raymarch_renderer`, the preview shader, node thumbnails | M | `opus` | - |
-| 6b | `sdf_raymarch` node, the published product, the viewport pass, group `preview` | L | `opus` | 6a, 4b |
+| 6b | `sdf_raymarch` node, the published product, the viewport pass, group `preview` | L | `opus` | 6a |
 | 7a | `sdf_profiles.cpp`: `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`, the dimension rule of D6 in the booleans, `sdf3d_rounded`, `sdf3d_translate` and the node class; group `profiles` | M | `sonnet` | 5c |
 | 7b | `sdf2d_from_curve` | M | `opus` | 7a |
-| 8a | `sdf_function_from_grid`, batch-sample function class, group `grids` | S | `opus` | 4b |
+| 8a | `sdf_function_from_grid`, batch-sample function class, group `grids` | S | `opus` | - |
 | 8b | PNanoVDB leaf in the preview | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
@@ -472,10 +471,10 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 3 | 4b | F1 fixes, then 5b, 5c |
-| 4 | 6a | 5d |
-| 5 | 6b | 7a |
-| 6 | 8a | 7b |
+| 3 | 6a | 5b, 5c |
+| 4 | 6b | 5d |
+| 5 | 8a | 7a |
+| 6 | - | 7b |
 | 7 | 8b (after item 36 V2, V3) | - |
 
 The files of two units in one step do not overlap: every descriptor group
@@ -602,6 +601,10 @@ V4 entry of `doc/plans/geometry_graph/openvdb_sdf.md` and item 36 of
 - `sdf3d` in the texture graph: an `erhe::texgen` value type whose
   expression calls the emitted `sdf_map`, from the same descriptor table.
 - Scene lights and shadows on the viewport preview.
+- Volume loss at `narrow_band_width` 1: an inexact function (even a twist
+  of 0 deg) rasterizes to 0.76 - 0.84 of its volume, likely
+  `levelSetRebuild` at half-width 1; to be measured and fixed or the
+  width floored at 2.
 - Phase 9, material ids (D9; ruling of 2026-12-04).
 - Cross-build asset compatibility of graphs with conversion nodes
   (ruling of 2026-12-04).
