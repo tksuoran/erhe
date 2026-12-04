@@ -3,8 +3,7 @@
 Status: in progress
 
 Written 2026-12-04. Phases 1 - 8 are built and verified on Linux (Vulkan
-and OpenGL); what remains is the Metal check of a macOS session and the
-items of "Later".
+and OpenGL) and on macOS (Metal); what remains is the items of "Later".
 
 This plan extends `doc/erhe/voxel.md`, the "GLSL emitter" section of
 `doc/erhe/sdf.md` and the "Node previews" and "Viewport preview" paragraphs
@@ -153,7 +152,7 @@ S13 - S27 are read from the erhe tree at `8493d64d3`, for phase 8.
   (same document, "The worker call sites").
 - S20 Metal: pipeline states are created per call with no backend cache and
   destroyed through completion handlers (`doc/erhe/metal_backend.md`
-  "Thread safety"); no Metal machine is in this plan's runs (D19).
+  "Thread safety"); D19 lists the Metal runs.
 - S21 The renderer's members a compile reads (`m_fragment_text`, the four
   blocks, the four bind group layouts, `m_fragment_outputs`) are written in
   the constructor only. `m_cache` is an `unordered_map` whose entries the
@@ -563,8 +562,10 @@ tree, all of D18, validation on) and OpenGL (`build_ninja_linux`, tests on:
 build, `erhe_voxel_gpu_tests`, `erhe_graphics_gpu_tests --gtest_filter='*Sdf_glsl.*'`
 for the D12 change, `scripts/sdf_function_verify.py --editor build_ninja_linux/bin/editor` once
 with `--only-grids` and once with `--only-preview`).
-Left for a macOS session, listed in "Later": the Metal build,
-`erhe_voxel_gpu_tests` and `--only-grids` there. What the source shows for
+On macOS: the Metal build (`build_xcode_metal_headless` for the editor and
+the CPU suites, `build_xcode_metal` for the GPU suites), `erhe_voxel_gpu_tests`,
+`erhe_graphics_gpu_tests --gtest_filter='*Sdf*'` and every group of
+`scripts/sdf_function_verify.py`, under `caffeinate` (`doc/agents/macos.md`). What the source shows for
 Metal: the storage block is a read-only unsized `uint` array in the fragment
 stage, which the existing renderers with storage blocks already pass
 through SPIRV-Cross; D15 keeps `double` out.
@@ -748,13 +749,9 @@ After each commit the orchestrator removes the done unit's row from
 - A compile error of an emitted source is fatal like every shader error
   (S22); a warning on the node needs a non-fatal path through the shader
   error callback.
-- Metal: phase 8 is checked from the source only (S20); the macOS session
-  below runs `--only-responsive` too.
 - The NanoVDB words of a new buffer are assembled on the main thread at run
   finish (up to 128 MiB, copied once more into the upload); the worker can
   assemble them.
-- macOS session: the Metal build, `erhe_voxel_gpu_tests` and
-  `scripts/sdf_function_verify.py --only-grids` on Metal (D19).
 - A coarse conservative distance grid beside the level set (built at
   conversion), sampled outside the band so a march step there is larger
   than the band; it lifts the step cap of D16.
