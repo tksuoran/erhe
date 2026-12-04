@@ -28,6 +28,10 @@ The user ruled on the open decisions on 2026-12-04:
   which only the user pushes. The vendored file stays byte-identical.
 - R4 Accept the step cap of 768 (D16); keep `assembleQuestRelease` (build
   only) in the final pass.
+- R5 (2026-12-04) The raymarch programs are created off the main thread:
+  "fix the root cause instead of tolerating it". The preview appears when
+  its program is ready and nothing blocks; `call_patient()` of
+  `scripts/sdf_function_verify.py` goes (D20 - D27, phase 8).
 
 ## Source facts
 
@@ -85,6 +89,99 @@ tree at `a8ea72d95`.
   `(i, j, k) * voxel_size`.
 - S12 Vulkan guarantees `maxStorageBufferRange` of at least 2^27 bytes;
   `Device_info` has no field for the actual limit.
+
+S13 - S27 are read from the erhe tree at `8493d64d3`, for phase 8.
+
+- S13 What blocks. `prepare()` builds the thumbnail program
+  (`build_shader_stages`, `Shader_stages`, a `Render_pipeline` of the fixed
+  thumbnail format; `sdf_raymarch_renderer.cpp:337-358`) and
+  `prepare_viewport()` the viewport program (`Shader_stages` and a
+  `Base_render_pipeline`, which creates no backend object; `:401-425`),
+  both called from `finish_evaluation()` on the main thread
+  (`geometry_graph_window.cpp:834-843`). The viewport pass creates its
+  backend pipeline at the first draw of each key (render pass format, front
+  face flip): `get_pipeline_for()` in `render_viewport()`
+  (`sdf_raymarch_renderer.cpp:683-690`), in phase R, which the main thread
+  joins. `call_patient()` wraps `render_scene_image` too
+  (`sdf_function_verify.py:542, 629, 639, 752`).
+- S14 One evaluation run is in flight at a time (`m_evaluation_run`,
+  `geometry_graph_window.cpp:913-923`), it evaluates its nodes one after
+  another on one thread, and it already holds a `Scoped_worker_context`
+  (`:780`). The inputs are made inside it:
+  `Geometry_graph_node::build_preview_primitive()`
+  (`geometry_graph_node.cpp:309`) and `Sdf_raymarch_node::evaluate()`
+  (`sdf_raymarch_node.cpp:142`). The shadow graph already carries a
+  renderer-side pointer for the worker (`set_preview_mesh_memory`,
+  `geometry_graph.hpp:77`).
+- S15 A device without worker contexts runs the same run inline on the main
+  thread (`geometry_graph_window.cpp:794-801`).
+  `Device::supports_worker_contexts()` is true on Vulkan and Metal
+  (`device.cpp:221-226`, so on Quest too) and on OpenGL with a window; it
+  is false on OpenGL with no window (`gl_device.cpp:1888-1929`).
+- S16 Vulkan, any thread: `Shader_stages_prototype` (glslang, the SPIR-V
+  cache), `Shader_stages` (`vkCreateShaderModule`, a debug label) and
+  `Render_pipeline` touch no unguarded device member. The compatible render
+  pass map has `m_compatible_render_pass_mutex`
+  (`vulkan_device.hpp:911`); `vkCreateGraphicsPipelines` takes the device's
+  one `VkPipelineCache` (`vulkan_render_pipeline.cpp:301-304`), created
+  with flags 0 (`vulkan_device_init.cpp:2440-2447`), so the driver
+  synchronizes it; destruction is a completion handler (`:325-334`). The
+  shader program observer is copied under a mutex and runs on the building
+  thread (`device.cpp:438-448`). `doc/erhe/graphics.md` "Thread safety"
+  lists the caches.
+- S17 The SPIR-V cache has no in-memory state; it writes
+  `<key>.spv.tmp.<process id>` and renames (`spirv_cache.cpp:146-170`). Two
+  threads of one process storing the same key at once share that temporary
+  file.
+- S18 `Base_render_pipeline::get_pipeline_for()` looks its variant map up
+  under `m_mutex`, creates outside the lock and emplaces under it, so two
+  threads creating one key leave one variant and destroy the other
+  (`render_pipeline.cpp:296-312`). It has no lookup that creates nothing,
+  and the key is derived from a `Render_pass_descriptor`, which exists at
+  the draw only (`set_format_from_render_pass`, `render_pipeline.cpp:24`).
+- S19 OpenGL: `Render_pipeline` creates no GL object
+  (`gl_render_pipeline.cpp:5-18`), so a variant costs nothing and needs no
+  context. A program is a shared object and may be created on a worker
+  context (`doc/erhe/gl_worker_thread_contexts.md` requirement 1,
+  `Device_impl::create_program`), but the cross-context publication (fence
+  and flush on the producer, wait on the consumer) exists for buffers and
+  textures only (`Gl_publication_sync`, `gl_buffer.hpp:102`,
+  `gl_texture.hpp:86`), and no worker call site builds a program today
+  (same document, "The worker call sites").
+- S20 Metal: pipeline states are created per call with no backend cache and
+  destroyed through completion handlers (`doc/erhe/metal_backend.md`
+  "Thread safety"); no Metal machine is in this plan's runs (D19).
+- S21 The renderer's members a compile reads (`m_fragment_text`, the four
+  blocks, the four bind group layouts, `m_fragment_outputs`) are written in
+  the constructor only. `m_cache` is an `unordered_map` whose entries the
+  render phase reads through pointers stored by the composition prepare
+  (`sdf_raymarch_renderer.hpp`, the comment on `m_cache`;
+  `geometry_graph_mesh_system.cpp:212`); `m_buffers` is main thread only.
+- S22 The editor's shader error callback is fatal
+  (`editor.cpp:3108-3115`), on whichever thread compiles, so
+  `Sdf_raymarch_status::compile_failed` is reached only through an invalid
+  pipeline.
+- S23 The MCP server expires a request 5 s after its last progress, a
+  running one never (`mcp_server.cpp:428-447`). `get_geometry_graph` is the
+  evaluation barrier: it waits on the run's condition variable on the main
+  thread (`mcp_server_graphs.cpp:303`,
+  `geometry_graph_window.cpp:1198-1214`).
+- S24 `App_context::get_async_in_flight_count()` sums the two async
+  counters with mutex-guarded counts of other owners
+  (`app_context.cpp:122-131`); `get_async_status` reports each term
+  (`mcp_server_scene_query.cpp:3594-3600`).
+- S25 `render_scene_image` spans frames through a deferred request:
+  `Scene_image_capture::poll()` gives `rendering`, `in_flight`, `complete`
+  or `failed`, and the action defers itself while the first two hold
+  (`mcp_server_file_io.cpp:1890-1900`, `scene_image_capture.hpp:252-257`).
+- S26 `spirv_cache/` and `pipeline_cache/` are directories under the
+  editor's working directory (`device.cpp:92`,
+  `vulkan_device_init.cpp:827`); Mesa keeps its own shader cache, off with
+  `MESA_SHADER_CACHE_DISABLE=true`.
+- S27 No source file calls a glslang process or thread initialization by
+  name, and every `build_shader_stages` call of the editor runs on the main
+  thread today (the parallel compile of `programs.cpp:106-127` is commented
+  out); scout A1 settles what glslang needs on a second thread.
 
 ## Decisions
 
@@ -358,6 +455,104 @@ The over-capacity path of D10 is covered by `Sdf_glsl_emit.buffer_*` (the
 flag) and by the K2 review (the status and its text); the script builds no
 128 MiB grid.
 
+### Programs off the main thread
+
+**D20 The evaluation run compiles.** The run that emits a source also
+builds its program, so a run finishes with its programs in the cache.
+`Sdf_raymarch_renderer` gains two functions any thread may call,
+`compile_thumbnail(const Sdf_raymarch_input&)` and
+`compile_viewport(const Sdf_raymarch_input&)`: a refused input (D10, over
+capacity, unsupported) compiles nothing, a cached hash returns at once.
+`build_preview_primitive()` calls the first and
+`Sdf_raymarch_node::evaluate()` the second, right after
+`make_sdf_raymarch_input()`; the shadow graph carries the renderer pointer
+as it carries the preview mesh memory (S14). Reason: S14 - one run at a
+time, sequential, already under a worker context, and the main thread
+already waits for `done`, so no new task, state or wait exists; S15 - a
+device without worker contexts takes the existing inline branch, a
+capability the code already asks for, with no branch of its own.
+
+**D21 A pipeline variant by format, and a lookup that creates nothing.**
+`erhe::graphics` gains (`render_pipeline.hpp`):
+
+```
+class Render_pass_format; // what set_format_from_render_pass() derives: attachment count and formats, sample count, view mask, fragment density map
+[[nodiscard]] auto make_render_pass_format(const Render_pass_descriptor& descriptor) -> Render_pass_format;
+enum class Front_face_flip : unsigned int { disabled = 0, enabled };
+// Base_render_pipeline:
+[[nodiscard]] auto find_pipeline_for(const Render_pass_format&, const Shader_stages*, const Vertex_input_state*, const erhe::dataformat::Vertex_format*, Front_face_flip) const -> Render_pipeline*; // null when the variant does not exist
+[[nodiscard]] auto get_pipeline_for (const Render_pass_format&, const Shader_stages*, const Vertex_input_state*, const erhe::dataformat::Vertex_format*, Front_face_flip) -> Render_pipeline*;       // creates; any thread
+```
+
+Both hash as the existing `get_pipeline_for()` does, which keeps its
+signature and derives its format through `make_render_pass_format()`.
+`Render_pass_format` holds values only, so a worker keeps it past the pass.
+Reason: S18.
+
+**D22 OpenGL: a program linked on a worker context is published.** The GL
+`Shader_stages_impl` gets a `Gl_publication_sync` as `Buffer_impl` has:
+fence then flush once the link result is read on a worker context, and
+the consumer waits once before the program's first use in a render or
+compute encoder. A program built on the main context has no sync. Reason:
+S19 - with D20 the windowed OpenGL editor links on a share context, and the
+publication rule of `doc/erhe/gl_worker_thread_contexts.md` is a rule about
+every producer.
+
+**D23 The program cache is filled under a mutex with whole entries.** The
+thumbnail and the viewport form are separate entries (two maps keyed by
+source hash, one `m_cache_mutex`). A compile looks its hash up under the
+lock, builds outside it, and emplaces under it; the first entry stays and a
+second build of the same hash is destroyed (the backend defers the free,
+S16). An entry is never written after it is inserted and never evicted, so
+the pointers the composition prepare stores stay valid (S21); a failed
+build is an entry too. Two builds of one hash cannot overlap today (S14: one
+run, sequential; an inline run is the only run); the lock and the
+first-wins insert make it correct without that. The compile logs one line:
+form, source hash, milliseconds, and whether the thread is the main thread.
+
+**D24 Viewport variants are created by workers only.** The renderer keeps,
+under `m_cache_mutex`, the list of `Render_pass_format` values its viewport
+pass has drawn into (a few: the viewports, `render_scene_image`).
+`compile_viewport()` creates the unflipped variant of each listed format
+(D21) before it inserts the entry. `render_viewport()` calls
+`find_pipeline_for()`; on a miss it skips the draw and requests the variant:
+under the lock the format joins the list and the key (source hash, format,
+flip) joins a pending list unless it is there, and a task on the editor's
+executor calls `get_pipeline_for()` and removes the key. The hit path
+allocates nothing. Without worker contexts (S15) the request creates the
+variant in place, which costs nothing there (S19). The pending count is one
+more term of `get_async_in_flight_count()` and its own field of
+`get_async_status` (S24); it is mutex-guarded, no atomic is added. Reason:
+S13, S18 - the format is known at the draw only, and the draw is in the
+render phase, which the main thread joins.
+
+**D25 The main thread looks up.** `prepare()` and `prepare_viewport()` keep
+their callers (`finish_evaluation()`, `take_evaluated()`), compile nothing
+and return the status of the cached entry, `pending` when there is none;
+they still give the source its buffer (D8), so upload and release stay main
+thread work at run finish and their log lines keep their order.
+
+**D26 `render_scene_image` returns a pass that requested nothing.** When
+the frame that rendered the capture requested a variant (D24), the capture
+stays `rendering` until the renderer's pending count is zero and renders
+again; the request keeps deferring (S25). Reason: an image taken on the
+first draw of a format would lack the function, and the script would have
+to render twice.
+
+**D27 Checks.** `call_patient()` is removed; `Graph.call` and the
+`render_scene_image` calls use `editor.call`. A new group `responsive` of
+`scripts/sdf_function_verify.py` builds a grid tree with the non-barrier
+tools, then polls `get_async_status` until the D23 log line of the tree's
+thumbnail program appears (`logs/log.txt`, 120 s), timing every reply. It
+checks: no reply took longer than 1 s; the log line names a thread other
+than the main thread (on a device with worker contexts); the thumbnail then
+draws (the check of `grids` case 1). It prints the compile milliseconds. A
+cold run is the recipe of the verification row, not script logic: a fresh
+working directory without `spirv_cache/` and `pipeline_cache/`, and
+`MESA_SHADER_CACHE_DISABLE=true` (S26). `grids` and `preview` keep their
+checks: a thumbnail is ready when its run is, and case 5 counts the same
+upload lines (D25).
+
 ### Metal and OpenGL
 
 **D19 What each machine checks.** On this Linux machine: Vulkan (headless
@@ -370,6 +565,17 @@ Left for a macOS session, listed in "Later": the Metal build,
 Metal: the storage block is a read-only unsized `uint` array in the fragment
 stage, which the existing renderers with storage blocks already pass
 through SPIRV-Cross; D15 keeps `double` out.
+
+## Open decisions
+
+- O1 The `get_geometry_graph` barrier blocks the main thread for the whole
+  run (S23), and with D20 a run with a new grid tree is 2.5 - 5 s longer on
+  a cold cache. The request is running, so it does not expire, but the
+  window is frozen and a request of another client queued behind it for
+  more than 5 s expires. Recommendation: make the barrier a deferred
+  request that is answered in the frame the last run finished, as
+  `render_scene_image` defers (S25); unit A3 below does it and is dropped
+  when the user keeps the blocking barrier.
 
 ## Phases
 
@@ -397,13 +603,21 @@ adds its `CHANGELOG.md` line.
 6. **Preview.** D7 - D10 and D16 in `Sdf_raymarch_renderer` and the two
    fragment shaders, then the `grids` group of D18.
 7. **Value type measurement.** D5.
+8. **Programs off the main thread.** D21 and D22 in `erhe::graphics`, then
+   D20 and D23 with D25 (the run compiles, the main thread looks up), then
+   D24 with D26 (no variant is created in the render phase), with the
+   checks of D27; O1 as ruled. The NanoVDB word assembly at run finish
+   stays on the main thread ("Later").
 
 The documents change at integration: `doc/erhe/voxel.md` (the logger,
 `to_nanovdb`, the GLSL form of "Grid function", the M1 table, the vendored
 header under a "Third-party material" heading, its "Future work" link),
 `doc/erhe/sdf.md` "GLSL emitter" (D6, D13), `doc/erhe/graphics.md` (D12),
 `doc/editor/geometry_nodes.md` "Node previews", "Viewport preview" and
-"Verification" (D7 - D10, D16, the `grids` group), and the NanoVDB build
+"Verification" (D7 - D10, D16, the `grids` group; for phase 8 D20, D23 -
+D27 and the `responsive` group), `doc/erhe/graphics.md` (D21),
+`doc/erhe/gl_worker_thread_contexts.md` (D22: the publication point, the
+call site, the test), and the NanoVDB build
 traps the units meet into `doc/plans/geometry_graph/openvdb_sdf.md` "Build
 traps to keep in mind". This plan keeps what is left.
 
@@ -419,6 +633,11 @@ above (the vendored header of P0 is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
+| G1 | D21 and `Base_render_pipeline_variants.*` in `erhe_graphics_gpu_tests`: `find_pipeline_for` is null before and the pointer of `get_pipeline_for` after; two threads creating one key leave one variant; the descriptor overload returns the same variant | S | `sonnet` | - |
+| G2 | D22 and a `Worker_context_gl_test` case: a program linked on a worker context draws on the main context | S | `opus` | - |
+| A1 | D20, D23, D25; the `responsive` group of D27 | M | `opus` | G1, G2 |
+| A2 | D24, D26; `call_patient()` removed (D27) | M | `opus` | A1 |
+| A3 | O1, when accepted: the deferred barrier | S | `opus` | A1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee (P0: a configure
@@ -432,6 +651,10 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
+| 1 | G1 (`../erhe-worker-a`) | G2 (main clone, the OpenGL tree) |
+| 2 | A1 (`../erhe-worker-a`) | - |
+| 3 | A2 (`../erhe-worker-a`) | A3 (`../erhe-worker-b`) |
+| 4 | K3, its fix units, the final pass | - |
 
 The files of two units in one step do not overlap: V1 has `voxel_log.*`,
 `grid_impl.hpp`, `test_voxel_log.cpp`, the voxel test `main.cpp` and the
@@ -439,7 +662,14 @@ logger initialization site; V2 has `voxel.hpp`, `nanovdb_grid.cpp`,
 `test_nanovdb.cpp`; V3 has `res/shaders/erhe_pnanovdb.glsl`,
 `shader_stages_create_info.cpp`, `test_pnanovdb_gpu.cpp`; E1 has
 `src/erhe/sdf/`; R1 has `src/editor/` and `res/editor/shaders/`; M1 has the
-voxel tests. `CHANGELOG.md` and the documents are written by the
+voxel tests. Phase 8: G1 has `render_pipeline.hpp` / `.cpp` and its test
+file; G2 has `gl/gl_shader_stages.*`, the two GL encoders and
+`test_worker_context_gl.cpp`; A1 has `sdf_raymarch_renderer.*`,
+`src/editor/geometry_graph/` and the script; A2 has
+`sdf_raymarch_renderer.*`, `app_context.cpp`, `scene_image_capture.*`, the
+`render_scene_image` and `get_async_status` actions and the script; A3 has
+`mcp_server_graphs.cpp` and the barrier of `geometry_graph_window.*`, which
+A2 leaves alone. `CHANGELOG.md` and the documents are written by the
 orchestrator at integration from the lines each coder reports.
 
 ### Scouts
@@ -454,6 +684,10 @@ answer (locations only, unless stated) into the brief:
 | R1 | `sonnet` | How a `Buffer` destroyed on the main thread is kept alive for frames in flight on Vulkan and Metal, and which editor renderer binds a persistent (not ring) storage buffer inside a render pass: the calls it makes, in order |
 | R1 | `haiku` | Where the graph window's run-finished handling calls `prepare()` and `prepare_viewport()`, and every place a `Sdf_raymarch_input` reference is dropped (`Geometry_graph_node`, `Graph_mesh`, `Geometry_graph_mesh_system`) |
 | R2 | `haiku` | Line ranges of `run_preview`, `run_grids`, `Mesh_chain`, `pfm_coverage` and the log-reading helper (if any) of `scripts/sdf_function_verify.py` |
+| G2 | `sonnet` | Where the GL backend first uses a program of a `Shader_stages` (render and compute encoders, state tracker), where `Buffer_impl` publishes and waits (the calls, in order), and whether the GL `Shader_stages_prototype` path touches anything main-context only (`ERHE_VERIFY_GL_THREAD_MAIN_CONTEXT`, the shader monitor) |
+| A1 | `sonnet` | S27: what glslang needs before a second thread compiles (process and thread initialization in the pinned glslang, where erhe calls it), and whether any erhe path compiles a shader off the main thread today; how a thread reports that it is the main thread (`erhe::utility::Thread_roles`) |
+| A1 | `haiku` | How a shadow node reaches renderer-side objects during a run (`set_preview_mesh_memory` and its readers), and which group nodes evaluate a subgraph inside the run |
+| A2 | `sonnet` | The states of `Scene_image_capture` and where the main thread learns that the capture's frame finished rendering; how a task is spawned from the render thread and drained at shutdown (`erhe::task::spawn`, the spawn guard of `doc/erhe/gl_worker_context_enforcement.md`); whether a scene viewport redraws every frame |
 
 ### Build trees
 
@@ -472,7 +706,13 @@ answer (locations only, unless stated) into the brief:
   one.
 - The OpenGL tree is the main clone's `build_ninja_linux`; the `none` build
   (editor target, `-DERHE_VOXEL_LIBRARY=none`) runs in the idle worker
-  tree. Both run in the final pass only.
+  tree. Both run in the final pass only, except that G2 is built and
+  checked in the OpenGL tree (tests on).
+- Phase 8 adds one file (the G1 test), so the tree of G1 is configured
+  again; the other units add none.
+- A cold run (D27) starts the editor in a detached worktree at head whose
+  `spirv_cache/` and `pipeline_cache/` are removed, with
+  `MESA_SHADER_CACHE_DISABLE=true`.
 
 ### Verification
 
@@ -487,7 +727,12 @@ answer (locations only, unless stated) into the brief:
 | R1 | `scripts/sdf_function_verify.py --only-preview`; one `render_scene_image` of case 2 of the `grids` group built by hand over MCP, read by the coder and by the orchestrator; the same run once with validation on |
 | R2 | `scripts/sdf_function_verify.py --only-grids`; the orchestrator reads the thumbnail screenshot and the two images of case 2 once |
 | M1 | the measurement test and `erhe_voxel_gpu_tests` once per value type; no other suite |
-| Final pass (once, after the last unit) | `erhe_sdf_tests`, `erhe_voxel_tests`, `erhe_graphics_tests`, `erhe_voxel_gpu_tests` and `erhe_graphics_gpu_tests` (validation on), all groups of `scripts/sdf_function_verify.py`, `--only-grids` and `--only-preview` again with validation on, `scripts/geometry_nodes_smoke_test.py`, `ctest`, the OpenGL list of D19, the `none` build, `assembleQuestRelease` (build only: the unconditional renderer and emitter compile for Android and the tracked shader files stage), `scripts/check_doc_links.py` |
+| G1 | `erhe_graphics_gpu_tests --gtest_filter='Base_render_pipeline_variants.*'` with validation |
+| G2 | OpenGL tree: `erhe_graphics_gpu_tests --gtest_filter='Worker_context_gl_test.*'` |
+| A1 | `scripts/sdf_function_verify.py --only-responsive`, cold, then `--only-grids`; `--only-responsive` once more with validation on. The coder reports the compile milliseconds and the longest reply |
+| A2 | `--only-preview` and `--only-grids`, each cold, with no `Request timed out` in the run; `--only-responsive`; `--only-preview` once with validation on; the orchestrator reads one raymarch image of `preview` |
+| A3 | `--only-responsive` extended by one `get_geometry_graph` sent during the cold compile, with `get_async_status` replies under 1 s beside it; `scripts/geometry_nodes_smoke_test.py` |
+| Final pass (once, after the last unit) | `erhe_sdf_tests`, `erhe_voxel_tests`, `erhe_graphics_tests`, `erhe_voxel_gpu_tests` and `erhe_graphics_gpu_tests` (validation on), all groups of `scripts/sdf_function_verify.py` (cold, D27), `--only-grids`, `--only-preview` and `--only-responsive` again with validation on, `scripts/geometry_nodes_smoke_test.py`, `mcp_server_tests` when A3 ran, `ctest`, the OpenGL list of D19 with `--only-responsive` and `Worker_context_gl_test.*`, the `none` build, `assembleQuestRelease` (build only: the unconditional renderer and emitter compile for Android and the tracked shader files stage), `scripts/check_doc_links.py` |
 
 Every brief states that the coder runs the checks of its row and nothing
 else (`AGENTS.md` "When to run the slow test suites").
@@ -497,12 +742,13 @@ else (`AGENTS.md` "When to run the slow test suites").
 The orchestrator (Opus) reviews every unit's diff by the gates of the
 harness document and re-runs the unit's riskiest check. A Fable reviewer
 (a fresh `general-purpose` agent, `model: fable`, medium effort) runs at
-two checkpoints only:
+three checkpoints only:
 
 | Checkpoint | After | Given | Asked |
 |---|---|---|---|
 | K1 data path | V1 - V3, E1, E2 integrated | `git diff <P0 parent>..<head> -- CMakeLists.txt src/erhe res/shaders/erhe_pnanovdb.glsl` (the vendored header left out); D1 - D6, D11 - D15, D17 | Does the sampler equal `Grid::sample` at negative coordinates, cell faces, tile borders and the tile shortcut? Is the source hash free of grid content? Are the reserved prefixes enforced? Thread safety of the conversion cache and the id counter; the pimpl rule; the D12 change on the OpenGL path |
 | K2 preview, final | R1, R2, M1 integrated, before the final pass | `git diff <K1 head>..<head> -- src/editor res/editor scripts`, and `git diff <P0 parent>..<head> --stat` with the files it picks; D7 - D10, D16, D18, D19 | Upload and release triggers (nothing per frame); buffer lifetime against frames in flight and against the program cache; binding validity on Vulkan, OpenGL and Metal as far as the source shows; the step budget; the `none` and Android paths; anything this plan states that the code does not do; `AGENTS.md` rules across the series |
+| K3 threads, before the final pass | G1, G2, A1, A2 (and A3) integrated | `git diff <G1 parent>..<head> -- src/erhe/graphics src/editor scripts`; S13 - S27, D20 - D27, O1 as ruled | Is anything of a program still built on the main thread or in the render phase (thumbnail, viewport, flipped variant, a new format)? Every member a worker compile reads or writes and its guard; entry immutability against the pointers the render phase holds; the pending list against shutdown and against a failed variant; the SPIR-V temporary file of S17 with two compiling threads; the GL publication against use before completion; the inline branch without worker contexts; allocations on the draw path; whether `responsive` can pass while the main thread blocks; `AGENTS.md` rules (no per-frame polling, no new atomics) |
 
 A Fable review returns at most 40 lines: findings with `file:line`, each
 marked blocking, should fix or note, and one verdict line. The orchestrator
@@ -525,9 +771,11 @@ After each commit the orchestrator removes the done unit's row from
 
 ## Later
 
-- Pipeline creation off the main thread: a new grid tree's program compiles
-  when the run finishes and blocks the editor (about 2.5 s on RADV with a
-  cold cache).
+- A compile error of an emitted source is fatal like every shader error
+  (S22); a warning on the node needs a non-fatal path through the shader
+  error callback.
+- Metal: phase 8 is checked from the source only (S20); the macOS session
+  below runs `--only-responsive` too.
 - The NanoVDB words of a new buffer are assembled on the main thread at run
   finish (up to 128 MiB, copied once more into the upload); the worker can
   assemble them.
