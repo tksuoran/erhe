@@ -33,7 +33,7 @@ public:
     void set_parameter_value(std::size_t index, const erhe::sdf::Sdf_parameter_value& value);
 
 private:
-    // D6: a function input whose link sources mix 2D and 3D, or carry a dimension it does not accept.
+    // D6: a function input whose link sources mix 2D and 3D (or whose any-dimension inputs together do), or carry a dimension it does not accept.
     class Dimension_problem
     {
     public:

@@ -238,10 +238,7 @@ TEST(Sdf_glsl_emit, array_parameter_takes_contiguous_slots)
 TEST(Sdf_glsl_emit, every_descriptor_emits_sdf_map)
 {
     for (const Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
-        std::vector<Function_ptr> inputs;
-        for (std::size_t i = 0, end = descriptor.inputs.size(); i < end; ++i) {
-            inputs.push_back(erhe::sdf::make_sdf_test_input(i, descriptor.inputs[i].dimension));
-        }
+        const std::vector<Function_ptr> inputs = erhe::sdf::make_sdf_test_inputs(descriptor, nullptr);
         const Function_ptr     function = descriptor.make(inputs, Sdf_parameter_values{descriptor});
         const Sdf_glsl_program program  = emit(*function);
         EXPECT_EQ(count_occurrences(program.source, "vec2 sdf_map(vec3 p)"), 1u) << descriptor.name;

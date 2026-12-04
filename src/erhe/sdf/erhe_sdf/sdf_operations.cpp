@@ -299,7 +299,13 @@ public:
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
-        return bounds_grown(m_child->get_bounds(), m_radius);
+        const erhe::math::Aabb child_bounds = m_child->get_bounds();
+        erhe::math::Aabb       result       = bounds_grown(child_bounds, m_radius);
+        if ((m_child->get_dimension() == 2) && !is_unbounded(child_bounds)) {
+            result.min.z = child_bounds.min.z; // a profile's z extent stays [0, 0]
+            result.max.z = child_bounds.max.z;
+        }
+        return result;
     }
     auto is_exact() const -> bool override
     {
@@ -630,6 +636,21 @@ void register_sdf_operations(std::vector<Sdf_function_descriptor>& table)
                     {.position = {-0.6f, 0.4f, 0.1f}, .distance = -0.0763932023f, .id = 1.0f},
                     {.position = {0.4f, 0.3f, 0.2f}, .distance = -0.3f, .id = 1.0f}
                 }
+            },
+            // 2D child: rectangle (0.4, 0.3) minus r
+            Sdf_sample_set{
+                .parameters = {{"r", float_value(0.15f)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.45f, .id = 1.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.35f, .id = 1.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = -0.05f, .id = 1.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.55f, .id = 1.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.0736067977f, .id = 1.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = -0.1f, .id = 1.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = -0.25f, .id = 1.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = -0.2f, .id = 1.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
             }
         }
     });

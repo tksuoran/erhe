@@ -36,9 +36,16 @@ whose uncovered pixels are NaN; the two silhouettes (decoded in pure Python)
 overlap by at least 97 % (intersection over union). A sphere radius edit
 changes the raymarched image and its undo gives the first image again.
 
-Later groups: profiles, grids.
+Group profiles (--only-profiles): sdf2d_circle -> sdf3d_revolution and sdf2d_box ->
+sdf3d_extrusion each give a non-empty mesh through sdf_rasterize -> sdf_mesh;
+a boolean of two profiles feeds a revolution; the 2D nodes report dimension 2.
+The D6 rule: a 2D function on a 3D-only input shows the warning on the node
+(get_geometry_graph) and gives an empty output; a 2D and a 3D function linked
+to one multi-link input, or to the two inputs of a boolean, do the same.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--image <png>] [--preview-dir <dir>]
+Later groups: grids.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -66,6 +73,9 @@ SDF_KEY          = 11
 CATEGORY         = "SDF Function"
 GRAPH_NAME       = "SDF Function Nodes"
 TOLERANCE        = 1.0e-5
+PROFILE_INPUT_TYPES = ("sdf3d_revolution", "sdf3d_extrusion")
+# The five probe points see no difference between the x and y extrusion of the default box profile, so its edit check uses d.
+EDITED_PARAMETER = {"sdf3d_extrusion": "d"}
 
 
 class Graph:
@@ -229,6 +239,9 @@ def run_nodes(editor):
 
     box    = graph.add("sdf3d_box")["id"]
     sphere = graph.add("sdf3d_sphere")["id"]
+    # The profile sources of the nodes whose input takes a 2D function only (D6).
+    profile_box    = graph.add("sdf2d_box")["id"]    if "sdf2d_box"    in types else None
+    profile_circle = graph.add("sdf2d_circle")["id"] if "sdf2d_circle" in types else None
     chain  = Mesh_chain(graph) if has_rasterize(editor) else None
     unbounded_skipped = []
 
@@ -241,11 +254,12 @@ def run_nodes(editor):
               f"type={added.get('type')} outputs={outputs}")
 
         function_inputs = [pin for pin in added["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+        first_source, second_source = (profile_box, profile_circle) if (type_name in PROFILE_INPUT_TYPES) else (box, sphere)
         for pin in function_inputs:
-            source = box if pin["slot"] == 0 else sphere
+            source = first_source if pin["slot"] == 0 else second_source
             graph.connect(source, 0, node_id, pin["slot"])
             if pin["multi_link"]:
-                graph.connect(box if source == sphere else sphere, 0, node_id, pin["slot"])
+                graph.connect(first_source if source == second_source else second_source, 0, node_id, pin["slot"])
         node = graph.node(node_id)
         expected_links = [2 if pin["multi_link"] else 1 for pin in function_inputs]
         actual_links = [pin["link_count"] for pin in node["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
@@ -253,9 +267,10 @@ def run_nodes(editor):
         check(f"{type_name}: inputs connected, output is a function",
               (actual_links == expected_links) and (payload.get("type") == "sdf_function") and (len(probes(node)) == 5),
               f"links={actual_links} payload={payload}")
-        check(f"{type_name}: no warnings with 3D inputs", not warnings_of(node), f"warnings={warnings_of(node)}")
+        check(f"{type_name}: no warnings with matching inputs", not warnings_of(node), f"warnings={warnings_of(node)}")
 
-        if chain is not None:
+        # sdf_rasterize takes 3D functions only: a profile output has no mesh chain.
+        if (chain is not None) and (payload.get("dimension", 3) == 3):
             chain.feed(node_id)
             _, sdf_payload, _, mesh_payload = chain.state()
             if (not payload.get("bounded", True)) and (vertex_count(mesh_payload) == 0):
@@ -267,7 +282,7 @@ def run_nodes(editor):
         parameters = node["parameters"]
         if not parameters:
             continue
-        name = next(iter(parameters))
+        name = EDITED_PARAMETER.get(type_name, next(iter(parameters)))
         before_parameters = parameters
         before_probes = probes(node)
         edited = graph.set_parameters(node_id, {name: edited_value(parameters[name])})
@@ -644,18 +659,128 @@ def run_preview(editor, image_dir):
     print(f"  preview images: {image_dir}")
 
 
+def is_empty_output(node):
+    return output_payload(node).get("type") != "sdf_function"
+
+
+def run_profiles(editor):
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    types = palette_types(editor)
+    needed = ("sdf2d_circle", "sdf2d_box", "sdf3d_revolution", "sdf3d_extrusion", "sdf3d_sphere", "sdf3d_rotate", "sdf3d_boolean")
+    if not all(name in types for name in needed):
+        check("palette has the profile nodes", False, f"{types}")
+        return
+    if not has_rasterize(editor):
+        check("sdf_rasterize is in the palette (OpenVDB build)", False, "profiles group needs the OpenVDB build")
+        return
+    chain = Mesh_chain(graph)
+
+    circle = graph.add("sdf2d_circle")["id"]
+    graph.set_parameters(circle, {"r": 0.1})
+    box    = graph.add("sdf2d_box")["id"]
+    check("2D nodes report dimension 2",
+          (output_payload(graph.node(circle)).get("dimension") == 2) and (output_payload(graph.node(box)).get("dimension") == 2),
+          f"{output_payload(graph.node(circle))} {output_payload(graph.node(box))}")
+
+    # circle -> revolution -> mesh: a ring of radius 0.25 around the z axis
+    revolution = graph.add("sdf3d_revolution")["id"]
+    graph.connect(circle, 0, revolution, 0)
+    node = graph.node(revolution)
+    check("sdf3d_revolution of a circle: a 3D function, no warning",
+          (output_payload(node).get("dimension") == 3) and not warnings_of(node), f"{output_payload(node)} {warnings_of(node)}")
+    chain.feed(revolution)
+    _, sdf_payload, _, mesh_payload = chain.state()
+    check("sdf2d_circle -> sdf3d_revolution -> sdf_rasterize -> sdf_mesh -> output gives a non-empty mesh",
+          vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
+
+    # box -> extrusion -> mesh
+    extrusion = graph.add("sdf3d_extrusion")["id"]
+    graph.connect(box, 0, extrusion, 0)
+    node = graph.node(extrusion)
+    check("sdf3d_extrusion of a box: a 3D function, no warning",
+          (output_payload(node).get("dimension") == 3) and not warnings_of(node), f"{output_payload(node)} {warnings_of(node)}")
+    chain.feed(extrusion)
+    _, sdf_payload, _, mesh_payload = chain.state()
+    check("sdf2d_box -> sdf3d_extrusion -> sdf_rasterize -> sdf_mesh -> output gives a non-empty mesh",
+          vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
+
+    # the dimension-any nodes keep the dimension of their inputs: boolean(circle, box) -> revolution
+    boolean = graph.add("sdf3d_boolean")
+    graph.connect(circle, 0, boolean["id"], 0)
+    graph.connect(box,    0, boolean["id"], 1)
+    node = graph.node(boolean["id"])
+    check("sdf3d_boolean of two profiles is a 2D function, no warning",
+          (output_payload(node).get("dimension") == 2) and not warnings_of(node), f"{output_payload(node)} {warnings_of(node)}")
+    graph.connect(boolean["id"], 0, revolution, 0)
+    chain.feed(revolution)
+    _, sdf_payload, _, mesh_payload = chain.state()
+    check("sdf3d_boolean(circle, box) -> sdf3d_revolution -> mesh is non-empty", vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
+    for type_name in ("sdf3d_rounded", "sdf3d_translate"):
+        added = graph.add(type_name)["id"]
+        graph.connect(box, 0, added, 0)
+        node = graph.node(added)
+        check(f"{type_name} of a profile is a 2D function, no warning",
+              (output_payload(node).get("dimension") == 2) and not warnings_of(node), f"{output_payload(node)} {warnings_of(node)}")
+
+    # D6: a 2D function on a 3D-only input
+    rotate = graph.add("sdf3d_rotate")["id"]
+    graph.connect(circle, 0, rotate, 0)
+    node = graph.node(rotate)
+    check("a 2D function on sdf3d_rotate (3D only) shows the D6 warning",
+          any(("needs" in warning) and ("3D" in warning) for warning in warnings_of(node)), f"{warnings_of(node)}")
+    check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+    chain.feed(rotate)
+    _, _, _, mesh_payload = chain.state()
+    check("... and the mesh chain gives no mesh", vertex_count(mesh_payload) == 0, f"{mesh_payload}")
+
+    # D6: a 3D function on a profile-only input
+    sphere = graph.add("sdf3d_sphere")["id"]
+    wrong_revolution = graph.add("sdf3d_revolution")["id"]
+    graph.connect(sphere, 0, wrong_revolution, 0)
+    node = graph.node(wrong_revolution)
+    check("a 3D function on sdf3d_revolution (2D only) shows the D6 warning",
+          any(("needs" in warning) and ("2D" in warning) for warning in warnings_of(node)), f"{warnings_of(node)}")
+    check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+
+    # D6: a 2D and a 3D function linked to one multi-link input
+    mixed = graph.add("sdf3d_boolean")["id"]
+    graph.connect(circle, 0, mixed, 1)
+    graph.connect(sphere, 0, mixed, 1)
+    node = graph.node(mixed)
+    check("a 2D and a 3D function on one multi-link input show the mix warning",
+          any("mixes 2D and 3D" in warning for warning in warnings_of(node)), f"{warnings_of(node)}")
+    check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+    chain.feed(mixed)
+    _, _, _, mesh_payload = chain.state()
+    check("... and the mesh chain gives no mesh", vertex_count(mesh_payload) == 0, f"{mesh_payload}")
+
+    # D6: a boolean given a 2D a and a 3D b
+    split = graph.add("sdf3d_boolean")["id"]
+    graph.connect(circle, 0, split, 0)
+    graph.connect(sphere, 0, split, 1)
+    node = graph.node(split)
+    check("a 2D input a and a 3D input b of one boolean show the mix warning",
+          any("mixes 2D and 3D" in warning for warning in warnings_of(node)) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     parser.add_argument("--only-nodes", action="store_true", help="run only the nodes group")
     parser.add_argument("--only-rasterize", action="store_true", help="run only the rasterize group")
+    parser.add_argument("--only-profiles", action="store_true", help="run only the profiles group")
     parser.add_argument("--only-preview", action="store_true", help="run only the preview group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles)
 
     editor = Editor(args.editor)
     try:
@@ -665,6 +790,8 @@ def main():
             run_rasterize(editor, args.image)
         if run_all or args.only_preview:
             run_preview(editor, args.preview_dir)
+        if run_all or args.only_profiles:
+            run_profiles(editor)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

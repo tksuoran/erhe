@@ -280,6 +280,9 @@ auto Sdf_function_node::get_value_pin_slot(const std::size_t parameter_index) co
 
 auto Sdf_function_node::find_dimension_problem() const -> std::optional<Dimension_problem>
 {
+    // The inputs that accept either dimension share one dimension per node (D6).
+    bool node_has_2d = false;
+    bool node_has_3d = false;
     for (std::size_t i = 0, end = m_descriptor.inputs.size(); i < end; ++i) {
         bool has_2d = false;
         bool has_3d = false;
@@ -304,6 +307,13 @@ auto Sdf_function_node::find_dimension_problem() const -> std::optional<Dimensio
         }
         if (wrong) {
             return Dimension_problem{.input = i, .mixed = false};
+        }
+        if (m_descriptor.inputs[i].dimension == erhe::sdf::Sdf_accepted_dimension::any) {
+            node_has_2d = node_has_2d || has_2d;
+            node_has_3d = node_has_3d || has_3d;
+            if (node_has_2d && node_has_3d) {
+                return Dimension_problem{.input = i, .mixed = true};
+            }
         }
     }
     return {};

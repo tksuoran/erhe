@@ -164,6 +164,8 @@ class Sdf_sample_set
 public:
     std::vector<Sdf_parameter_override> parameters{};
     std::vector<Sdf_sample_point>       points    {};
+    // Dimension of the test children of the inputs that accept any (D6); other inputs use their own.
+    Sdf_accepted_dimension              input_dimension{Sdf_accepted_dimension::three};
 };
 
 class Sdf_function_descriptor
@@ -196,5 +198,11 @@ public:
 // 3D: 0 box half extents (0.4, 0.3, 0.2) at the origin, id 1; 1 sphere radius 0.3 at (0.5, 0, 0), id 2;
 // 2D: the same shapes in the xy plane. Further inputs repeat input 1 moved by 0.5 in y per index.
 [[nodiscard]] auto make_sdf_test_input(std::size_t index, Sdf_accepted_dimension dimension) -> std::shared_ptr<const Sdf_function>;
+
+// The test children of every input of `descriptor`, for the sample set (null: the defaults, 3D for `any` inputs).
+[[nodiscard]] auto make_sdf_test_inputs(
+    const Sdf_function_descriptor& descriptor,
+    const Sdf_sample_set*          sample_set
+) -> std::vector<std::shared_ptr<const Sdf_function>>;
 
 } // namespace erhe::sdf

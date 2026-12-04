@@ -76,6 +76,7 @@ doc/plans/geometry_graph/sdf3d.md.
 | Source file | Descriptors |
 |---|---|
 | `sdf_exemplars.cpp` | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`, `twist` |
+| `sdf_profiles.cpp` | `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion` |
 
 Parameter names, ranges and enum labels are Material Maker's; defaults are
 the values Material Maker places a node with. Boolean input `in1` (a) is
@@ -91,7 +92,20 @@ extents (0.4, 0.3, 0.2) at the origin, id 1; input 1 a sphere of radius 0.3
 at (0.5, 0, 0), id 2; each further input the sphere moved by 0.5 in y, id
 index + 1. With dimension two they are the rectangle and the circle in the
 xy plane. Sample points of descriptors with inputs are worked out with these
-children.
+children. An input that accepts any dimension (`sdf3d_boolean`,
+`sdf3d_smoothboolean`, `sdf3d_rounded`, `sdf3d_translate`) gets 3D children
+unless the sample set states `input_dimension = Sdf_accepted_dimension::two`;
+`make_sdf_test_inputs(descriptor, sample_set)` builds the children of every
+input for a sample set (null: the defaults).
+
+## 2D profiles
+A profile reads `positions.xy` and is centered on the origin. The nodes that
+accept either dimension take the dimension of their inputs
+(`Sdf_boolean::get_dimension()` follows input a, or b when a is unconnected);
+for a 2D child their bounds keep the z extent [0, 0] and `sdf3d_translate`
+drops its z translation. `sdf3d_revolution` and `sdf3d_extrusion` map a
+position to the profile coordinates with the `axis` swizzle of their `.mmg`
+(`yzx`, `xzy`, `xyz`) and output dimension 3.
 
 ## GLSL emitter
 `Sdf_glsl_emitter::emit(root)` returns an `Sdf_glsl_program`: `source`,

@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: `Sdf_sample_set::input_dimension` and `make_sdf_test_inputs()` (test children of the any-dimension
+  inputs); descriptors `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`;
+  `sdf3d_boolean`, `sdf3d_smoothboolean` and `sdf3d_translate` accept 2D or 3D inputs (`doc/erhe/sdf.md` "2D
+  profiles").
 - `erhe::sdf`: `Sdf_function::get_lipschitz()` takes one radius per center (`std::span<const float> radii`);
   `Sdf_parameter_type::polyline_type` (`polyline_value`, `get_polyline()`), `make_bool_parameter()`,
   `make_polyline_parameter()`; `Sdf_glsl_emitter::add_vec4_array_parameter()` and `Sdf_glsl_array_parameter`

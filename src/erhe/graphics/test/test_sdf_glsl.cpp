@@ -97,10 +97,7 @@ public:
 // over the defaults, with the make_sdf_test_input() children.
 auto make_test_functions(const Sdf_function_descriptor& descriptor) -> std::vector<Test_function>
 {
-    std::vector<Function_ptr> inputs;
-    for (std::size_t i = 0, end = descriptor.inputs.size(); i < end; ++i) {
-        inputs.push_back(erhe::sdf::make_sdf_test_input(i, descriptor.inputs[i].dimension));
-    }
+    const std::vector<Function_ptr> inputs = erhe::sdf::make_sdf_test_inputs(descriptor, nullptr);
     std::vector<Test_function> functions;
     functions.push_back(Test_function{.label = "defaults", .function = descriptor.make(inputs, Sdf_parameter_values{descriptor})});
     for (std::size_t set_index = 0, set_end = descriptor.sample_sets.size(); set_index < set_end; ++set_index) {
@@ -108,7 +105,10 @@ auto make_test_functions(const Sdf_function_descriptor& descriptor) -> std::vect
         for (const Sdf_parameter_override& parameter : descriptor.sample_sets[set_index].parameters) {
             values.set_value(parameter.name, parameter.value);
         }
-        functions.push_back(Test_function{.label = "sample set " + std::to_string(set_index), .function = descriptor.make(inputs, values)});
+        functions.push_back(Test_function{
+            .label    = "sample set " + std::to_string(set_index),
+            .function = descriptor.make(erhe::sdf::make_sdf_test_inputs(descriptor, &descriptor.sample_sets[set_index]), values)
+        });
     }
     for (const erhe::sdf::Sdf_parameter_descriptor& parameter : descriptor.parameters) {
         int value_count = 0;

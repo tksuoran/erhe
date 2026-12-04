@@ -392,4 +392,18 @@ auto make_sdf_test_input(const std::size_t index, const Sdf_accepted_dimension d
     );
 }
 
+auto make_sdf_test_inputs(
+    const Sdf_function_descriptor& descriptor,
+    const Sdf_sample_set* const    sample_set
+) -> std::vector<std::shared_ptr<const Sdf_function>>
+{
+    const Sdf_accepted_dimension any_dimension = (sample_set != nullptr) ? sample_set->input_dimension : Sdf_accepted_dimension::three;
+    std::vector<std::shared_ptr<const Sdf_function>> inputs;
+    for (std::size_t i = 0, end = descriptor.inputs.size(); i < end; ++i) {
+        const Sdf_accepted_dimension accepted = descriptor.inputs[i].dimension;
+        inputs.push_back(make_sdf_test_input(i, (accepted == Sdf_accepted_dimension::any) ? any_dimension : accepted));
+    }
+    return inputs;
+}
+
 } // namespace erhe::sdf

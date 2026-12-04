@@ -299,7 +299,8 @@ public:
     }
     auto get_dimension() const -> int override
     {
-        return m_a->get_dimension();
+        // An unconnected operand has no dimension of its own (D6).
+        return (m_a.get() == make_sdf_unconnected_input().get()) ? m_b->get_dimension() : m_a->get_dimension();
     }
 
 protected:
@@ -464,11 +465,20 @@ public:
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
+        // A profile's z extent stays [0, 0].
+        const auto grown = [this](const erhe::math::Aabb& bounds, const float amount) -> erhe::math::Aabb {
+            erhe::math::Aabb result = bounds_grown(bounds, amount);
+            if ((get_dimension() == 2) && !is_unbounded(bounds)) {
+                result.min.z = bounds.min.z;
+                result.max.z = bounds.max.z;
+            }
+            return result;
+        };
         switch (m_operation) {
             case Boolean_operation::unite: {
                 // The polynomial smooth minimum lies up to k / 4 below the minimum.
                 const float growth = 0.25f * m_k;
-                return bounds_union(bounds_grown(m_a->get_bounds(), growth), bounds_grown(m_b->get_bounds(), growth));
+                return bounds_union(grown(m_a->get_bounds(), growth), grown(m_b->get_bounds(), growth));
             }
             case Boolean_operation::subtract:  return m_a->get_bounds();
             case Boolean_operation::intersect: return bounds_intersection(m_a->get_bounds(), m_b->get_bounds());
@@ -497,7 +507,8 @@ class Sdf_translate : public Sdf_function
 {
 public:
     Sdf_translate(const glm::vec3 translation, std::shared_ptr<const Sdf_function> child)
-        : m_translation{translation}, m_child{std::move(child)}
+        : m_translation{(child->get_dimension() == 2) ? glm::vec3{translation.x, translation.y, 0.0f} : translation} // a profile has no z
+        , m_child      {std::move(child)}
     {
     }
 
@@ -884,13 +895,13 @@ auto float_value(const float value) -> Sdf_parameter_value
     return Sdf_parameter_value{.float_value = value};
 }
 
-auto single_input(const std::string_view name, const std::string_view label) -> Sdf_input_descriptor
+auto single_input(const std::string_view name, const std::string_view label, const Sdf_accepted_dimension dimension) -> Sdf_input_descriptor
 {
     return Sdf_input_descriptor{
         .name      = std::string{name},
         .label     = std::string{label},
         .link_mode = Sdf_link_mode::single_link,
-        .dimension = Sdf_accepted_dimension::three
+        .dimension = dimension
     };
 }
 
@@ -898,12 +909,12 @@ auto single_input(const std::string_view name, const std::string_view label) -> 
 auto boolean_inputs() -> std::vector<Sdf_input_descriptor>
 {
     return {
-        single_input("in1", "A"),
+        single_input("in1", "A", Sdf_accepted_dimension::any),
         Sdf_input_descriptor{
             .name      = "in2",
             .label     = "B",
             .link_mode = Sdf_link_mode::multi_link,
-            .dimension = Sdf_accepted_dimension::three
+            .dimension = Sdf_accepted_dimension::any
         }
     };
 }
@@ -1061,6 +1072,49 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
                     {.position = {-0.3f,  0.0f,  0.0f}, .distance =  0.5f,         .id = 2.0f},
                     {.position = {0.35f,  0.0f,  0.0f}, .distance = -0.05f,        .id = 1.0f}
                 }
+            },
+            // 2D children: a = rectangle (0.4, 0.3) id 1, b = circle r 0.3 at (0.5, 0) id 2; z is ignored
+            Sdf_sample_set{
+                .parameters = {{"op", enum_value(0)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.3f, .id = 1.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.1f, .id = 2.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = -0.3f, .id = 2.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.7f, .id = 1.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.2f, .id = 2.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = -0.0450490243f, .id = 2.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = -0.1f, .id = 1.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = -0.15f, .id = 2.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
+            },
+            Sdf_sample_set{
+                .parameters = {{"op", enum_value(1)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.2f, .id = 2.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.5f, .id = 2.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.3f, .id = 2.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.7f, .id = 2.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.223606798f, .id = 2.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = 0.05f, .id = 2.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = -0.1f, .id = 2.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = 0.15f, .id = 2.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
+            },
+            Sdf_sample_set{
+                .parameters = {{"op", enum_value(2)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = 0.2f, .id = 2.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.5f, .id = 1.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.1f, .id = 1.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.818033989f, .id = 2.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.223606798f, .id = 1.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = 0.05f, .id = 1.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = 0.5f, .id = 2.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = -0.05f, .id = 1.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
             }
         }
     });
@@ -1112,6 +1166,49 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
                     {.position = {0.45f, 0.25f,  0.1f}, .distance =  0.059092481f, .id = 1.0f},
                     {.position = {0.35f,  0.0f,  0.0f}, .distance = -0.045833333f, .id = 1.0f}
                 }
+            },
+            // 2D children as for sdf3d_boolean, k 0.15
+            Sdf_sample_set{
+                .parameters = {{"op", enum_value(0)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.3f, .id = 1.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.1f, .id = 2.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = -0.3f, .id = 2.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.698296957f, .id = 1.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.173374597f, .id = 2.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = -0.0500817072f, .id = 2.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = -0.1f, .id = 1.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = -0.154166667f, .id = 2.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
+            },
+            Sdf_sample_set{
+                .parameters = {{"op", enum_value(1)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.195833333f, .id = 1.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.5f, .id = 1.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.3f, .id = 1.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.7f, .id = 1.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.223606798f, .id = 1.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = 0.0850653658f, .id = 1.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = -0.1f, .id = 1.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = 0.15f, .id = 1.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
+            },
+            Sdf_sample_set{
+                .parameters = {{"op", enum_value(2)}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = 0.2f, .id = 2.0f},
+                    {.position = {0.9f, 0.0f, 0.3f}, .distance = 0.5f, .id = 1.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.1f, .id = 1.0f},
+                    {.position = {0.0f, 1.0f, -0.5f}, .distance = 0.819737032f, .id = 2.0f},
+                    {.position = {0.5f, 0.5f, 0.1f}, .distance = 0.2502322f, .id = 1.0f},
+                    {.position = {0.45f, 0.25f, 0.4f}, .distance = 0.0550326829f, .id = 1.0f},
+                    {.position = {-0.3f, 0.0f, 0.0f}, .distance = 0.5f, .id = 2.0f},
+                    {.position = {0.35f, 0.0f, 0.2f}, .distance = -0.0458333333f, .id = 1.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
             }
         }
     });
@@ -1120,7 +1217,7 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
         .name       = "sdf3d_translate",
         .label      = "Translate",
         .group      = "Transforms",
-        .inputs     = {single_input("in", "")},
+        .inputs     = {single_input("in", "", Sdf_accepted_dimension::any)},
         .parameters = {
             make_float_parameter("x", "X", 0.0f, -1.0f, 1.0f, 0.01f),
             make_float_parameter("y", "Y", 0.0f, -1.0f, 1.0f, 0.01f),
@@ -1138,6 +1235,19 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
                     {.position = { 0.0f,  0.0f, 0.0f}, .distance =  0.1f,         .id = 1.0f},
                     {.position = {-0.5f,  0.5f, 1.0f}, .distance =  0.655743852f, .id = 1.0f}
                 }
+            },
+            // 2D child: rectangle (0.4, 0.3); a profile has no z, so the z translation is dropped
+            Sdf_sample_set{
+                .parameters = {{"x", float_value(0.2f)}, {"y", float_value(-0.1f)}, {"z", float_value(0.3f)}},
+                .points = {
+                    {.position = {0.2f, -0.1f, 0.3f}, .distance = -0.3f, .id = 1.0f},
+                    {.position = {1.2f, -0.1f, 0.0f}, .distance = 0.6f, .id = 1.0f},
+                    {.position = {0.2f, 0.3f, -0.5f}, .distance = 0.1f, .id = 1.0f},
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.2f, .id = 1.0f},
+                    {.position = {-0.5f, 0.5f, 1.0f}, .distance = 0.424264069f, .id = 1.0f},
+                    {.position = {0.5f, -0.1f, 0.9f}, .distance = -0.1f, .id = 1.0f}
+                },
+                .input_dimension = Sdf_accepted_dimension::two
             }
         }
     });
@@ -1146,7 +1256,7 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
         .name       = "sdf3d_rotate",
         .label      = "Rotate",
         .group      = "Transforms",
-        .inputs     = {single_input("in", "")},
+        .inputs     = {single_input("in", "", Sdf_accepted_dimension::three)},
         .parameters = {
             make_float_parameter("ax", "X", 0.0f, -180.0f, 180.0f, 1.0f),
             make_float_parameter("ay", "Y", 0.0f, -180.0f, 180.0f, 1.0f),
@@ -1184,7 +1294,7 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
         .name       = "sdf3d_scale",
         .label      = "Scale",
         .group      = "Transforms",
-        .inputs     = {single_input("in", "")},
+        .inputs     = {single_input("in", "", Sdf_accepted_dimension::three)},
         .parameters = {
             make_float_parameter("s", "Scale", 1.0f, 0.0f, 5.0f, 0.01f)
         },
@@ -1208,7 +1318,7 @@ void register_sdf_exemplars(std::vector<Sdf_function_descriptor>& table)
         .name       = "twist",
         .label      = "Twist",
         .group      = "Domain operations",
-        .inputs     = {single_input("in", "")},
+        .inputs     = {single_input("in", "", Sdf_accepted_dimension::three)},
         .parameters = {
             make_enum_parameter ("axis",  "Axis",  0, {"X", "Y", "Z"}),
             make_float_parameter("angle", "Angle", 0.0f, -360.0f, 360.0f, 0.1f)

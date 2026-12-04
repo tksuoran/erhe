@@ -31,16 +31,6 @@ auto get_descriptor_names() -> std::vector<std::string>
     return names;
 }
 
-// Every descriptor input gets the make_sdf_test_input() child of its index.
-auto make_test_inputs(const Sdf_function_descriptor& descriptor) -> std::vector<std::shared_ptr<const Sdf_function>>
-{
-    std::vector<std::shared_ptr<const Sdf_function>> inputs;
-    for (std::size_t i = 0, end = descriptor.inputs.size(); i < end; ++i) {
-        inputs.push_back(erhe::sdf::make_sdf_test_input(i, descriptor.inputs[i].dimension));
-    }
-    return inputs;
-}
-
 auto make_parameter_values(const Sdf_function_descriptor& descriptor, const Sdf_sample_set* sample_set) -> Sdf_parameter_values
 {
     Sdf_parameter_values values{descriptor};
@@ -55,11 +45,10 @@ auto make_parameter_values(const Sdf_function_descriptor& descriptor, const Sdf_
 // The defaults, then the parameters of each sample set.
 auto make_test_functions(const Sdf_function_descriptor& descriptor) -> std::vector<std::shared_ptr<const Sdf_function>>
 {
-    const std::vector<std::shared_ptr<const Sdf_function>> inputs = make_test_inputs(descriptor);
     std::vector<std::shared_ptr<const Sdf_function>> functions;
-    functions.push_back(descriptor.make(inputs, make_parameter_values(descriptor, nullptr)));
+    functions.push_back(descriptor.make(erhe::sdf::make_sdf_test_inputs(descriptor, nullptr), make_parameter_values(descriptor, nullptr)));
     for (const Sdf_sample_set& sample_set : descriptor.sample_sets) {
-        functions.push_back(descriptor.make(inputs, make_parameter_values(descriptor, &sample_set)));
+        functions.push_back(descriptor.make(erhe::sdf::make_sdf_test_inputs(descriptor, &sample_set), make_parameter_values(descriptor, &sample_set)));
     }
     return functions;
 }
@@ -187,10 +176,11 @@ TEST_P(Sdf_descriptor, values)
     EXPECT_GE(sample_count, 6u) << "a descriptor states at least 6 sample points";
 
     Sdf_scratch scratch;
-    const std::vector<std::shared_ptr<const Sdf_function>> inputs = make_test_inputs(descriptor);
     for (std::size_t set_index = 0, set_end = descriptor.sample_sets.size(); set_index < set_end; ++set_index) {
         const Sdf_sample_set&               sample_set = descriptor.sample_sets[set_index];
-        const std::shared_ptr<const Sdf_function> function = descriptor.make(inputs, make_parameter_values(descriptor, &sample_set));
+        const std::shared_ptr<const Sdf_function> function = descriptor.make(
+            erhe::sdf::make_sdf_test_inputs(descriptor, &sample_set), make_parameter_values(descriptor, &sample_set)
+        );
         ASSERT_TRUE(function);
         for (const Sdf_sample_point& point : sample_set.points) {
             const glm::vec2 result = function->evaluate_point(point.position, scratch);
