@@ -43,6 +43,7 @@ namespace editor {
 class App_context;
 class Geometry_graph_node;
 class Graph_mesh;
+class Sdf_raymarch_renderer;
 
 // ImGui window hosting the geometry node graph editor.
 //
@@ -284,6 +285,9 @@ private:
     // few per frame. Called from update_evaluation().
     void update_node_previews();
 
+    // Compiles the raymarch program of a node's fresh sdf_function thumbnail (main thread).
+    void prepare_sdf_preview(Geometry_graph_node& node);
+
     // Graph-hover -> scene highlight (editor::Editor_item_flags::hovered_in_graph and
     // friends). record_canvas_hover() runs right after the canvas draw and
     // stores the scene node referenced by the hovered graph node (at most
@@ -308,6 +312,7 @@ private:
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;
     bool                                              m_focus_requested{false};
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight
+    std::unique_ptr<Sdf_raymarch_renderer>            m_sdf_raymarch_renderer; // created by the first sdf_function thumbnail
     int                                               m_spawn_count{0};
     // Reused scratch for the target selector's picker (cleared + refilled each frame).
     std::vector<std::shared_ptr<erhe::Item_base>>     m_target_candidates;

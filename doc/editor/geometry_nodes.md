@@ -82,6 +82,25 @@ brush and scene mesh source nodes read the item's geometry before the run is
 handed to the worker, since the item's lazy geometry getters are not safe on
 the evaluation worker.
 
+**Node previews.** With "Show node previews" on, the evaluation worker builds
+each evaluated node's thumbnail input, `take_preview()` moves it to the live
+node when the run finishes and arms a render, and
+`Geometry_graph_window::update_node_previews()` renders at most two armed
+thumbnails per frame into the node's texture, which the node draws under its
+content and tumbles on drag or hover. A node whose output 0 is an
+`sdf_function` shows its function raymarched by `Sdf_raymarch_renderer`
+(`renderers/sdf_raymarch_renderer.{hpp,cpp}`,
+`res/editor/shaders/sdf_raymarch.{vert,frag}`; D11 of
+`doc/plans/geometry_graph/sdf3d.md`); other nodes show their first geometry
+output through `Brush_preview`. The worker emits the function's GLSL
+(`Sdf_glsl_emitter`) and computes the marched box (its bounds, or [-1, 1]^3
+for an unbounded function) and the step scale 1 / L from `get_lipschitz()`
+over the box's bounding sphere. `finish_evaluation()` compiles the program on
+the main thread unless its source hash is cached, so a parameter edit only
+uploads new parameter slots when the thumbnail renders. A tree over the
+parameter block capacity, or a failed compile, shows a warning in place of
+the thumbnail.
+
 **No popups inside the node canvas.** ImGui `Combo` cannot be used inside
 ax::NodeEditor, so enum parameters use arrow-stepper widgets
 (`imgui_index_stepper` of `graph_editor/graph_editor_widgets.hpp`).

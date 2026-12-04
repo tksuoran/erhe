@@ -26,6 +26,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "preview/brush_preview.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/inventory_slot_payload.hpp"
@@ -822,6 +823,9 @@ void Geometry_graph_window::finish_evaluation()
             live_node->set_output(slot, shadow_node->get_output(slot));
         }
         live_node->take_preview(*shadow_node);
+        if (live_node->get_preview_sdf() && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
+            prepare_sdf_preview(*live_node);
+        }
         Geometry_output_node* live_output   = dynamic_cast<Geometry_output_node*>(live_node);
         Geometry_output_node* shadow_output = dynamic_cast<Geometry_output_node*>(shadow_node);
         if ((live_output != nullptr) && (shadow_output != nullptr)) {
@@ -1011,6 +1015,15 @@ void Geometry_graph_window::set_node_previews_enabled(const bool enabled)
     }
 }
 
+void Geometry_graph_window::prepare_sdf_preview(Geometry_graph_node& node)
+{
+    if (!m_sdf_raymarch_renderer) {
+        m_sdf_raymarch_renderer = std::make_unique<Sdf_raymarch_renderer>(*m_app_context.graphics_device);
+    }
+    // A parameter edit keeps the source hash, so this is a cache lookup; a new topology compiles here.
+    node.set_preview_sdf_status(m_sdf_raymarch_renderer->prepare(*node.get_preview_sdf()));
+}
+
 void Geometry_graph_window::update_node_previews()
 {
     // Renders pending per-node preview thumbnails (armed by
@@ -1073,8 +1086,12 @@ void Geometry_graph_window::update_node_previews()
             if (budget <= 0) {
                 return;
             }
-            if (!node->get_preview_primitive()) {
+            const bool is_sdf = !node->get_preview_primitive() && node->get_preview_sdf();
+            if (!node->get_preview_primitive() && !is_sdf) {
                 continue;
+            }
+            if (is_sdf && (!m_sdf_raymarch_renderer || (node->get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
+                continue; // the node shows its warning instead
             }
             // The render-target resolution follows the preview's on-canvas
             // display size (zoom-scaled, quantized) so a zoomed-in node is
@@ -1110,7 +1127,11 @@ void Geometry_graph_window::update_node_previews()
             // Headlight shading: N.V-dimmed neutral look (reads curvature
             // better than the brush preview material). Orientation is the
             // node's persistent arcball / hover-spin orientation.
-            m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node->get_preview_texture(), 0, node->get_preview_primitive(), {}, node->get_preview_orientation(), true, edge_lines);
+            if (is_sdf) {
+                static_cast<void>(m_sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node->get_preview_texture(), *node->get_preview_sdf(), node->get_preview_orientation()));
+            } else {
+                m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node->get_preview_texture(), 0, node->get_preview_primitive(), {}, node->get_preview_orientation(), true, edge_lines);
+            }
             node->clear_preview_needs_render();
             --budget;
         }
