@@ -1,6 +1,6 @@
 # Raymarched preview of voxel grids (NanoVDB)
 
-Status: proposed
+Status: in progress
 
 Written 2026-12-04. "Execution" is the run-book for the session that builds
 it.
@@ -16,8 +16,18 @@ sampled in the emitted `sdf_map` through `PNanoVDB.h`. It is phase 8b of
 
 ## Rulings
 
-None yet. "Open decisions" lists what the user may rule on; the units are
-built on the recommendations there.
+The user ruled on the open decisions on 2026-12-04:
+
+- R1 Vendor `PNanoVDB.h` under `res/shaders/` (D3). Android support of the
+  grid preview is future work; the vendored copy is still the way, since
+  the desktop editor also loads shaders from `res/` at run time.
+- R2 Apply the value-type switch rule of D5 without a further question and
+  report the table.
+- R3 When `PNanoVDB.h` does not compile unmodified on a backend, V3 stops
+  and reports; the fix goes through the user's `tksuoran/openvdb` fork,
+  which only the user pushes. The vendored file stays byte-identical.
+- R4 Accept the step cap of 768 (D16); keep `assembleQuestRelease` (build
+  only) in the final pass.
 
 ## Source facts
 
@@ -427,7 +437,7 @@ when one stops on something the plan did not foresee (P0: a configure
 failure the S1 notes do not explain), the orchestrator hands the same brief
 with the coder's finding to an `opus` coder. V3 stops and reports the
 diagnostics, without editing the vendored file, if `PNanoVDB.h` does not
-compile unmodified on a backend ("Open decisions" O3).
+compile unmodified on a backend (ruling R3).
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
 coders at once):
@@ -530,27 +540,6 @@ the exemplar to follow: `erhe_geometry/geometry_log.cpp` (V1),
 
 After each commit the orchestrator removes the done unit's row from
 "Units" and "Lanes" and keeps this plan's status line current.
-
-## Open decisions
-
-For the user; each has the recommendation the units follow until ruled
-otherwise.
-
-- O1 Vendoring `PNanoVDB.h` (3652 lines, Apache-2.0) under `res/shaders/`
-  with a configure check (D3). Recommended: yes; S7 leaves no other way to
-  ship it in the APK without a build step that writes into `res/`.
-- O2 The rule that switches the preview value type (D5: 40 % smaller,
-  0.01 voxel, 0.8 of the sample rate). Recommended: apply it without a
-  further question and report the table.
-- O3 If `PNanoVDB.h` does not compile unmodified on a backend (V3), the fix
-  is a commit in the user's `tksuoran/openvdb` clone and a new fork tag,
-  which only the user pushes. Recommended: that route; the plan then waits
-  at V3 on that backend only, and the other backends continue.
-- O4 The step cap of 768 (D16): a grid tree whose box needs more shows
-  holes on long grazing rays. Recommended: accept for the preview; the
-  coarse distance grid in "Later" removes the limit.
-- O5 `assembleQuestRelease` in the final pass (about 12 minutes, build
-  only, no headset). Recommended: keep.
 
 ## Later
 
