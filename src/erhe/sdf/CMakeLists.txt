@@ -26,6 +26,8 @@ target_link_libraries(${_target}
     PUBLIC
         erhe::math
         glm::glm-header-only
+    PRIVATE
+        erhe::verify
 )
 
 erhe_target_settings(${_target} "erhe")

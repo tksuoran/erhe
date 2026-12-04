@@ -194,6 +194,7 @@ flowchart TD
     scene_renderer --> message_bus
     scene_renderer --> renderer
     sdf --> math
+    sdf --> verify
     task --> graphics
     terrain --> log
     texgen --> verify

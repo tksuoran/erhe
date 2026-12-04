@@ -9,6 +9,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf` (new library): `Sdf_function` (batch `evaluate`, regional `get_lipschitz`, `get_bounds`, `is_exact`,
+  `get_dimension`, `emit_glsl`), `Sdf_scratch`, the bounds helpers, the descriptor table `Sdf_function_descriptor`
+  (`get_sdf_function_descriptors()`, `find_sdf_function_descriptor()`, `Sdf_parameter_values`, `make_sdf_test_input()`)
+  with `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`,
+  `sdf3d_rotate`, `sdf3d_scale` and `twist` (`doc/erhe/sdf.md`).
 - `erhe::renderer`: `Debug_renderer_config::write_depth` - the bucket's visible pass writes depth
   (`doc/erhe/renderer.md` "Notes").
 - `erhe::window`: `Window_configuration::prefer_high_dynamic_range` - the OpenGL SDL window requests a float (scRGB)

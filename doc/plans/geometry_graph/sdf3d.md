@@ -218,7 +218,8 @@ of the texture graph's `erhe::texgen::Node_descriptor`:
   each with default, range and step;
 - `make`: a function pointer that builds the tree node from the input trees
   and the parameter values;
-- `sample_points`: fixed positions with their expected distances, for the
+- `sample_sets`: parameter overrides with fixed positions and their expected
+  distances and ids under the `make_sdf_test_input()` children, for the
   table-driven tests.
 
 The tree node class a descriptor builds implements the C++ evaluation, the
@@ -227,7 +228,7 @@ table, so a new descriptor is covered without a new test function:
 
 | Suite | Executable | Checks per descriptor |
 |---|---|---|
-| `Sdf_descriptor.values` | `erhe_sdf_tests` | `sample_points`; a batch equals point-by-point evaluation |
+| `Sdf_descriptor.values` | `erhe_sdf_tests` | `sample_sets`; a batch equals point-by-point evaluation |
 | `Sdf_descriptor.bounds_and_lipschitz` | `erhe_sdf_tests` | negative samples of a seeded random point set lie in `get_bounds()`; finite differences stay under `get_lipschitz` of the enclosing sphere; an `is_exact` function has unit gradient |
 | `Sdf_glsl.cross_check` | `erhe_graphics_gpu_tests` | D10 |
 
@@ -417,7 +418,7 @@ or `erhe::voxel` adds its `CHANGELOG.md` line.
    `render_scene_image` of a smooth union).
 5. **Descriptor ports.** The remaining Primitives, Booleans, Transforms and
    Domain operations rows of D7, each with C++, GLSL, bounds, Lipschitz
-   bound and `sample_points`; the three table suites cover them.
+   bound and `sample_sets`; the three table suites cover them.
 6. **Raymarched preview.** D11: the renderer and the node thumbnail, then
    the `sdf_raymarch` node and the viewport pass.
 7. **Profiles.** D6 and the "From profiles" row.
@@ -446,10 +447,9 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 1b | Phase 1 | L | `opus` | - |
-| 2a | Phase 2 | M | `opus` | 1b |
-| 3a | Phase 3 | M | `opus` | 1b |
-| 4a | Payload, pin key, `Sdf_function_node`, factory, palette, round trips, verify script with group `nodes` | L | `opus` | 1b |
+| 2a | Phase 2 | M | `opus` | - |
+| 3a | Phase 3 | M | `opus` | - |
+| 4a | Payload, pin key, `Sdf_function_node`, factory, palette, round trips, verify script with group `nodes` | L | `opus` | - |
 | 4b | `sdf_rasterize` node, group `rasterize` | S | `opus` | 2a, 4a |
 | 5a | `sdf_primitives.cpp`: `sdf3d_capsule`, `sdf3d_cylinder`, `sdf3d_ellipsoid`, `sdf3d_plane`, `sdf3d_cone`, `sdf3d_cone2`, `sdf3d_octahedron` | M | `sonnet` | 3a |
 | 5b | `sdf_primitives.cpp`: `sdf3d_box_frame`, `sdf3d_cut_sphere`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_angle` | M | `sonnet` (the 5a agent) | 5a |
@@ -467,7 +467,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 1 | 1b (main clone) | - |
 | 2 | 2a | 3a |
 | 3 | 4a | 5a, 5b, 5c |
 | 4 | 4b | 5d |
@@ -565,8 +564,9 @@ descriptors in src/erhe/sdf/erhe_sdf/sdf_exemplars.cpp. For each descriptor:
   (buffers from Sdf_scratch);
 - emit_glsl(): the .mmg global text and expression, parameters as slots;
 - get_bounds(), get_lipschitz(), is_exact() by the D2 tables;
-- sample_points: at least 6 points (inside, outside, on the surface, on
-  each axis) with distances worked out from the closed form by hand;
+- sample_sets: at least 6 points (inside, outside, on the surface, on
+  each axis) under the make_sdf_test_input() children, with distances
+  from a float64 evaluation of the closed form (as sdf_exemplars.cpp);
 - the D12 header comment in the file.
 Scope: that one source file. No new test function, no CMake change.
 Verify: erhe_sdf_tests --gtest_filter='*Sdf_descriptor.*/<name>' and
