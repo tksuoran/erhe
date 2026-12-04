@@ -32,6 +32,8 @@ The user ruled on the open decisions on 2026-12-04:
   "fix the root cause instead of tolerating it". The preview appears when
   its program is ready and nothing blocks; `call_patient()` of
   `scripts/sdf_function_verify.py` goes (D20 - D27, phase 8).
+- R6 (2026-12-04) The `get_geometry_graph` barrier becomes a deferred
+  request (unit A3).
 
 ## Source facts
 
@@ -566,17 +568,6 @@ Metal: the storage block is a read-only unsized `uint` array in the fragment
 stage, which the existing renderers with storage blocks already pass
 through SPIRV-Cross; D15 keeps `double` out.
 
-## Open decisions
-
-- O1 The `get_geometry_graph` barrier blocks the main thread for the whole
-  run (S23), and with D20 a run with a new grid tree is 2.5 - 5 s longer on
-  a cold cache. The request is running, so it does not expire, but the
-  window is frozen and a request of another client queued behind it for
-  more than 5 s expires. Recommendation: make the barrier a deferred
-  request that is answered in the frame the last run finished, as
-  `render_scene_image` defers (S25); unit A3 below does it and is dropped
-  when the user keeps the blocking barrier.
-
 ## Phases
 
 Each phase is one or more commits ("Execution" lists them). A commit that
@@ -606,7 +597,7 @@ adds its `CHANGELOG.md` line.
 8. **Programs off the main thread.** D21 and D22 in `erhe::graphics`, then
    D20 and D23 with D25 (the run compiles, the main thread looks up), then
    D24 with D26 (no variant is created in the render phase), with the
-   checks of D27; O1 as ruled. The NanoVDB word assembly at run finish
+   checks of D27; R6. The NanoVDB word assembly at run finish
    stays on the main thread ("Later").
 
 The documents change at integration: `doc/erhe/voxel.md` (the logger,
@@ -637,7 +628,7 @@ above (the vendored header of P0 is not counted).
 | G2 | D22 and a `Worker_context_gl_test` case: a program linked on a worker context draws on the main context | S | `opus` | - |
 | A1 | D20, D23, D25; the `responsive` group of D27 | M | `opus` | G1, G2 |
 | A2 | D24, D26; `call_patient()` removed (D27) | M | `opus` | A1 |
-| A3 | O1, when accepted: the deferred barrier | S | `opus` | A1 |
+| A3 | R6: the deferred barrier | S | `opus` | A1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee (P0: a configure
@@ -748,7 +739,7 @@ three checkpoints only:
 |---|---|---|---|
 | K1 data path | V1 - V3, E1, E2 integrated | `git diff <P0 parent>..<head> -- CMakeLists.txt src/erhe res/shaders/erhe_pnanovdb.glsl` (the vendored header left out); D1 - D6, D11 - D15, D17 | Does the sampler equal `Grid::sample` at negative coordinates, cell faces, tile borders and the tile shortcut? Is the source hash free of grid content? Are the reserved prefixes enforced? Thread safety of the conversion cache and the id counter; the pimpl rule; the D12 change on the OpenGL path |
 | K2 preview, final | R1, R2, M1 integrated, before the final pass | `git diff <K1 head>..<head> -- src/editor res/editor scripts`, and `git diff <P0 parent>..<head> --stat` with the files it picks; D7 - D10, D16, D18, D19 | Upload and release triggers (nothing per frame); buffer lifetime against frames in flight and against the program cache; binding validity on Vulkan, OpenGL and Metal as far as the source shows; the step budget; the `none` and Android paths; anything this plan states that the code does not do; `AGENTS.md` rules across the series |
-| K3 threads, before the final pass | G1, G2, A1, A2 (and A3) integrated | `git diff <G1 parent>..<head> -- src/erhe/graphics src/editor scripts`; S13 - S27, D20 - D27, O1 as ruled | Is anything of a program still built on the main thread or in the render phase (thumbnail, viewport, flipped variant, a new format)? Every member a worker compile reads or writes and its guard; entry immutability against the pointers the render phase holds; the pending list against shutdown and against a failed variant; the SPIR-V temporary file of S17 with two compiling threads; the GL publication against use before completion; the inline branch without worker contexts; allocations on the draw path; whether `responsive` can pass while the main thread blocks; `AGENTS.md` rules (no per-frame polling, no new atomics) |
+| K3 threads, before the final pass | G1, G2, A1, A2 (and A3) integrated | `git diff <G1 parent>..<head> -- src/erhe/graphics src/editor scripts`; S13 - S27, D20 - D27, R6 | Is anything of a program still built on the main thread or in the render phase (thumbnail, viewport, flipped variant, a new format)? Every member a worker compile reads or writes and its guard; entry immutability against the pointers the render phase holds; the pending list against shutdown and against a failed variant; the SPIR-V temporary file of S17 with two compiling threads; the GL publication against use before completion; the inline branch without worker contexts; allocations on the draw path; whether `responsive` can pass while the main thread blocks; `AGENTS.md` rules (no per-frame polling, no new atomics) |
 
 A Fable review returns at most 40 lines: findings with `file:line`, each
 marked blocking, should fix or note, and one verdict line. The orchestrator
