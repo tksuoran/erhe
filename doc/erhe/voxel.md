@@ -27,7 +27,6 @@ forced `none` on Android).
 - `grid.offset(distance)` -- Positive grows outward (sign flipped from OpenVDB's inward-positive convention).
 - `grid.smooth(iterations)` -- Gaussian level-set filter.
 - `Grid::from_function(create_info, function, box)` -- Rasterize an `erhe::sdf::Sdf_function` into a level set over `box` (world units); returns `Function_rasterize_result`: the `grid`, `clipped` and `statistics` (`Function_rasterize_statistics`: block, kept block, kept leaf and written leaf counts, evaluated points). See "Rasterizing a function".
-- `get_function_auto_box(create_info, function, unbounded_box)` -- The box `from_function` takes when the caller has none: the function's `get_bounds()` grown by the narrow band plus one voxel, or `unbounded_box` for an unbounded function.
 - `grid.sample(position)` -- Trilinear world-space signed distance, clamped to +/- background.
 - `grid.sample(positions, distances)` -- Batch form of `sample`; one OpenVDB accessor serves the whole batch, so nearby positions reuse its cached tree nodes. The accessor is unregistered (no insert into the tree's accessor registry, so no allocation), and the call is safe from several threads at once while nothing modifies the grid.
 - `Grid_function` (`erhe_voxel/grid_function.hpp`) -- A grid as an `erhe::sdf::Sdf_function`; see "Grid function".
@@ -54,7 +53,12 @@ gradient exceeds 1 still has every voxel next to its surface in the band.
 2. The 64 leaves (8^3 voxels) of a kept block are tested the same way.
 3. The 512 voxels of a kept leaf are evaluated in one batch. A leaf with a
    voxel inside the band is written: voxels inside the band active, the
-   others inactive. Each voxel stores `g / L` (a lower bound of the
+   others inactive. A voxel whose `f` lies at or beyond the function's
+   trusted band `T` (`get_clamp_distance()`, `doc/erhe/sdf.md` "Trusted
+   band") is outside the band when `L * voxel_size < T`: no voxel next to a
+   zero crossing has such a value, so the clamp plateau of a grid function
+   stays unwritten whatever `L` is (inside the shape only where `g` takes
+   `f`, not where the box cuts). `T` must be above 0. Each voxel stores `g / L` (a lower bound of the
    distance, with the zero crossings of `g` inside the leaf) clamped to
    +/- background; with an infinite `L` every voxel is active and stores
    `g` clamped.
@@ -78,15 +82,21 @@ safe because the accessor reads the tree and nothing writes it. The bounds
 are the active voxel box grown by the background (computed once; a grid
 with no active voxel gives a zero-size box). `get_clamp_distance()` is the
 background: the value is clamped to the band, so `is_exact()` is false.
-`get_lipschitz()` reports 1 (D2 of `doc/plans/geometry_graph/sdf3d.md`).
-Trilinear sampling of a smooth surface's band measures at most about 1.015
-(`Sdf_grid_function.gradient_bounded_inside_band`); at the edges and corners
-of a voxelized box it measures about 1.2, below the sqrt(3) bound of
-trilinear interpolation of samples whose neighbor differences are at most a
-voxel. `from_function` keeps the blocks and leaves of a clamped function wherever
-it is clamped (the background passes every block test), so its work is the
-box volume and does not depend on the bound;
-the voxels outside the band (`abs(g) >= background`) stay unwritten.
+`get_lipschitz()` reports sqrt(3). A level set's neighbor values differ by
+at most one voxel (its values are distances, clamped to the band), and each
+partial derivative of the trilinear sample is an interpolation of such edge
+differences divided by the voxel size, so each is at most 1 and the gradient
+length at most sqrt(3). The bound is reached: at a cell corner whose three
+neighbors along the axes are each one voxel larger, the gradient is
+(1, 1, 1). Trilinear sampling of a smooth surface's band measures at most
+about 1.015 (`Sdf_grid_function.gradient_bounded_inside_band`); at the edges
+and corners of a voxelized box it measures about 1.2. `from_function` keeps
+the blocks and leaves of a clamped function wherever it is clamped (the
+background passes every block test), so its work is the box volume; the
+voxels of the clamp plateau stay unwritten by the trusted band test of step
+3, so the band test's `L` of sqrt(3) does not make the output dense
+(`Sdf_grid_function.same_voxels_stay_a_band`, `finer_voxels_keep_box_edges`,
+`scaled_keeps_box_edges`).
 `emit_glsl()` marks the program unsupported ("No preview for a grid
 function yet") until phase 8b reads the grid through PNanoVDB.
 

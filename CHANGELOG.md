@@ -9,11 +9,17 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: `clamp_distance_min()` and `clamp_distance_shrunk()` (the trusted band of a tree node from its
+  children, `doc/erhe/sdf.md` "Trusted band").
+- `erhe::sdf`: `sdf_hash.hpp` - `sdf_hash()` and `sdf_hash_float()` (pcg4d lattice hash shared by the C++ and GLSL
+  forms) and its GLSL form `c_sdf_hash_glsl` (`c_sdf_hash_glsl_name`).
+- `erhe::sdf`: the 22 phase 5 descriptors of `sdf_primitives.cpp` (14), `sdf_operations.cpp` (5) and
+  `sdf_repeat.cpp` (3), listed with what each computes in `doc/erhe/sdf.md` "Descriptors".
 - `erhe::sdf`: descriptor `sdf2d_from_curve` (the exact signed distance to a closed polyline, `sdf_from_curve.cpp`) and
   `sdf_polyline_max_points` (64) (`doc/erhe/sdf.md` "2D profiles").
 - `erhe::sdf`: `Sdf_sample_set::input_dimension` and `make_sdf_test_inputs()` (test children of the any-dimension
   inputs); descriptors `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`;
-  `sdf3d_boolean`, `sdf3d_smoothboolean` and `sdf3d_translate` accept 2D or 3D inputs (`doc/erhe/sdf.md` "2D
+  `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate` and `sdf3d_rounded` accept 2D or 3D inputs (`doc/erhe/sdf.md` "2D
   profiles").
 - `erhe::voxel`: `Grid_function` (`grid_function.hpp`) wraps a `std::shared_ptr<const Grid>` as an
   `erhe::sdf::Sdf_function`; the batch `Grid::sample()` uses an unregistered accessor and is safe from several threads
@@ -34,7 +40,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   with `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`,
   `sdf3d_rotate`, `sdf3d_scale` and `twist` (`doc/erhe/sdf.md`).
 - `erhe::voxel`: `Grid::from_function()` rasterizes an `erhe::sdf::Sdf_function` over a box into a level set and
-  returns `Function_rasterize_result` (grid, `clipped`, `Function_rasterize_statistics`); `get_function_auto_box()`;
+  returns `Function_rasterize_result` (grid, `clipped`, `Function_rasterize_statistics`);
   batch `Grid::sample(positions, distances)` (`doc/erhe/voxel.md` "Rasterizing a function").
 - `erhe::renderer`: `Debug_renderer_config::write_depth` - the bucket's visible pass writes depth
   (`doc/erhe/renderer.md` "Notes").
@@ -568,6 +574,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::voxel`: `get_function_auto_box()`; the editor's `make_sdf_box_plan()` is the one auto box.
 - `erhe::terrain`: the single carried value of smudge - `update_smudge_height()`, `update_smudge_weights()`,
   `Surface_dab::smudge_weights` and the smudge role of `Brush_dab::reference_height` (replaced by the carried
   patch, `doc/erhe/terrain.md` "Smudge").
@@ -661,6 +668,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::sdf`: `Sdf_function::get_clamp_distance()` is the trusted band, which every tree node forwards from its
+  children (`doc/erhe/sdf.md` "Trusted band"); 0 or less means a node's parameters use the band up.
+- `erhe::voxel`: `Grid_function::get_lipschitz()` reports sqrt(3), the bound of trilinear sampling; `from_function()`
+  leaves the voxels beyond the function's trusted band out of the band and requires a trusted band above 0
+  (`doc/erhe/voxel.md` "Rasterizing a function").
 - `erhe::graphics`: on Vulkan `format_packed1010102_vec4_{unorm,snorm,uint,sint}` map to the `A2B10G10R10` formats
   (red in the low bits, as on OpenGL and Metal and as `erhe::dataformat` packs them) instead of `A2R10G10B10`.
 - `erhe::physics`: `IWorld::would_body_intersect_world()` counts no sensor and no character's body as an obstacle;

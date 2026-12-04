@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/sdf_nodes.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
@@ -15,9 +16,6 @@ namespace editor {
 
 namespace {
 
-constexpr float c_min_voxel_size = 0.005f;
-constexpr float c_max_voxel_size = 1.0f;
-
 void show_sdf_stats(const Geometry_payload& output)
 {
     const std::shared_ptr<erhe::voxel::Grid> sdf = output.get_sdf();
@@ -32,7 +30,7 @@ auto Sdf_create_parameters::imgui(const float content_scale) -> bool
 {
     ImGui::TextUnformatted("Voxel size");
     ImGui::SetNextItemWidth(140.0f * content_scale);
-    return ImGui::DragFloat("##voxel_size", &voxel_size, 0.001f, c_min_voxel_size, c_max_voxel_size, "%.3f");
+    return ImGui::DragFloat("##voxel_size", &voxel_size, 0.001f, sdf_min_voxel_size, sdf_max_voxel_size, "%.3f");
 }
 
 void Sdf_create_parameters::write(nlohmann::json& out) const
@@ -48,14 +46,14 @@ void Sdf_create_parameters::read(const nlohmann::json& in)
 auto Sdf_create_parameters::get_create_info() const -> erhe::voxel::Grid_create_info
 {
     return erhe::voxel::Grid_create_info{
-        .voxel_size        = std::clamp(voxel_size, c_min_voxel_size, c_max_voxel_size),
-        .narrow_band_width = 3
+        .voxel_size        = std::clamp(voxel_size, sdf_min_voxel_size, sdf_max_voxel_size),
+        .narrow_band_width = sdf_narrow_band_width
     };
 }
 
 auto sdf_voxel_size_ui() -> erhe::property::Property_ui
 {
-    return erhe::property::Property_ui{.min = c_min_voxel_size, .max = c_max_voxel_size, .step = 0.001f, .group = "Parameters", .label = "Voxel size"};
+    return erhe::property::Property_ui{.min = sdf_min_voxel_size, .max = sdf_max_voxel_size, .step = 0.001f, .group = "Parameters", .label = "Voxel size"};
 }
 
 // Sdf_sphere_node

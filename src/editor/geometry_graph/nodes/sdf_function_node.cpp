@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <memory>
 #include <span>
@@ -175,6 +176,8 @@ void register_descriptor_parameter(
 
 const ImVec4 c_warning_color{1.0f, 0.5f, 0.2f, 1.0f};
 
+constexpr const char* c_band_problem_text = "Parameters use up the narrow band";
+
 [[nodiscard]] auto expected_dimension_text(const erhe::sdf::Sdf_input_descriptor& input) -> const char*
 {
     switch (input.dimension) {
@@ -321,24 +324,21 @@ auto Sdf_function_node::find_dimension_problem() const -> std::optional<Dimensio
 
 auto Sdf_function_node::find_band_problem(
     const std::span<const std::shared_ptr<const erhe::sdf::Sdf_function>> inputs,
-    const erhe::sdf::Sdf_parameter_values&                                parameters
+    const erhe::sdf::Sdf_function&                                        output
 ) const -> std::optional<Band_problem>
 {
-    if (m_descriptor.name != "sdf3d_smoothboolean") {
-        return {};
-    }
-    // Only direct inputs: a smooth blend wider than a clamped input's band blends the clamp plateau.
+    // A grid function's clamp reaches every node above it (get_clamp_distance()); the node whose
+    // parameters use the trusted band up is the one that warns.
     float band = erhe::sdf::sdf_infinity;
     for (const std::shared_ptr<const erhe::sdf::Sdf_function>& input : inputs) {
         if (input) {
             band = std::min(band, input->get_clamp_distance());
         }
     }
-    const float k = parameters.get_float("k");
-    if (k > band) {
-        return Band_problem{.k = k, .band = band};
+    if (std::isinf(band) || (output.get_clamp_distance() > 0.0f)) {
+        return {};
     }
-    return {};
+    return Band_problem{.band = band};
 }
 
 void Sdf_function_node::evaluate(Geometry_graph&)
@@ -374,8 +374,15 @@ void Sdf_function_node::evaluate(Geometry_graph&)
         }
     }
 
-    m_band_problem = find_band_problem(inputs, parameters);
-    set_output(0, Geometry_payload{.value = m_descriptor.make(inputs, parameters)});
+    // A used-up band gives no output, as a dimension mismatch does: the result's values and bounds
+    // would come from the clamp plateau (doc/editor/geometry_nodes.md "SDF").
+    std::shared_ptr<const erhe::sdf::Sdf_function> output = m_descriptor.make(inputs, parameters);
+    m_band_problem = find_band_problem(inputs, *output);
+    if (m_band_problem.has_value()) {
+        set_output(0, Geometry_payload{});
+        return;
+    }
+    set_output(0, Geometry_payload{.value = std::move(output)});
 }
 
 void Sdf_function_node::imgui()
@@ -456,7 +463,7 @@ void Sdf_function_node::imgui()
         }
     }
     if (m_band_problem.has_value()) {
-        ImGui::TextColored(c_warning_color, "Smoothness %.3f exceeds the narrow band %.3f of an input", m_band_problem->k, m_band_problem->band);
+        ImGui::TextColored(c_warning_color, "%s of an input (%.3f)", c_band_problem_text, m_band_problem->band);
     }
 }
 
@@ -479,7 +486,7 @@ auto Sdf_function_node::get_warnings() const -> std::vector<std::string>
         }
     }
     if (m_band_problem.has_value()) {
-        warnings.push_back(fmt::format("Smoothness {:.3f} exceeds the narrow band {:.3f} of an input", m_band_problem->k, m_band_problem->band));
+        warnings.push_back(fmt::format("{} of an input ({:.3f})", c_band_problem_text, m_band_problem->band));
     }
     return warnings;
 }

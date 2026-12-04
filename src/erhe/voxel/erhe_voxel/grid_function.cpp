@@ -4,6 +4,7 @@
 #include "erhe_sdf/sdf_glsl_emitter.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <cmath>
 #include <utility>
 
 namespace erhe::voxel {
@@ -49,8 +50,11 @@ void Grid_function::get_lipschitz(
     erhe::sdf::Sdf_scratch&
 ) const
 {
+    // Each partial derivative of a trilinear sample interpolates edge differences of at most one voxel
+    // (doc/erhe/voxel.md "Grid function"), so the gradient length is at most sqrt(3), reached at a corner.
+    const float sqrt_3 = std::sqrt(3.0f);
     for (float& bound : bounds) {
-        bound = 1.0f;
+        bound = sqrt_3;
     }
 }
 

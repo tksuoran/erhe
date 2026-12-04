@@ -130,7 +130,8 @@ public:
     [[nodiscard]] virtual auto get_bounds   () const -> erhe::math::Aabb = 0;
     [[nodiscard]] virtual auto is_exact     () const -> bool = 0;
     [[nodiscard]] virtual auto get_dimension() const -> int;
-    // evaluate() clamps the distance to +/- this (a narrow band); sdf_infinity when it does not clamp.
+    // Trusted band T: abs(value) < T is the value without the clamp of a grid leaf, abs(value) >= T keeps its
+    // sign and at least T there; sdf_infinity without a clamped leaf, <= 0 when the band is used up (doc/erhe/sdf.md).
     [[nodiscard]] virtual auto get_clamp_distance() const -> float;
     virtual void emit_glsl(Sdf_glsl_emitter& emitter) const = 0;
 
@@ -143,5 +144,10 @@ public:
 [[nodiscard]] auto bounds_intersection(const erhe::math::Aabb& a, const erhe::math::Aabb& b) -> erhe::math::Aabb;
 [[nodiscard]] auto bounds_grown       (const erhe::math::Aabb& bounds, float amount) -> erhe::math::Aabb;
 [[nodiscard]] auto bounds_transformed (const erhe::math::Aabb& bounds, const glm::mat4& transform) -> erhe::math::Aabb;
+
+// The smaller trusted band of two children (get_clamp_distance()).
+[[nodiscard]] auto clamp_distance_min(const Sdf_function& a, const Sdf_function& b) -> float;
+// A trusted band reduced by a value shift of at most `shift`; sdf_infinity stays sdf_infinity.
+[[nodiscard]] auto clamp_distance_shrunk(float clamp_distance, float shift) -> float;
 
 } // namespace erhe::sdf

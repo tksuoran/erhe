@@ -99,8 +99,9 @@ content and tumbles on drag or hover. A node whose output 0 is an
 `doc/plans/geometry_graph/sdf3d.md`); other nodes show their first geometry
 output through `Brush_preview`. The worker emits the function's GLSL
 (`Sdf_glsl_emitter`) and computes the marched box (its bounds, or [-1, 1]^3
-for an unbounded function) and the step scale 1 / L from `get_lipschitz()`
-over the box's bounding sphere. `finish_evaluation()` compiles the program on
+for an unbounded function) and the step scale 1 / L, L the largest finite
+`get_lipschitz()` bound over the bounding spheres of 4^3 cells of the box
+(1 when none is finite). `finish_evaluation()` compiles the program on
 the main thread unless its source hash is cached, so a parameter edit only
 uploads new parameter slots when the thumbnail renders. A tree over the
 parameter block capacity, a tree with no GLSL form
@@ -185,8 +186,9 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   flow only through payloads, so the shadow-clone snapshot model needs no extra
   hooks and the OpenVDB operations are safe on the evaluation worker.
 - **`sdf_rasterize`** samples its input function over a bounds box (center,
-  size) with an "Auto box" toggle: auto uses `get_function_auto_box`, which
-  falls back to the explicit box for an unbounded function. A 2D profile input
+  size) with an "Auto box" toggle: auto uses `make_sdf_box_plan()` (the
+  function bounds grown by the narrow band plus one voxel), which falls back
+  to the explicit box for an unbounded function. A 2D profile input
   gives no output, and so does a box with an axis no longer than twice the
   narrow band (`from_function` shrinks the box by the band). A box of more than 512^3 voxels at the voxel size gives no
   output, since a function with an infinite Lipschitz bound is sampled at
@@ -217,7 +219,12 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   or carry a dimension the descriptor does not accept (a 2D profile on a 3D
   input), gives no output; `evaluate()` reads the dimensions from the link
   sources, `take_evaluation_state()` copies the finding to the live node, and
-  the node shows the warning and reports it from `get_warnings()`. Enum parameters use
+  the node shows the warning and reports it from `get_warnings()`. A node
+  whose input has a finite trusted band (a grid function below it) and whose
+  own band is used up (`doc/erhe/sdf.md` "Trusted band": a rounding, smooth
+  blend or fbm wider than the band, a morph between the ends) gives no
+  output in the same way, with the warning "Parameters use up the narrow
+  band of an input". Enum parameters use
   `imgui_index_stepper` with the value label. `register_sdf_function_properties()`
   (called from `run_editor()`) registers every descriptor parameter as a
   property of a per-descriptor owner subtype.
@@ -332,7 +339,7 @@ and their factory type names). Every mutation is undoable and re-evaluates the g
 immediately, with no window visibility needed. `get_geometry_graph` and
 `geometry_graph_add_node` report each node's current `parameters` object and
 per-output vertex / facet / point / instance counts (for an SDF function its
-dimension, exactness, bounds and the distances at four fixed probe points),
+dimension, exactness, bounds, trusted band `clamp_distance` when finite and the distances at five fixed probe points),
 each pin's `multi_link` flag and, for a node that shows warnings, a
 `warnings` array;
 `geometry_graph_set_parameter` accepts the same shape with partial updates
@@ -557,9 +564,12 @@ src/editor/geometry_graph/
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         passthrough_node
+        sdf_curve_profile_node            -- sdf2d_from_curve: a scene curve as a 2D profile
+        sdf_function_from_grid_node       -- sdf grid -> SDF function; ERHE_VOXEL_LIBRARY=openvdb only
         sdf_function_node                 -- one class for every erhe::sdf function descriptor
         sdf_nodes                         -- ERHE_VOXEL_LIBRARY=openvdb only
         sdf_rasterize_node                -- SDF function -> sdf grid; ERHE_VOXEL_LIBRARY=openvdb only
+        sdf_raymarch_node                 -- viewport preview sink; the shared voxel size, band and box constants
         subdivide_node                    -- Catmull-Clark / sqrt3, iteration count
         transform_from_node               -- doc/editor/geometry_graph_transform_from_node.md
         transform_node

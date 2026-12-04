@@ -86,6 +86,22 @@ auto make_function(
     return descriptor->make(inputs, parameters);
 }
 
+// The function bounds grown by the band plus one voxel, or unbounded_box for an unbounded function
+// (the auto box of the editor's sdf_rasterize).
+auto get_auto_box(
+    const erhe::voxel::Grid_create_info& create_info,
+    const erhe::sdf::Sdf_function&       function,
+    const erhe::math::Aabb&              unbounded_box
+) -> erhe::math::Aabb
+{
+    const erhe::math::Aabb bounds = function.get_bounds();
+    if (erhe::sdf::is_unbounded(bounds)) {
+        return unbounded_box;
+    }
+    const float background = create_info.voxel_size * static_cast<float>(create_info.narrow_band_width);
+    return erhe::sdf::bounds_grown(bounds, background + create_info.voxel_size);
+}
+
 auto make_box(const glm::vec3 center, const float half_size) -> erhe::math::Aabb
 {
     return erhe::math::Aabb{.min = center - glm::vec3{half_size}, .max = center + glm::vec3{half_size}};
@@ -220,7 +236,7 @@ TEST(Sdf_rasterize, sphere_matches_make_sphere)
     const float        radius = 0.4f;
     const Function_ptr sphere = make_function("sdf3d_sphere", {}, {{"r", radius}});
 
-    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *sphere, erhe::math::Aabb{});
+    const erhe::math::Aabb box = get_auto_box(create_info, *sphere, erhe::math::Aabb{});
     const erhe::voxel::Function_rasterize_result result    = erhe::voxel::Grid::from_function(create_info, *sphere, box);
     const erhe::voxel::Grid                      reference = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.0f}, radius);
 
@@ -286,7 +302,7 @@ TEST(Sdf_rasterize, steep_twist_gives_closed_mesh)
         ASSERT_GT(lipschitz[0], static_cast<float>(create_info.narrow_band_width));
     }
 
-    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *twisted, erhe::math::Aabb{});
+    const erhe::math::Aabb box = get_auto_box(create_info, *twisted, erhe::math::Aabb{});
     const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(create_info, *twisted, box);
     EXPECT_FALSE(result.clipped);
     expect_closed_mesh(result.grid);
@@ -301,7 +317,7 @@ TEST(Sdf_rasterize, plane_gives_closed_clipped_mesh)
     const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.05f, .narrow_band_width = 3};
     const Test_half_space  half_space{0.1f};
     const erhe::math::Aabb explicit_box = make_box(glm::vec3{0.0f}, 0.5f);
-    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, half_space, explicit_box);
+    const erhe::math::Aabb box = get_auto_box(create_info, half_space, explicit_box);
     EXPECT_EQ(box.min, explicit_box.min);
     EXPECT_EQ(box.max, explicit_box.max);
 
@@ -334,7 +350,7 @@ TEST(Sdf_rasterize, smooth_union_auto_box_loses_no_negative_sample)
     const Function_ptr right  = make_function("sdf3d_translate", {sphere}, {{"x",  0.3f}, {"y", 0.1f}});
     const Function_ptr blend  = make_function("sdf3d_smoothboolean", {left, right}, {{"k", 0.4f}});
 
-    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *blend, erhe::math::Aabb{});
+    const erhe::math::Aabb box = get_auto_box(create_info, *blend, erhe::math::Aabb{});
     ASSERT_TRUE(box.is_valid_3d());
     const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(create_info, *blend, box);
     EXPECT_FALSE(result.clipped);
@@ -390,7 +406,7 @@ TEST(Sdf_rasterize, repeat_in_explicit_box)
     ASSERT_FALSE(repeated->is_exact());
 
     const erhe::math::Aabb explicit_box = make_box(glm::vec3{0.0f}, 0.55f);
-    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *repeated, explicit_box);
+    const erhe::math::Aabb box = get_auto_box(create_info, *repeated, explicit_box);
     EXPECT_EQ(box.min, explicit_box.min);
     EXPECT_EQ(box.max, explicit_box.max);
 
@@ -502,8 +518,8 @@ TEST(Sdf_grid_function, bounds_contain_negative_region)
 
 TEST(Sdf_grid_function, gradient_bounded_inside_band)
 {
-    // get_lipschitz() reports 1 (D2 of doc/plans/geometry_graph/sdf3d.md); trilinear sampling of a smooth
-    // surface's band stays within it, sharp features exceed it (doc/erhe/voxel.md "Grid function").
+    // get_lipschitz() reports the trilinear bound sqrt(3); a smooth surface's band measures about 1,
+    // sharp features more (doc/erhe/voxel.md "Grid function").
     const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
     const erhe::voxel::Grid grid = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.0f}, 0.35f);
     const std::shared_ptr<const erhe::voxel::Grid_function> function = make_grid_function(grid);
@@ -513,7 +529,7 @@ TEST(Sdf_grid_function, gradient_bounded_inside_band)
     std::array<float, 1>           lipschitz{0.0f};
     erhe::sdf::Sdf_scratch scratch;
     function->get_lipschitz(center, radius, lipschitz, scratch);
-    EXPECT_EQ(lipschitz[0], 1.0f);
+    EXPECT_EQ(lipschitz[0], std::sqrt(3.0f));
 
     const std::vector<glm::vec3> points = make_lattice_points(make_box(glm::vec3{0.0f}, 0.45f), 0.0097f);
     const float max_gradient = get_max_gradient(*function, points, grid.get_background(), 0.25f * create_info.voxel_size);
@@ -534,9 +550,100 @@ TEST(Sdf_grid_function, rasterized_sphere_round_trips_volume)
     const erhe::voxel::Grid sphere = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.05f, -0.1f, 0.0f}, 0.4f);
     const std::shared_ptr<const erhe::voxel::Grid_function> function = make_grid_function(sphere);
 
-    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *function, erhe::math::Aabb{});
+    const erhe::math::Aabb box = get_auto_box(create_info, *function, erhe::math::Aabb{});
     const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(create_info, *function, box);
     EXPECT_FALSE(result.clipped);
     EXPECT_NEAR(result.grid.get_volume(), sphere.get_volume(), 0.02f * sphere.get_volume());
     expect_closed_mesh(result.grid);
+}
+
+namespace {
+
+// A box grid as a function, rasterized at a finer voxel size (under sdf3d_scale `scale`), against the
+// box function rasterized directly: the same volume, a closed mesh and a band, not the clamp plateau.
+void expect_grid_function_matches_box(const float voxel_ratio, const float scale)
+{
+    const erhe::voxel::Grid_create_info source_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    erhe::geometry::Geometry box_geometry{"box"};
+    erhe::geometry::shapes::make_box(box_geometry.get_mesh(), 0.6f, 0.4f, 0.2f);
+    const erhe::voxel::Grid box_grid = erhe::voxel::Grid::from_geometry(source_info, box_geometry);
+
+    const Function_ptr box      = make_function("sdf3d_box", {}, {{"sx", 0.3f}, {"sy", 0.2f}, {"sz", 0.1f}, {"r", 0.0f}});
+    const Function_ptr grid     = make_grid_function(box_grid);
+    const Function_ptr direct   = (scale == 1.0f) ? box  : make_function("sdf3d_scale", {box},  {{"s", scale}});
+    const Function_ptr function = (scale == 1.0f) ? grid : make_function("sdf3d_scale", {grid}, {{"s", scale}});
+    ASSERT_EQ(function->get_clamp_distance(), scale * box_grid.get_background());
+
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = (scale * source_info.voxel_size) / voxel_ratio, .narrow_band_width = 3};
+    const erhe::voxel::Function_rasterize_result reference = erhe::voxel::Grid::from_function(
+        create_info, *direct, get_auto_box(create_info, *direct, erhe::math::Aabb{})
+    );
+    const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(
+        create_info, *function, get_auto_box(create_info, *function, erhe::math::Aabb{})
+    );
+    EXPECT_FALSE(result.clipped);
+    expect_closed_mesh(result.grid);
+    const float expected_volume = 0.6f * 0.4f * 0.2f * scale * scale * scale;
+    EXPECT_NEAR(reference.grid.get_volume(), expected_volume, 0.01f * expected_volume);
+    EXPECT_NEAR(result.grid.get_volume(), reference.grid.get_volume(), 0.03f * expected_volume);
+    const double reference_count = static_cast<double>(reference.grid.get_active_voxel_count());
+    const double active_count    = static_cast<double>(result.grid.get_active_voxel_count());
+    EXPECT_LT(active_count, 1.5 * reference_count) << "active " << active_count << ", reference " << reference_count;
+
+    // Near the surface the result follows the direct rasterization: no leaf at an edge or corner is lost.
+    const float tolerance = 0.5f * scale * source_info.voxel_size;
+    float       max_error = 0.0f;
+    std::size_t near_count = 0;
+    for (const glm::vec3& p : make_lattice_points(make_box(glm::vec3{0.0f}, 0.4f * scale), 0.25f * scale * source_info.voxel_size)) {
+        const float d = reference.grid.sample(p);
+        if (std::abs(d) >= (2.0f * create_info.voxel_size)) {
+            continue;
+        }
+        ++near_count;
+        max_error = std::max(max_error, std::abs(result.grid.sample(p) - d));
+    }
+    EXPECT_GT(near_count, 1000u);
+    EXPECT_LE(max_error, tolerance) << "largest difference near the surface " << max_error;
+    // Written leaves: the band around the surface, not every leaf of the clamp plateau that the culling keeps.
+    EXPECT_LT(result.statistics.written_leaf_count, 3 * reference.statistics.written_leaf_count) // the band is sqrt(3) wider
+        << "written " << result.statistics.written_leaf_count << ", reference " << reference.statistics.written_leaf_count;
+}
+
+} // anonymous namespace
+
+TEST(Sdf_grid_function, same_voxels_stay_a_band)
+{
+    expect_grid_function_matches_box(1.0f, 1.0f);
+}
+
+TEST(Sdf_grid_function, finer_voxels_keep_box_edges)
+{
+    expect_grid_function_matches_box(4.0f, 1.0f);
+    expect_grid_function_matches_box(8.0f, 1.0f);
+}
+
+TEST(Sdf_grid_function, scaled_keeps_box_edges)
+{
+    expect_grid_function_matches_box(4.0f, 3.0f);
+}
+
+TEST(Sdf_grid_function, band_propagates_through_tree)
+{
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    const erhe::voxel::Grid sphere = erhe::voxel::Grid::make_sphere(create_info, glm::vec3{0.0f}, 0.3f);
+    const Function_ptr      grid   = make_grid_function(sphere);
+    const Function_ptr      ball   = make_function("sdf3d_sphere", {}, {{"r", 0.2f}});
+    const float             band   = sphere.get_background();
+
+    EXPECT_EQ(make_function("sdf3d_translate", {grid}, {{"x", 0.1f}})->get_clamp_distance(), band);
+    EXPECT_EQ(make_function("sdf3d_scale", {grid}, {{"s", 2.0f}})->get_clamp_distance(), 2.0f * band);
+    EXPECT_EQ(make_function("sdf3d_boolean", {ball, grid}, {})->get_clamp_distance(), band);
+    EXPECT_TRUE(std::isinf(make_function("sdf3d_boolean", {ball, ball}, {})->get_clamp_distance()));
+    EXPECT_NEAR(make_function("sdf3d_rounded", {grid}, {{"r", 0.01f}})->get_clamp_distance(), band - 0.01f, 1.0e-6f);
+    // Used up: a rounding as wide as the band, a smooth blend over 4 / 5 of it, a morph between the ends.
+    EXPECT_LE(make_function("sdf3d_rounded", {grid}, {{"r", band}})->get_clamp_distance(), 0.0f);
+    EXPECT_GT(make_function("sdf3d_smoothboolean", {ball, grid}, {{"k", 0.7f * band}})->get_clamp_distance(), 0.0f);
+    EXPECT_LE(make_function("sdf3d_smoothboolean", {ball, grid}, {{"k", 0.81f * band}})->get_clamp_distance(), 0.0f);
+    EXPECT_LE(make_function("sdf3d_morph", {ball, grid}, {{"amount", 0.5f}})->get_clamp_distance(), 0.0f);
+    EXPECT_TRUE(std::isinf(make_function("sdf3d_morph", {ball, grid}, {{"amount", 0.0f}})->get_clamp_distance()));
 }

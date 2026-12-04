@@ -120,12 +120,4 @@ public:
     Function_rasterize_statistics statistics{};
 };
 
-// Auto box of from_function(): the function bounds grown by the band plus one voxel,
-// or unbounded_box when the function is unbounded.
-[[nodiscard]] auto get_function_auto_box(
-    const Grid_create_info&        create_info,
-    const erhe::sdf::Sdf_function& function,
-    const erhe::math::Aabb&        unbounded_box
-) -> erhe::math::Aabb;
-
 } // namespace erhe::voxel

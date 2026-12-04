@@ -55,15 +55,37 @@ constexpr float                    c_unbounded_extent = 1.0f;
 
 namespace {
 
-// 1 / L over the bounding sphere of the box (the per-sphere bound of D2), 1 where L is infinite.
+constexpr int c_step_cells_per_axis = 4;
+
+// 1 / L, L the largest finite bound of D2 over the bounding spheres of 4^3 cells of the box; 1 when none is finite.
 [[nodiscard]] auto get_step_scale(const erhe::sdf::Sdf_function& function, const erhe::math::Aabb& box) -> float
 {
+    constexpr std::size_t cell_count = static_cast<std::size_t>(c_step_cells_per_axis * c_step_cells_per_axis * c_step_cells_per_axis);
+    std::array<glm::vec3, cell_count> centers{};
+    std::array<float, cell_count>     radii{};
+    std::array<float, cell_count>     bounds{};
+    const glm::vec3 cell_size = box.diagonal() / static_cast<float>(c_step_cells_per_axis);
+    const float     radius    = 0.5f * glm::length(cell_size);
+    std::size_t     index     = 0;
+    for (int x = 0; x < c_step_cells_per_axis; ++x) {
+        for (int y = 0; y < c_step_cells_per_axis; ++y) {
+            for (int z = 0; z < c_step_cells_per_axis; ++z) {
+                const glm::vec3 cell{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, static_cast<float>(z) + 0.5f};
+                centers[index] = box.min + (cell * cell_size);
+                radii  [index] = radius;
+                ++index;
+            }
+        }
+    }
     erhe::sdf::Sdf_scratch scratch;
-    const glm::vec3        center = box.center();
-    const float            radius = 0.5f * glm::length(box.diagonal());
-    float                  lipschitz{erhe::sdf::sdf_infinity};
-    function.get_lipschitz(std::span<const glm::vec3>{&center, 1}, std::span<const float>{&radius, 1}, std::span<float>{&lipschitz, 1}, scratch);
-    return (std::isfinite(lipschitz) && (lipschitz > 0.0f)) ? (1.0f / lipschitz) : 1.0f;
+    function.get_lipschitz(centers, radii, bounds, scratch);
+    float lipschitz = 0.0f;
+    for (const float bound : bounds) {
+        if (std::isfinite(bound)) {
+            lipschitz = std::max(lipschitz, bound);
+        }
+    }
+    return (lipschitz > 0.0f) ? (1.0f / lipschitz) : 1.0f;
 }
 
 } // anonymous namespace

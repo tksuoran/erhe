@@ -43,14 +43,21 @@ a boolean of two profiles feeds a revolution; the 2D nodes report dimension 2.
 The D6 rule: a 2D function on a 3D-only input shows the warning on the node
 (get_geometry_graph) and gives an empty output; a 2D and a 3D function linked
 to one multi-link input, or to the two inputs of a boolean, do the same; the
-D6 warnings stay through an edit of a node that does not feed them.
+D6 warnings stay through an edit of a node that does not feed them. An
+sdf_raymarch fed a 2D profile shows its warning and draws nothing (a linear
+debug render covers no pixel), while a sphere on the same sink draws.
 
 Group grids (--only-grids, OpenVDB builds): an sdf_sphere grid feeds
 sdf_function_from_grid, whose function reports the narrow band
 (clamp_distance) and shows the "no preview" warning in place of its preview;
 sdf3d_smoothboolean of it and an sdf3d_box feeds sdf_rasterize -> sdf_mesh
--> output and the mesh is non-empty; a smoothness k beyond the band gives
-the smooth boolean its warning, and undo takes the warning away.
+-> output and the mesh is non-empty, its trusted band the band less 5 k / 4;
+a smoothness k beyond the band gives the smooth boolean the band warning and
+no output (doc/erhe/sdf.md "Trusted band"), and undo takes the warning away.
+The band reaches a smooth boolean through a multi-link b input and through
+sdf3d_translate; sdf3d_rounded narrows it, or with a radius beyond it warns
+and gives no output. An sdf_raymarch fed a grid function shows the "no
+preview" warning on the sink and draws nothing.
 
 Group curves (--only-curves): create_curve makes a closed square of corner
 points in its local xy plane and sdf2d_from_curve binds it by name
@@ -59,8 +66,12 @@ warning, and sdf3d_extrusion -> sdf_rasterize -> sdf_mesh -> output gives a
 non-empty mesh. set_curve to a larger square changes the probe distances
 with no graph call (the node re-captures on curve_changed; the check polls
 get_geometry_graph until the change shows), and undo restores them. An open
-curve gives the warning and no output; deleting the bound curve gives the
-"not found" warning and no output.
+curve gives the warning and no output. A 100-point star takes the 64-sample
+arc-length path (its tips are cut, so its bounds drop); a curve off its
+local xy plane warns and gives its projection. Deleting the bound curve
+gives the "not found" warning and no output, and undo binds it again. The
+scene saved and loaded back binds the curve by name with the same probe
+distances.
 
 Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
@@ -688,7 +699,49 @@ def is_empty_output(node):
     return output_payload(node).get("type") != "sdf_function"
 
 
-def run_profiles(editor):
+RAYMARCH_GRAPH_NAME = "SDF Raymarch Check"
+RAYMARCH_CAMERA     = {"eye": [1.2, 0.9, 1.5], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
+
+
+def raymarch_coverage(editor, scene, image_dir, name):
+    """The pixels a linear base color debug render of the scene covers (no MSAA: uncovered pixels are NaN)."""
+    os.makedirs(image_dir, exist_ok=True)
+    path = os.path.join(image_dir, name)
+    if os.path.isfile(path):
+        os.remove(path)
+    editor.wait_idle()
+    editor.call("render_scene_image", {"scene": scene, "camera": RAYMARCH_CAMERA, "width": 320, "height": 240, "output": "linear",
+                                       "shader_debug": 37, "msaa_samples": 0, "path": path})
+    return pfm_coverage(path) if os.path.isfile(path) else None
+
+
+def check_raymarch_sink_refuses(editor, image_dir, label, build_function, expected_warning):
+    """sdf_raymarch fed what it cannot show: the warning on the sink and nothing drawn; then a sphere draws."""
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": RAYMARCH_GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+    raymarch = graph.add("sdf_raymarch")["id"]
+    function = build_function(graph)
+    graph.connect(function, 0, raymarch, 0)
+    editor.call("create_node", {"name": "raymarch check", "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": "raymarch check", "graph_mesh": RAYMARCH_GRAPH_NAME})
+    node, warned = wait_node(editor, graph, raymarch, lambda n: has_warning(n, expected_warning))
+    check(f"sdf_raymarch fed {label}: the sink shows '{expected_warning}'", warned, f"{warnings_of(node)}")
+    covered = raymarch_coverage(editor, scene, image_dir, "raymarch_refused.pfm")
+    check(f"sdf_raymarch fed {label}: draws nothing", (covered is not None) and (len(covered) == 0),
+          f"{None if covered is None else len(covered)} pixels")
+    # The same sink and camera draw a sphere, so the empty image above is the refusal.
+    editor.call("geometry_graph_disconnect", {"source_node_id": function, "source_slot": 0, "sink_node_id": raymarch, "sink_slot": 0})
+    sphere = graph.add("sdf3d_sphere")["id"]
+    graph.connect(sphere, 0, raymarch, 0)
+    node, cleared = wait_node(editor, graph, raymarch, lambda n: not warnings_of(n))
+    covered = raymarch_coverage(editor, scene, image_dir, "raymarch_sphere.pfm")
+    check(f"... a sphere on the same sink draws", cleared and (covered is not None) and (len(covered) > 100),
+          f"warnings={warnings_of(node)} pixels={None if covered is None else len(covered)}")
+
+
+def run_profiles(editor, image_dir):
     editor.call("reset_editor_state")
     editor.wait_idle()
     scene = new_scene(editor)
@@ -801,6 +854,8 @@ def run_profiles(editor):
     check("an edit of an unrelated node keeps the D6 warnings", kept,
           f"{[warnings_of(nodes[node_id]) for node_id in (rotate, wrong_revolution, mixed, split)]}")
 
+    check_raymarch_sink_refuses(editor, image_dir, "a 2D profile", lambda g: g.add("sdf2d_circle")["id"], "Input function needs a 3D function")
+
 
 CURVE_WAIT_TIMEOUT = 60.0
 
@@ -808,6 +863,17 @@ CURVE_WAIT_TIMEOUT = 60.0
 def corner_square(half):
     corners = ((-half, -half), (half, -half), (half, half), (-half, half))
     return [{"position": [x, y, 0.0], "in": [0.0, 0.0, 0.0], "out": [0.0, 0.0, 0.0], "kind": "corner"} for x, y in corners]
+
+
+def star_points(tips, outer, inner, z=0.0):
+    """A closed star of 2 * tips corner points, the first a tip on +x."""
+    points = []
+    for i in range(2 * tips):
+        angle = (2.0 * math.pi * i) / (2 * tips)
+        radius = outer if (i % 2) == 0 else inner
+        points.append({"position": [radius * math.cos(angle), radius * math.sin(angle), z], "in": [0.0, 0.0, 0.0],
+                       "out": [0.0, 0.0, 0.0], "kind": "corner"})
+    return points
 
 
 def wait_node(editor, graph, node_id, condition, timeout=CURVE_WAIT_TIMEOUT):
@@ -875,18 +941,62 @@ def run_curves(editor):
     check("an open curve shows the warning", any("is open" in warning for warning in warnings_of(node)), f"{warnings_of(node)}")
     check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
 
+    # More than 64 draw points: 64 equal arc-length samples. A 50-tip star has tips at y 0.399; the
+    # samples land on the tips at 0 and 180 degrees only, so the top of the profile's bounds drops to about 0.37.
+    editor.call("create_curve", {"scene_name": scene, "name": "profile star", "closed": True, "points": star_points(50, 0.4, 0.2)})
+    star = graph.add("sdf2d_from_curve")["id"]
+    graph.set_parameters(star, {"curve": "profile star"})
+    node, _ = wait_node(editor, graph, star, lambda n: output_payload(n).get("type") == "sdf_function")
+    payload = output_payload(node)
+    bounds_max = payload.get("bounds_max", [0.0, 0.0, 0.0])
+    check("a curve of 100 draw points takes the arc-length resample path (a 2D function, tips cut)",
+          (payload.get("dimension") == 2) and not warnings_of(node) and math.isclose(bounds_max[0], 0.4, abs_tol=1.0e-4)
+          and (0.3 < bounds_max[1] < 0.385),
+          f"{payload} {warnings_of(node)}")
+
+    # A curve off its local xy plane: the warning and the projection as the output.
+    tilted = corner_square(0.3)
+    tilted[2]["position"][2] = 0.1
+    editor.call("create_curve", {"scene_name": scene, "name": "profile tilted", "closed": True, "points": tilted})
+    tilted_profile = graph.add("sdf2d_from_curve")["id"]
+    graph.set_parameters(tilted_profile, {"curve": "profile tilted"})
+    node, warned = wait_node(editor, graph, tilted_profile, lambda n: any("leaves its local xy plane" in warning for warning in warnings_of(n)))
+    check("an out-of-plane curve warns and gives its projection", warned and not is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
+
     # Deleting the bound curve: the missing-target state.
     editor.call("delete_nodes", {"scene_name": scene, "ids": [square["id"]]})
     node, missing = wait_node(editor, graph, profile, lambda n: any("not found" in warning for warning in warnings_of(n)))
     check("deleting the bound curve shows the missing curve", missing, f"{warnings_of(node)}")
     check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+    editor.call("undo")
+    node, rebound = wait_node(editor, graph, profile, lambda n: (not warnings_of(n)) and same_values(probes(n), first))
+    check("undo of the delete binds the curve again", rebound, f"{warnings_of(node)} {probes(node)}")
+
+    # Save and load: the loaded graph binds the curve by name again.
+    work_directory = tempfile.mkdtemp(prefix="sdf_curve_verify_")
+    try:
+        path = os.path.join(work_directory, "sdf_curve_verify.glb")
+        job = wait_for_save(editor.call, editor.call("save_scene", {"scene_name": scene, "path": path}))
+        check("save_scene writes the scene with a bound sdf2d_from_curve", isinstance(job, dict) and (job.get("state") == "done") and os.path.isfile(path), f"{job}")
+        editor.call("load_scene", {"path": path})
+        loaded = wait_scene(editor, "sdf_curve_verify")
+        check("load_scene opens the saved scene", loaded, f"{editor.scene_names()}")
+        if loaded:
+            editor.call("set_geometry_graph_target", {"graph_mesh": GRAPH_NAME, "scene_name": "sdf_curve_verify"})
+            bound = [n for n in graph.get()["nodes"] if (n["type"] == "sdf2d_from_curve") and (n["parameters"].get("curve") == "profile square")]
+            check("the loaded graph has the bound sdf2d_from_curve", len(bound) == 1, f"{[n['parameters'] for n in graph.get()['nodes']]}")
+            if bound:
+                node, restored = wait_node(editor, graph, bound[0]["id"], lambda n: (not warnings_of(n)) and same_values(probes(n), first))
+                check("... it binds the loaded curve: the same probe distances, no warning", restored, f"{warnings_of(node)} {probes(node)}")
+    finally:
+        shutil.rmtree(work_directory, ignore_errors=True)
 
 
 GRID_PREVIEW_WARNING = "No preview for a grid function yet"
-BAND_WARNING         = "Smoothness"
+BAND_WARNING         = "Parameters use up the narrow band"
 
 
-def run_grids(editor):
+def run_grids(editor, image_dir):
     """sdf_function_from_grid: a grid as a function in a smooth boolean, rasterized back to a mesh."""
     editor.call("reset_editor_state")
     editor.wait_idle()
@@ -935,17 +1045,71 @@ def run_grids(editor):
     check("k inside the band: no band warning, the preview warning reaches the smooth boolean",
           (not has_warning(union_node, BAND_WARNING)) and has_warning(union_node, GRID_PREVIEW_WARNING),
           f"{warnings_of(union_node)}")
+    check("... its trusted band is the band less 5 k / 4",
+          math.isclose(output_payload(union_node).get("clamp_distance", 0.0), 0.15 - (1.25 * 0.05), abs_tol=1.0e-4),
+          f"{output_payload(union_node)}")
 
+    # k = 0.4 uses the band (0.15) up: a warning and no output (doc/erhe/sdf.md "Trusted band").
     graph.set_parameters(union, {"k": 0.4})
     union_node = graph.node(union)
-    check("k beyond the band: the smooth boolean warns", has_warning(union_node, BAND_WARNING), f"{warnings_of(union_node)}")
+    check("k beyond the band: the smooth boolean warns and gives no output",
+          has_warning(union_node, BAND_WARNING) and is_empty_output(union_node), f"{warnings_of(union_node)} {output_payload(union_node)}")
     rasterize, sdf, clipped, mesh = chain.state()
-    check("k beyond the band still meshes", vertex_count(mesh) > 0, f"mesh={mesh}")
+    check("... and the mesh chain gives no mesh", vertex_count(mesh) == 0, f"mesh={mesh}")
     editor.call("undo")
     union_node = graph.node(union)
     check("undo of the k edit takes the band warning away",
-          (not has_warning(union_node, BAND_WARNING)) and math.isclose(union_node["parameters"].get("k", 0.0), 0.05, abs_tol=1.0e-5),
+          (not has_warning(union_node, BAND_WARNING)) and math.isclose(union_node["parameters"].get("k", 0.0), 0.05, abs_tol=1.0e-5)
+          and not is_empty_output(union_node),
           f"parameters={union_node['parameters']} warnings={warnings_of(union_node)}")
+
+    # The band reaches the smooth boolean through a multi-link b input (a union) and through sdf3d_translate.
+    ball = graph.add("sdf3d_sphere")["id"]
+    multi_union = graph.add("sdf3d_smoothboolean")
+    multi_slots = [pin["slot"] for pin in multi_union["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    graph.connect(ball, 0, multi_union["id"], multi_slots[0])
+    graph.connect(box, 0, multi_union["id"], multi_slots[1])
+    graph.connect(from_grid, 0, multi_union["id"], multi_slots[1])
+    graph.set_parameters(multi_union["id"], {"k": 0.4})
+    node = graph.node(multi_union["id"])
+    check("a grid function on a multi-link b input: k beyond the band warns",
+          has_warning(node, BAND_WARNING) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
+    move = graph.add("sdf3d_translate")["id"]
+    graph.set_parameters(move, {"x": 0.1})
+    graph.connect(from_grid, 0, move, 0)
+    moved_union = graph.add("sdf3d_smoothboolean")
+    moved_slots = [pin["slot"] for pin in moved_union["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    graph.connect(ball, 0, moved_union["id"], moved_slots[0])
+    graph.connect(move, 0, moved_union["id"], moved_slots[1])
+    graph.set_parameters(moved_union["id"], {"k": 0.4})
+    node = graph.node(moved_union["id"])
+    check("a grid function through sdf3d_translate: k beyond the band warns",
+          has_warning(node, BAND_WARNING) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
+    check("... sdf3d_translate keeps the band", math.isclose(output_payload(graph.node(move)).get("clamp_distance", 0.0), 0.15, abs_tol=1.0e-4),
+          f"{output_payload(graph.node(move))}")
+
+    # sdf3d_rounded: a radius inside the band narrows it, one beyond it gives no output.
+    rounded = graph.add("sdf3d_rounded")["id"]
+    graph.connect(from_grid, 0, rounded, 0)
+    graph.set_parameters(rounded, {"r": 0.05})
+    node = graph.node(rounded)
+    check("sdf3d_rounded of the grid function inside the band: output, band 0.1, no band warning",
+          (not is_empty_output(node)) and (not has_warning(node, BAND_WARNING))
+          and math.isclose(output_payload(node).get("clamp_distance", 0.0), 0.1, abs_tol=1.0e-4),
+          f"{warnings_of(node)} {output_payload(node)}")
+    graph.set_parameters(rounded, {"r": 0.2})
+    node = graph.node(rounded)
+    check("sdf3d_rounded of the grid function beyond the band: the warning and no output",
+          has_warning(node, BAND_WARNING) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
+
+    def grid_function(target):
+        grid = target.add("sdf_sphere")["id"]
+        target.set_parameters(grid, {"radius": 0.4, "voxel_size": 0.05})
+        function_node = target.add("sdf_function_from_grid")["id"]
+        target.connect(grid, 0, function_node, 0)
+        return function_node
+
+    check_raymarch_sink_refuses(editor, image_dir, "a grid function", grid_function, GRID_PREVIEW_WARNING)
 
 
 def main():
@@ -973,9 +1137,9 @@ def main():
         if run_all or args.only_preview:
             run_preview(editor, args.preview_dir)
         if run_all or args.only_profiles:
-            run_profiles(editor)
+            run_profiles(editor, args.preview_dir)
         if run_all or args.only_grids:
-            run_grids(editor)
+            run_grids(editor, args.preview_dir)
         if run_all or args.only_curves:
             run_curves(editor)
     finally:

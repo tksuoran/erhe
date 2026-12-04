@@ -93,8 +93,10 @@ public:
         : m_function    {function}
         , m_voxel_size  {create_info.voxel_size}
         , m_background  {create_info.voxel_size * static_cast<float>(create_info.narrow_band_width)}
+        , m_trusted_band{function.get_clamp_distance()}
         , m_box_distance{box, m_background}
     {
+        ERHE_VERIFY(m_trusted_band > 0.0f);
         const glm::ivec3 index_min{glm::floor(box.min / m_voxel_size)};
         const glm::ivec3 index_max{glm::ceil (box.max / m_voxel_size)};
         for (int axis = 0; axis < 3; ++axis) {
@@ -208,6 +210,8 @@ private:
 
     // Step 3: the 512 voxels of one leaf in one batch. The band is abs(g) < L * background, L the
     // leaf's bound (>= 1): where the gradient exceeds 1, a voxel next to the surface has abs(g) > background.
+    // A voxel where f lies beyond the trusted band stays out of the band when no voxel next to a zero
+    // crossing can lie there (L * voxel size below the band): the clamp plateau of a grid function.
     void rasterize_leaf(const openvdb::Coord& leaf_origin, const float lipschitz, Thread_state& state) const
     {
         using Leaf = openvdb::FloatTree::LeafNodeType;
@@ -221,15 +225,18 @@ private:
         m_function.evaluate(state.positions, state.f_values, {}, state.scratch);
         state.statistics.evaluated_point_count += static_cast<std::int64_t>(voxels_per_leaf);
 
-        const float band    = lipschitz * m_background; // infinity: every voxel of the leaf is active
-        bool        in_band = false;
+        const float band           = lipschitz * m_background; // infinity: every voxel of the leaf is active
+        const bool  plateau_culled = (lipschitz * m_voxel_size) < m_trusted_band;
+        std::array<bool, voxels_per_leaf> active{};
+        bool in_band = false;
         for (std::size_t i = 0; i < voxels_per_leaf; ++i) {
             const float f = state.f_values[i];
             const float b = m_box_distance(state.positions[i]);
             const float g = std::max(f, b);
-            if (std::abs(g) < band) {
-                in_band = true;
-            }
+            // g takes f outside the shape, and inside it unless the box cuts there.
+            const bool on_plateau = plateau_culled && ((f >= m_trusted_band) || ((f <= -m_trusted_band) && (b <= f)));
+            active[i] = !on_plateau && (std::abs(g) < band);
+            in_band   = in_band || active[i];
             if ((f < 0.0f) && (b > f) && (std::abs(g) <= m_voxel_size)) {
                 state.clipped = true;
             }
@@ -246,9 +253,8 @@ private:
         Leaf* leaf = state.tree->touchLeaf(leaf_origin);
         ERHE_VERIFY(leaf != nullptr);
         for (openvdb::Index offset = 0; offset < voxels_per_leaf; ++offset) {
-            const float g     = state.f_values[offset];
-            const float value = std::clamp(g * scale, -m_background, m_background);
-            if (std::abs(g) < band) {
+            const float value = std::clamp(state.f_values[offset] * scale, -m_background, m_background);
+            if (active[offset]) {
                 leaf->setValueOn(offset, value);
             } else {
                 leaf->setValueOff(offset, value);
@@ -259,6 +265,7 @@ private:
     const erhe::sdf::Sdf_function& m_function;
     float                          m_voxel_size;
     float                          m_background;
+    float                          m_trusted_band; // get_clamp_distance() of the function
     Box_distance                   m_box_distance;
     glm::ivec3                     m_block_min  {0};
     glm::ivec3                     m_block_count{0};
@@ -274,20 +281,6 @@ void accumulate(Function_rasterize_statistics& sum, const Function_rasterize_sta
 }
 
 } // anonymous namespace
-
-auto get_function_auto_box(
-    const Grid_create_info&        create_info,
-    const erhe::sdf::Sdf_function& function,
-    const erhe::math::Aabb&        unbounded_box
-) -> erhe::math::Aabb
-{
-    const erhe::math::Aabb bounds = function.get_bounds();
-    if (erhe::sdf::is_unbounded(bounds)) {
-        return unbounded_box;
-    }
-    const float background = create_info.voxel_size * static_cast<float>(create_info.narrow_band_width);
-    return erhe::sdf::bounds_grown(bounds, background + create_info.voxel_size);
-}
 
 auto Grid::from_function(
     const Grid_create_info&        create_info,

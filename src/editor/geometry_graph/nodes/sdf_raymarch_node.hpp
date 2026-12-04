@@ -13,7 +13,8 @@ namespace erhe::sdf { class Sdf_function; }
 
 namespace editor {
 
-// The box of sdf_rasterize and sdf_raymarch (doc/editor/geometry_nodes.md "SDF").
+// Voxel size range and narrow band of every SDF grid node, and the box of sdf_rasterize and sdf_raymarch
+// (doc/editor/geometry_nodes.md "SDF").
 constexpr float  sdf_min_voxel_size      = 0.005f;
 constexpr float  sdf_max_voxel_size      = 1.0f;
 constexpr int    sdf_narrow_band_width   = 3;     // half width of the narrow band, in voxels

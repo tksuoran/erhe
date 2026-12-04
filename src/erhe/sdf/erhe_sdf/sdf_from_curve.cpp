@@ -113,6 +113,7 @@ public:
     }
 
 private:
+    // After Inigo Quilez's sdPolygon, https://iquilezles.org/articles/distfunctions2d/
     [[nodiscard]] auto distance(const glm::vec2 q) const -> float
     {
         float     d2       = initial_distance2;
@@ -154,6 +155,18 @@ auto polyline_value(std::initializer_list<glm::vec2> points) -> Sdf_parameter_va
 const std::array<glm::vec2, 4> c_default_square{
     glm::vec2{-0.3f, -0.3f}, glm::vec2{0.3f, -0.3f}, glm::vec2{0.3f, 0.3f}, glm::vec2{-0.3f, 0.3f}
 };
+
+// A regular polygon of sdf_polyline_max_points points, radius 0.4: every slot of the GLSL array.
+auto make_regular_polyline() -> Sdf_parameter_value
+{
+    Sdf_parameter_value value{};
+    value.polyline_value.reserve(sdf_polyline_max_points);
+    for (std::size_t i = 0; i < sdf_polyline_max_points; ++i) {
+        const float angle = (6.28318530718f * static_cast<float>(i)) / static_cast<float>(sdf_polyline_max_points);
+        value.polyline_value.push_back(glm::vec2{0.4f * std::cos(angle), 0.4f * std::sin(angle)});
+    }
+    return value;
+}
 
 } // anonymous namespace
 
@@ -215,6 +228,22 @@ void register_sdf_from_curve(std::vector<Sdf_function_descriptor>& table)
                     {.position = {0.0f, 0.25f, 0.3f}, .distance = 0.176776695f},
                     {.position = {-0.8f, -0.5f, 0.0f}, .distance = 0.3f},
                     {.position = {0.8f, -0.5f, 0.1f}, .distance = 0.3f}
+                }
+            },
+            // The 64-point polygon; (0.5, 0), (0.399, 0) and (-0.45, 0) lie on the scan line of two vertices.
+            Sdf_sample_set{
+                .parameters = {{"points", make_regular_polyline()}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.399518162f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.0999999940f},
+                    {.position = {-0.3f, 0.0f, 0.2f}, .distance = -0.0998795480f},
+                    {.position = {0.38f, 0.02f, 0.0f}, .distance = -0.0189945530f},
+                    {.position = {0.3f, 0.15f, -0.1f}, .distance = -0.0641881377f},
+                    {.position = {0.0f, 0.33f, 0.0f}, .distance = -0.0699156895f},
+                    {.position = {-0.2f, -0.3f, 0.4f}, .distance = -0.0393790752f},
+                    {.position = {0.1f, -0.6f, 0.0f}, .distance = 0.208660766f},
+                    {.position = {-0.45f, 0.0f, 0.0f}, .distance = 0.0499999933f},
+                    {.position = {0.399f, 0.0f, 0.0f}, .distance = -0.000998801435f}
                 }
             }
         }

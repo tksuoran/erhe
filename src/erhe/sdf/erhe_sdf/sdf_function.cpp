@@ -1,6 +1,8 @@
 #include "erhe_sdf/sdf_function.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace erhe::sdf {
 
@@ -14,6 +16,16 @@ auto Sdf_function::get_dimension() const -> int
 auto Sdf_function::get_clamp_distance() const -> float
 {
     return sdf_infinity;
+}
+
+auto clamp_distance_min(const Sdf_function& a, const Sdf_function& b) -> float
+{
+    return std::min(a.get_clamp_distance(), b.get_clamp_distance());
+}
+
+auto clamp_distance_shrunk(const float clamp_distance, const float shift) -> float
+{
+    return std::isinf(clamp_distance) ? clamp_distance : (clamp_distance - std::abs(shift));
 }
 
 auto Sdf_function::evaluate_point(const glm::vec3 position, Sdf_scratch& scratch) const -> glm::vec2

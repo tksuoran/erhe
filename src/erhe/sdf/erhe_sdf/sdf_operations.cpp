@@ -111,6 +111,17 @@ public:
     {
         return false;
     }
+    auto get_clamp_distance() const -> float override
+    {
+        // A mix of a clamped value and any other reads the clamp, whatever the result.
+        if (m_amount == 0.0f) {
+            return m_a->get_clamp_distance();
+        }
+        if (m_amount == 1.0f) {
+            return m_b->get_clamp_distance();
+        }
+        return std::isinf(clamp_distance_min(*m_a, *m_b)) ? sdf_infinity : 0.0f;
+    }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
         const std::string a      = emitter.emit_child(*m_a);
@@ -186,6 +197,10 @@ public:
     {
         return false;
     }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance() * m_min_scale;
+    }
     auto get_dimension() const -> int override
     {
         return m_child->get_dimension();
@@ -252,6 +267,10 @@ public:
     {
         return false;
     }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
+    }
     auto get_dimension() const -> int override
     {
         return m_child->get_dimension();
@@ -310,6 +329,10 @@ public:
     auto is_exact() const -> bool override
     {
         return m_child->is_exact();
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return clamp_distance_shrunk(m_child->get_clamp_distance(), m_radius);
     }
     auto get_dimension() const -> int override
     {
@@ -391,6 +414,10 @@ public:
     auto is_exact() const -> bool override
     {
         return false;
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
     }
     auto get_dimension() const -> int override
     {

@@ -297,6 +297,11 @@ public:
     {
         return false;
     }
+    auto get_clamp_distance() const -> float override
+    {
+        // Both operands within their bands; a smooth blend also reads b up to 5 k / 4 above the result (doc/erhe/sdf.md).
+        return clamp_distance_shrunk(clamp_distance_min(*m_a, *m_b), 1.25f * m_k);
+    }
     auto get_dimension() const -> int override
     {
         // An unconnected operand has no dimension of its own (D6).
@@ -465,20 +470,11 @@ public:
     }
     auto get_bounds() const -> erhe::math::Aabb override
     {
-        // A profile's z extent stays [0, 0].
-        const auto grown = [this](const erhe::math::Aabb& bounds, const float amount) -> erhe::math::Aabb {
-            erhe::math::Aabb result = bounds_grown(bounds, amount);
-            if ((get_dimension() == 2) && !is_unbounded(bounds)) {
-                result.min.z = bounds.min.z;
-                result.max.z = bounds.max.z;
-            }
-            return result;
-        };
         switch (m_operation) {
             case Boolean_operation::unite: {
                 // The polynomial smooth minimum lies up to k / 4 below the minimum.
                 const float growth = 0.25f * m_k;
-                return bounds_union(grown(m_a->get_bounds(), growth), grown(m_b->get_bounds(), growth));
+                return bounds_union(grown_in_plane(m_a->get_bounds(), growth), grown_in_plane(m_b->get_bounds(), growth));
             }
             case Boolean_operation::subtract:  return m_a->get_bounds();
             case Boolean_operation::intersect: return bounds_intersection(m_a->get_bounds(), m_b->get_bounds());
@@ -498,6 +494,18 @@ public:
             case Boolean_operation::intersect: body += "    return sdf3d_smooth_intersection(a, b, " + k + ");\n"; break;
         }
         emitter.set_body(body);
+    }
+
+private:
+    // A profile's z extent stays [0, 0].
+    [[nodiscard]] auto grown_in_plane(const erhe::math::Aabb& bounds, const float amount) const -> erhe::math::Aabb
+    {
+        erhe::math::Aabb result = bounds_grown(bounds, amount);
+        if ((get_dimension() == 2) && !is_unbounded(bounds)) {
+            result.min.z = bounds.min.z;
+            result.max.z = bounds.max.z;
+        }
+        return result;
     }
 };
 
@@ -547,6 +555,10 @@ public:
     auto is_exact() const -> bool override
     {
         return m_child->is_exact();
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
     }
     auto get_dimension() const -> int override
     {
@@ -613,6 +625,10 @@ public:
     auto is_exact() const -> bool override
     {
         return m_child->is_exact();
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
     }
     auto get_dimension() const -> int override
     {
@@ -683,6 +699,10 @@ public:
     auto is_exact() const -> bool override
     {
         return m_child->is_exact();
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance() * m_scale;
     }
     auto get_dimension() const -> int override
     {
@@ -779,6 +799,10 @@ public:
     auto is_exact() const -> bool override
     {
         return false;
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
     }
     auto get_dimension() const -> int override
     {

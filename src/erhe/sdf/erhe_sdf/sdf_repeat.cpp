@@ -250,6 +250,10 @@ public:
     {
         return false;
     }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
+    }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
         emitter.add_library_function(c_sdf_hash_glsl_name, c_sdf_hash_glsl);
@@ -358,6 +362,10 @@ public:
     {
         return false;
     }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
+    }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
         emitter.add_library_function("sdf_circle_repeat", c_glsl_sdf_circle_repeat);
@@ -439,6 +447,15 @@ public:
     auto is_exact() const -> bool override
     {
         return false;
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        const float child = m_child->get_clamp_distance();
+        if ((m_iterations == 0) || std::isinf(child)) {
+            return child;
+        }
+        // Add lowers the value by at most the bounds growth; subtract carves the interior plateau.
+        return (m_mode == Fbm_mode::add) ? clamp_distance_shrunk(child, (2.0f * std::abs(m_scaling)) + (0.5f * m_smoothness)) : 0.0f;
     }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {

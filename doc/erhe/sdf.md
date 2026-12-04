@@ -26,8 +26,7 @@ doc/plans/geometry_graph/sdf3d.md.
   in the xy plane with the z extent [0, 0]; the bounds test of a profile
   compares the xy coordinates only. `emit_glsl(Sdf_glsl_emitter&)` writes
   the GLSL form. `evaluate_point()` is the single-point form for cold code.
-  `get_clamp_distance()` is the distance beyond which `evaluate()` clamps
-  (the narrow band of a grid function), infinity for every other node.
+  `get_clamp_distance()` is the trusted band ("Trusted band").
 - Bounds helpers -- `is_unbounded()`, `bounds_union()`,
   `bounds_intersection()`, `bounds_grown()`, `bounds_transformed()`; each
   keeps an unbounded operand unbounded (intersection returns the other
@@ -117,6 +116,9 @@ value bounds the distance and is not the distance itself:
 - `sdf3d_repeat`: tiles the child in xy cells of 1/rx by 1/ry, z passes through, each cell rotated by hashed random angles scaled by r; seed; unbounded, inexact.
 - `sdf3d_circle_repeat`: c copies around the z axis; bounds are the child box revolved around z; inexact.
 - `sdf3d_fbm`: adds or subtracts octaves of hashed-radius sphere lattices (iterations, smoothness, scaling, seed); bounds grown by 2|scaling| + smoothness/2; inexact, id 0.
+- `sdf2d_ngon`: regular polygon of n sides (radius, rotation, center); exact with Lipschitz 1 for an integer n; a fractional n leaves a partial sector whose seam is a jump (infinite bound across it), inexact.
+- `sdf3d_revolution`: the profile at (distance from the axis - d, position along the axis); the map is 1-Lipschitz, so the bound is the child's; inexact (a profile that crosses the axis).
+- `sdf3d_extrusion`: the profile extruded to half length d along the axis, combined as a box's two axes; exact when the child is, bound max(child, 1).
 
 ## Test inputs
 `make_sdf_test_input(index, dimension)` builds the exact children the
@@ -150,8 +152,34 @@ counts once. A zero-length edge measures to its start. The bounds are the
 points' box with the z extent [0, 0], the id 0. The GLSL form reads the count
 from an int slot and the points two per `vec4` from a 32-slot array, and its
 loop stops at the count. The sample sets are a convex square (the default),
-a clockwise L and a notched square whose probes lie on the scan lines of its
-vertices.
+a clockwise L, a notched square whose probes lie on the scan lines of its
+vertices, and a regular polygon of 64 points that fills the GLSL array.
+
+## Trusted band
+`get_clamp_distance()` is the trusted band `T` of a node: where
+`abs(value) < T` the value is the one the tree would give without the clamp
+of its grid leaves (`Grid_function`, `doc/erhe/voxel.md`); where
+`abs(value) >= T` the clamp-free value has the same sign and a magnitude of
+at least `T`. A tree with no clamped leaf reports infinity. A node computes
+its band from its children's:
+
+| Node | Trusted band |
+|---|---|
+| Domain operations (translate, rotate, twist, bend, elongation, repeat, circle repeat, revolution) | the child's: the value is the child's at a mapped point |
+| `sdf3d_scale`, `sdf3d_scale_xyz` | the child's times the factor (the smallest factor) |
+| `sdf3d_extrusion` | the child's: `max(w.x, w.y)` keeps a plateau of `w.x` a plateau or takes the exact `w.y` |
+| `sdf3d_boolean` | the smaller of the children's (`clamp_distance_min()`) |
+| `sdf3d_smoothboolean` | the smaller of the children's minus `5 k / 4`: the blend lies up to `k / 4` from the minimum and reads the other operand up to `k` above it |
+| `sdf3d_rounded` | the child's minus `abs(r)` (`clamp_distance_shrunk()`) |
+| `sdf3d_fbm` | add: the child's minus `2 abs(scaling) + smoothness / 2`, the most an octave sum lowers the value; subtract: 0, the carved interior reads the plateau |
+| `sdf3d_morph` | the child's at amount 0 or 1; otherwise 0 when a child is clamped: a mix of a plateau and any other value can be anywhere |
+
+A band of 0 or less means the node's parameters use the band up: its values
+near the surface come from the clamp plateau, and its bounds can miss the
+negative region (a rounding wider than the band makes the plateau
+negative). The editor node then gives no output and warns
+(`doc/editor/geometry_nodes.md` "SDF functions"); `Grid::from_function()`
+requires a band above 0.
 
 ## GLSL emitter
 `Sdf_glsl_emitter::emit(root)` returns an `Sdf_glsl_program`: `source`,

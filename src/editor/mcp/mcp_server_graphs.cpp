@@ -152,7 +152,7 @@ namespace {
         };
         const float clamp_distance = function->get_clamp_distance();
         if (std::isfinite(clamp_distance)) {
-            result["clamp_distance"] = clamp_distance; // the narrow band of a grid function
+            result["clamp_distance"] = clamp_distance; // the trusted band below a grid function (doc/erhe/sdf.md)
         }
         if (!erhe::sdf::is_unbounded(bounds)) {
             result["bounds_min"] = {bounds.min.x, bounds.min.y, bounds.min.z};

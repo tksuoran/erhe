@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <span>
 
@@ -235,12 +236,17 @@ void Sdf_curve_profile_node::imgui()
     resolve_reference();
     ImGui::TextUnformatted("Curve");
     std::shared_ptr<erhe::Item_base> value = m_curve_reference.get();
-    const std::string none_text =
-        !m_curve_reference.get_key().name.empty()
-            ? ("(unresolved: " + m_curve_reference.get_key().name + ")")
-            : std::string{"(drop a curve)"};
+    // A stack buffer: the text is built every frame the node is drawn (a long name is truncated).
+    const std::string&    key_name = m_curve_reference.get_key().name;
+    std::array<char, 160> unresolved_text{};
+    const char*           none_text = "(drop a curve)";
+    if (!key_name.empty()) {
+        const fmt::format_to_n_result<char*> written = fmt::format_to_n(unresolved_text.data(), unresolved_text.size() - 1, "(unresolved: {})", key_name);
+        *written.out = '\0';
+        none_text = unresolved_text.data();
+    }
     Item_reference_options options;
-    options.none_text          = none_text.c_str();
+    options.none_text          = none_text;
     options.show_select_button = false; // node-editor content stays out of the global selection (issue #252)
     if (item_reference_imgui(m_context, "##sdf_curve", value, erhe::Item_type::curve, options)) {
         set_curve(std::dynamic_pointer_cast<erhe::scene::Curve>(value));

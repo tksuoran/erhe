@@ -302,7 +302,7 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     // that never evaluated.
     m_preview_built = true;
 
-    const auto& pins = get_output_pins();
+    const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins = get_output_pins();
     if (!pins.empty() && (pins.front().get_key() == Geometry_pin_key::sdf_function)) {
         const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_output(0).get_sdf_function();
         if (function) {

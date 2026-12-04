@@ -362,6 +362,10 @@ public:
     {
         return false; // a profile that crosses the axis or is itself a bound
     }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
+    }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
         const std::string child = emitter.emit_child(*m_child);
@@ -448,6 +452,10 @@ public:
     auto is_exact() const -> bool override
     {
         return m_child->is_exact();
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance(); // max(w.x, w.y) form: a plateau of w.x stays a plateau
     }
     void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
