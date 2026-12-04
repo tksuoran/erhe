@@ -37,13 +37,15 @@ Checks (one PASS / FAIL line each):
    edit of one mesh's vertex positions then Exports one mesh item and one
    Scene item; after undo an Export makes none. get_prepared_status after
    the second Export (nothing missing, matches), after the edit (one mesh
-   item missing, no match) and after undo (two unreferenced items);
-   drop_prepared_items of the unreferenced items (none left, the editor
+   item missing, no match) and after undo (two unreferenced items); a
+   material edit marks the status stale and its Scene item missing, its undo
+   matches again; drop_prepared_items of the unreferenced items (none left, the editor
    asset shrinks) and of the prepared asset (Export copies everything again).
 3. With the source in place, opening the prepared asset opens the source.
 4. With the source moved away, the prepared asset opens as a prepared run
    and render_scene_image matches the source scene's images exactly
    (decoded pixels, bind pose and a sampled animation pose).
+   --only-status runs checks 0 - 4 alone.
 5. The editor's default scene (brush-made, geometry-normative meshes), saved
    and reloaded: its Export writes every mesh as a mesh item (derived
    triangles), no primitive inside the Scene item and no ERHE_geometry,
@@ -133,7 +135,7 @@ Checks (one PASS / FAIL line each):
    byte-identical. No Export leaves a temporary file.
 
 Usage: python3 scripts/prepared_asset_verify.py --editor <headless editor>
-       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation]
+       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-status]
 Exit code 0 = every check passed.
 """
 
@@ -1239,6 +1241,25 @@ def phase_reexport_and_open(args, work, source, source_images, first_status):
             status_text(prepared_status)
         )
         undo_scene_key = status.get("export", {}).get("scene_key")
+        # R3.7: an edit of the Scene item alone (a material value) marks the status stale like a mesh edit.
+        editor.call("edit_material", {"scene_name": scene, "material_name": "red", "roughness": 0.25})
+        editor.wait_idle()
+        editor.wait_frames(NEGATIVE_WINDOW_FRAMES)
+        unrequested = editor.call("get_prepared_status", {"scene_name": scene})
+        check("status after a material edit, before an update is requested: stale, not pending",
+              (unrequested.get("stale") is True) and (unrequested.get("pending") is False),
+              json.dumps({k: unrequested.get(k) for k in ("stale", "pending", "error")}))
+        material_status = editor.status(scene)
+        check("status after a material edit: no mesh item missing, the Scene item missing, the prepared asset does not match",
+              (status_kind(material_status, "local_mesh").get("missing") == 0) and
+              (status_kind(material_status, "scene").get("missing") == 1) and material_status.get("matches") is False,
+              status_text(material_status))
+        editor.call("undo")
+        editor.wait_idle()
+        material_status = editor.status(scene)
+        check("status after the material edit's undo: stale until updated, then matches with the Export's Scene key",
+              material_status.get("matches") is True and (material_status.get("scene_key") == undo_scene_key),
+              status_text(material_status))
         # R3.7: a settings edit changes the Texture keys at the edit (no Refresh), and setting it back asks for the earlier ones (R3.3).
         editor.set_export_settings(scene, {"texture_encoding": "target"})
         encoded_status = editor.status(scene)
@@ -3726,6 +3747,7 @@ def main():
     parser.add_argument("--only-encoding", action="store_true", help="run the texture_encoding checks alone")
     parser.add_argument("--only-multi", action="store_true", help="run the several-files checks alone")
     parser.add_argument("--only-navigation", action="store_true", help="run the navigation checks alone")
+    parser.add_argument("--only-status", action="store_true", help="run the first Export and the re-export, status and open checks alone")
     args = parser.parse_args()
 
     start = time.monotonic()
@@ -3754,6 +3776,8 @@ def main():
             raise SystemExit
         source, images, status, _ = phase_export(args, work)
         source_hit = phase_reexport_and_open(args, work, source, images, status)
+        if args.only_status:
+            raise SystemExit
         phase_quest_target(args, work, source, images, source_hit)
         phase_settings(args, work, source, images, source_hit)
         phase_default_scene(args, work)

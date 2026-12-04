@@ -19,11 +19,9 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's Linux run and a macOS build. Item 35 waits for the
+waits for the user's HDR decisions and a macOS build. Item 35 waits for the
 user's review of its plan.
 
-0. The user rulings on the D8 coder decisions ("Prepared assets" below,
-   `doc/plans/prepared_assets_design.md` D8).
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
 2. LOD follow-ups: `doc/plans/lod_gpu_selection.md` step 6 "Results" and
@@ -202,12 +200,8 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 - `scripts/prepared_asset_bistro_verify.py` compares its images with the
   editor's LOD preset (2 of 32 fail on the Mac's Medium preset, LOD on):
   turn LOD off for its images as `prepared_asset_verify.py` does.
-- User rulings pending on the coder decisions recorded in D8 steps 12, 14
-  and 15 (Scene-item-only edits and material swaps do not mark the status
-  stale; load key uses the Export LOD; what is not loaded from items). Ruled
-  2026-11-07: the status computes on request only; the PVS and world-space
-  bake invalidation stays as it is.
-- Build and test the GL, Metal, Windows and Android trees; D8 step 15 dropped
+- Build and test the Metal and Windows trees (the Linux OpenGL editor and
+  the Quest APK build, 2026-12-04); D8 step 15 dropped
   `<filesystem>` includes from `buffer_info.hpp` and `mesh_optimizer.hpp`,
   which other trees may have relied on transitively. `erhe::asset_store` is
   unbuilt on MSVC.

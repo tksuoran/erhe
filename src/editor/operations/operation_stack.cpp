@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
+#include "assets/prepared_keys.hpp"
 #include "editor_log.hpp"
 #include "level/level_kits.hpp"
 #include "operations/compound_operation.hpp"
@@ -120,7 +121,7 @@ void Operation_stack::queue(const std::shared_ptr<Operation>& operation)
     if (m_group.is_open() && !m_executing && (get_admission(Operation_request::queue) == Operation_admission::execute)) {
         begin_recording();
         operation->execute(m_context);
-        end_recording();
+        end_recording(*operation);
         if (operation->is_refused()) {
             log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
         } else {
@@ -145,10 +146,25 @@ void Operation_stack::begin_recording()
     }
 }
 
-void Operation_stack::end_recording()
+void Operation_stack::end_recording(const Operation& operation)
 {
     m_executing = false;
     m_recording = false;
+    if (!operation.is_refused()) {
+        mark_prepared_status_stale();
+    }
+}
+
+// An operation names no scene, so every open scene's prepared status is
+// marked stale (doc/editor/prepared_assets.md "Status").
+void Operation_stack::mark_prepared_status_stale()
+{
+    if (m_context.app_scenes == nullptr) {
+        return;
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        scene_root->get_prepared_keys().on_change(Prepared_key_change::operation);
+    }
 }
 
 auto Operation_stack::is_recording() const -> bool
@@ -196,7 +212,7 @@ auto Operation_stack::execute_now(const std::shared_ptr<Operation>& operation) -
 
     begin_recording();
     operation->execute(m_context);
-    end_recording();
+    end_recording(*operation);
     if (operation->is_refused()) {
         log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
         return Operation_outcome::refused;
@@ -275,7 +291,7 @@ auto Operation_stack::execute_in_live_edit(const Live_edit_token& token, const s
     }
     begin_recording();
     operation->execute(m_context);
-    end_recording();
+    end_recording(*operation);
     if (operation->is_refused()) {
         log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
         return true;
@@ -327,6 +343,7 @@ auto Operation_stack::cancel_live_edit(Live_edit_token& token) -> bool
     m_executing = true;
     m_live_edit.cancel(m_context);
     m_executing = false;
+    mark_prepared_status_stale();
     return true;
 }
 
@@ -342,6 +359,7 @@ void Operation_stack::abandon_live_edit()
     m_executing = true;
     const std::function<void()> on_abandoned = m_live_edit.abandon(m_context);
     m_executing = false;
+    mark_prepared_status_stale();
     if (on_abandoned) {
         on_abandoned();
     }
@@ -401,7 +419,7 @@ void Operation_stack::update()
         std::shared_ptr<Operation> operation = m_queued[i];
         begin_recording();
         operation->execute(m_context);
-        end_recording();
+        end_recording(*operation);
         if (operation->is_refused()) {
             log_operations->warn("Operation {} refused, not recorded: {}", operation->describe(), operation->get_error());
             continue;
@@ -481,6 +499,7 @@ void Operation_stack::undo()
     m_executing = true;
     operation->undo(m_context);
     m_executing = false;
+    mark_prepared_status_stale();
     m_undone.push_back(operation);
 
     // Every recording path clears m_undone (execute_now, end_group, update),
@@ -599,6 +618,7 @@ void Operation_stack::redo()
     m_executing = true;
     operation->execute(m_context);
     m_executing = false;
+    mark_prepared_status_stale();
     m_executed.push_back(operation);
 }
 

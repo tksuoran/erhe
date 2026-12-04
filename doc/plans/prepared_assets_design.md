@@ -392,9 +392,10 @@ order; 6 needs 5; 8 needs 7; 9 needs 8; 10 needs 8.
     it make the same mesh, BVH and Texture items; Bistro's foreign bake and
     its reopened erhe scene make the same World-space mesh items (R6.1).
     Undoing a mesh add or removal, or setting an export setting back, makes
-    the world-space form available again. Open: the status does not follow
-    edits that change the Scene item alone (a light, a material value, a
-    material's textures); a geometry-normative primitive's hash and the Scene
+    the world-space form available again. Every operation marks the status
+    stale, so edits that change the Scene item alone (a light, a material
+    value, a material's textures) are followed (user ruling 2026-12-04).
+    Open: a geometry-normative primitive's hash and the Scene
     key of a scene changed since its Export need a status job, which holds the
     scene read-only briefly; an erhe file saved before this step keys its
     cores until it is saved again.
@@ -458,8 +459,8 @@ order; 6 needs 5; 8 needs 7; 9 needs 8; 10 needs 8.
     `mcp_server_tests` (windowed editor), the Quest. A default LOD of the
     export settings makes the editor draw the chain Export makes for a
     primitive without a request (as a prepared run does); the request itself
-    is not changed.
-    Open: imports, prefab templates and loads without worker contexts take
+    is not changed (user ruling 2026-12-04: accepted).
+    Open (accepted as known gaps, user ruling 2026-12-04): imports, prefab templates and loads without worker contexts take
     no items; geometry-normative shapes are built from their Geometry (no
     item read at the open); Texture items are not read by the open; shapes
     of equal content are prepared once per shape, not per key; a file of an
@@ -510,9 +511,11 @@ order; 6 needs 5; 8 needs 7; 9 needs 8; 10 needs 8.
     stored 6 mesh and 6 BVH items, and its Save carried none of them. Not
     run: `mcp_server_tests` (windowed editor), the Quest, the OpenGL, Metal,
     Windows and Android builds.
-    Open: the procedural helper geometry of an open (light and camera
-    gizmos) builds its BVHs at every open; a texture whose only
-    image a file named through `ERHE_texture_ktx2` opens without an image.
+    Open (accepted as known gaps, user ruling 2026-12-04): the procedural
+    helper geometry of an open (light and camera gizmos) builds its BVHs at
+    every open; a texture whose only image a file named through
+    `ERHE_texture_ktx2` opens without an image (an older scene opens without
+    a crash; its lost data is accepted).
 
 ## D9 Risks and how the plan meets them
 

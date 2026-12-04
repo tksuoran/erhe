@@ -224,7 +224,8 @@ private:
     [[nodiscard]] auto is_live_edit_owner(const Live_edit_token& token, const char* call) const -> bool;
     void end_live_previews();
     void begin_recording();
-    void end_recording();
+    void end_recording(const Operation& operation);
+    void mark_prepared_status_stale();
 
     App_context&  m_context;
     Undo_command  m_undo_command;

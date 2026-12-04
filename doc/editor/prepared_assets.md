@@ -698,6 +698,11 @@ R8.12). Its change sites, all change-driven:
 - a job that wrote a store: an Export, Bake World-Space Meshes, a drop, a PVS
   bake (every scene's status is marked, since stores are shared, R10.1);
 - a Refresh, or a status asked for another target or prepared asset path.
+- every operation executed, undone or redone, and a live edit cancelled or
+  abandoned (`Operation_stack`): an operation names no scene, so every open
+  scene is marked. This covers the edits that change the Scene item alone
+  (a light, a material value or texture, a node's name or flags); 2026-12-04,
+  user decision.
 
 A change marks the status stale and computes nothing (2026-11-07, user
 decision); the status shown stays the last computed one, flagged stale. An

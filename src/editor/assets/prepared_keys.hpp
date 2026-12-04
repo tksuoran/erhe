@@ -29,7 +29,8 @@ enum class Prepared_key_change : unsigned int
     settings,      // the scene's export settings
     prefab_reload, // the scene's prefab instances were reloaded (R10.6)
     stores,        // an editor asset or a prepared asset was written
-    target         // the status was asked for another target
+    target,        // the status was asked for another target
+    operation      // an operation executed, undone or redone (lights, materials, any edit)
 };
 
 // The status of one scene's stores (doc/editor/prepared_assets.md "Status"):
