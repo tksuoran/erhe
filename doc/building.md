@@ -153,6 +153,7 @@ attempt and the launch must be retried.
 | `ERHE_PHYSICS_LIBRARY` | Physics library | `jolt`, `box3d`, `none` | `jolt` |
 | `ERHE_RAYTRACE_LIBRARY` | Raytrace library | `bvh`, `tinybvh`, `embree`, `none` | `bvh` |
 | `ERHE_MALLOC_LIBRARY` | Memory allocator for C++ `new`/`delete` | `mimalloc`, `jemalloc`, `none` | `none` |
+| `ERHE_VOXEL_LIBRARY` | Voxel / SDF library (`erhe::voxel`, the geometry graph SDF nodes); `openvdb` needs CMake >= 3.24 and brings oneTBB; forced `none` on Android | `openvdb`, `none` | `openvdb` |
 | `ERHE_USD_LIBRARY` | USD support (`erhe::usd`, the `describe_usd_file` MCP tool) | `lightusd`, `none` | `none` |
 | `ERHE_USE_DETOUR` | The editor's navigation mesh (`src/editor/navigation/`) with Recast Navigation's Detour: the mesh, its reading and writing, reachability; forced `OFF` on Android | `ON`, `OFF` | `ON` |
 | `ERHE_USE_RECAST` | The editor's navigation mesh build with Recast Navigation's Recast; needs `ERHE_USE_DETOUR` (configure error otherwise); forced `OFF` on Android | `ON`, `OFF` | `ON` |

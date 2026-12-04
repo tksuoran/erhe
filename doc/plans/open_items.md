@@ -19,8 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions and a macOS build. Item 35 waits for the
-user's go on its revised plan.
+waits for the user's HDR decisions and a macOS build. Item 35 is being built.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -140,8 +139,8 @@ user's go on its revised plan.
     "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
     "Desktop mirror") and the Metal step S7 on macOS.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
-    preview: start at unit 1a; phase 8 follows item 36 V2 and V3, unit 9a
-    the D9 decision (`doc/plans/geometry_graph/sdf3d.md` "Execution").
+    preview: in progress from unit 1a; phase 8 follows item 36 V2 and V3
+    (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. OpenVDB 14 and NanoVDB: OpenVDB log into erhe logging, NanoVDB
     conversion and shader access (V1 - V3); V4 is phase 8 of item 35
     (`doc/plans/geometry_graph/openvdb_sdf.md` "OpenVDB 14 and NanoVDB steps").

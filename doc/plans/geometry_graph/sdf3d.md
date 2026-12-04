@@ -5,6 +5,19 @@ Status: proposed
 Revised 2026-12-04. "Execution" is the run-book for the session that builds
 it.
 
+## Rulings
+
+User, 2026-12-04:
+
+- The integer hash of D4 (no Material Maker look match for `sdf3d_fbm` and
+  repeat randomness), leaving out `variations`, and the head-light and
+  id-palette preview shading are accepted; each is easy to amend later.
+- Phase 9 (material ids, D9) is future work: a new facet attribute is the
+  likely route; unit 9a is not part of this run.
+- The cross-build asset debt of D1 (a graph with `sdf_rasterize` dropped
+  on a `none` build) is future work, outside this plan.
+- The license file location of D12 is accepted.
+
 This plan extends the SDF node section of `doc/editor/geometry_nodes.md` and
 `doc/erhe/voxel.md`. It brings the Material Maker `sdf3d` node family
 (`doc/editor/texture_graph.md` "3D SDF + raymarching" row; sources in
@@ -449,7 +462,6 @@ units in one row of the lane table run at the same time.
 | 7b | `sdf2d_from_curve` | M | `opus` | 7a |
 | 8a | `sdf_function_from_grid`, batch-sample function class, group `grids` | S | `opus` | 4b |
 | 8b | PNanoVDB leaf in the preview | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
-| 9a | `sdf3d_color`, `sdf_material_ids`, group `ids` | M | `opus` | 4b, the D9 decision |
 
 Lanes (main clone, `../erhe-worker-a`, `../erhe-worker-b`; at most two
 coders at once):
@@ -462,7 +474,7 @@ coders at once):
 | 4 | 4b | 5d |
 | 5 | 6a | 7a |
 | 6 | 6b | 7b |
-| 7 | 8a | 9a (when D9 is decided) |
+| 7 | 8a | - |
 | 8 | 8b (after item 36 V2, V3) | - |
 
 The files of two units in one step do not overlap: every descriptor group
@@ -591,3 +603,6 @@ V4 entry of `doc/plans/geometry_graph/openvdb_sdf.md` and item 36 of
 - `sdf3d` in the texture graph: an `erhe::texgen` value type whose
   expression calls the emitted `sdf_map`, from the same descriptor table.
 - Scene lights and shadows on the viewport preview.
+- Phase 9, material ids (D9; ruling of 2026-12-04).
+- Cross-build asset compatibility of graphs with conversion nodes
+  (ruling of 2026-12-04).

@@ -8,7 +8,8 @@ sets. Provides SDF primitives, booleans, offset/smooth filtering, and
 conversion to/from `erhe::geometry::Geometry`. Foundation for SDF geometry
 graph nodes (see doc/plans/geometry_graph/openvdb_sdf.md).
 
-Only built when `ERHE_VOXEL_LIBRARY=openvdb` (CMake option, default `none`).
+Only built when `ERHE_VOXEL_LIBRARY=openvdb` (CMake option, default `openvdb`;
+forced `none` on Android).
 
 ## Key Types
 - `Grid` -- A narrow-band signed distance field over an `openvdb::FloatGrid`.

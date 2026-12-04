@@ -65,7 +65,7 @@ set_option(ERHE_WINDOW_LIBRARY             "Window library to use with erhe. Eit
 set_option(ERHE_XR_LIBRARY                 "XR library to use with erhe. Either openxr, or none"                        "none"     "openxr;none")
 set_option(ERHE_TERMINAL_LIBRARY           "Terminal use with erhe. Either cpp-terminal, or none"                       "none"     "cpp-terminal;none")
 set_option(ERHE_USD_LIBRARY                "USD library to use with erhe. Either lightusd or none"                      "none"     "lightusd;none")
-set_option(ERHE_VOXEL_LIBRARY              "Voxel/SDF library to use with erhe. Either openvdb or none"                 "none"     "openvdb;none")
+set_option(ERHE_VOXEL_LIBRARY              "Voxel/SDF library to use with erhe. Either openvdb or none; forced none on Android" "openvdb" "openvdb;none")
 set_option(ERHE_USE_PRECOMPILED_HEADERS    "Use precompiled headers in erhe"                                            "OFF"      "ON;OFF")
 set_option(ERHE_USE_ASAN                   "Enable AddressSanitizer"                                                    "OFF"      "ON;OFF")
 set_option(ERHE_USE_UBSAN                  "Enable UndefinedBehaviorSanitizer (Clang / GCC / AppleClang)"               "OFF"      "ON;OFF")
@@ -164,6 +164,8 @@ if (ERHE_TARGET_OS_ANDROID)
     set(ERHE_BASIS_ENCODER    OFF       CACHE STRING "" FORCE)
     set(ERHE_USE_DETOUR       OFF       CACHE STRING "" FORCE)
     set(ERHE_USE_RECAST       OFF       CACHE STRING "" FORCE)
+    # OpenVDB needs CMake >= 3.24; the Gradle build runs the SDK's CMake 3.22.
+    set(ERHE_VOXEL_LIBRARY    "none"    CACHE STRING "" FORCE)
 endif ()
 
 if (ERHE_USE_RECAST AND NOT ERHE_USE_DETOUR)
