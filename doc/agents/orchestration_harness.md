@@ -9,16 +9,36 @@ the briefs it wrote, the reviews it did and the decisions it made, and
 nothing that an agent can hold instead (source files, build logs, test
 output, screenshots it did not need to see).
 
+## Planning a large task
+
+The user's setup for a plan of many units (precedent:
+`doc/plans/geometry_graph/nanovdb_preview.md`):
+
+- The interactive session, which is the orchestrator, runs on Opus 5.5
+  at medium effort.
+- Fable writes the plan, asked in these words: "make the plan good for
+  Opus (you) to orchestrate; prepare a harness which optimizes token usage
+  without compromising quality; use a suitable model for coding, but
+  perform a Fable medium review every now and then, not every step."
+- The plan names the coding model of each unit: `sonnet` for a unit the
+  plan specifies down to its interface, `opus` for one that makes design
+  decisions (threading, ownership, a backend path). Its review checkpoints
+  are Fable at medium effort, after a group of units, not after each one;
+  the orchestrator reviews every unit's diff itself.
+- A decision the plan cannot make from the source goes to the user as an
+  open decision with a recommendation, and the answer is recorded in the
+  plan as a ruling before the units it affects start.
+
 ## Roles
 
 - Orchestrator (the interactive session). Reads the plan and the task
   doc, writes one brief per unit of work, launches one coding agent at a
   time, reviews the resulting diff, commits approved work, keeps the
   memory bank and the queue current.
-- Coder (a fresh `Agent` with `model: opus`, `subagent_type:
-  general-purpose`; `opus` because the coder makes design decisions inside
-  its scope, builds and verifies, and its output is the diff the
-  orchestrator reviews). Receives one brief, explores what it needs, edits,
+- Coder (a fresh `Agent` with `subagent_type: general-purpose` and the
+  model the plan names for the unit; `opus` when the plan names none,
+  because the coder makes design decisions inside its scope, builds and
+  verifies, and its output is the diff the orchestrator reviews). Receives one brief, explores what it needs, edits,
   builds, runs the brief's verification, and reports in the fixed format
   below. It leaves its changes uncommitted.
 - Scout (a fresh `Agent` with `subagent_type: Explore`). Answers a
@@ -111,6 +131,14 @@ git worktree:
    record; the memory bank is the orchestrator's job.
 5. The report format (next section) and the rule that the agent commits
    nothing.
+6. Two rules coders otherwise miss. A workaround the coder adds (a retry,
+   a longer timeout, a tolerated state) names its root cause in the
+   report, and the brief asks whether fixing the cause belongs in the
+   unit (`AGENTS.md` "No Band-Aid Fixes"). A check tests its precondition
+   directly (the cache directories are absent, the variable is set),
+   never through a timing or a threshold measured on one driver: such a
+   threshold passes on the machine that set it and fails on the next
+   backend.
 
 ## Coder report format
 
@@ -148,6 +176,18 @@ context; a new agent is started only when the first one has clearly lost
 the thread. Approved work is committed by the orchestrator with the
 agent's proposed message, staging explicit paths and adding the
 attribution trailer.
+
+## Build trees and the final pass
+
+- Every build tree the plan's verification names (the OpenGL tree, the
+  `none` build, the Android build) is built at each review checkpoint,
+  not first in the final pass, and its cached options are compared with
+  what the plan needs (`grep` the `CMakeCache.txt`): a tree configured
+  before a default changed keeps the old value.
+- A final-pass script stops at the first failed build and runs nothing
+  after it: a build that fails before linking leaves the old binaries in
+  place, and the tests that follow report the old code. Before the tests,
+  it checks that each binary is newer than the head commit.
 
 ## Context hygiene for the orchestrator
 
