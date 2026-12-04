@@ -199,10 +199,8 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
 - **SDF functions** (`sdf_function_node`, built in every configuration,
   palette category "SDF Function" with a raspberry pin color): one
   `Sdf_function_node` class serves every descriptor of the `erhe::sdf` table
-  (`doc/erhe/sdf.md`); the factory type name is the descriptor name
-  (`sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`,
-  `sdf3d_smoothboolean`, `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`,
-  `twist`). The payload alternative is
+  (`doc/erhe/sdf.md` "Descriptors" lists them and what each computes); the
+  factory type name is the descriptor name (`sdf3d_sphere`, ...). The payload alternative is
   `shared_ptr<const erhe::sdf::Sdf_function>` on pin key
   `Geometry_pin_key::sdf_function`; `evaluate()` builds one tree node over the
   input trees, so a function is graph topology plus parameter values and is
