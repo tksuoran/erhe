@@ -554,6 +554,9 @@ After each commit the orchestrator removes the done unit's row from
 
 ## Later
 
+- Viewport preview checks that `--only-preview` lacks: the near-plane cut
+  with the camera inside a shape, a box past the far plane (depth clamp),
+  and the skip of a zero-scale transform.
 - A GPU rasterize path, if the samples-per-second log of
   `Sdf_glsl.cross_check` and a profile of `sdf_rasterize` show sampling to
   dominate a real graph's evaluation; D10 lists what it has to solve.
