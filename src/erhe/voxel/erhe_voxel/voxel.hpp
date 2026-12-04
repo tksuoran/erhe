@@ -6,12 +6,15 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 
 namespace erhe::geometry { class Geometry; }
+namespace erhe::sdf      { class Sdf_function; }
 
 namespace erhe::voxel {
 
 class Grid_impl;
+class Function_rasterize_result;
 
 // PicoGK-style level-set contract (doc/erhe/voxel.md):
 // uniform voxel size, axis-aligned linear transform, narrow-band signed
@@ -58,6 +61,13 @@ public:
         const erhe::geometry::Geometry& geometry
     ) -> Grid;
 
+    // Rasterize g = max(function, distance to box shrunk by the band) into a level set (doc/erhe/voxel.md).
+    [[nodiscard]] static auto from_function(
+        const Grid_create_info&        create_info,
+        const erhe::sdf::Sdf_function& function,
+        const erhe::math::Aabb&        box
+    ) -> Function_rasterize_result;
+
     // Extract the zero isosurface into (an empty) destination Geometry as
     // quad-dominant polygon facets. adaptivity in [0, 1]: 0 = uniform quads,
     // higher values simplify flat regions.
@@ -80,6 +90,7 @@ public:
     [[nodiscard]] auto get_voxel_size        () const -> float;
     [[nodiscard]] auto get_background        () const -> float; // narrow band half width in world units
     [[nodiscard]] auto sample                (glm::vec3 position) const -> float; // trilinear signed distance, clamped to +/- background
+    void sample(std::span<const glm::vec3> positions, std::span<float> distances) const; // batch form, one accessor per call
     [[nodiscard]] auto get_volume            () const -> float; // world units cubed
     [[nodiscard]] auto get_active_voxel_count() const -> std::int64_t;
     [[nodiscard]] auto get_memory_usage      () const -> std::int64_t; // bytes
@@ -90,5 +101,31 @@ private:
 
     std::unique_ptr<Grid_impl> m_impl;
 };
+
+class Function_rasterize_statistics
+{
+public:
+    std::int64_t block_count          {0}; // 32^3 voxel blocks covering the box
+    std::int64_t kept_block_count     {0};
+    std::int64_t kept_leaf_count      {0}; // 8^3 voxel leaves whose voxels were evaluated
+    std::int64_t written_leaf_count   {0}; // leaves with a value inside the band
+    std::int64_t evaluated_point_count{0}; // block and leaf centers and voxels passed to evaluate()
+};
+
+class Function_rasterize_result
+{
+public:
+    Grid                          grid;
+    bool                          clipped{false}; // the box cut the shape (doc/erhe/voxel.md)
+    Function_rasterize_statistics statistics{};
+};
+
+// Auto box of from_function(): the function bounds grown by the band plus one voxel,
+// or unbounded_box when the function is unbounded.
+[[nodiscard]] auto get_function_auto_box(
+    const Grid_create_info&        create_info,
+    const erhe::sdf::Sdf_function& function,
+    const erhe::math::Aabb&        unbounded_box
+) -> erhe::math::Aabb;
 
 } // namespace erhe::voxel

@@ -6,6 +6,7 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     erhe_voxel/grid_function.cpp
     erhe_voxel/grid_function.hpp
+    erhe_voxel/grid_impl.hpp
     erhe_voxel/sdf_rasterize.cpp
     erhe_voxel/voxel.cpp
     erhe_voxel/voxel.hpp

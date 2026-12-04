@@ -14,6 +14,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (`get_sdf_function_descriptors()`, `find_sdf_function_descriptor()`, `Sdf_parameter_values`, `make_sdf_test_input()`)
   with `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`,
   `sdf3d_rotate`, `sdf3d_scale` and `twist` (`doc/erhe/sdf.md`).
+- `erhe::voxel`: `Grid::from_function()` rasterizes an `erhe::sdf::Sdf_function` over a box into a level set and
+  returns `Function_rasterize_result` (grid, `clipped`, `Function_rasterize_statistics`); `get_function_auto_box()`;
+  batch `Grid::sample(positions, distances)` (`doc/erhe/voxel.md` "Rasterizing a function").
 - `erhe::renderer`: `Debug_renderer_config::write_depth` - the bucket's visible pass writes depth
   (`doc/erhe/renderer.md` "Notes").
 - `erhe::window`: `Window_configuration::prefer_high_dynamic_range` - the OpenGL SDL window requests a float (scRGB)

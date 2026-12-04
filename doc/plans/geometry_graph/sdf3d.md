@@ -447,7 +447,6 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 2a | Phase 2 | M | `opus` | - |
 | 3a | Phase 3 | M | `opus` | - |
 | 4a | Payload, pin key, `Sdf_function_node`, factory, palette, round trips, verify script with group `nodes` | L | `opus` | - |
 | 4b | `sdf_rasterize` node, group `rasterize` | S | `opus` | 2a, 4a |

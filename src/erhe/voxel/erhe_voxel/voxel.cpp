@@ -1,4 +1,5 @@
 #include "erhe_voxel/voxel.hpp"
+#include "erhe_voxel/grid_impl.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_verify/verify.hpp"
@@ -23,55 +24,9 @@
 #include <openvdb/tools/MeshToVolume.h>
 #include <openvdb/tools/VolumeToMesh.h>
 
-#include <mutex>
 #include <vector>
 
 namespace erhe::voxel {
-
-namespace {
-
-// openvdb::initialize() is idempotent but not free; run it once.
-void ensure_openvdb_initialized()
-{
-    static std::once_flag once{};
-    std::call_once(once, [](){ openvdb::initialize(); });
-}
-
-[[nodiscard]] auto make_transform(const float voxel_size) -> openvdb::math::Transform::Ptr
-{
-    return openvdb::math::Transform::createLinearTransform(static_cast<double>(voxel_size));
-}
-
-} // anonymous namespace
-
-class Grid_impl
-{
-public:
-    Grid_impl(openvdb::FloatGrid::Ptr grid, const int narrow_band_width)
-        : m_grid             {grid}
-        , m_narrow_band_width{narrow_band_width}
-    {
-        ERHE_VERIFY(m_grid);
-        m_grid->setGridClass(openvdb::GRID_LEVEL_SET);
-    }
-
-    [[nodiscard]] auto grid() const -> openvdb::FloatGrid::Ptr
-    {
-        return m_grid;
-    }
-    [[nodiscard]] auto narrow_band_width() const -> int
-    {
-        return m_narrow_band_width;
-    }
-    [[nodiscard]] auto voxel_size() const -> float
-    {
-        return static_cast<float>(m_grid->voxelSize().x());
-    }
-
-private:
-    openvdb::FloatGrid::Ptr m_grid;
-    int                     m_narrow_band_width;
-};
 
 Grid::Grid(const Grid_create_info& create_info)
 {
@@ -301,6 +256,20 @@ auto Grid::sample(const glm::vec3 position) const -> float
             static_cast<double>(position.z)
         }
     );
+}
+
+void Grid::sample(const std::span<const glm::vec3> positions, const std::span<float> distances) const
+{
+    ERHE_VERIFY(distances.size() == positions.size());
+    using Accessor = openvdb::FloatGrid::ConstAccessor;
+    const Accessor accessor = m_impl->grid()->getConstAccessor();
+    const openvdb::tools::GridSampler<Accessor, openvdb::tools::BoxSampler> sampler{accessor, m_impl->grid()->transform()};
+    for (std::size_t i = 0, end = positions.size(); i < end; ++i) {
+        const glm::vec3 p = positions[i];
+        distances[i] = sampler.wsSample(
+            openvdb::Vec3R{static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.z)}
+        );
+    }
 }
 
 auto Grid::get_volume() const -> float
