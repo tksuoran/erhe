@@ -110,6 +110,12 @@ void Graph_editor_window_base::background_context_menu_extra_items()
 {
 }
 
+auto Graph_editor_window_base::get_palette_categories() -> const std::vector<Palette_category>&
+{
+    build_palette();
+    return m_palette_categories;
+}
+
 void Graph_editor_window_base::add_all_palette_nodes()
 {
     build_palette();

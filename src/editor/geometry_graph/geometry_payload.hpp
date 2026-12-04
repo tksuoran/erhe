@@ -9,6 +9,7 @@
 
 namespace erhe::geometry  { class Geometry; }
 namespace erhe::primitive { class Material; }
+namespace erhe::sdf       { class Sdf_function; }
 namespace erhe::voxel     { class Grid; }
 
 namespace editor {
@@ -31,6 +32,7 @@ public:
     static constexpr std::size_t points      = 9;
     static constexpr std::size_t instances   = 10;
     static constexpr std::size_t sdf         = 11;
+    static constexpr std::size_t sdf_function = 12;
 };
 
 // Points scattered on a surface, flowing through "points" pins
@@ -79,7 +81,8 @@ public:
         std::shared_ptr<erhe::primitive::Material>,
         std::shared_ptr<Point_cloud>,
         std::shared_ptr<Geometry_instances>,
-        std::shared_ptr<erhe::voxel::Grid>
+        std::shared_ptr<erhe::voxel::Grid>,
+        std::shared_ptr<const erhe::sdf::Sdf_function>
     >;
 
     [[nodiscard]] auto has_value    () const -> bool;
@@ -94,6 +97,7 @@ public:
     [[nodiscard]] auto get_points   () const -> std::shared_ptr<Point_cloud>;
     [[nodiscard]] auto get_instances() const -> std::shared_ptr<Geometry_instances>;
     [[nodiscard]] auto get_sdf      () const -> std::shared_ptr<erhe::voxel::Grid>;
+    [[nodiscard]] auto get_sdf_function() const -> std::shared_ptr<const erhe::sdf::Sdf_function>;
 
     // Accumulation used when multiple links feed one input pin:
     // - empty += x adopts x
@@ -101,6 +105,7 @@ public:
     // - geometries merge into a newly allocated combined geometry
     // - point clouds and instances concatenate into newly allocated sets
     // - SDF grids union into a newly allocated grid (matching voxel sizes only)
+    // - SDF functions union into a new tree node referencing both trees
     // - materials keep the first connected value
     auto operator+=(const Geometry_payload& rhs) -> Geometry_payload&;
 

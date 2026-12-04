@@ -45,6 +45,7 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/xform.hpp"
+#include "erhe_sdf/sdf_descriptor.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
@@ -611,6 +612,17 @@ void Geometry_graph_window::build_palette()
         (operations_it != m_palette_categories.end()) ? operations_it + 1 : m_palette_categories.end(),
         std::move(conway_category)
     );
+
+    // "SDF Function" before "Values", one entry per erhe::sdf descriptor in table order.
+    Palette_category sdf_function_category{.name = "SDF Function", .entries = {}};
+    for (const erhe::sdf::Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
+        sdf_function_category.entries.push_back(Palette_entry{.type_name = descriptor.name, .label = descriptor.label});
+    }
+    const auto values_it = std::find_if(
+        m_palette_categories.begin(), m_palette_categories.end(),
+        [](const Palette_category& category) { return category.name == "Values"; }
+    );
+    m_palette_categories.insert(values_it, std::move(sdf_function_category));
 }
 
 auto Geometry_graph_window::is_evaluation_run_done() -> bool

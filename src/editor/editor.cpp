@@ -100,6 +100,7 @@
 #include "experiments/sheet_window.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "graph/graph_window.hpp"
 #include "graph_editor/graph_editor_palette_window.hpp"
 #include "graph/node_properties.hpp"
@@ -6360,12 +6361,13 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
     std::exit(EXIT_FAILURE);
 #endif
 
-    // Descriptor-driven property registrations (texture graph node
-    // parameters): the descriptors are function-local statics, so this
+    // Descriptor-driven property registrations (texture graph and SDF
+    // function node parameters): the descriptors are function-local statics, so this
     // cannot ride C++ static initialization; here we are still
     // single-threaded, which is the registry's write-window invariant
     // (property-system D3 / R12).
     register_texture_graph_properties();
+    register_sdf_function_properties();
 
     erhe::time::sleep_initialize();
     erhe::physics::initialize_physics_system();

@@ -31,8 +31,9 @@ texture graph).
 **Payload.** `Geometry_payload` (`geometry_payload.{hpp,cpp}`) is a variant
 carrying `shared_ptr<erhe::geometry::Geometry>`, float, `glm::vec3`,
 `glm::vec4`, `glm::mat4`, int, bool, `shared_ptr<erhe::primitive::Material>`,
-`Point_cloud` (parallel position and normal arrays) and `Geometry_instances`
-(entries of shared source geometry plus per-instance transforms). Each payload
+`Point_cloud` (parallel position and normal arrays), `Geometry_instances`
+(entries of shared source geometry plus per-instance transforms), an SDF grid
+and an SDF function (see "SDF" below). Each payload
 type has its own pin key, and `erhe::graph::Graph::connect()` enforces key
 equality, so a geometry pin only connects to a geometry pin.
 
@@ -113,6 +114,26 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   are never serialized: they are always re-evaluated from parameters. Grids
   flow only through payloads, so the shadow-clone snapshot model needs no extra
   hooks and the OpenVDB operations are safe on the evaluation worker.
+- **SDF functions** (`sdf_function_node`, built in every configuration,
+  palette category "SDF Function" with a raspberry pin color): one
+  `Sdf_function_node` class serves every descriptor of the `erhe::sdf` table
+  (`doc/erhe/sdf.md`); the factory type name is the descriptor name
+  (`sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`,
+  `sdf3d_smoothboolean`, `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`,
+  `twist`). The payload alternative is
+  `shared_ptr<const erhe::sdf::Sdf_function>` on pin key
+  `Geometry_pin_key::sdf_function`; `evaluate()` builds one tree node over the
+  input trees, so a function is graph topology plus parameter values and is
+  never serialized. The pins are the descriptor's function inputs (single or
+  multi link as the descriptor states), then one value input pin per float
+  or vec3 parameter, which overrides the parameter while connected. Multi-link
+  accumulation on a function pin is a union: an `sdf3d_boolean` tree node with
+  operation Union. A function input of a dimension the descriptor does not
+  accept (a 2D profile on a 3D input) gives no output, and the node shows a
+  warning derived from the input payload. Enum parameters use
+  `imgui_index_stepper` with the value label. `register_sdf_function_properties()`
+  (called from `run_editor()`) registers every descriptor parameter as a
+  property of a per-descriptor owner subtype.
 - **Parameterless operations share one class**: triangulate, normalize, reverse
   and repair are instances of `Geometry_unary_operation_node` (a label plus a
   function pointer) rather than four near-identical classes.
@@ -210,10 +231,13 @@ The geometry graph is fully scriptable over the in-editor MCP server:
 `get_geometry_graph`, `geometry_graph_add_node`, `geometry_graph_remove_node`,
 `geometry_graph_set_parameter`, `geometry_graph_connect`,
 `geometry_graph_disconnect`, `geometry_graph_save`, `geometry_graph_load`,
-`geometry_graph_clear`. Every mutation is undoable and re-evaluates the graph
+`geometry_graph_clear`, `get_geometry_graph_palette` (the palette categories
+and their factory type names). Every mutation is undoable and re-evaluates the graph
 immediately, with no window visibility needed. `get_geometry_graph` and
 `geometry_graph_add_node` report each node's current `parameters` object and
-per-output vertex / facet / point / instance counts;
+per-output vertex / facet / point / instance counts (for an SDF function its
+dimension, exactness, bounds and the distances at four fixed probe points)
+and each pin's `multi_link` flag;
 `geometry_graph_set_parameter` accepts the same shape with partial updates
 (an omitted key keeps its current value).
 
@@ -234,6 +258,12 @@ error, no link, no undo entry, evaluation settles), error-path serialization
 including group asset errors, nested groups and the self-reference depth guard,
 out-of-range parameter abuse, output physics edge cases, and screenshot
 checkpoints. A new node type must gain its row in the sweep.
+
+`scripts/sdf_function_verify.py` covers the SDF function nodes with its own
+headless editor; `--only-nodes` adds every type of the "SDF Function" palette
+category, connects its function inputs, edits its first parameter with undo /
+redo, checks a value pin and the multi-link union, and round-trips the graph
+through a scene save and load.
 
 ---
 
@@ -428,6 +458,7 @@ src/editor/geometry_graph/
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         passthrough_node
+        sdf_function_node                 -- one class for every erhe::sdf function descriptor
         sdf_nodes                         -- ERHE_VOXEL_LIBRARY=openvdb only
         subdivide_node                    -- Catmull-Clark / sqrt3, iteration count
         transform_from_node               -- doc/editor/geometry_graph_transform_from_node.md

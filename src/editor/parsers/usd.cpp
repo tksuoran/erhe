@@ -1143,7 +1143,7 @@ constexpr Usd_save_slot c_usd_save_slots[] = {
 // The USD value type of a geometry graph pin, from the payload kind each
 // Geometry_pin_key names (doc/erhe/usd_compatibility.md, "Geometry node graphs"):
 // the value pins take the USD type of their value, and the opaque payload
-// pins - geometry, points, instances, sdf, material - are `token`, an erhe
+// pins - geometry, points, instances, sdf, sdf function, material - are `token`, an erhe
 // payload having no USD value and the connection being what matters.
 [[nodiscard]] auto usd_geometry_pin_type(const std::size_t pin_key, const std::string& owner) -> std::string
 {
@@ -1158,7 +1158,8 @@ constexpr Usd_save_slot c_usd_save_slots[] = {
         case Geometry_pin_key::material:
         case Geometry_pin_key::points:
         case Geometry_pin_key::instances:
-        case Geometry_pin_key::sdf:         return "token";
+        case Geometry_pin_key::sdf:
+        case Geometry_pin_key::sdf_function: return "token";
         default: break;
     }
     log_parsers->warn(

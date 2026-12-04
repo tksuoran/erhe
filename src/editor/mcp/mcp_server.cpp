@@ -1195,6 +1195,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "open_four_view",                 &Mcp_server::action_open_four_view                },
         { "get_four_views",                 &Mcp_server::query_four_views                     },
         { "get_geometry_graph",             &Mcp_server::query_geometry_graph                 },
+        { "get_geometry_graph_palette",     &Mcp_server::query_geometry_graph_palette         },
         { "set_geometry_graph_target",      &Mcp_server::action_set_geometry_graph_target     },
         { "geometry_graph_add_node",        &Mcp_server::action_geometry_graph_add_node       },
         { "geometry_graph_remove_node",     &Mcp_server::action_geometry_graph_remove_node    },

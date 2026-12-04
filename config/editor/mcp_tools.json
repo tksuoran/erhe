@@ -12045,12 +12045,20 @@
     "name": "set_gizmo_visibility"
   },
   {
-    "description": "List the geometry node graph the Geometry Graph window currently targets: nodes with ids, type labels, input/output pins (slot, key, name, connection count), per-output payload summaries (geometry vertex/facet counts, point/instance counts, scalar values) and all links. 'selected' is true when the window has a target (a Graph Mesh asset). Waits for any background graph evaluation to finish, so the payloads reflect all previously issued mutations.",
+    "description": "List the geometry node graph the Geometry Graph window currently targets: nodes with ids, type labels, input/output pins (slot, key, name, connection count), per-output payload summaries (geometry vertex/facet counts, point/instance counts, scalar values; for an SDF function its dimension, exactness, bounds and the distances at four fixed probe points) and all links. 'selected' is true when the window has a target (a Graph Mesh asset). Waits for any background graph evaluation to finish, so the payloads reflect all previously issued mutations.",
     "inputSchema": {
       "properties": {},
       "type": "object"
     },
     "name": "get_geometry_graph"
+  },
+  {
+    "description": "List the Geometry Graph window's node palette: categories in palette order, each with its entries (factory type name accepted by geometry_graph_add_node, and label). The 'SDF Function' category lists one type per erhe::sdf function descriptor.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "get_geometry_graph_palette"
   },
   {
     "description": "Point the Geometry Graph window (and the geometry_graph_* tools) at a Graph Mesh asset by name, or clear the target with an empty/omitted name. This replaces the old 'select the asset to edit it' behaviour - the window no longer follows the global selection (issue #252).",

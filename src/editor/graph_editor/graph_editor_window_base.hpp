@@ -121,7 +121,6 @@ public:
     // context menu, and the texture_graph_add_all MCP tool, share one path.
     void add_all_palette_nodes();
 
-protected:
     // One selectable palette entry (a spawnable node type).
     class Palette_entry
     {
@@ -136,6 +135,11 @@ protected:
         std::string                name;
         std::vector<Palette_entry> entries;
     };
+
+    // The palette, built on first use (the get_geometry_graph_palette MCP tool).
+    [[nodiscard]] auto get_palette_categories() -> const std::vector<Palette_category>&;
+
+protected:
 
     // Searchable, categorized node palette: a filter box and one collapsing
     // header per category whose selectables spawn a node. Payload-blind - it

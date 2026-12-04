@@ -28,6 +28,8 @@
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
+
+#include "erhe_sdf/sdf_function.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "windows/editor_windows.hpp"
@@ -78,7 +80,8 @@ namespace {
         {"slot",        pin.get_slot()},
         {"key",         pin.get_key()},
         {"name",        std::string{pin.get_name()}},
-        {"link_count",  pin.get_links().size()}
+        {"link_count",  pin.get_links().size()},
+        {"multi_link",  pin.allows_multiple_links()}
     };
 }
 
@@ -123,6 +126,34 @@ namespace {
         };
     }
 #endif
+    const std::shared_ptr<const erhe::sdf::Sdf_function> function = payload.get_sdf_function();
+    if (function) {
+        // Distances at fixed probe points fingerprint the function, so a script sees an edit take effect.
+        static constexpr glm::vec3 c_probe_points[] = {
+            glm::vec3{ 0.0f,   0.0f,  0.0f},
+            glm::vec3{ 0.25f,  0.15f, 0.1f},
+            glm::vec3{-0.2f,   0.3f, -0.1f},
+            glm::vec3{ 0.1f,  -0.25f, 0.3f}
+        };
+        erhe::sdf::Sdf_scratch scratch;
+        json probe_distances = json::array();
+        for (const glm::vec3& point : c_probe_points) {
+            probe_distances.push_back(function->evaluate_point(point, scratch).x);
+        }
+        const erhe::math::Aabb bounds = function->get_bounds();
+        json result{
+            {"type",            "sdf_function"},
+            {"dimension",       function->get_dimension()},
+            {"exact",           function->is_exact()},
+            {"bounded",         !erhe::sdf::is_unbounded(bounds)},
+            {"probe_distances", probe_distances}
+        };
+        if (!erhe::sdf::is_unbounded(bounds)) {
+            result["bounds_min"] = {bounds.min.x, bounds.min.y, bounds.min.z};
+            result["bounds_max"] = {bounds.max.x, bounds.max.y, bounds.max.z};
+        }
+        return result;
+    }
     if (!payload.has_value()) {
         return json{{"type", "empty"}};
     }
@@ -148,6 +179,7 @@ namespace {
     json result{
         {"id",              node.get_id()},
         {"name",            node.get_name()},
+        {"type",            node.get_factory_type_name()},
         {"parameters",      parameters},
         {"inputs",          inputs},
         {"outputs",         outputs},
@@ -309,6 +341,26 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
     result["graph_mesh_id"]   = graph_mesh->get_id();
     result["display_node_id"] = graph_mesh->graph().get_display_node_id();
     result["ghost_node_id"]   = graph_mesh->graph().get_ghost_node_id();
+    return make_json_content(result).dump();
+}
+
+auto Mcp_server::query_geometry_graph_palette(const json& args) -> std::string
+{
+    static_cast<void>(args);
+    Geometry_graph_window* window = m_context.geometry_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Geometry graph window not available");
+    }
+    json categories = json::array();
+    for (const Graph_editor_window_base::Palette_category& category : window->get_palette_categories()) {
+        json entries = json::array();
+        for (const Graph_editor_window_base::Palette_entry& entry : category.entries) {
+            entries.push_back(json{{"type", entry.type_name}, {"label", entry.label}});
+        }
+        categories.push_back(json{{"name", category.name}, {"entries", entries}});
+    }
+    json result;
+    result["categories"] = categories;
     return make_json_content(result).dump();
 }
 

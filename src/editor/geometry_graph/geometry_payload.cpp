@@ -3,6 +3,11 @@
 #include "geometry_graph/geometry_graph_node.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_sdf/sdf_descriptor.hpp"
+#include "erhe_sdf/sdf_function.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <span>
 
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "erhe_voxel/voxel.hpp"
@@ -80,6 +85,30 @@ auto Geometry_payload::get_sdf() const -> std::shared_ptr<erhe::voxel::Grid>
     const std::shared_ptr<erhe::voxel::Grid>* sdf = std::get_if<std::shared_ptr<erhe::voxel::Grid>>(&value);
     return (sdf != nullptr) ? *sdf : std::shared_ptr<erhe::voxel::Grid>{};
 }
+
+auto Geometry_payload::get_sdf_function() const -> std::shared_ptr<const erhe::sdf::Sdf_function>
+{
+    const std::shared_ptr<const erhe::sdf::Sdf_function>* function = std::get_if<std::shared_ptr<const erhe::sdf::Sdf_function>>(&value);
+    return (function != nullptr) ? *function : std::shared_ptr<const erhe::sdf::Sdf_function>{};
+}
+
+namespace {
+
+// Union of two function trees: the sdf3d_boolean descriptor with op Union (index 0).
+[[nodiscard]] auto make_sdf_function_union(
+    const std::shared_ptr<const erhe::sdf::Sdf_function>& lhs,
+    const std::shared_ptr<const erhe::sdf::Sdf_function>& rhs
+) -> std::shared_ptr<const erhe::sdf::Sdf_function>
+{
+    const erhe::sdf::Sdf_function_descriptor* boolean = erhe::sdf::find_sdf_function_descriptor("sdf3d_boolean");
+    ERHE_VERIFY(boolean != nullptr);
+    erhe::sdf::Sdf_parameter_values parameters{*boolean};
+    parameters.set_value("op", erhe::sdf::Sdf_parameter_value{.int_value = 0});
+    const std::shared_ptr<const erhe::sdf::Sdf_function> operands[2] = {lhs, rhs};
+    return boolean->make(std::span<const std::shared_ptr<const erhe::sdf::Sdf_function>>{operands}, parameters);
+}
+
+} // anonymous namespace
 
 auto Geometry_instances::instance_count() const -> std::size_t
 {
@@ -188,6 +217,23 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
     }
     if (std::holds_alternative<glm::vec4>(value) && std::holds_alternative<glm::vec4>(rhs.value)) {
         value = std::get<glm::vec4>(value) + std::get<glm::vec4>(rhs.value);
+        return *this;
+    }
+
+    if (std::holds_alternative<std::shared_ptr<const erhe::sdf::Sdf_function>>(value) &&
+        std::holds_alternative<std::shared_ptr<const erhe::sdf::Sdf_function>>(rhs.value)
+    ) {
+        // Union into a new tree node; both trees stay shared and unmodified.
+        const std::shared_ptr<const erhe::sdf::Sdf_function> lhs_function = get_sdf_function();
+        const std::shared_ptr<const erhe::sdf::Sdf_function> rhs_function = rhs.get_sdf_function();
+        if (!lhs_function) {
+            value = rhs.value;
+            return *this;
+        }
+        if (!rhs_function) {
+            return *this;
+        }
+        value = make_sdf_function_union(lhs_function, rhs_function);
         return *this;
     }
 

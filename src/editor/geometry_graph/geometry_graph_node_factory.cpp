@@ -19,6 +19,7 @@
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
 #endif
+#include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/transform_from_node.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
@@ -29,6 +30,7 @@
 #include "erhe_geometry/operation/repair.hpp"
 #include "erhe_geometry/operation/reverse.hpp"
 #include "erhe_geometry/operation/triangulate.hpp"
+#include "erhe_sdf/sdf_descriptor.hpp"
 
 namespace editor {
 
@@ -82,6 +84,13 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
                 node = std::make_shared<Conway_node>(info.operation);
                 break;
             }
+        }
+    }
+    if (!node) {
+        // SDF function nodes, one type per erhe::sdf descriptor (the descriptor name).
+        const erhe::sdf::Sdf_function_descriptor* descriptor = erhe::sdf::find_sdf_function_descriptor(type_name);
+        if (descriptor != nullptr) {
+            node = std::make_shared<Sdf_function_node>(*descriptor);
         }
     }
     if (node) {
