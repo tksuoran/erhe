@@ -312,7 +312,6 @@ private:
     std::unique_ptr<ax::NodeEditor::EditorContext>    m_node_editor;
     bool                                              m_focus_requested{false};
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight
-    std::unique_ptr<Sdf_raymarch_renderer>            m_sdf_raymarch_renderer; // created by the first sdf_function thumbnail
     int                                               m_spawn_count{0};
     // Reused scratch for the target selector's picker (cleared + refilled each frame).
     std::vector<std::shared_ptr<erhe::Item_base>>     m_target_candidates;

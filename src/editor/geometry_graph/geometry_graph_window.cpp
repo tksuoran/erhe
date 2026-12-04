@@ -26,6 +26,7 @@
 #include "operations/compound_operation.hpp"
 #include "operations/operation_stack.hpp"
 #include "preview/brush_preview.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/selection_tool.hpp"
@@ -554,10 +555,10 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "boolean", .label = "Boolean"}
             }
         },
-#if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
         Palette_category{
             .name    = "SDF",
             .entries = {
+#if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
                 Palette_entry{.type_name = "sdf_sphere",  .label = "SDF Sphere"},
                 Palette_entry{.type_name = "sdf_capsule", .label = "SDF Capsule"},
                 Palette_entry{.type_name = "voxelize",    .label = "Voxelize"},
@@ -565,10 +566,11 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "sdf_offset",  .label = "SDF Offset"},
                 Palette_entry{.type_name = "sdf_smooth",  .label = "SDF Smooth"},
                 Palette_entry{.type_name = "sdf_rasterize", .label = "SDF Rasterize"},
-                Palette_entry{.type_name = "sdf_mesh",    .label = "SDF Mesh"}
+                Palette_entry{.type_name = "sdf_mesh",    .label = "SDF Mesh"},
+#endif
+                Palette_entry{.type_name = "sdf_raymarch", .label = "SDF Raymarch"}
             }
         },
-#endif
         Palette_category{
             .name    = "Values",
             .entries = {
@@ -827,6 +829,14 @@ void Geometry_graph_window::finish_evaluation()
         if (live_node->get_preview_sdf() && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
             prepare_sdf_preview(*live_node);
         }
+        Sdf_raymarch_node* live_raymarch   = dynamic_cast<Sdf_raymarch_node*>(live_node);
+        Sdf_raymarch_node* shadow_raymarch = dynamic_cast<Sdf_raymarch_node*>(shadow_node);
+        if ((live_raymarch != nullptr) && (shadow_raymarch != nullptr) && live_raymarch->take_evaluated(*shadow_raymarch)) {
+            // Published to the asset; compiled here, before the bound nodes take it below.
+            if (live_raymarch->get_published() && (m_app_context.sdf_raymarch_renderer != nullptr)) {
+                live_raymarch->set_status(m_app_context.sdf_raymarch_renderer->prepare_viewport(*live_raymarch->get_published()));
+            }
+        }
         Geometry_output_node* live_output   = dynamic_cast<Geometry_output_node*>(live_node);
         Geometry_output_node* shadow_output = dynamic_cast<Geometry_output_node*>(shadow_node);
         if ((live_output != nullptr) && (shadow_output != nullptr)) {
@@ -1018,11 +1028,11 @@ void Geometry_graph_window::set_node_previews_enabled(const bool enabled)
 
 void Geometry_graph_window::prepare_sdf_preview(Geometry_graph_node& node)
 {
-    if (!m_sdf_raymarch_renderer) {
-        m_sdf_raymarch_renderer = std::make_unique<Sdf_raymarch_renderer>(*m_app_context.graphics_device);
+    if (m_app_context.sdf_raymarch_renderer == nullptr) {
+        return;
     }
     // A parameter edit keeps the source hash, so this is a cache lookup; a new topology compiles here.
-    node.set_preview_sdf_status(m_sdf_raymarch_renderer->prepare(*node.get_preview_sdf()));
+    node.set_preview_sdf_status(m_app_context.sdf_raymarch_renderer->prepare(*node.get_preview_sdf()));
 }
 
 void Geometry_graph_window::update_node_previews()
@@ -1091,7 +1101,7 @@ void Geometry_graph_window::update_node_previews()
             if (!node->get_preview_primitive() && !is_sdf) {
                 continue;
             }
-            if (is_sdf && (!m_sdf_raymarch_renderer || (node->get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
+            if (is_sdf && ((m_app_context.sdf_raymarch_renderer == nullptr) || (node->get_preview_sdf_status() != Sdf_raymarch_status::ready))) {
                 continue; // the node shows its warning instead
             }
             // The render-target resolution follows the preview's on-canvas
@@ -1129,7 +1139,7 @@ void Geometry_graph_window::update_node_previews()
             // better than the brush preview material). Orientation is the
             // node's persistent arcball / hover-spin orientation.
             if (is_sdf) {
-                static_cast<void>(m_sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node->get_preview_texture(), *node->get_preview_sdf(), node->get_preview_orientation()));
+                static_cast<void>(m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node->get_preview_texture(), *node->get_preview_sdf(), node->get_preview_orientation()));
             } else {
                 m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node->get_preview_texture(), 0, node->get_preview_primitive(), {}, node->get_preview_orientation(), true, edge_lines);
             }

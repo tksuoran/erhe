@@ -155,6 +155,7 @@ class Selection;
 class Selection_tool;
 class Settings_window;
 class Sheet_window;
+class Sdf_raymarch_renderer;
 class Sky_renderer;
 class Texture_graph_window;
 class Texture_file_loader;
@@ -445,6 +446,7 @@ public:
     Selection_tool*                    selection_tool       {nullptr};
     Settings_window*                   settings_window      {nullptr};
     Sky_renderer*                      sky_renderer         {nullptr};
+    Sdf_raymarch_renderer*             sdf_raymarch_renderer{nullptr};
     Sheet_window*                      sheet_window         {nullptr};
     Texture_graph_window*              texture_graph_window {nullptr};
     Texture_file_loader*               texture_file_loader  {nullptr};

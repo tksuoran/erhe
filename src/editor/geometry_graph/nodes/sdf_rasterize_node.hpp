@@ -2,6 +2,7 @@
 
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/nodes/sdf_nodes.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 
 #include "erhe_math/aabb.hpp"
 
@@ -33,19 +34,7 @@ public:
     static const erhe::property::Property<glm::vec3> size_property;
 
 private:
-    // What the node does with the function on its input; evaluate() and the warnings both read it.
-    class Plan
-    {
-    public:
-        bool             has_function   {false};
-        bool             wrong_dimension{false};
-        bool             unbounded      {false}; // auto box requested, the function is unbounded
-        bool             too_many_voxels{false};
-        bool             too_small      {false}; // a box axis no longer than twice the band: from_function shrinks it to nothing
-        float            min_box_size   {0.0f};  // the size each box axis must exceed
-        double           voxel_count    {0.0};   // voxels covering the box
-        erhe::math::Aabb box            {};
-    };
+    using Plan = Sdf_box_plan;
     [[nodiscard]] auto make_plan(const erhe::sdf::Sdf_function* function) const -> Plan;
 
     Sdf_create_parameters m_create_parameters{};

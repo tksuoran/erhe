@@ -136,6 +136,7 @@
 #include "renderers/indirect_diffuse.hpp"
 #include "renderers/radiance_cascades_renderer.hpp"
 #include "renderers/ray_trace_renderer.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "renderers/sky_renderer.hpp"
 #include "rendergraph/post_processing.hpp"
 #include "rendertarget_imgui_host.hpp"
@@ -3624,6 +3625,7 @@ public:
                     *m_program_interface.get(),
                     xr_view_count
                 );
+                m_sdf_raymarch_renderer = std::make_unique<Sdf_raymarch_renderer>(*m_graphics_device.get());
                 m_ray_trace_renderer = std::make_unique<Ray_trace_renderer>(
                     *m_graphics_device.get(),
                     *m_app_context.current_command_buffer,
@@ -4829,6 +4831,7 @@ public:
         m_app_context.post_processing          = m_post_processing       .get();
         m_app_context.prefab_library           = m_prefab_library        .get();
         m_app_context.sky_renderer             = m_sky_renderer          .get();
+        m_app_context.sdf_raymarch_renderer    = m_sdf_raymarch_renderer .get();
         m_app_context.ray_trace_renderer       = m_ray_trace_renderer    .get();
         m_app_context.ddgi_renderer            = m_ddgi_renderer         .get();
         m_app_context.radiance_cascades_renderer = m_radiance_cascades_renderer.get();
@@ -6137,6 +6140,7 @@ public:
     std::unique_ptr<Icon_set                        >        m_icon_set;
     std::unique_ptr<Post_processing                 >        m_post_processing;
     std::unique_ptr<Sky_renderer                    >        m_sky_renderer;
+    std::unique_ptr<Sdf_raymarch_renderer           >        m_sdf_raymarch_renderer;
     std::unique_ptr<Ray_trace_renderer              >        m_ray_trace_renderer;
     std::unique_ptr<Ddgi_renderer                   >        m_ddgi_renderer;
     std::unique_ptr<Radiance_cascades_renderer      >        m_radiance_cascades_renderer;

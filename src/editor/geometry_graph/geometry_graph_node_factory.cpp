@@ -21,6 +21,7 @@
 #   include "geometry_graph/nodes/sdf_rasterize_node.hpp"
 #endif
 #include "geometry_graph/nodes/sdf_function_node.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/transform_from_node.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
@@ -69,6 +70,7 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     else if (type_name == "group_input")  { node = std::make_shared<Group_input_node    >(); }
     else if (type_name == "group_output") { node = std::make_shared<Group_output_node   >(); }
     else if (type_name == "group")        { node = std::make_shared<Group_node          >(context); }
+    else if (type_name == "sdf_raymarch") { node = std::make_shared<Sdf_raymarch_node   >(); }
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
     else if (type_name == "sdf_sphere")   { node = std::make_shared<Sdf_sphere_node       >(); }
     else if (type_name == "sdf_capsule")  { node = std::make_shared<Sdf_capsule_node      >(); }

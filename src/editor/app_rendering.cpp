@@ -27,9 +27,11 @@
 #include "renderers/programs.hpp"
 #include "renderers/render_context.hpp"
 #include "renderers/render_style.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "renderers/sky_renderer.hpp"
 #include "renderers/viewport_config.hpp"
 #include "rendergraph/shadow_render_node.hpp"
+#include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/scene_image_capture.hpp"
@@ -113,6 +115,49 @@ public:
     }
 };
 
+
+// The SDF raymarch preview (D11 of doc/plans/geometry_graph/sdf3d.md): the
+// functions the view's scene publishes (Geometry_graph_mesh_system), collected
+// with their node transforms in the prepare phase and drawn by
+// Sdf_raymarch_renderer::render_viewport() in the render phase.
+class Sdf_raymarch_composition_pass : public Composition_pass
+{
+public:
+    Sdf_raymarch_composition_pass(const std::string_view name, const std::size_t frames_in_flight)
+        : Composition_pass{name, frames_in_flight}
+    {
+    }
+
+    void prepare(
+        const Render_context&           context,
+        const int64_t                   host_system_time_ns,
+        Composition_pass_prepared&      out,
+        const Composition_prepare_scope scope
+    ) const override
+    {
+        Composition_pass::prepare(context, host_system_time_ns, out, scope);
+        out.sdf_raymarch_draws.clear();
+        if ((scope != Composition_prepare_scope::full) || (out.result != Composition_pass_result::submitted)) {
+            return;
+        }
+        const Sdf_raymarch_renderer* renderer = context.app_context.sdf_raymarch_renderer;
+        if ((renderer != nullptr) && context.scene_root) {
+            context.scene_root->get_geometry_graph_mesh_system().collect_sdf_raymarch_draws(*renderer, out.sdf_raymarch_draws);
+        }
+        if (out.sdf_raymarch_draws.empty()) {
+            out.result = Composition_pass_result::nothing_published;
+        }
+    }
+
+    void render(const Render_context& context, const Composition_pass_prepared& prepared) override
+    {
+        Sdf_raymarch_renderer* renderer = context.app_context.sdf_raymarch_renderer;
+        if ((prepared.result != Composition_pass_result::submitted) || (renderer == nullptr)) {
+            return;
+        }
+        renderer->render_viewport(context, prepared.sdf_raymarch_draws);
+    }
+};
 
 #pragma region Commands
 Capture_frame_command::Capture_frame_command(erhe::commands::Commands& commands, App_context& app_context)
@@ -485,6 +530,14 @@ App_rendering::App_rendering(
         erhe::scene_renderer::Blending_mode_policy::alpha_tested_primitives_only
     );
     alpha_tested_content_fill_selected_or_hovered->data.is_enabled = all_content_draws;
+
+    // The SDF raymarch preview writes depth, so it follows the opaque and
+    // alpha-tested fills and precedes the occlusion test and the sky.
+    {
+        std::shared_ptr<Sdf_raymarch_composition_pass> sdf_raymarch_pass = std::make_shared<Sdf_raymarch_composition_pass>("SDF raymarch", m_frames_in_flight);
+        std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_composer.mutex};
+        m_composer.composition_passes.push_back(sdf_raymarch_pass);
+    }
 
     // The raster occlusion test (doc/plans/occlusion_culling.md): right
     // after the last passes that write depth (the opaque and alpha-tested

@@ -165,6 +165,7 @@ auto c_str(const Composition_pass_result result) -> const char*
         case Composition_pass_result::submitted_draw_lists:    return "submitted_draw_lists";
         case Composition_pass_result::no_occlusion_view:       return "no_occlusion_view";
         case Composition_pass_result::submitted_occlusion_test: return "submitted_occlusion_test";
+        case Composition_pass_result::nothing_published:        return "nothing_published";
         default:                                               return "?";
     }
 }

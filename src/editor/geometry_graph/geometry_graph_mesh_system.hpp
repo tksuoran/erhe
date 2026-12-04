@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 namespace erhe::scene { class Mesh; }
 
@@ -12,6 +13,9 @@ namespace editor {
 
 class App_message_bus;
 class Graph_mesh;
+class Sdf_raymarch_draw;
+class Sdf_raymarch_input;
+class Sdf_raymarch_renderer;
 
 // The runtime state one node's geometry-graph binding implies: the products
 // the graph controls on the node, and the bake revision already applied.
@@ -38,6 +42,10 @@ public:
     // binding knows to take the body's values back off the node.
     bool                               owns_rigid_body{false};
     std::uint64_t                      applied_revision{0};
+    // The functions the graph's sdf_raymarch nodes publish, drawn at the node by the
+    // viewport pass, and the Graph_mesh::get_sdf_raymarch_revision() they are of.
+    std::vector<std::shared_ptr<const Sdf_raymarch_input>> sdf_raymarch_inputs;
+    std::uint64_t                      applied_sdf_raymarch_revision{0};
 };
 
 // The per-scene owner of the `Geometry_graph_mesh` value group's runtime state
@@ -74,7 +82,15 @@ public:
     // scene bound to it. Main thread.
     void apply_for_graph(const std::shared_ptr<Graph_mesh>& graph_mesh);
 
+    // The composition prepare (M2, under item_host_mutex): clears out and adds a draw for every
+    // published function of a visible bound node whose viewport program is compiled.
+    void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const;
+
 private:
+    // Copies the graph's published functions to the entry when their revision moved.
+    void apply_sdf_raymarch(const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry);
+    void update_sdf_raymarch_entry_count();
+
     // Materializes the node's graph's current bake on it: creates or updates
     // the controlled mesh, ghost mesh and rigid body under the scene
     // item_host_mutex. A no-op when the graph is unset / never baked or its
@@ -92,6 +108,7 @@ private:
 
     App_message_bus*                                                  m_app_message_bus{nullptr};
     std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry> m_entries;
+    std::size_t                                                       m_sdf_raymarch_entry_count{0}; // entries with a published function
 };
 
 // The geometry-graph-mesh system of the scene holding `node`, or nullptr when

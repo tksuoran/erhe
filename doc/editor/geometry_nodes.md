@@ -102,6 +102,32 @@ parameter block capacity, or a failed compile, shows a warning in place of
 the thumbnail; `Geometry_graph_node::get_warnings()` reports it too, so it
 reaches `get_geometry_graph`.
 
+**Viewport preview.** The `sdf_raymarch` sink node (`nodes/sdf_raymarch_node`,
+built in every configuration, palette category "SDF") shows its input function
+in the scene viewports at every scene node the graph's `Graph_mesh` controls.
+It has the box parameters of `sdf_rasterize` (voxel size, auto box, center,
+size; `make_sdf_box_plan()` serves both nodes) and shows `max(f, box
+distance)` with the box shrunk by the narrow band, so the preview is the shape
+`sdf_rasterize` with the same box meshes. The worker emits the function's GLSL
+for the box; when the run finishes, `Sdf_raymarch_node::take_evaluated()`
+publishes it to the asset (`Graph_mesh::set_sdf_raymarch_input()`, one per
+node, a revision per change), `finish_evaluation()` compiles its viewport
+program unless the source hash is cached, and each bound node's
+`Geometry_graph_mesh_system` entry copies the published inputs when the
+revision moves. The "SDF raymarch" composition pass, after the opaque and
+alpha-tested fills, collects the visible bound nodes' inputs with their world
+transforms in the prepare phase (skipped when nothing is published), and
+`Sdf_raymarch_renderer::render_viewport()`
+(`res/editor/shaders/sdf_raymarch_viewport.{vert,frag}`) draws each box's back
+faces, marches the ray in the node's local space from the box entry point,
+discards a miss and writes the hit depth through the view's clip transform and
+depth range, so the shape and the scene meshes occlude each other. A
+multiview (headset) view does not draw it. `Sdf_raymarch_renderer` is an
+`App_context` part shared by the thumbnails and the viewport pass.
+`scripts/sdf_function_verify.py --only-preview` compares the raymarched and
+the meshed silhouettes of one function and checks that an undone parameter
+edit gives the same image.
+
 **No popups inside the node canvas.** ImGui `Combo` cannot be used inside
 ax::NodeEditor, so enum parameters use arrow-stepper widgets
 (`imgui_index_stepper` of `graph_editor/graph_editor_widgets.hpp`).

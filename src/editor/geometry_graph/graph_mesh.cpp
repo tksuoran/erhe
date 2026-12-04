@@ -4,6 +4,9 @@
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/node.hpp"
 
+#include <algorithm>
+#include <iterator>
+
 namespace editor {
 
 Graph_mesh::Graph_mesh()
@@ -44,6 +47,37 @@ auto Graph_mesh::consume_node_push_request() -> bool
     const bool requested = m_node_push_requested;
     m_node_push_requested = false;
     return requested;
+}
+
+void Graph_mesh::set_sdf_raymarch_input(const std::size_t node_id, const std::shared_ptr<const Sdf_raymarch_input>& input)
+{
+    const std::vector<std::size_t>::iterator i = std::find(m_sdf_raymarch_node_ids.begin(), m_sdf_raymarch_node_ids.end(), node_id);
+    const std::size_t index = static_cast<std::size_t>(std::distance(m_sdf_raymarch_node_ids.begin(), i));
+    if (i == m_sdf_raymarch_node_ids.end()) {
+        if (!input) {
+            return;
+        }
+        m_sdf_raymarch_node_ids.push_back(node_id);
+        m_sdf_raymarch_inputs.push_back(input);
+    } else if (!input) {
+        m_sdf_raymarch_node_ids.erase(i);
+        m_sdf_raymarch_inputs.erase(m_sdf_raymarch_inputs.begin() + static_cast<std::ptrdiff_t>(index));
+    } else if (m_sdf_raymarch_inputs[index] == input) {
+        return;
+    } else {
+        m_sdf_raymarch_inputs[index] = input;
+    }
+    ++m_sdf_raymarch_revision;
+}
+
+auto Graph_mesh::get_sdf_raymarch_inputs() const -> const std::vector<std::shared_ptr<const Sdf_raymarch_input>>&
+{
+    return m_sdf_raymarch_inputs;
+}
+
+auto Graph_mesh::get_sdf_raymarch_revision() const -> uint64_t
+{
+    return m_sdf_raymarch_revision;
 }
 
 } // namespace editor

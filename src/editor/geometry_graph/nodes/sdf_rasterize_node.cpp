@@ -20,10 +20,8 @@ using erhe::property::Property;
 using erhe::property::Property_metadata;
 using erhe::property::Property_ui;
 
-// 512^3: a box past this is refused (no output, a warning), since a function
-// with an infinite Lipschitz bound is sampled at every voxel of the box.
-constexpr double c_max_box_voxel_count = 512.0 * 512.0 * 512.0;
-constexpr float  c_min_box_size        = 0.001f;
+constexpr double c_max_box_voxel_count = sdf_max_box_voxel_count;
+constexpr float  c_min_box_size        = sdf_min_box_size;
 
 const ImVec4 c_warning_color{1.0f, 0.5f, 0.2f, 1.0f};
 
@@ -104,35 +102,10 @@ Sdf_rasterize_node::Sdf_rasterize_node()
 
 auto Sdf_rasterize_node::make_plan(const erhe::sdf::Sdf_function* function) const -> Plan
 {
-    Plan plan{};
-    if (function == nullptr) {
-        return plan;
-    }
-    plan.has_function = true;
-    if (function->get_dimension() != 3) {
-        plan.wrong_dimension = true;
-        return plan;
-    }
-    const erhe::voxel::Grid_create_info create_info = m_create_parameters.get_create_info();
-    const glm::vec3                     half_size   = 0.5f * glm::max(m_size, glm::vec3{c_min_box_size});
-    const erhe::math::Aabb              explicit_box{.min = m_center - half_size, .max = m_center + half_size};
-    if (m_auto_box) {
-        plan.unbounded = erhe::sdf::is_unbounded(function->get_bounds());
-        plan.box       = erhe::voxel::get_function_auto_box(create_info, *function, explicit_box);
-    } else {
-        plan.box = explicit_box;
-    }
-    const glm::vec3 diagonal = plan.box.diagonal();
-    plan.min_box_size = 2.0f * create_info.voxel_size * static_cast<float>(create_info.narrow_band_width);
-    plan.too_small    = !(glm::min(diagonal.x, glm::min(diagonal.y, diagonal.z)) > plan.min_box_size);
-    const glm::vec3 extent = diagonal / create_info.voxel_size;
-    plan.voxel_count =
-        (std::ceil(static_cast<double>(extent.x)) + 1.0) *
-        (std::ceil(static_cast<double>(extent.y)) + 1.0) *
-        (std::ceil(static_cast<double>(extent.z)) + 1.0);
-    // The negated comparison also refuses a NaN count.
-    plan.too_many_voxels = !(plan.voxel_count <= c_max_box_voxel_count);
-    return plan;
+    return make_sdf_box_plan(
+        Sdf_box_settings{.voxel_size = m_create_parameters.voxel_size, .auto_box = m_auto_box, .center = m_center, .size = m_size},
+        function
+    );
 }
 
 void Sdf_rasterize_node::evaluate(Geometry_graph&)

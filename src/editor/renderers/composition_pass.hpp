@@ -34,6 +34,8 @@ namespace editor {
 
 class App_context;
 class Composition_pass_views;
+class Sdf_raymarch_input;
+class Sdf_raymarch_program;
 class Render_context;
 class Scene_root;
 class Scene_view;
@@ -163,7 +165,8 @@ enum class Composition_pass_result : unsigned int {
     submitted,               // reached the draw submission (Forward_renderer::render)
     submitted_draw_lists,    // reached the draw submission through the scene's Draw_list_scene
     no_occlusion_view,       // an occlusion test pass whose view is no occlusion view this frame
-    submitted_occlusion_test // an occlusion test pass drew its view's test (Draw_list_scene::draw_occlusion)
+    submitted_occlusion_test, // an occlusion test pass drew its view's test (Draw_list_scene::draw_occlusion)
+    nothing_published        // the SDF raymarch pass: the view's scene publishes no function
 };
 
 [[nodiscard]] auto c_str(Composition_pass_result result) -> const char*;
@@ -186,6 +189,15 @@ enum class Composition_pass_result : unsigned int {
 // Composition_pass::render() in the render phase, which then reads none of
 // the pass's live gating state (is_enabled, render style, appearance) and no
 // Mesh (doc/editor/editor.md "Frame phases and the render thread").
+// One function the SDF raymarch pass draws in a view (Sdf_raymarch_renderer::render_viewport()).
+class Sdf_raymarch_draw
+{
+public:
+    glm::mat4                                 world_from_local{1.0f};
+    std::shared_ptr<const Sdf_raymarch_input> input;
+    const Sdf_raymarch_program*               program{nullptr};
+};
+
 enum class Composition_prepare_scope : unsigned int {
     full = 0,
     gating_only
@@ -233,6 +245,8 @@ public:
     // draw list scene (Draw_list_renderer::add_color_command_selection(),
     // set with cull_view by the same hook); none: CPU-written commands.
     erhe::scene_renderer::Command_selection_id         command_selection {erhe::scene_renderer::Command_selection_id::none};
+    // The SDF raymarch pass's draws: the functions the view's scene publishes, with their node transforms.
+    std::vector<Sdf_raymarch_draw>                     sdf_raymarch_draws;
 };
 
 // Whether a pass counts overdraw in a view with the overdraw mode on
@@ -344,7 +358,7 @@ public:
     // the other path fields) without bucketing: for the decisions a render
     // phase pre-execute hook registers views from
     // (Composer::add_immediate_cull_views()).
-    void prepare(const Render_context& context, int64_t host_system_time_ns, Composition_pass_prepared& out, Composition_prepare_scope scope = Composition_prepare_scope::full) const;
+    virtual void prepare(const Render_context& context, int64_t host_system_time_ns, Composition_pass_prepared& out, Composition_prepare_scope scope = Composition_prepare_scope::full) const;
 
     // Render phase: draws what prepare() decided for this view and frame.
     virtual void render(const Render_context& context, const Composition_pass_prepared& prepared);

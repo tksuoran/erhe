@@ -28,9 +28,17 @@ warning), the voxel-count cap (no output, a warning, the editor
 keeps running), undo / redo of a box edit, and one render_scene_image of a
 smooth union of a box and a translated sphere through sdf_mesh.
 
-Later groups: preview, profiles, grids.
+Group preview (--only-preview, OpenVDB builds): a smooth union feeds both
+sdf_raymarch and sdf_rasterize -> sdf_mesh -> output; render_scene_image
+with only the raymarch (the mesh cut from the output) and with only the mesh
+(the raymarch input cut), each also as a linear base color debug render
+whose uncovered pixels are NaN; the two silhouettes (decoded in pure Python)
+overlap by at least 97 % (intersection over union). A sphere radius edit
+changes the raymarched image and its undo gives the first image again.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--image <png>]
+Later groups: profiles, grids.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -38,9 +46,11 @@ import argparse
 import math
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import time
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -457,15 +467,195 @@ def run_rasterize(editor, image_path):
     print(f"  smooth union image: {image_path}")
 
 
+def decode_png(path):
+    """(width, height, rows of RGBA tuples) of an 8-bit RGB / RGBA PNG, in pure Python."""
+    with open(path, "rb") as file:
+        data = file.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path}: not a PNG")
+    position = 8
+    width = height = color_type = 0
+    idat = b""
+    while position < len(data):
+        length = struct.unpack(">I", data[position:position + 4])[0]
+        kind = data[position + 4:position + 8]
+        body = data[position + 8:position + 8 + length]
+        position += 12 + length
+        if kind == b"IHDR":
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", body[:10])
+            if (bit_depth != 8) or (color_type not in (2, 6)):
+                raise ValueError(f"{path}: bit depth {bit_depth}, color type {color_type} not handled")
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"IEND":
+            break
+    channels = 4 if color_type == 6 else 3
+    stride = width * channels
+    raw = zlib.decompress(idat)
+    rows = []
+    previous = bytearray(stride)
+    offset = 0
+    for _ in range(height):
+        filter_type = raw[offset]
+        line = bytearray(raw[offset + 1:offset + 1 + stride])
+        offset += 1 + stride
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up = previous[i]
+            up_left = previous[i - channels] if i >= channels else 0
+            if filter_type == 1:
+                line[i] = (line[i] + left) & 0xFF
+            elif filter_type == 2:
+                line[i] = (line[i] + up) & 0xFF
+            elif filter_type == 3:
+                line[i] = (line[i] + ((left + up) >> 1)) & 0xFF
+            elif filter_type == 4:
+                estimate = left + up - up_left
+                distances = (abs(estimate - left), abs(estimate - up), abs(estimate - up_left))
+                predictor = left if distances[0] <= min(distances[1], distances[2]) else (up if distances[1] <= distances[2] else up_left)
+                line[i] = (line[i] + predictor) & 0xFF
+        rows.append(bytes(line))
+        previous = line
+    pixels = []
+    for line in rows:
+        pixels.append([tuple(line[x * channels:x * channels + 3]) for x in range(width)])
+    return width, height, pixels
+
+
+def pfm_coverage(path):
+    """The set of (x, y) a surface covers in a render_scene_image linear debug render (NaN marks the background)."""
+    with open(path, "rb") as file:
+        data = file.read()
+    header = []
+    position = 0
+    while len(header) < 3:
+        end = data.index(b"\n", position)
+        header.append(data[position:end].decode("ascii").strip())
+        position = end + 1
+    width, height = (int(value) for value in header[1].split())
+    byte_order = "<" if float(header[2]) < 0.0 else ">"
+    values = struct.unpack(f"{byte_order}{width * height * 3}f", data[position:position + (width * height * 12)])
+    covered = set()
+    for index in range(width * height):
+        if not math.isnan(values[index * 3]):
+            covered.add((index % width, index // width))
+    return covered
+
+
+def run_preview(editor, image_dir):
+    """sdf_raymarch beside sdf_rasterize -> sdf_mesh: the raymarched and the meshed silhouettes agree."""
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    check("palette category 'SDF' lists sdf_raymarch", "sdf_raymarch" in palette_types(editor, "SDF"), f"{palette_types(editor, 'SDF')}")
+    if not has_rasterize(editor):
+        check("palette category 'SDF' lists sdf_rasterize (an OpenVDB build)", False, f"{palette_types(editor, 'SDF')}")
+        return
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    added = graph.add("sdf_raymarch")
+    check("sdf_raymarch: one function input, no outputs",
+          ([pin["key"] for pin in added["inputs"]] == [SDF_FUNCTION_KEY]) and (not added["outputs"]),
+          f"inputs={added['inputs']} outputs={added['outputs']}")
+    raymarch = added["id"]
+
+    # Smooth union of a box and a translated sphere, as in the rasterize group.
+    box = graph.add("sdf3d_box")["id"]
+    ball = graph.add("sdf3d_sphere")["id"]
+    graph.set_parameters(ball, {"r": 0.25})
+    move = graph.add("sdf3d_translate")["id"]
+    graph.set_parameters(move, {"x": 0.3, "y": 0.25, "z": 0.0})
+    graph.connect(ball, 0, move, 0)
+    union = graph.add("sdf3d_smoothboolean")
+    function_slots = [pin["slot"] for pin in union["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    graph.connect(box, 0, union["id"], function_slots[0])
+    graph.connect(move, 0, union["id"], function_slots[1])
+    chain = Mesh_chain(graph)
+    graph.set_parameters(chain.rasterize, {"voxel_size": 0.01})
+    graph.set_parameters(raymarch, {"voxel_size": 0.01})
+    chain.feed(union["id"])
+    graph.connect(union["id"], 0, raymarch, 0)
+    node, sdf, clipped, mesh = chain.state()
+    check("smooth union: meshes unclipped", (clipped.get("value") is False) and (vertex_count(mesh) > 0),
+          f"clipped={clipped} mesh={mesh} warnings={warnings_of(node)}")
+    check("sdf_raymarch: no warning", not warnings_of(graph.node(raymarch)), f"{warnings_of(graph.node(raymarch))}")
+
+    editor.call("create_node", {"name": "sdf union", "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": "sdf union", "graph_mesh": GRAPH_NAME})
+    editor.call("create_light", {"scene_name": scene, "type": "point", "position": [1.5, 2.0, 2.0], "intensity": 20.0, "cast_shadow": False})
+    graph.get()
+    editor.wait_idle()
+
+    os.makedirs(image_dir, exist_ok=True)
+    camera = {"eye": [1.2, 0.9, 1.5], "target": [0.1, 0.05, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
+
+    def render(name, coverage=False):
+        """The decoded PNG; with coverage also the covered pixels of a base color debug render."""
+        path = os.path.join(image_dir, name)
+        if os.path.isfile(path):
+            os.remove(path)
+        graph.get()
+        editor.wait_idle()
+        editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": path})
+        ok = os.path.isfile(path) and (os.path.getsize(path) > 0)
+        check(f"render_scene_image writes {name}", ok, path)
+        pixels = decode_png(path)[2] if ok else None
+        if not coverage:
+            return pixels
+        # Linear with a debug mode and no MSAA: the pixels no surface covers are NaN.
+        pfm_path = os.path.splitext(path)[0] + ".pfm"
+        if os.path.isfile(pfm_path):
+            os.remove(pfm_path)
+        editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "linear",
+                                           "shader_debug": 37, "msaa_samples": 0, "path": pfm_path})
+        pfm_ok = os.path.isfile(pfm_path)
+        check(f"render_scene_image writes {os.path.basename(pfm_path)}", pfm_ok, pfm_path)
+        return pixels, (pfm_coverage(pfm_path) if pfm_ok else None)
+
+    # Raymarch only: the mesh chain is cut from the output, which then bakes empty.
+    graph.editor.call("geometry_graph_disconnect", {"source_node_id": chain.mesh, "source_slot": 0, "sink_node_id": chain.output, "sink_slot": 0})
+    raymarch_image, raymarch_set = render("6b_raymarch.png", coverage=True)
+
+    # A parameter edit and its undo give the same image.
+    graph.set_parameters(ball, {"r": 0.35})
+    edited_image = render("6b_edited.png")
+    editor.call("undo")
+    undone_image = render("6b_undone.png")
+    check("a parameter edit changes the raymarched image", (edited_image is not None) and (edited_image != raymarch_image))
+    check("undo of the edit gives the first image again", (undone_image is not None) and (undone_image == raymarch_image))
+
+    # Mesh only.
+    graph.editor.call("geometry_graph_disconnect", {"source_node_id": union["id"], "source_slot": 0, "sink_node_id": raymarch, "sink_slot": 0})
+    graph.connect(chain.mesh, 0, chain.output, 0)
+    mesh_image, mesh_set = render("6b_mesh.png", coverage=True)
+    if (raymarch_set is None) or (mesh_set is None):
+        return
+    union_count = len(raymarch_set | mesh_set)
+    overlap = (len(raymarch_set & mesh_set) / union_count) if union_count else 0.0
+    print(f"  silhouettes: raymarch {len(raymarch_set)} px, mesh {len(mesh_set)} px, overlap (intersection / union) {100.0 * overlap:.2f} %")
+    check("raymarched and meshed silhouettes overlap by at least 97 %",
+          (len(raymarch_set) > 1000) and (overlap >= 0.97),
+          f"raymarch={len(raymarch_set)} mesh={len(mesh_set)} overlap={overlap:.4f}")
+    # Both shown: the two shapes depth-test against each other (an image to look at).
+    graph.connect(union["id"], 0, raymarch, 0)
+    render("6b_both.png")
+    print(f"  preview images: {image_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     parser.add_argument("--only-nodes", action="store_true", help="run only the nodes group")
     parser.add_argument("--only-rasterize", action="store_true", help="run only the rasterize group")
+    parser.add_argument("--only-preview", action="store_true", help="run only the preview group")
+    parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
+                        help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview)
 
     editor = Editor(args.editor)
     try:
@@ -473,6 +663,8 @@ def main():
             run_nodes(editor)
         if run_all or args.only_rasterize:
             run_rasterize(editor, args.image)
+        if run_all or args.only_preview:
+            run_preview(editor, args.preview_dir)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

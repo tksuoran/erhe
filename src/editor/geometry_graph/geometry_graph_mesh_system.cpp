@@ -5,6 +5,8 @@
 #include "content_library/content_library.hpp"
 #include "geometry_graph/geometry_graph_mesh.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "renderers/composition_pass.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
@@ -49,7 +51,10 @@ void Geometry_graph_mesh_system::on_node_registered(erhe::scene::Node& node)
     // so a node entering a scene with a bake waiting asks the evaluation
     // engine for a push instead. A never-baked graph needs no request: it is
     // born dirty and its first evaluation pushes.
-    if (data.value().graph_mesh && (data.value().graph_mesh->get_baked_revision() != 0)) {
+    if (
+        data.value().graph_mesh &&
+        ((data.value().graph_mesh->get_baked_revision() != 0) || (data.value().graph_mesh->get_sdf_raymarch_revision() != 0))
+    ) {
         data.value().graph_mesh->request_node_push();
     }
 }
@@ -168,6 +173,52 @@ void Geometry_graph_mesh_system::release(Geometry_graph_mesh_entry& entry)
     entry.mesh.reset();
     entry.ghost_mesh.reset();
     entry.applied_revision = 0;
+    if (!entry.sdf_raymarch_inputs.empty()) {
+        entry.sdf_raymarch_inputs.clear();
+        update_sdf_raymarch_entry_count();
+    }
+    entry.applied_sdf_raymarch_revision = 0;
+}
+
+void Geometry_graph_mesh_system::apply_sdf_raymarch(const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry)
+{
+    const std::uint64_t revision = graph_mesh.get_sdf_raymarch_revision();
+    if (revision == entry.applied_sdf_raymarch_revision) {
+        return;
+    }
+    entry.sdf_raymarch_inputs           = graph_mesh.get_sdf_raymarch_inputs();
+    entry.applied_sdf_raymarch_revision = revision;
+    update_sdf_raymarch_entry_count();
+}
+
+void Geometry_graph_mesh_system::update_sdf_raymarch_entry_count()
+{
+    m_sdf_raymarch_entry_count = 0;
+    for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
+        if (!entry.second.sdf_raymarch_inputs.empty()) {
+            ++m_sdf_raymarch_entry_count;
+        }
+    }
+}
+
+void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const
+{
+    out.clear();
+    if (m_sdf_raymarch_entry_count == 0) {
+        return;
+    }
+    for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
+        if ((entry.first == nullptr) || entry.second.sdf_raymarch_inputs.empty() || !entry.first->is_visible()) {
+            continue;
+        }
+        const glm::mat4 world_from_local = entry.first->world_from_node();
+        for (const std::shared_ptr<const Sdf_raymarch_input>& input : entry.second.sdf_raymarch_inputs) {
+            const Sdf_raymarch_program* program = renderer.find_viewport_program(*input);
+            if (program != nullptr) {
+                out.push_back(Sdf_raymarch_draw{.world_from_local = world_from_local, .input = input, .program = program});
+            }
+        }
+    }
 }
 
 void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_mesh_entry& entry)
@@ -177,6 +228,7 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
         return;
     }
     const std::shared_ptr<Graph_mesh>& graph_mesh = data.value().graph_mesh;
+    apply_sdf_raymarch(*graph_mesh, entry);
     const std::uint64_t                revision   = graph_mesh->get_baked_revision();
     if ((revision == 0) || (revision == entry.applied_revision)) {
         return; // never baked, or latest bake already applied

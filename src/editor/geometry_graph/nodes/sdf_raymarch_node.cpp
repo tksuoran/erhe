@@ -1,1 +1,250 @@
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
+
+#include "geometry_graph/graph_mesh.hpp"
+#include "graph_editor/graph_node_property_bridge.hpp"
+
+#include "erhe_sdf/sdf_function.hpp"
+
+#include <imgui/imgui.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace editor {
+
+namespace {
+
+using erhe::property::Property;
+using erhe::property::Property_metadata;
+using erhe::property::Property_ui;
+
+const ImVec4 c_warning_color{1.0f, 0.5f, 0.2f, 1.0f};
+
+constexpr const char* c_wrong_dimension_text = "Input function needs a 3D function";
+constexpr const char* c_unbounded_text       = "Unbounded function, using the box";
+constexpr const char* c_too_small_text       = "Box smaller than the narrow band";
+
+} // anonymous namespace
+
+auto make_sdf_box_plan(const Sdf_box_settings& settings, const erhe::sdf::Sdf_function* function) -> Sdf_box_plan
+{
+    Sdf_box_plan plan{};
+    if (function == nullptr) {
+        return plan;
+    }
+    plan.has_function = true;
+    if (function->get_dimension() != 3) {
+        plan.wrong_dimension = true;
+        return plan;
+    }
+    const float            voxel_size = std::clamp(settings.voxel_size, sdf_min_voxel_size, sdf_max_voxel_size);
+    const glm::vec3        half_size  = 0.5f * glm::max(settings.size, glm::vec3{sdf_min_box_size});
+    const erhe::math::Aabb explicit_box{.min = settings.center - half_size, .max = settings.center + half_size};
+    plan.band = voxel_size * static_cast<float>(sdf_narrow_band_width);
+    if (settings.auto_box) {
+        const erhe::math::Aabb bounds = function->get_bounds();
+        plan.unbounded = erhe::sdf::is_unbounded(bounds);
+        plan.box       = plan.unbounded ? explicit_box : erhe::sdf::bounds_grown(bounds, plan.band + voxel_size);
+    } else {
+        plan.box = explicit_box;
+    }
+    const glm::vec3 diagonal = plan.box.diagonal();
+    plan.min_box_size = 2.0f * plan.band;
+    plan.too_small    = !(glm::min(diagonal.x, glm::min(diagonal.y, diagonal.z)) > plan.min_box_size);
+    const glm::vec3 extent = diagonal / voxel_size;
+    plan.voxel_count =
+        (std::ceil(static_cast<double>(extent.x)) + 1.0) *
+        (std::ceil(static_cast<double>(extent.y)) + 1.0) *
+        (std::ceil(static_cast<double>(extent.z)) + 1.0);
+    // The negated comparison also refuses a NaN count.
+    plan.too_many_voxels = !(plan.voxel_count <= sdf_max_box_voxel_count);
+    return plan;
+}
+
+auto Sdf_raymarch_node::property_owner_type() -> erhe::property::Owner_type
+{
+    static const erhe::property::Owner_type s_id = erhe::property::allocate_owner_type(Graph_editor_node::property_owner_type(), "Sdf_raymarch_node");
+    return s_id;
+}
+
+auto Sdf_raymarch_node::get_property_owner_type() const -> erhe::property::Owner_type
+{
+    return property_owner_type();
+}
+
+const Property<float> Sdf_raymarch_node::voxel_size_property = Property<float>::register_member(
+    "voxel_size", Sdf_raymarch_node::property_owner_type(), &Sdf_raymarch_node::m_voxel_size,
+    Property_metadata{
+        .default_value = 0.05f,
+        .flags         = erhe::property::Property_flags::none, // the graph JSON is the serializer
+        .ui            = Property_ui{.min = sdf_min_voxel_size, .max = sdf_max_voxel_size, .step = 0.001f, .group = "Parameters", .label = "Voxel size"}
+    },
+    mark_node_dirty
+);
+
+const Property<bool> Sdf_raymarch_node::auto_box_property = Property<bool>::register_member(
+    "auto_box", Sdf_raymarch_node::property_owner_type(), &Sdf_raymarch_node::m_auto_box,
+    Property_metadata{
+        .default_value = true,
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.group = "Parameters", .label = "Auto box"}
+    },
+    mark_node_dirty
+);
+
+const Property<glm::vec3> Sdf_raymarch_node::center_property = Property<glm::vec3>::register_member(
+    "center", Sdf_raymarch_node::property_owner_type(), &Sdf_raymarch_node::m_center,
+    Property_metadata{
+        .default_value = glm::vec3{0.0f},
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.step = 0.01f, .group = "Parameters", .label = "Box center"}
+    },
+    mark_node_dirty
+);
+
+const Property<glm::vec3> Sdf_raymarch_node::size_property = Property<glm::vec3>::register_member(
+    "size", Sdf_raymarch_node::property_owner_type(), &Sdf_raymarch_node::m_size,
+    Property_metadata{
+        .default_value = glm::vec3{2.0f},
+        .flags         = erhe::property::Property_flags::none,
+        .ui            = Property_ui{.min = sdf_min_box_size, .max = 1000.0f, .step = 0.01f, .group = "Parameters", .label = "Box size"}
+    },
+    mark_node_dirty
+);
+
+Sdf_raymarch_node::Sdf_raymarch_node()
+    : Geometry_graph_node{"SDF Raymarch"}
+{
+    make_input_pin(Geometry_pin_key::sdf_function, "function");
+}
+
+auto Sdf_raymarch_node::make_input_plan() const -> Sdf_box_plan
+{
+    const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(0).get_sdf_function();
+    return make_sdf_box_plan(
+        Sdf_box_settings{.voxel_size = m_voxel_size, .auto_box = m_auto_box, .center = m_center, .size = m_size},
+        function.get()
+    );
+}
+
+void Sdf_raymarch_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(0).get_sdf_function();
+    const Sdf_box_plan plan = make_input_plan();
+    m_evaluated = true;
+    if (!plan.has_function || plan.wrong_dimension || plan.too_small) {
+        m_published.reset();
+        return;
+    }
+    m_published = make_sdf_raymarch_input(*function, plan.box, plan.band);
+}
+
+auto Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from) -> bool
+{
+    if (!from.m_evaluated) {
+        return false; // the shadow did not evaluate - the published input stands
+    }
+    from.m_evaluated = false;
+    m_published = std::move(from.m_published);
+    m_status    = Sdf_raymarch_status::pending;
+    publish();
+    return true;
+}
+
+void Sdf_raymarch_node::publish()
+{
+    const std::shared_ptr<Graph_mesh> owning_graph_mesh = get_owning_graph_mesh();
+    if (owning_graph_mesh) {
+        owning_graph_mesh->set_sdf_raymarch_input(get_id(), m_published);
+    }
+}
+
+void Sdf_raymarch_node::on_removed_from_graph()
+{
+    Geometry_graph_node::on_removed_from_graph();
+    // Re-insertion (undo) marks the node dirty, which publishes again.
+    m_published.reset();
+    publish();
+    const std::shared_ptr<Graph_mesh> owning_graph_mesh = get_owning_graph_mesh();
+    if (owning_graph_mesh) {
+        owning_graph_mesh->request_node_push();
+    }
+}
+
+auto Sdf_raymarch_node::get_published() const -> const std::shared_ptr<const Sdf_raymarch_input>&
+{
+    return m_published;
+}
+
+void Sdf_raymarch_node::set_status(const Sdf_raymarch_status status)
+{
+    m_status = status;
+}
+
+void Sdf_raymarch_node::imgui()
+{
+    ImGui::TextUnformatted("Voxel size");
+    ImGui::SetNextItemWidth(140.0f * content_scale());
+    if (ImGui::DragFloat("##voxel_size", &m_voxel_size, 0.001f, sdf_min_voxel_size, sdf_max_voxel_size, "%.3f")) { mark_dirty(); }
+    if (ImGui::Checkbox("Auto box", &m_auto_box)) { mark_dirty(); }
+    ImGui::TextUnformatted("Box center");
+    ImGui::SetNextItemWidth(220.0f * content_scale());
+    if (ImGui::DragFloat3("##center", &m_center.x, 0.01f)) { mark_dirty(); }
+    ImGui::TextUnformatted("Box size");
+    ImGui::SetNextItemWidth(220.0f * content_scale());
+    if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, sdf_min_box_size, 1000.0f)) { mark_dirty(); }
+
+    const Sdf_box_plan plan = make_input_plan();
+    if (plan.wrong_dimension) {
+        ImGui::TextColored(c_warning_color, "%s", c_wrong_dimension_text);
+    }
+    if (plan.unbounded) {
+        ImGui::TextColored(c_warning_color, "%s", c_unbounded_text);
+    }
+    if (plan.too_small) {
+        ImGui::TextColored(c_warning_color, "%s", c_too_small_text);
+    }
+    if (m_published && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
+        ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status));
+    }
+}
+
+auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings;
+    const Sdf_box_plan plan = make_input_plan();
+    if (plan.wrong_dimension) {
+        warnings.emplace_back(c_wrong_dimension_text);
+    }
+    if (plan.unbounded) {
+        warnings.emplace_back(c_unbounded_text);
+    }
+    if (plan.too_small) {
+        warnings.emplace_back(c_too_small_text);
+    }
+    if (m_published && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
+        warnings.emplace_back(get_sdf_raymarch_status_text(m_status));
+    }
+    return warnings;
+}
+
+void Sdf_raymarch_node::write_parameters(nlohmann::json& out) const
+{
+    out["voxel_size"] = m_voxel_size;
+    out["auto_box"]   = m_auto_box;
+    write_vec3(out, "center", m_center);
+    write_vec3(out, "size",   m_size);
+}
+
+void Sdf_raymarch_node::read_parameters(const nlohmann::json& in)
+{
+    m_voxel_size = in.value("voxel_size", m_voxel_size);
+    m_auto_box   = in.value("auto_box",   m_auto_box);
+    m_center     = read_vec3(in, "center", m_center);
+    m_size       = read_vec3(in, "size",   m_size);
+    mark_dirty();
+}
+
+}

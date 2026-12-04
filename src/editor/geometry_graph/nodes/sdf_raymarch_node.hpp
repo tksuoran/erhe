@@ -1,1 +1,93 @@
 #pragma once
+
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
+
+#include "erhe_math/aabb.hpp"
+
+#include <glm/glm.hpp>
+
+#include <memory>
+
+namespace erhe::sdf { class Sdf_function; }
+
+namespace editor {
+
+// The box of sdf_rasterize and sdf_raymarch (doc/editor/geometry_nodes.md "SDF").
+constexpr float  sdf_min_voxel_size      = 0.005f;
+constexpr float  sdf_max_voxel_size      = 1.0f;
+constexpr int    sdf_narrow_band_width   = 3;     // half width of the narrow band, in voxels
+constexpr float  sdf_min_box_size        = 0.001f;
+// 512^3: a box past this is refused, since a function with an infinite
+// Lipschitz bound is sampled at every voxel of the box.
+constexpr double sdf_max_box_voxel_count = 512.0 * 512.0 * 512.0;
+
+class Sdf_box_settings
+{
+public:
+    float     voxel_size{0.05f}; // clamped to [sdf_min_voxel_size, sdf_max_voxel_size]
+    bool      auto_box  {true};
+    glm::vec3 center    {0.0f};
+    glm::vec3 size      {2.0f};
+};
+
+// What sdf_rasterize / sdf_raymarch do with the function on their input; evaluate() and the warnings both read it.
+class Sdf_box_plan
+{
+public:
+    bool             has_function   {false};
+    bool             wrong_dimension{false};
+    bool             unbounded      {false}; // auto box requested, the function is unbounded
+    bool             too_many_voxels{false};
+    bool             too_small      {false}; // a box axis no longer than twice the band: the shrunk box is empty
+    float            min_box_size   {0.0f};  // the size each box axis must exceed
+    float            band           {0.0f};  // the narrow band; the shape is max(f, distance to the box shrunk by it)
+    double           voxel_count    {0.0};   // voxels covering the box
+    erhe::math::Aabb box            {};
+};
+
+// Auto: the function bounds grown by the band plus one voxel, the explicit box when unbounded.
+[[nodiscard]] auto make_sdf_box_plan(const Sdf_box_settings& settings, const erhe::sdf::Sdf_function* function) -> Sdf_box_plan;
+
+// sdf_raymarch: a sink that publishes its input function and box to the owning
+// Graph_mesh, raymarched in the viewports at every scene node the graph controls
+// (doc/editor/geometry_nodes.md "Viewport preview"). Built in every configuration.
+class Sdf_raymarch_node : public Geometry_graph_node
+{
+public:
+    Sdf_raymarch_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
+    void on_removed_from_graph() override;
+
+    [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
+    [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
+    static const erhe::property::Property<float>     voxel_size_property;
+    static const erhe::property::Property<bool>      auto_box_property;
+    static const erhe::property::Property<glm::vec3> center_property;
+    static const erhe::property::Property<glm::vec3> size_property;
+
+    // Main thread, when the run finishes: adopts what the shadow evaluated and publishes it to
+    // the owning Graph_mesh; false when the shadow did not evaluate.
+    [[nodiscard]] auto take_evaluated(Sdf_raymarch_node& from) -> bool;
+    [[nodiscard]] auto get_published() const -> const std::shared_ptr<const Sdf_raymarch_input>&;
+    void set_status(Sdf_raymarch_status status);
+
+private:
+    [[nodiscard]] auto make_input_plan() const -> Sdf_box_plan;
+    void publish();
+
+    float                                     m_voxel_size{0.05f};
+    bool                                      m_auto_box  {true};
+    glm::vec3                                 m_center    {0.0f};
+    glm::vec3                                 m_size      {2.0f};
+    std::shared_ptr<const Sdf_raymarch_input> m_published;
+    bool                                      m_evaluated {false};
+    Sdf_raymarch_status                       m_status    {Sdf_raymarch_status::pending};
+};
+
+}

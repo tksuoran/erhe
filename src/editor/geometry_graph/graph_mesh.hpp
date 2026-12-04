@@ -23,6 +23,8 @@ namespace erhe::primitive {
 
 namespace editor {
 
+class Sdf_raymarch_input;
+
 // The products of the most recent evaluation of a Graph_mesh's output
 // node: everything a bound node needs to materialize the graph's result.
 // All heavy members are shared - N nodes bound to the same asset share
@@ -91,6 +93,13 @@ public:
     void request_node_push();
     [[nodiscard]] auto consume_node_push_request() -> bool;
 
+    // The functions the graph's sdf_raymarch nodes publish (doc/editor/geometry_nodes.md
+    // "Viewport preview"), one per node id; a null input withdraws the node's. Main thread.
+    // A change advances the revision, which the bound nodes' system applies.
+    void set_sdf_raymarch_input(std::size_t node_id, const std::shared_ptr<const Sdf_raymarch_input>& input);
+    [[nodiscard]] auto get_sdf_raymarch_inputs  () const -> const std::vector<std::shared_ptr<const Sdf_raymarch_input>>&;
+    [[nodiscard]] auto get_sdf_raymarch_revision() const -> uint64_t;
+
     // Per-node mesh preview thumbnails are an editor-global setting now
     // (Editor_settings_config::graph_node_previews); see
     // Geometry_graph_window::set_node_previews_enabled.
@@ -99,6 +108,9 @@ private:
     Graph_mesh_baked_products                         m_baked_products;
     uint64_t                                          m_baked_revision{0};
     bool                                              m_node_push_requested{false};
+    std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_inputs
+    std::vector<std::shared_ptr<const Sdf_raymarch_input>> m_sdf_raymarch_inputs;
+    uint64_t                                          m_sdf_raymarch_revision{0};
 };
 
 } // namespace editor
