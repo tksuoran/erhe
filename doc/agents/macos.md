@@ -67,6 +67,17 @@ written with `ImGuiMod_Ctrl` is Cmd on macOS, while erhe's command bindings
 see the physical Ctrl key. Tests that press ImGui shortcuts over MCP use
 `super` on Apple (`c_imgui_shortcut_modifier` in `mcp_server_tests.cpp`).
 
+## Keeping the Mac awake
+
+Run every test executable, verify script, `ctest` and benchmark under
+`caffeinate -dims <command>`. Without it the Mac idles into system sleep
+(on battery after a few minutes with the display off) and suspends the
+run: a GPU test case then seems to take minutes, and an editor-driving
+script fails with a `Request timed out` reply (the MCP server's 5 s
+`k_request_timeout`), followed in `logs/log.txt` by "dropped expired".
+`pmset -g log | grep -E "Entering Sleep|Wake from"` shows whether a slow
+or failed run overlapped a sleep.
+
 ## Android and Quest builds
 
 The Quest and phone APKs build on macOS through Gradle, not through the
