@@ -4,6 +4,8 @@
 #include "erhe_sdf/sdf_glsl_emitter.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <tbb/task_arena.h>
+
 #include <array>
 #include <cmath>
 #include <mutex>
@@ -19,20 +21,28 @@ constexpr Nanovdb_value_type c_preview_value_type = Nanovdb_value_type::float32;
 namespace {
 
 constexpr std::size_t c_value_type_count = 4;
+constexpr const char* c_library_name_prefix = "sdf_grid_nanovdb_";
 
-// The converted buffers of one grid, shared by every Grid_function of it; the strong
-// references are held by the Grid_function objects and the emitted programs.
+// The converted buffer of one grid and value type; the strong references are held by the
+// Grid_function objects and the emitted programs.
+class Nanovdb_conversion
+{
+public:
+    std::mutex                                         mutex; // held across the conversion of this grid and type only
+    std::weak_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data;  // guarded by mutex
+};
+
 class Nanovdb_cache_entry
 {
 public:
-    std::weak_ptr<const Grid>                                                            grid;
-    std::array<std::weak_ptr<const erhe::sdf::Sdf_glsl_buffer_data>, c_value_type_count> data;
+    std::weak_ptr<const Grid>                                          grid;
+    std::array<std::shared_ptr<Nanovdb_conversion>, c_value_type_count> conversions;
 };
 
 class Nanovdb_cache
 {
 public:
-    std::mutex                       mutex;
+    std::mutex                       mutex;   // never held across a conversion
     std::vector<Nanovdb_cache_entry> entries; // guarded by mutex
 };
 
@@ -47,16 +57,8 @@ public:
     return !lhs.owner_before(rhs) && !rhs.owner_before(lhs);
 }
 
-// Converts once per grid and value type; runs on the evaluation worker.
-[[nodiscard]] auto get_cached_nanovdb_data(
-    const std::shared_ptr<const Grid>& grid,
-    const Nanovdb_value_type           value_type
-) -> std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>
+[[nodiscard]] auto get_conversion(const std::shared_ptr<const Grid>& grid, const std::size_t type_index) -> std::shared_ptr<Nanovdb_conversion>
 {
-    const std::size_t type_index = static_cast<std::size_t>(value_type);
-    ERHE_VERIFY(type_index < c_value_type_count);
-
-    // Held across the conversion, so a grid emitted by two workers at once converts once.
     Nanovdb_cache& cache = get_nanovdb_cache();
     const std::lock_guard<std::mutex> lock{cache.mutex};
     Nanovdb_cache_entry* found = nullptr;
@@ -66,20 +68,42 @@ public:
             break;
         }
     }
-    if (found != nullptr) {
-        std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data = found->data[type_index].lock();
-        if (data) {
-            return data;
-        }
-    } else {
+    if (found == nullptr) {
         std::erase_if(
             cache.entries,
             [](const Nanovdb_cache_entry& entry) -> bool { return entry.grid.expired(); }
         );
-        found = &cache.entries.emplace_back(Nanovdb_cache_entry{.grid = grid, .data = {}});
+        found = &cache.entries.emplace_back(Nanovdb_cache_entry{.grid = grid, .conversions = {}});
     }
-    std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data = erhe::sdf::make_sdf_glsl_buffer_data(grid->to_nanovdb(value_type));
-    found->data[type_index] = data;
+    std::shared_ptr<Nanovdb_conversion>& conversion = found->conversions[type_index];
+    if (!conversion) {
+        conversion = std::make_shared<Nanovdb_conversion>();
+    }
+    return conversion;
+}
+
+// Converts once per grid and value type (doc/erhe/voxel.md "Grid function"); runs on the evaluation worker.
+[[nodiscard]] auto get_cached_nanovdb_data(
+    const std::shared_ptr<const Grid>& grid,
+    const Nanovdb_value_type           value_type
+) -> std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>
+{
+    const std::size_t type_index = static_cast<std::size_t>(value_type);
+    ERHE_VERIFY(type_index < c_value_type_count);
+
+    const std::shared_ptr<Nanovdb_conversion> conversion = get_conversion(grid, type_index);
+    const std::lock_guard<std::mutex> lock{conversion->mutex};
+    std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data = conversion->data.lock();
+    if (!data) {
+        // Isolated: a thread waiting inside the conversion's parallel loops takes no outside
+        // task, so it cannot re-enter this conversion while holding its mutex.
+        data = tbb::this_task_arena::isolate(
+            [&grid, value_type]() -> std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> {
+                return erhe::sdf::make_sdf_glsl_buffer_data(grid->to_nanovdb(value_type));
+            }
+        );
+        conversion->data = data;
+    }
     return data;
 }
 
@@ -153,9 +177,17 @@ auto Grid_function::get_clamp_distance() const -> float
 
 auto Grid_function::get_nanovdb_data() const -> std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>
 {
+    {
+        const std::lock_guard<std::mutex> lock{m_nanovdb_mutex};
+        if (m_nanovdb_data) {
+            return m_nanovdb_data;
+        }
+    }
+    // Outside m_nanovdb_mutex; the cache gives a concurrent emit of this function the same object.
+    std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data = get_cached_nanovdb_data(m_grid, m_value_type);
     const std::lock_guard<std::mutex> lock{m_nanovdb_mutex};
     if (!m_nanovdb_data) {
-        m_nanovdb_data = get_cached_nanovdb_data(m_grid, m_value_type);
+        m_nanovdb_data = std::move(data);
     }
     return m_nanovdb_data;
 }
@@ -163,12 +195,16 @@ auto Grid_function::get_nanovdb_data() const -> std::shared_ptr<const erhe::sdf:
 void Grid_function::emit_glsl(erhe::sdf::Sdf_glsl_emitter& emitter) const
 {
     // One value type per program: erhe_pnanovdb.glsl is included once (doc/erhe/voxel.md "Grid function").
-    const std::string value_type = std::to_string(static_cast<unsigned int>(m_value_type));
+    const std::string value_type   = std::to_string(static_cast<unsigned int>(m_value_type));
+    const std::string library_name = std::string{c_library_name_prefix} + value_type;
+    const std::string_view added = emitter.find_library_function(c_library_name_prefix);
+    if (!added.empty() && (added != library_name)) {
+        emitter.set_unsupported("grids of different NanoVDB value types");
+        emitter.set_body("    return vec2(0.0, 0.0);\n");
+        return;
+    }
     emitter.add_library_function(
-        "sdf_grid_nanovdb_" + value_type,
-        "#if defined(ERHE_PNANOVDB_VALUE_TYPE)\n"
-        "#error \"grids of different NanoVDB value types in one sdf tree\"\n"
-        "#endif\n"
+        library_name,
         "#define ERHE_PNANOVDB_VALUE_TYPE " + value_type + "\n"
         "#include \"erhe_pnanovdb.glsl\""
     );

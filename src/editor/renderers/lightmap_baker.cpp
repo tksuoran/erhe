@@ -386,13 +386,10 @@ layout(location = 4) out vec3 v_nn_col1;
 layout(location = 5) out vec3 v_nn_col2;
 layout(location = 6) out vec3 v_nb;
 
-// Copy of erhe_decode_vertex_position() from res/shaders/erhe_vertex_position.glsl,
-// inlined rather than #included: this program is compiled from an inline source
-// string, and Shader_stages_create_info::final_source() runs the include loader
-// only over shader.paths - so an #include here would be expanded by glslang on
-// Vulkan and left verbatim on GL, i.e. it would build on one backend and fail on
-// the other. ERHE_VERTEX_POSITION_ENCODING itself IS emitted, because both bake
-// programs are created with a .vertex_format. Keep the two in sync.
+// Copy of erhe_decode_vertex_position() from res/shaders/erhe_vertex_position.glsl;
+// an #include would also work, since a string source's includes are expanded on every
+// backend (doc/erhe/graphics.md "Shader includes"). ERHE_VERTEX_POSITION_ENCODING itself
+// IS emitted, because both bake programs are created with a .vertex_format. Keep the two in sync.
 // Keep the enumerator VALUES in sync with erhe::dataformat::Vertex_position_encoding
 // and res/shaders/erhe_vertex_position.glsl; the macro is spelled differently here
 // only so an inline copy can never clash with the shared header if both are ever

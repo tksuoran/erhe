@@ -104,10 +104,15 @@ returns `vec2(erhe_pnanovdb_sample(offset, p * inverse voxel size), 0)`: the
 same values as `evaluate()`, plateau included, since the stored values and
 the inactive background already lie within the band. The value type is
 `c_preview_value_type` (float32) unless the constructor is given one; a tree
-holds grids of one value type, and a second type is a GLSL `#error`. A grid
-is converted once per value type: a process-wide cache under a mutex, keyed
-by the grid's owner, gives every `Grid_function` of a grid the same data
-object (one buffer entry), and each `Grid_function` keeps its data alive.
+holds grids of one value type: a grid of a second type finds the first
+one's library text (`find_library_function`) and marks the program
+unsupported. A grid is converted once per value type: a process-wide cache,
+keyed by the grid's owner, gives every `Grid_function` of a grid the same
+data object (one buffer entry), and each `Grid_function` keeps its data
+alive. The cache mutex only finds or creates the entry of a grid and value
+type; the conversion runs under that entry's own mutex, inside
+`tbb::this_task_arena::isolate`, so other grids convert in parallel and a
+conversion's waiting thread never re-enters an emit.
 `Sdf_grid_glsl.cross_check` (`erhe_voxel_gpu_tests`) compares the GLSL form
 with `evaluate()` for grid leaves alone and inside analytic trees.
 

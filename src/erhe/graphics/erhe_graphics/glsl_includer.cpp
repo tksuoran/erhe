@@ -1,4 +1,5 @@
 #include "erhe_graphics/glsl_includer.hpp"
+#include "erhe_graphics/glsl_file_loader.hpp"
 #include "erhe_graphics/graphics_log.hpp"
 #include "erhe_file/file.hpp"
 
@@ -82,28 +83,18 @@ auto Glsl_includer::resolve(const char* header_name) -> IncludeResult*
         };
     }
 
-    // Resolve against primary_dir, then each extra include path. Use the
-    // erhe::file existence helper rather than std::filesystem::exists: on
-    // Android the helper probes via SDL_IOFromFile so APK-asset includes
-    // are visible (std::filesystem::exists cannot see them).
-    std::filesystem::path resolved;
-    {
-        const std::filesystem::path candidate = m_primary_dir / header_name;
-        if (erhe::file::check_is_existing_non_empty_regular_file(
-                "Glsl_includer::resolve", candidate, /*silent_if_not_exists=*/true)) {
-            resolved = candidate;
+    // The erhe::file existence helper, not std::filesystem::exists: on Android it probes
+    // through SDL_IOFromFile, so APK-asset includes are visible.
+    const std::filesystem::path resolved = resolve_glsl_include(
+        m_primary_dir,
+        m_extra_include_paths,
+        std::filesystem::path{header_name},
+        [](const std::filesystem::path& candidate) -> bool {
+            return erhe::file::check_is_existing_non_empty_regular_file(
+                "Glsl_includer::resolve", candidate, /*silent_if_not_exists=*/true
+            );
         }
-    }
-    if (resolved.empty()) {
-        for (const std::filesystem::path& extra : m_extra_include_paths) {
-            const std::filesystem::path candidate = extra / header_name;
-            if (erhe::file::check_is_existing_non_empty_regular_file(
-                    "Glsl_includer::resolve", candidate, /*silent_if_not_exists=*/true)) {
-                resolved = candidate;
-                break;
-            }
-        }
-    }
+    );
     if (resolved.empty()) {
         log_glsl->warn("#include \"{}\" not found (primary dir: {})", header_name, m_primary_dir.string());
         return nullptr;

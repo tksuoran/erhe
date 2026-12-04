@@ -32,6 +32,7 @@ public:
         try {
             log_openvdb->log(spdlog_level, "{}", message);
         } catch (...) {
+            // Dropped: append() is noexcept, and an exception would cross into OpenVDB's logging.
         }
     }
 };

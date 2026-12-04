@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `resolve_glsl_include()`; `Glsl_file_loader` resolves includes exactly as `Glsl_includer` does
+  (`doc/erhe/graphics.md` "Shader includes").
+- `erhe::sdf`: `Sdf_glsl_emitter::find_library_function()`.
 - `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a
   `(grid, Nanovdb_value_type)` constructor and `get_value_type()` (`doc/erhe/voxel.md` "Grid function").
 - `erhe::graphics`: `Glsl_file_loader::process_string_includes()`; `Shader_stages_create_info::final_source()`

@@ -162,6 +162,11 @@ public:
     std::string                                                         m_library_text;
 };
 
+[[nodiscard]] auto make_filled_buffer_data(const std::size_t size, const std::uint32_t value) -> std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>
+{
+    return erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(size, value));
+}
+
 } // anonymous namespace
 
 TEST(Sdf_glsl_emit, shared_subtree_emitted_once)
@@ -360,19 +365,16 @@ TEST(Sdf_glsl_emit, buffer_two_buffers_have_aligned_offsets)
 
 TEST(Sdf_glsl_emit, buffer_hash_ignores_contents_and_offsets)
 {
-    const auto data = [](const std::size_t size, const std::uint32_t value) {
-        return erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(size, value));
-    };
-    const Function_ptr pad_a = std::make_shared<Test_buffer_function>(std::vector{data(3, 1u)});
-    const Function_ptr pad_b = std::make_shared<Test_buffer_function>(std::vector{data(20, 9u)});
-    const Function_ptr leaf_a = std::make_shared<Test_buffer_function>(std::vector{data(4, 1u)});
-    const Function_ptr leaf_b = std::make_shared<Test_buffer_function>(std::vector{data(4, 2u)});
+    const Function_ptr pad_a = std::make_shared<Test_buffer_function>(std::vector{make_filled_buffer_data(3, 1u)});
+    const Function_ptr pad_b = std::make_shared<Test_buffer_function>(std::vector{make_filled_buffer_data(20, 9u)});
+    const Function_ptr leaf_a = std::make_shared<Test_buffer_function>(std::vector{make_filled_buffer_data(4, 1u)});
+    const Function_ptr leaf_b = std::make_shared<Test_buffer_function>(std::vector{make_filled_buffer_data(4, 2u)});
 
     const Sdf_glsl_program one = emit(*make("sdf3d_boolean", {pad_a, leaf_a}, {}));
     const Sdf_glsl_program two = emit(*make("sdf3d_boolean", {pad_b, leaf_b}, {}));
     EXPECT_EQ(one.source,      two.source);
     EXPECT_EQ(one.source_hash, two.source_hash);
-        EXPECT_NE(one.buffer_key, two.buffer_key);
+    EXPECT_NE(one.buffer_key, two.buffer_key);
 }
 
 TEST(Sdf_glsl_emit, buffer_hash_changes_with_value_type)
@@ -397,7 +399,7 @@ TEST(Sdf_glsl_emit, buffer_reserved_prefixes_not_used_by_descriptors)
         const std::vector<Function_ptr> inputs = erhe::sdf::make_sdf_test_inputs(descriptor, nullptr);
         const Function_ptr     function = descriptor.make(inputs, Sdf_parameter_values{descriptor});
         const Sdf_glsl_program program  = emit(*function);
-        for (const std::string_view prefix : {"pnanovdb_", "PNANOVDB_", "erhe_pnanovdb_", "ERHE_PNANOVDB_", "sdf_buffer"}) {
+        for (const std::string_view prefix : {"pnanovdb_", "PNANOVDB_", "NANOVDB_", "erhe_pnanovdb_", "ERHE_PNANOVDB_", "sdf_buffer"}) {
             EXPECT_EQ(program.source.find(prefix), std::string::npos) << descriptor.name << " " << prefix;
         }
     }

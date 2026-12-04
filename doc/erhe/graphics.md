@@ -716,17 +716,23 @@ before it (no render encoder open).
 
 ## Shader includes
 
-`Glsl_file_loader` expands the `#include "..."` lines of a shader source:
-a file's includes resolve against the directory of the top file, then
-against `extra_include_paths`. A shader given as a source string goes
-through the same expansion in `Shader_stages_create_info::final_source()`
-(`Glsl_file_loader::process_string_includes`), on every backend, with its
-includes resolved as given (relative to the working directory) and then
-against `extra_include_paths`; a string without includes is emitted
-unchanged. An `#include <...>` line is never expanded: it is left to the
-compiler's preprocessor, so it may only sit in a group the preprocessor
-skips (as the C-only includes of `PNanoVDB.h` do). The loader expands
-includes without evaluating `#if`.
+`Glsl_file_loader` expands the `#include "..."` lines of a shader source,
+and `Glsl_includer` serves them to glslang on Vulkan and Metal; both
+resolve an include with `resolve_glsl_include()`, so both read the same
+file. The name, as written, is tried under the primary directory, then
+under each of `extra_include_paths` in order. A file shader's primary
+directory is the directory of its top file, for nested includes too (an
+include is not resolved relative to the file that includes it); the top
+file itself is its path, or else its file name under an extra include
+path. A shader given as a source string goes through the same expansion in
+`Shader_stages_create_info::final_source()`
+(`Glsl_file_loader::process_string_includes`), on every backend; its
+primary directory is empty, so its includes resolve as given (relative to
+the working directory) and then against `extra_include_paths`; a string
+without includes is emitted unchanged. An `#include <...>` line is never
+expanded by the loader: it is left to the compiler's preprocessor, so it
+may only sit in a group the preprocessor skips (as the C-only includes of
+`PNanoVDB.h` do). The loader expands includes without evaluating `#if`.
 
 ## SPIR-V debug info
 

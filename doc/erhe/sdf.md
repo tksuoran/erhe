@@ -193,7 +193,10 @@ A node's `emit_glsl()` writes its function through the emitter:
 `emit_child(child)` returns the name of a child's function and emits it on
 first use, so a shared subtree (the same `Sdf_function` object) is emitted
 once; functions are numbered in post order. `add_library_function(name,
-text)` adds Material Maker `global` text once per name.
+text)` adds Material Maker `global` text once per name;
+`find_library_function(prefix)` returns the first name added with the
+prefix (empty when none), for a node whose library texts exclude each
+other.
 `add_float_parameter()`, `add_vec3_parameter()` and `add_int_parameter()`
 place a value in the parameter block and return the GLSL expression that
 reads it; `set_body()` gives the statements of the function, with `p` its
@@ -229,8 +232,8 @@ constants, inputs, outputs, blocks other than `sdf_parameters`) with the
 prefix `sdf_host_`, and no library function name starts with `sdf_host_` or
 `sdf_node_`. A host function body calls only `sdf_map` and `sdf_host_*`
 functions, so its local names cannot hide one it calls.
-Globals that start with `pnanovdb_`, `PNANOVDB_`, `erhe_pnanovdb_` or
-`ERHE_PNANOVDB_` belong to the included grid files, and the block name
+Globals that start with `pnanovdb_`, `PNANOVDB_`, `NANOVDB_`,
+`erhe_pnanovdb_` or `ERHE_PNANOVDB_` belong to the included grid files, and the block name
 `sdf_buffer` belongs to the emitter; no library function, host global or
 node-local name uses them. The emitter does not check names;
 `Sdf_glsl_emit.buffer_reserved_prefixes_not_used_by_descriptors` checks every

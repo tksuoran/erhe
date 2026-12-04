@@ -106,6 +106,16 @@ void Sdf_glsl_emitter::add_library_function(const std::string_view name, const s
     m_library_source += "\n";
 }
 
+auto Sdf_glsl_emitter::find_library_function(const std::string_view name_prefix) const -> std::string_view
+{
+    for (const std::string& name : m_library_names) {
+        if (name.starts_with(name_prefix)) {
+            return name;
+        }
+    }
+    return {};
+}
+
 auto Sdf_glsl_emitter::get_slot_expression(
     const std::size_t slot,
     const std::size_t component,

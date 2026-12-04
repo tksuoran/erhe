@@ -16,8 +16,7 @@ namespace erhe::graphics {
 //
 // One virtual include name (preamble_include_name) is resolved to an
 // in-memory preamble string supplied by the caller. Everything else is
-// resolved against primary_dir first, then each entry of
-// extra_include_paths, using the same fallback order as Glsl_file_loader.
+// resolved by resolve_glsl_include(), as Glsl_file_loader resolves it.
 class Glsl_includer final : public glslang::TShader::Includer
 {
 public:

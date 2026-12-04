@@ -118,6 +118,24 @@ TEST(Sdf_grid_function, emit_glsl_value_type_enters_hash)
     EXPECT_NE(program_float32.buffer_key, program_half16.buffer_key);
 }
 
+TEST(Sdf_grid_function, emit_glsl_mixed_value_types_are_unsupported)
+{
+    const std::shared_ptr<const Grid> grid = make_sphere_grid(0.05f, 0.5f);
+    const Sdf_function_ptr float32 = std::make_shared<const Grid_function>(grid, Nanovdb_value_type::float32);
+    const Sdf_function_ptr half16  = std::make_shared<const Grid_function>(grid, Nanovdb_value_type::half16);
+    const Sdf_function_ptr other   = std::make_shared<const Grid_function>(make_sphere_grid(0.03f, 0.4f), Nanovdb_value_type::float32);
+
+    const erhe::sdf::Sdf_glsl_program mixed = emit(*make_sdf_node("sdf3d_boolean", {float32, half16}, {}));
+    EXPECT_EQ(mixed.unsupported, "grids of different NanoVDB value types");
+    EXPECT_EQ(mixed.source.find("#define ERHE_PNANOVDB_VALUE_TYPE 1"), std::string::npos) << mixed.source;
+    EXPECT_EQ(mixed.source.find("#error"), std::string::npos) << mixed.source;
+    EXPECT_EQ(mixed.buffer_entries.size(), 1u);
+
+    // One value type in several grids stays supported.
+    const erhe::sdf::Sdf_glsl_program same = emit(*make_sdf_node("sdf3d_boolean", {float32, other}, {}));
+    EXPECT_TRUE(same.unsupported.empty()) << same.unsupported;
+}
+
 TEST(Sdf_grid_function, emit_glsl_converts_again_after_release)
 {
     const std::shared_ptr<const Grid> grid = make_sphere_grid(0.05f, 0.5f);

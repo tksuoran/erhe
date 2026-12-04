@@ -108,8 +108,9 @@ TEST(Nanovdb, sample_matches_grid)
     const Grid sphere  = Grid::make_sphere (create_info, glm::vec3{0.0f}, 0.5f);
     const Grid capsule = Grid::make_capsule(create_info, glm::vec3{-0.4f, 0.1f, 0.0f}, glm::vec3{0.6f, -0.2f, 0.3f}, 0.15f, 0.25f);
 
-    struct Case
+    class Case
     {
+    public:
         Nanovdb_value_type value_type;
         double             tolerance_voxels;
         const char*        name;

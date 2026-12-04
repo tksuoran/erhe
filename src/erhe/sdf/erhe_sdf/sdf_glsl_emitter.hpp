@@ -81,6 +81,8 @@ public:
 
     // Material Maker `global` text; the first registration of a name is kept.
     void add_library_function(std::string_view name, std::string_view source);
+    // The first library function name added with the prefix; empty when none.
+    [[nodiscard]] auto find_library_function(std::string_view name_prefix) const -> std::string_view;
 
     // GLSL expressions that read a parameter slot.
     [[nodiscard]] auto add_float_parameter(float value) -> std::string;
