@@ -135,17 +135,12 @@ auto Sdf_rasterize_node::make_plan(const erhe::sdf::Sdf_function* function) cons
     return plan;
 }
 
-auto Sdf_rasterize_node::make_input_plan() const -> Plan
-{
-    const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(0).get_sdf_function();
-    return make_plan(function.get());
-}
-
 void Sdf_rasterize_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(0).get_sdf_function();
-    const Plan plan = make_plan(function.get());
+    m_plan = make_plan(function.get());
+    const Plan& plan = m_plan;
     if (!plan.has_function || plan.wrong_dimension || plan.too_small || plan.too_many_voxels) {
         set_output(0, Geometry_payload{});
         set_output(1, Geometry_payload{});
@@ -168,8 +163,7 @@ void Sdf_rasterize_node::imgui()
     ImGui::SetNextItemWidth(220.0f * content_scale());
     if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, c_min_box_size, 1000.0f)) { mark_dirty(); }
 
-    // Derived from the input and output payloads copied back after evaluation (evaluate() runs on the shadow clone).
-    const Plan plan = make_input_plan();
+    const Plan& plan = m_plan;
     if (plan.wrong_dimension) {
         ImGui::TextColored(c_warning_color, "%s", c_wrong_dimension_text);
     }
@@ -194,7 +188,7 @@ void Sdf_rasterize_node::imgui()
 auto Sdf_rasterize_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
-    const Plan plan = make_input_plan();
+    const Plan& plan = m_plan;
     if (plan.wrong_dimension) {
         warnings.emplace_back(c_wrong_dimension_text);
     }
@@ -213,6 +207,11 @@ auto Sdf_rasterize_node::get_warnings() const -> std::vector<std::string>
     return warnings;
 }
 
+void Sdf_rasterize_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_plan = static_cast<const Sdf_rasterize_node&>(from).m_plan;
+}
+
 void Sdf_rasterize_node::write_parameters(nlohmann::json& out) const
 {
     m_create_parameters.write(out);
@@ -224,7 +223,10 @@ void Sdf_rasterize_node::write_parameters(nlohmann::json& out) const
 void Sdf_rasterize_node::read_parameters(const nlohmann::json& in)
 {
     m_create_parameters.read(in);
-    m_auto_box = in.value("auto_box", m_auto_box);
+    const nlohmann::json::const_iterator auto_box = in.find("auto_box");
+    if ((auto_box != in.end()) && auto_box->is_boolean()) {
+        m_auto_box = auto_box->get<bool>();
+    }
     m_center   = read_vec3(in, "center", m_center);
     m_size     = read_vec3(in, "size",   m_size);
     mark_dirty();

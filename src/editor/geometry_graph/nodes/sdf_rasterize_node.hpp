@@ -22,6 +22,7 @@ public:
     void imgui   () override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
 
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
@@ -46,12 +47,12 @@ private:
         erhe::math::Aabb box            {};
     };
     [[nodiscard]] auto make_plan(const erhe::sdf::Sdf_function* function) const -> Plan;
-    [[nodiscard]] auto make_input_plan() const -> Plan;
 
     Sdf_create_parameters m_create_parameters{};
     bool                  m_auto_box{true};
     glm::vec3             m_center  {0.0f};
     glm::vec3             m_size    {2.0f};
+    Plan                  m_plan    {}; // of the last evaluate(), so the warnings walk no bounds per frame
 };
 
 }

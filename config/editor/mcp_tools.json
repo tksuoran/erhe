@@ -12082,39 +12082,7 @@
     "inputSchema": {
       "properties": {
         "type": {
-          "description": "Node type to create",
-          "enum": [
-            "box",
-            "sphere",
-            "torus",
-            "cone",
-            "disc",
-            "subdivide",
-            "conway",
-            "transform",
-            "transform_from_node",
-            "lattice",
-            "triangulate",
-            "normalize",
-            "reverse",
-            "repair",
-            "join",
-            "boolean",
-            "float",
-            "integer",
-            "vector",
-            "math",
-            "passthrough",
-            "output",
-            "sdf_sphere",
-            "sdf_capsule",
-            "voxelize",
-            "sdf_mesh",
-            "sdf_boolean",
-            "sdf_offset",
-            "sdf_smooth",
-            "sdf_rasterize"
-          ],
+          "description": "Factory type name of the node to create; get_geometry_graph_palette lists every type, including the SDF Function types (one per erhe::sdf descriptor)",
           "type": "string"
         }
       },

@@ -6,13 +6,12 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace editor {
 
-// One geometry graph node class for every erhe::sdf function descriptor
-// (doc/editor/geometry_nodes.md "SDF"). Pins: the descriptor's function
-// inputs, then one value input pin per float / vec3 parameter; one
-// sdf_function output. The factory type name is the descriptor name.
+// The geometry graph node of every erhe::sdf function descriptor (doc/editor/geometry_nodes.md "SDF").
 class Sdf_function_node : public Geometry_graph_node
 {
 public:
@@ -22,6 +21,8 @@ public:
     void imgui   () override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
 
     // One owner subtype per descriptor, allocated by register_sdf_function_properties().
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
@@ -32,18 +33,25 @@ public:
     void set_parameter_value(std::size_t index, const erhe::sdf::Sdf_parameter_value& value);
 
 private:
+    // D6: a function input whose link sources mix 2D and 3D, or carry a dimension it does not accept.
+    class Dimension_problem
+    {
+    public:
+        std::size_t input{0};
+        bool        mixed{false};
+    };
+
     // The input slot of the value pin of parameter `index`, or none for int / enum / bool.
     [[nodiscard]] auto get_value_pin_slot(std::size_t parameter_index) const -> std::optional<std::size_t>;
-    // The index of the first function input that carries a function of a dimension it does not accept.
-    [[nodiscard]] auto find_wrong_dimension_input() const -> std::optional<std::size_t>;
+    // Read from the link sources, so a multi-link mix is seen whatever the link order.
+    [[nodiscard]] auto find_dimension_problem() const -> std::optional<Dimension_problem>;
 
     const erhe::sdf::Sdf_function_descriptor& m_descriptor;
     erhe::sdf::Sdf_parameter_values           m_parameter_values;
+    std::optional<Dimension_problem>          m_dimension_problem; // set by evaluate()
 };
 
-// Registers the descriptor parameters as dependency properties, one owner
-// subtype per descriptor. Call once from run_editor() while single-threaded,
-// as register_texture_graph_properties(). Idempotent.
+// Registers the descriptor parameters as properties, one owner subtype per descriptor; once, single-threaded.
 void register_sdf_function_properties();
 
 }

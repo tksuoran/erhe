@@ -11,7 +11,8 @@ Group nodes (--only-nodes): for every type of the palette category
 carries an sdf_function payload; each function input is connected from a box
 or sphere function node (a multi-link input from both); the first parameter
 is edited, the output's probe distances change, and undo / redo restore both
-the parameters and the output. A float value node drives the sphere's radius
+the parameters and the output; no node reports a warning. A float set past
+its range is clamped. A float value node drives the sphere's radius
 pin. Multi-link accumulation on a boolean's b input is the union of the
 links. Every type also feeds one shared sdf_rasterize -> sdf_mesh -> output
 chain (auto box) and the mesh is non-empty; a type whose function is
@@ -106,6 +107,11 @@ def same_values(a, b, tolerance=TOLERANCE):
     return a == b
 
 
+def stepped(value):
+    """A step of 0.1 away from a range end: a value set past the range is clamped."""
+    return value - 0.1 if value > 0.5 else value + 0.1
+
+
 def edited_value(value):
     """Another value of the parameter's JSON kind, inside every exemplar range."""
     if isinstance(value, bool):
@@ -113,9 +119,9 @@ def edited_value(value):
     if isinstance(value, int):
         return value + 1 if value == 0 else value - 1
     if isinstance(value, float):
-        return value + 0.1
+        return stepped(value)
     if isinstance(value, list):
-        return [value[0] + 0.1] + value[1:]
+        return [stepped(value[0])] + value[1:]
     return value
 
 
@@ -237,6 +243,7 @@ def run_nodes(editor):
         check(f"{type_name}: inputs connected, output is a function",
               (actual_links == expected_links) and (payload.get("type") == "sdf_function") and (len(probes(node)) == 5),
               f"links={actual_links} payload={payload}")
+        check(f"{type_name}: no warnings with 3D inputs", not warnings_of(node), f"warnings={warnings_of(node)}")
 
         if chain is not None:
             chain.feed(node_id)
@@ -273,6 +280,13 @@ def run_nodes(editor):
 
     if chain is not None:
         print(f"  mesh chain skipped (unbounded, no surface in the fallback box): {unbounded_skipped or 'none'}")
+
+    # A loaded float is clamped to the descriptor range (sdf3d_sphere r: 0 .. 1).
+    clamped = graph.add("sdf3d_sphere")["id"]
+    graph.set_parameters(clamped, {"r": 50.0})
+    clamped_r = graph.node(clamped)["parameters"].get("r")
+    check("sdf3d_sphere: a set radius past the range is clamped to its maximum",
+          same_values(clamped_r, 1.0), f"r={clamped_r}")
 
     # A float value node drives the sphere's radius pin; the probe at the origin reads -radius.
     sphere_node = graph.node(sphere)

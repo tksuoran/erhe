@@ -6,13 +6,13 @@
 // Deviations (doc/plans/geometry_graph/sdf3d.md D11): the march is bounded by the
 // function's box and steps by d / L, the light is at the camera, and the color is
 // a fixed palette indexed by the id. Prepended by Sdf_raymarch_renderer: the
-// sdf_parameters and sdf_view blocks and the emitted vec2 sdf_map(vec3 p).
+// sdf_parameters and sdf_host_view blocks and the emitted vec2 sdf_map(vec3 p).
 
-layout(location = 0) in vec2 v_ndc;
+layout(location = 0) in vec2 sdf_host_ndc;
 
-const int c_max_steps = 96;
+const int sdf_host_max_steps = 96;
 
-vec3 sdf_palette(float id)
+vec3 sdf_host_palette(float id)
 {
     const vec3 palette[8] = vec3[8](
         vec3(0.80, 0.80, 0.80),
@@ -31,7 +31,7 @@ vec3 sdf_palette(float id)
     return palette[index];
 }
 
-vec3 sdf_normal(vec3 p, float e)
+vec3 sdf_host_normal(vec3 p, float e)
 {
     vec3 n = vec3(
         sdf_map(p + vec3(e, 0.0, 0.0)).x - sdf_map(p - vec3(e, 0.0, 0.0)).x,
@@ -44,13 +44,13 @@ vec3 sdf_normal(vec3 p, float e)
 
 void main()
 {
-    vec3  box_min       = sdf_view.box_min_step.xyz;
-    vec3  box_max       = sdf_view.box_max_fov.xyz;
-    float step_scale    = sdf_view.box_min_step.w;
-    float tan_half_fov  = sdf_view.box_max_fov.w;
+    vec3  box_min       = sdf_host_view.box_min_step.xyz;
+    vec3  box_max       = sdf_host_view.box_max_fov.xyz;
+    float step_scale    = sdf_host_view.box_min_step.w;
+    float tan_half_fov  = sdf_host_view.box_max_fov.w;
 
-    vec3 ro = (sdf_view.local_from_view * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-    vec3 rd = normalize(mat3(sdf_view.local_from_view) * normalize(vec3(v_ndc * tan_half_fov, -1.0)));
+    vec3 ro = (sdf_host_view.local_from_view * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec3 rd = normalize(mat3(sdf_host_view.local_from_view) * normalize(vec3(sdf_host_ndc * tan_half_fov, -1.0)));
 
     // Ray - box slabs.
     vec3  inv_rd = 1.0 / rd;
@@ -61,7 +61,7 @@ void main()
     float t_near = max(max(t_lo.x, t_lo.y), max(t_lo.z, 0.0));
     float t_far  = min(min(t_hi.x, t_hi.y), t_hi.z);
     if (t_near >= t_far) {
-        out_color = vec4(0.0);
+        sdf_host_out_color = vec4(0.0);
         return;
     }
 
@@ -70,7 +70,7 @@ void main()
     float t       = t_near;
     bool  hit     = false;
     vec2  value   = vec2(0.0);
-    for (int i = 0; i < c_max_steps; ++i) {
+    for (int i = 0; i < sdf_host_max_steps; ++i) {
         value = sdf_map(ro + rd * t);
         if (value.x < epsilon * (1.0 + t)) {
             hit = true;
@@ -82,12 +82,12 @@ void main()
         }
     }
     if (!hit) {
-        out_color = vec4(0.0);
+        sdf_host_out_color = vec4(0.0);
         return;
     }
 
     vec3  p     = ro + rd * t;
-    vec3  n     = sdf_normal(p, 1.0e-3 * extent);
+    vec3  n     = sdf_host_normal(p, 1.0e-3 * extent);
     float light = 0.25 + 0.75 * max(dot(n, -rd), 0.0);
-    out_color = vec4(sdf_palette(value.y) * light, 1.0);
+    sdf_host_out_color = vec4(sdf_host_palette(value.y) * light, 1.0);
 }

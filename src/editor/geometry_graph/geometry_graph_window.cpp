@@ -620,7 +620,7 @@ void Geometry_graph_window::build_palette()
     for (const erhe::sdf::Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
         sdf_function_category.entries.push_back(Palette_entry{.type_name = descriptor.name, .label = descriptor.label});
     }
-    const auto values_it = std::find_if(
+    const std::vector<Palette_category>::iterator values_it = std::find_if(
         m_palette_categories.begin(), m_palette_categories.end(),
         [](const Palette_category& category) { return category.name == "Values"; }
     );
@@ -822,6 +822,7 @@ void Geometry_graph_window::finish_evaluation()
         for (std::size_t slot = 0; slot < output_count; ++slot) {
             live_node->set_output(slot, shadow_node->get_output(slot));
         }
+        live_node->take_evaluation_state(*shadow_node);
         live_node->take_preview(*shadow_node);
         if (live_node->get_preview_sdf() && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
             prepare_sdf_preview(*live_node);

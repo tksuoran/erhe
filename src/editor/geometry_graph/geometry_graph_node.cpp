@@ -181,7 +181,11 @@ void Geometry_graph_node::evaluate(Geometry_graph&)
 
 auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
 {
-    return {};
+    std::vector<std::string> warnings;
+    if (m_preview_sdf && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
+        warnings.emplace_back(get_sdf_raymarch_status_text(m_preview_sdf_status));
+    }
+    return warnings;
 }
 
 auto Geometry_graph_node::is_scene_output() const -> bool

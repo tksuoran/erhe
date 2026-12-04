@@ -99,7 +99,8 @@ over the box's bounding sphere. `finish_evaluation()` compiles the program on
 the main thread unless its source hash is cached, so a parameter edit only
 uploads new parameter slots when the thumbnail renders. A tree over the
 parameter block capacity, or a failed compile, shows a warning in place of
-the thumbnail.
+the thumbnail; `Geometry_graph_node::get_warnings()` reports it too, so it
+reaches `get_geometry_graph`.
 
 **No popups inside the node canvas.** ImGui `Combo` cannot be used inside
 ax::NodeEditor, so enum parameters use arrow-stepper widgets
@@ -143,8 +144,9 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   output, since a function with an infinite Lipschitz bound is sampled at
   every voxel. The warnings ("Unbounded function, using the box", "Shape
   clipped by the box", the wrong dimension, the too-small box and the voxel
-  cap) derive from the
-  input payload, the parameters and the `clipped` output, and
+  cap) derive from the plan `evaluate()` makes from the input function and
+  the parameters (copied to the live node by `take_evaluation_state()`, so
+  no frame walks the function's bounds) and from the `clipped` output, and
   `get_geometry_graph` reports them as the node's `warnings` array.
 - **SDF functions** (`sdf_function_node`, built in every configuration,
   palette category "SDF Function" with a raspberry pin color): one
@@ -158,11 +160,18 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   input trees, so a function is graph topology plus parameter values and is
   never serialized. The pins are the descriptor's function inputs (single or
   multi link as the descriptor states), then one value input pin per float
-  or vec3 parameter, which overrides the parameter while connected. Multi-link
+  or vec3 parameter, which overrides the parameter while connected. A loaded
+  float or vec3 value (`read_parameters`, also `geometry_graph_set_parameter`)
+  is clamped to the descriptor range like int and enum; a value from a
+  connected pin is not clamped, so each descriptor's `make()` guards the
+  values it needs (a zero scale, a negative radius). Multi-link
   accumulation on a function pin is a union: an `sdf3d_boolean` tree node with
-  operation Union. A function input of a dimension the descriptor does not
-  accept (a 2D profile on a 3D input) gives no output, and the node shows a
-  warning derived from the input payload. Enum parameters use
+  operation Union. A union of a 2D and a 3D function keeps the 3D operands,
+  whatever the link order. A function input whose link sources mix 2D and 3D,
+  or carry a dimension the descriptor does not accept (a 2D profile on a 3D
+  input), gives no output; `evaluate()` reads the dimensions from the link
+  sources, `take_evaluation_state()` copies the finding to the live node, and
+  the node shows the warning and reports it from `get_warnings()`. Enum parameters use
   `imgui_index_stepper` with the value label. `register_sdf_function_properties()`
   (called from `run_editor()`) registers every descriptor parameter as a
   property of a per-descriptor owner subtype.
@@ -244,7 +253,10 @@ disconnect link, graph load / clear) goes through the editor `Operation_stack`
 ```
 
 - Links reference nodes by index into the `nodes` array, and pins by slot
-  index.
+  index. A descriptor that gains or loses a function input or a float / vec3
+  parameter shifts the value-pin slots of graphs saved before: a link whose
+  slot then falls out of range or on an incompatible key fails the load
+  (graph unchanged), and one that lands on a compatible pin connects there.
 - A node's `type` is the factory name
   (`Geometry_graph_node::get_factory_type_name()`, named so it does not clash
   with the `erhe::Item::get_type_name()` virtual); `make_node()` recreates the

@@ -29,7 +29,6 @@
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
-#include "erhe_sdf/sdf_function.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "windows/editor_windows.hpp"
@@ -45,6 +44,7 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
+#include "erhe_sdf/sdf_function.hpp"
 #include "erhe_texgen/composer.hpp"
 #include "erhe_texgen/shader_code.hpp"
 

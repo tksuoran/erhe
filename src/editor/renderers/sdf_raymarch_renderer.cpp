@@ -92,7 +92,7 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
     , m_view_block{
         device,
         erhe::graphics::Shader_resource::Block_create_info{
-            .name          = "sdf_view",
+            .name          = "sdf_host_view",
             .binding_point = static_cast<int>(view_binding_point),
             .type          = erhe::graphics::Shader_resource::Type::uniform_block
         }
@@ -108,7 +108,7 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
             .uses_texture_heap = false
         }
     }
-    , m_fragment_outputs{erhe::graphics::Fragment_output{.name = "out_color", .type = erhe::graphics::Glsl_type::float_vec4, .location = 0}}
+    , m_fragment_outputs{erhe::graphics::Fragment_output{.name = "sdf_host_out_color", .type = erhe::graphics::Glsl_type::float_vec4, .location = 0}}
     , m_parameters_buffer{device, erhe::graphics::Buffer_target::uniform, "Sdf_raymarch_renderer parameters", parameters_binding_point}
     , m_view_buffer      {device, erhe::graphics::Buffer_target::uniform, "Sdf_raymarch_renderer view",       view_binding_point}
 {

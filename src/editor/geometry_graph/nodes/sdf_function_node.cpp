@@ -2,10 +2,13 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 
+#include "erhe_graph/link.hpp"
+#include "erhe_graph/pin.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/enum_info.hpp"
 #include "erhe_sdf/sdf_function.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
@@ -170,6 +173,17 @@ void register_descriptor_parameter(
     }
 }
 
+const ImVec4 c_warning_color{1.0f, 0.5f, 0.2f, 1.0f};
+
+[[nodiscard]] auto expected_dimension_text(const erhe::sdf::Sdf_input_descriptor& input) -> const char*
+{
+    switch (input.dimension) {
+        case erhe::sdf::Sdf_accepted_dimension::two:   return "a 2D profile";
+        case erhe::sdf::Sdf_accepted_dimension::three: return "a 3D function";
+        default:                                       return "a 2D or 3D function";
+    }
+}
+
 [[nodiscard]] auto input_label(const erhe::sdf::Sdf_input_descriptor& input) -> const std::string&
 {
     return input.label.empty() ? input.name : input.label;
@@ -212,7 +226,8 @@ auto Sdf_function_node::property_owner_type() -> erhe::property::Owner_type
 auto Sdf_function_node::get_property_owner_type() const -> erhe::property::Owner_type
 {
     const Registration_state& state = registration_state();
-    const auto i = state.owner_types.find(&m_descriptor);
+    const std::unordered_map<const erhe::sdf::Sdf_function_descriptor*, erhe::property::Owner_type>::const_iterator i =
+        state.owner_types.find(&m_descriptor);
     return (i != state.owner_types.end()) ? i->second : property_owner_type();
 }
 
@@ -263,12 +278,32 @@ auto Sdf_function_node::get_value_pin_slot(const std::size_t parameter_index) co
     return slot;
 }
 
-auto Sdf_function_node::find_wrong_dimension_input() const -> std::optional<std::size_t>
+auto Sdf_function_node::find_dimension_problem() const -> std::optional<Dimension_problem>
 {
     for (std::size_t i = 0, end = m_descriptor.inputs.size(); i < end; ++i) {
-        const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(i).get_sdf_function();
-        if (function && !accepts_dimension(m_descriptor.inputs[i].dimension, function->get_dimension())) {
-            return i;
+        bool has_2d = false;
+        bool has_3d = false;
+        bool wrong  = false;
+        for (const erhe::graph::Link* link : get_input_pins().at(i).get_links()) {
+            const erhe::graph::Pin*    source_pin  = link->get_source();
+            const Geometry_graph_node* source_node = dynamic_cast<const Geometry_graph_node*>(source_pin->get_owner_node());
+            if (source_node == nullptr) {
+                continue;
+            }
+            const std::shared_ptr<const erhe::sdf::Sdf_function> function = source_node->get_output(source_pin->get_slot()).get_sdf_function();
+            if (!function) {
+                continue;
+            }
+            const int dimension = function->get_dimension();
+            has_2d = has_2d || (dimension == 2);
+            has_3d = has_3d || (dimension == 3);
+            wrong  = wrong  || !accepts_dimension(m_descriptor.inputs[i].dimension, dimension);
+        }
+        if (has_2d && has_3d) {
+            return Dimension_problem{.input = i, .mixed = true};
+        }
+        if (wrong) {
+            return Dimension_problem{.input = i, .mixed = false};
         }
     }
     return {};
@@ -277,8 +312,9 @@ auto Sdf_function_node::find_wrong_dimension_input() const -> std::optional<std:
 void Sdf_function_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    // D6: an input of the wrong dimension gives no output; imgui() shows the warning from the input payloads.
-    if (find_wrong_dimension_input().has_value()) {
+    // D6: a mixed or wrong-dimension input gives no output.
+    m_dimension_problem = find_dimension_problem();
+    if (m_dimension_problem.has_value()) {
         set_output(0, Geometry_payload{});
         return;
     }
@@ -313,63 +349,97 @@ void Sdf_function_node::imgui()
     using erhe::sdf::Sdf_parameter_type;
     for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
         const erhe::sdf::Sdf_parameter_descriptor& parameter = m_descriptor.parameters[i];
-        erhe::sdf::Sdf_parameter_value             value     = get_parameter_value(i);
-        bool                                       changed   = false;
+        // A reference: a polyline value would allocate on copy; only the edited scalar is copied.
+        const erhe::sdf::Sdf_parameter_value&      current   = get_parameter_value(i);
         ImGui::PushID(static_cast<int>(i));
         const char* label = parameter_label(parameter).c_str();
         switch (parameter.type) {
             case Sdf_parameter_type::float_type: {
+                float edited = current.float_value;
                 ImGui::TextUnformatted(label);
                 ImGui::SetNextItemWidth(140.0f * content_scale());
-                changed = ImGui::DragFloat("##float", &value.float_value, parameter.step, parameter.min_value, parameter.max_value);
+                if (ImGui::DragFloat("##float", &edited, parameter.step, parameter.min_value, parameter.max_value)) {
+                    set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.float_value = edited});
+                    mark_dirty();
+                }
                 break;
             }
             case Sdf_parameter_type::vec3_type: {
+                glm::vec3 edited = current.vec3_value;
                 ImGui::TextUnformatted(label);
                 ImGui::SetNextItemWidth(220.0f * content_scale());
-                changed = ImGui::DragFloat3("##vec3", &value.vec3_value.x, parameter.step, parameter.min_value, parameter.max_value);
+                if (ImGui::DragFloat3("##vec3", &edited.x, parameter.step, parameter.min_value, parameter.max_value)) {
+                    set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.vec3_value = edited});
+                    mark_dirty();
+                }
                 break;
             }
             case Sdf_parameter_type::int_type: {
+                int edited = current.int_value;
                 ImGui::TextUnformatted(label);
                 ImGui::SetNextItemWidth(140.0f * content_scale());
-                changed = ImGui::DragInt("##int", &value.int_value, 0.1f, static_cast<int>(parameter.min_value), static_cast<int>(parameter.max_value));
+                if (ImGui::DragInt("##int", &edited, 0.1f, static_cast<int>(parameter.min_value), static_cast<int>(parameter.max_value))) {
+                    set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.int_value = edited});
+                    mark_dirty();
+                }
                 break;
             }
             case Sdf_parameter_type::enum_type: {
-                const int count = static_cast<int>(parameter.enum_labels.size());
+                int       edited = current.int_value;
+                const int count  = static_cast<int>(parameter.enum_labels.size());
                 ImGui::TextUnformatted(label);
-                changed = imgui_index_stepper("##enum", value.int_value, count);
+                const bool changed = imgui_index_stepper("##enum", edited, count);
                 ImGui::SameLine();
-                const bool in_range = (value.int_value >= 0) && (value.int_value < count);
-                ImGui::TextUnformatted(in_range ? parameter.enum_labels[static_cast<std::size_t>(value.int_value)].c_str() : "?");
+                const bool in_range = (edited >= 0) && (edited < count);
+                ImGui::TextUnformatted(in_range ? parameter.enum_labels[static_cast<std::size_t>(edited)].c_str() : "?");
+                if (changed) {
+                    set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.int_value = edited});
+                    mark_dirty();
+                }
                 break;
             }
             case Sdf_parameter_type::bool_type: {
-                bool flag = (value.int_value != 0);
-                changed = ImGui::Checkbox(label, &flag);
-                value.int_value = flag ? 1 : 0;
+                bool flag = (current.int_value != 0);
+                if (ImGui::Checkbox(label, &flag)) {
+                    set_parameter_value(i, erhe::sdf::Sdf_parameter_value{.int_value = flag ? 1 : 0});
+                    mark_dirty();
+                }
                 break;
             }
             default: {
-                break;
+                break; // a polyline has no widget
             }
         }
         ImGui::PopID();
-        if (changed) {
-            set_parameter_value(i, value);
-            mark_dirty();
-        }
     }
 
-    // Derived from the input payloads copied back after evaluation (evaluate() runs on the shadow clone).
-    const std::optional<std::size_t> wrong_input = find_wrong_dimension_input();
-    if (wrong_input.has_value()) {
-        const erhe::sdf::Sdf_input_descriptor& input = m_descriptor.inputs[wrong_input.value()];
-        const char* expected =
-            (input.dimension == erhe::sdf::Sdf_accepted_dimension::two) ? "a 2D profile" : "a 3D function";
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "Input %s needs %s", input_label(input).c_str(), expected);
+    if (m_dimension_problem.has_value()) {
+        const erhe::sdf::Sdf_input_descriptor& input = m_descriptor.inputs[m_dimension_problem->input];
+        if (m_dimension_problem->mixed) {
+            ImGui::TextColored(c_warning_color, "Input %s mixes 2D and 3D functions", input_label(input).c_str());
+        } else {
+            ImGui::TextColored(c_warning_color, "Input %s needs %s", input_label(input).c_str(), expected_dimension_text(input));
+        }
     }
+}
+
+void Sdf_function_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_dimension_problem = static_cast<const Sdf_function_node&>(from).m_dimension_problem;
+}
+
+auto Sdf_function_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    if (m_dimension_problem.has_value()) {
+        const erhe::sdf::Sdf_input_descriptor& input = m_descriptor.inputs[m_dimension_problem->input];
+        if (m_dimension_problem->mixed) {
+            warnings.push_back(fmt::format("Input {} mixes 2D and 3D functions", input_label(input)));
+        } else {
+            warnings.push_back(fmt::format("Input {} needs {}", input_label(input), expected_dimension_text(input)));
+        }
+    }
+    return warnings;
 }
 
 void Sdf_function_node::write_parameters(nlohmann::json& out) const
@@ -392,10 +462,11 @@ void Sdf_function_node::write_parameters(nlohmann::json& out) const
 void Sdf_function_node::read_parameters(const nlohmann::json& in)
 {
     using erhe::sdf::Sdf_parameter_type;
-    // An absent or mistyped key keeps the current value (partial updates of geometry_graph_set_parameter).
+    // An absent or mistyped key keeps the current value (partial updates of geometry_graph_set_parameter);
+    // a loaded value is clamped to the descriptor range.
     for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
         const erhe::sdf::Sdf_parameter_descriptor& parameter = m_descriptor.parameters[i];
-        const auto entry = in.find(parameter.name);
+        const nlohmann::json::const_iterator entry = in.find(parameter.name);
         if (entry == in.end()) {
             continue;
         }
@@ -403,12 +474,16 @@ void Sdf_function_node::read_parameters(const nlohmann::json& in)
         switch (parameter.type) {
             case Sdf_parameter_type::float_type: {
                 if (entry->is_number()) {
-                    value.float_value = entry->get<float>();
+                    value.float_value = std::clamp(entry->get<float>(), parameter.min_value, parameter.max_value);
                 }
                 break;
             }
             case Sdf_parameter_type::vec3_type: {
-                value.vec3_value = read_vec3(in, parameter.name.c_str(), value.vec3_value);
+                value.vec3_value = glm::clamp(
+                    read_vec3(in, parameter.name.c_str(), value.vec3_value),
+                    glm::vec3{parameter.min_value},
+                    glm::vec3{parameter.max_value}
+                );
                 break;
             }
             case Sdf_parameter_type::int_type: {

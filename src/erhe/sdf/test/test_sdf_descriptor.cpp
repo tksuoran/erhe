@@ -152,6 +152,29 @@ TEST(Sdf_parameter, bool_and_polyline_helpers)
     EXPECT_EQ(values.get_polyline("points").size(), 3u);
 }
 
+// The editor clamps a loaded value to the range, so a default outside it would not round-trip.
+TEST(Sdf_parameter, defaults_inside_range)
+{
+    using erhe::sdf::Sdf_parameter_type;
+    for (const Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
+        for (const erhe::sdf::Sdf_parameter_descriptor& parameter : descriptor.parameters) {
+            const erhe::sdf::Sdf_parameter_value& value = parameter.default_value;
+            if (parameter.type == Sdf_parameter_type::float_type) {
+                EXPECT_TRUE((value.float_value >= parameter.min_value) && (value.float_value <= parameter.max_value))
+                    << descriptor.name << "." << parameter.name;
+            } else if (parameter.type == Sdf_parameter_type::vec3_type) {
+                for (int i = 0; i < 3; ++i) {
+                    EXPECT_TRUE((value.vec3_value[i] >= parameter.min_value) && (value.vec3_value[i] <= parameter.max_value))
+                        << descriptor.name << "." << parameter.name << "[" << i << "]";
+                }
+            } else if (parameter.type == Sdf_parameter_type::int_type) {
+                EXPECT_TRUE((value.int_value >= static_cast<int>(parameter.min_value)) && (value.int_value <= static_cast<int>(parameter.max_value)))
+                    << descriptor.name << "." << parameter.name;
+            }
+        }
+    }
+}
+
 TEST_P(Sdf_descriptor, values)
 {
     const Sdf_function_descriptor& descriptor = get_descriptor();

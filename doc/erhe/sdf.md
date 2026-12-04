@@ -129,6 +129,15 @@ source text, so a `float` / `vec3` / `int` edit changes only
 than 256 slots sets `over_capacity`; `parameter_slots` still holds every
 slot.
 
+Reserved names: the emitted source declares globals only as library
+functions (the Material Maker names, kept as they are), `sdf_node_<n>` and
+`sdf_map`; every node-local variable stays inside its node function. A host
+shader that appends the source names each of its own globals (functions,
+constants, inputs, outputs, blocks other than `sdf_parameters`) with the
+prefix `sdf_host_`, and no library function name starts with `sdf_host_` or
+`sdf_node_`. A host function body calls only `sdf_map` and `sdf_host_*`
+functions, so its local names cannot hide one it calls.
+
 The exemplar GLSL is the `.mmg` code: `box3d`, `sdTorus` with the `axis`
 swizzle, `sdf3dc_union` / `sdf3dc_sub` / `sdf3dc_inter`, the
 `sdf3d_smooth_*` functions and `rotate` of `rotate.mmg` for `twist`. The

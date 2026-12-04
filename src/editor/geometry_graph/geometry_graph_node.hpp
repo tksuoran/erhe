@@ -87,7 +87,8 @@ public:
     [[nodiscard]] virtual auto is_scene_output() const -> bool;
 
     // The warnings the node shows, for the MCP node summary. Derived from
-    // payloads and parameters (evaluate() runs on a shadow clone); cold path.
+    // payloads, parameters and evaluation state; cold path. The base
+    // reports the raymarched thumbnail status; overrides append to it.
     [[nodiscard]] virtual auto get_warnings() const -> std::vector<std::string>;
 
     // Called when the node leaves the graph (deletion, undo of add,
@@ -123,6 +124,9 @@ public:
     // resolve assets or register asset userships - a shadow clone can be
     // destroyed off the main thread.
     virtual void capture_evaluation_state(const Geometry_graph_node&) {}
+    // take_evaluation_state() runs on the LIVE node when the run finishes,
+    // after the payloads are copied back: copy state evaluate() derived on the shadow.
+    virtual void take_evaluation_state(const Geometry_graph_node&) {}
 
     // Shadow clones evaluated in the background log under the id of the
     // live node they mirror, so trace logs stay correlated with the ids

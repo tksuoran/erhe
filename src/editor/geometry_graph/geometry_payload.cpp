@@ -233,6 +233,15 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
         if (!rhs_function) {
             return *this;
         }
+        // D6: a 2D + 3D mix is refused and the 3D operands are kept, independent of link order; the consumer warns.
+        const int lhs_dimension = lhs_function->get_dimension();
+        const int rhs_dimension = rhs_function->get_dimension();
+        if (lhs_dimension != rhs_dimension) {
+            if (rhs_dimension > lhs_dimension) {
+                value = rhs.value;
+            }
+            return *this;
+        }
         value = make_sdf_function_union(lhs_function, rhs_function);
         return *this;
     }
