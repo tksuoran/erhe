@@ -106,6 +106,9 @@ public:
     int              default_value // 0 or 1, as stored in Sdf_parameter_value::int_value
 ) -> Sdf_parameter_descriptor;
 
+// Most points of a polyline parameter (two per vec4 slot of its GLSL array, doc/erhe/sdf.md).
+constexpr std::size_t sdf_polyline_max_points = 64;
+
 // The default is a closed polyline, so that the table suites cover the function.
 [[nodiscard]] auto make_polyline_parameter(
     std::string_view           name,

@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: descriptor `sdf2d_from_curve` (the exact signed distance to a closed polyline, `sdf_from_curve.cpp`) and
+  `sdf_polyline_max_points` (64) (`doc/erhe/sdf.md` "2D profiles").
 - `erhe::sdf`: `Sdf_sample_set::input_dimension` and `make_sdf_test_inputs()` (test children of the any-dimension
   inputs); descriptors `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`;
   `sdf3d_boolean`, `sdf3d_smoothboolean` and `sdf3d_translate` accept 2D or 3D inputs (`doc/erhe/sdf.md` "2D

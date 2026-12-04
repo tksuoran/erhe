@@ -221,6 +221,12 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   `imgui_index_stepper` with the value label. `register_sdf_function_properties()`
   (called from `run_editor()`) registers every descriptor parameter as a
   property of a per-descriptor owner subtype.
+- **`sdf2d_from_curve`** (`sdf_curve_profile_node`) binds a scene Curve by
+  name (parameter `curve`) and captures its closed path in the curve's local
+  xy as the `points` polyline (the draw points, or 64 equal arc-length
+  samples), on the main thread at bind and on each `curve_changed` path
+  change; an open, short, missing or deleted curve warns and gives no output,
+  a curve off its local xy plane warns and gives the projection.
 - **Parameterless operations share one class**: triangulate, normalize, reverse
   and repair are instances of `Geometry_unary_operation_node` (a label plus a
   function pointer) rather than four near-identical classes.

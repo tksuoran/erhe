@@ -341,6 +341,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/mesh_torus_node.hpp
     geometry_graph/nodes/passthrough_node.cpp
     geometry_graph/nodes/passthrough_node.hpp
+    geometry_graph/nodes/sdf_curve_profile_node.cpp
+    geometry_graph/nodes/sdf_curve_profile_node.hpp
     geometry_graph/nodes/sdf_function_node.cpp
     geometry_graph/nodes/sdf_function_node.hpp
     geometry_graph/nodes/sdf_raymarch_node.cpp

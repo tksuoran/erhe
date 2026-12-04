@@ -82,6 +82,7 @@ doc/plans/geometry_graph/sdf3d.md.
 | `sdf_operations.cpp` | `sdf3d_morph`, `sdf3d_scale_xyz`, `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_bend` |
 | `sdf_repeat.cpp` | `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_fbm` |
 | `sdf_profiles.cpp` | `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion` |
+| `sdf_from_curve.cpp` | `sdf2d_from_curve` |
 
 Parameter names, ranges and enum labels are Material Maker's; defaults are
 the values Material Maker places a node with. Boolean input `in1` (a) is
@@ -138,6 +139,19 @@ for a 2D child their bounds keep the z extent [0, 0] and `sdf3d_translate`
 drops its z translation. `sdf3d_revolution` and `sdf3d_extrusion` map a
 position to the profile coordinates with the `axis` swizzle of their `.mmg`
 (`yzx`, `xzy`, `xyz`) and output dimension 3.
+
+`sdf2d_from_curve` has one polyline parameter, `points`: a closed polyline of
+3 to `sdf_polyline_max_points` (64) points, the last joining the first. Its
+distance is exact (Lipschitz 1, negative inside, either winding): the nearest
+edge gives the magnitude, and the parity of the edges the scan line +x from
+the point crosses gives the sign; an edge counts when its lower end is at or
+below the point and its upper end above it, so a vertex on the scan line
+counts once. A zero-length edge measures to its start. The bounds are the
+points' box with the z extent [0, 0], the id 0. The GLSL form reads the count
+from an int slot and the points two per `vec4` from a 32-slot array, and its
+loop stops at the count. The sample sets are a convex square (the default),
+a clockwise L and a notched square whose probes lie on the scan lines of its
+vertices.
 
 ## GLSL emitter
 `Sdf_glsl_emitter::emit(root)` returns an `Sdf_glsl_program`: `source`,

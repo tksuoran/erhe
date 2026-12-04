@@ -109,6 +109,12 @@ All three are driven by the change, never by a poll:
 - `Level_kits::mirror()` reflects a curve's points across its local x = 0
   plane in the mirror's entry, so a mirrored curve is the exact mirror image.
 
+- The geometry graph's `sdf2d_from_curve` node uses a closed curve as a 2D
+  profile: it captures the path in the curve's local xy plane and re-captures
+  on each `curve_changed` message with a path change, so an edit, its undo
+  and its redo re-evaluate the graph; a move of the curve changes nothing
+  (`doc/editor/geometry_nodes.md` "Node types").
+
 ## Creating a curve
 
 - The Hierarchy's Create menu (`Curve`, from the child prim catalog

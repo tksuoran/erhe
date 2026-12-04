@@ -52,7 +52,17 @@ sdf3d_smoothboolean of it and an sdf3d_box feeds sdf_rasterize -> sdf_mesh
 -> output and the mesh is non-empty; a smoothness k beyond the band gives
 the smooth boolean its warning, and undo takes the warning away.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--image <png>] [--preview-dir <dir>]
+Group curves (--only-curves): create_curve makes a closed square of corner
+points in its local xy plane and sdf2d_from_curve binds it by name
+(geometry_graph_set_parameter "curve"); the output is a 2D function with no
+warning, and sdf3d_extrusion -> sdf_rasterize -> sdf_mesh -> output gives a
+non-empty mesh. set_curve to a larger square changes the probe distances
+with no graph call (the node re-captures on curve_changed; the check polls
+get_geometry_graph until the change shows), and undo restores them. An open
+curve gives the warning and no output; deleting the bound curve gives the
+"not found" warning and no output.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -83,6 +93,7 @@ TOLERANCE        = 1.0e-5
 PROFILE_INPUT_TYPES = ("sdf3d_revolution", "sdf3d_extrusion")
 # The five probe points see no difference between the x and y extrusion of the default box profile, so its edit check uses d.
 EDITED_PARAMETER = {"sdf3d_extrusion": "d"}
+CURVE_BOUND_TYPES = ("sdf2d_from_curve",)
 
 
 class Graph:
@@ -253,6 +264,8 @@ def run_nodes(editor):
     unbounded_skipped = []
 
     for type_name in types:
+        if type_name in CURVE_BOUND_TYPES:
+            continue  # its output needs a bound scene curve: the curves group covers it
         added = graph.add(type_name)
         node_id = added["id"]
         outputs = added["outputs"]
@@ -789,6 +802,86 @@ def run_profiles(editor):
           f"{[warnings_of(nodes[node_id]) for node_id in (rotate, wrong_revolution, mixed, split)]}")
 
 
+CURVE_WAIT_TIMEOUT = 60.0
+
+
+def corner_square(half):
+    corners = ((-half, -half), (half, -half), (half, half), (-half, half))
+    return [{"position": [x, y, 0.0], "in": [0.0, 0.0, 0.0], "out": [0.0, 0.0, 0.0], "kind": "corner"} for x, y in corners]
+
+
+def wait_node(editor, graph, node_id, condition, timeout=CURVE_WAIT_TIMEOUT):
+    """Polls get_geometry_graph (the evaluation barrier) frame by frame until condition(node) holds."""
+    deadline = time.monotonic() + timeout
+    node = graph.node(node_id)
+    while not condition(node):
+        if time.monotonic() >= deadline:
+            return node, False
+        editor.wait_frames(1)
+        node = graph.node(node_id)
+    return node, True
+
+
+def run_curves(editor):
+    """sdf2d_from_curve: a scene curve as a 2D profile, re-captured on each path change."""
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    types = palette_types(editor)
+    if ("sdf2d_from_curve" not in types) or ("sdf3d_extrusion" not in types):
+        check("palette has sdf2d_from_curve and sdf3d_extrusion", False, f"{types}")
+        return
+    if not has_rasterize(editor):
+        check("sdf_rasterize is in the palette (OpenVDB build)", False, "curves group needs the OpenVDB build")
+        return
+
+    square = editor.call("create_curve", {"scene_name": scene, "name": "profile square", "closed": True, "points": corner_square(0.3)})
+    profile = graph.add("sdf2d_from_curve")["id"]
+    graph.set_parameters(profile, {"curve": "profile square"})
+    node, _ = wait_node(editor, graph, profile, lambda n: output_payload(n).get("type") == "sdf_function")
+    payload = output_payload(node)
+    check("sdf2d_from_curve of a closed square: a 2D function, no warning",
+          (payload.get("type") == "sdf_function") and (payload.get("dimension") == 2) and not warnings_of(node),
+          f"{payload} {warnings_of(node)}")
+    check("... its parameters name the curve", node["parameters"].get("curve") == "profile square", f"{node['parameters']}")
+    # Half size 0.3: the origin lies 0.3 inside, (0.7, 0.05) 0.4 outside.
+    first = probes(node)
+    check("... probe distances of the square", (len(first) == 5) and same_values(first[0], -0.3) and same_values(first[4], 0.4), f"{first}")
+
+    extrusion = graph.add("sdf3d_extrusion")["id"]
+    graph.connect(profile, 0, extrusion, 0)
+    chain = Mesh_chain(graph)
+    chain.feed(extrusion)
+    _, sdf_payload, _, mesh_payload = chain.state()
+    check("sdf2d_from_curve -> sdf3d_extrusion -> sdf_rasterize -> sdf_mesh -> output gives a non-empty mesh",
+          vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
+
+    # A path edit re-captures with no graph call; undo restores the first square.
+    editor.call("set_curve", {"scene_name": scene, "curve_id": square["id"], "points": corner_square(0.5)})
+    node, changed = wait_node(editor, graph, profile, lambda n: not same_values(probes(n), first))
+    check("set_curve to a larger square changes the probe distances", changed and same_values(probes(node)[0], -0.5), f"{first} -> {probes(node)}")
+    editor.call("undo")
+    node, restored = wait_node(editor, graph, profile, lambda n: same_values(probes(n), first))
+    check("undo of set_curve restores the probe distances", restored, f"{probes(node)} vs {first}")
+
+    # An open curve: the warning and no output.
+    editor.call("create_curve", {"scene_name": scene, "name": "profile open", "points": corner_square(0.3)[:3]})
+    open_profile = graph.add("sdf2d_from_curve")["id"]
+    graph.set_parameters(open_profile, {"curve": "profile open"})
+    node, _ = wait_node(editor, graph, open_profile, lambda n: any("is open" in warning for warning in warnings_of(n)))
+    check("an open curve shows the warning", any("is open" in warning for warning in warnings_of(node)), f"{warnings_of(node)}")
+    check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+
+    # Deleting the bound curve: the missing-target state.
+    editor.call("delete_nodes", {"scene_name": scene, "ids": [square["id"]]})
+    node, missing = wait_node(editor, graph, profile, lambda n: any("not found" in warning for warning in warnings_of(n)))
+    check("deleting the bound curve shows the missing curve", missing, f"{warnings_of(node)}")
+    check("... and the output is empty", is_empty_output(node), f"{output_payload(node)}")
+
+
 GRID_PREVIEW_WARNING = "No preview for a grid function yet"
 BAND_WARNING         = "Smoothness"
 
@@ -863,12 +956,13 @@ def main():
     parser.add_argument("--only-profiles", action="store_true", help="run only the profiles group")
     parser.add_argument("--only-preview", action="store_true", help="run only the preview group")
     parser.add_argument("--only-grids", action="store_true", help="run only the grids group")
+    parser.add_argument("--only-curves", action="store_true", help="run only the curves group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves)
 
     editor = Editor(args.editor)
     try:
@@ -882,6 +976,8 @@ def main():
             run_profiles(editor)
         if run_all or args.only_grids:
             run_grids(editor)
+        if run_all or args.only_curves:
+            run_curves(editor)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]
