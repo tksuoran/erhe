@@ -95,9 +95,9 @@ meanwhile, and its reply follows the line and carries the grid function
 without warnings. No reply takes longer than 1 s, the line names a
 worker thread (a device with worker contexts: every Vulkan build), and the
 thumbnail then draws (one capture_screenshot, responsive_thumbnail.png in
---preview-dir). The compile milliseconds are printed, and a compile under
-500 ms fails the group: a cold run is the caller's recipe, no spirv_cache/
-and pipeline_cache/ in the working directory, MESA_SHADER_CACHE_DISABLE=true.
+--preview-dir). The compile milliseconds are printed. The group needs a
+cold start, checked before the editor launches: no spirv_cache/ and no
+pipeline_cache/ in the repository root and MESA_SHADER_CACHE_DISABLE=true.
 The tree then feeds an sdf_raymarch bound to a scene node and draws in
 render_scene_image. The group runs first in its editor, which has met no
 format, so a task logs "built viewport variant" for the tree's viewport
@@ -1359,7 +1359,6 @@ def run_grids(editor, image_dir):
 RESPONSIVE_TIMEOUT   = 120.0
 RESPONSIVE_MAX_REPLY = 1.0
 # Under this the thumbnail compile came from a warm cache and the group proves nothing.
-RESPONSIVE_COLD_MS   = 500
 THUMBNAIL_BUILT      = re.compile(r"built thumbnail program ([0-9a-f]{16}) in (\d+) ms on (the main thread|a worker thread)")
 VIEWPORT_BUILT       = re.compile(r"built viewport program ([0-9a-f]{16}) in")
 CAPTURE_RENDERS_AGAIN = "a raymarch draw waits for its pipeline variant, the view renders again"
@@ -1374,9 +1373,18 @@ def log_text_after(offset):
         return ""
 
 
-def run_responsive(editor, image_dir):
+def cold_start_problems():
+    """What keeps the editor about to launch from compiling cold (D27); empty when it compiles cold."""
+    problems = [f"{name}/ exists" for name in ("spirv_cache", "pipeline_cache") if os.path.isdir(os.path.join(pav.REPO_ROOT, name))]
+    if os.environ.get("MESA_SHADER_CACHE_DISABLE") != "true":
+        problems.append("MESA_SHADER_CACHE_DISABLE is not true")
+    return problems
+
+
+def run_responsive(editor, image_dir, cold_problems):
     """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers.
     Runs first in its editor: no program of the tree is built and no raymarch format is met yet."""
+    check("the editor started cold (no SPIR-V or pipeline cache, Mesa shader cache off)", not cold_problems, "; ".join(cold_problems))
     editor.call("reset_editor_state")
     editor.wait_idle()
     if not has_rasterize(editor):
@@ -1441,8 +1449,6 @@ def run_responsive(editor, image_dir):
     check(f"no get_async_status reply took longer than {RESPONSIVE_MAX_REPLY} s", longest <= RESPONSIVE_MAX_REPLY,
           f"longest {longest:.3f} s over {replies} replies")
     check("the thumbnail program is built on a worker thread", match.group(3) == "a worker thread", match.group(0))
-    check(f"the thumbnail program compile is cold (at least {RESPONSIVE_COLD_MS} ms)", int(match.group(2)) >= RESPONSIVE_COLD_MS,
-          f"{match.group(2)} ms: remove spirv_cache/ and pipeline_cache/ and set MESA_SHADER_CACHE_DISABLE=true before the run")
 
     # The thumbnail draws: its buffer is uploaded when the run finishes (grids case 1).
     counts = wait_log_counts(editor, marker, uploaded=1)
@@ -1500,10 +1506,11 @@ def main():
     args = parser.parse_args()
     run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive)
 
+    cold_problems = cold_start_problems()
     editor = Editor(args.editor)
     try:
         if run_all or args.only_responsive:
-            run_responsive(editor, args.preview_dir)
+            run_responsive(editor, args.preview_dir, cold_problems)
         if run_all or args.only_nodes:
             run_nodes(editor)
         if run_all or args.only_rasterize:
