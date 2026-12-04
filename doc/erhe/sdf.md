@@ -229,6 +229,23 @@ constants, inputs, outputs, blocks other than `sdf_parameters`) with the
 prefix `sdf_host_`, and no library function name starts with `sdf_host_` or
 `sdf_node_`. A host function body calls only `sdf_map` and `sdf_host_*`
 functions, so its local names cannot hide one it calls.
+Globals that start with `pnanovdb_`, `PNANOVDB_`, `erhe_pnanovdb_` or
+`ERHE_PNANOVDB_` belong to the included grid files, and the block name
+`sdf_buffer` belongs to the emitter; no library function, host global or
+node-local name uses them. The emitter does not check names;
+`Sdf_glsl_emit.buffer_reserved_prefixes_not_used_by_descriptors` checks every
+descriptor's source.
+
+Buffer data: `add_buffer_data(data)` attaches an immutable word buffer
+(`make_sdf_glsl_buffer_data`, which gives it a unique id) and returns the
+GLSL int expression of its first byte offset, held in an int parameter
+slot, so neither the source nor its hash depends on the offset or the
+contents. The same data object gets one entry; entries start at multiples
+of 8 words. The program lists `buffer_entries`, `buffer_word_count`,
+`buffer_key` (FNV-1a over the entry ids in emission order, 0 with no entry)
+and `over_buffer_capacity` (more than `sdf_glsl_buffer_capacity_bytes`,
+2^27). The consumer declares the read-only block `sdf_buffer` with
+`uint words[]`.
 
 The exemplar GLSL is the `.mmg` code: `box3d`, `sdTorus` with the `axis`
 swizzle, `sdf3dc_union` / `sdf3dc_sub` / `sdf3dc_inter`, the

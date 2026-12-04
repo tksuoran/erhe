@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: `Sdf_glsl_buffer_data`, `make_sdf_glsl_buffer_data()`, `Sdf_glsl_emitter::add_buffer_data()`, and
+  `buffer_entries`, `buffer_word_count`, `buffer_key`, `over_buffer_capacity` on `Sdf_glsl_program` (`doc/erhe/sdf.md`
+  "GLSL emitter").
 - `erhe::voxel`: `Grid::to_nanovdb(Nanovdb_value_type)` returns the grid as a NanoVDB buffer in whole 32-bit words;
   enum `Nanovdb_value_type` (`float32`, `half16`, `fp8`, `fp16`) (`doc/erhe/voxel.md` "NanoVDB").
 - `erhe::voxel`: `initialize_logging()` and `log_openvdb` (category `erhe.voxel.openvdb`); OpenVDB log output goes

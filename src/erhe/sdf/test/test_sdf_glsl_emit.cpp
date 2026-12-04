@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <bit>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -127,6 +128,38 @@ public:
         emitter.set_unsupported("no GLSL form");
         emitter.set_body("    return vec2(1.0e10, 0.0);\n");
     }
+};
+
+// Attaches buffers; the library text stands for a grid's value type.
+class Test_buffer_function : public Sdf_function
+{
+public:
+    Test_buffer_function(
+        std::vector<std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>> data,
+        std::string                                                         library_text = {}
+    )
+        : m_data{std::move(data)}, m_library_text{std::move(library_text)}
+    {
+    }
+
+    void evaluate(std::span<const glm::vec3>, std::span<float>, std::span<float>, erhe::sdf::Sdf_scratch&) const override {}
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, std::span<float>, erhe::sdf::Sdf_scratch&) const override {}
+    auto get_bounds() const -> erhe::math::Aabb override { return erhe::math::Aabb{}; }
+    auto is_exact  () const -> bool override { return false; }
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
+    {
+        if (!m_library_text.empty()) {
+            emitter.add_library_function("test_buffer_library", m_library_text);
+        }
+        std::string sum = "0.0";
+        for (const std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>& data : m_data) {
+            sum += " + float(uint(" + emitter.add_buffer_data(data) + "))";
+        }
+        emitter.set_body("    return vec2(" + sum + ", 0.0);\n");
+    }
+
+    std::vector<std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data>> m_data;
+    std::string                                                         m_library_text;
 };
 
 } // anonymous namespace
@@ -275,5 +308,97 @@ TEST(Sdf_glsl_emit, every_descriptor_emits_sdf_map)
         EXPECT_EQ(count_occurrences(program.source, "vec2 sdf_map(vec3 p)"), 1u) << descriptor.name;
         EXPECT_EQ(count_occurrences(program.source, "vec2 sdf_node_"), inputs.size() + 1) << descriptor.name;
         EXPECT_FALSE(program.over_capacity) << descriptor.name;
+    }
+}
+
+TEST(Sdf_glsl_emit, buffer_shared_data_gives_one_entry)
+{
+    const std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data = erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(5, 7u));
+    const Function_ptr a = std::make_shared<Test_buffer_function>(std::vector{data});
+    const Function_ptr b = std::make_shared<Test_buffer_function>(std::vector{data});
+    const Function_ptr unite = make("sdf3d_boolean", {a, b}, {});
+
+    const Sdf_glsl_program program = emit(*unite);
+    ASSERT_EQ(program.buffer_entries.size(), 1u);
+    EXPECT_EQ(program.buffer_entries[0].word_offset, 0u);
+    EXPECT_EQ(program.buffer_word_count, 8u);
+    EXPECT_NE(program.buffer_key, 0u);
+    EXPECT_FALSE(program.over_buffer_capacity);
+    EXPECT_EQ(program.parameter_slots.size(), 1u); // both leaves read the byte offset 0; scalars share a slot
+
+    // A program with no entry has key 0.
+    const Sdf_glsl_program plain = emit(*make("sdf3d_sphere", {}, {}));
+    EXPECT_TRUE(plain.buffer_entries.empty());
+    EXPECT_EQ(plain.buffer_key, 0u);
+}
+
+TEST(Sdf_glsl_emit, buffer_two_buffers_have_aligned_offsets)
+{
+    const std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data_a = erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(5, 1u));
+    const std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data_b = erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(9, 2u));
+    const Function_ptr a = std::make_shared<Test_buffer_function>(std::vector{data_a});
+    const Function_ptr b = std::make_shared<Test_buffer_function>(std::vector{data_b});
+    const Sdf_glsl_program program = emit(*make("sdf3d_boolean", {a, b}, {}));
+
+    ASSERT_EQ(program.buffer_entries.size(), 2u);
+    EXPECT_EQ(program.buffer_entries[0].data, data_a);
+    EXPECT_EQ(program.buffer_entries[0].word_offset, 0u);
+    EXPECT_EQ(program.buffer_entries[1].data, data_b);
+    EXPECT_EQ(program.buffer_entries[1].word_offset, 8u);
+    EXPECT_EQ(program.buffer_word_count, 24u);
+    // Byte offsets are int parameter slots: 0 and 32.
+    ASSERT_EQ(program.parameter_slots.size(), 1u);
+    EXPECT_EQ(std::bit_cast<int>(program.parameter_slots[0][0]), 0);
+    EXPECT_EQ(std::bit_cast<int>(program.parameter_slots[0][1]), 32);
+
+    // The key depends on the list: order and members.
+    const Sdf_glsl_program swapped = emit(*make("sdf3d_boolean", {b, a}, {}));
+    const Sdf_glsl_program only_a  = emit(*a);
+    EXPECT_NE(program.buffer_key, swapped.buffer_key);
+    EXPECT_NE(program.buffer_key, only_a.buffer_key);
+}
+
+TEST(Sdf_glsl_emit, buffer_hash_ignores_contents_and_offsets)
+{
+    const auto data = [](const std::size_t size, const std::uint32_t value) {
+        return erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(size, value));
+    };
+    const Function_ptr pad_a = std::make_shared<Test_buffer_function>(std::vector{data(3, 1u)});
+    const Function_ptr pad_b = std::make_shared<Test_buffer_function>(std::vector{data(20, 9u)});
+    const Function_ptr leaf_a = std::make_shared<Test_buffer_function>(std::vector{data(4, 1u)});
+    const Function_ptr leaf_b = std::make_shared<Test_buffer_function>(std::vector{data(4, 2u)});
+
+    const Sdf_glsl_program one = emit(*make("sdf3d_boolean", {pad_a, leaf_a}, {}));
+    const Sdf_glsl_program two = emit(*make("sdf3d_boolean", {pad_b, leaf_b}, {}));
+    EXPECT_EQ(one.source,      two.source);
+    EXPECT_EQ(one.source_hash, two.source_hash);
+        EXPECT_NE(one.buffer_key, two.buffer_key);
+}
+
+TEST(Sdf_glsl_emit, buffer_hash_changes_with_value_type)
+{
+    const std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> data = erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(4, 1u));
+    const Sdf_glsl_program float32 = emit(*std::make_shared<Test_buffer_function>(std::vector{data}, "#define ERHE_PNANOVDB_VALUE_TYPE 0"));
+    const Sdf_glsl_program float16 = emit(*std::make_shared<Test_buffer_function>(std::vector{data}, "#define ERHE_PNANOVDB_VALUE_TYPE 1"));
+    EXPECT_NE(float32.source_hash, float16.source_hash);
+}
+
+TEST(Sdf_glsl_emit, buffer_over_capacity_is_reported)
+{
+    const std::size_t words = (erhe::sdf::sdf_glsl_buffer_capacity_bytes / sizeof(std::uint32_t)) + 1;
+    const Function_ptr big = std::make_shared<Test_buffer_function>(std::vector{erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>(words, 0u))});
+    EXPECT_TRUE(emit(*big).over_buffer_capacity);
+}
+
+TEST(Sdf_glsl_emit, buffer_reserved_prefixes_not_used_by_descriptors)
+{
+    // The included files own globals with these prefixes (doc/erhe/sdf.md "GLSL emitter").
+    for (const Sdf_function_descriptor& descriptor : erhe::sdf::get_sdf_function_descriptors()) {
+        const std::vector<Function_ptr> inputs = erhe::sdf::make_sdf_test_inputs(descriptor, nullptr);
+        const Function_ptr     function = descriptor.make(inputs, Sdf_parameter_values{descriptor});
+        const Sdf_glsl_program program  = emit(*function);
+        for (const std::string_view prefix : {"pnanovdb_", "PNANOVDB_", "erhe_pnanovdb_", "ERHE_PNANOVDB_", "sdf_buffer"}) {
+            EXPECT_EQ(program.source.find(prefix), std::string::npos) << descriptor.name << " " << prefix;
+        }
     }
 }

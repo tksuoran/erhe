@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +21,29 @@ constexpr std::size_t sdf_glsl_parameter_capacity = 256;
 constexpr const char* c_sdf_glsl_parameter_block  = "sdf_parameters";
 constexpr const char* c_sdf_glsl_parameter_member = "slots";
 
+// The read-only storage block a program with buffer entries reads: `uint words[]`.
+constexpr const char*   c_sdf_glsl_buffer_block          = "sdf_buffer";
+constexpr const char*   c_sdf_glsl_buffer_member         = "words";
+constexpr std::size_t   sdf_glsl_buffer_capacity_bytes   = std::size_t{1} << 27;
+constexpr std::size_t   sdf_glsl_buffer_entry_alignment_words = 8; // 32 bytes, NanoVDB alignment
+
+// Immutable words for the data buffer; id is process-unique.
+class Sdf_glsl_buffer_data
+{
+public:
+    std::vector<std::uint32_t> words{};
+    std::uint64_t              id   {0};
+};
+
+[[nodiscard]] auto make_sdf_glsl_buffer_data(std::vector<std::uint32_t> words) -> std::shared_ptr<const Sdf_glsl_buffer_data>;
+
+class Sdf_glsl_buffer_entry
+{
+public:
+    std::shared_ptr<const Sdf_glsl_buffer_data> data       {};
+    std::size_t                                 word_offset{0};
+};
+
 // Emitted GLSL of one function tree; source and source_hash depend on the topology only.
 class Sdf_glsl_program
 {
@@ -28,6 +52,10 @@ public:
     std::uint64_t          source_hash    {0};
     std::vector<glm::vec4> parameter_slots{}; // block contents in tree order; may exceed the capacity
     bool                   over_capacity  {false};
+    std::vector<Sdf_glsl_buffer_entry> buffer_entries{}; // in emission order
+    std::size_t            buffer_word_count   {0};
+    std::uint64_t          buffer_key          {0};     // FNV-1a over the entry ids in order; 0 with no entry
+    bool                   over_buffer_capacity{false}; // buffer_word_count exceeds sdf_glsl_buffer_capacity_bytes
     std::string            unsupported    {}; // non-empty: the tree has no GLSL form; the reason, for the host to show
 };
 
@@ -63,6 +91,10 @@ public:
     // independent of the value count (pass the count with add_int_parameter()).
     [[nodiscard]] auto add_vec4_array_parameter(std::span<const glm::vec4> values, std::size_t capacity) -> Sdf_glsl_array_parameter;
 
+    // GLSL int expression of the first BYTE offset of `data` in the program's buffer (an int
+    // parameter slot); the same data object added again gets the same entry.
+    [[nodiscard]] auto add_buffer_data(std::shared_ptr<const Sdf_glsl_buffer_data> data) -> std::string;
+
     // Statements of the function of the node being emitted; `p` is its vec3 argument.
     void set_body(std::string_view body);
 
@@ -81,6 +113,8 @@ private:
     std::vector<glm::vec4>                               m_slots;
     std::size_t                                          m_scalar_slot     {0};
     std::size_t                                          m_scalar_component{4}; // 4: no partly filled scalar slot
+    std::vector<Sdf_glsl_buffer_entry>                   m_buffer_entries;
+    std::size_t                                          m_buffer_word_count{0};
     std::string                                          m_unsupported;
 };
 

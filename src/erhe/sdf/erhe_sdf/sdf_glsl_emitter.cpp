@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <mutex>
 
 namespace erhe::sdf {
 
@@ -15,6 +16,18 @@ auto sdf_glsl_hash(const std::string_view text) -> std::uint64_t
         hash = (hash ^ static_cast<std::uint64_t>(static_cast<unsigned char>(c))) * 0x100000001b3ull;
     }
     return hash;
+}
+
+auto make_sdf_glsl_buffer_data(std::vector<std::uint32_t> words) -> std::shared_ptr<const Sdf_glsl_buffer_data>
+{
+    static std::mutex    mutex;
+    static std::uint64_t next_id = 1;
+    std::uint64_t id = 0;
+    {
+        const std::lock_guard<std::mutex> lock{mutex};
+        id = next_id++;
+    }
+    return std::make_shared<const Sdf_glsl_buffer_data>(Sdf_glsl_buffer_data{.words = std::move(words), .id = id});
 }
 
 auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
@@ -28,6 +41,8 @@ auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
     m_scalar_slot      = 0;
     m_scalar_component = 4;
     m_unsupported.clear();
+    m_buffer_entries.clear();
+    m_buffer_word_count = 0;
 
     const std::string root_name = emit_child(root);
 
@@ -39,6 +54,18 @@ auto Sdf_glsl_emitter::emit(const Sdf_function& root) -> Sdf_glsl_program
     program.parameter_slots = m_slots;
     program.over_capacity   = (m_slots.size() > sdf_glsl_parameter_capacity);
     program.unsupported     = m_unsupported;
+    program.buffer_entries     = m_buffer_entries;
+    program.buffer_word_count  = m_buffer_word_count;
+    program.over_buffer_capacity = ((m_buffer_word_count * sizeof(std::uint32_t)) > sdf_glsl_buffer_capacity_bytes);
+    if (!m_buffer_entries.empty()) {
+        std::uint64_t key = 0xcbf29ce484222325ull;
+        for (const Sdf_glsl_buffer_entry& entry : m_buffer_entries) {
+            for (unsigned int byte = 0; byte < 8; ++byte) {
+                key = (key ^ ((entry.data->id >> (8 * byte)) & 0xffu)) * 0x100000001b3ull;
+            }
+        }
+        program.buffer_key = key;
+    }
     return program;
 }
 
@@ -131,6 +158,22 @@ auto Sdf_glsl_array_parameter::get_element(const std::string_view index) const -
     return
         std::string{c_sdf_glsl_parameter_block} + "." + c_sdf_glsl_parameter_member +
         "[" + std::to_string(first_slot) + " + (" + std::string{index} + ")]";
+}
+
+auto Sdf_glsl_emitter::add_buffer_data(std::shared_ptr<const Sdf_glsl_buffer_data> data) -> std::string
+{
+    ERHE_VERIFY(data);
+    for (const Sdf_glsl_buffer_entry& entry : m_buffer_entries) {
+        if (entry.data->id == data->id) {
+            return add_int_parameter(static_cast<int>(entry.word_offset * sizeof(std::uint32_t)));
+        }
+    }
+    const std::size_t offset = m_buffer_word_count;
+    m_buffer_word_count =
+        ((offset + data->words.size() + sdf_glsl_buffer_entry_alignment_words - 1) / sdf_glsl_buffer_entry_alignment_words) *
+        sdf_glsl_buffer_entry_alignment_words;
+    m_buffer_entries.push_back(Sdf_glsl_buffer_entry{.data = std::move(data), .word_offset = offset});
+    return add_int_parameter(static_cast<int>(offset * sizeof(std::uint32_t)));
 }
 
 void Sdf_glsl_emitter::set_body(const std::string_view body)
