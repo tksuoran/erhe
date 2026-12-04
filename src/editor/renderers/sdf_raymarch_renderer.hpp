@@ -33,7 +33,7 @@ class Render_context;
 class Sdf_raymarch_draw;
 
 // The GPU copy of one buffer data list (Sdf_glsl_program::buffer_key), shared by every input with that
-// list; the Buffer goes when the last input holding it does (doc/editor/geometry_nodes.md "Node previews").
+// list; the Buffer goes when the last holder does (doc/editor/geometry_nodes.md "Node previews").
 class Sdf_raymarch_buffer
 {
 public:
@@ -57,8 +57,15 @@ public:
     // The viewport pass marches max(f, distance to the box shrunk by this), as sdf_rasterize samples it.
     float                       box_shrink{0.0f};
     int                         max_steps {96}; // march step budget (doc/editor/geometry_nodes.md "Node previews")
-    // The uploaded buffer data; set once by Sdf_raymarch_renderer on the main thread, before any draw reads it.
-    mutable std::shared_ptr<const Sdf_raymarch_buffer> gpu_buffer;
+};
+
+// An input and the buffer prepare() / prepare_viewport() gave it (null when its program reads none);
+// each holder of the input holds the buffer with it (doc/editor/geometry_nodes.md "Grid trees in the previews").
+class Sdf_raymarch_source
+{
+public:
+    std::shared_ptr<const Sdf_raymarch_input>  input;
+    std::shared_ptr<const Sdf_raymarch_buffer> buffer;
 };
 
 // A thumbnail input: the box is the function's bounds plus a margin, [-1, 1]^3 when unbounded.
@@ -109,16 +116,16 @@ public:
     Sdf_raymarch_renderer(Sdf_raymarch_renderer&&)      = delete;
     void operator=       (Sdf_raymarch_renderer&&)      = delete;
 
-    // Main thread, outside the render phase: compiles the program unless its hash is cached and gives
-    // the input its buffer (Sdf_raymarch_input::gpu_buffer), uploaded unless a live one has its buffer_key.
-    [[nodiscard]] auto prepare(const Sdf_raymarch_input& input) -> Sdf_raymarch_status;
+    // Main thread, outside the render phase: compiles the program unless its hash is cached and, when it
+    // reads one, gives the source its buffer, uploaded unless a live one has its buffer_key.
+    [[nodiscard]] auto prepare(Sdf_raymarch_source& source) -> Sdf_raymarch_status;
 
     // Main thread, when a run publishes the input: as prepare(), for the viewport program.
-    [[nodiscard]] auto prepare_viewport(const Sdf_raymarch_input& input) -> Sdf_raymarch_status;
+    [[nodiscard]] auto prepare_viewport(Sdf_raymarch_source& source) -> Sdf_raymarch_status;
 
-    // Main thread (the composition prepare): the compiled viewport program of input, or null;
-    // null too when the program reads a buffer the input does not hold.
-    [[nodiscard]] auto find_viewport_program(const Sdf_raymarch_input& input) const -> const Sdf_raymarch_program*;
+    // Main thread (the composition prepare): the compiled viewport program of the source's input, or null;
+    // null too when the program reads a buffer the source does not hold.
+    [[nodiscard]] auto find_viewport_program(const Sdf_raymarch_source& source) const -> const Sdf_raymarch_program*;
 
     // Render phase: draws each function's box into the view's current render pass (D11 of
     // doc/plans/geometry_graph/sdf3d.md); a single-view context only.
@@ -129,7 +136,7 @@ public:
     [[nodiscard]] auto render(
         erhe::graphics::Command_buffer&                 command_buffer,
         const std::shared_ptr<erhe::graphics::Texture>& target,
-        const Sdf_raymarch_input&                       input,
+        const Sdf_raymarch_source&                      source,
         const glm::quat&                                orientation
     ) -> bool;
 
@@ -140,7 +147,7 @@ private:
 
     void write_parameters(std::span<std::byte> span, const Sdf_raymarch_input& input) const;
     [[nodiscard]] auto get_refusal   (const Sdf_raymarch_input& input) const -> Sdf_raymarch_status; // ready: none
-    void attach_buffer               (const Sdf_raymarch_input& input);
+    void find_or_upload_buffer       (const Sdf_raymarch_input& input, std::shared_ptr<const Sdf_raymarch_buffer>& buffer);
 
     erhe::graphics::Device&                                 m_device;
     std::string                                             m_fragment_text;          // sdf_raymarch.frag, appended to the emitted source
@@ -169,7 +176,7 @@ private:
     // Main thread writes; the render phase reaches entries only through the pointers the
     // composition prepare stored (unordered_map nodes stay put).
     std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_cache;
-    // Keyed by buffer_key; main thread only. An entry expires with its last input; expired ones are
+    // Keyed by buffer_key; main thread only. An entry expires with its last holder; expired ones are
     // pruned when a key is added.
     std::unordered_map<std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>> m_buffers;
 };

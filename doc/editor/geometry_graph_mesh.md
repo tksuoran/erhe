@@ -119,7 +119,10 @@ UI is mandatory: an asset type with no way to make one is unreachable.
 most **one `Evaluation_run` is in flight at a time**, targeting whichever graph
 - the scratch or any asset in any scene's content library - needs evaluation,
 round-robin. `Evaluation_run` carries its target `shared_ptr<Graph_mesh>`, and
-finishing applies to that asset's live nodes. One at a time keeps the engine
+finishing applies to that asset's live nodes. Only the window owns the run
+(the worker holds a raw pointer and signals `done` under the run's mutex), so
+the run, its target and the GPU objects of its shadow nodes are released on
+the main thread; the window's destructor waits for a run in flight. One at a time keeps the engine
 simple for single-editor workloads and preserves the existing counters and
 logging. `wait_for_idle_evaluation()`, the barrier `get_geometry_graph` and
 graph save use, loops until no graph needs evaluation and no run is in flight,

@@ -6,6 +6,7 @@
 // with the class) forwards the host to the nodes.
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "graph_editor/graph_asset.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 
 #include "erhe_item/item.hpp"
 #include "erhe_physics/irigid_body.hpp"
@@ -23,7 +24,6 @@ namespace erhe::primitive {
 
 namespace editor {
 
-class Sdf_raymarch_input;
 
 // The products of the most recent evaluation of a Graph_mesh's output
 // node: everything a bound node needs to materialize the graph's result.
@@ -96,8 +96,8 @@ public:
     // The functions the graph's sdf_raymarch nodes publish (doc/editor/geometry_nodes.md
     // "Viewport preview"), one per node id; a null input withdraws the node's. Main thread.
     // A change advances the revision, which the bound nodes' system applies.
-    void set_sdf_raymarch_input(std::size_t node_id, const std::shared_ptr<const Sdf_raymarch_input>& input);
-    [[nodiscard]] auto get_sdf_raymarch_inputs  () const -> const std::vector<std::shared_ptr<const Sdf_raymarch_input>>&;
+    void set_sdf_raymarch_source(std::size_t node_id, const Sdf_raymarch_source& source);
+    [[nodiscard]] auto get_sdf_raymarch_sources () const -> const std::vector<Sdf_raymarch_source>&;
     [[nodiscard]] auto get_sdf_raymarch_revision() const -> uint64_t;
 
     // Per-node mesh preview thumbnails are an editor-global setting now
@@ -108,8 +108,8 @@ private:
     Graph_mesh_baked_products                         m_baked_products;
     uint64_t                                          m_baked_revision{0};
     bool                                              m_node_push_requested{false};
-    std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_inputs
-    std::vector<std::shared_ptr<const Sdf_raymarch_input>> m_sdf_raymarch_inputs;
+    std::vector<std::size_t>                          m_sdf_raymarch_node_ids; // parallel to m_sdf_raymarch_sources
+    std::vector<Sdf_raymarch_source>                  m_sdf_raymarch_sources;
     uint64_t                                          m_sdf_raymarch_revision{0};
 };
 

@@ -15,6 +15,7 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_utility/debug_label.hpp"
 #include "renderers/render_frame_results.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 
 #include <glm/glm.hpp>
 
@@ -34,8 +35,6 @@ namespace editor {
 
 class App_context;
 class Composition_pass_views;
-class Sdf_raymarch_input;
-class Sdf_raymarch_program;
 class Render_context;
 class Scene_root;
 class Scene_view;
@@ -186,9 +185,9 @@ enum class Composition_pass_result : unsigned int {
 class Sdf_raymarch_draw
 {
 public:
-    glm::mat4                                 world_from_local{1.0f};
-    std::shared_ptr<const Sdf_raymarch_input> input;
-    const Sdf_raymarch_program*               program{nullptr};
+    glm::mat4                   world_from_local{1.0f};
+    Sdf_raymarch_source         source;
+    const Sdf_raymarch_program* program{nullptr};
 };
 
 enum class Composition_prepare_scope : unsigned int {

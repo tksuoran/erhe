@@ -91,21 +91,21 @@ constexpr int c_step_cells_per_axis = 4;
 
 // A program with buffer entries also declares sdf_buffer and includes erhe_pnanovdb.glsl from res/shaders.
 [[nodiscard]] auto get_interface_blocks(
-    const bool                             has_buffer,
+    const Sdf_raymarch_program&            compiled,
     const erhe::graphics::Shader_resource& parameters_block,
     const erhe::graphics::Shader_resource& view_block,
     const erhe::graphics::Shader_resource& buffer_block
 ) -> std::vector<const erhe::graphics::Shader_resource*>
 {
-    if (has_buffer) {
+    if (compiled.has_buffer) {
         return { &parameters_block, &view_block, &buffer_block };
     }
     return { &parameters_block, &view_block };
 }
 
-[[nodiscard]] auto get_include_paths(const bool has_buffer) -> std::vector<std::filesystem::path>
+[[nodiscard]] auto get_include_paths(const Sdf_raymarch_program& compiled) -> std::vector<std::filesystem::path>
 {
-    if (has_buffer) {
+    if (compiled.has_buffer) {
         return { get_shader_path(), std::filesystem::path{"res"} / std::filesystem::path{"shaders"} };
     }
     return { get_shader_path() };
@@ -300,10 +300,11 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
 
 Sdf_raymarch_renderer::~Sdf_raymarch_renderer() noexcept = default;
 
-auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raymarch_status
+auto Sdf_raymarch_renderer::prepare(Sdf_raymarch_source& source) -> Sdf_raymarch_status
 {
     ERHE_PROFILE_FUNCTION();
 
+    const Sdf_raymarch_input& input = *source.input;
     const Sdf_raymarch_status refusal = get_refusal(input);
     if (refusal != Sdf_raymarch_status::ready) {
         return refusal;
@@ -311,7 +312,7 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
     Sdf_raymarch_program& compiled = m_cache[input.program.source_hash];
     if (compiled.thumbnail_compiled) {
         if (compiled.valid) {
-            attach_buffer(input);
+            find_or_upload_buffer(input, source.buffer);
         }
         return compiled.valid ? Sdf_raymarch_status::ready : Sdf_raymarch_status::compile_failed;
     }
@@ -323,14 +324,14 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
     const std::string fragment_source = input.program.source + m_fragment_text;
     erhe::graphics::Shader_stages_create_info create_info{
         .name                = "sdf_raymarch",
-        .interface_blocks    = get_interface_blocks(compiled.has_buffer, m_parameters_block, m_view_block, m_buffer_block),
+        .interface_blocks    = get_interface_blocks(compiled, m_parameters_block, m_view_block, m_buffer_block),
         .fragment_outputs    = &m_fragment_outputs,
         .no_vertex_input     = true,
         .shaders = {
             { erhe::graphics::Shader_type::vertex_shader, get_shader_path() / std::filesystem::path{"sdf_raymarch.vert"} },
             { erhe::graphics::Shader_type::fragment_shader, std::string_view{fragment_source} }
         },
-        .extra_include_paths = get_include_paths(compiled.has_buffer),
+        .extra_include_paths = get_include_paths(compiled),
         .bind_group_layout   = bind_group_layout
     };
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, std::move(create_info));
@@ -360,14 +361,15 @@ auto Sdf_raymarch_renderer::prepare(const Sdf_raymarch_input& input) -> Sdf_raym
         log_graph_editor->warn("Sdf_raymarch_renderer: render pipeline is not valid (source hash {:016x})", input.program.source_hash);
         return Sdf_raymarch_status::compile_failed;
     }
-    attach_buffer(input);
+    find_or_upload_buffer(input, source.buffer);
     return Sdf_raymarch_status::ready;
 }
 
-auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) -> Sdf_raymarch_status
+auto Sdf_raymarch_renderer::prepare_viewport(Sdf_raymarch_source& source) -> Sdf_raymarch_status
 {
     ERHE_PROFILE_FUNCTION();
 
+    const Sdf_raymarch_input& input = *source.input;
     const Sdf_raymarch_status refusal = get_refusal(input);
     if (refusal != Sdf_raymarch_status::ready) {
         return refusal;
@@ -375,7 +377,7 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
     Sdf_raymarch_program& compiled = m_cache[input.program.source_hash];
     if (compiled.viewport_compiled) {
         if (compiled.viewport_valid) {
-            attach_buffer(input);
+            find_or_upload_buffer(input, source.buffer);
         }
         return compiled.viewport_valid ? Sdf_raymarch_status::ready : Sdf_raymarch_status::compile_failed;
     }
@@ -386,14 +388,14 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
     const std::string fragment_source = input.program.source + m_viewport_fragment_text;
     erhe::graphics::Shader_stages_create_info create_info{
         .name                = "sdf_raymarch_viewport",
-        .interface_blocks    = get_interface_blocks(compiled.has_buffer, m_parameters_block, m_viewport_view_block, m_buffer_block),
+        .interface_blocks    = get_interface_blocks(compiled, m_parameters_block, m_viewport_view_block, m_buffer_block),
         .fragment_outputs    = &m_fragment_outputs,
         .no_vertex_input     = true,
         .shaders = {
             { erhe::graphics::Shader_type::vertex_shader, get_shader_path() / std::filesystem::path{"sdf_raymarch_viewport.vert"} },
             { erhe::graphics::Shader_type::fragment_shader, std::string_view{fragment_source} }
         },
-        .extra_include_paths = get_include_paths(compiled.has_buffer),
+        .extra_include_paths = get_include_paths(compiled),
         .bind_group_layout   = bind_group_layout
     };
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, std::move(create_info));
@@ -422,12 +424,13 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
         }
     );
     compiled.viewport_valid = true;
-    attach_buffer(input);
+    find_or_upload_buffer(input, source.buffer);
     return Sdf_raymarch_status::ready;
 }
 
-auto Sdf_raymarch_renderer::find_viewport_program(const Sdf_raymarch_input& input) const -> const Sdf_raymarch_program*
+auto Sdf_raymarch_renderer::find_viewport_program(const Sdf_raymarch_source& source) const -> const Sdf_raymarch_program*
 {
+    const Sdf_raymarch_input& input = *source.input;
     if (get_refusal(input) != Sdf_raymarch_status::ready) {
         return nullptr;
     }
@@ -435,7 +438,7 @@ auto Sdf_raymarch_renderer::find_viewport_program(const Sdf_raymarch_input& inpu
     if ((it == m_cache.end()) || !it->second.viewport_valid) {
         return nullptr;
     }
-    if (it->second.has_buffer && !input.gpu_buffer) {
+    if (it->second.has_buffer && !source.buffer) {
         return nullptr;
     }
     return &it->second;
@@ -455,16 +458,16 @@ auto Sdf_raymarch_renderer::get_refusal(const Sdf_raymarch_input& input) const -
     return Sdf_raymarch_status::ready;
 }
 
-void Sdf_raymarch_renderer::attach_buffer(const Sdf_raymarch_input& input)
+void Sdf_raymarch_renderer::find_or_upload_buffer(const Sdf_raymarch_input& input, std::shared_ptr<const Sdf_raymarch_buffer>& buffer)
 {
     const erhe::sdf::Sdf_glsl_program& program = input.program;
-    if (program.buffer_entries.empty() || input.gpu_buffer) {
+    if (program.buffer_entries.empty() || (buffer && (buffer->key == program.buffer_key))) {
         return;
     }
     const std::unordered_map<std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>>::iterator it = m_buffers.find(program.buffer_key);
     if (it != m_buffers.end()) {
-        input.gpu_buffer = it->second.lock();
-        if (input.gpu_buffer) {
+        buffer = it->second.lock();
+        if (buffer) {
             return;
         }
     }
@@ -472,9 +475,8 @@ void Sdf_raymarch_renderer::attach_buffer(const Sdf_raymarch_input& input)
         m_buffers,
         [](const std::pair<const std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>>& entry) -> bool { return entry.second.expired(); }
     );
-    std::shared_ptr<const Sdf_raymarch_buffer> buffer = std::make_shared<const Sdf_raymarch_buffer>(m_device, program);
+    buffer = std::make_shared<const Sdf_raymarch_buffer>(m_device, program);
     m_buffers[program.buffer_key] = buffer;
-    input.gpu_buffer = std::move(buffer);
 }
 
 Sdf_raymarch_buffer::Sdf_raymarch_buffer(erhe::graphics::Device& device, const erhe::sdf::Sdf_glsl_program& program)
@@ -521,12 +523,14 @@ void Sdf_raymarch_renderer::write_parameters(const std::span<std::byte> span, co
 auto Sdf_raymarch_renderer::render(
     erhe::graphics::Command_buffer&                 command_buffer,
     const std::shared_ptr<erhe::graphics::Texture>& target,
-    const Sdf_raymarch_input&                       input,
+    const Sdf_raymarch_source&                      source,
     const glm::quat&                                orientation
 ) -> bool
 {
     ERHE_PROFILE_FUNCTION();
 
+    const Sdf_raymarch_input&  input  = *source.input;
+    const Sdf_raymarch_buffer* buffer = source.buffer.get();
     if (!target || !command_buffer.is_recording() || (get_refusal(input) != Sdf_raymarch_status::ready)) {
         return false;
     }
@@ -535,7 +539,6 @@ auto Sdf_raymarch_renderer::render(
         return false;
     }
     const Sdf_raymarch_program& compiled = it->second;
-    const Sdf_raymarch_buffer*  buffer   = compiled.has_buffer ? input.gpu_buffer.get() : nullptr;
     if (compiled.has_buffer && (buffer == nullptr)) {
         return false;
     }
@@ -663,10 +666,10 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
     erhe::graphics::Scoped_debug_group scope{*context.command_buffer, "Sdf raymarch"};
 
     for (const Sdf_raymarch_draw& draw : draws) {
-        if (!draw.input || (draw.program == nullptr) || !draw.program->viewport_pipeline) {
+        if (!draw.source.input || (draw.program == nullptr) || !draw.program->viewport_pipeline) {
             continue;
         }
-        const Sdf_raymarch_buffer* buffer = draw.input->gpu_buffer.get();
+        const Sdf_raymarch_buffer* buffer = draw.source.buffer.get();
         if (draw.program->has_buffer && (buffer == nullptr)) {
             continue;
         }
@@ -675,7 +678,7 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
         if (!std::isfinite(determinant) || (determinant == 0.0f)) {
             continue;
         }
-        const Sdf_raymarch_input& input = *draw.input;
+        const Sdf_raymarch_input& input = *draw.source.input;
         const bool front_face_flip = (determinant < 0.0f);
         erhe::graphics::Render_pipeline* pipeline = draw.program->viewport_pipeline->get_pipeline_for(
             context.render_pass->get_descriptor(),

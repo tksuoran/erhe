@@ -136,30 +136,32 @@ void Sdf_raymarch_node::evaluate(Geometry_graph&)
     const Sdf_box_plan& plan = m_plan;
     m_evaluated = true;
     if (!plan.has_function || plan.wrong_dimension || plan.too_small) {
-        m_published.reset();
+        m_published = Sdf_raymarch_source{};
         return;
     }
-    m_published = make_sdf_raymarch_input(*function, plan.box, plan.band);
+    m_published = Sdf_raymarch_source{.input = make_sdf_raymarch_input(*function, plan.box, plan.band)};
 }
 
-auto Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from) -> bool
+void Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer)
 {
     if (!from.m_evaluated) {
-        return false; // the shadow did not evaluate - the published input stands
+        return; // the shadow did not evaluate - the published input stands
     }
     from.m_evaluated = false;
     m_plan      = from.m_plan;
     m_published = std::move(from.m_published);
     m_status    = Sdf_raymarch_status::pending;
+    if (m_published.input && (renderer != nullptr)) {
+        m_status = renderer->prepare_viewport(m_published);
+    }
     publish();
-    return true;
 }
 
 void Sdf_raymarch_node::publish()
 {
     const std::shared_ptr<Graph_mesh> owning_graph_mesh = get_owning_graph_mesh();
     if (owning_graph_mesh) {
-        owning_graph_mesh->set_sdf_raymarch_input(get_id(), m_published);
+        owning_graph_mesh->set_sdf_raymarch_source(get_id(), m_published);
     }
 }
 
@@ -167,22 +169,12 @@ void Sdf_raymarch_node::on_removed_from_graph()
 {
     Geometry_graph_node::on_removed_from_graph();
     // Re-insertion (undo) marks the node dirty, which publishes again.
-    m_published.reset();
+    m_published = Sdf_raymarch_source{};
     publish();
     const std::shared_ptr<Graph_mesh> owning_graph_mesh = get_owning_graph_mesh();
     if (owning_graph_mesh) {
         owning_graph_mesh->request_node_push();
     }
-}
-
-auto Sdf_raymarch_node::get_published() const -> const std::shared_ptr<const Sdf_raymarch_input>&
-{
-    return m_published;
-}
-
-void Sdf_raymarch_node::set_status(const Sdf_raymarch_status status)
-{
-    m_status = status;
 }
 
 void Sdf_raymarch_node::imgui()
@@ -208,8 +200,8 @@ void Sdf_raymarch_node::imgui()
     if (plan.too_small) {
         ImGui::TextColored(c_warning_color, "%s", c_too_small_text);
     }
-    if (m_published && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
-        ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status, *m_published));
+    if (m_published.input && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
+        ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status, *m_published.input));
     }
 }
 
@@ -226,8 +218,8 @@ auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
     if (plan.too_small) {
         warnings.emplace_back(c_too_small_text);
     }
-    if (m_published && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
-        warnings.emplace_back(get_sdf_raymarch_status_text(m_status, *m_published));
+    if (m_published.input && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
+        warnings.emplace_back(get_sdf_raymarch_status_text(m_status, *m_published.input));
     }
     return warnings;
 }

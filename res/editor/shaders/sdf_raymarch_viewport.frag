@@ -116,11 +116,11 @@ void main()
     float e = 1.0e-3 * extent;
     vec3  n = vec3(0.0);
     for (int i = 0; i < 6; ++i) {
-        int   axis   = i >> 1;
-        float sign   = ((i & 1) == 0) ? 1.0 : -1.0;
-        vec3  offset = vec3(0.0);
-        offset[axis] = sign * e;
-        n[axis] += sign * sdf_host_viewport_map(p + offset, center, half_extents).x;
+        int   axis      = i >> 1;
+        float direction = ((i & 1) == 0) ? 1.0 : -1.0;
+        vec3  offset    = vec3(0.0);
+        offset[axis] = direction * e;
+        n[axis] += direction * sdf_host_viewport_map(p + offset, center, half_extents).x;
     }
     float n_length = length(n);
     bool  near_cut = (t == 0.0) && (value.x < 0.0); // the march started inside the solid: a near-plane cap

@@ -173,8 +173,8 @@ void Geometry_graph_mesh_system::release(Geometry_graph_mesh_entry& entry)
     entry.mesh.reset();
     entry.ghost_mesh.reset();
     entry.applied_revision = 0;
-    if (!entry.sdf_raymarch_inputs.empty()) {
-        entry.sdf_raymarch_inputs.clear();
+    if (!entry.sdf_raymarch_sources.empty()) {
+        entry.sdf_raymarch_sources.clear();
         --m_sdf_raymarch_entry_count;
     }
     entry.applied_sdf_raymarch_revision = 0;
@@ -186,10 +186,10 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(const Graph_mesh& graph_mesh
     if (revision == entry.applied_sdf_raymarch_revision) {
         return;
     }
-    const bool had_inputs = !entry.sdf_raymarch_inputs.empty();
-    entry.sdf_raymarch_inputs           = graph_mesh.get_sdf_raymarch_inputs();
+    const bool had_inputs = !entry.sdf_raymarch_sources.empty();
+    entry.sdf_raymarch_sources          = graph_mesh.get_sdf_raymarch_sources();
     entry.applied_sdf_raymarch_revision = revision;
-    const bool has_inputs = !entry.sdf_raymarch_inputs.empty();
+    const bool has_inputs = !entry.sdf_raymarch_sources.empty();
     if (has_inputs && !had_inputs) {
         ++m_sdf_raymarch_entry_count;
     } else if (had_inputs && !has_inputs) {
@@ -204,14 +204,14 @@ void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_r
         return;
     }
     for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
-        if ((entry.first == nullptr) || entry.second.sdf_raymarch_inputs.empty() || !entry.first->is_visible()) {
+        if ((entry.first == nullptr) || entry.second.sdf_raymarch_sources.empty() || !entry.first->is_visible()) {
             continue;
         }
         const glm::mat4 world_from_local = entry.first->world_from_node();
-        for (const std::shared_ptr<const Sdf_raymarch_input>& input : entry.second.sdf_raymarch_inputs) {
-            const Sdf_raymarch_program* program = renderer.find_viewport_program(*input);
+        for (const Sdf_raymarch_source& source : entry.second.sdf_raymarch_sources) {
+            const Sdf_raymarch_program* program = renderer.find_viewport_program(source);
             if (program != nullptr) {
-                out.push_back(Sdf_raymarch_draw{.world_from_local = world_from_local, .input = input, .program = program});
+                out.push_back(Sdf_raymarch_draw{.world_from_local = world_from_local, .source = source, .program = program});
             }
         }
     }

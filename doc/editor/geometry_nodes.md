@@ -116,11 +116,14 @@ buffer data (`doc/erhe/voxel.md` "Grid function"). Its program declares the
 read-only `sdf_buffer` block (binding 2) and compiles with `res/shaders` on
 its include paths; programs without buffer data keep the plain layout. The
 GPU buffer is one `Sdf_raymarch_buffer` per buffer key: `prepare()` and
-`prepare_viewport()` (when a run finishes) attach it to the input, uploading
-it unless a live one with that key exists, and every holder of the input
-(the node preview, the published sink input, the mesh-system entry, the
-composition draw, an undo-held node) holds the buffer, so it is released
-with its last input; the backend defers the free past the frames in flight.
+`prepare_viewport()` (when a run finishes) give it to the
+`Sdf_raymarch_source` that pairs it with its input, uploading it unless a
+live one with that key exists. The holders of a source are the node's
+thumbnail preview, the `sdf_raymarch` node's published source, its
+`Graph_mesh` entry, the bound nodes' `Geometry_graph_mesh_system` entries
+and the frame's `Sdf_raymarch_draw`; a node removed from the graph drops
+its sources, so the buffer is released with its last holder, on the main
+thread, and the backend defers the free past the frames in flight.
 A program whose buffer data exceeds 128 MiB gets the status "Grid too large
 for the preview" before any compile. The march takes at most
 96 + |box diagonal| / (T * step scale) steps, capped at 768, where T is the
@@ -136,11 +139,11 @@ size; `make_sdf_box_plan()` serves both nodes) and shows `max(f, box
 distance)` with the box shrunk by the narrow band, so the preview is the shape
 `sdf_rasterize` with the same box meshes. The worker emits the function's GLSL
 for the box; when the run finishes, `Sdf_raymarch_node::take_evaluated()`
-moves the box plan behind the node's warnings to the live node and publishes
-the program to the asset (`Graph_mesh::set_sdf_raymarch_input()`, one per
-node, a revision per change), `finish_evaluation()` compiles its viewport
-program unless the source hash is cached, and each bound node's
-`Geometry_graph_mesh_system` entry copies the published inputs when the
+moves the box plan behind the node's warnings to the live node, compiles the
+viewport program unless the source hash is cached, and publishes the source
+to the asset (`Graph_mesh::set_sdf_raymarch_source()`, one per node, a
+revision per change), and each bound node's
+`Geometry_graph_mesh_system` entry copies the published sources when the
 revision moves. Publication, and a compile for a new source hash, happen
 only when a run finishes. Per frame, the "SDF raymarch" composition pass
 (`Sdf_raymarch_composition_pass`, after the opaque and alpha-tested fills)

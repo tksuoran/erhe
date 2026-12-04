@@ -72,11 +72,10 @@ public:
     static const erhe::property::Property<glm::vec3> center_property;
     static const erhe::property::Property<glm::vec3> size_property;
 
-    // Main thread, when the run finishes: adopts what the shadow evaluated (plan and input) and
-    // publishes the input to the owning Graph_mesh; false when the shadow did not evaluate.
-    [[nodiscard]] auto take_evaluated(Sdf_raymarch_node& from) -> bool;
-    [[nodiscard]] auto get_published() const -> const std::shared_ptr<const Sdf_raymarch_input>&;
-    void set_status(Sdf_raymarch_status status);
+    // Main thread, when the run finishes: adopts what the shadow evaluated (plan and input), prepares
+    // the input's viewport program and buffer (none without a renderer) and publishes both to the
+    // owning Graph_mesh; nothing when the shadow did not evaluate.
+    void take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer);
 
 private:
     [[nodiscard]] auto make_input_plan() const -> Sdf_box_plan;
@@ -87,7 +86,7 @@ private:
     glm::vec3                                 m_center    {0.0f};
     glm::vec3                                 m_size      {2.0f};
     Sdf_box_plan                              m_plan      {}; // of the last evaluate(), so the warnings walk no bounds per frame
-    std::shared_ptr<const Sdf_raymarch_input> m_published;
+    Sdf_raymarch_source                       m_published;
     bool                                      m_evaluated {false};
     Sdf_raymarch_status                       m_status    {Sdf_raymarch_status::pending};
 };

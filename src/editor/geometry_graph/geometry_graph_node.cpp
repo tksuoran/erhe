@@ -182,8 +182,8 @@ void Geometry_graph_node::evaluate(Geometry_graph&)
 auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
-    if (m_preview_sdf && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
-        warnings.emplace_back(get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf));
+    if (m_preview_sdf.input && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
+        warnings.emplace_back(get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf.input));
     }
     return warnings;
 }
@@ -216,7 +216,7 @@ void Geometry_graph_node::after_node_content(App_context& context)
     }
     if (!has_geometry_output) {
         // A function node has no badges; its thumbnail is the raymarched function.
-        if (m_preview_sdf && (context.editor_settings != nullptr) && context.editor_settings->graph_node_previews.enabled) {
+        if (m_preview_sdf.input && (context.editor_settings != nullptr) && context.editor_settings->graph_node_previews.enabled) {
             draw_preview(context);
         }
         return;
@@ -287,7 +287,7 @@ void Geometry_graph_node::on_removed_from_graph()
     // (texture-graph precedent). Re-insertion re-marks the node dirty, so
     // the preview rebuilds.
     m_preview_primitive.reset();
-    m_preview_sdf.reset();
+    m_preview_sdf = Sdf_raymarch_source{};
     m_preview_texture.reset();
     m_preview_needs_render = false;
 }
@@ -295,7 +295,7 @@ void Geometry_graph_node::on_removed_from_graph()
 void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory)
 {
     m_preview_primitive.reset();
-    m_preview_sdf.reset();
+    m_preview_sdf = Sdf_raymarch_source{};
     // Even when the node evaluated to no / empty geometry and the primitive
     // stays null: take_preview() must adopt that emptiness (clearing the
     // stale thumbnail), which only the flag can distinguish from a shadow
@@ -306,7 +306,7 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     if (!pins.empty() && (pins.front().get_key() == Geometry_pin_key::sdf_function)) {
         const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_output(0).get_sdf_function();
         if (function) {
-            m_preview_sdf = make_sdf_raymarch_input(*function);
+            m_preview_sdf = Sdf_raymarch_source{.input = make_sdf_raymarch_input(*function)};
         }
         return;
     }
@@ -381,7 +381,7 @@ void Geometry_graph_node::take_preview(Geometry_graph_node& from)
     m_preview_primitive  = std::move(from.m_preview_primitive);
     m_preview_sdf        = std::move(from.m_preview_sdf);
     m_preview_sdf_status = Sdf_raymarch_status::pending;
-    if (!m_preview_primitive && !m_preview_sdf) {
+    if (!m_preview_primitive && !m_preview_sdf.input) {
         // Evaluated to no / empty geometry (e.g. an operation node whose
         // input link was cut): drop the stale thumbnail too, or the canvas
         // keeps drawing the old geometry.
@@ -397,7 +397,7 @@ auto Geometry_graph_node::get_preview_primitive() const -> const std::shared_ptr
     return m_preview_primitive;
 }
 
-auto Geometry_graph_node::get_preview_sdf() const -> const std::shared_ptr<const Sdf_raymarch_input>&
+auto Geometry_graph_node::get_preview_sdf() const -> const Sdf_raymarch_source&
 {
     return m_preview_sdf;
 }
@@ -407,14 +407,14 @@ auto Geometry_graph_node::get_preview_sdf_status() const -> Sdf_raymarch_status
     return m_preview_sdf_status;
 }
 
-void Geometry_graph_node::set_preview_sdf_status(const Sdf_raymarch_status status)
+void Geometry_graph_node::prepare_preview_sdf(Sdf_raymarch_renderer& renderer)
 {
-    m_preview_sdf_status = status;
+    m_preview_sdf_status = renderer.prepare(m_preview_sdf);
 }
 
 auto Geometry_graph_node::has_preview() const -> bool
 {
-    return m_preview_primitive || m_preview_sdf;
+    return m_preview_primitive || m_preview_sdf.input;
 }
 
 auto Geometry_graph_node::preview_needs_render() const -> bool
@@ -468,9 +468,9 @@ void Geometry_graph_node::draw_preview(App_context& context)
     const float size = get_preview_fit_size();
     m_preview_display_size = size;
 
-    if (m_preview_sdf && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
+    if (m_preview_sdf.input && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + size);
-        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf));
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf.input));
         ImGui::PopTextWrapPos();
         return;
     }

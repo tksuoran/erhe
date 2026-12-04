@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_payload.hpp"
 #include "editor_item_bits.hpp"
 #include "graph_editor/graph_editor_node.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -23,8 +24,6 @@ namespace editor {
 class App_context;
 class Geometry_graph;
 class Graph_mesh;
-class Sdf_raymarch_input;
-enum class Sdf_raymarch_status : unsigned int;
 
 // Applies the Geometry::process() flags every generator / operation node
 // needs on its output geometry, so downstream operation nodes find
@@ -159,9 +158,9 @@ public:
     [[nodiscard]] auto get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&;
     // The raymarched thumbnail of an sdf_function on output 0 (Sdf_raymarch_renderer);
     // the status is pending from take_preview() until finish_evaluation() prepares it.
-    [[nodiscard]] auto get_preview_sdf() const -> const std::shared_ptr<const Sdf_raymarch_input>&;
+    [[nodiscard]] auto get_preview_sdf() const -> const Sdf_raymarch_source&;
     [[nodiscard]] auto get_preview_sdf_status() const -> Sdf_raymarch_status;
-    void set_preview_sdf_status(Sdf_raymarch_status status);
+    void prepare_preview_sdf(Sdf_raymarch_renderer& renderer);
     [[nodiscard]] auto has_preview() const -> bool;
     [[nodiscard]] auto preview_needs_render() const -> bool;
     void clear_preview_needs_render();
@@ -206,7 +205,7 @@ protected:
     std::size_t                   m_log_source_id{0};
     std::shared_ptr<erhe::primitive::Primitive> m_preview_primitive;
     std::shared_ptr<erhe::graphics::Texture>    m_preview_texture;
-    std::shared_ptr<const Sdf_raymarch_input>   m_preview_sdf;
+    Sdf_raymarch_source                         m_preview_sdf;
     Sdf_raymarch_status                         m_preview_sdf_status{};
     // Shadow-node side: build_preview_primitive() ran since the last
     // take_preview(), so its (possibly null) primitive is the fresh truth -

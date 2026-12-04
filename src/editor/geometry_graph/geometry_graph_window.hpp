@@ -239,10 +239,9 @@ private:
     auto next_node_spawn_position() -> ImVec2;
 
     // One background evaluation: the target graph, the shadow graph the
-    // worker evaluates, plus the completion handshake. Owned via
-    // shared_ptr so the worker keeps the shadow alive even if the window
-    // is destroyed mid-run (and the target alive even if the asset is
-    // removed from its library mid-run).
+    // worker evaluates, plus the completion handshake. Owned by the window
+    // (m_evaluation_run) on the main thread only, so the target and the GPU
+    // objects of the shadow are released there; the worker holds a raw pointer.
     class Evaluation_run
     {
     public:

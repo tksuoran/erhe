@@ -1320,12 +1320,11 @@ def run_grids(editor, image_dir):
     check("case 5: a parameter edit downstream of the grid adds no upload line", (counts[0] == 0) and (moved_image != first_image),
           f"uploaded={counts[0]} released={counts[1]}")
     editor.call("undo")
-    graph_state = g5.get()
     marker = log_offset()
     g5.set_parameters(source5, {"voxel_size": 0.04})
-    counts = wait_log_counts(editor, marker, uploaded=1)
+    wait_log_counts(editor, marker, uploaded=1)
     render_scene(editor, g5, scene, GRID_CAMERA, image_dir, "r2_case5_voxel.png")
-    counts = wait_log_counts(editor, marker, uploaded=1, released=1)
+    wait_log_counts(editor, marker, uploaded=1, released=1)
     editor.wait_frames(pav.NEGATIVE_WINDOW_FRAMES)
     counts = log_counts(marker)
     print(f"  case 5, voxel size edit upstream of the grid: uploaded={counts[0]} released={counts[1]}")
@@ -1334,8 +1333,12 @@ def run_grids(editor, image_dir):
     marker = log_offset()
     editor.call("undo")
     undone_image = render_scene(editor, g5, scene, GRID_CAMERA, image_dir, "r2_case5_undone.png")
-    counts = wait_log_counts(editor, marker)
+    wait_log_counts(editor, marker, uploaded=1, released=1)
+    editor.wait_frames(pav.NEGATIVE_WINDOW_FRAMES)
+    counts = log_counts(marker)
     print(f"  case 5, undo of the voxel size edit: uploaded={counts[0]} released={counts[1]}")
+    check("case 5: undo of the voxel size edit uploads the first grid again and releases the edited one", counts == (1, 1),
+          f"uploaded={counts[0]} released={counts[1]}")
     check("case 5: undo of the voxel size edit gives the first image again", undone_image == first_image)
 
 

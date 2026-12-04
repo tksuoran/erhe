@@ -1,5 +1,7 @@
 #pragma once
 
+#include "renderers/sdf_raymarch_renderer.hpp"
+
 #include "erhe_scene/node_system.hpp"
 
 #include <cstdint>
@@ -14,7 +16,6 @@ namespace editor {
 class App_message_bus;
 class Graph_mesh;
 class Sdf_raymarch_draw;
-class Sdf_raymarch_input;
 class Sdf_raymarch_renderer;
 
 // The runtime state one node's geometry-graph binding implies: the products
@@ -44,7 +45,7 @@ public:
     std::uint64_t                      applied_revision{0};
     // The functions the graph's sdf_raymarch nodes publish, drawn at the node by the
     // viewport pass, and the Graph_mesh::get_sdf_raymarch_revision() they are of.
-    std::vector<std::shared_ptr<const Sdf_raymarch_input>> sdf_raymarch_inputs;
+    std::vector<Sdf_raymarch_source>   sdf_raymarch_sources;
     std::uint64_t                      applied_sdf_raymarch_revision{0};
 };
 

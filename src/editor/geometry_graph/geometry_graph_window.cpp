@@ -104,6 +104,11 @@ Geometry_graph_window::Geometry_graph_window(
 
 Geometry_graph_window::~Geometry_graph_window() noexcept
 {
+    // The worker reaches the run through m_evaluation_run's ownership; it must end before the run does.
+    if (m_evaluation_run) {
+        std::unique_lock<std::mutex> lock{m_evaluation_run->mutex};
+        m_evaluation_run->condition.wait(lock, [this]() { return m_evaluation_run->done; });
+    }
 }
 
 auto Geometry_graph_window::flags() -> ImGuiWindowFlags
@@ -759,7 +764,8 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     m_evaluation_run = run;
     App_context& context = m_app_context;
     ++context.pending_async_ops;
-    const auto evaluate = [run, &context]() {
+    // m_evaluation_run owns the run until done is seen, so it and its target are released on the main thread.
+    const auto evaluate = [run = run.get(), &context]() {
         ++context.running_async_ops;
         // Geometry operations call into Geogram, whose assertion
         // mechanism throws by default; an exception escaping the task
@@ -780,10 +786,9 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         }
         --context.running_async_ops;
         --context.pending_async_ops;
-        {
-            std::lock_guard<std::mutex> lock{run->mutex};
-            run->done = true;
-        }
+        // Notified under the lock: once done is seen, the main thread may free the run.
+        std::lock_guard<std::mutex> lock{run->mutex};
+        run->done = true;
         run->condition.notify_all();
     };
     if (context.graphics_device->supports_worker_contexts()) {
@@ -827,16 +832,14 @@ void Geometry_graph_window::finish_evaluation()
         }
         live_node->adopt_evaluation_state(*shadow_node);
         live_node->take_preview(*shadow_node);
-        if (live_node->get_preview_sdf() && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
+        if (live_node->get_preview_sdf().input && (live_node->get_preview_sdf_status() == Sdf_raymarch_status::pending)) {
             prepare_sdf_preview(*live_node);
         }
         Sdf_raymarch_node* live_raymarch   = dynamic_cast<Sdf_raymarch_node*>(live_node);
         Sdf_raymarch_node* shadow_raymarch = dynamic_cast<Sdf_raymarch_node*>(shadow_node);
-        if ((live_raymarch != nullptr) && (shadow_raymarch != nullptr) && live_raymarch->take_evaluated(*shadow_raymarch)) {
-            // Published to the asset; compiled here, before the bound nodes take it below.
-            if (live_raymarch->get_published() && (m_app_context.sdf_raymarch_renderer != nullptr)) {
-                live_raymarch->set_status(m_app_context.sdf_raymarch_renderer->prepare_viewport(*live_raymarch->get_published()));
-            }
+        if ((live_raymarch != nullptr) && (shadow_raymarch != nullptr)) {
+            // Compiled and published to the asset here, before the bound nodes take it below.
+            live_raymarch->take_evaluated(*shadow_raymarch, m_app_context.sdf_raymarch_renderer);
         }
         Geometry_output_node* live_output   = dynamic_cast<Geometry_output_node*>(live_node);
         Geometry_output_node* shadow_output = dynamic_cast<Geometry_output_node*>(shadow_node);
@@ -1033,7 +1036,7 @@ void Geometry_graph_window::prepare_sdf_preview(Geometry_graph_node& node)
         return;
     }
     // A parameter edit keeps the source hash, so this is a cache lookup; a new topology compiles here.
-    node.set_preview_sdf_status(m_app_context.sdf_raymarch_renderer->prepare(*node.get_preview_sdf()));
+    node.prepare_preview_sdf(*m_app_context.sdf_raymarch_renderer);
 }
 
 void Geometry_graph_window::update_node_previews()
@@ -1098,7 +1101,7 @@ void Geometry_graph_window::update_node_previews()
             if (budget <= 0) {
                 return;
             }
-            const bool is_sdf = !node->get_preview_primitive() && node->get_preview_sdf();
+            const bool is_sdf = !node->get_preview_primitive() && node->get_preview_sdf().input;
             if (!node->get_preview_primitive() && !is_sdf) {
                 continue;
             }
@@ -1140,7 +1143,7 @@ void Geometry_graph_window::update_node_previews()
             // better than the brush preview material). Orientation is the
             // node's persistent arcball / hover-spin orientation.
             if (is_sdf) {
-                static_cast<void>(m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node->get_preview_texture(), *node->get_preview_sdf(), node->get_preview_orientation()));
+                static_cast<void>(m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, node->get_preview_texture(), node->get_preview_sdf(), node->get_preview_orientation()));
             } else {
                 m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, node->get_preview_texture(), 0, node->get_preview_primitive(), {}, node->get_preview_orientation(), true, edge_lines);
             }
