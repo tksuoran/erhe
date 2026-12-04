@@ -456,8 +456,8 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 7a | `sdf_profiles.cpp`: `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`, the dimension rule of D6 in the booleans, `sdf3d_rounded`, `sdf3d_translate` and the node class; group `profiles` | M | `sonnet` | - |
-| 7b | `sdf2d_from_curve` | M | `opus` | 7a |
+| F3f | F3 review fixes: take_evaluation_state() only for evaluated shadows (blocking), sdf_raymarch plan kept from evaluate(), depth clamp, near-plane cut, D11 per-frame wording, naming and style | M | `opus` | - |
+| 7b | `sdf2d_from_curve` | M | `opus` | - |
 | 8a | `sdf_function_from_grid`, batch-sample function class, group `grids` | S | `opus` | - |
 | 8b | PNanoVDB leaf in the preview | M | `opus` | 8a, 6b, V2 and V3 of the OpenVDB plan |
 
@@ -466,8 +466,8 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 4 | 8a | 7a |
-| 6 | - | 7b |
+| 4 | 8a | F3f |
+| 5 | - | 7b |
 | 7 | 8b (after item 36 V2, V3) | - |
 
 The files of two units in one step do not overlap: every descriptor group
