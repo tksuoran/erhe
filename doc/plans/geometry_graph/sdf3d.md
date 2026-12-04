@@ -1,6 +1,6 @@
 # Analytic 3D SDF nodes in the geometry graph
 
-Status: proposed
+Status: in progress
 
 Revised 2026-12-04. "Execution" is the run-book for the session that builds
 it.
@@ -157,9 +157,9 @@ node `sdf_rasterize` (function in; `sdf` out and a `clipped` bool out) over
 it. The node has the shared `Sdf_create_parameters` voxel size and a bounds
 box (center, size) with an "auto" toggle: auto uses `get_bounds()` grown by
 the narrow band plus one voxel, and the explicit box when the function is
-unbounded. The node's warnings derive from its payloads: "unbounded
-function, using the box" from the input function, "shape clipped by the box"
-from the `clipped` output.
+unbounded. `evaluate()` derives the warnings ("unbounded function, using
+the box" from the input function, "shape clipped by the box" from the
+clipped result) and `take_evaluation_state()` carries them to the live node.
 
 The rasterized function is `g = max(f, box_distance)`, where `box_distance`
 is the exact distance to the box shrunk inward by the narrow band. The zero
@@ -245,8 +245,9 @@ property bridge, and the UsdShade form (`doc/erhe/usd_node_graphs.md`) once
 for all descriptors. A `float` or `vec3` parameter also has an input pin of
 the matching value key, as the existing SDF nodes have. The nodes sit in a
 palette category "SDF Function" with their own pin color and are built in
-every configuration; the conversion nodes compile under
-`ERHE_VOXEL_LIBRARY_OPENVDB` in `sdf_nodes`.
+every configuration; the conversion nodes `sdf_rasterize` and
+`sdf_function_from_grid` compile under `ERHE_VOXEL_LIBRARY_OPENVDB`, each in
+its own file.
 
 ### D6 2D profiles
 
@@ -326,7 +327,7 @@ descriptor against each other. A GPU rasterize path is not built.
 GLSL form:
 
 - `emit_glsl` writes one GLSL function per tree node into an
-  `Sdf_glsl_emitter`: `float` for a function without ids, and the emitter
+  `Sdf_glsl_emitter`, each returning `vec2` (distance, id), and the emitter
   wraps the root as `vec2 sdf_map(vec3 p)` (distance, id). A shared subtree
   is emitted once. Library functions (the Material Maker `global` text) are
   emitted once per name.
@@ -499,7 +500,7 @@ answer (locations only) into the brief:
   `CPM_SOURCE_CACHE=<main clone>/.cpm_cache scripts/configure_ninja_linux_vulkan_headless.sh -DERHE_VOXEL_LIBRARY=openvdb`
   (its cache holds `none`) and built in full once, before step 2. The
   orchestrator starts both worker builds while 1b runs.
-- A unit that adds no file needs no reconfigure, since unit 1a (`b362f54db`) lists every file.
+- A unit that adds no file needs no reconfigure, since unit 1a (`7b4797ba2`) lists every file.
 - GPU tests and a validation run need the Vulkan SDK environment of
   `memory-bank/local/context.md`. Verify scripts run in a worker worktree or
   a detached worktree at head, where `config/editor/` is the committed one.

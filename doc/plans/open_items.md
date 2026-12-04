@@ -139,7 +139,8 @@ waits for the user's HDR decisions and a macOS build. Item 35 is being built.
     "Open decisions"); then S11 (OpenXR mirror, after `doc/plans/xr.md`
     "Desktop mirror") and the Metal step S7 on macOS.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
-    preview: in progress from unit 1a; phase 8 follows item 36 V2 and V3
+    preview: phases 1 - 7 and 8a built; 8b follows item 36 V2 and V3,
+    phase 9 (material ids) is future work
     (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. OpenVDB 14 and NanoVDB: OpenVDB log into erhe logging, NanoVDB
     conversion and shader access (V1 - V3); V4 is phase 8 of item 35
