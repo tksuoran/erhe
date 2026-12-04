@@ -185,12 +185,6 @@ user's review of its plan.
 - Metal counts overdraw per sample under MSAA
   (`doc/plans/overdraw_visualization.md`).
 - The right trigger still selects while travelling.
-- Branches (user decision): the six Android / Quest commits of 2026-12-03
-  (`95cf7f737` .. `a407ce415`) are on `terrain` and cherry-picked onto the
-  local `game` branch (with `71f2a5095` on top); none is pushed. Decide
-  whether they leave `terrain`, and where the two local commits of
-  `local/worker-a` (the OpenGL `cull_lod_levels` writeonly fix and the Linux
-  HDR findings) go.
 - An APK update (`adb install -r`) keeps the `config/` and
   `res/editor/assets/` copies the first launch migrated to the writable
   directory (`main.cpp`, `erhe::file`), so new defaults and
