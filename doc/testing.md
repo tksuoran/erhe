@@ -153,6 +153,15 @@ editor: no time-based sleeps"):
   of 55 in curve_verify, whose gizmo shows its XZ plane small); `handles:
   false` answers `probe_points` alone, which the gizmo grab helper uses for
   its probe call.
+- `Editor.call()` takes `timeout_s` (default 10 s, the `McpClient` socket
+  timeout); a tool that defers until editor work ends - `get_geometry_graph`
+  while a graph run builds raymarch programs, `render_scene_image` while a
+  raymarch pipeline variant builds - is called with a longer one
+  (`sdf_function_verify.py` uses 120 s).
+- `sdf_function_verify.py --only-responsive` (run first in a full run)
+  needs a cold start and checks it before the launch: no `spirv_cache/` or
+  `pipeline_cache/` in the repository root and
+  `MESA_SHADER_CACHE_DISABLE=true`.
 
 The rigging scripts (`scripts/ik_interactive_pass_verify.py`,
 `scripts/skeleton_editing_verify.py`, `scripts/viewport_input_focus_verify.py`)

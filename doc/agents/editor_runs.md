@@ -288,6 +288,11 @@ user the editor is ready only after looking at the result:
 - Bring the viewport of the prepared scene to the front
   (`set_window_visibility` with `focus` on the title `get_viewports` reports
   for that scene), then read a `capture_screenshot` of it.
+- `frame_scene` looks through a scene's authored camera without moving it,
+  and the "Camera" of a scene made by `create_scene` counts as authored
+  (`framed: false`); the viewport's view is then whatever that camera
+  shows, which can be inside the content. Check the screenshot, and let the
+  user fly the viewport camera.
 
 `scripts/level_test_session.py` does this for the level tools test level
 (`--editor <build>/bin/Debug/editor`, `--build <tree>` to configure and build
