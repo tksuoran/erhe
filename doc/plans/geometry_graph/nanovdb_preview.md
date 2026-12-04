@@ -422,8 +422,6 @@ above (the vendored header of P0 is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| E2 | The grid leaf (D11, D14), the conversion cache in `Grid_function`, `Sdf_grid_function.emit_glsl_*`, `Sdf_grid_glsl.cross_check` (D17) with the helper moved into `erhe::gpu_test_support` | M | `opus` | V2, V3, E1 |
-| R1 | Phase 6 in the renderer: D7 - D10, D16, the status and its text, both fragment shaders, the release calls | L | `opus` | E2 |
 | R2 | The `grids` group of D18 in `scripts/sdf_function_verify.py` | M | `sonnet` | R1 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
@@ -438,8 +436,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 4 | E2 | - |
-| 5 | R1 | - |
 | 6 | R2 | - |
 
 The files of two units in one step do not overlap: V1 has `voxel_log.*`,
@@ -534,6 +530,9 @@ After each commit the orchestrator removes the done unit's row from
 
 ## Later
 
+- Pipeline creation off the main thread: a new grid tree's program compiles
+  when the run finishes and blocks the editor (about 2.5 s on RADV with a
+  cold cache).
 - macOS session: the Metal build, `erhe_voxel_gpu_tests` and
   `scripts/sdf_function_verify.py --only-grids` on Metal (D19).
 - A coarse conservative distance grid beside the level set (built at
