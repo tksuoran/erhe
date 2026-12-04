@@ -1,9 +1,11 @@
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_sdf/sdf_function.hpp"
+#include "erhe_sdf/sdf_glsl_emitter.hpp"
 #include "erhe_sdf/sdf_registration.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
+#include <string>
 
 namespace erhe::sdf {
 
@@ -201,9 +203,9 @@ public:
     {
         return false;
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.set_body("    return vec2(100.0, 0.0);\n");
     }
 };
 
@@ -269,9 +271,29 @@ public:
     {
         return m_dimension;
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        const std::string center = emitter.add_vec3_parameter(m_center);
+        std::string body = "    vec3 q = p - " + center + ";\n";
+        if (m_dimension == 2) {
+            body += "    q.z = 0.0;\n";
+        }
+        if (m_shape == Shape::box) {
+            const std::string size = emitter.add_vec3_parameter(m_size);
+            if (m_dimension == 2) {
+                body +=
+                    "    vec2 e = abs(q.xy) - " + size + ".xy;\n"
+                    "    float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);\n";
+            } else {
+                body +=
+                    "    vec3 e = abs(q) - " + size + ";\n"
+                    "    float d = length(max(e, 0.0)) + min(max(e.x, max(e.y, e.z)), 0.0);\n";
+            }
+        } else {
+            body += "    float d = length(q) - " + emitter.add_float_parameter(m_size.x) + ";\n";
+        }
+        body += "    return vec2(d, " + emitter.add_float_parameter(m_id) + ");\n";
+        emitter.set_body(body);
     }
 
 private:

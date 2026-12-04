@@ -1,6 +1,6 @@
 // Signed distance functions ported from Material Maker (addons/material_maker/nodes/
 // sdf3d_sphere.mmg, sdf3d_box.mmg, sdf3d_torus.mmg, sdf3d_boolean.mmg, sdf3d_smoothboolean.mmg,
-// sdf3d_translate.mmg, sdf3d_rotate.mmg, sdf3d_scale.mmg, twist.mmg),
+// sdf3d_translate.mmg, sdf3d_rotate.mmg, sdf3d_scale.mmg, twist.mmg, rotate.mmg),
 // https://github.com/RodZill4/material-maker - MIT license,
 // Copyright (c) 2018-present Rodolphe Suescun and contributors;
 // license text in src/erhe/sdf/material_maker_license.txt.
@@ -8,12 +8,15 @@
 
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_sdf/sdf_function.hpp"
+#include "erhe_sdf/sdf_glsl_emitter.hpp"
 #include "erhe_sdf/sdf_registration.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <string>
 
 namespace erhe::sdf {
 
@@ -59,6 +62,61 @@ auto rotate3d(const glm::vec3 p, const glm::vec3 a) -> glm::vec3
     return rv;
 }
 
+// ---------------------------------------------------------------- GLSL library (the .mmg `global` text)
+
+constexpr const char* c_glsl_box3d =
+    "float box3d(vec3 uv, vec3 s) {\n"
+    "    vec3 q = abs(uv) - s;\n"
+    "    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);\n"
+    "}\n";
+
+constexpr const char* c_glsl_sd_torus =
+    "float sdTorus(vec3 p, vec2 t) {\n"
+    "    vec2 q = vec2(length(p.xz) - t.x, p.y);\n"
+    "    return length(q) - t.y;\n"
+    "}\n";
+
+constexpr const char* c_glsl_sdf3dc_boolean =
+    "vec2 sdf3dc_union(vec2 a, vec2 b) {\n"
+    "    return vec2(min(a.x, b.x), mix(b.y, a.y, step(a.x, b.x)));\n"
+    "}\n"
+    "vec2 sdf3dc_sub(vec2 a, vec2 b) {\n"
+    "    return vec2(max(-a.x, b.x), a.y);\n"
+    "}\n"
+    "vec2 sdf3dc_inter(vec2 a, vec2 b) {\n"
+    "    return vec2(max(a.x, b.x), mix(a.y, b.y, step(a.x, b.x)));\n"
+    "}\n";
+
+// sdf_smooth_weight() replaces the .mmg clamp(0.5 + 0.5 * x / k, 0, 1): k = 0 takes the limit, as smooth_weight().
+constexpr const char* c_glsl_sdf3d_smooth_boolean =
+    "float sdf_smooth_weight(float x, float k) {\n"
+    "    if (k > 0.0) {\n"
+    "        return clamp(0.5 + 0.5 * x / k, 0.0, 1.0);\n"
+    "    }\n"
+    "    return (x > 0.0) ? 1.0 : ((x < 0.0) ? 0.0 : 0.5);\n"
+    "}\n"
+    "vec2 sdf3d_smooth_union(vec2 d1, vec2 d2, float k) {\n"
+    "    float h = sdf_smooth_weight(d2.x - d1.x, k);\n"
+    "    return vec2(mix(d2.x, d1.x, h) - k * h * (1.0 - h), mix(d2.y, d1.y, step(d1.x, d2.x)));\n"
+    "}\n"
+    "vec2 sdf3d_smooth_subtraction(vec2 d1, vec2 d2, float k) {\n"
+    "    float h = sdf_smooth_weight(-(d2.x + d1.x), k);\n"
+    "    return vec2(mix(d2.x, -d1.x, h) + k * h * (1.0 - h), d2.y);\n"
+    "}\n"
+    "vec2 sdf3d_smooth_intersection(vec2 d1, vec2 d2, float k) {\n"
+    "    float h = sdf_smooth_weight(d1.x - d2.x, k);\n"
+    "    return vec2(mix(d2.x, d1.x, h) + k * h * (1.0 - h), mix(d1.y, d2.y, step(d1.x, d2.x)));\n"
+    "}\n";
+
+// rotate.mmg, which twist.mmg includes
+constexpr const char* c_glsl_rotate =
+    "vec2 rotate(vec2 uv, float rotate) {\n"
+    "    vec2 rv;\n"
+    "    rv.x = cos(rotate) * uv.x + sin(rotate) * uv.y;\n"
+    "    rv.y = -sin(rotate) * uv.x + cos(rotate) * uv.y;\n"
+    "    return rv;\n"
+    "}\n";
+
 // ---------------------------------------------------------------- primitives
 
 class Sdf_sphere : public Sdf_function
@@ -90,9 +148,9 @@ public:
     {
         return true;
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.set_body("    return vec2(length(p) - " + emitter.add_float_parameter(m_r) + ", 0.0);\n");
     }
 
 private:
@@ -129,9 +187,12 @@ public:
     {
         return true;
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.add_library_function("box3d", c_glsl_box3d);
+        const std::string size = emitter.add_vec3_parameter(m_size);
+        const std::string r    = emitter.add_float_parameter(m_r);
+        emitter.set_body("    return vec2(box3d(p, " + size + ") - " + r + ", 0.0);\n");
     }
 
 private:
@@ -178,9 +239,16 @@ public:
     {
         return true;
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.add_library_function("sdTorus", c_glsl_sd_torus);
+        static constexpr std::array<const char*, 3> c_swizzles{"zxy", "xyz", "yzx"}; // the .mmg axis values
+        const std::string major_radius = emitter.add_float_parameter(m_major_radius);
+        const std::string minor_radius = emitter.add_float_parameter(m_minor_radius);
+        emitter.set_body(
+            std::string{"    return vec2(sdTorus(p."} + c_swizzles[static_cast<std::size_t>(m_axis)] +
+            ", vec2(" + major_radius + ", " + minor_radius + ")), 0.0);\n"
+        );
     }
 
 private:
@@ -305,9 +373,18 @@ public:
         }
         return erhe::math::Aabb{};
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.add_library_function("sdf3dc_boolean", c_glsl_sdf3dc_boolean);
+        const std::string a = emitter.emit_child(*m_a);
+        const std::string b = emitter.emit_child(*m_b);
+        std::string body = "    vec2 a = " + a + "(p);\n    vec2 b = " + b + "(p);\n";
+        switch (m_operation) {
+            case Boolean_operation::unite:     body += "    return sdf3dc_union(a, b);\n"; break;
+            case Boolean_operation::subtract:  body += "    return sdf3dc_sub(b, a);\n";   break;
+            case Boolean_operation::intersect: body += "    return sdf3dc_inter(a, b);\n"; break;
+        }
+        emitter.set_body(body);
     }
 };
 
@@ -398,9 +475,19 @@ public:
         }
         return erhe::math::Aabb{};
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.add_library_function("sdf3d_smooth_boolean", c_glsl_sdf3d_smooth_boolean);
+        const std::string a = emitter.emit_child(*m_a);
+        const std::string b = emitter.emit_child(*m_b);
+        const std::string k = emitter.add_float_parameter(m_k);
+        std::string body = "    vec2 a = " + a + "(p);\n    vec2 b = " + b + "(p);\n";
+        switch (m_operation) {
+            case Boolean_operation::unite:     body += "    return sdf3d_smooth_union(a, b, " + k + ");\n";        break;
+            case Boolean_operation::subtract:  body += "    return sdf3d_smooth_subtraction(b, a, " + k + ");\n";  break;
+            case Boolean_operation::intersect: body += "    return sdf3d_smooth_intersection(a, b, " + k + ");\n"; break;
+        }
+        emitter.set_body(body);
     }
 };
 
@@ -454,9 +541,10 @@ public:
     {
         return m_child->get_dimension();
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        const std::string child = emitter.emit_child(*m_child);
+        emitter.set_body("    return " + child + "(p - " + emitter.add_vec3_parameter(m_translation) + ");\n");
     }
 
 private:
@@ -519,9 +607,14 @@ public:
     {
         return m_child->get_dimension();
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        // The evaluation matrix as three columns, the same numbers the C++ form multiplies with.
+        const std::string child = emitter.emit_child(*m_child);
+        const std::string c0    = emitter.add_vec3_parameter(m_matrix[0]);
+        const std::string c1    = emitter.add_vec3_parameter(m_matrix[1]);
+        const std::string c2    = emitter.add_vec3_parameter(m_matrix[2]);
+        emitter.set_body("    return " + child + "(mat3(" + c0 + ", " + c1 + ", " + c2 + ") * p);\n");
     }
 
 private:
@@ -581,9 +674,15 @@ public:
     {
         return m_child->get_dimension();
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        const std::string child = emitter.emit_child(*m_child);
+        const std::string s     = emitter.add_float_parameter(m_scale);
+        emitter.set_body(
+            "    float s = " + s + ";\n"
+            "    vec2 d = " + child + "(p / s);\n"
+            "    return vec2(d.x * s, d.y);\n"
+        );
     }
 
 private:
@@ -670,9 +769,18 @@ public:
     {
         return m_child->get_dimension();
     }
-    void emit_glsl(Sdf_glsl_emitter&) const override
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
     {
-        // Body written with the GLSL emitter (unit 3a of doc/plans/geometry_graph/sdf3d.md).
+        emitter.add_library_function("rotate", c_glsl_rotate);
+        static constexpr std::array<const char*, 3> c_planes{"yz", "zx", "xy"}; // the .mmg axis values
+        static constexpr std::array<const char*, 3> c_axes  {"x", "y", "z"};
+        const std::size_t axis  = static_cast<std::size_t>(m_axis);
+        const std::string child = emitter.emit_child(*m_child);
+        const std::string rate  = emitter.add_float_parameter(m_rate);
+        emitter.set_body(
+            std::string{"    vec3 q = p;\n    q."} + c_planes[axis] + " = rotate(q." + c_planes[axis] + ", q." + c_axes[axis] + " * " + rate + ");\n"
+            "    return " + child + "(q);\n"
+        );
     }
 
 private:

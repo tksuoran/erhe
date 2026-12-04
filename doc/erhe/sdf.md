@@ -57,7 +57,8 @@ doc/plans/geometry_graph/sdf3d.md.
   (`sdf_registration.hpp`): `register_sdf_exemplars`,
   `register_sdf_primitives`, `register_sdf_operations`,
   `register_sdf_repeat`, `register_sdf_profiles`, `register_sdf_from_curve`.
-- `Sdf_glsl_emitter` -- receives the GLSL form of a tree.
+- `Sdf_glsl_emitter`, `Sdf_glsl_program` -- the GLSL form of a tree ("GLSL
+  emitter").
 
 ## Descriptors
 | Source file | Descriptors |
@@ -80,6 +81,43 @@ index + 1. With dimension two they are the rectangle and the circle in the
 xy plane. Sample points of descriptors with inputs are worked out with these
 children.
 
+## GLSL emitter
+`Sdf_glsl_emitter::emit(root)` returns an `Sdf_glsl_program`: `source`,
+`source_hash` (`sdf_glsl_hash()`, FNV-1a of the source), `parameter_slots`
+and `over_capacity`. The source holds the library functions, one function
+`vec2 sdf_node_<n>(vec3 p)` (distance, id) per tree node, and
+`vec2 sdf_map(vec3 p)` that calls the root. Every node function returns the
+id; a node without ids returns 0, as `evaluate()` does.
+
+A node's `emit_glsl()` writes its function through the emitter:
+`emit_child(child)` returns the name of a child's function and emits it on
+first use, so a shared subtree (the same `Sdf_function` object) is emitted
+once; functions are numbered in post order. `add_library_function(name,
+text)` adds Material Maker `global` text once per name.
+`add_float_parameter()`, `add_vec3_parameter()` and `add_int_parameter()`
+place a value in the parameter block and return the GLSL expression that
+reads it; `set_body()` gives the statements of the function, with `p` its
+argument.
+
+The parameter block is the uniform block `sdf_parameters` with the member
+`vec4 slots[256]` (`c_sdf_glsl_parameter_block`,
+`c_sdf_glsl_parameter_member`, `sdf_glsl_parameter_capacity`); the consumer
+declares it. Slots are allocated in emission order: a `vec3` takes a slot of
+its own, `float` and `int` (as its bits, read with `floatBitsToInt`) share
+slots four to a slot. Enum and bool parameters and the topology select the
+source text, so a `float` / `vec3` / `int` edit changes only
+`parameter_slots`, never `source` or `source_hash`. A tree that needs more
+than 256 slots sets `over_capacity`; `parameter_slots` still holds every
+slot.
+
+The exemplar GLSL is the `.mmg` code: `box3d`, `sdTorus` with the `axis`
+swizzle, `sdf3dc_union` / `sdf3dc_sub` / `sdf3dc_inter`, the
+`sdf3d_smooth_*` functions and `rotate` of `rotate.mmg` for `twist`. The
+deviations follow the C++ form: the smooth booleans compute their weight with
+`sdf_smooth_weight()`, which takes the limit at `k` 0 as the C++ does;
+`sdf3d_rotate` multiplies by the evaluation matrix, passed as three `vec3`
+slots; `sdf3d_scale` reads the clamped factor.
+
 ## Tests
 `erhe_sdf_tests` iterates the table in two value-parameterized suites named
 by descriptor (`--gtest_filter='*Sdf_descriptor.*/<name>'`), for the
@@ -93,6 +131,20 @@ defaults and the parameters of every sample set:
   `is_exact()` function has unit gradient at 95 % of the points.
 
 `Sdf_scratch.reuses_capacity` checks the buffer reuse.
+
+`Sdf_glsl_emit.*` (deviceless) checks that a shared subtree and a library
+function are emitted once, that a parameter edit keeps source and hash and an
+enum or topology edit changes the hash, that a tree over the capacity is
+reported, and that every descriptor emits `sdf_map`.
+
+`Sdf_glsl.cross_check` in `erhe_graphics_gpu_tests`
+(`--gtest_filter='*Sdf_glsl.*/<name>'`) composes each descriptor, for the
+defaults and every sample set, with the test inputs into a compute shader,
+evaluates 262144 seeded points in [-1, 1]^3 and compares with `evaluate()`:
+distances within 1e-4 of the extent (2e-4), ids equal except at ties (a
+point whose CPU id changes within 2e-4 along an axis; at most 1 % of the
+points). It logs samples per second of the CPU form (one thread, batches of
+4096) and of the GPU form (the dispatch timed with its submit and wait).
 
 ## Dependencies
 - erhe::math (PUBLIC)

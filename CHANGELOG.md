@@ -9,6 +9,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::sdf`: `Sdf_glsl_emitter` composes the GLSL form of a function tree into an `Sdf_glsl_program` (source with
+  `vec2 sdf_map(vec3 p)`, `source_hash`, the `parameter_slots` of the 256-`vec4` parameter block, `over_capacity`);
+  `sdf_glsl_hash()`; `emit_glsl` of the nine exemplars (`doc/erhe/sdf.md` "GLSL emitter").
 - `erhe::sdf` (new library): `Sdf_function` (batch `evaluate`, regional `get_lipschitz`, `get_bounds`, `is_exact`,
   `get_dimension`, `emit_glsl`), `Sdf_scratch`, the bounds helpers, the descriptor table `Sdf_function_descriptor`
   (`get_sdf_function_descriptors()`, `find_sdf_function_descriptor()`, `Sdf_parameter_values`, `make_sdf_test_input()`)
