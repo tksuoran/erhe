@@ -72,9 +72,9 @@ public:
     static const erhe::property::Property<glm::vec3> center_property;
     static const erhe::property::Property<glm::vec3> size_property;
 
-    // Main thread, when the run finishes: adopts what the shadow evaluated (plan and input), prepares
-    // the input's viewport program and buffer (none without a renderer) and publishes both to the
-    // owning Graph_mesh; nothing when the shadow did not evaluate.
+    // Main thread, when the run finishes: adopts what the shadow evaluated (plan and input), looks up the
+    // viewport program the run built, gives the input its buffer (none without a renderer) and publishes
+    // both to the owning Graph_mesh; nothing when the shadow did not evaluate.
     void take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer);
 
 private:

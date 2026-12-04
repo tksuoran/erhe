@@ -747,6 +747,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     if ((m_app_context.editor_settings != nullptr) && m_app_context.editor_settings->graph_node_previews.enabled) {
         run->shadow_graph.set_preview_mesh_memory(m_app_context.mesh_memory);
     }
+    run->shadow_graph.set_sdf_raymarch_renderer(m_app_context.sdf_raymarch_renderer);
     // A fresh Geometry_graph is born forced-full (so a graph's first
     // evaluation runs every node); the snapshot's per-node dirty flags
     // already carry the live state, so discard the shadow's birth flag
@@ -1035,7 +1036,7 @@ void Geometry_graph_window::prepare_sdf_preview(Geometry_graph_node& node)
     if (m_app_context.sdf_raymarch_renderer == nullptr) {
         return;
     }
-    // A parameter edit keeps the source hash, so this is a cache lookup; a new topology compiles here.
+    // A lookup: the run built the program (doc/editor/geometry_nodes.md "Node previews").
     node.prepare_preview_sdf(*m_app_context.sdf_raymarch_renderer);
 }
 

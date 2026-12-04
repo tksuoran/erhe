@@ -84,13 +84,26 @@ gives the "not found" warning and no output, and undo binds it again. The
 scene saved and loaded back binds the curve by name with the same probe
 distances.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--image <png>] [--preview-dir <dir>]
+Group responsive (--only-responsive, OpenVDB builds; D27 of
+doc/plans/geometry_graph/nanovdb_preview.md): a grid tree (sdf_sphere ->
+sdf_function_from_grid) is built with tools that do not wait for the
+evaluation, then get_async_status is polled, each reply timed, until the
+"built thumbnail program" line of the tree's thumbnail appears in
+logs/log.txt (120 s). No reply takes longer than 1 s, the line names a
+worker thread (a device with worker contexts: every Vulkan build), and the
+thumbnail then draws (one capture_screenshot, responsive_thumbnail.png in
+--preview-dir). The compile milliseconds are printed. A cold run is the
+caller's recipe: no spirv_cache/ and pipeline_cache/ in the working
+directory, MESA_SHADER_CACHE_DISABLE=true.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
 import argparse
 import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -1342,6 +1355,71 @@ def run_grids(editor, image_dir):
     check("case 5: undo of the voxel size edit gives the first image again", undone_image == first_image)
 
 
+RESPONSIVE_TIMEOUT   = 120.0
+RESPONSIVE_MAX_REPLY = 1.0
+THUMBNAIL_BUILT      = re.compile(r"built thumbnail program ([0-9a-f]{16}) in (\d+) ms on (the main thread|a worker thread)")
+
+
+def log_text_after(offset):
+    try:
+        with open(pav.LOG_PATH, "rb") as handle:
+            handle.seek(offset)
+            return handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def run_responsive(editor, image_dir):
+    """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers."""
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    if not has_rasterize(editor):
+        check("palette category 'SDF' lists sdf_rasterize (an OpenVDB build)", False, f"{palette_types(editor, 'SDF')}")
+        return
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    marker = log_offset()
+
+    # The non-barrier tools only: none of them waits for the evaluation run.
+    from_grid = editor.call("geometry_graph_add_node", {"type": "sdf_function_from_grid"})["id"]
+    sphere    = editor.call("geometry_graph_add_node", {"type": "sdf_sphere"})["id"]
+    editor.call("geometry_graph_set_parameter", {"node_id": sphere, "parameters": {"radius": 0.4, "voxel_size": 0.05}})
+    editor.call("geometry_graph_connect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": from_grid, "sink_slot": 0})
+
+    longest = 0.0
+    replies = 0
+    match = None
+    deadline = time.monotonic() + RESPONSIVE_TIMEOUT
+    while (match is None) and (time.monotonic() < deadline):
+        start = time.monotonic()
+        editor.call("get_async_status")
+        elapsed = time.monotonic() - start
+        longest = max(longest, elapsed)
+        replies += 1
+        match = THUMBNAIL_BUILT.search(log_text_after(marker))
+    print(f"responsive: {replies} get_async_status replies, the longest {longest * 1000.0:.1f} ms")
+    check("the grid tree's thumbnail program is built within 120 s", match is not None)
+    if match is None:
+        return
+    print(f"responsive: thumbnail program {match.group(1)} built in {match.group(2)} ms on {match.group(3)}")
+    check(f"no get_async_status reply took longer than {RESPONSIVE_MAX_REPLY} s", longest <= RESPONSIVE_MAX_REPLY,
+          f"longest {longest:.3f} s over {replies} replies")
+    check("the thumbnail program is built on a worker thread", match.group(3) == "a worker thread", match.group(0))
+
+    # The thumbnail draws: its buffer is uploaded when the run finishes (grids case 1).
+    counts = wait_log_counts(editor, marker, uploaded=1)
+    check("the grid tree's sdf_buffer is uploaded", counts[0] >= 1, f"uploaded={counts[0]}")
+    node = Graph(editor).node(from_grid)
+    check("the grid function shows no preview warning", (node is not None) and not warnings_of(node), f"{warnings_of(node)}")
+    editor.call("geometry_graph_set_view", {"zoom": 1.0})
+    editor.wait_frames(10)
+    os.makedirs(image_dir, exist_ok=True)
+    thumbnail_path = os.path.join(image_dir, "responsive_thumbnail.png")
+    editor.call("capture_screenshot", {"path": thumbnail_path})
+    check("capture_screenshot writes the graph window with the grid thumbnail",
+          os.path.isfile(thumbnail_path) and (os.path.getsize(thumbnail_path) > 0), thumbnail_path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -1351,12 +1429,13 @@ def main():
     parser.add_argument("--only-preview", action="store_true", help="run only the preview group")
     parser.add_argument("--only-grids", action="store_true", help="run only the grids group")
     parser.add_argument("--only-curves", action="store_true", help="run only the curves group")
+    parser.add_argument("--only-responsive", action="store_true", help="run only the responsive group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive)
 
     editor = Editor(args.editor)
     try:
@@ -1372,6 +1451,8 @@ def main():
             run_grids(editor, args.preview_dir)
         if run_all or args.only_curves:
             run_curves(editor)
+        if run_all or args.only_responsive:
+            run_responsive(editor, args.preview_dir)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

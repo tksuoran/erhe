@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 
+#include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 
@@ -128,7 +129,7 @@ auto Sdf_raymarch_node::make_input_plan() const -> Sdf_box_plan
     );
 }
 
-void Sdf_raymarch_node::evaluate(Geometry_graph&)
+void Sdf_raymarch_node::evaluate(Geometry_graph& graph)
 {
     pull_inputs();
     const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(0).get_sdf_function();
@@ -140,6 +141,10 @@ void Sdf_raymarch_node::evaluate(Geometry_graph&)
         return;
     }
     m_published = Sdf_raymarch_source{.input = make_sdf_raymarch_input(*function, plan.box, plan.band)};
+    Sdf_raymarch_renderer* const renderer = graph.get_sdf_raymarch_renderer();
+    if (renderer != nullptr) {
+        renderer->compile_viewport(*m_published.input);
+    }
 }
 
 void Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer)

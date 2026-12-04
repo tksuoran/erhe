@@ -152,12 +152,13 @@ public:
     // the built primitive onto the live node on the main thread and arms
     // m_preview_needs_render; Geometry_graph_window::update_node_previews()
     // then renders it into m_preview_texture with a per-frame budget, and
-    // after_node_content() draws the texture on the canvas.
-    void build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory);
+    // after_node_content() draws the texture on the canvas. An sdf_function
+    // preview builds its thumbnail program here when a renderer is given.
+    void build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Sdf_raymarch_renderer* renderer);
     void take_preview(Geometry_graph_node& from);
     [[nodiscard]] auto get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&;
     // The raymarched thumbnail of an sdf_function on output 0 (Sdf_raymarch_renderer);
-    // the status is pending from take_preview() until finish_evaluation() prepares it.
+    // the status is pending from take_preview() until finish_evaluation() looks its program up.
     [[nodiscard]] auto get_preview_sdf() const -> const Sdf_raymarch_source&;
     [[nodiscard]] auto get_preview_sdf_status() const -> Sdf_raymarch_status;
     void prepare_preview_sdf(Sdf_raymarch_renderer& renderer);

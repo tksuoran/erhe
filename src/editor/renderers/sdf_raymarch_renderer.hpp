@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -87,21 +88,16 @@ enum class Sdf_raymarch_status : unsigned int
 // The warning shown in place of the preview; for unsupported, the program's reason.
 [[nodiscard]] auto get_sdf_raymarch_status_text(Sdf_raymarch_status status, const Sdf_raymarch_input& input) -> const char*;
 
-// The compiled forms of one emitted source (one Sdf_raymarch_renderer cache entry).
+// One compiled form (thumbnail or viewport) of one emitted source: an Sdf_raymarch_renderer cache entry,
+// never written after it is inserted and never evicted. A failed build is an entry too (valid false).
 class Sdf_raymarch_program
 {
 public:
-    // The thumbnail (prepare(), render()).
     std::unique_ptr<erhe::graphics::Shader_stages>        shader_stages;
-    std::unique_ptr<erhe::graphics::Render_pipeline>      pipeline;
+    std::unique_ptr<erhe::graphics::Render_pipeline>      pipeline;          // the thumbnail form (render())
+    std::unique_ptr<erhe::graphics::Base_render_pipeline> viewport_pipeline; // the viewport form: a pipeline per render pass format
     bool                                                  has_buffer{false}; // reads sdf_buffer; the source decides it
-    bool                                                  valid{false};
-    bool                                                  thumbnail_compiled{false};
-    // The viewport pass (prepare_viewport(), render_viewport()); a pipeline per render pass format.
-    std::unique_ptr<erhe::graphics::Shader_stages>        viewport_shader_stages;
-    std::unique_ptr<erhe::graphics::Base_render_pipeline> viewport_pipeline;
-    bool                                                  viewport_valid{false};
-    bool                                                  viewport_compiled{false};
+    bool                                                  valid     {false};
 };
 
 // Raymarches emitted SDF functions into node thumbnails and the viewports (doc/editor/geometry_nodes.md "Viewport preview").
@@ -116,8 +112,14 @@ public:
     Sdf_raymarch_renderer(Sdf_raymarch_renderer&&)      = delete;
     void operator=       (Sdf_raymarch_renderer&&)      = delete;
 
-    // Main thread, outside the render phase: compiles the program unless its hash is cached and, when it
-    // reads one, gives the source its buffer, uploaded unless a live one has its buffer_key.
+    // Any thread (the evaluation run): builds the thumbnail / viewport program of the input unless its
+    // source hash is cached or the input is refused; logs form, hash, milliseconds and the thread.
+    void compile_thumbnail(const Sdf_raymarch_input& input);
+    void compile_viewport (const Sdf_raymarch_input& input);
+
+    // Main thread, outside the render phase: the status of the cached thumbnail program (pending when
+    // there is none) and, when it is valid and reads one, gives the source its buffer, uploaded unless a
+    // live one has its buffer_key.
     [[nodiscard]] auto prepare(Sdf_raymarch_source& source) -> Sdf_raymarch_status;
 
     // Main thread, when a run publishes the input: as prepare(), for the viewport program.
@@ -145,8 +147,15 @@ private:
     static constexpr unsigned int view_binding_point      {1};
     static constexpr unsigned int buffer_binding_point    {2};
 
+    enum class Program_form : unsigned int { thumbnail = 0, viewport };
+
     void write_parameters(std::span<std::byte> span, const Sdf_raymarch_input& input) const;
     [[nodiscard]] auto get_refusal   (const Sdf_raymarch_input& input) const -> Sdf_raymarch_status; // ready: none
+    [[nodiscard]] auto build_thumbnail(const Sdf_raymarch_input& input) -> Sdf_raymarch_program;
+    [[nodiscard]] auto build_viewport (const Sdf_raymarch_input& input) -> Sdf_raymarch_program;
+    void compile                     (const Sdf_raymarch_input& input, Program_form form);
+    [[nodiscard]] auto find_program  (const Sdf_raymarch_input& input, Program_form form) const -> const Sdf_raymarch_program*;
+    [[nodiscard]] auto prepare_form  (Sdf_raymarch_source& source, Program_form form) -> Sdf_raymarch_status;
     void find_or_upload_buffer       (const Sdf_raymarch_input& input, std::shared_ptr<const Sdf_raymarch_buffer>& buffer);
 
     erhe::graphics::Device&                                 m_device;
@@ -173,9 +182,12 @@ private:
     std::size_t                                             m_viewport_box_min_offset        {0};
     std::size_t                                             m_viewport_box_max_offset        {0};
     std::size_t                                             m_viewport_depth_offset          {0};
-    // Main thread writes; the render phase reaches entries only through the pointers the
-    // composition prepare stored (unordered_map nodes stay put).
-    std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_cache;
+    // Keyed by source hash. Filled by compiles on any thread, looked up on the main thread, both under
+    // m_cache_mutex; the render phase reaches entries only through the pointers the composition prepare
+    // stored (unordered_map nodes stay put, entries are immutable).
+    mutable std::mutex                                      m_cache_mutex;
+    std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_thumbnail_programs;
+    std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_viewport_programs;
     // Keyed by buffer_key; main thread only. An entry expires with its last holder; expired ones are
     // pruned when a key is added.
     std::unordered_map<std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>> m_buffers;

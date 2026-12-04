@@ -101,9 +101,10 @@ output through `Brush_preview`. The worker emits the function's GLSL
 (`Sdf_glsl_emitter`) and computes the marched box (its bounds, or [-1, 1]^3
 for an unbounded function) and the step scale 1 / L, L the largest finite
 `get_lipschitz()` bound over the bounding spheres of 4^3 cells of the box
-(1 when none is finite). `finish_evaluation()` compiles the program on
-the main thread unless its source hash is cached, so a parameter edit only
-uploads new parameter slots when the thumbnail renders. A tree over the
+(1 when none is finite), and builds the thumbnail program
+(`Sdf_raymarch_renderer::compile_thumbnail()`) unless its source hash is
+cached; `finish_evaluation()` looks the program up (`prepare()`), so a
+parameter edit only uploads new parameter slots when the thumbnail renders. A tree over the
 parameter block capacity, a tree with no GLSL form
 (`Sdf_glsl_program::unsupported`: a grid function), or a
 failed compile shows a warning in place of the thumbnail, and nothing is
@@ -128,8 +129,18 @@ A program whose buffer data exceeds 128 MiB gets the status "Grid too large
 for the preview" before any compile. The march takes at most
 96 + |box diagonal| / (T * step scale) steps, capped at 768, where T is the
 trusted band; the cap can leave holes on long grazing rays in very large
-boxes. A new program compiles its pipeline on the main thread when the run
-finishes (about 2.5 s for a grid tree on RADV with a cold cache).
+boxes. The evaluation run builds the programs of the sources it emits,
+on its worker thread (inline on the main thread on a device without worker
+contexts), so the main thread keeps answering while a grid tree compiles
+(about 4.3 s on RADV with cold caches). The thumbnail and viewport forms
+are two caches keyed by source hash under one mutex: a compile looks its
+hash up under the lock, builds outside it and inserts under it, the first
+entry of a hash staying; an entry, a failed build included, is never
+written after insertion nor evicted, so the pointers the composition
+prepare stores stay valid. `prepare()` and `prepare_viewport()` compile
+nothing: they return the cached entry's status (`pending` without one) and
+give the source its buffer. Each build logs one line: the form, the source
+hash, the milliseconds and whether the thread is the main thread.
 
 **Viewport preview.** The `sdf_raymarch` sink node (`nodes/sdf_raymarch_node`,
 built in every configuration, palette category "SDF") shows its input function
@@ -139,13 +150,13 @@ size; `make_sdf_box_plan()` serves both nodes) and shows `max(f, box
 distance)` with the box shrunk by the narrow band, so the preview is the shape
 `sdf_rasterize` with the same box meshes. The worker emits the function's GLSL
 for the box; when the run finishes, `Sdf_raymarch_node::take_evaluated()`
-moves the box plan behind the node's warnings to the live node, compiles the
-viewport program unless the source hash is cached, and publishes the source
+moves the box plan behind the node's warnings to the live node, looks up the
+viewport program the run built (`compile_viewport()` in
+`Sdf_raymarch_node::evaluate()`), and publishes the source
 to the asset (`Graph_mesh::set_sdf_raymarch_source()`, one per node, a
 revision per change), and each bound node's
 `Geometry_graph_mesh_system` entry copies the published sources when the
-revision moves. Publication, and a compile for a new source hash, happen
-only when a run finishes. Per frame, the "SDF raymarch" composition pass
+revision moves. Publication happens only when a run finishes. Per frame, the "SDF raymarch" composition pass
 (`Sdf_raymarch_composition_pass`, after the opaque and alpha-tested fills)
 collects the visible bound nodes' inputs with their world transforms in the
 prepare phase (skipped when nothing is published), and
@@ -161,8 +172,7 @@ plane cuts the shape, with the cut facing the camera; it discards a miss and
 writes the hit depth through the view's clip transform and depth range, so the
 shape and the scene meshes occlude each other. A multiview (headset) view does
 not draw it. `Sdf_raymarch_renderer` is an `App_context` part shared by the
-thumbnails and the viewport pass; it caches the compiled programs by source
-hash and never evicts them. An `sdf_raymarch` node inside a group asset does
+thumbnails and the viewport pass. An `sdf_raymarch` node inside a group asset does
 not publish; the group node shows a warning when its subgraph holds one.
 `scripts/sdf_function_verify.py --only-preview` compares the raymarched and
 the meshed silhouettes of one function and checks that an undone parameter

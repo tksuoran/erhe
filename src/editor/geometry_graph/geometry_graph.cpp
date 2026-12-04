@@ -93,6 +93,16 @@ void Geometry_graph::set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* 
     m_preview_mesh_memory = mesh_memory;
 }
 
+void Geometry_graph::set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer)
+{
+    m_sdf_raymarch_renderer = renderer;
+}
+
+auto Geometry_graph::get_sdf_raymarch_renderer() const -> Sdf_raymarch_renderer*
+{
+    return m_sdf_raymarch_renderer;
+}
+
 void Geometry_graph::mark_scene_output_nodes_dirty()
 {
     for (erhe::graph::Node* node : m_nodes) {
@@ -143,7 +153,7 @@ void Geometry_graph::evaluate()
         geometry_graph_node->mark_evaluated();
         geometry_graph_node->clear_dirty();
         if (m_preview_mesh_memory != nullptr) {
-            geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory);
+            geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, m_sdf_raymarch_renderer);
         }
         if ((geometry_graph_node == display_node) || (geometry_graph_node == ghost_node)) {
             designated_node_evaluated = true;

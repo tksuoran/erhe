@@ -292,7 +292,7 @@ void Geometry_graph_node::on_removed_from_graph()
     m_preview_needs_render = false;
 }
 
-void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory)
+void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Sdf_raymarch_renderer* const renderer)
 {
     m_preview_primitive.reset();
     m_preview_sdf = Sdf_raymarch_source{};
@@ -307,6 +307,9 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
         const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_output(0).get_sdf_function();
         if (function) {
             m_preview_sdf = Sdf_raymarch_source{.input = make_sdf_raymarch_input(*function)};
+            if (renderer != nullptr) {
+                renderer->compile_thumbnail(*m_preview_sdf.input);
+            }
         }
         return;
     }

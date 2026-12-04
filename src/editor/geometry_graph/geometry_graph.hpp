@@ -9,6 +9,7 @@ namespace erhe::scene_renderer { class Mesh_memory; }
 namespace editor {
 
 class Geometry_graph_node;
+class Sdf_raymarch_renderer;
 
 // Geometry node graph: erhe::graph::Graph with eager, dirty-flag driven
 // evaluation. Geometry flows through nodes as
@@ -76,6 +77,11 @@ public:
     // default) disables preview builds.
     void set_preview_mesh_memory(erhe::scene_renderer::Mesh_memory* mesh_memory);
 
+    // Set on background-evaluation shadow graphs: the run builds the raymarch programs of the
+    // sources it emits (doc/editor/geometry_nodes.md "Node previews"). Null disables the builds.
+    void set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer);
+    [[nodiscard]] auto get_sdf_raymarch_renderer() const -> Sdf_raymarch_renderer*;
+
 private:
     void evaluate();
     void mark_scene_output_nodes_dirty();
@@ -84,6 +90,7 @@ private:
     std::size_t                        m_display_node_id{0};
     std::size_t                        m_ghost_node_id{0};
     erhe::scene_renderer::Mesh_memory* m_preview_mesh_memory{nullptr};
+    Sdf_raymarch_renderer*             m_sdf_raymarch_renderer{nullptr};
 };
 
 }
