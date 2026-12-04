@@ -103,8 +103,10 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   a multi-link b pin; a voxel-size mismatch passes input a through and warns),
   `sdf_offset` (clamped to twice the background, because
   `LevelSetFilter::offset` steps at about half-voxel CFL rate and an unclamped
-  offset looks like a hang) and `sdf_smooth`. A creator node owns a voxel-size
-  parameter; an operation node inherits its input grid's resolution. The
+  offset looks like a hang), `sdf_smooth` and `sdf_rasterize` (SDF function ->
+  sdf through `Grid::from_function`, plus a `clipped` bool output). A creator
+  node owns a voxel-size parameter; an operation node inherits its input
+  grid's resolution. The
   payload alternative is `shared_ptr<erhe::voxel::Grid>` on pin key
   `Geometry_pin_key::sdf`; the header is unconditional because `Grid` is
   pimpl-forward-declarable, and only the accumulate path is guarded.
@@ -114,6 +116,17 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   are never serialized: they are always re-evaluated from parameters. Grids
   flow only through payloads, so the shadow-clone snapshot model needs no extra
   hooks and the OpenVDB operations are safe on the evaluation worker.
+- **`sdf_rasterize`** samples its input function over a bounds box (center,
+  size) with an "Auto box" toggle: auto uses `get_function_auto_box`, which
+  falls back to the explicit box for an unbounded function. A 2D profile input
+  gives no output, and so does a box with an axis no longer than twice the
+  narrow band (`from_function` shrinks the box by the band). A box of more than 512^3 voxels at the voxel size gives no
+  output, since a function with an infinite Lipschitz bound is sampled at
+  every voxel. The warnings ("Unbounded function, using the box", "Shape
+  clipped by the box", the wrong dimension, the too-small box and the voxel
+  cap) derive from the
+  input payload, the parameters and the `clipped` output, and
+  `get_geometry_graph` reports them as the node's `warnings` array.
 - **SDF functions** (`sdf_function_node`, built in every configuration,
   palette category "SDF Function" with a raspberry pin color): one
   `Sdf_function_node` class serves every descriptor of the `erhe::sdf` table
@@ -236,8 +249,9 @@ and their factory type names). Every mutation is undoable and re-evaluates the g
 immediately, with no window visibility needed. `get_geometry_graph` and
 `geometry_graph_add_node` report each node's current `parameters` object and
 per-output vertex / facet / point / instance counts (for an SDF function its
-dimension, exactness, bounds and the distances at four fixed probe points)
-and each pin's `multi_link` flag;
+dimension, exactness, bounds and the distances at four fixed probe points),
+each pin's `multi_link` flag and, for a node that shows warnings, a
+`warnings` array;
 `geometry_graph_set_parameter` accepts the same shape with partial updates
 (an omitted key keeps its current value).
 
@@ -261,9 +275,11 @@ checkpoints. A new node type must gain its row in the sweep.
 
 `scripts/sdf_function_verify.py` covers the SDF function nodes with its own
 headless editor; `--only-nodes` adds every type of the "SDF Function" palette
-category, connects its function inputs, edits its first parameter with undo /
-redo, checks a value pin and the multi-link union, and round-trips the graph
-through a scene save and load.
+category, connects its function inputs, meshes it through `sdf_rasterize` ->
+`sdf_mesh` -> output, edits its first parameter with undo / redo, checks a
+value pin and the multi-link union, and round-trips the graph through a scene
+save and load. `--only-rasterize` checks the auto box, the warnings, `clipped`,
+the voxel cap, undo / redo of a box edit and renders a smooth union.
 
 ---
 
@@ -460,6 +476,7 @@ src/editor/geometry_graph/
         passthrough_node
         sdf_function_node                 -- one class for every erhe::sdf function descriptor
         sdf_nodes                         -- ERHE_VOXEL_LIBRARY=openvdb only
+        sdf_rasterize_node                -- SDF function -> sdf grid; ERHE_VOXEL_LIBRARY=openvdb only
         subdivide_node                    -- Catmull-Clark / sqrt3, iteration count
         transform_from_node               -- doc/editor/geometry_graph_transform_from_node.md
         transform_node

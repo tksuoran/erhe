@@ -13,12 +13,23 @@ or sphere function node (a multi-link input from both); the first parameter
 is edited, the output's probe distances change, and undo / redo restore both
 the parameters and the output. A float value node drives the sphere's radius
 pin. Multi-link accumulation on a boolean's b input is the union of the
-links. The scene is saved and loaded back: the reloaded graph has the same
-node types, parameters, links and outputs.
+links. Every type also feeds one shared sdf_rasterize -> sdf_mesh -> output
+chain (auto box) and the mesh is non-empty; a type whose function is
+unbounded and leaves no surface in the fallback box is skipped and named.
+The scene is saved and loaded back: the reloaded graph has the same node
+types, parameters, links and outputs.
 
-Later groups: rasterize, preview, profiles, grids.
+Group rasterize (--only-rasterize, OpenVDB builds): sdf_rasterize with the
+auto box (a too-small explicit box is ignored while auto is on), the
+"unbounded function" warning from sdf3d_plane, clipped and its warning with a
+too-small explicit box, a box within twice the narrow band (no output, a
+warning), the voxel-count cap (no output, a warning, the editor
+keeps running), undo / redo of a box edit, and one render_scene_image of a
+smooth union of a box and a translated sphere through sdf_mesh.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes]
+Later groups: preview, profiles, grids.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--image <png>]
 Exit code 0 = every check passed.
 """
 
@@ -39,6 +50,8 @@ from prepared_asset_verify import Editor, check  # noqa: E402
 DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
 SDF_FUNCTION_KEY = 12
 FLOAT_KEY        = 2
+BOOL_KEY         = 4
+SDF_KEY          = 11
 CATEGORY         = "SDF Function"
 GRAPH_NAME       = "SDF Function Nodes"
 TOLERANCE        = 1.0e-5
@@ -127,11 +140,50 @@ def new_scene(editor):
     raise RuntimeError("create_scene: no new scene")
 
 
-def palette_types(editor):
+def palette_types(editor, category_name=CATEGORY):
     for category in editor.call("get_geometry_graph_palette")["categories"]:
-        if category["name"] == CATEGORY:
+        if category["name"] == category_name:
             return [entry["type"] for entry in category["entries"]]
     return []
+
+
+def has_rasterize(editor):
+    return "sdf_rasterize" in palette_types(editor, "SDF")
+
+
+class Mesh_chain:
+    """function -> sdf_rasterize -> sdf_mesh -> output."""
+
+    def __init__(self, graph):
+        self.graph      = graph
+        self.rasterize  = graph.add("sdf_rasterize")["id"]
+        self.mesh       = graph.add("sdf_mesh")["id"]
+        self.output     = graph.add("output")["id"]
+        graph.connect(self.rasterize, 0, self.mesh, 0)
+        graph.connect(self.mesh, 0, self.output, 0)
+
+    def feed(self, function_node):
+        self.graph.connect(function_node, 0, self.rasterize, 0)
+
+    def state(self):
+        """(rasterize node, sdf payload, clipped payload, mesh payload) after evaluation."""
+        graph = self.graph.get()
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        rasterize = nodes[self.rasterize]
+        payloads = rasterize.get("output_payloads", [{}, {}])
+        return rasterize, payloads[0], payloads[1], output_payload(nodes[self.mesh])
+
+
+def vertex_count(payload):
+    return payload.get("vertex_count", 0) if payload.get("type") == "geometry" else 0
+
+
+def warnings_of(node):
+    return node.get("warnings", [])
+
+
+def has_warning(node, prefix):
+    return any(warning.startswith(prefix) for warning in warnings_of(node))
 
 
 def graph_signature(graph):
@@ -161,6 +213,8 @@ def run_nodes(editor):
 
     box    = graph.add("sdf3d_box")["id"]
     sphere = graph.add("sdf3d_sphere")["id"]
+    chain  = Mesh_chain(graph) if has_rasterize(editor) else None
+    unbounded_skipped = []
 
     for type_name in types:
         added = graph.add(type_name)
@@ -183,6 +237,15 @@ def run_nodes(editor):
         check(f"{type_name}: inputs connected, output is a function",
               (actual_links == expected_links) and (payload.get("type") == "sdf_function") and (len(probes(node)) == 4),
               f"links={actual_links} payload={payload}")
+
+        if chain is not None:
+            chain.feed(node_id)
+            _, sdf_payload, _, mesh_payload = chain.state()
+            if (not payload.get("bounded", True)) and (vertex_count(mesh_payload) == 0):
+                unbounded_skipped.append(type_name)
+            else:
+                check(f"{type_name}: sdf_rasterize -> sdf_mesh -> output gives a non-empty mesh",
+                      vertex_count(mesh_payload) > 0, f"sdf={sdf_payload} mesh={mesh_payload}")
 
         parameters = node["parameters"]
         if not parameters:
@@ -207,6 +270,9 @@ def run_nodes(editor):
         check(f"{type_name}: redo reapplies parameters and output",
               same_values(redone["parameters"], after_parameters) and same_values(probes(redone), after_probes),
               f"{redone['parameters']} {probes(redone)}")
+
+    if chain is not None:
+        print(f"  mesh chain skipped (unbounded, no surface in the fallback box): {unbounded_skipped or 'none'}")
 
     # A float value node drives the sphere's radius pin; the probe at the origin reads -radius.
     sphere_node = graph.node(sphere)
@@ -256,17 +322,143 @@ def run_nodes(editor):
         shutil.rmtree(work_directory, ignore_errors=True)
 
 
+def run_rasterize(editor, image_path):
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    if not has_rasterize(editor):
+        check("palette category 'SDF' lists sdf_rasterize (an OpenVDB build)", False, f"{palette_types(editor, 'SDF')}")
+        return
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    added = graph.add("sdf_rasterize")
+    check("sdf_rasterize: one function input, sdf and clipped bool outputs",
+          ([pin["key"] for pin in added["inputs"]] == [SDF_FUNCTION_KEY])
+          and ([pin["key"] for pin in added["outputs"]] == [SDF_KEY, BOOL_KEY]),
+          f"inputs={added['inputs']} outputs={added['outputs']}")
+
+    # Auto box: the sphere (r 0.4) meshes unclipped; a too-small explicit box is ignored while auto is on.
+    sphere = graph.add("sdf3d_sphere")["id"]
+    chain = Mesh_chain(graph)
+    chain.feed(sphere)
+    graph.set_parameters(chain.rasterize, {"size": [0.6, 0.6, 0.6]})
+    node, sdf, clipped, mesh = chain.state()
+    check("auto box: sphere rasterizes, not clipped, no warning",
+          (sdf.get("type") == "sdf") and (sdf.get("active_voxel_count", 0) > 0) and (clipped.get("value") is False)
+          and (vertex_count(mesh) > 0) and (not warnings_of(node)),
+          f"sdf={sdf} clipped={clipped} mesh={mesh} warnings={warnings_of(node)}")
+    auto_voxels = sdf.get("active_voxel_count", 0)
+
+    # Clipped: the same too-small box, auto off.
+    graph.set_parameters(chain.rasterize, {"auto_box": False})
+    node, sdf, clipped, mesh = chain.state()
+    check("explicit too-small box: clipped is true, with the warning, the cut shape still meshes",
+          (clipped.get("value") is True) and has_warning(node, "Shape clipped by the box") and (vertex_count(mesh) > 0),
+          f"clipped={clipped} mesh={mesh} warnings={warnings_of(node)}")
+
+    # A box axis within twice the narrow band (0.3 m at voxel size 0.05) is refused with a warning.
+    graph.set_parameters(chain.rasterize, {"size": [0.6, 0.25, 0.6]})
+    small_node, small_sdf, small_clipped, small_mesh = chain.state()
+    check("box smaller than the narrow band: no output, a warning",
+          (small_sdf.get("type") == "empty") and (small_clipped.get("type") == "empty") and (vertex_count(small_mesh) == 0)
+          and has_warning(small_node, "Box smaller than the narrow band"),
+          f"sdf={small_sdf} warnings={warnings_of(small_node)}")
+    graph.set_parameters(chain.rasterize, {"size": [0.6, 0.6, 0.6]})
+    node, sdf, clipped, mesh = chain.state()
+
+    # Undo / redo of a box edit.
+    before_parameters = node["parameters"]
+    before_outputs = (sdf, clipped, mesh)
+    graph.set_parameters(chain.rasterize, {"size": [2.0, 2.0, 2.0]})
+    node, sdf, clipped, mesh = chain.state()
+    after_parameters = node["parameters"]
+    after_outputs = (sdf, clipped, mesh)
+    check("box edit: a covering box unclips the sphere",
+          (clipped.get("value") is False) and (sdf.get("active_voxel_count") == auto_voxels) and (not warnings_of(node)),
+          f"clipped={clipped} voxels={sdf.get('active_voxel_count')} (auto {auto_voxels}) warnings={warnings_of(node)}")
+    editor.call("undo")
+    node, sdf, clipped, mesh = chain.state()
+    check("undo restores the box and the clipped output",
+          same_values(node["parameters"], before_parameters) and same_values((sdf, clipped, mesh), before_outputs),
+          f"{node['parameters']} clipped={clipped}")
+    editor.call("redo")
+    node, sdf, clipped, mesh = chain.state()
+    check("redo reapplies the box edit",
+          same_values(node["parameters"], after_parameters) and same_values((sdf, clipped, mesh), after_outputs),
+          f"{node['parameters']} clipped={clipped}")
+
+    # Voxel cap: a 10 m box at the smallest voxel size gives no output and a warning, never a fatal.
+    graph.set_parameters(chain.rasterize, {"voxel_size": 0.005, "size": [10.0, 10.0, 10.0]})
+    node, sdf, clipped, mesh = chain.state()
+    check("voxel cap: no output, a warning",
+          (sdf.get("type") == "empty") and (clipped.get("type") == "empty") and (vertex_count(mesh) == 0)
+          and has_warning(node, "Box too large for the voxel size"),
+          f"sdf={sdf} clipped={clipped} warnings={warnings_of(node)}")
+    graph.set_parameters(chain.rasterize, {"voxel_size": 0.05, "size": [2.0, 2.0, 2.0], "auto_box": True})
+    node, sdf, clipped, mesh = chain.state()
+    check("back under the cap the node rasterizes again",
+          (sdf.get("type") == "sdf") and (vertex_count(mesh) > 0) and (not warnings_of(node)),
+          f"sdf={sdf} warnings={warnings_of(node)}")
+
+    # Unbounded: sdf3d_plane with auto falls back to the explicit box and is cut flat by it.
+    plane = graph.add("sdf3d_plane")["id"]
+    chain.feed(plane)
+    node, sdf, clipped, mesh = chain.state()
+    plane_payload = output_payload(graph.node(plane))
+    check("sdf3d_plane: unbounded warning, the box is used, cut shape meshes and is clipped",
+          (plane_payload.get("bounded") is False) and has_warning(node, "Unbounded function, using the box")
+          and (clipped.get("value") is True) and (vertex_count(mesh) > 0),
+          f"bounded={plane_payload.get('bounded')} clipped={clipped} mesh={mesh} warnings={warnings_of(node)}")
+
+    # Smooth union of a box and a translated sphere, rendered through sdf_mesh.
+    box = graph.add("sdf3d_box")["id"]
+    ball = graph.add("sdf3d_sphere")["id"]
+    graph.set_parameters(ball, {"r": 0.25})
+    move = graph.add("sdf3d_translate")["id"]
+    graph.set_parameters(move, {"x": 0.3, "y": 0.25, "z": 0.0})
+    graph.connect(ball, 0, move, 0)
+    union = graph.add("sdf3d_smoothboolean")
+    function_slots = [pin["slot"] for pin in union["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    graph.connect(box, 0, union["id"], function_slots[0])
+    graph.connect(move, 0, union["id"], function_slots[1])
+    graph.set_parameters(chain.rasterize, {"voxel_size": 0.01})
+    chain.feed(union["id"])
+    node, sdf, clipped, mesh = chain.state()
+    check("smooth union: meshes unclipped", (clipped.get("value") is False) and (vertex_count(mesh) > 0),
+          f"clipped={clipped} mesh={mesh} warnings={warnings_of(node)}")
+    # A scene node sources its mesh from the Graph Mesh; a point light shows the shape.
+    editor.call("create_node", {"name": "sdf union", "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": "sdf union", "graph_mesh": GRAPH_NAME})
+    editor.call("create_light", {"scene_name": scene, "type": "point", "position": [1.5, 2.0, 2.0], "intensity": 20.0, "cast_shadow": False})
+    graph.get()
+    editor.wait_idle()
+    os.makedirs(os.path.dirname(os.path.abspath(image_path)), exist_ok=True)
+    if os.path.isfile(image_path):
+        os.remove(image_path)
+    camera = {"eye": [1.2, 0.9, 1.5], "target": [0.1, 0.05, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
+    editor.call("render_scene_image", {"scene": scene, "camera": camera, "width": 480, "height": 360, "output": "png", "path": image_path})
+    check("render_scene_image writes the smooth union PNG", os.path.isfile(image_path) and (os.path.getsize(image_path) > 0), image_path)
+    print(f"  smooth union image: {image_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     parser.add_argument("--only-nodes", action="store_true", help="run only the nodes group")
+    parser.add_argument("--only-rasterize", action="store_true", help="run only the rasterize group")
+    parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
+                        help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not args.only_nodes
+    run_all = not (args.only_nodes or args.only_rasterize)
 
     editor = Editor(args.editor)
     try:
         if run_all or args.only_nodes:
             run_nodes(editor)
+        if run_all or args.only_rasterize:
+            run_rasterize(editor, args.image)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

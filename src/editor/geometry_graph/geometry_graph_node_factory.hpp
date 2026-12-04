@@ -17,7 +17,7 @@ class Geometry_graph_node;
 // realize, join, boolean, float, integer, vector, math, passthrough,
 // output, group_input, group_output, group. When ERHE_VOXEL_LIBRARY=openvdb
 // also: sdf_sphere, sdf_capsule, voxelize, sdf_mesh, sdf_boolean,
-// sdf_offset, sdf_smooth. In every configuration also one type per
+// sdf_offset, sdf_smooth, sdf_rasterize. In every configuration also one type per
 // erhe::sdf function descriptor, named by the descriptor (sdf3d_sphere, ...).
 //
 // Shared by Geometry_graph_window (toolbar, load) and Group_node

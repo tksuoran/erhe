@@ -190,6 +190,10 @@ namespace {
     if (node.has_canvas_position()) {
         result["position"] = {node.get_canvas_x(), node.get_canvas_y()};
     }
+    const std::vector<std::string> warnings = node.get_warnings();
+    if (!warnings.empty()) {
+        result["warnings"] = warnings;
+    }
     return result;
 }
 

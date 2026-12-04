@@ -14,6 +14,8 @@
 
 #include <glm/glm.hpp>
 
+namespace erhe::voxel { class Grid_create_info; }
+
 namespace editor {
 
 // Shared voxel resolution parameter + imgui/serialization helpers for the
@@ -26,9 +28,29 @@ public:
     [[nodiscard]] auto imgui(float content_scale) -> bool;
     void write(nlohmann::json& out) const;
     void read (const nlohmann::json& in);
+    [[nodiscard]] auto get_create_info() const -> erhe::voxel::Grid_create_info; // voxel size clamped to the widget range
 
     float voxel_size{0.05f};
 };
+
+[[nodiscard]] auto sdf_voxel_size_ui() -> erhe::property::Property_ui;
+
+// The voxel size lives inside the shared Sdf_create_parameters member, so
+// the property bridge reaches through it instead of a plain member pointer.
+template <typename NodeT>
+[[nodiscard]] auto make_sdf_voxel_size_bridge(Sdf_create_parameters NodeT::* member) -> erhe::property::Property_bridge
+{
+    return erhe::property::Property_bridge{
+        .get = [member](const erhe::property::Dependency_object& object) -> erhe::property::Property_value {
+            return (static_cast<const NodeT&>(object).*member).voxel_size;
+        },
+        .set = [member](erhe::property::Dependency_object& object, const erhe::property::Property_value& value) {
+            NodeT& node = static_cast<NodeT&>(object);
+            (node.*member).voxel_size = std::get<float>(value);
+            node.mark_dirty();
+        }
+    };
+}
 
 class Sdf_sphere_node : public Geometry_graph_node
 {

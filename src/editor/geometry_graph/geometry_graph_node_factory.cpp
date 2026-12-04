@@ -18,6 +18,7 @@
 #include "geometry_graph/nodes/passthrough_node.hpp"
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
+#   include "geometry_graph/nodes/sdf_rasterize_node.hpp"
 #endif
 #include "geometry_graph/nodes/sdf_function_node.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
@@ -76,6 +77,7 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     else if (type_name == "sdf_boolean")  { node = std::make_shared<Sdf_boolean_node      >(); }
     else if (type_name == "sdf_offset")   { node = std::make_shared<Sdf_offset_node       >(); }
     else if (type_name == "sdf_smooth")   { node = std::make_shared<Sdf_smooth_node       >(); }
+    else if (type_name == "sdf_rasterize") { node = std::make_shared<Sdf_rasterize_node   >(); }
 #endif
     if (!node) {
         // Per-operator Conway types ("conway_ambo" ... "conway_gyro").

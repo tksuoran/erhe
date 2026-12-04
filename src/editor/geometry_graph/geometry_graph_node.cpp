@@ -177,6 +177,11 @@ void Geometry_graph_node::evaluate(Geometry_graph&)
     // Overridden in derived classes
 }
 
+auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
+{
+    return {};
+}
+
 auto Geometry_graph_node::is_scene_output() const -> bool
 {
     return false;

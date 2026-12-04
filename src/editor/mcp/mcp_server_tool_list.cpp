@@ -57,7 +57,7 @@ void remove_sdf_geometry_node_types(std::vector<Mcp_tool_info>& tools)
 {
     static constexpr std::string_view c_sdf_node_types[] = {
         "sdf_sphere", "sdf_capsule", "voxelize", "sdf_mesh",
-        "sdf_boolean", "sdf_offset", "sdf_smooth"
+        "sdf_boolean", "sdf_offset", "sdf_smooth", "sdf_rasterize"
     };
     for (Mcp_tool_info& tool : tools) {
         if (tool.name != "geometry_graph_add_node") {

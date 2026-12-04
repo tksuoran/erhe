@@ -12112,7 +12112,8 @@
             "sdf_mesh",
             "sdf_boolean",
             "sdf_offset",
-            "sdf_smooth"
+            "sdf_smooth",
+            "sdf_rasterize"
           ],
           "type": "string"
         }

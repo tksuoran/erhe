@@ -84,6 +84,10 @@ public:
     // scene output.
     [[nodiscard]] virtual auto is_scene_output() const -> bool;
 
+    // The warnings the node shows, for the MCP node summary. Derived from
+    // payloads and parameters (evaluate() runs on a shadow clone); cold path.
+    [[nodiscard]] virtual auto get_warnings() const -> std::vector<std::string>;
+
     // Called when the node leaves the graph (deletion, undo of add,
     // graph clear / load). The node object may stay alive in the undo
     // stack, so side effects outside the graph - like the scene mesh

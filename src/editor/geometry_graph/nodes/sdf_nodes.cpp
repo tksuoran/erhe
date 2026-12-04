@@ -18,14 +18,6 @@ namespace {
 constexpr float c_min_voxel_size = 0.005f;
 constexpr float c_max_voxel_size = 1.0f;
 
-[[nodiscard]] auto make_create_info(const Sdf_create_parameters& parameters) -> erhe::voxel::Grid_create_info
-{
-    return erhe::voxel::Grid_create_info{
-        .voxel_size        = std::clamp(parameters.voxel_size, c_min_voxel_size, c_max_voxel_size),
-        .narrow_band_width = 3
-    };
-}
-
 void show_sdf_stats(const Geometry_payload& output)
 {
     const std::shared_ptr<erhe::voxel::Grid> sdf = output.get_sdf();
@@ -53,6 +45,19 @@ void Sdf_create_parameters::read(const nlohmann::json& in)
     voxel_size = in.value("voxel_size", voxel_size);
 }
 
+auto Sdf_create_parameters::get_create_info() const -> erhe::voxel::Grid_create_info
+{
+    return erhe::voxel::Grid_create_info{
+        .voxel_size        = std::clamp(voxel_size, c_min_voxel_size, c_max_voxel_size),
+        .narrow_band_width = 3
+    };
+}
+
+auto sdf_voxel_size_ui() -> erhe::property::Property_ui
+{
+    return erhe::property::Property_ui{.min = c_min_voxel_size, .max = c_max_voxel_size, .step = 0.001f, .group = "Parameters", .label = "Voxel size"};
+}
+
 // Sdf_sphere_node
 
 namespace {
@@ -60,28 +65,6 @@ namespace {
 using erhe::property::Property;
 using erhe::property::Property_metadata;
 using erhe::property::Property_ui;
-
-// The voxel size lives inside the shared Sdf_create_parameters member, so
-// the bridge reaches through it instead of a plain member pointer.
-template <typename NodeT>
-[[nodiscard]] auto make_voxel_size_bridge(Sdf_create_parameters NodeT::* member) -> erhe::property::Property_bridge
-{
-    return erhe::property::Property_bridge{
-        .get = [member](const erhe::property::Dependency_object& object) -> erhe::property::Property_value {
-            return (static_cast<const NodeT&>(object).*member).voxel_size;
-        },
-        .set = [member](erhe::property::Dependency_object& object, const erhe::property::Property_value& value) {
-            NodeT& node = static_cast<NodeT&>(object);
-            (node.*member).voxel_size = std::get<float>(value);
-            node.mark_dirty();
-        }
-    };
-}
-
-[[nodiscard]] auto voxel_size_ui() -> Property_ui
-{
-    return Property_ui{.min = c_min_voxel_size, .max = c_max_voxel_size, .step = 0.001f, .group = "Parameters", .label = "Voxel size"};
-}
 
 } // anonymous namespace
 
@@ -101,8 +84,8 @@ const Property<float> Sdf_sphere_node::voxel_size_property = Property<float>::re
     Property_metadata{
         .default_value = 0.05f,
         .flags         = erhe::property::Property_flags::none, // the graph JSON is the serializer
-        .ui            = voxel_size_ui(),
-        .bridge        = make_voxel_size_bridge<Sdf_sphere_node>(&Sdf_sphere_node::m_create_parameters)
+        .ui            = sdf_voxel_size_ui(),
+        .bridge        = make_sdf_voxel_size_bridge<Sdf_sphere_node>(&Sdf_sphere_node::m_create_parameters)
     }
 );
 
@@ -140,7 +123,7 @@ void Sdf_sphere_node::evaluate(Geometry_graph&)
     const glm::vec3 center = get_input(1).get_vec3(m_center);
 
     std::shared_ptr<erhe::voxel::Grid> sdf = std::make_shared<erhe::voxel::Grid>(
-        erhe::voxel::Grid::make_sphere(make_create_info(m_create_parameters), center, radius)
+        erhe::voxel::Grid::make_sphere(m_create_parameters.get_create_info(), center, radius)
     );
     set_output(0, Geometry_payload{.value = sdf});
 }
@@ -190,8 +173,8 @@ const Property<float> Sdf_capsule_node::voxel_size_property = Property<float>::r
     Property_metadata{
         .default_value = 0.05f,
         .flags         = erhe::property::Property_flags::none,
-        .ui            = voxel_size_ui(),
-        .bridge        = make_voxel_size_bridge<Sdf_capsule_node>(&Sdf_capsule_node::m_create_parameters)
+        .ui            = sdf_voxel_size_ui(),
+        .bridge        = make_sdf_voxel_size_bridge<Sdf_capsule_node>(&Sdf_capsule_node::m_create_parameters)
     }
 );
 
@@ -254,7 +237,7 @@ void Sdf_capsule_node::evaluate(Geometry_graph&)
     const float     radius1 = std::max(0.001f, get_input(3).get_float(m_radius1));
 
     std::shared_ptr<erhe::voxel::Grid> sdf = std::make_shared<erhe::voxel::Grid>(
-        erhe::voxel::Grid::make_capsule(make_create_info(m_create_parameters), p0, p1, radius0, radius1)
+        erhe::voxel::Grid::make_capsule(m_create_parameters.get_create_info(), p0, p1, radius0, radius1)
     );
     set_output(0, Geometry_payload{.value = sdf});
 }
@@ -314,8 +297,8 @@ const Property<float> Sdf_from_geometry_node::voxel_size_property = Property<flo
     Property_metadata{
         .default_value = 0.05f,
         .flags         = erhe::property::Property_flags::none,
-        .ui            = voxel_size_ui(),
-        .bridge        = make_voxel_size_bridge<Sdf_from_geometry_node>(&Sdf_from_geometry_node::m_create_parameters)
+        .ui            = sdf_voxel_size_ui(),
+        .bridge        = make_sdf_voxel_size_bridge<Sdf_from_geometry_node>(&Sdf_from_geometry_node::m_create_parameters)
     }
 );
 
@@ -335,7 +318,7 @@ void Sdf_from_geometry_node::evaluate(Geometry_graph&)
         return;
     }
     std::shared_ptr<erhe::voxel::Grid> sdf = std::make_shared<erhe::voxel::Grid>(
-        erhe::voxel::Grid::from_geometry(make_create_info(m_create_parameters), *geometry.get())
+        erhe::voxel::Grid::from_geometry(m_create_parameters.get_create_info(), *geometry.get())
     );
     set_output(0, Geometry_payload{.value = sdf});
 }
