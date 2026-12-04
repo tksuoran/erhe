@@ -181,6 +181,35 @@ auto get_reference_leaves(
     return leaves;
 }
 
+// Count of edge-connected facet components of the mesh.
+auto count_pieces(const erhe::geometry::Geometry& geometry) -> std::size_t
+{
+    const GEO::Mesh&          mesh = geometry.get_mesh();
+    std::vector<bool>         visited(mesh.facets.nb(), false);
+    std::vector<GEO::index_t> stack;
+    std::size_t               pieces = 0;
+    for (GEO::index_t start : mesh.facets) {
+        if (visited[start]) {
+            continue;
+        }
+        ++pieces;
+        visited[start] = true;
+        stack.push_back(start);
+        while (!stack.empty()) {
+            const GEO::index_t facet = stack.back();
+            stack.pop_back();
+            for (GEO::index_t local_edge = 0, end = mesh.facets.nb_vertices(facet); local_edge < end; ++local_edge) {
+                const GEO::index_t neighbor = mesh.facets.adjacent(facet, local_edge);
+                if ((neighbor != GEO::NO_INDEX) && !visited[neighbor]) {
+                    visited[neighbor] = true;
+                    stack.push_back(neighbor);
+                }
+            }
+        }
+    }
+    return pieces;
+}
+
 } // anonymous namespace
 
 TEST(Sdf_rasterize, sphere_matches_make_sphere)
@@ -347,4 +376,30 @@ TEST(Sdf_rasterize, smooth_union_auto_box_loses_no_negative_sample)
     EXPECT_EQ(outside_box, 0u);
     EXPECT_EQ(lost, 0u);
     expect_closed_mesh(result.grid);
+}
+
+TEST(Sdf_rasterize, repeat_in_explicit_box)
+{
+    // Spheres of radius 0.1 at the cell centers k / 3; the box holds the 3 x 3 cells around the origin.
+    const erhe::voxel::Grid_create_info create_info{.voxel_size = 0.02f, .narrow_band_width = 3};
+    const float        radius   = 0.1f;
+    const Function_ptr sphere   = make_function("sdf3d_sphere", {}, {{"r", radius}});
+    const Function_ptr repeated = make_function("sdf3d_repeat", {sphere}, {{"rx", 3.0f}, {"ry", 3.0f}});
+    ASSERT_FALSE(repeated->is_exact());
+
+    const erhe::math::Aabb explicit_box = make_box(glm::vec3{0.0f}, 0.55f);
+    const erhe::math::Aabb box = erhe::voxel::get_function_auto_box(create_info, *repeated, explicit_box);
+    EXPECT_EQ(box.min, explicit_box.min);
+    EXPECT_EQ(box.max, explicit_box.max);
+
+    const erhe::voxel::Function_rasterize_result result = erhe::voxel::Grid::from_function(create_info, *repeated, box);
+    EXPECT_FALSE(result.clipped);
+    expect_closed_mesh(result.grid);
+
+    erhe::geometry::Geometry geometry{"rasterized"};
+    result.grid.to_geometry(geometry);
+    EXPECT_EQ(count_pieces(geometry), 9u);
+
+    const float expected = 9.0f * (4.0f / 3.0f) * 3.14159265f * radius * radius * radius;
+    EXPECT_NEAR(result.grid.get_volume(), expected, 0.05f * expected);
 }
