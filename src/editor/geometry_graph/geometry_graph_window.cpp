@@ -1196,22 +1196,22 @@ void Geometry_graph_window::process_node_push_requests()
     }
 }
 
-void Geometry_graph_window::wait_for_idle_evaluation()
+auto Geometry_graph_window::advance_evaluation() -> Evaluation_state
 {
     // Multi-round: finishing a run can leave a graph dirty again (edits
-    // made while it ran), and other graphs may be waiting their turn
-    // behind the single in-flight run.
+    // made while it ran), and other graphs wait their turn behind the
+    // single in-flight run. Without worker contexts a launch completes
+    // inline, so the loop reaches idle within the call.
     for (;;) {
         if (m_evaluation_run) {
-            {
-                std::unique_lock<std::mutex> lock{m_evaluation_run->mutex};
-                m_evaluation_run->condition.wait(lock, [this]() { return m_evaluation_run->done; });
+            if (!is_evaluation_run_done()) {
+                return Evaluation_state::in_flight;
             }
             finish_evaluation();
         }
         const std::shared_ptr<Graph_mesh> next = next_graph_needing_evaluation();
         if (!next) {
-            return;
+            return Evaluation_state::idle;
         }
         launch_evaluation(next);
     }

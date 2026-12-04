@@ -45,6 +45,12 @@ class Geometry_graph_node;
 class Graph_mesh;
 class Sdf_raymarch_renderer;
 
+enum class Evaluation_state : int
+{
+    idle,      // no run in flight and no graph needs evaluation
+    in_flight  // a run is on a worker
+};
+
 // ImGui window hosting the geometry node graph editor.
 //
 // Follows the Graph_window (shader graph) pattern: toolbar for creating
@@ -161,11 +167,10 @@ public:
     [[nodiscard]] auto get_nodes() -> const std::vector<std::shared_ptr<Geometry_graph_node>>&;
 
     // Background evaluation (see the class comment). update_evaluation()
-    // is the once-per-frame driver; wait_for_idle_evaluation() blocks
-    // until EVERY Graph_mesh asset is fully evaluated, for callers that
-    // need synchronous semantics (the MCP get_geometry_graph query).
+    // is the once-per-frame driver; advance_evaluation() finishes and
+    // launches runs without blocking, for the get_geometry_graph barrier.
     void update_evaluation();
-    void wait_for_idle_evaluation();
+    [[nodiscard]] auto advance_evaluation() -> Evaluation_state;
 
     // Graph-hover -> scene highlight flag maintenance. The PRIMARY window
     // runs this from update_evaluation(); EXTRA instances (issue #252,

@@ -83,6 +83,16 @@ curl -X POST http://127.0.0.1:3743/mcp \
 
 Invoke a tool by name. All tools are queued for execution on the main editor thread (5-second timeout).
 
+A tool that waits for the editor (a rendered frame, a GPU readback, a
+background run) defers: its request is re-run on each frame's pass until it
+can answer, while the main thread keeps rendering and serving other
+requests. A request expires 5 s after its last progress. `get_geometry_graph`
+is the geometry graph evaluation barrier: it defers while an evaluation run
+(and the raymarch program compile it carries) is in flight, counts each such
+pass as progress, and answers in the pass that finds every graph evaluated;
+without worker contexts the run completes inside the request. Inside `batch`
+a deferring tool reports an error instead.
+
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \
   -H "Content-Type: application/json" \

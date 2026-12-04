@@ -89,7 +89,10 @@ doc/plans/geometry_graph/nanovdb_preview.md): a grid tree (sdf_sphere ->
 sdf_function_from_grid) is built with tools that do not wait for the
 evaluation, then get_async_status is polled, each reply timed, until the
 "built thumbnail program" line of the tree's thumbnail appears in
-logs/log.txt (120 s). No reply takes longer than 1 s, the line names a
+logs/log.txt (120 s). One get_geometry_graph sent on its own thread at
+the start defers until the run is done (R6): get_async_status answers
+meanwhile, and its reply follows the line and carries the grid function
+without warnings. No reply takes longer than 1 s, the line names a
 worker thread (a device with worker contexts: every Vulkan build), and the
 thumbnail then draws (one capture_screenshot, responsive_thumbnail.png in
 --preview-dir). The compile milliseconds are printed. A cold run is the
@@ -101,6 +104,7 @@ Exit code 0 = every check passed.
 """
 
 import argparse
+import json
 import math
 import os
 import re
@@ -108,7 +112,9 @@ import shutil
 import struct
 import sys
 import tempfile
+import threading
 import time
+import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1357,6 +1363,21 @@ def log_text_after(offset):
         return ""
 
 
+def call_long(editor, tool, timeout):
+    """A tools/call whose reply may take longer than McpClient's 10 s socket timeout (a deferred barrier)."""
+    client = editor.client
+    request = {"jsonrpc": "2.0", "id": f"long-{tool}", "method": "tools/call", "params": {"name": tool, "arguments": {}}}
+    req = urllib.request.Request(client.url, data=json.dumps(request).encode("utf-8"), headers=client.headers)
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        reply = json.loads(response.read().decode("utf-8"))
+    if "error" in reply:
+        raise RuntimeError(f"JSON-RPC error from {tool}: {reply['error']}")
+    result = reply["result"]
+    if result.get("isError", False):
+        raise RuntimeError(f"Tool {tool} failed: {result['content'][0]['text']}")
+    return json.loads(result["content"][0]["text"])
+
+
 def run_responsive(editor, image_dir):
     """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers."""
     editor.call("reset_editor_state")
@@ -1374,21 +1395,51 @@ def run_responsive(editor, image_dir):
     editor.call("geometry_graph_set_parameter", {"node_id": sphere, "parameters": {"radius": 0.4, "voxel_size": 0.05}})
     editor.call("geometry_graph_connect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": from_grid, "sink_slot": 0})
 
+    # R6: the get_geometry_graph barrier, sent during the compile, defers while the main thread answers.
+    barrier = {}
+
+    def send_barrier():
+        start = time.monotonic()
+        try:
+            barrier["graph"] = call_long(editor, "get_geometry_graph", RESPONSIVE_TIMEOUT)
+        except Exception as error:  # noqa: BLE001 - reported by the checks below
+            barrier["error"] = str(error)
+        barrier["seconds"] = time.monotonic() - start
+        barrier["log"] = log_text_after(marker)
+
+    barrier_thread = threading.Thread(target=send_barrier, daemon=True)
+    barrier_thread.start()
+
     longest = 0.0
     replies = 0
+    replies_during_barrier = 0
     match = None
     deadline = time.monotonic() + RESPONSIVE_TIMEOUT
-    while (match is None) and (time.monotonic() < deadline):
+    while ((match is None) or barrier_thread.is_alive()) and (time.monotonic() < deadline):
+        barrier_pending = barrier_thread.is_alive()
         start = time.monotonic()
         editor.call("get_async_status")
         elapsed = time.monotonic() - start
         longest = max(longest, elapsed)
         replies += 1
+        if barrier_pending and barrier_thread.is_alive():
+            replies_during_barrier += 1
         match = THUMBNAIL_BUILT.search(log_text_after(marker))
+    barrier_thread.join(timeout=1.0)
     print(f"responsive: {replies} get_async_status replies, the longest {longest * 1000.0:.1f} ms")
+    print(f"responsive: get_geometry_graph answered after {barrier.get('seconds', -1.0) * 1000.0:.1f} ms, "
+          f"{replies_during_barrier} get_async_status replies meanwhile")
     check("the grid tree's thumbnail program is built within 120 s", match is not None)
     if match is None:
         return
+    check("get_geometry_graph sent during the compile answers", "graph" in barrier, barrier.get("error", "no reply"))
+    check("get_async_status answers while get_geometry_graph defers", replies_during_barrier > 0,
+          f"{replies_during_barrier} replies")
+    check("get_geometry_graph answers after the run that built the thumbnail program",
+          THUMBNAIL_BUILT.search(barrier.get("log", "")) is not None)
+    barrier_node = next((n for n in barrier.get("graph", {}).get("nodes", []) if n["id"] == from_grid), None)
+    check("the barrier's reply carries the evaluated grid function", (barrier_node is not None) and not warnings_of(barrier_node),
+          f"{warnings_of(barrier_node) if barrier_node is not None else 'node missing'}")
     print(f"responsive: thumbnail program {match.group(1)} built in {match.group(2)} ms on {match.group(3)}")
     check(f"no get_async_status reply took longer than {RESPONSIVE_MAX_REPLY} s", longest <= RESPONSIVE_MAX_REPLY,
           f"longest {longest:.3f} s over {replies} replies")

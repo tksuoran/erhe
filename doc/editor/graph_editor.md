@@ -334,8 +334,9 @@ while clean nodes keep their cached output payloads. The two editors differ in
   node's evaluated scene products) are copied back on the main thread. The output
   node is two-phase: the worker builds the geometry / primitive / hull, the main
   thread applies them to the asset and pushes to bound nodes. MCP queries
-  that need settled state (`get_geometry_graph`, save) block on
-  `wait_for_idle_evaluation()` - eventual-consistency is the MCP contract.
+  that need settled state (`get_geometry_graph`) defer frame by frame
+  through `advance_evaluation()` until no run is in flight -
+  eventual-consistency is the MCP contract.
 - **Texture graph - synchronous.** Composition is cheap (string GLSL assembly);
   `Texture_graph_window::update()` evaluates dirty nodes and renders their
   previews / bakes inline each frame via a `Texture_renderer`. No async barrier is

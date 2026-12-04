@@ -124,9 +124,11 @@ finishing applies to that asset's live nodes. Only the window owns the run
 the run, its target and the GPU objects of its shadow nodes are released on
 the main thread; the window's destructor waits for a run in flight. One at a time keeps the engine
 simple for single-editor workloads and preserves the existing counters and
-logging. `wait_for_idle_evaluation()`, the barrier `get_geometry_graph` and
-graph save use, loops until no graph needs evaluation and no run is in flight,
-so the MCP eventual-consistency contract is unchanged.
+logging. `advance_evaluation()`, which the barrier `get_geometry_graph`
+calls without blocking, finishes a completed run and launches the next until
+no graph needs evaluation (`idle`) or a run is in flight (`in_flight`, the
+MCP request defers to the next frame), so the MCP eventual-consistency
+contract is unchanged.
 
 The undo operation classes and save / load / clear capture a
 `shared_ptr<Graph_mesh>` rather than the window, so undo and redo stay correct

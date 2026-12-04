@@ -297,10 +297,13 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
         return make_error_content("Geometry graph window not available");
     }
 
-    // Evaluation runs in the background; block until every graph is fully
-    // evaluated so the reported payloads reflect every mutation issued
-    // before this query (mutation tools return without waiting).
-    window->wait_for_idle_evaluation();
+    // The evaluation barrier (mutation tools return without waiting): defer
+    // until every graph is evaluated; an in-flight run counts as progress.
+    if (window->advance_evaluation() == Evaluation_state::in_flight) {
+        mark_current_request_progress();
+        m_defer_current_request = true;
+        return {};
+    }
 
     // Which graph the geometry_graph_* tools currently target (the
     // selected Graph_mesh asset; none selected = empty state).
