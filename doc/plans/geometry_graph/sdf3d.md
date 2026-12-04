@@ -309,7 +309,7 @@ descriptor against each other. A GPU rasterize path is not built.
 |---|---|---|
 | Reaching the device from the evaluation worker | A command buffer belongs to the frame of the calling thread role (`doc/erhe/graphics.md` threading), and the evaluation worker is outside the frame bracket. The GPU jobs that read results back (`Pvs_bake_node`, `Lightmap_baker`) are stepped by the frame loop over several frames. A GPU rasterize is a job the worker posts and blocks on, one round trip of two or more frames per culling level | CPU |
 | Latency of an edit | A parameter edit rebuilds the CPU tree at once. A composed shader recompiles (glslang, pipeline creation) on every topology or enum edit; the SPIR-V cache helps only for a source seen before | CPU for grids; acceptable for the preview, where parameters are uniforms |
-| What bounds the run time | After sampling, the flood fill, `levelSetRebuild` and `volumeToMesh` run on the CPU in OpenVDB; NanoVDB's GPU builders are CUDA only (`doc/plans/geometry_graph/openvdb_sdf.md` V2). Sampling runs on all cores in batches. Phase 3 measures the share: the cross-check test logs samples per second of both forms | CPU |
+| What bounds the run time | After sampling, the flood fill, `levelSetRebuild` and `volumeToMesh` run on the CPU in OpenVDB; NanoVDB's GPU builders are CUDA only (`doc/plans/geometry_graph/openvdb_sdf.md` V2). Sampling runs on all cores in batches. The cross-check test logs samples per second of both forms: on a Radeon 890M one CPU thread evaluates 0.8e8 (twist) to 1.6e9 (sphere), the GPU 6e8 - 1e9 timed around submit and wait | CPU |
 | Transfer | A band of N voxels reads back 4 N bytes (about 25 MB for 6 million voxels) and is then inserted leaf by leaf on the CPU, the same insertion the CPU path does | neutral |
 | Determinism | GPU results differ by driver and backend in the last bits (contraction, `sin` / `cos`), and a value that crosses zero or the band edge changes the voxel set and so facet counts. Graph tests and saved prepared results then depend on the GPU. The CPU result depends only on the build | CPU |
 | Headless and tests | Compute works in the headless Vulkan tree (`erhe_graphics_gpu_tests`); `erhe_sdf_tests` and `erhe_voxel_tests` have no device. Android has no OpenVDB, so no grid to fill | CPU for grids |
@@ -447,14 +447,13 @@ units in one row of the lane table run at the same time.
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| 3a | Phase 3 | M | `opus` | - |
 | 4a | Payload, pin key, `Sdf_function_node`, factory, palette, round trips, verify script with group `nodes` | L | `opus` | - |
-| 4b | `sdf_rasterize` node, group `rasterize` | S | `opus` | 2a, 4a |
-| 5a | `sdf_primitives.cpp`: `sdf3d_capsule`, `sdf3d_cylinder`, `sdf3d_ellipsoid`, `sdf3d_plane`, `sdf3d_cone`, `sdf3d_cone2`, `sdf3d_octahedron` | M | `sonnet` | 3a |
+| 4b | `sdf_rasterize` node, group `rasterize` | S | `opus` | 4a |
+| 5a | `sdf_primitives.cpp`: `sdf3d_capsule`, `sdf3d_cylinder`, `sdf3d_ellipsoid`, `sdf3d_plane`, `sdf3d_cone`, `sdf3d_cone2`, `sdf3d_octahedron` | M | `sonnet` | - |
 | 5b | `sdf_primitives.cpp`: `sdf3d_box_frame`, `sdf3d_cut_sphere`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_angle` | M | `sonnet` (the 5a agent) | 5a |
 | 5c | `sdf_operations.cpp`: `sdf3d_morph`, `sdf3d_scale_xyz`, `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_bend` | M | `sonnet` (the 5a agent while under half its context) | 5b |
-| 5d | `sdf_repeat.cpp`: `sdf_hash`, `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_fbm` | M | `opus` | 3a |
-| 6a | `Sdf_raymarch_renderer`, the preview shader, node thumbnails | M | `opus` | 3a, 4a |
+| 5d | `sdf_repeat.cpp`: `sdf_hash`, `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_fbm` | M | `opus` | - |
+| 6a | `Sdf_raymarch_renderer`, the preview shader, node thumbnails | M | `opus` | 4a |
 | 6b | `sdf_raymarch` node, the published product, the viewport pass, group `preview` | L | `opus` | 6a, 4b |
 | 7a | `sdf_profiles.cpp`: `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion`, the dimension rule of D6 in the booleans, `sdf3d_rounded`, `sdf3d_translate` and the node class; group `profiles` | M | `sonnet` | 5c, 4a |
 | 7b | `sdf2d_from_curve` | M | `opus` | 7a |
@@ -466,7 +465,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 2 | 2a | 3a |
 | 3 | 4a | 5a, 5b, 5c |
 | 4 | 4b | 5d |
 | 5 | 6a | 7a |
@@ -515,8 +513,6 @@ answer (locations only) into the brief:
 | When | What runs |
 |---|---|
 | Units 1b, 5a - 5d, 7a (library part) | `erhe_sdf_tests --gtest_filter='*Sdf_descriptor.*/<name>'` for each descriptor of the unit (the suites are value-parameterized by descriptor name); for a unit that carries GLSL, `erhe_graphics_gpu_tests --gtest_filter='*Sdf_glsl.*/<name>'` as well |
-| 2a | `erhe_voxel_tests --gtest_filter='Sdf_rasterize.*'` |
-| 3a | `erhe_graphics_gpu_tests --gtest_filter='*Sdf_glsl.*'`, `erhe_sdf_tests --gtest_filter='Sdf_glsl_emit.*'` (source text: one function per shared subtree, stable hash under a parameter edit) |
 | 4a, 4b, 6b, 7a, 7b, 8a, 9a | the unit's group of `scripts/sdf_function_verify.py` (`--only-<group>`) |
 | 6a | one `capture_screenshot` of the graph window with three function nodes, read by the coder and by the orchestrator |
 | 6b, 8b | `--only-preview`; the orchestrator reads the two images once |
