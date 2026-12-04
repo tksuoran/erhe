@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a
+  `(grid, Nanovdb_value_type)` constructor and `get_value_type()` (`doc/erhe/voxel.md` "Grid function").
 - `erhe::graphics`: `Glsl_file_loader::process_string_includes()`; `Shader_stages_create_info::final_source()`
   resolves the `#include "..."` lines of a string source (`doc/erhe/graphics.md` "Shader includes").
 - `res/shaders/erhe_pnanovdb.glsl`: `erhe_pnanovdb_sample()`, a NanoVDB grid sampler equal to

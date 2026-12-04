@@ -245,7 +245,10 @@ of 8 words. The program lists `buffer_entries`, `buffer_word_count`,
 `buffer_key` (FNV-1a over the entry ids in emission order, 0 with no entry)
 and `over_buffer_capacity` (more than `sdf_glsl_buffer_capacity_bytes`,
 2^27). The consumer declares the read-only block `sdf_buffer` with
-`uint words[]`.
+`uint words[]`. The producer is `erhe::voxel::Grid_function`
+(`doc/erhe/voxel.md` "Grid function"); its library text includes
+`erhe_pnanovdb.glsl`, so a host compiling a program with buffer entries
+puts `res/shaders` on its include paths.
 
 The exemplar GLSL is the `.mmg` code: `box3d`, `sdTorus` with the `axis`
 swizzle, `sdf3dc_union` / `sdf3dc_sub` / `sdf3dc_inter`, the

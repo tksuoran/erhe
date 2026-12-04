@@ -271,6 +271,12 @@ order: `--gtest_shuffle --gtest_random_seed=<N>` on any GPU binary, or
 some order is fixed in the test or in the state it leaves behind, not by
 pinning the order.
 
+`gpu_test_sdf.hpp` in `erhe::gpu_test_support` (`Sdf_gpu_test::run_sdf_map`,
+`expect_sdf_map_matches`) runs an emitted `sdf_map` on the GPU and compares
+it with the CPU `evaluate()`; it is header-only, so the including test target
+links `erhe::sdf`. `Sdf_glsl.cross_check` and `Sdf_grid_glsl.cross_check`
+share it.
+
 ## CI
 
 CI (`.github/workflows/build.yml`) configures every matrix entry with tests

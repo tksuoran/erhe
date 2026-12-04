@@ -97,9 +97,19 @@ voxels of the clamp plateau stay unwritten by the trusted band test of step
 3, so the band test's `L` of sqrt(3) does not make the output dense
 (`Sdf_grid_function.same_voxels_stay_a_band`, `finer_voxels_keep_box_edges`,
 `scaled_keeps_box_edges`).
-`emit_glsl()` marks the program unsupported ("No preview for a grid
-function yet"); its GLSL form is planned in
-doc/plans/geometry_graph/nanovdb_preview.md.
+`emit_glsl()` adds the library text `#define ERHE_PNANOVDB_VALUE_TYPE <n>`
+and `#include "erhe_pnanovdb.glsl"` once per program, attaches the grid's
+NanoVDB words with `add_buffer_data` and the slot `1 / voxel_size`, and
+returns `vec2(erhe_pnanovdb_sample(offset, p * inverse voxel size), 0)`: the
+same values as `evaluate()`, plateau included, since the stored values and
+the inactive background already lie within the band. The value type is
+`c_preview_value_type` (float32) unless the constructor is given one; a tree
+holds grids of one value type, and a second type is a GLSL `#error`. A grid
+is converted once per value type: a process-wide cache under a mutex, keyed
+by the grid's owner, gives every `Grid_function` of a grid the same data
+object (one buffer entry), and each `Grid_function` keeps its data alive.
+`Sdf_grid_glsl.cross_check` (`erhe_voxel_gpu_tests`) compares the GLSL form
+with `evaluate()` for grid leaves alone and inside analytic trees.
 
 ## Logging
 

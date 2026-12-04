@@ -92,6 +92,7 @@ if (_gpu_tests_supported)
         gpu_test_pfm.hpp
         gpu_test_results.cpp
         gpu_test_results.hpp
+        gpu_test_sdf.hpp
     )
     target_link_libraries(${_gpu_support_target}
         PUBLIC

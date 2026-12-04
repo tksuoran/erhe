@@ -1,12 +1,11 @@
 // erhe_pnanovdb.glsl against Grid::sample (doc/erhe/voxel.md "NanoVDB").
 
 #include "nanovdb_test_points.hpp"
+#include "voxel_gpu_test_setup.hpp"
 
 #include "gpu_test_fixture.hpp"
 
 #include "erhe_geometry/geometry.hpp"
-#include "erhe_geometry/geometry_log.hpp"
-#include "erhe_geometry/geometry_serialization.hpp"
 #include "erhe_geometry/shapes/box.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/buffer.hpp"
@@ -19,9 +18,7 @@
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_log/log.hpp"
 #include "erhe_voxel/voxel.hpp"
-#include "erhe_voxel/voxel_log.hpp"
 
-#include <geogram/basic/common.h>
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
@@ -32,7 +29,6 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
-#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -98,17 +94,7 @@ protected:
     void SetUp() override
     {
         Gpu_test::SetUp();
-        // After Gpu_test_environment created the log sinks.
-        static std::once_flag s_once;
-        std::call_once(
-            s_once,
-            []() {
-                erhe::voxel::initialize_logging();
-                erhe::geometry::initialize_logging();
-                GEO::initialize(GEO::GEOGRAM_INSTALL_NONE);
-                erhe::geometry::register_geogram_attribute_types();
-            }
-        );
+        initialize_voxel_gpu_test_once();
     }
 };
 
