@@ -28,8 +28,8 @@ class App_context;
 // scene node renders nothing - exactly like a Graph_texture no material
 // samples.
 //
-// Material defaults to the first material in the scene's content
-// library (resolved by the scene's geometry-graph-mesh system when unset
+// Material defaults to the scene's content library's default material
+// (resolved by the scene's geometry-graph-mesh system when unset
 // here).
 //
 // Evaluation is two-phase so the graph can be evaluated on a worker

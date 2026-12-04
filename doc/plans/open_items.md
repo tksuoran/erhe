@@ -240,13 +240,6 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
-- `box` -> `voxelize` -> `sdf_mesh` -> output at voxel size 0.05 renders
-  nearly black with a voxel-grid pattern (the D18 case 2 mesh image of
-  `scripts/sdf_function_verify.py --only-grids`; the silhouette is right).
-  The smooth normals of `geometry_output_node.cpp` look wrong; a guess is
-  degenerate quads where box faces lie on voxel planes (try 0.047, and a
-  normal render).
-
 - A USD scene save writes every library material but only the textures a
   material slot names by source file: an unused library texture is lost
   (`doc/editor/scene_serialization.md` "Library" covers glTF only).

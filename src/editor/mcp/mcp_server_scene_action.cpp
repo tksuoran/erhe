@@ -2704,10 +2704,7 @@ auto Mcp_server::place_brush_instance(
         }
     }
     if (!material && library) {
-        const auto& mat_list = library->get_all<erhe::primitive::Material>();
-        if (!mat_list.empty()) {
-            material = mat_list.front();
-        }
+        material = library->get_default_material();
     }
     if (!material) {
         json r = make_text_content("No materials available");

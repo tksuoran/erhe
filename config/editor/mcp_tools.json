@@ -1599,7 +1599,7 @@
           "type": "integer"
         },
         "material_name": {
-          "description": "Material name (default: first available)",
+          "description": "Material name (default: the scene library's Default material)",
           "type": "string"
         },
         "motion_mode": {
@@ -4434,7 +4434,7 @@
           "type": "integer"
         },
         "material_name": {
-          "description": "Material name (default: first available)",
+          "description": "Material name (default: the scene library's Default material)",
           "type": "string"
         },
         "minor_radius": {
@@ -5368,7 +5368,7 @@
     "inputSchema": {
       "properties": {
         "material": {
-          "description": "Name of the material for the new mesh (default: the first part's material, else the first material of the scene's content library)",
+          "description": "Name of the material for the new mesh (default: the first part's material, else the scene's content library's default material)",
           "type": "string"
         },
         "name": {

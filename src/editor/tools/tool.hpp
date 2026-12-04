@@ -50,8 +50,8 @@ public:
 };
 
 // Returns the material to use for newly created mesh content: the last
-// selected material if any, otherwise the first material in the scene's
-// content library.
+// selected material if any, otherwise the scene's content library's default
+// material (Content_library::get_default_material()).
 [[nodiscard]] auto get_default_material(App_context& context, Scene_root& scene_root) -> std::shared_ptr<erhe::primitive::Material>;
 
 class Tool : public erhe::commands::Command_host

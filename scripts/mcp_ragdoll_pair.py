@@ -48,7 +48,7 @@ def main() -> int:
     parser.add_argument("--scale",         type=float, default=1.0,   help="Uniform size multiplier")
     parser.add_argument("--clearance",     type=float, default=0.025, help="Surface gap between the parts at the joint")
     parser.add_argument("--angular-limit", type=float, default=0.35,  help="Joint angular limit in radians (all axes)")
-    parser.add_argument("--material",      type=str,   default="",    help="Material name (default: first available)")
+    parser.add_argument("--material",      type=str,   default="",    help="Material name (default: the scene's Default material)")
     parser.add_argument("--simulate",      action="store_true",       help="Enable dynamic physics when done (ragdoll drop)")
     parser.add_argument("--settle",        type=float, default=3.0,   help="Seconds to wait after enabling physics before sampling")
     args = parser.parse_args()

@@ -31,6 +31,9 @@
 namespace erhe::gltf {
     class Gltf_image_source;
 }
+namespace erhe::primitive {
+    class Material;
+}
 
 namespace editor {
 
@@ -161,6 +164,12 @@ public:
     // last call.
     template <typename T>
     [[nodiscard]] auto get_all() const -> const std::vector<std::shared_ptr<T>>&;
+
+    // The material used where nothing chose one: the first one named
+    // c_default_material_name, else (a library saved before it existed) the
+    // first material; null when the library lists no material.
+    [[nodiscard]] auto get_default_material() const -> std::shared_ptr<erhe::primitive::Material>;
+    static constexpr std::string_view c_default_material_name{"Default"};
 
     // An ImGui combo picking one listed resource of class T, also a drag and
     // drop target for a resource prim of that class.

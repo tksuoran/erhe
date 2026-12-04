@@ -112,6 +112,20 @@ and the bookkeeping must survive that.
 
 - **`Material_library`** (`material_library.hpp`) -- Helper functions for populating default materials in a content library.
 
+## Default materials
+
+`add_default_materials` gives every new scene's library, in this order,
+"Default": a plain dielectric (base color 0.8 grey, roughness 0.5,
+metallic 0, isotropic BRDF) with no style; twelve metals sharing the
+"Brushed metal" style; and the leaf materials (the "Leaf" style). Being
+first, "Default" is where the material pickers start.
+`Content_library::get_default_material()` is the material used where
+nothing chose one: the geometry graph output's mesh, the tools'
+`get_default_material()` after the selected material, MCP `place_brush` /
+`create_shape` / `bind_mesh_to_bones` without a material, "Place in Scene"
+and the geogram import. It returns the first material named "Default",
+else - a library saved before "Default" existed - the first material.
+
 ## Folders
 
 A folder is an `erhe::Scope` below a kind scope

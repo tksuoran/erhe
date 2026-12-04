@@ -34,13 +34,7 @@ void import_geogram(
     const auto scene_root_node = scene->get_root_node();
     std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
 
-    // Just pick one/any material for now
-    std::shared_ptr<erhe::primitive::Material> material{};
-    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials =
-        content_library->get_all<erhe::primitive::Material>();
-    if (!materials.empty()) {
-        material = materials.front();
-    }
+    const std::shared_ptr<erhe::primitive::Material> material = content_library->get_default_material();
 
     GEO::MeshIOFlags ioFlags{};
     ioFlags.set_dimension(3);

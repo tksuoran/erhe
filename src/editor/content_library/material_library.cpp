@@ -39,6 +39,16 @@ void add_default_materials(Content_library& library)
 
     using erhe::primitive::Material;
 
+    // Content_library::get_default_material(): a plain dielectric, first, so
+    // material pickers and the first-material uses start on it.
+    {
+        const std::shared_ptr<Material> material = library.make<Material>(Content_library::c_default_material_name);
+        material->set_value(Material::base_color_property, glm::vec3{0.8f, 0.8f, 0.8f});
+        material->set_value(Material::roughness_property,  glm::vec2{0.5f, 0.5f});
+        material->set_value(Material::metallic_property,   0.0f);
+        material->set_value(Material::bxdf_model_property, erhe::primitive::Bxdf_model::isotropic_brdf);
+    }
+
     // The traits the metals share are one style (doc/erhe/property_system.md
     // D25): each material carries only its base color as a local value, so
     // an edited trait stays a local override when the style is swapped.

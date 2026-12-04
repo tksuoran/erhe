@@ -313,6 +313,17 @@ auto Content_library::get_asset_manager() const -> Asset_manager*
     return m_asset_manager;
 }
 
+auto Content_library::get_default_material() const -> std::shared_ptr<erhe::primitive::Material>
+{
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = get_all<erhe::primitive::Material>();
+    for (const std::shared_ptr<erhe::primitive::Material>& material : materials) {
+        if (material->get_name() == c_default_material_name) {
+            return material;
+        }
+    }
+    return materials.empty() ? std::shared_ptr<erhe::primitive::Material>{} : materials.front();
+}
+
 void Content_library::announce_all_listed()
 {
     for (const uint64_t kind_type_bit : get_kind_type_bits()) {

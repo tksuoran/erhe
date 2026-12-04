@@ -193,7 +193,7 @@ auto Mcp_server::action_create_skin(const json& args) -> std::string
     }
 
     // Material: the named one, else the first material of the first part, else
-    // the library's first.
+    // the library's default.
     std::shared_ptr<erhe::primitive::Material> material;
     const std::string material_name = args.value("material", "");
     if (!material_name.empty()) {
@@ -206,10 +206,7 @@ auto Mcp_server::action_create_skin(const json& args) -> std::string
         material = parts.front().mesh->get_primitives().front().material;
     }
     if (!material) {
-        const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = library->get_all<erhe::primitive::Material>();
-        if (!materials.empty()) {
-            material = materials.front();
-        }
+        material = library->get_default_material();
     }
     if (!material) {
         return make_error_content("No materials available");

@@ -250,16 +250,12 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
     }
 
     // The graph's output node may not have selected a material (it needs no
-    // scene of its own); fall back to the first material of THIS node's scene,
-    // the same default the legacy scratch path uses.
+    // scene of its own); fall back to the default material of THIS node's scene.
     std::shared_ptr<erhe::primitive::Material> material = products.material;
     if (!material) {
         const std::shared_ptr<Content_library> library = scene_root->get_content_library();
         if (library) {
-            const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = library->get_all<erhe::primitive::Material>();
-            if (!materials.empty()) {
-                material = materials.front();
-            }
+            material = library->get_default_material();
         }
     }
 

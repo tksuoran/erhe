@@ -1458,7 +1458,7 @@ auto Scene_root::make_browser_window(
                 }
             }
             // "Place in Scene": instance a brush at the world origin with the
-            // library's first material. The placement shares the brush's
+            // library's default material. The placement shares the brush's
             // primitive (one GPU allocation for every instance of the brush)
             // and inserts undoably.
             {
@@ -1469,11 +1469,7 @@ auto Scene_root::make_browser_window(
                             std::shared_ptr<erhe::primitive::Material> material;
                             const std::shared_ptr<Content_library>& library_shared = get_content_library();
                             if (library_shared) {
-                                const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials =
-                                    library_shared->get_all<erhe::primitive::Material>();
-                                if (!materials.empty()) {
-                                    material = materials.front();
-                                }
+                                material = library_shared->get_default_material();
                             }
                             if (!material) {
                                 log_scene->warn("Place in Scene: scene has no material");

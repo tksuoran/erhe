@@ -175,11 +175,7 @@ auto get_default_material(App_context& context, Scene_root& scene_root) -> std::
         }
     }
     if (!material) {
-        const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials =
-            content_library->get_all<erhe::primitive::Material>();
-        if (!materials.empty()) {
-            material = materials.front();
-        }
+        material = content_library->get_default_material();
     }
     return material;
 }
