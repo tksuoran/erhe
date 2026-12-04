@@ -422,15 +422,12 @@ above (the vendored header of P0 is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| P0 | Phase 1: the option block (D1), `nanovdb` linked PRIVATE, the vendored header, its license and the configure check (D3); every new file of V1 - R2 created and listed in its `CMakeLists.txt` (`voxel_log.*`, `nanovdb_grid.cpp`, `test_voxel_log.cpp`, `test_nanovdb.cpp`, `test_grid_function_glsl.cpp`, and the target `erhe_voxel_gpu_tests` with `gpu_main.cpp`, `test_pnanovdb_gpu.cpp`, `test_grid_glsl_gpu.cpp`, after `src/erhe/renderer/test/CMakeLists.txt`: `if (TARGET erhe::gpu_test_support)`, repository root define, `erhe_add_gpu_test`); `res/shaders/erhe_pnanovdb.glsl` as an empty file | S | `sonnet` | - |
-| V1 | Phase 2 | S | `sonnet` | P0 |
-| V2 | Phase 3 and `Nanovdb.sample_matches_grid` (CPU) | S | `sonnet` | P0 |
 | V3 | Phase 4 | M | `opus` | V2 |
 | E1 | D6 and D13 in `erhe::sdf`, `Sdf_glsl_emit.buffer_*` | M | `sonnet` | P0 |
 | E2 | The grid leaf (D11, D14), the conversion cache in `Grid_function`, `Sdf_grid_function.emit_glsl_*`, `Sdf_grid_glsl.cross_check` (D17) with the helper moved into `erhe::gpu_test_support` | M | `opus` | V2, V3, E1 |
 | R1 | Phase 6 in the renderer: D7 - D10, D16, the status and its text, both fragment shaders, the release calls | L | `opus` | E2 |
 | R2 | The `grids` group of D18 in `scripts/sdf_function_verify.py` | M | `sonnet` | R1 |
-| M1 | Phase 7: the value type parameter of the two GPU tests and the measurement test; the table for the orchestrator | S | `sonnet` | E2 |
+| M1 | Phase 7 (V2 measured every buffer at about 2.5 MB, within 2 % across the value types: the dense root and internal node tables dominate, so the 40 % size rule of D5 is likely out of reach): the value type parameter of the two GPU tests and the measurement test; the table for the orchestrator | S | `sonnet` | E2 |
 
 `sonnet` units are the ones this plan specifies down to the interface;
 when one stops on something the plan did not foresee (P0: a configure
@@ -444,8 +441,6 @@ coders at once):
 
 | Step | Lane A | Lane B |
 |---|---|---|
-| 1 | P0 (main clone) | - |
-| 2 | V2 | V1 |
 | 3 | V3 | E1 |
 | 4 | E2 | - |
 | 5 | R1 | M1 |
