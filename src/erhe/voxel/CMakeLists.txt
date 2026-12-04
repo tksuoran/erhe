@@ -7,9 +7,12 @@ erhe_target_sources_grouped(
     erhe_voxel/grid_function.cpp
     erhe_voxel/grid_function.hpp
     erhe_voxel/grid_impl.hpp
+    erhe_voxel/nanovdb_grid.cpp
     erhe_voxel/sdf_rasterize.cpp
     erhe_voxel/voxel.cpp
     erhe_voxel/voxel.hpp
+    erhe_voxel/voxel_log.cpp
+    erhe_voxel/voxel_log.hpp
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -21,6 +24,7 @@ target_link_libraries(${_target}
         erhe::sdf
         glm::glm-header-only
     PRIVATE
+        nanovdb
         openvdb
         erhe::verify
 )

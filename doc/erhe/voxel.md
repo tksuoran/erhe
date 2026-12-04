@@ -101,6 +101,19 @@ voxels of the clamp plateau stay unwritten by the trusted band test of step
 function yet"); its GLSL form is planned in
 doc/plans/geometry_graph/nanovdb_preview.md.
 
+## NanoVDB
+
+The OpenVDB package is configured with NanoVDB (`OPENVDB_BUILD_NANOVDB`, the
+OpenVDB and TBB conversion switches on; tools, tests, examples, Python,
+Blosc, zlib, CUDA and intrinsics off). `nanovdb` is a header-only target
+that `erhe_voxel` links PRIVATE, so no public header includes NanoVDB.
+`res/shaders/pnanovdb/PNanoVDB.h` is a byte-identical copy of the pinned
+source's `nanovdb/nanovdb/PNanoVDB.h`, with the OpenVDB Apache-2.0 license
+beside it; the top-level configure compares the two files' SHA-256 and
+stops when they differ, so after a pin bump the pinned file is copied over
+the vendored one. A change the header needs goes into the OpenVDB fork
+first.
+
 ## Dependencies
 - OpenVDB (static core, PRIVATE; see top-level CMakeLists ERHE_VOXEL_LIBRARY block)
 - erhe::geometry (PUBLIC, `Geometry` in conversion API)

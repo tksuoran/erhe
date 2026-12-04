@@ -318,7 +318,17 @@ endif ()
             "OPENVDB_BUILD_BINARIES OFF"
             "OPENVDB_BUILD_UNITTESTS OFF"
             "OPENVDB_BUILD_DOCS OFF"
-            "OPENVDB_BUILD_NANOVDB OFF"
+            "OPENVDB_BUILD_NANOVDB ON" # header-only nanovdb target; doc/erhe/voxel.md "NanoVDB"
+            "NANOVDB_USE_OPENVDB ON"
+            "NANOVDB_USE_TBB ON"
+            "NANOVDB_BUILD_TOOLS OFF"
+            "NANOVDB_BUILD_UNITTESTS OFF"
+            "NANOVDB_BUILD_EXAMPLES OFF"
+            "NANOVDB_BUILD_PYTHON_MODULE OFF"
+            "NANOVDB_USE_BLOSC OFF"
+            "NANOVDB_USE_ZLIB OFF"
+            "NANOVDB_USE_CUDA OFF"
+            "NANOVDB_USE_INTRINSICS OFF"
             "OPENVDB_USE_DELAYED_LOADING OFF"
             "OPENVDB_ENABLE_RPATH OFF"
             "OPENVDB_ENABLE_UNINSTALL OFF"
@@ -331,6 +341,15 @@ endif ()
             "USE_CCACHE OFF"
             "USE_PKGCONFIG OFF"
     )
+
+    # The vendored PNanoVDB.h must match the pinned OpenVDB source (doc/erhe/voxel.md "NanoVDB").
+    set(_pnanovdb_vendored "${CMAKE_CURRENT_SOURCE_DIR}/res/shaders/pnanovdb/PNanoVDB.h")
+    set(_pnanovdb_pinned   "${openvdb_SOURCE_DIR}/nanovdb/nanovdb/PNanoVDB.h")
+    file(SHA256 "${_pnanovdb_vendored}" _pnanovdb_vendored_sha)
+    file(SHA256 "${_pnanovdb_pinned}"   _pnanovdb_pinned_sha)
+    if (NOT (_pnanovdb_vendored_sha STREQUAL _pnanovdb_pinned_sha))
+        message(FATAL_ERROR "Vendored PNanoVDB.h differs from the pinned OpenVDB source:\n  vendored: ${_pnanovdb_vendored}\n  pinned:   ${_pnanovdb_pinned}\nCopy the pinned file over the vendored one.")
+    endif ()
     message(STATUS "Erhe configured to use OpenVDB for voxels/SDF.")
     add_definitions(-DERHE_VOXEL_LIBRARY_OPENVDB)
 else ()
