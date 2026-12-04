@@ -83,7 +83,7 @@ the evaluation worker.
 
 **No popups inside the node canvas.** ImGui `Combo` cannot be used inside
 ax::NodeEditor, so enum parameters use arrow-stepper widgets
-(`imgui_index_stepper` / `imgui_enum_stepper`).
+(`imgui_index_stepper` of `graph_editor/graph_editor_widgets.hpp`).
 
 ## Node types
 

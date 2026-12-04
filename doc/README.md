@@ -475,7 +475,7 @@ flowchart TD
 - [plans/geometry_graph/attribute_projection.md](plans/geometry_graph/attribute_projection.md) (proposed): project_attribute geometry-graph node: design research
 - [plans/geometry_graph/creation_tools.md](plans/geometry_graph/creation_tools.md) (in progress): AI creation tools and geometry-graph follow-ups
 - [plans/geometry_graph/geometry_nodes.md](plans/geometry_graph/geometry_nodes.md) (proposed): Geometry nodes: field system and further node types
-- [plans/geometry_graph/sdf3d.md](plans/geometry_graph/sdf3d.md) (proposed): Analytic 3D SDF nodes in the geometry graph: the Material Maker sdf3d family as CPU function trees rasterized into OpenVDB grids
+- [plans/geometry_graph/sdf3d.md](plans/geometry_graph/sdf3d.md) (proposed): Analytic 3D SDF nodes in the geometry graph: the Material Maker sdf3d family as function trees (new erhe::sdf library), rasterized into OpenVDB grids on the CPU and raymarched on the GPU for preview; with its execution run-book
 - [plans/geometry_graph/openvdb_sdf.md](plans/geometry_graph/openvdb_sdf.md) (in progress): OpenVDB SDF support in the geometry graph (phase 3 onward)
 - [plans/gl_worker_contexts.md](plans/gl_worker_contexts.md) (proposed): GL worker contexts: outstanding work
 - [plans/gltf.md](plans/gltf.md) (in progress): glTF: outstanding work

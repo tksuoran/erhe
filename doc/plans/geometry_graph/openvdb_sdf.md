@@ -89,12 +89,11 @@ grid read from a `uint` storage buffer the including shader declares as
 ### V4 Raymarched SDF preview
 
 A viewport preview of an `sdf` pin's grid, raymarched through V3 instead of
-meshed with `sdf_mesh`, so parameter edits show without `volumeToMesh`.
-Its editor design (which node's grid is shown, the renderer it hooks into,
-when the buffer is re-uploaded - on the graph's change, `AGENTS.md` "No
-'update each frame' patterns") is written into this plan before it is
-built. The analytic function preview of `doc/plans/geometry_graph/sdf3d.md`
-"Later" shares the raymarcher.
+meshed with `sdf_mesh`, so parameter edits show without `volumeToMesh`. It
+is phase 8 of `doc/plans/geometry_graph/sdf3d.md`: the grid is wrapped by
+`sdf_function_from_grid` and shown by that plan's raymarch renderer (its
+D11 holds the editor design: the `sdf_raymarch` sink node, the viewport
+pass, the update on the graph's change). It follows V2 and V3.
 
 - Check: `render_scene_image` of a graph with an SDF node shows the
   raymarched surface where `sdf_mesh` of the same grid puts the mesh.
