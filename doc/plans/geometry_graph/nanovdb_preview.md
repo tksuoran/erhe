@@ -186,33 +186,30 @@ the same mechanism.
 
 **D7 One binding, one immutable GPU buffer per distinct data list.** A
 program with buffer entries reads one storage buffer that holds its entries
-at their offsets. `Sdf_raymarch_renderer` keeps the GPU buffers in a map
-from `buffer_key` to an entry (the `erhe::graphics::Buffer`, its byte count,
-a `std::weak_ptr` to each data object). Every thumbnail and viewport input
-with the same list shares one buffer: the nodes downstream of one grid all
-have the list {grid}. Reason: S2 - PNanoVDB in GLSL reads one global array,
-so several bindings need a custom buffer type with a branch per read and a
-fixed binding count; one shared arena for all grids needs an allocator,
-offsets patched on the main thread and writes ordered against frames in
-flight. A list is immutable, so its buffer is written once at creation and
-never again; the price is that a grid used in two different lists is on the
-GPU twice.
+at their offsets. Every thumbnail and viewport input with the same list
+shares one buffer: the nodes downstream of one grid all have the list
+{grid}. Reason: S2 - PNanoVDB in GLSL reads one global array, so several
+bindings need a custom buffer type with a branch per read and a fixed
+binding count; one shared arena for all grids needs an allocator, offsets
+patched on the main thread and writes ordered against frames in flight. A
+list is immutable, so its buffer is written once at creation and never
+again; the price is that a grid used in two different lists is on the GPU
+twice.
 
-**D8 Upload and release happen when a run finishes.** `prepare()` and
-`prepare_viewport()` (S9) create the buffer of a `buffer_key` not in the
-map: one `Buffer` of `buffer_word_count * 4` bytes with storage usage,
-filled from the entries, and one log line (`log_graph_editor->info`, key
-and bytes). `Sdf_raymarch_renderer::release_unused_buffers()` erases the
-entries whose data objects have expired and logs each; it is called where an
-input's last reference can drop: at the end of the graph window's
-run-finished handling (after the previews and the `Graph_mesh` took their
-new inputs) and where a `Graph_mesh` drops its published inputs (sink
-removal, asset removal). No frame uploads, compares or sweeps. A draw finds
-its buffer by `buffer_key` in the lookup that finds its program (the
-composition prepare stores the pointer in `Sdf_raymarch_draw`; the thumbnail
-render looks it up beside its program). The never-evicted program cache
-holds no buffer and no data pointer: a program is the source of a topology
-(D13), and any buffer of a matching list can be bound to it.
+**D8 The buffer lives with the inputs that read it.** `prepare()` and
+`prepare_viewport()` (S9), when a run finishes, return the
+`Sdf_raymarch_buffer` of the input's `buffer_key`: a live one from the
+renderer's map of weak references, or a new one (one `Buffer` of
+`buffer_word_count * 4` bytes with storage usage, filled from the entries,
+and one log line with key and bytes). Each holder of an input for drawing
+stores the buffer beside it, so the buffer is released, with its log line,
+when the last holder drops; the backend defers the free past the frames in
+flight. No frame uploads, compares or sweeps; expired map entries are
+pruned when a key is inserted. The never-evicted program cache holds no
+buffer and no data pointer: a program is the source of a topology (D13),
+and any buffer of a matching list can be bound to it. The plan's first
+version swept the map at named release points; ownership replaced it (unit
+R1), since the composition slots hold draws for frames after a run.
 
 **D9 A program with buffer data uses its own layouts.** The renderer gets a
 second pair of bind group layouts (thumbnail, viewport) that add binding 2,
@@ -531,6 +528,9 @@ After each commit the orchestrator removes the done unit's row from
 - Pipeline creation off the main thread: a new grid tree's program compiles
   when the run finishes and blocks the editor (about 2.5 s on RADV with a
   cold cache).
+- The NanoVDB words of a new buffer are assembled on the main thread at run
+  finish (up to 128 MiB, copied once more into the upload); the worker can
+  assemble them.
 - macOS session: the Metal build, `erhe_voxel_gpu_tests` and
   `scripts/sdf_function_verify.py --only-grids` on Metal (D19).
 - A coarse conservative distance grid beside the level set (built at
