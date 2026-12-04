@@ -124,9 +124,12 @@ public:
     // resolve assets or register asset userships - a shadow clone can be
     // destroyed off the main thread.
     virtual void capture_evaluation_state(const Geometry_graph_node&) {}
-    // take_evaluation_state() runs on the LIVE node when the run finishes,
-    // after the payloads are copied back: copy state evaluate() derived on the shadow.
+    // Runs on the LIVE node when the run finishes, after the payloads, only for a shadow that evaluated
+    // (adopt_evaluation_state()): copy state evaluate() derived on the shadow from inputs and parameters.
     virtual void take_evaluation_state(const Geometry_graph_node&) {}
+    // Geometry_graph::evaluate() marks the node it evaluated; adopt_evaluation_state() consumes the mark.
+    void mark_evaluated();
+    void adopt_evaluation_state(Geometry_graph_node& from);
 
     // Shadow clones evaluated in the background log under the id of the
     // live node they mirror, so trace logs stay correlated with the ids
@@ -210,6 +213,7 @@ protected:
     // as opposed to a clean shadow that never evaluated, whose null
     // primitive must NOT wipe the live node's cached preview.
     bool                                        m_preview_built{false};
+    bool                                        m_evaluated_in_run{false}; // shadow side, as m_preview_built
     bool                                        m_preview_needs_render{false};
     glm::quat                                   m_preview_orientation{1.0f, 0.0f, 0.0f, 0.0f};
     float                                       m_preview_display_size{128.0f}; // screen px, zoom-scaled

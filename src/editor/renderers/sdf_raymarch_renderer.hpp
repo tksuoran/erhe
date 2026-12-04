@@ -75,11 +75,7 @@ public:
     bool                                                  viewport_compiled{false};
 };
 
-// Sphere-traces the sdf_map of an emitted function into a color texture
-// (res/editor/shaders/sdf_raymarch.frag) and into the scene viewports
-// (res/editor/shaders/sdf_raymarch_viewport.{vert,frag}). Compiled programs are
-// cached by source hash and never evicted; the prepare calls compile, the render
-// calls only upload values and draw.
+// Raymarches emitted SDF functions into node thumbnails and the viewports (doc/editor/geometry_nodes.md "Viewport preview").
 class Sdf_raymarch_renderer
 {
 public:

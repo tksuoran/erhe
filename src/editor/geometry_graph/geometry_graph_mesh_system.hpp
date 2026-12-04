@@ -89,7 +89,6 @@ public:
 private:
     // Copies the graph's published functions to the entry when their revision moved.
     void apply_sdf_raymarch(const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry);
-    void update_sdf_raymarch_entry_count();
 
     // Materializes the node's graph's current bake on it: creates or updates
     // the controlled mesh, ghost mesh and rigid body under the scene
@@ -108,7 +107,7 @@ private:
 
     App_message_bus*                                                  m_app_message_bus{nullptr};
     std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry> m_entries;
-    std::size_t                                                       m_sdf_raymarch_entry_count{0}; // entries with a published function
+    std::size_t                                                       m_sdf_raymarch_entry_count{0}; // entries with a published function; kept where an entry gains or loses its inputs
 };
 
 // The geometry-graph-mesh system of the scene holding `node`, or nullptr when

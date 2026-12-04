@@ -25,7 +25,8 @@ auto box (a too-small explicit box is ignored while auto is on), the
 "unbounded function" warning from sdf3d_plane, clipped and its warning with a
 too-small explicit box, a box within twice the narrow band (no output, a
 warning), the voxel-count cap (no output, a warning, the editor
-keeps running), undo / redo of a box edit, and one render_scene_image of a
+keeps running), the unbounded warning kept through an edit of an unrelated
+node, undo / redo of a box edit, and one render_scene_image of a
 smooth union of a box and a translated sphere through sdf_mesh.
 
 Group preview (--only-preview, OpenVDB builds): a smooth union feeds both
@@ -41,7 +42,8 @@ sdf3d_extrusion each give a non-empty mesh through sdf_rasterize -> sdf_mesh;
 a boolean of two profiles feeds a revolution; the 2D nodes report dimension 2.
 The D6 rule: a 2D function on a 3D-only input shows the warning on the node
 (get_geometry_graph) and gives an empty output; a 2D and a 3D function linked
-to one multi-link input, or to the two inputs of a boolean, do the same.
+to one multi-link input, or to the two inputs of a boolean, do the same; the
+D6 warnings stay through an edit of a node that does not feed them.
 
 Group grids (--only-grids, OpenVDB builds): an sdf_sphere grid feeds
 sdf_function_from_grid, whose function reports the narrow band
@@ -454,6 +456,11 @@ def run_rasterize(editor, image_path):
           (plane_payload.get("bounded") is False) and has_warning(node, "Unbounded function, using the box")
           and (clipped.get("value") is True) and (vertex_count(mesh) > 0),
           f"bounded={plane_payload.get('bounded')} clipped={clipped} mesh={mesh} warnings={warnings_of(node)}")
+    # A run in which the rasterize node stays clean keeps its warning: edit the unlinked sphere.
+    graph.set_parameters(sphere, {"r": 0.35})
+    node, _, _, _ = chain.state()
+    check("an edit of an unrelated node keeps the unbounded warning",
+          has_warning(node, "Unbounded function, using the box"), f"warnings={warnings_of(node)}")
 
     # Smooth union of a box and a translated sphere, rendered through sdf_mesh.
     box = graph.add("sdf3d_box")["id"]
@@ -771,6 +778,15 @@ def run_profiles(editor):
     node = graph.node(split)
     check("a 2D input a and a 3D input b of one boolean show the mix warning",
           any("mixes 2D and 3D" in warning for warning in warnings_of(node)) and is_empty_output(node), f"{warnings_of(node)} {output_payload(node)}")
+
+    # A run in which the warned nodes stay clean keeps their warnings: edit the box profile, which feeds none of them.
+    box_parameters = graph.node(box)["parameters"]
+    name = next(iter(box_parameters))
+    graph.set_parameters(box, {name: edited_value(box_parameters[name])})
+    nodes = {node["id"]: node for node in graph.get()["nodes"]}
+    kept = all(warnings_of(nodes[node_id]) for node_id in (rotate, wrong_revolution, mixed, split))
+    check("an edit of an unrelated node keeps the D6 warnings", kept,
+          f"{[warnings_of(nodes[node_id]) for node_id in (rotate, wrong_revolution, mixed, split)]}")
 
 
 GRID_PREVIEW_WARNING = "No preview for a grid function yet"

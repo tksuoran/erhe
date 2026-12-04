@@ -364,14 +364,20 @@ texture graph). Its shader file is ported from `preview_sdf3d.gdshader`.
 | Scene viewport | The function connected to an `sdf_raymarch` sink node, drawn at the transform of the scene node that the `Graph_mesh` controls | The sink publishes the function and its box as a product of the run; `Geometry_graph_mesh_system` keeps it per controlled node and updates source hash and parameter block when a run finishes | `render_scene_image` |
 
 Viewport pass: for each published function the renderer draws its box (back
-faces, so a camera inside the box works) in the viewport's composition
+faces, so a camera inside the box works; depth clamp where the device has
+it, so a box past the far plane works) in the viewport's composition
 passes after the opaque content, marches the ray in the node's local space
-from the box entry point, discards a miss and writes the hit depth in the
-viewport's depth convention, so the shape is occluded by and occludes scene
-meshes. `sdf_raymarch` has the same auto / explicit box as `sdf_rasterize`
+from the box entry point or the near plane, whichever is farther, discards a
+miss and writes the hit depth in the viewport's depth convention, so the
+shape is occluded by and occludes scene meshes and the near plane cuts it.
+`sdf_raymarch` has the same auto / explicit box as `sdf_rasterize`
 and shows `max(f, box_distance)`, so the preview is the shape that
-`sdf_rasterize` with that box meshes. The pass does nothing per frame beyond
-the draw; with no published function it is skipped.
+`sdf_rasterize` with that box meshes. Per frame, for each published function
+and each view, the pass writes the parameter and view blocks to the ring
+buffers and draws 36 vertices; the view block changes with the camera, and a
+ring-buffer write allocates nothing. Publication, and a compile for a new
+source hash, happen only when a run finishes. With no published function the
+pass is skipped.
 
 Headless check (`scripts/sdf_function_verify.py --only-preview`): a graph
 with a smooth union feeding both `sdf_raymarch` and `sdf_rasterize` ->

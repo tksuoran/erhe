@@ -190,7 +190,7 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(erhe::graphics::Device& device)
     m_viewport_camera_offset          = m_viewport_view_block.add_vec4("camera_local"   )->get_offset_in_parent(); // w 1: position, w 0: direction toward the camera
     m_viewport_box_min_offset         = m_viewport_view_block.add_vec4("box_min_step"   )->get_offset_in_parent(); // w: step scale
     m_viewport_box_max_offset         = m_viewport_view_block.add_vec4("box_max_shrink" )->get_offset_in_parent(); // w: box shrink
-    m_viewport_depth_offset           = m_viewport_view_block.add_vec4("depth_mode"     )->get_offset_in_parent(); // x 1: clip z in [-w, w]
+    m_viewport_depth_offset           = m_viewport_view_block.add_vec4("depth_mode"     )->get_offset_in_parent(); // x 1: clip z in [-w, w]; y 1: reverse depth
 }
 
 Sdf_raymarch_renderer::~Sdf_raymarch_renderer() noexcept = default;
@@ -291,14 +291,18 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
     compiled.viewport_shader_stages = std::make_unique<erhe::graphics::Shader_stages>(m_device, std::move(prototype));
 
     // Back faces of the box, so a camera inside it still draws; the fragment writes the hit depth.
+    // Depth clamp keeps back faces past the far plane, so a box larger than the view range still draws.
     const bool reverse_depth = m_device.get_reverse_depth();
     const bool y_flip        = (m_device.get_info().coordinate_conventions.clip_space_y_flip == erhe::math::Clip_space_y_flip::enabled);
+    const erhe::graphics::Rasterization_state& rasterization = m_device.get_info().use_depth_clamp
+        ? erhe::graphics::Rasterization_state::cull_mode_front_ccw_depth_clamp
+        : erhe::graphics::Rasterization_state::cull_mode_front_ccw;
     compiled.viewport_pipeline = std::make_unique<erhe::graphics::Base_render_pipeline>(
         m_device,
         erhe::graphics::Base_render_pipeline_create_info{
             .debug_label       = erhe::utility::Debug_label{"Sdf_raymarch_renderer viewport"},
             .input_assembly    = erhe::graphics::Input_assembly_state::triangle,
-            .rasterization     = erhe::graphics::Rasterization_state::cull_mode_front_ccw.with_winding_flip_if(y_flip),
+            .rasterization     = rasterization.with_winding_flip_if(y_flip),
             .depth_stencil     = erhe::graphics::Depth_stencil_state::depth_test_enabled_stencil_test_disabled(reverse_depth),
             .bind_group_layout = &m_viewport_bind_group_layout,
             .color_blend       = &erhe::graphics::Color_blend_state::color_blend_disabled
@@ -310,7 +314,7 @@ auto Sdf_raymarch_renderer::prepare_viewport(const Sdf_raymarch_input& input) ->
 
 auto Sdf_raymarch_renderer::find_viewport_program(const Sdf_raymarch_input& input) const -> const Sdf_raymarch_program*
 {
-    const auto it = m_cache.find(input.program.source_hash);
+    const std::unordered_map<std::uint64_t, Sdf_raymarch_program>::const_iterator it = m_cache.find(input.program.source_hash);
     if (!input.program.unsupported.empty() || (it == m_cache.end()) || !it->second.viewport_valid) {
         return nullptr;
     }
@@ -339,7 +343,7 @@ auto Sdf_raymarch_renderer::render(
     if (!target || !command_buffer.is_recording() || input.program.over_capacity || !input.program.unsupported.empty()) {
         return false;
     }
-    const auto it = m_cache.find(input.program.source_hash);
+    const std::unordered_map<std::uint64_t, Sdf_raymarch_program>::const_iterator it = m_cache.find(input.program.source_hash);
     if ((it == m_cache.end()) || !it->second.valid) {
         return false;
     }
@@ -449,7 +453,12 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
     const glm::vec4 camera_world    = orthographic
         ? (camera.world_from_node() * glm::vec4{0.0f, 0.0f, 1.0f, 0.0f})
         : camera.position_in_world();
-    const glm::vec4 depth_mode{(depth_range == erhe::math::Depth_range::negative_one_to_one) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+    const glm::vec4 depth_mode{
+        (depth_range == erhe::math::Depth_range::negative_one_to_one) ? 1.0f : 0.0f,
+        reverse_depth ? 1.0f : 0.0f,
+        0.0f,
+        0.0f
+    };
 
     const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = context.app_context.mesh_memory->get_empty_vertex_input();
     const std::size_t parameter_bytes = m_parameters_block.get_size_bytes();
@@ -461,8 +470,13 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
         if (!draw.input || (draw.program == nullptr) || !draw.program->viewport_pipeline) {
             continue;
         }
+        // A zero scale has no inverse; nothing to draw either.
+        const float determinant = glm::determinant(glm::mat3{draw.world_from_local});
+        if (!std::isfinite(determinant) || (determinant == 0.0f)) {
+            continue;
+        }
         const Sdf_raymarch_input& input = *draw.input;
-        const bool front_face_flip = (glm::determinant(glm::mat3{draw.world_from_local}) < 0.0f);
+        const bool front_face_flip = (determinant < 0.0f);
         erhe::graphics::Render_pipeline* pipeline = draw.program->viewport_pipeline->get_pipeline_for(
             context.render_pass->get_descriptor(),
             nullptr,
@@ -499,8 +513,8 @@ void Sdf_raymarch_renderer::render_viewport(const Render_context& context, const
         view_range.bytes_written(view_bytes);
         view_range.close();
 
-        encoder.set_render_pipeline(*pipeline);
         encoder.set_bind_group_layout(&m_viewport_bind_group_layout);
+        encoder.set_render_pipeline(*pipeline);
         m_parameters_buffer.bind(encoder, parameters_range);
         m_viewport_view_buffer.bind(encoder, view_range);
         encoder.set_viewport_rect(context.viewport.x, context.viewport.y, context.viewport.width, context.viewport.height);

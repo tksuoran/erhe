@@ -63,10 +63,15 @@ never clear their dirty flags, and the graph re-evaluates forever - a permanent
 freeze once a heavy node joins the cycle.
 
 **A node's `evaluate()` runs only on the worker's shadow clone.** Member
-state written there is invisible on the live node - finishing a run copies
-payloads, previews and products back, nothing else. So a warning an
-`imgui()` shows must be derived from the payloads, not from a flag
-`evaluate()` set.
+state written there reaches the live node only through the finished run: on
+the main thread, after the payloads are copied back, the run moves the
+previews and products, and `take_evaluation_state()` copies the state a node
+carries to its live node. `take_evaluation_state()` runs only for nodes whose
+shadow evaluated (`Geometry_graph::evaluate()` marks them, and
+`Geometry_graph_node::adopt_evaluation_state()` checks the mark), so a node
+that stays clean keeps its state. It carries only state that `evaluate()`
+derived from the inputs and the parameters, such as the plan or the
+dimension finding behind a warning.
 
 **`Geometry_payload::operator+=` runs only on a multi-link pin**
 (`make_input_pin(..., true)`). A single-link pin replaces on connect and never
@@ -112,20 +117,31 @@ size; `make_sdf_box_plan()` serves both nodes) and shows `max(f, box
 distance)` with the box shrunk by the narrow band, so the preview is the shape
 `sdf_rasterize` with the same box meshes. The worker emits the function's GLSL
 for the box; when the run finishes, `Sdf_raymarch_node::take_evaluated()`
-publishes it to the asset (`Graph_mesh::set_sdf_raymarch_input()`, one per
+moves the box plan behind the node's warnings to the live node and publishes
+the program to the asset (`Graph_mesh::set_sdf_raymarch_input()`, one per
 node, a revision per change), `finish_evaluation()` compiles its viewport
 program unless the source hash is cached, and each bound node's
 `Geometry_graph_mesh_system` entry copies the published inputs when the
-revision moves. The "SDF raymarch" composition pass, after the opaque and
-alpha-tested fills, collects the visible bound nodes' inputs with their world
-transforms in the prepare phase (skipped when nothing is published), and
+revision moves. Publication, and a compile for a new source hash, happen
+only when a run finishes. Per frame, the "SDF raymarch" composition pass
+(`Sdf_raymarch_composition_pass`, after the opaque and alpha-tested fills)
+collects the visible bound nodes' inputs with their world transforms in the
+prepare phase (skipped when nothing is published), and
 `Sdf_raymarch_renderer::render_viewport()`
-(`res/editor/shaders/sdf_raymarch_viewport.{vert,frag}`) draws each box's back
-faces, marches the ray in the node's local space from the box entry point,
-discards a miss and writes the hit depth through the view's clip transform and
-depth range, so the shape and the scene meshes occlude each other. A
-multiview (headset) view does not draw it. `Sdf_raymarch_renderer` is an
-`App_context` part shared by the thumbnails and the viewport pass.
+(`res/editor/shaders/sdf_raymarch_viewport.{vert,frag}`) writes the parameter
+and view blocks of each published function to the ring buffers and draws its
+box, 36 vertices, once per function per view; a node transform with a zero
+scale is skipped. The draw rasterizes the box's back faces, with depth clamp
+where the device has it (`Device_info::use_depth_clamp`), so a box past the
+far plane still draws. The fragment marches the ray in the node's local space
+from the box entry point or the near plane, whichever is farther, so the near
+plane cuts the shape, with the cut facing the camera; it discards a miss and
+writes the hit depth through the view's clip transform and depth range, so the
+shape and the scene meshes occlude each other. A multiview (headset) view does
+not draw it. `Sdf_raymarch_renderer` is an `App_context` part shared by the
+thumbnails and the viewport pass; it caches the compiled programs by source
+hash and never evicts them. An `sdf_raymarch` node inside a group asset does
+not publish; the group node shows a warning when its subgraph holds one.
 `scripts/sdf_function_verify.py --only-preview` compares the raymarched and
 the meshed silhouettes of one function and checks that an undone parameter
 edit gives the same image.

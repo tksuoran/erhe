@@ -2,6 +2,7 @@
 
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/geometry_output_node.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "editor_log.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -25,6 +26,8 @@ namespace {
 // that leads back to the same asset) and runaway nesting.
 constexpr int max_group_evaluation_depth = 8;
 thread_local int g_group_evaluation_depth = 0;
+
+constexpr const char* c_sdf_raymarch_text = "The group's sdf_raymarch nodes do not publish (only a top-level sdf_raymarch does)";
 
 }
 
@@ -207,6 +210,7 @@ void Group_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     ensure_loaded();
+    m_has_sdf_raymarch = false;
     if (m_subgraph_nodes.empty()) {
         set_output(0, Geometry_payload{});
         return;
@@ -227,6 +231,10 @@ void Group_node::evaluate(Geometry_graph&)
         if (geometry_graph_node != nullptr) {
             geometry_graph_node->evaluate(m_subgraph);
             geometry_graph_node->clear_dirty();
+            const Group_node* nested_group = dynamic_cast<const Group_node*>(geometry_graph_node);
+            if ((dynamic_cast<const Sdf_raymarch_node*>(geometry_graph_node) != nullptr) || ((nested_group != nullptr) && nested_group->has_sdf_raymarch())) {
+                m_has_sdf_raymarch = true;
+            }
         }
     }
     set_output(0, (m_output_node != nullptr) ? m_output_node->get_input(0) : Geometry_payload{});
@@ -279,12 +287,34 @@ void Group_node::imgui()
     } else {
         ImGui::Text("Nodes: %zu", m_subgraph_nodes.size());
     }
+    if (m_has_sdf_raymarch) {
+        ImGui::TextColored(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, "%s", c_sdf_raymarch_text);
+    }
 
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
+}
+
+void Group_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_has_sdf_raymarch = static_cast<const Group_node&>(from).m_has_sdf_raymarch;
+}
+
+auto Group_node::has_sdf_raymarch() const -> bool
+{
+    return m_has_sdf_raymarch;
+}
+
+auto Group_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    if (m_has_sdf_raymarch) {
+        warnings.emplace_back(c_sdf_raymarch_text);
+    }
+    return warnings;
 }
 
 void Group_node::write_parameters(nlohmann::json& out) const

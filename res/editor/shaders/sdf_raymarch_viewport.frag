@@ -4,7 +4,8 @@
 // Copyright (c) 2018-present Rodolphe Suescun and contributors;
 // license text in src/erhe/sdf/material_maker_license.txt.
 // D11 of doc/plans/geometry_graph/sdf3d.md: the ray through the box fragment is
-// marched in the node's local space from the box entry point; the shape is
+// marched in the node's local space from the box entry point or the near plane,
+// whichever is farther, so the near plane cuts the shape; the shape is
 // max(f, distance to the box shrunk by the narrow band), as sdf_rasterize samples
 // it; a miss is discarded and a hit writes its depth. Prepended by
 // Sdf_raymarch_renderer: the sdf_parameters and sdf_host_viewport_view blocks and the
@@ -12,7 +13,7 @@
 
 layout(location = 0) in vec3 sdf_host_v_local;
 
-const int c_sdf_host_viewport_max_steps = 96;
+const int sdf_host_viewport_max_steps = 96;
 
 vec2 sdf_host_viewport_map(vec3 p, vec3 center, vec3 half_extents)
 {
@@ -51,22 +52,28 @@ void main()
     vec4  camera       = sdf_host_viewport_view.camera_local;
 
     // The ray through this fragment, as a line through sdf_host_v_local; t < 0 is toward the camera.
-    vec3  rd;
-    float t_camera;
-    if (camera.w > 0.5) {
-        vec3 to_fragment = sdf_host_v_local - camera.xyz;
-        rd       = normalize(to_fragment);
-        t_camera = -length(to_fragment);
-    } else {
-        rd       = -normalize(camera.xyz);
-        t_camera = -1.0e30;
+    vec3 rd = (camera.w > 0.5) ? normalize(sdf_host_v_local - camera.xyz) : -normalize(camera.xyz);
+
+    // The near plane in local space, positive in front of it: the clip-space near
+    // condition (z >= -w, z >= 0, or z <= w reversed) as a combination of clip rows.
+    mat4  clip_from_local = sdf_host_viewport_view.clip_from_local;
+    vec4  row_z           = vec4(clip_from_local[0].z, clip_from_local[1].z, clip_from_local[2].z, clip_from_local[3].z);
+    vec4  row_w           = vec4(clip_from_local[0].w, clip_from_local[1].w, clip_from_local[2].w, clip_from_local[3].w);
+    bool  reverse_depth   = (sdf_host_viewport_view.depth_mode.y > 0.5);
+    vec4  near_plane      = reverse_depth ? (row_w - row_z) : ((sdf_host_viewport_view.depth_mode.x > 0.5) ? (row_w + row_z) : row_z);
+    float near_rate       = dot(near_plane.xyz, rd);
+    float near_offset     = dot(near_plane, vec4(sdf_host_v_local, 1.0));
+    if ((near_rate <= 0.0) && (near_offset < 0.0)) {
+        discard; // the whole ray lies behind the near plane
     }
+    float t_near_plane = (near_rate > 0.0) ? (-near_offset / near_rate) : -1.0e30;
+
     vec3  inv_rd = 1.0 / rd;
     vec3  t0     = (box_min - sdf_host_v_local) * inv_rd;
     vec3  t1     = (box_max - sdf_host_v_local) * inv_rd;
     vec3  t_lo   = min(t0, t1);
     vec3  t_hi   = max(t0, t1);
-    float t_near = max(max(t_lo.x, t_lo.y), max(t_lo.z, t_camera));
+    float t_near = max(max(t_lo.x, t_lo.y), max(t_lo.z, t_near_plane));
     float t_far  = min(min(t_hi.x, t_hi.y), t_hi.z);
     if (t_near >= t_far) {
         discard;
@@ -79,7 +86,7 @@ void main()
     float t       = 0.0;
     bool  hit     = false;
     vec2  value   = vec2(0.0);
-    for (int i = 0; i < c_sdf_host_viewport_max_steps; ++i) {
+    for (int i = 0; i < sdf_host_viewport_max_steps; ++i) {
         value = sdf_host_viewport_map(ro + rd * t, center, half_extents);
         if (value.x < epsilon * (1.0 + t)) {
             hit = true;
@@ -95,16 +102,16 @@ void main()
     }
 
     vec3 p    = ro + rd * t;
-    vec4 clip = sdf_host_viewport_view.clip_from_local * vec4(p, 1.0);
+    vec4 clip = clip_from_local * vec4(p, 1.0);
     if (clip.w <= 0.0) {
         discard;
     }
     float z     = clip.z / clip.w;
     float depth = (sdf_host_viewport_view.depth_mode.x > 0.5) ? (0.5 * z + 0.5) : z;
-    if ((depth < 0.0) || (depth > 1.0)) {
-        discard; // in front of the near plane or past the far plane
+    if (reverse_depth ? (depth < 0.0) : (depth > 1.0)) {
+        discard; // past the far plane
     }
-    gl_FragDepth = depth;
+    gl_FragDepth = clamp(depth, 0.0, 1.0); // a hit on the near plane may round past it
 
     float e = 1.0e-3 * extent;
     vec3 n = vec3(
@@ -113,7 +120,8 @@ void main()
         sdf_host_viewport_map(p + vec3(0.0, 0.0, e), center, half_extents).x - sdf_host_viewport_map(p - vec3(0.0, 0.0, e), center, half_extents).x
     );
     float n_length = length(n);
-    n = (n_length > 0.0) ? (n / n_length) : -rd;
+    bool  near_cut = (t == 0.0) && (value.x < 0.0); // the march started inside the solid: a near-plane cap
+    n = ((n_length > 0.0) && !near_cut) ? (n / n_length) : -rd;
     float light = 0.25 + 0.75 * max(dot(n, -rd), 0.0);
     sdf_host_out_color = vec4(sdf_host_viewport_palette(value.y) * light, 1.0);
 }

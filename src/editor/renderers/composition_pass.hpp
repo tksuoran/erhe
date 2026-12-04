@@ -182,13 +182,6 @@ enum class Composition_pass_result : unsigned int {
 // pass's explicit primitive_settings, or its editor-global appearance.
 [[nodiscard]] auto get_pass_primitive_settings(const Composition_pass_data& data, const Render_context& context, int64_t host_system_time_ns) -> erhe::scene_renderer::Primitive_interface_settings;
 
-// What Composition_pass::prepare() decided for one pass, one scene view and
-// one frame: the gating outcome, the inputs of the path the pass takes and,
-// for the bucket path, the prepared draws. Filled in the prepare phase (the
-// last M2 step, App_rendering::prepare_composition) and read by
-// Composition_pass::render() in the render phase, which then reads none of
-// the pass's live gating state (is_enabled, render style, appearance) and no
-// Mesh (doc/editor/editor.md "Frame phases and the render thread").
 // One function the SDF raymarch pass draws in a view (Sdf_raymarch_renderer::render_viewport()).
 class Sdf_raymarch_draw
 {
@@ -203,6 +196,13 @@ enum class Composition_prepare_scope : unsigned int {
     gating_only
 };
 
+// What Composition_pass::prepare() decided for one pass, one scene view and
+// one frame: the gating outcome, the inputs of the path the pass takes and,
+// for the bucket path, the prepared draws. Filled in the prepare phase (the
+// last M2 step, App_rendering::prepare_composition) and read by
+// Composition_pass::render() in the render phase, which then reads none of
+// the pass's live gating state (is_enabled, render style, appearance) and no
+// Mesh (doc/editor/editor.md "Frame phases and the render thread").
 class Composition_pass_prepared
 {
 public:

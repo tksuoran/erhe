@@ -116,10 +116,7 @@ public:
 };
 
 
-// The SDF raymarch preview (D11 of doc/plans/geometry_graph/sdf3d.md): the
-// functions the view's scene publishes (Geometry_graph_mesh_system), collected
-// with their node transforms in the prepare phase and drawn by
-// Sdf_raymarch_renderer::render_viewport() in the render phase.
+// The SDF raymarch viewport preview (doc/editor/geometry_nodes.md "Viewport preview").
 class Sdf_raymarch_composition_pass : public Composition_pass
 {
 public:

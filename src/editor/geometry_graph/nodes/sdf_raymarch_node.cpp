@@ -132,7 +132,8 @@ void Sdf_raymarch_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const std::shared_ptr<const erhe::sdf::Sdf_function> function = get_input(0).get_sdf_function();
-    const Sdf_box_plan plan = make_input_plan();
+    m_plan = make_input_plan();
+    const Sdf_box_plan& plan = m_plan;
     m_evaluated = true;
     if (!plan.has_function || plan.wrong_dimension || plan.too_small) {
         m_published.reset();
@@ -147,6 +148,7 @@ auto Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from) -> bool
         return false; // the shadow did not evaluate - the published input stands
     }
     from.m_evaluated = false;
+    m_plan      = from.m_plan;
     m_published = std::move(from.m_published);
     m_status    = Sdf_raymarch_status::pending;
     publish();
@@ -196,7 +198,7 @@ void Sdf_raymarch_node::imgui()
     ImGui::SetNextItemWidth(220.0f * content_scale());
     if (ImGui::DragFloat3("##size", &m_size.x, 0.01f, sdf_min_box_size, 1000.0f)) { mark_dirty(); }
 
-    const Sdf_box_plan plan = make_input_plan();
+    const Sdf_box_plan& plan = m_plan;
     if (plan.wrong_dimension) {
         ImGui::TextColored(c_warning_color, "%s", c_wrong_dimension_text);
     }
@@ -214,7 +216,7 @@ void Sdf_raymarch_node::imgui()
 auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
-    const Sdf_box_plan plan = make_input_plan();
+    const Sdf_box_plan& plan = m_plan;
     if (plan.wrong_dimension) {
         warnings.emplace_back(c_wrong_dimension_text);
     }

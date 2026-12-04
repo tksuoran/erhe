@@ -358,6 +358,20 @@ void Geometry_graph_node::build_preview_primitive(erhe::scene_renderer::Mesh_mem
     }
 }
 
+void Geometry_graph_node::mark_evaluated()
+{
+    m_evaluated_in_run = true;
+}
+
+void Geometry_graph_node::adopt_evaluation_state(Geometry_graph_node& from)
+{
+    if (!from.m_evaluated_in_run) {
+        return; // a clean shadow holds default state, not the live node's
+    }
+    from.m_evaluated_in_run = false;
+    take_evaluation_state(from);
+}
+
 void Geometry_graph_node::take_preview(Geometry_graph_node& from)
 {
     if (!from.m_preview_built) {

@@ -62,6 +62,10 @@ public:
     void on_removed_from_graph() override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
+    [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
+    // An sdf_raymarch node in the subgraph, or in a nested group; set by evaluate().
+    [[nodiscard]] auto has_sdf_raymarch() const -> bool;
 
     // Background evaluation support: a scene Output node inside a group
     // asset builds its evaluated products on the shadow clone's private
@@ -90,6 +94,7 @@ private:
     std::vector<std::shared_ptr<Geometry_graph_node>> m_subgraph_nodes;
     Group_input_node*                                 m_input_node {nullptr};
     Group_output_node*                                m_output_node{nullptr};
+    bool                                              m_has_sdf_raymarch{false}; // it never publishes from a subgraph
 };
 
 }

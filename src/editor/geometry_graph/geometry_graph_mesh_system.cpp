@@ -175,7 +175,7 @@ void Geometry_graph_mesh_system::release(Geometry_graph_mesh_entry& entry)
     entry.applied_revision = 0;
     if (!entry.sdf_raymarch_inputs.empty()) {
         entry.sdf_raymarch_inputs.clear();
-        update_sdf_raymarch_entry_count();
+        --m_sdf_raymarch_entry_count;
     }
     entry.applied_sdf_raymarch_revision = 0;
 }
@@ -186,18 +186,14 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(const Graph_mesh& graph_mesh
     if (revision == entry.applied_sdf_raymarch_revision) {
         return;
     }
+    const bool had_inputs = !entry.sdf_raymarch_inputs.empty();
     entry.sdf_raymarch_inputs           = graph_mesh.get_sdf_raymarch_inputs();
     entry.applied_sdf_raymarch_revision = revision;
-    update_sdf_raymarch_entry_count();
-}
-
-void Geometry_graph_mesh_system::update_sdf_raymarch_entry_count()
-{
-    m_sdf_raymarch_entry_count = 0;
-    for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
-        if (!entry.second.sdf_raymarch_inputs.empty()) {
-            ++m_sdf_raymarch_entry_count;
-        }
+    const bool has_inputs = !entry.sdf_raymarch_inputs.empty();
+    if (has_inputs && !had_inputs) {
+        ++m_sdf_raymarch_entry_count;
+    } else if (had_inputs && !has_inputs) {
+        --m_sdf_raymarch_entry_count;
     }
 }
 

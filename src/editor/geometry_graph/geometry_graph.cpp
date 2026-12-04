@@ -140,6 +140,7 @@ void Geometry_graph::evaluate()
         }
         log_graph_editor->trace("Geometry_graph: evaluating node '{}' {}", geometry_graph_node->get_name(), geometry_graph_node->get_log_id());
         geometry_graph_node->evaluate(*this);
+        geometry_graph_node->mark_evaluated();
         geometry_graph_node->clear_dirty();
         if (m_preview_mesh_memory != nullptr) {
             geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory);
@@ -176,6 +177,7 @@ void Geometry_graph::evaluate()
         }
         log_graph_editor->trace("Geometry_graph: evaluating node '{}' {}", geometry_graph_node->get_name(), geometry_graph_node->get_log_id());
         geometry_graph_node->evaluate(*this);
+        geometry_graph_node->mark_evaluated();
         geometry_graph_node->clear_dirty();
     }
 
