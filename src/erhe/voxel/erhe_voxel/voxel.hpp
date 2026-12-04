@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace erhe::geometry { class Geometry; }
 namespace erhe::sdf      { class Sdf_function; }
@@ -15,6 +16,15 @@ namespace erhe::voxel {
 
 class Grid_impl;
 class Function_rasterize_result;
+
+// Value storage of the NanoVDB grid made by Grid::to_nanovdb (doc/erhe/voxel.md "NanoVDB").
+enum class Nanovdb_value_type : unsigned int
+{
+    float32 = 0,
+    half16,
+    fp8,
+    fp16
+};
 
 // PicoGK-style level-set contract (doc/erhe/voxel.md):
 // uniform voxel size, axis-aligned linear transform, narrow-band signed
@@ -94,6 +104,8 @@ public:
     [[nodiscard]] auto get_volume            () const -> float; // world units cubed
     [[nodiscard]] auto get_active_voxel_count() const -> std::int64_t;
     [[nodiscard]] auto get_memory_usage      () const -> std::int64_t; // bytes
+    // The grid as a NanoVDB buffer in whole 32-bit words; cold path, allocates, safe to call concurrently on an unmodified grid.
+    [[nodiscard]] auto to_nanovdb(Nanovdb_value_type value_type) const -> std::vector<std::uint32_t>;
     [[nodiscard]] auto get_aabb              () const -> erhe::math::Aabb; // world units, empty if grid is empty
 
 private:

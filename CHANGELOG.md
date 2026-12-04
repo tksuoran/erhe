@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::voxel`: `Grid::to_nanovdb(Nanovdb_value_type)` returns the grid as a NanoVDB buffer in whole 32-bit words;
+  enum `Nanovdb_value_type` (`float32`, `half16`, `fp8`, `fp16`) (`doc/erhe/voxel.md` "NanoVDB").
 - `erhe::voxel`: `initialize_logging()` and `log_openvdb` (category `erhe.voxel.openvdb`); OpenVDB log output goes
   to erhe logging instead of `std::cerr` (`doc/erhe/voxel.md` "Logging").
 - `erhe::sdf`: `clamp_distance_min()` and `clamp_distance_shrunk()` (the trusted band of a tree node from its

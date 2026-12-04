@@ -122,6 +122,18 @@ stops when they differ, so after a pin bump the pinned file is copied over
 the vendored one. A change the header needs goes into the OpenVDB fork
 first.
 
+`Grid::to_nanovdb(value_type)` converts the grid with
+`nanovdb::tools::createNanoGrid` (checksum off, dithering off, default
+statistics). It is a cold path that allocates, and it is safe to call
+concurrently on a grid nothing writes. The result is whole 32-bit words with
+the grid at word 0, so consumers include no NanoVDB header; the words are
+not 32-byte aligned, so a CPU reader copies them to an aligned block first.
+The root and the internal nodes are dense tables, so even a small grid
+converts to about 2.5 MB. Measured worst `abs(NanoVDB - Grid::sample)` at
+voxel size 0.05 (`Nanovdb.sample_matches_grid`): `float32` 3e-7 voxel,
+`half16` 9e-4, `fp8` 1.1e-2, `fp16` 4e-5. NanoVDB's CPU sampler does not
+compile for `nanovdb::Half`, so a `half16` reader interpolates itself.
+
 ## Dependencies
 - OpenVDB (static core, PRIVATE; see top-level CMakeLists ERHE_VOXEL_LIBRARY block)
 - erhe::geometry (PUBLIC, `Geometry` in conversion API)
