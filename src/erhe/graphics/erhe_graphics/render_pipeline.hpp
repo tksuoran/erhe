@@ -54,11 +54,33 @@ public:
     [[nodiscard]] auto has_color_blend_attachments() const -> bool;
 };
 
+// The attachment formats of a render pass, values only (outlives the pass).
+class Render_pass_format
+{
+public:
+    unsigned int                            color_attachment_count   {0};
+    std::array<erhe::dataformat::Format, 4> color_attachment_formats {};
+    erhe::dataformat::Format                depth_attachment_format  {erhe::dataformat::Format::format_undefined};
+    erhe::dataformat::Format                stencil_attachment_format{erhe::dataformat::Format::format_undefined};
+    unsigned int                            sample_count             {1};
+    uint32_t                                view_mask                {0};
+    bool                                    fragment_density_map     {false};
+};
+
+[[nodiscard]] auto make_render_pass_format(const Render_pass_descriptor& descriptor) -> Render_pass_format;
+
+enum class Front_face_flip : unsigned int
+{
+    disabled = 0,
+    enabled
+};
+
 class Render_pipeline_create_info
 {
 public:
     // Helper: populate format fields from a Render_pass_descriptor
     void set_format_from_render_pass(const Render_pass_descriptor& desc);
+    void set_format                 (const Render_pass_format& format);
 
     [[nodiscard]] auto get_hash() const -> uint64_t;
 
@@ -156,14 +178,35 @@ public:
         const Color_blend_attachments*         color_blend_attachments = nullptr
     ) -> Render_pipeline*;
 
+    // Null when the variant does not exist; creates nothing. Any thread.
+    [[nodiscard]] auto find_pipeline_for(
+        const Render_pass_format&              format,
+        const Shader_stages*                   shader_stages,
+        const Vertex_input_state*              vertex_input,
+        const erhe::dataformat::Vertex_format* vertex_format,
+        Front_face_flip                        front_face_flip
+    ) const -> Render_pipeline*;
+
+    // Creates the variant when missing. Any thread; the same key gives the
+    // same variant as the Render_pass_descriptor overload.
+    [[nodiscard]] auto get_pipeline_for(
+        const Render_pass_format&              format,
+        const Shader_stages*                   shader_stages,
+        const Vertex_input_state*              vertex_input,
+        const erhe::dataformat::Vertex_format* vertex_format,
+        Front_face_flip                        front_face_flip
+    ) -> Render_pipeline*;
+
     [[nodiscard]] auto get_create_info() const -> const Base_render_pipeline_create_info&;
 
     // Direct access to the create info for reading topology etc.
     Base_render_pipeline_create_info data;
 
 private:
+    [[nodiscard]] auto get_variant(const Render_pipeline_create_info& create_info) -> Render_pipeline*;
+
     Device*                                                        m_device{nullptr};
-    std::mutex                                                     m_mutex;
+    mutable std::mutex                                             m_mutex;
     std::unordered_map<uint64_t, std::unique_ptr<Render_pipeline>> m_variants;
 };
 

@@ -21,31 +21,28 @@
 
 namespace erhe::graphics {
 
-void Render_pipeline_create_info::set_format_from_render_pass(const Render_pass_descriptor& desc)
+auto make_render_pass_format(const Render_pass_descriptor& desc) -> Render_pass_format
 {
-    color_attachment_count = 0;
-    color_attachment_formats.fill(erhe::dataformat::Format::format_undefined);
-    depth_attachment_format   = erhe::dataformat::Format::format_undefined;
-    stencil_attachment_format = erhe::dataformat::Format::format_undefined;
-    sample_count = 1;
-    view_mask    = desc.view_mask;
+    Render_pass_format format;
+    format.color_attachment_formats.fill(erhe::dataformat::Format::format_undefined);
+    format.view_mask = desc.view_mask;
     // FDM presence participates in render-pass compatibility on Vulkan
     // (VK_EXT_fragment_density_map). Identical for swapchain and off-screen
     // descriptors -- the actual texture is set on Render_pass_descriptor
     // regardless of swapchain/offscreen, so derive once up front.
-    fragment_density_map = (desc.fragment_density_map_texture != nullptr);
+    format.fragment_density_map = (desc.fragment_density_map_texture != nullptr);
 
     // Swapchain render passes: color/depth formats come from the swapchain, not textures
     if (desc.swapchain != nullptr) {
-        color_attachment_formats[0] = desc.swapchain->get_color_format();
-        color_attachment_count = 1;
+        format.color_attachment_formats[0] = desc.swapchain->get_color_format();
+        format.color_attachment_count = 1;
         erhe::dataformat::Format depth_fmt = desc.swapchain->get_depth_format();
         if (depth_fmt != erhe::dataformat::Format::format_undefined) {
-            depth_attachment_format = depth_fmt;
+            format.depth_attachment_format = depth_fmt;
         }
         // Swapchain depth may also come from an explicit depth attachment texture
         if (desc.depth_attachment.is_defined() && (desc.depth_attachment.texture != nullptr)) {
-            depth_attachment_format = desc.depth_attachment.texture->get_pixelformat();
+            format.depth_attachment_format = desc.depth_attachment.texture->get_pixelformat();
         }
         // Stencil format must be picked up too -- Metal validates that the
         // pipeline's stencil pixel format matches the framebuffer's, and a
@@ -53,9 +50,9 @@ void Render_pipeline_create_info::set_format_from_render_pass(const Render_pass_
         // d32_sfloat_s8_uint) will fail validation if the pipeline has
         // stencil_attachment_format == undefined.
         if (desc.stencil_attachment.is_defined() && (desc.stencil_attachment.texture != nullptr)) {
-            stencil_attachment_format = desc.stencil_attachment.texture->get_pixelformat();
+            format.stencil_attachment_format = desc.stencil_attachment.texture->get_pixelformat();
         }
-        return;
+        return format;
     }
 
 #if defined(ERHE_GRAPHICS_API_VULKAN)
@@ -66,13 +63,13 @@ void Render_pipeline_create_info::set_format_from_render_pass(const Render_pass_
     if (desc.surface != nullptr) {
         const erhe::dataformat::Format color_fmt = desc.surface->get_color_format();
         if (color_fmt != erhe::dataformat::Format::format_undefined) {
-            color_attachment_formats[0] = color_fmt;
-            color_attachment_count = 1;
+            format.color_attachment_formats[0] = color_fmt;
+            format.color_attachment_count = 1;
             const erhe::dataformat::Format depth_fmt = desc.surface->get_depth_format();
             if (depth_fmt != erhe::dataformat::Format::format_undefined) {
-                depth_attachment_format = depth_fmt;
+                format.depth_attachment_format = depth_fmt;
             }
-            return;
+            return format;
         }
     }
 #endif
@@ -81,35 +78,52 @@ void Render_pipeline_create_info::set_format_from_render_pass(const Render_pass_
     for (std::size_t i = 0; i < desc.color_attachments.size(); ++i) {
         const Render_pass_attachment_descriptor& att = desc.color_attachments[i];
         if (att.is_defined() && (att.texture != nullptr)) {
-            color_attachment_formats[color_attachment_count] = att.texture->get_pixelformat();
-            ++color_attachment_count;
+            format.color_attachment_formats[format.color_attachment_count] = att.texture->get_pixelformat();
+            ++format.color_attachment_count;
         }
     }
 
     if (desc.depth_attachment.is_defined() && (desc.depth_attachment.texture != nullptr)) {
-        depth_attachment_format = desc.depth_attachment.texture->get_pixelformat();
+        format.depth_attachment_format = desc.depth_attachment.texture->get_pixelformat();
         const int tex_sample_count = desc.depth_attachment.texture->get_sample_count();
         if (tex_sample_count > 0) {
-            sample_count = static_cast<unsigned int>(tex_sample_count);
+            format.sample_count = static_cast<unsigned int>(tex_sample_count);
         }
     }
     if (desc.stencil_attachment.is_defined() && (desc.stencil_attachment.texture != nullptr)) {
-        stencil_attachment_format = desc.stencil_attachment.texture->get_pixelformat();
+        format.stencil_attachment_format = desc.stencil_attachment.texture->get_pixelformat();
     }
 
     // Get sample count from color attachments if not set from depth
-    if (sample_count == 1) {
+    if (format.sample_count == 1) {
         for (std::size_t i = 0; i < desc.color_attachments.size(); ++i) {
             const Render_pass_attachment_descriptor& att = desc.color_attachments[i];
             if (att.is_defined() && (att.texture != nullptr)) {
                 const int tex_sample_count = att.texture->get_sample_count();
                 if (tex_sample_count > 1) {
-                    sample_count = static_cast<unsigned int>(tex_sample_count);
+                    format.sample_count = static_cast<unsigned int>(tex_sample_count);
                     break;
                 }
             }
         }
     }
+    return format;
+}
+
+void Render_pipeline_create_info::set_format(const Render_pass_format& format)
+{
+    color_attachment_count    = format.color_attachment_count;
+    color_attachment_formats  = format.color_attachment_formats;
+    depth_attachment_format   = format.depth_attachment_format;
+    stencil_attachment_format = format.stencil_attachment_format;
+    sample_count              = format.sample_count;
+    view_mask                 = format.view_mask;
+    fragment_density_map      = format.fragment_density_map;
+}
+
+void Render_pipeline_create_info::set_format_from_render_pass(const Render_pass_descriptor& desc)
+{
+    set_format(make_render_pass_format(desc));
 }
 
 // --- Render_pipeline ---
@@ -290,7 +304,11 @@ auto Base_render_pipeline::get_pipeline_for(
     }
 
     ci.set_format_from_render_pass(render_pass_desc);
+    return get_variant(ci);
+}
 
+auto Base_render_pipeline::get_variant(const Render_pipeline_create_info& ci) -> Render_pipeline*
+{
     const uint64_t hash = ci.get_hash();
 
     {
@@ -301,8 +319,8 @@ auto Base_render_pipeline::get_pipeline_for(
         }
     }
 
-    // Create new variant
-    auto pipeline = std::make_unique<Render_pipeline>(*m_device, ci);
+    // Created outside the lock; a racing creator of the same key loses and its variant is destroyed.
+    std::unique_ptr<Render_pipeline> pipeline = std::make_unique<Render_pipeline>(*m_device, ci);
     if (!pipeline->is_valid()) {
         return nullptr;
     }
@@ -310,6 +328,60 @@ auto Base_render_pipeline::get_pipeline_for(
     std::lock_guard<std::mutex> lock{m_mutex};
     auto [it, inserted] = m_variants.emplace(hash, std::move(pipeline));
     return it->second.get();
+}
+
+namespace {
+
+auto make_format_key(
+    const Base_render_pipeline_create_info& base,
+    const Render_pass_format&              format,
+    const Shader_stages*                   shader_stages,
+    const Vertex_input_state*              vertex_input,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Front_face_flip                  front_face_flip
+) -> Render_pipeline_create_info
+{
+    Render_pipeline_create_info ci{
+        .base          = base,
+        .shader_stages = shader_stages,
+        .vertex_input  = vertex_input,
+        .vertex_format = vertex_format
+    };
+    if (front_face_flip == Front_face_flip::enabled) {
+        ci.base.rasterization = ci.base.rasterization.with_winding_flip();
+    }
+    ci.set_format(format);
+    return ci;
+}
+
+} // namespace
+
+auto Base_render_pipeline::find_pipeline_for(
+    const Render_pass_format&              format,
+    const Shader_stages* const             shader_stages,
+    const Vertex_input_state* const        vertex_input,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Front_face_flip                  front_face_flip
+) const -> Render_pipeline*
+{
+    const uint64_t hash = make_format_key(data, format, shader_stages, vertex_input, vertex_format, front_face_flip).get_hash();
+    std::lock_guard<std::mutex> lock{m_mutex};
+    auto it = m_variants.find(hash);
+    return (it != m_variants.end()) ? it->second.get() : nullptr;
+}
+
+auto Base_render_pipeline::get_pipeline_for(
+    const Render_pass_format&              format,
+    const Shader_stages* const             shader_stages,
+    const Vertex_input_state* const        vertex_input,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Front_face_flip                  front_face_flip
+) -> Render_pipeline*
+{
+    if (m_device == nullptr) {
+        return nullptr;
+    }
+    return get_variant(make_format_key(data, format, shader_stages, vertex_input, vertex_format, front_face_flip));
 }
 
 auto Base_render_pipeline::get_create_info() const -> const Base_render_pipeline_create_info&

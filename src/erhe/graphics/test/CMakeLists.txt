@@ -186,6 +186,7 @@ if (_gpu_tests_supported)
         test_ray_query.cpp
         test_ray_query_attributes.cpp
         test_sdf_glsl.cpp
+        test_render_pipeline_variants.cpp
     )
 
     # GL-specific worker-context tests: worker-side texture upload and

@@ -1,0 +1,175 @@
+#include "gpu_test_fixture.hpp"
+
+#include "erhe_dataformat/vertex_format.hpp"
+#include "erhe_graphics/bind_group_layout.hpp"
+#include "erhe_graphics/render_pass.hpp"
+#include "erhe_graphics/render_pipeline.hpp"
+#include "erhe_graphics/shader_stages.hpp"
+#include "erhe_graphics/state/color_blend_state.hpp"
+#include "erhe_graphics/state/vertex_input_state.hpp"
+#include "erhe_graphics/texture.hpp"
+
+#include "erhe_graphics/enums.hpp"
+#include "erhe_graphics/fragment_output.hpp"
+#include "erhe_graphics/fragment_outputs.hpp"
+#include "erhe_graphics/device.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <vector>
+#include <memory>
+#include <string_view>
+#include <thread>
+
+namespace erhe::graphics::test {
+
+namespace {
+
+constexpr const char* c_vertex_source = R"glsl(
+void main()
+{
+    gl_Position = vec4(a_position, 0.0, 1.0);
+}
+)glsl";
+
+constexpr const char* c_fragment_source = R"glsl(
+void main()
+{
+    out_color = vec4(0.0, 1.0, 0.0, 1.0);
+}
+)glsl";
+
+} // namespace
+
+class Base_render_pipeline_variants : public Gpu_test
+{
+public:
+    void SetUp() override
+    {
+        Gpu_test::SetUp();
+        m_vertex_format.reset(new erhe::dataformat::Vertex_format{
+            erhe::dataformat::Vertex_stream{
+                0,
+                { erhe::dataformat::Vertex_attribute{
+                      .format      = erhe::dataformat::Format::format_32_vec2_float,
+                      .usage_type  = erhe::dataformat::Vertex_attribute_usage::position,
+                      .usage_index = 0
+                  } }
+            }
+        });
+        m_vertex_input = std::make_unique<Vertex_input_state>(device(), Vertex_input_state_data::make(*m_vertex_format));
+        m_layout = std::make_unique<Bind_group_layout>(
+            device(),
+            Bind_group_layout_create_info{
+                .bindings          = {},
+                .debug_label       = erhe::utility::Debug_label{"variants empty layout"},
+                .uses_texture_heap = false
+            }
+        );
+        m_fragment_outputs.reset(new Fragment_outputs{
+            { Fragment_output{ .name = "out_color", .type = Glsl_type::float_vec4, .location = 0 } }
+        });
+        Shader_stages_create_info shader_create_info{
+            .name             = "variants",
+            .fragment_outputs = m_fragment_outputs.get(),
+            .vertex_format    = m_vertex_format.get(),
+            .shaders = {
+                { Shader_type::vertex_shader,   std::string_view{c_vertex_source}   },
+                { Shader_type::fragment_shader, std::string_view{c_fragment_source} }
+            },
+            .bind_group_layout = m_layout.get()
+        };
+        Shader_stages_prototype prototype = build_shader_stages(device(), shader_create_info);
+        ASSERT_TRUE(prototype.is_valid());
+        m_shader_stages = std::make_unique<Shader_stages>(device(), std::move(prototype));
+
+        m_output = make_color_target(16, 16);
+        m_descriptor.color_attachments[0].texture       = m_output.get();
+        m_descriptor.color_attachments[0].load_action   = Load_action::Clear;
+        m_descriptor.color_attachments[0].store_action  = Store_action::Store;
+        m_descriptor.color_attachments[0].usage_before  = Image_usage_flag_bit_mask::transfer_src;
+        m_descriptor.color_attachments[0].layout_before = Image_layout::transfer_src_optimal;
+        m_descriptor.color_attachments[0].usage_after   = Image_usage_flag_bit_mask::transfer_src;
+        m_descriptor.color_attachments[0].layout_after  = Image_layout::transfer_src_optimal;
+        m_descriptor.render_target_width  = 16;
+        m_descriptor.render_target_height = 16;
+        m_descriptor.debug_label = erhe::utility::Debug_label{"variants"};
+
+        Base_render_pipeline_create_info base_create_info;
+        base_create_info.input_assembly                   = Input_assembly_state::triangle;
+        base_create_info.rasterization                    = Rasterization_state::cull_mode_none;
+        base_create_info.depth_stencil.depth_test_enable  = false;
+        base_create_info.depth_stencil.depth_write_enable = false;
+        base_create_info.bind_group_layout                = m_layout.get();
+        base_create_info.color_blend                      = &Color_blend_state::color_blend_disabled;
+        m_base = std::make_unique<Base_render_pipeline>(device(), base_create_info);
+        m_format = make_render_pass_format(m_descriptor);
+    }
+
+    void TearDown() override
+    {
+        m_base.reset();
+        m_shader_stages.reset();
+        Gpu_test::TearDown();
+    }
+
+    auto find(const Front_face_flip flip) const -> Render_pipeline*
+    {
+        return m_base->find_pipeline_for(m_format, m_shader_stages.get(), m_vertex_input.get(), m_vertex_format.get(), flip);
+    }
+
+    auto get(const Front_face_flip flip) -> Render_pipeline*
+    {
+        return m_base->get_pipeline_for(m_format, m_shader_stages.get(), m_vertex_input.get(), m_vertex_format.get(), flip);
+    }
+
+    std::unique_ptr<erhe::dataformat::Vertex_format> m_vertex_format;
+    std::unique_ptr<Vertex_input_state>              m_vertex_input;
+    std::unique_ptr<Bind_group_layout>               m_layout;
+    std::unique_ptr<Fragment_outputs>                m_fragment_outputs;
+    std::unique_ptr<Shader_stages>                   m_shader_stages;
+    std::shared_ptr<Texture>                         m_output;
+    Render_pass_descriptor                           m_descriptor;
+    Render_pass_format                               m_format;
+    std::unique_ptr<Base_render_pipeline>            m_base;
+};
+
+TEST_F(Base_render_pipeline_variants, find_is_null_before_and_equals_get_after)
+{
+    EXPECT_EQ(m_format.color_attachment_count, 1u);
+    EXPECT_EQ(find(Front_face_flip::disabled), nullptr);
+    EXPECT_EQ(find(Front_face_flip::disabled), nullptr);
+    Render_pipeline* created = get(Front_face_flip::disabled);
+    ASSERT_NE(created, nullptr);
+    EXPECT_EQ(find(Front_face_flip::disabled), created);
+    EXPECT_EQ(get(Front_face_flip::disabled), created);
+    EXPECT_EQ(find(Front_face_flip::enabled), nullptr);
+}
+
+TEST_F(Base_render_pipeline_variants, descriptor_overload_returns_the_same_variant)
+{
+    Render_pipeline* created = get(Front_face_flip::disabled);
+    ASSERT_NE(created, nullptr);
+    Render_pipeline* by_descriptor = m_base->get_pipeline_for(
+        m_descriptor, &Color_blend_state::color_blend_disabled, m_shader_stages.get(), m_vertex_input.get(), m_vertex_format.get()
+    );
+    EXPECT_EQ(by_descriptor, created);
+}
+
+TEST_F(Base_render_pipeline_variants, two_threads_creating_one_key_leave_one_variant)
+{
+    std::array<Render_pipeline*, 2> results{nullptr, nullptr};
+    {
+        std::thread t0{[&]() { results[0] = get(Front_face_flip::enabled); }};
+        std::thread t1{[&]() { results[1] = get(Front_face_flip::enabled); }};
+        t0.join();
+        t1.join();
+    }
+    ASSERT_NE(results[0], nullptr);
+    EXPECT_EQ(results[0], results[1]);
+    EXPECT_EQ(find(Front_face_flip::enabled), results[0]);
+    EXPECT_EQ(find(Front_face_flip::disabled), nullptr);
+}
+
+} // namespace erhe::graphics::test

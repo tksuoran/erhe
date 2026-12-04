@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `Render_pass_format` and `make_render_pass_format()`; `Front_face_flip`;
+  `Render_pipeline_create_info::set_format()` (`doc/erhe/graphics.md`).
+- `erhe::graphics`: `Base_render_pipeline::find_pipeline_for()` (no creation) and the `Render_pass_format` overload of
+  `get_pipeline_for()`, callable from any thread (`doc/erhe/graphics.md`).
 - `erhe::graphics`: `resolve_glsl_include()`; `Glsl_file_loader` resolves includes exactly as `Glsl_includer` does
   (`doc/erhe/graphics.md` "Shader includes").
 - `erhe::sdf`: `Sdf_glsl_emitter::find_library_function()`.
