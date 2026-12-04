@@ -746,6 +746,8 @@ After each commit the orchestrator removes the done unit's row from
 
 ## Later
 
+- The macOS list of D19 on MoltenVK (`build_xcode_vulkan`) and on the
+  Metal 4 backend (`build_xcode_metal4`); only Metal 3 has run it.
 - A compile error of an emitted source is fatal like every shader error
   (S22); a warning on the node needs a non-fatal path through the shader
   error callback.
