@@ -134,6 +134,19 @@ voxel size 0.05 (`Nanovdb.sample_matches_grid`): `float32` 3e-7 voxel,
 `half16` 9e-4, `fp8` 1.1e-2, `fp16` 4e-5. NanoVDB's CPU sampler does not
 compile for `nanovdb::Half`, so a `half16` reader interpolates itself.
 
+`res/shaders/erhe_pnanovdb.glsl` includes `pnanovdb/PNanoVDB.h` with
+`PNANOVDB_GLSL` over the read-only block `sdf_buffer { uint words[]; }` and
+gives `float erhe_pnanovdb_sample(int grid_byte_offset, vec3
+index_position)` (index = world position / voxel size) for the value type
+`ERHE_PNANOVDB_VALUE_TYPE` (0 - 3, the order of `Nanovdb_value_type`):
+NanoVDB's box-sampler trilinear interpolation through one read accessor,
+with a single lookup when all 8 corners lie in one tile or the background.
+It calls float functions only, so no `double` reaches a backend. Every
+global it declares starts with `erhe_pnanovdb_` or `ERHE_PNANOVDB_`.
+`Pnanovdb.sample_matches_grid` (`erhe_voxel_gpu_tests`) measures the worst
+difference from `Grid::sample` in voxels: `float32` 2e-6, `half16` 9.6e-4,
+`fp8` 1.1e-2, `fp16` 4.4e-5.
+
 ## Dependencies
 - OpenVDB (static core, PRIVATE; see top-level CMakeLists ERHE_VOXEL_LIBRARY block)
 - erhe::geometry (PUBLIC, `Geometry` in conversion API)

@@ -9,6 +9,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::graphics`: `Glsl_file_loader::process_string_includes()`; `Shader_stages_create_info::final_source()`
+  resolves the `#include "..."` lines of a string source (`doc/erhe/graphics.md` "Shader includes").
+- `res/shaders/erhe_pnanovdb.glsl`: `erhe_pnanovdb_sample()`, a NanoVDB grid sampler equal to
+  `erhe::voxel::Grid::sample` (`doc/erhe/voxel.md` "NanoVDB").
 - `erhe::sdf`: `Sdf_glsl_buffer_data`, `make_sdf_glsl_buffer_data()`, `Sdf_glsl_emitter::add_buffer_data()`, and
   `buffer_entries`, `buffer_word_count`, `buffer_key`, `over_buffer_capacity` on `Sdf_glsl_program` (`doc/erhe/sdf.md`
   "GLSL emitter").
@@ -675,6 +679,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::graphics`: `Glsl_file_loader` no longer expands `#include <...>`; such lines are left to the compiler.
+- OpenVDB pin `tksuoran/openvdb` tag `erhe-2026-12-04`: upstream master plus a `PNanoVDB.h` fix that lets it compile
+  as GLSL.
 - `erhe::sdf`: `Sdf_function::get_clamp_distance()` is the trusted band, which every tree node forwards from its
   children (`doc/erhe/sdf.md` "Trusted band"); 0 or less means a node's parameters use the band up.
 - `erhe::voxel`: `Grid_function::get_lipschitz()` reports sqrt(3), the bound of trilinear sampling; `from_function()`

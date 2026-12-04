@@ -1,0 +1,54 @@
+#pragma once
+
+// The point set the NanoVDB tests sample a grid at (Nanovdb.*, Pnanovdb.*).
+
+#include "erhe_voxel/voxel.hpp"
+
+#include <glm/glm.hpp>
+
+#include <random>
+#include <vector>
+
+namespace erhe::voxel::test {
+
+[[nodiscard]] inline auto make_nanovdb_test_points(const Grid& grid) -> std::vector<glm::vec3>
+{
+    const float voxel_size = grid.get_voxel_size();
+    const float band       = grid.get_background();
+    std::vector<glm::vec3> points;
+
+    // Cell faces and voxel centers, negative coordinates included.
+    for (int i = -3; i <= 3; ++i) {
+        for (int j = -2; j <= 2; ++j) {
+            for (int k = -2; k <= 2; ++k) {
+                points.push_back(voxel_size * glm::vec3{static_cast<float>(i) + 0.5f, static_cast<float>(j), static_cast<float>(k) + 0.5f});
+                points.push_back(voxel_size * glm::vec3{static_cast<float>(i), static_cast<float>(j) + 0.5f, static_cast<float>(k)});
+            }
+        }
+    }
+    // Leaf (8), lower node (128) and upper node (4096) borders on both sides.
+    for (const int border : {8, 16, 128, -8, -128}) {
+        for (const float d : {-0.5f, -0.001f, 0.0f, 0.001f, 0.5f}) {
+            const float b = (static_cast<float>(border) + d) * voxel_size;
+            points.push_back(glm::vec3{b, 0.0f, 0.0f});
+            points.push_back(glm::vec3{0.0f, b, 0.0f});
+            points.push_back(glm::vec3{0.0f, 0.0f, b});
+            points.push_back(glm::vec3{b, b, 0.0f});
+        }
+    }
+    // Seeded points, the box grown by twice the band reaches outside the band.
+    const erhe::math::Aabb box = grid.get_aabb();
+    const glm::vec3 lo = box.min - glm::vec3{2.0f * band};
+    const glm::vec3 hi = box.max + glm::vec3{2.0f * band};
+    std::mt19937 rng{12345};
+    std::uniform_real_distribution<float> unit{0.0f, 1.0f};
+    for (int n = 0; n < 4000; ++n) {
+        points.push_back(lo + (hi - lo) * glm::vec3{unit(rng), unit(rng), unit(rng)});
+    }
+    // Far outside.
+    points.push_back(glm::vec3{100.0f, -100.0f, 50.0f});
+    points.push_back(glm::vec3{-1000.0f, 3.0f, -7.0f});
+    return points;
+}
+
+} // namespace erhe::voxel::test

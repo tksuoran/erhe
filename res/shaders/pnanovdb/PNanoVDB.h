@@ -1130,7 +1130,7 @@ PNANOVDB_FORCE_INLINE void pnanovdb_write_vec3(pnanovdb_buf_t buf, pnanovdb_addr
 #define PNANOVDB_GRID_TYPE_UINT8 26
 #define PNANOVDB_GRID_TYPE_END 27
 
-#define PNANOVDB_GRID_TYPE_CAP 32
+#define PNANOVDB_GRID_TYPE_CAP (PNANOVDB_GRID_TYPE_END + 1) // GLSL requires one initializer per element
 
 #define PNANOVDB_GRID_CLASS_UNKNOWN 0
 #define PNANOVDB_GRID_CLASS_LEVEL_SET 1     // narrow band level set, e.g. SDF

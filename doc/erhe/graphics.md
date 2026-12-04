@@ -714,6 +714,20 @@ before it (no render encoder open).
   through the heap's), so every render pipeline qualifies. The other
   backends ignore the field.
 
+## Shader includes
+
+`Glsl_file_loader` expands the `#include "..."` lines of a shader source:
+a file's includes resolve against the directory of the top file, then
+against `extra_include_paths`. A shader given as a source string goes
+through the same expansion in `Shader_stages_create_info::final_source()`
+(`Glsl_file_loader::process_string_includes`), on every backend, with its
+includes resolved as given (relative to the working directory) and then
+against `extra_include_paths`; a string without includes is emitted
+unchanged. An `#include <...>` line is never expanded: it is left to the
+compiler's preprocessor, so it may only sit in a group the preprocessor
+skips (as the C-only includes of `PNanoVDB.h` do). The loader expands
+includes without evaluating `#if`.
+
 ## SPIR-V debug info
 
 `Glslang_shader_stages` picks the SPIR-V debug info before it compiles

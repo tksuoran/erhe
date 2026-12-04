@@ -61,9 +61,10 @@ auto Glsl_file_loader::process_includes(std::size_t source_string_index, const s
                     while (isspace(*p)) {
                         ++p;
                     }
-                    bool open_quotation     = *p == '"';
-                    bool open_angle_bracket = *p == '<';
-                    if (open_quotation || open_angle_bracket) {
+                    // Only quoted includes are erhe's; an angle-bracket include is left to the
+                    // compiler's preprocessor, which sees it only in a skipped group (PNanoVDB.h).
+                    const bool open_quotation = *p == '"';
+                    if (open_quotation) {
                         ++p;
                         const char* path_start = p;
                         std::size_t path_length = 0;
@@ -77,13 +78,13 @@ auto Glsl_file_loader::process_includes(std::size_t source_string_index, const s
                             ++p;
                             ++path_length;
                         }
-                        bool close_quotation = open_quotation && (*p == '"');
-                        bool close_angle_bracket = open_angle_bracket && (*p == '>');
-                        if (close_quotation || close_angle_bracket) {
+                        if (*p == '"') {
                             std::string filename{path_start, path_length};
-                            ERHE_VERIFY(!m_source_string_index_to_path.empty());
-                            const std::filesystem::path first = m_source_string_index_to_path.front();
-                            const std::filesystem::path directory = first.parent_path();
+                            // A string source has no directory: its includes resolve as given, then
+                            // against the extra include paths. A file's resolve against the top file.
+                            const std::filesystem::path directory = m_include_stack.empty()
+                                ? std::filesystem::path{}
+                                : m_source_string_index_to_path.front().parent_path();
                             const std::filesystem::path path = directory / filename;
 
                             // Log include operation
@@ -92,7 +93,7 @@ auto Glsl_file_loader::process_includes(std::size_t source_string_index, const s
                                 for (std::size_t i = 1, end = m_include_stack.size(); i < end; ++i) {
                                     lss << "    ";
                                 }
-                                lss << fmt::format("{} includes {}", m_include_stack.back().string(), path.string());
+                                lss << fmt::format("{} includes {}", m_include_stack.empty() ? std::string{"source string"} : m_include_stack.back().string(), path.string());
                                 log_glsl->trace(lss.str());
                             }
 
@@ -142,6 +143,16 @@ auto Glsl_file_loader::process_includes(std::size_t source_string_index, const s
     }
     sb.append(span_start, head);
     return sb;
+}
+
+auto Glsl_file_loader::process_string_includes(
+    const std::string&                        source,
+    const std::vector<std::filesystem::path>& extra_include_paths
+) -> std::string
+{
+    ERHE_VERIFY(m_include_stack.empty());
+    m_extra_include_paths = extra_include_paths;
+    return process_includes(0, source);
 }
 
 auto Glsl_file_loader::read_shader_source_file(

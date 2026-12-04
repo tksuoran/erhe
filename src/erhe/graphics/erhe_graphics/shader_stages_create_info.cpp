@@ -532,7 +532,19 @@ auto Shader_stages_create_info::final_source(
     }
 
     if (!shader.source.empty()) {
-        sb << shader.source;
+        // Includes as for a file (the glslang includer resolves them again on Vulkan and Metal).
+        Glsl_file_loader loader{graphics_device};
+        const std::string source = loader.process_string_includes(shader.source, extra_include_paths);
+        if (loader.get_file_paths().empty()) {
+            sb << shader.source;
+        } else {
+            sb << "#line 1 0\n" << source;
+            if (paths != nullptr) {
+                for (const std::filesystem::path& path : loader.get_file_paths()) {
+                    paths->push_back(path);
+                }
+            }
+        }
         if (shader.source.back() != '\n') {
             sb << '\n';
         }

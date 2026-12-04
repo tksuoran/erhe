@@ -301,13 +301,15 @@ endif ()
 
     # Static OpenVDB core in its minimal configuration: TBB is the only
     # dependency (delayed loading OFF drops Boost; ZLib/Zstd only compress
-    # .vdb files). The fork tag marks an unmodified upstream master commit:
-    # releases v13.1.0..v14.0.0 break as a subproject; the first release with
-    # upstream PR #2416 obsoletes the fork. doc/plans/geometry_graph/openvdb_sdf.md.
+    # .vdb files). The fork tag is upstream master f28614d90 (releases
+    # v13.1.0..v14.0.0 break as a subproject; the first release with upstream
+    # PR #2416 fixes that) plus one commit that sizes the PNanoVDB.h grid type
+    # tables by PNANOVDB_GRID_TYPE_END + 1, which GLSL needs. A release with
+    # both obsoletes the fork. doc/erhe/voxel.md "NanoVDB".
     CPMAddPackage(
         NAME              openvdb
         VERSION           14.0.0
-        GIT_TAG           erhe-2026-12-03
+        GIT_TAG           erhe-2026-12-04
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY tksuoran/openvdb
         OPTIONS
