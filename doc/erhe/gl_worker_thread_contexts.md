@@ -226,15 +226,18 @@ next tick.
 - Producer (worker), at each publication point: `fence_sync` then `flush`
   (the flush is what submits the fence -- `glWaitSync` does not flush the
   producing context, so an unflushed fence may never signal). The sync +
-  consumed flag live on the impl (`Gl_publication_sync` on `Buffer_impl` /
-  `Texture_impl`); null for main-created objects. A later publication on the
+  consumed flag live on the impl (`Gl_publication_sync` on `Buffer_impl`,
+  `Texture_impl` and `Shader_stages_impl`); null for main-created objects. A later publication on the
   same context may replace an unconsumed sync.
 - Consumer (main thread), before first use: `wait_publication()` --
   server-side `glWaitSync`, delete, mark consumed. Once per object, not per
   use -- one consumer per object: the first wait consumes the sync, so a
   handoff chain longer than producer-to-one-consumer needs re-publication.
   The waits sit in `upload_to_buffer`, `set_sampled_image`,
-  `set_storage_image`, `Texture_heap` allocate, and every blit-encoder
+  `set_storage_image`, `Texture_heap` allocate,
+  `Shader_stages_tracker::execute()` (the program's first use by a render
+  or compute encoder, through `set_render_pipeline`,
+  `set_render_pipeline_state` or `set_compute_pipeline*`), and every blit-encoder
   method, which waits on each buffer / texture / attachment it reads or
   writes (a null-check no-op for main-created objects) -- so blit-path
   consumption of a worker-created object is ordered without relying on an
@@ -242,7 +245,13 @@ next tick.
 - Publication points: buffer storage (`allocate_storage`, once per pool
   block -- rare), texture storage, each texture upload **method** (once per
   method call, not per `*_sub_image_*` inside the mip / cube-face loops),
-  and a worker `blit_framebuffer`'s destination. **This is a rule about
+  a worker `blit_framebuffer`'s destination, and a program: the end of
+  `Shader_stages_prototype_impl::post_link()` once the link status is read
+  and the GLSL < 4.30 uniform setup is done; the sync moves into the
+  `Shader_stages_impl`, which re-publishes after writing its debug label on
+  a worker (on the main context it waits before writing the label); the
+  placeholder `Shader_stages` of a failed build publishes after its label
+  on a worker. A program built on the main context has no sync. **This is a rule about
   producers, not a fixed list**: every operation legalized for workers that
   writes a shared object is a publication point.
 - The spec's rule 4 (consumer must attach / re-attach): vertex / index
@@ -354,6 +363,9 @@ repeatable tests runnable on the OpenGL `build_tests` tree and under ASAN
   enqueue survives the drain -- the name IS recycled on this driver, so
   the epoch guard and the pending-scrub elision suspension are exercised
   for real.
+- **Worker-linked program**: a program compiled and linked on a worker
+  context draws a full-target triangle through a main-context render
+  encoder; every texel is read back.
 - **The guard**: a death test proves off-scope worker creation dies on
   `HAS_CONTEXT` instead of faulting in the driver.
 

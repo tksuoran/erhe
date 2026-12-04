@@ -4,6 +4,7 @@
 #include "erhe_graphics/glsl_format_source.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/gl/gl_context_index.hpp"
 #include "erhe_graphics/gl/gl_device.hpp"
 #include "erhe_graphics/gl/gl_debug.hpp"
 #include "erhe_graphics/gl/gl_helpers.hpp"
@@ -700,6 +701,11 @@ void Shader_stages_prototype_impl::post_link()
                 const std::string f_source = format_source(source);
                 log_glsl->info("\n{}", f_source);
             }
+        }
+
+        // Publication point: the link and the uniform setup above, before the program escapes the worker.
+        if (gl_thread_is_worker_context()) {
+            m_publication_sync.publish_from_worker();
         }
     }
     m_prelink_shaders.clear();

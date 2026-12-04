@@ -1,5 +1,6 @@
 // GL-specific worker-context tests: worker-side texture create + upload,
-// worker-side blit-encoder writes, and context-index introspection. See
+// worker-side blit-encoder writes, a worker-linked program drawing on main,
+// and context-index introspection. See
 // doc/erhe/gl_worker_thread_contexts.md and doc/erhe/graphics_test_coverage.md.
 //
 // This file is added to the target only on the OpenGL backend (CMake); it
@@ -11,12 +12,18 @@
 #include "gpu_test_fixture.hpp"
 #include "gpu_test_environment.hpp"
 
+#include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/scoped_worker_context.hpp"
+#include "erhe_graphics/shader_stages.hpp"
+#include "erhe_graphics/fragment_output.hpp"
+#include "erhe_graphics/fragment_outputs.hpp"
+#include "erhe_graphics/render_command_encoder.hpp"
 #include "erhe_graphics/render_pass.hpp"
+#include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/scoped_container_access.hpp"
 #include "erhe_graphics/state/vertex_input_state.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -29,11 +36,13 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -45,6 +54,23 @@ constexpr int texture_width  = 8;
 constexpr int texture_height = 8;
 constexpr std::size_t bytes_per_row  = static_cast<std::size_t>(texture_width) * 4u;
 constexpr std::size_t texture_bytes  = bytes_per_row * static_cast<std::size_t>(texture_height);
+
+// Oversized triangle covering the whole viewport.
+constexpr const char* c_fullscreen_vertex_source = R"glsl(
+void main()
+{
+    vec2 positions[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+    gl_Position = vec4(positions[gl_VertexID], 0.0, 1.0);
+}
+)glsl";
+
+// Exact in unorm8: 0.2, 0.4, 0.8 are 51, 102, 204.
+constexpr const char* c_constant_fragment_source = R"glsl(
+void main()
+{
+    out_color = vec4(0.2, 0.4, 0.8, 1.0);
+}
+)glsl";
 
 void fill_pixel_pattern(std::vector<std::uint8_t>& bytes)
 {
@@ -615,6 +641,101 @@ TEST_F(Worker_context_gl_test, main_written_staging_consumed_by_worker)
 
     const std::vector<std::uint8_t> actual = read_texture_rgba8(*texture);
     ASSERT_EQ(actual, expected);
+}
+
+// T15: a program compiled and linked on a worker context draws on the main
+// context; the main render encoder's first use waits on its publication.
+TEST_F(Worker_context_gl_test, worker_linked_program_draws_on_main)
+{
+    require_worker_contexts();
+
+    constexpr int size = 16;
+
+    const erhe::graphics::Bind_group_layout empty_layout{
+        device(),
+        erhe::graphics::Bind_group_layout_create_info{
+            .bindings          = {},
+            .debug_label       = erhe::utility::Debug_label{"T15 empty layout"},
+            .uses_texture_heap = false
+        }
+    };
+    const erhe::graphics::Fragment_outputs fragment_outputs{
+        { erhe::graphics::Fragment_output{ .name = "out_color", .type = erhe::graphics::Glsl_type::float_vec4, .location = 0 } }
+    };
+
+    std::unique_ptr<erhe::graphics::Shader_stages> shader_stages{};
+    std::thread worker{
+        [&]() {
+            erhe::graphics::Scoped_worker_context worker_context{device()};
+            erhe::graphics::Shader_stages_create_info create_info{
+                .name             = "t15_worker_program",
+                .fragment_outputs = &fragment_outputs,
+                .no_vertex_input  = true,
+                .shaders = {
+                    { erhe::graphics::Shader_type::vertex_shader,   std::string_view{c_fullscreen_vertex_source} },
+                    { erhe::graphics::Shader_type::fragment_shader, std::string_view{c_constant_fragment_source} }
+                },
+                .bind_group_layout = &empty_layout
+            };
+            erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(device(), create_info);
+            if (prototype.is_valid()) {
+                shader_stages = std::make_unique<erhe::graphics::Shader_stages>(device(), std::move(prototype));
+            }
+        }
+    };
+    worker.join();
+    ASSERT_TRUE(shader_stages) << "worker program failed to compile/link";
+    ASSERT_TRUE(shader_stages->is_valid());
+
+    const std::shared_ptr<erhe::graphics::Texture> color_target = make_color_target(size, size);
+    erhe::graphics::Render_pass_descriptor descriptor{};
+    descriptor.color_attachments[0].texture       = color_target.get();
+    descriptor.color_attachments[0].clear_value   = std::array<double, 4>{ 0.0, 0.0, 0.0, 1.0 };
+    descriptor.color_attachments[0].load_action   = erhe::graphics::Load_action::Clear;
+    descriptor.color_attachments[0].store_action  = erhe::graphics::Store_action::Store;
+    descriptor.color_attachments[0].usage_before  = erhe::graphics::Image_usage_flag_bit_mask::transfer_src;
+    descriptor.color_attachments[0].layout_before = erhe::graphics::Image_layout::transfer_src_optimal;
+    descriptor.color_attachments[0].usage_after   = erhe::graphics::Image_usage_flag_bit_mask::transfer_src;
+    descriptor.color_attachments[0].layout_after  = erhe::graphics::Image_layout::transfer_src_optimal;
+    descriptor.render_target_width  = size;
+    descriptor.render_target_height = size;
+    descriptor.debug_label = erhe::utility::Debug_label{"T15 pass"};
+
+    erhe::graphics::Render_pipeline_create_info pipeline_create_info;
+    pipeline_create_info.base.input_assembly                    = erhe::graphics::Input_assembly_state::triangle;
+    pipeline_create_info.base.rasterization                     = erhe::graphics::Rasterization_state::cull_mode_none;
+    pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
+    pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
+    pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
+    pipeline_create_info.base.bind_group_layout                 = &empty_layout;
+    pipeline_create_info.base.color_blend                       = &erhe::graphics::Color_blend_state::color_blend_disabled;
+    pipeline_create_info.shader_stages                          = shader_stages.get();
+    pipeline_create_info.vertex_input                           = nullptr;
+    pipeline_create_info.set_format_from_render_pass(descriptor);
+    const erhe::graphics::Render_pipeline pipeline{device(), pipeline_create_info};
+    ASSERT_TRUE(pipeline.is_valid());
+
+    submit_and_wait(
+        [&](erhe::graphics::Command_buffer& command_buffer) {
+            erhe::graphics::Render_pass              render_pass{device(), descriptor};
+            erhe::graphics::Render_command_encoder   encoder = device().make_render_command_encoder(command_buffer);
+            const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
+            encoder.set_viewport_rect(0, 0, size, size);
+            encoder.set_scissor_rect (0, 0, size, size);
+            encoder.set_bind_group_layout(&empty_layout);
+            encoder.set_render_pipeline(pipeline);
+            encoder.draw_primitives(erhe::graphics::Primitive_type::triangle, 0, 3);
+        }
+    );
+
+    const std::vector<std::uint8_t> pixels = read_texture_rgba8(*color_target);
+    ASSERT_EQ(pixels.size(), static_cast<std::size_t>(size * size * 4));
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        ASSERT_EQ(pixels[i + 0], 51u)  << "texel " << (i / 4);
+        ASSERT_EQ(pixels[i + 1], 102u) << "texel " << (i / 4);
+        ASSERT_EQ(pixels[i + 2], 204u) << "texel " << (i / 4);
+        ASSERT_EQ(pixels[i + 3], 255u) << "texel " << (i / 4);
+    }
 }
 
 // T14: the guard actually guards - GPU work from a thread with NO worker

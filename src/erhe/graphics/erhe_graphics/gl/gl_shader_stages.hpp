@@ -61,6 +61,7 @@ private:
     std::map<std::string, Shader_resource, std::less<>> m_resources;
     std::map<unsigned int, std::string>                 m_final_sources;
     std::vector<std::filesystem::path>                  m_paths;
+    Gl_publication_sync                                 m_publication_sync; // set when linked on a worker context
 #if defined(ERHE_SPIRV)
     Glslang_shader_stages                               m_glslang_shader_stages;
 #endif
@@ -82,12 +83,19 @@ public:
     [[nodiscard]] auto is_valid            () const -> bool;
     [[nodiscard]] auto get_bind_group_layout() const -> const Bind_group_layout*;
 
+    // Consumer half of the publication of a program linked on a worker context
+    // (doc/erhe/gl_worker_thread_contexts.md); a no-op once consumed or for main-built programs.
+    void wait_publication() const;
+
 private:
-    Device&                m_device;
-    Gl_program             m_handle;
-    std::string            m_name;
-    bool                   m_is_valid{false};
-    std::vector<Gl_shader> m_attached_shaders;
+    void publish_if_worker();
+
+    Device&                     m_device;
+    Gl_program                  m_handle;
+    std::string                 m_name;
+    bool                        m_is_valid{false};
+    std::vector<Gl_shader>      m_attached_shaders;
+    mutable Gl_publication_sync m_publication_sync; // mutable: consumed through const Shader_stages&
 };
 
 class Shader_stages_impl_hash

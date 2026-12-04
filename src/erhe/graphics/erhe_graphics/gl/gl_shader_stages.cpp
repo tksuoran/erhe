@@ -1,4 +1,5 @@
 #include "erhe_graphics/gl/gl_shader_stages.hpp"
+#include "erhe_graphics/gl/gl_context_index.hpp"
 #include "erhe_graphics/gl/gl_device.hpp"
 #include "erhe_gl/wrapper_functions.hpp"
 #include "erhe_profile/profile.hpp"
@@ -20,6 +21,7 @@ Shader_stages_impl::Shader_stages_impl(Device& device, const std::string& failed
     if (m_device.get_info().use_debug_output) {
         gl::object_label(gl::Object_identifier::program, gl_name(), -1, label.c_str());
     }
+    publish_if_worker();
 }
 
 Shader_stages_impl::Shader_stages_impl(Shader_stages_impl&& from) noexcept
@@ -28,6 +30,7 @@ Shader_stages_impl::Shader_stages_impl(Shader_stages_impl&& from) noexcept
     , m_name            {std::move(from.m_name)            }
     , m_is_valid        {from.m_is_valid                   }
     , m_attached_shaders{std::move(from.m_attached_shaders)}
+    , m_publication_sync{std::move(from.m_publication_sync)}
 {
 }
 
@@ -38,6 +41,7 @@ Shader_stages_impl& Shader_stages_impl::operator=(Shader_stages_impl&& from) noe
         m_name             = std::move(from.m_name)            ;
         m_is_valid         = from.m_is_valid                   ;
         m_attached_shaders = std::move(from.m_attached_shaders);
+        m_publication_sync = std::move(from.m_publication_sync);
     }
     return *this;
 }
@@ -83,14 +87,32 @@ void Shader_stages_impl::reload(Shader_stages_prototype&& prototype)
     }
 
     ERHE_VERIFY(!prototype.name().empty());
-    m_name     = prototype.name();
-    m_handle   = std::move(prototype.get_impl().m_handle);
-    m_is_valid = true;
+    m_name             = prototype.name();
+    m_handle           = std::move(prototype.get_impl().m_handle);
+    m_publication_sync = std::move(prototype.get_impl().m_publication_sync);
+    m_is_valid         = true;
 
     if (m_device.get_info().use_debug_output) {
+        // The label touches the program: the main context waits first, a worker re-publishes after.
+        if (gl_thread_is_main_context()) {
+            wait_publication();
+        }
         const std::string label = fmt::format("(P:{}) {}{}", gl_name(), m_name, prototype.is_valid() ? "" : " (Failed)");
         gl::object_label(gl::Object_identifier::program, gl_name(), -1, label.c_str());
+        publish_if_worker();
     }
+}
+
+void Shader_stages_impl::publish_if_worker()
+{
+    if (gl_thread_is_worker_context()) {
+        m_publication_sync.publish_from_worker();
+    }
+}
+
+void Shader_stages_impl::wait_publication() const
+{
+    m_publication_sync.wait_and_consume();
 }
 
 auto operator==(const Shader_stages_impl& lhs, const Shader_stages_impl& rhs) noexcept -> bool
@@ -111,6 +133,10 @@ void Shader_stages_tracker::reset()
 
 void Shader_stages_tracker::execute(const Shader_stages* state)
 {
+    if (state != nullptr) {
+        // Before the cache check: a recycled name may match m_last.
+        state->get_impl().wait_publication();
+    }
     unsigned int name = (state != nullptr) ? state->get_impl().gl_name() : 0;
     if (m_last == name) {
         return;
