@@ -8,7 +8,11 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
+namespace erhe::primitive { class Material; }
 namespace erhe::sdf { class Sdf_function; }
 
 namespace editor {
@@ -77,9 +81,18 @@ public:
     // both to the owning Graph_mesh; nothing when the shadow did not evaluate.
     void take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer);
 
+    // Main thread: the name of the material each id shades with, the hosting scene's default
+    // material for a null one ("" when there is none); get_geometry_graph reports them.
+    [[nodiscard]] auto get_material_names() const -> std::vector<std::string>;
+
 private:
     [[nodiscard]] auto make_input_plan() const -> Sdf_box_plan;
     void publish();
+    // The published material of the id, the hosting scene's default material for a null one.
+    [[nodiscard]] auto get_effective_material(std::size_t index) const -> std::shared_ptr<erhe::primitive::Material>;
+    // The first id whose material's BxDF model differs from that of id 0, which shades every id (O7 of
+    // doc/plans/geometry_graph/sdf_raymarch_material_shading.md).
+    [[nodiscard]] auto find_mixed_bxdf_index() const -> std::optional<std::size_t>;
 
     float                                     m_voxel_size{0.05f};
     bool                                      m_auto_box  {true};

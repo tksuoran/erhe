@@ -197,6 +197,25 @@ not publish; the group node shows a warning when its subgraph holds one.
 the meshed silhouettes of one function and checks that an undone parameter
 edit gives the same image.
 
+**Materials of the raymarched function.** `sdf_raymarch` has a function
+input and eight single-link inputs `material 0` .. `material 7`; the id a
+function returns (`sdf3d_color`) selects one. An unlinked pin takes the
+material of `material 0`, and with that one unlinked, the default material
+of the bound node's scene. On each revision change of the published sources
+the mesh system makes the materials of each bound entry members of the
+scene's forward `Material_set` (`Scene_root::get_material_set()`) under the
+entry's own object key, keeps their slots in the entry and releases them
+when the entry drops its sources; every `Sdf_raymarch_draw` carries the
+slots and the material pointers. The SDF pass therefore binds the forward
+set, also when the fill passes draw through draw lists. `material 0`'s BxDF
+model shades every id; a linked material of another model gives a node
+warning naming both materials and both models. `get_geometry_graph` reports
+a sink's `material_names` (eight names, the default material included), a
+material payload as `{"type": "material", "name": ...}` and, for an
+`sdf_function` payload, `probe_ids` beside `probe_distances`.
+`scripts/sdf_function_verify.py --only-materials` checks the pins, the
+names, the warning, undo and save / load.
+
 **No popups inside the node canvas.** ImGui `Combo` cannot be used inside
 ax::NodeEditor, so enum parameters use arrow-stepper widgets
 (`imgui_index_stepper` of `graph_editor/graph_editor_widgets.hpp`).

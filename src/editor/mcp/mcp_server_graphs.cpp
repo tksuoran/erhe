@@ -15,6 +15,7 @@
 #include "geometry_graph/geometry_graph_operations.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "graph/node_properties.hpp"
 #include "graph_editor/graph_link_routing.hpp"
 #include "operations/item_insert_remove_operation.hpp"
@@ -139,8 +140,11 @@ namespace {
         };
         erhe::sdf::Sdf_scratch scratch;
         json probe_distances = json::array();
+        json probe_ids       = json::array(); // the material id at each probe point
         for (const glm::vec3& point : c_probe_points) {
-            probe_distances.push_back(function->evaluate_point(point, scratch).x);
+            const glm::vec2 sample = function->evaluate_point(point, scratch);
+            probe_distances.push_back(sample.x);
+            probe_ids.push_back(sample.y);
         }
         const erhe::math::Aabb bounds = function->get_bounds();
         json result{
@@ -148,7 +152,8 @@ namespace {
             {"dimension",       function->get_dimension()},
             {"exact",           function->is_exact()},
             {"bounded",         !erhe::sdf::is_unbounded(bounds)},
-            {"probe_distances", probe_distances}
+            {"probe_distances", probe_distances},
+            {"probe_ids",       probe_ids}
         };
         const float clamp_distance = function->get_clamp_distance();
         if (std::isfinite(clamp_distance)) {
@@ -159,6 +164,10 @@ namespace {
             result["bounds_max"] = {bounds.max.x, bounds.max.y, bounds.max.z};
         }
         return result;
+    }
+    if (std::holds_alternative<std::shared_ptr<erhe::primitive::Material>>(payload.value)) {
+        const std::shared_ptr<erhe::primitive::Material> material = payload.get_material();
+        return json{{"type", "material"}, {"name", material ? json(material->get_name()) : json(nullptr)}};
     }
     if (!payload.has_value()) {
         return json{{"type", "empty"}};
@@ -199,6 +208,11 @@ namespace {
     const std::vector<std::string> warnings = node.get_warnings();
     if (!warnings.empty()) {
         result["warnings"] = warnings;
+    }
+    // The material each id of the sink shades with (doc/editor/geometry_nodes.md "Viewport preview").
+    const Sdf_raymarch_node* raymarch_node = dynamic_cast<const Sdf_raymarch_node*>(&node);
+    if (raymarch_node != nullptr) {
+        result["material_names"] = raymarch_node->get_material_names();
     }
     return result;
 }

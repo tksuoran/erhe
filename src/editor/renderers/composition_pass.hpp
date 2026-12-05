@@ -188,6 +188,9 @@ public:
     glm::mat4                   world_from_local{1.0f};
     Sdf_raymarch_source         source;
     const Sdf_raymarch_program* program{nullptr};
+    // Forward Material_set slots and materials by id, the default material in place of a null one.
+    std::array<uint32_t, sdf_raymarch_material_count>                         material_slots{};
+    std::array<const erhe::primitive::Material*, sdf_raymarch_material_count> materials{};
 };
 
 enum class Composition_prepare_scope : unsigned int {

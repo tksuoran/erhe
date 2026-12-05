@@ -10,6 +10,7 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -25,6 +26,7 @@ namespace erhe::graphics {
     class Shader_stages;
     class Texture;
 }
+namespace erhe::primitive { class Material; }
 namespace erhe::scene_renderer { class Mesh_memory; }
 namespace erhe::sdf { class Sdf_function; }
 namespace tf { class Executor; }
@@ -49,6 +51,9 @@ public:
     std::uint64_t                           key       {0};
 };
 
+// The material pins of sdf_raymarch; a function's id selects one (doc/editor/geometry_nodes.md "Viewport preview").
+constexpr std::size_t sdf_raymarch_material_count = 8;
+
 // What the raymarcher needs of one function; built on the evaluation worker (doc/editor/geometry_nodes.md "Node previews").
 class Sdf_raymarch_input
 {
@@ -68,6 +73,8 @@ class Sdf_raymarch_source
 public:
     std::shared_ptr<const Sdf_raymarch_input>  input;
     std::shared_ptr<const Sdf_raymarch_buffer> buffer;
+    // By material id; null takes the scene's default material where the mesh system applies the source.
+    std::array<std::shared_ptr<erhe::primitive::Material>, sdf_raymarch_material_count> materials;
 };
 
 // A thumbnail input: the box is the function's bounds plus a margin, [-1, 1]^3 when unbounded.

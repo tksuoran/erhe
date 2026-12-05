@@ -18,13 +18,19 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
+#include "erhe_scene_renderer/material_set.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <mutex>
 
 namespace editor {
 
-Geometry_graph_mesh_system::Geometry_graph_mesh_system(App_message_bus* const app_message_bus)
+Geometry_graph_mesh_system::Geometry_graph_mesh_system(
+    App_message_bus* const              app_message_bus,
+    erhe::scene_renderer::Material_set& material_set
+)
     : m_app_message_bus{app_message_bus}
+    , m_material_set   {material_set}
 {
 }
 
@@ -175,12 +181,18 @@ void Geometry_graph_mesh_system::release(Geometry_graph_mesh_entry& entry)
     entry.applied_revision = 0;
     if (!entry.sdf_raymarch_sources.empty()) {
         entry.sdf_raymarch_sources.clear();
+        entry.sdf_raymarch_material_slots.clear();
+        m_material_set.release_object_materials(static_cast<uint64_t>(entry.material_object_key.get_id()));
         --m_sdf_raymarch_entry_count;
     }
     entry.applied_sdf_raymarch_revision = 0;
 }
 
-void Geometry_graph_mesh_system::apply_sdf_raymarch(const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry)
+void Geometry_graph_mesh_system::apply_sdf_raymarch(
+    const Scene_root&          scene_root,
+    const Graph_mesh&          graph_mesh,
+    Geometry_graph_mesh_entry& entry
+)
 {
     const std::uint64_t revision = graph_mesh.get_sdf_raymarch_revision();
     if (revision == entry.applied_sdf_raymarch_revision) {
@@ -195,6 +207,43 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(const Graph_mesh& graph_mesh
     } else if (had_inputs && !has_inputs) {
         --m_sdf_raymarch_entry_count;
     }
+
+    const uint64_t object_key = static_cast<uint64_t>(entry.material_object_key.get_id());
+    entry.sdf_raymarch_material_slots.clear();
+    if (!has_inputs) {
+        m_material_set.release_object_materials(object_key);
+        return;
+    }
+    // As the output node's material falls back: a null material is the default of this node's scene.
+    const std::shared_ptr<Content_library>           library          = scene_root.get_content_library();
+    const std::shared_ptr<erhe::primitive::Material> default_material = library ? library->get_default_material() : std::shared_ptr<erhe::primitive::Material>{};
+    m_material_scratch.clear();
+    for (Sdf_raymarch_source& source : entry.sdf_raymarch_sources) {
+        for (std::shared_ptr<erhe::primitive::Material>& material : source.materials) {
+            if (!material) {
+                material = default_material;
+            }
+            if (material) {
+                m_material_scratch.push_back(material);
+            }
+        }
+    }
+    // Applied before this frame's Material_set::update() (the evaluation update runs earlier in the tick).
+    m_material_set.sync_object_materials(object_key, m_material_scratch);
+    for (const Sdf_raymarch_source& source : entry.sdf_raymarch_sources) {
+        std::array<std::uint32_t, sdf_raymarch_material_count>& slots = entry.sdf_raymarch_material_slots.emplace_back();
+        for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+            if (!source.materials[i]) {
+                // No library: the reserved slot of a primitive with no material of its own.
+                slots[i] = erhe::scene_renderer::Material_set::default_material_slot_index;
+                continue;
+            }
+            const std::optional<uint32_t> slot = m_material_set.get_slot(source.materials[i].get());
+            ERHE_VERIFY(slot.has_value()); // a member since the sync above
+            slots[i] = slot.value();
+        }
+    }
+    m_material_scratch.clear();
 }
 
 void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const
@@ -208,10 +257,23 @@ void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_r
             continue;
         }
         const glm::mat4 world_from_local = entry.first->world_from_node();
-        for (const Sdf_raymarch_source& source : entry.second.sdf_raymarch_sources) {
+        const std::vector<Sdf_raymarch_source>& sources = entry.second.sdf_raymarch_sources;
+        for (std::size_t source_index = 0, end = sources.size(); source_index < end; ++source_index) {
+            const Sdf_raymarch_source&  source  = sources[source_index];
             const Sdf_raymarch_program* program = renderer.find_viewport_program(source);
-            if (program != nullptr) {
-                out.push_back(Sdf_raymarch_draw{.world_from_local = world_from_local, .source = source, .program = program});
+            if (program == nullptr) {
+                continue;
+            }
+            Sdf_raymarch_draw& draw = out.emplace_back(
+                Sdf_raymarch_draw{
+                    .world_from_local = world_from_local,
+                    .source           = source,
+                    .program          = program,
+                    .material_slots   = entry.second.sdf_raymarch_material_slots[source_index]
+                }
+            );
+            for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+                draw.materials[i] = source.materials[i].get();
             }
         }
     }
@@ -224,16 +286,16 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
         return;
     }
     const std::shared_ptr<Graph_mesh>& graph_mesh = data.value().graph_mesh;
-    apply_sdf_raymarch(*graph_mesh, entry);
-    const std::uint64_t                revision   = graph_mesh->get_baked_revision();
-    if ((revision == 0) || (revision == entry.applied_revision)) {
-        return; // never baked, or latest bake already applied
-    }
     erhe::Item_host* item_host = node.get_item_host();
     if (item_host == nullptr) {
         return; // not in a scene; applied on the next push once it is
     }
     Scene_root* scene_root = static_cast<Scene_root*>(item_host);
+    apply_sdf_raymarch(*scene_root, *graph_mesh, entry);
+    const std::uint64_t revision = graph_mesh->get_baked_revision();
+    if ((revision == 0) || (revision == entry.applied_revision)) {
+        return; // never baked, or latest bake already applied
+    }
     const Graph_mesh_baked_products& products = graph_mesh->get_baked_products();
 
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};

@@ -62,7 +62,11 @@ void Graph_mesh::set_sdf_raymarch_source(const std::size_t node_id, const Sdf_ra
     } else if (!source.input) {
         m_sdf_raymarch_node_ids.erase(i);
         m_sdf_raymarch_sources.erase(m_sdf_raymarch_sources.begin() + static_cast<std::ptrdiff_t>(index));
-    } else if ((m_sdf_raymarch_sources[index].input == source.input) && (m_sdf_raymarch_sources[index].buffer == source.buffer)) {
+    } else if (
+        (m_sdf_raymarch_sources[index].input     == source.input) &&
+        (m_sdf_raymarch_sources[index].buffer    == source.buffer) &&
+        (m_sdf_raymarch_sources[index].materials == source.materials)
+    ) {
         return;
     } else {
         m_sdf_raymarch_sources[index] = source;

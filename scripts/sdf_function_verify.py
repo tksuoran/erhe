@@ -10,7 +10,7 @@ Group nodes (--only-nodes): for every type of the palette category
 "SDF Function" (one per erhe::sdf descriptor): add the node; its output pin
 carries an sdf_function payload; each function input is connected from a box
 or sphere function node (a multi-link input from both); the first parameter
-is edited, the output's probe distances change, and undo / redo restore both
+is edited, the output's probe distances or ids change, and undo / redo restore both
 the parameters and the output; no node reports a warning. A float set past
 its range is clamped. A float value node drives the sphere's radius
 pin. Multi-link accumulation on a boolean's b input is the union of the
@@ -104,7 +104,18 @@ format, so a task logs "built viewport variant" for the tree's viewport
 program and the capture renders again (D24, D26). get_async_status then
 reports raymarch_variants 0.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--image <png>] [--preview-dir <dir>]
+Group materials (--only-materials; D9 of
+doc/plans/geometry_graph/sdf_raymarch_material_shading.md): sdf_raymarch has
+a function input and eight material inputs; with none linked,
+get_geometry_graph reports the scene's default material for all eight ids. A
+`material` node outputs the material it names; linked to `material 0` it
+shades every unlinked id, and a second one of another BxDF model on
+`material 3` gives the O7 warning that names both. The sink is bound to a
+scene node (its materials join the forward material set). Removing the sink
+and undoing the removal reports the same eight names. The scene saved and
+loaded back keeps the material nodes' materials by name and the sink's names.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -131,6 +142,8 @@ SDF_FUNCTION_KEY = 12
 FLOAT_KEY        = 2
 BOOL_KEY         = 4
 SDF_KEY          = 11
+MATERIAL_KEY     = 8
+MATERIAL_PINS    = 8
 CATEGORY         = "SDF Function"
 GRAPH_NAME       = "SDF Function Nodes"
 TOLERANCE        = 1.0e-5
@@ -182,6 +195,12 @@ def output_payload(node):
 
 def probes(node):
     return output_payload(node).get("probe_distances", [])
+
+
+def probe_samples(node):
+    """Distances and material ids at the probe points: an id-only edit (sdf3d_color) changes the function too."""
+    payload = output_payload(node)
+    return [payload.get("probe_distances", []), payload.get("probe_ids", [])]
 
 
 def same_values(a, b, tolerance=TOLERANCE):
@@ -355,24 +374,24 @@ def run_nodes(editor):
             continue
         name = EDITED_PARAMETER.get(type_name, next(iter(parameters)))
         before_parameters = parameters
-        before_probes = probes(node)
+        before_probes = probe_samples(node)
         edited = graph.set_parameters(node_id, {name: edited_value(parameters[name])})
         after_node = graph.node(node_id)
         after_parameters = after_node["parameters"]
-        after_probes = probes(after_node)
+        after_probes = probe_samples(after_node)
         check(f"{type_name}: editing '{name}' changes the parameter and the function",
               (not same_values(after_parameters[name], before_parameters[name])) and (not same_values(after_probes, before_probes)),
               f"{before_parameters[name]} -> {edited['parameters'][name]}, probes {before_probes} -> {after_probes}")
         editor.call("undo")
         undone = graph.node(node_id)
         check(f"{type_name}: undo restores parameters and output",
-              same_values(undone["parameters"], before_parameters) and same_values(probes(undone), before_probes),
-              f"{undone['parameters']} {probes(undone)}")
+              same_values(undone["parameters"], before_parameters) and same_values(probe_samples(undone), before_probes),
+              f"{undone['parameters']} {probe_samples(undone)}")
         editor.call("redo")
         redone = graph.node(node_id)
         check(f"{type_name}: redo reapplies parameters and output",
-              same_values(redone["parameters"], after_parameters) and same_values(probes(redone), after_probes),
-              f"{redone['parameters']} {probes(redone)}")
+              same_values(redone["parameters"], after_parameters) and same_values(probe_samples(redone), after_probes),
+              f"{redone['parameters']} {probe_samples(redone)}")
 
     if chain is not None:
         print(f"  mesh chain skipped (unbounded, no surface in the fallback box): {unbounded_skipped or 'none'}")
@@ -684,8 +703,8 @@ def run_preview(editor, image_dir):
     graph = Graph(editor)
 
     added = graph.add("sdf_raymarch")
-    check("sdf_raymarch: one function input, no outputs",
-          ([pin["key"] for pin in added["inputs"]] == [SDF_FUNCTION_KEY]) and (not added["outputs"]),
+    check("sdf_raymarch: a function input, eight material inputs, no outputs",
+          ([pin["key"] for pin in added["inputs"]] == [SDF_FUNCTION_KEY] + [MATERIAL_KEY] * MATERIAL_PINS) and (not added["outputs"]),
           f"inputs={added['inputs']} outputs={added['outputs']}")
     raymarch = added["id"]
 
@@ -1381,6 +1400,100 @@ def cold_start_problems():
     return problems
 
 
+def material_names(node):
+    return node.get("material_names", []) if node else []
+
+
+def run_materials(editor):
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    scene = new_scene(editor)
+    editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    graph = Graph(editor)
+
+    added = graph.add("sdf_raymarch")
+    raymarch = added["id"]
+    expected_inputs = [(SDF_FUNCTION_KEY, "function")] + [(MATERIAL_KEY, f"material {i}") for i in range(MATERIAL_PINS)]
+    actual_inputs = [(pin["key"], pin["name"]) for pin in added["inputs"]]
+    check("sdf_raymarch: a function input, then single-link inputs material 0 .. material 7",
+          (actual_inputs == expected_inputs) and not any(pin["multi_link"] for pin in added["inputs"]),
+          f"inputs={actual_inputs}")
+    sphere = graph.add("sdf3d_sphere")["id"]
+    graph.connect(sphere, 0, raymarch, 0)
+    unlinked = material_names(graph.node(raymarch))
+    check("an unlinked sink reports the default material for all eight ids",
+          unlinked == ["Default"] * MATERIAL_PINS, f"{unlinked}")
+
+    lit_name   = "sdf materials lit"
+    unlit_name = "sdf materials unlit"
+    editor.call("create_material", {"scene_name": scene, "name": lit_name,   "base_color": [0.8, 0.2, 0.2], "bxdf_model": "isotropic_brdf"})
+    editor.call("create_material", {"scene_name": scene, "name": unlit_name, "base_color": [0.2, 0.2, 0.8], "bxdf_model": "unlit"})
+    editor.wait_idle()
+
+    lit = graph.add("material")["id"]
+    graph.set_parameters(lit, {"material": lit_name})
+    lit_payload = output_payload(graph.node(lit))
+    check("material node outputs the material it names",
+          (lit_payload.get("type") == "material") and (lit_payload.get("name") == lit_name), f"{lit_payload}")
+    graph.connect(lit, 0, raymarch, 1)
+    node = graph.node(raymarch)
+    check("material 0 shades every unlinked id; one BxDF model gives no warning",
+          (material_names(node) == [lit_name] * MATERIAL_PINS) and not warnings_of(node),
+          f"names={material_names(node)} warnings={warnings_of(node)}")
+
+    unlit = graph.add("material")["id"]
+    graph.set_parameters(unlit, {"material": unlit_name})
+    graph.connect(unlit, 0, raymarch, 1 + 3)
+    node = graph.node(raymarch)
+    expected_names = [lit_name] * MATERIAL_PINS
+    expected_names[3] = unlit_name
+    check("get_geometry_graph reports the sink's eight material names", material_names(node) == expected_names,
+          f"{material_names(node)}")
+    mixed = [w for w in warnings_of(node) if w.startswith("Material 3 ")]
+    check("two BxDF models on one sink give the O7 warning naming both",
+          (len(mixed) == 1) and (unlit_name in mixed[0]) and ("(unlit)" in mixed[0]) and (lit_name in mixed[0]) and ("(isotropic_brdf)" in mixed[0]),
+          f"warnings={warnings_of(node)}")
+
+    # Bound to a scene node: the mesh system makes the materials members of the forward set.
+    editor.call("create_node", {"name": "sdf materials", "scene_name": scene})
+    editor.wait_idle()
+    editor.call("set_node_graph_mesh", {"scene_name": scene, "node_name": "sdf materials", "graph_mesh": GRAPH_NAME})
+    editor.wait_idle()
+
+    editor.call("geometry_graph_remove_node", {"node_id": raymarch})
+    removed = graph.node(raymarch)
+    check("geometry_graph_remove_node removes the sink", removed is None)
+    editor.call("undo")
+    restored = graph.node(raymarch)
+    check("undoing the removal reports the same eight names",
+          material_names(restored) == expected_names, f"{material_names(restored)}")
+    editor.wait_idle()
+
+    work_directory = tempfile.mkdtemp(prefix="sdf_function_verify_materials_")
+    try:
+        path = os.path.join(work_directory, "sdf_function_materials.glb")
+        job = wait_for_save(editor.call, editor.call("save_scene", {"scene_name": scene, "path": path}))
+        check("save_scene writes the scene", isinstance(job, dict) and (job.get("state") == "done") and os.path.isfile(path), f"{job}")
+        editor.call("load_scene", {"path": path})
+        loaded = wait_scene(editor, "sdf_function_materials")
+        check("load_scene opens the saved scene", loaded, f"{editor.scene_names()}")
+        if loaded:
+            editor.call("set_geometry_graph_target", {"graph_mesh": GRAPH_NAME, "scene_name": "sdf_function_materials"})
+            reloaded = graph.get()["nodes"]
+            material_nodes = sorted(
+                (node["parameters"].get("material"), output_payload(node).get("name"))
+                for node in reloaded if node["type"] == "material"
+            )
+            check("material nodes round-trip through save and load by name",
+                  material_nodes == sorted([(lit_name, lit_name), (unlit_name, unlit_name)]), f"{material_nodes}")
+            sinks = [node for node in reloaded if node["type"] == "sdf_raymarch"]
+            check("the reloaded sink reports the same eight names",
+                  (len(sinks) == 1) and (material_names(sinks[0]) == expected_names),
+                  f"{[material_names(node) for node in sinks]}")
+    finally:
+        shutil.rmtree(work_directory, ignore_errors=True)
+
+
 def run_responsive(editor, image_dir, cold_problems):
     """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers.
     Runs first in its editor: no program of the tree is built and no raymarch format is met yet."""
@@ -1499,12 +1612,13 @@ def main():
     parser.add_argument("--only-grids", action="store_true", help="run only the grids group")
     parser.add_argument("--only-curves", action="store_true", help="run only the curves group")
     parser.add_argument("--only-responsive", action="store_true", help="run only the responsive group")
+    parser.add_argument("--only-materials", action="store_true", help="run only the materials group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials)
 
     cold_problems = cold_start_problems()
     editor = Editor(args.editor)
@@ -1523,6 +1637,8 @@ def main():
             run_grids(editor, args.preview_dir)
         if run_all or args.only_curves:
             run_curves(editor)
+        if run_all or args.only_materials:
+            run_materials(editor)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

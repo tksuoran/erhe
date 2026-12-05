@@ -2,19 +2,25 @@
 
 #include "renderers/sdf_raymarch_renderer.hpp"
 
+#include "erhe_item/unique_id.hpp"
 #include "erhe_scene/node_system.hpp"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <vector>
 
-namespace erhe::scene { class Mesh; }
+namespace erhe              { class Item_base; }
+namespace erhe::primitive   { class Material; }
+namespace erhe::scene       { class Mesh; }
+namespace erhe::scene_renderer { class Material_set; }
 
 namespace editor {
 
 class App_message_bus;
 class Graph_mesh;
+class Scene_root;
 class Sdf_raymarch_draw;
 class Sdf_raymarch_renderer;
 
@@ -44,9 +50,15 @@ public:
     bool                               owns_rigid_body{false};
     std::uint64_t                      applied_revision{0};
     // The functions the graph's sdf_raymarch nodes publish, drawn at the node by the
-    // viewport pass, and the Graph_mesh::get_sdf_raymarch_revision() they are of.
+    // viewport pass, and the Graph_mesh::get_sdf_raymarch_revision() they are of. A null
+    // material of a source is replaced by the scene's default material.
     std::vector<Sdf_raymarch_source>   sdf_raymarch_sources;
     std::uint64_t                      applied_sdf_raymarch_revision{0};
+    // Parallel to sdf_raymarch_sources: the forward Material_set slot of each material.
+    std::vector<std::array<std::uint32_t, sdf_raymarch_material_count>> sdf_raymarch_material_slots;
+    // The object key the sources' materials are members of the forward Material_set under; drawn
+    // from the Item id counter, so it is no mesh's key.
+    erhe::Unique_id<erhe::Item_base>   material_object_key;
 };
 
 // The per-scene owner of the `Geometry_graph_mesh` value group's runtime state
@@ -64,7 +76,8 @@ public:
 class Geometry_graph_mesh_system : public erhe::scene::INode_system
 {
 public:
-    explicit Geometry_graph_mesh_system(App_message_bus* app_message_bus);
+    // material_set: the owning Scene_root's forward set, which the SDF raymarch pass binds.
+    Geometry_graph_mesh_system(App_message_bus* app_message_bus, erhe::scene_renderer::Material_set& material_set);
     ~Geometry_graph_mesh_system() noexcept override;
 
     // Implements INode_system
@@ -88,8 +101,9 @@ public:
     void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const;
 
 private:
-    // Copies the graph's published functions to the entry when their revision moved.
-    void apply_sdf_raymarch(const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry);
+    // Copies the graph's published functions to the entry when their revision moved, and makes
+    // their materials members of the forward Material_set under the entry's object key.
+    void apply_sdf_raymarch(const Scene_root& scene_root, const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry);
 
     // Materializes the node's graph's current bake on it: creates or updates
     // the controlled mesh, ghost mesh and rigid body under the scene
@@ -107,6 +121,8 @@ private:
     void report_binding_changed();
 
     App_message_bus*                                                  m_app_message_bus{nullptr};
+    erhe::scene_renderer::Material_set&                               m_material_set;
+    std::vector<std::shared_ptr<erhe::primitive::Material>>           m_material_scratch; // apply_sdf_raymarch()
     std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry> m_entries;
     std::size_t                                                       m_sdf_raymarch_entry_count{0}; // entries with a published function; kept where an entry gains or loses its inputs
 };
