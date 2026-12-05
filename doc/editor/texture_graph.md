@@ -381,8 +381,48 @@ precedent; it is unrelated to this feature despite the name.
    known to the factory and absent from the palette.
    `nodes/texture_node_descriptors.cpp` calls every register function in a
    fixed order, owns the lookup and the self-check; registration order is
-   the order within a palette category. `nodes/texture_node_includes.cpp`
-   holds the shared GLSL chunks.
+   the order within a palette category. `nodes/texture_node_includes.{hpp,cpp}`
+   hold the shared GLSL chunks: `mm_include_<name>()` returns the
+   `erhe::texgen::Global_chunk` whose code is the `global` of Material Maker's
+   node `<name>`, verbatim, and a descriptor names it in `includes` where the
+   `.mmg` does; `all_mm_include_chunks()` lists them for the self-check.
+   A descriptor whose own `global` would define a function of a chunk names
+   the chunk instead (`blend`, `adjust_hsv`).
+
+   **Porting a Material Maker node.** `scripts/mmg_convert.py
+   --material-maker <material-maker>` writes the C++ a port starts from; its
+   output is edited and committed, the script is not a build step.
+   - `--descriptor <name>[,...] --out <file>`: per node the attribution
+     comment, `build_<name>()` in the builder helpers, the register line and
+     a coverage row for the table above. Label is the `shader_model` name,
+     category from the node's section of `material_maker/library/base.json`
+     (or that of its newest version), parameter labels from `label` without
+     its `N:` row prefix (else `shortdesc`, else the name). Defaults are the
+     values of the `.mmg`'s instance `parameters` block; generic ports
+     (`#`) are expanded at arity 1. GLSL, enum code and labels are copied
+     verbatim; a non-ASCII character is written as its UTF-8 `\x` escapes.
+   - `--includes <name>[,...] --out <directory>`: writes
+     `texture_node_includes.hpp` and `.cpp` with the named chunks added to
+     those already committed; `--includes library` names every include of
+     the library's 2D nodes, compounds' inner nodes included.
+   - `--check <name>[,...] --editor <headless editor>`: launches the editor,
+     reads `texture_graph_list_node_types` and prints each difference
+     between the node erhe has and what `--descriptor` would write (label,
+     category, inputs, output types, each parameter's kind, label, default,
+     range and enum labels, parameter order).
+
+   The script changes no GLSL; it prints a `finding <node>: ...` line for
+   each trap it recognizes: an instance-block default that differs from the
+   `shader_model` default or lies outside the range, an integer literal
+   argument of `pow` or `clamp` and a brace-initialized array (Godot accepts
+   them, glslang does not), a `global` that defines a function another
+   erhe text defines differently (the self-check below would report it), an
+   include with no chunk, a value or parameter type erhe lacks (the
+   parameter is left out with a comment), `$in.variation` and `$?n`,
+   `shader_model` fields with no descriptor equivalent (`custom`, `exports`,
+   `preview_shader`), the generic expansion and every non-ASCII character.
+   Ignored without a finding: `longdesc`, `shortdesc` (but as a label
+   fallback), a float's `control` and `widget`, `group_size`.
 
 5. **Editor integration copies the geometry-graph pattern**
    (`src/editor/texture_graph/`): `Texture_payload` + `Texture_pin_key`,
@@ -516,9 +556,9 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   descriptor standalone at `Texture_graph_window` construction and logs
   "Texture graph: all N node descriptors compose cleanly" - the cheapest
   confirmation that a newly added descriptor's GLSL substitutes and assembles.
-  The check also reports a function name that two different `global` texts (or
-  a `global` and the common library) define at brace depth 0, since globals
-  are de-duplicated by exact text.
+  The check also reports a function name that two different texts among the
+  `global`s, the include chunks and the common library define at brace
+  depth 0, since globals are de-duplicated by exact text.
 
 ---
 
@@ -560,6 +600,8 @@ erhe (this feature):
 - `scripts/texture_graph_smoke_test.py` - headless verification
 - `scripts/texture_graph_node_verify.py` - per-node checks; their reference
   statistics in `scripts/texture_graph_reference/`
+- `scripts/mmg_convert.py` - `.mmg` to descriptor C++ and include chunks
+  ("Porting a Material Maker node")
 
 ## Future work
 

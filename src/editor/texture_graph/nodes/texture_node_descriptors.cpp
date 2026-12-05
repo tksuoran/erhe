@@ -1,6 +1,7 @@
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
 #include "texture_graph/nodes/texture_node_builder.hpp"
+#include "texture_graph/nodes/texture_node_includes.hpp"
 
 #include "erhe_texgen/compose_node.hpp"
 #include "erhe_texgen/common_library.hpp"
@@ -193,23 +194,29 @@ auto check_texture_node_descriptors() -> std::vector<std::string>
         collect_function_definitions(library, library_names);
         for (const std::string& name : library_names) {
             definer_by_function.emplace(name, library);
-            definer_node.emplace(name, "common library");
+            definer_node.emplace(name, "the common library");
         }
     }
-    for (const Node_descriptor* descriptor : registry().ordered) {
+    const auto check_text = [&](const std::string& text, const std::string& definer) {
         std::vector<std::string> names;
-        collect_function_definitions(descriptor->global, names);
+        collect_function_definitions(text, names);
         for (const std::string& name : names) {
             auto found = definer_by_function.find(name);
             if (found == definer_by_function.end()) {
-                definer_by_function.emplace(name, descriptor->global);
-                definer_node.emplace(name, descriptor->name);
-            } else if (found->second != descriptor->global) {
+                definer_by_function.emplace(name, text);
+                definer_node.emplace(name, definer);
+            } else if (found->second != text) {
                 failures.push_back(
-                    fmt::format("function '{}' is defined by different globals of nodes '{}' and '{}'", name, definer_node[name], descriptor->name)
+                    fmt::format("function '{}' is defined by different globals of {} and {}", name, definer_node[name], definer)
                 );
             }
         }
+    };
+    for (const erhe::texgen::Global_chunk* chunk : all_mm_include_chunks()) {
+        check_text(chunk->code, fmt::format("chunk '{}'", chunk->name));
+    }
+    for (const Node_descriptor* descriptor : registry().ordered) {
+        check_text(descriptor->global, fmt::format("node '{}'", descriptor->name));
     }
     return failures;
 }

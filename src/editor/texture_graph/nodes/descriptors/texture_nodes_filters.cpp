@@ -14,7 +14,7 @@ namespace {
 // Filters (with inputs)
 // ---------------------------------------------------------------------------
 
-// Blend - globals ported from Material Maker blend.mmg (MIT). The mask input is
+// Blend - ported from Material Maker blend.mmg (MIT), its global as the blend chunk. The mask input is
 // dropped (opacity comes from the amount parameter only) and the "Linear Light"
 // mode is dropped because Material Maker ships no blend_linear_light function.
 auto build_blend() -> Node_descriptor
@@ -23,78 +23,7 @@ auto build_blend() -> Node_descriptor
     d.name   = "blend";
     d.label  = "Blend";
     d.category = "Filters";
-    d.global =
-        "vec3 blend_normal(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*c1 + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_dissolve(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    if (rand(uv) < opacity) { return c1; } else { return c2; }\n"
-        "}\n"
-        "\n"
-        "vec3 blend_multiply(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*c1*c2 + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_screen(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*(1.0-(1.0-c1)*(1.0-c2)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "float blend_overlay_f(float c1, float c2) {\n"
-        "    return (c1 < 0.5) ? (2.0*c1*c2) : (1.0-2.0*(1.0-c1)*(1.0-c2));\n"
-        "}\n"
-        "\n"
-        "vec3 blend_overlay(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*vec3(blend_overlay_f(c1.x, c2.x), blend_overlay_f(c1.y, c2.y), blend_overlay_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_hard_light(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*0.5*(c1*c2+blend_overlay(uv, c1, c2, 1.0)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "float blend_soft_light_f(float c1, float c2) {\n"
-        "    return (c2 < 0.5) ? (2.0*c1*c2+c1*c1*(1.0-2.0*c2)) : 2.0*c1*(1.0-c2)+sqrt(c1)*(2.0*c2-1.0);\n"
-        "}\n"
-        "\n"
-        "vec3 blend_soft_light(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*vec3(blend_soft_light_f(c1.x, c2.x), blend_soft_light_f(c1.y, c2.y), blend_soft_light_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "float blend_burn_f(float c1, float c2) {\n"
-        "    return (c1==0.0)?c1:max((1.0-((1.0-c2)/c1)),0.0);\n"
-        "}\n"
-        "\n"
-        "vec3 blend_burn(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*vec3(blend_burn_f(c1.x, c2.x), blend_burn_f(c1.y, c2.y), blend_burn_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "float blend_dodge_f(float c1, float c2) {\n"
-        "    return (c1==1.0)?c1:min(c2/(1.0-c1),1.0);\n"
-        "}\n"
-        "\n"
-        "vec3 blend_dodge(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*vec3(blend_dodge_f(c1.x, c2.x), blend_dodge_f(c1.y, c2.y), blend_dodge_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_lighten(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*max(c1, c2) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_darken(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*min(c1, c2) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_difference(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return opacity*clamp(c2-c1, vec3(0.0), vec3(1.0)) + (1.0-opacity)*c2;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_additive(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return c2 + c1 * opacity;\n"
-        "}\n"
-        "\n"
-        "vec3 blend_addsub(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
-        "    return c2 + (c1 - 0.5) * 2.0 * opacity;\n"
-        "}\n";
+    d.includes = {&mm_include_blend()};
     add_input(d, "s1", Value_type::rgba, "vec4($uv.x, 1.0, 1.0, 1.0)");
     add_input(d, "s2", Value_type::rgba, "vec4(1.0, $uv.y, 1.0, 1.0)");
     add_enum(
@@ -372,28 +301,14 @@ auto build_quantize() -> Node_descriptor
 }
 
 
-// Adjust HSV - globals + code ported from Material Maker adjust_hsv.mmg (MIT).
+// Adjust HSV - ported from Material Maker adjust_hsv.mmg (MIT), its global as the adjust_hsv chunk.
 auto build_adjust_hsv() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "adjust_hsv";
     d.label    = "Adjust HSV";
     d.category = "Filters";
-    d.global =
-        "vec3 rgb_to_hsv(vec3 c) {\n"
-        "    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);\n"
-        "    vec4 p = c.g < c.b ? vec4(c.bg, K.wz) : vec4(c.gb, K.xy);\n"
-        "    vec4 q = c.r < p.x ? vec4(p.xyw, c.r) : vec4(c.r, p.yzx);\n"
-        "    float d = q.x - min(q.w, q.y);\n"
-        "    float e = 1.0e-10;\n"
-        "    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);\n"
-        "}\n"
-        "\n"
-        "vec3 hsv_to_rgb(vec3 c) {\n"
-        "    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);\n"
-        "    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);\n"
-        "    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);\n"
-        "}\n";
+    d.includes = {&mm_include_adjust_hsv()};
     add_input(d, "in", Value_type::rgba, "vec4($uv.x, $uv.y, 0.0, 1.0)");
     add_float(d, "hue",        "Hue",        0.0f, -0.5f, 0.5f, 0.01f);
     add_float(d, "saturation", "Saturation", 1.0f,  0.0f, 2.0f, 0.01f);

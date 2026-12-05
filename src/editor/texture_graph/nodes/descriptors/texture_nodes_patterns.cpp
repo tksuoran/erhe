@@ -108,8 +108,8 @@ auto build_weave() -> Node_descriptor
 // graph. Prefixes here: pat_, ap_, iching_, rune_, rn_, ss_, jg_.
 //
 // Material Maker resolves an "includes" list against shared snippet nodes;
-// erhe has no include mechanism, so the pulled-in helpers are inlined into the
-// descriptor that needs them, under that descriptor's prefix (sdline2's sdLine
+// these ports inline the pulled-in helpers instead of naming the chunks of
+// texture_node_includes.cpp, under the descriptor's prefix (sdline2's sdLine
 // -> rune_sd_line / rn_sd_line / jg_sdLine, curve's sdBezier -> jg_sdBezier,
 // sdbox's sd_box -> jg_sd_box). Three copies of a four-line segment distance
 // is the cost of keeping each global self-contained.

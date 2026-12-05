@@ -1,6 +1,7 @@
 #pragma once
 
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
+#include "texture_graph/nodes/texture_node_includes.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
