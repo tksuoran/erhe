@@ -12376,6 +12376,39 @@
     "name": "texture_graph_select_nodes"
   },
   {
+    "description": "Edit a texture graph group asset in the Texture Graph window (doc/editor/texture_graph.md \"Groups\"), the same functions as the window's group asset toolbar, parameter panel and node context menu. While an asset is open the texture_graph_* tools act on its graph. Actions: new (empty asset), open (path), save (path, or the open asset's own path when omitted; then reloads every group node using the asset and reports each in 'reloads'), close (back to the scene's Graph Texture), expose (node_id + parameter: a new linked parameter, or a target of the linked parameter named by into), new_configuration_parameter, add_configuration_value (node_id + parameter + into + configuration index: the node parameter's current value), status. Returns the open asset's path, interface nodes, exposed parameters and the last save's reloads.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "new | open | save | close | expose | new_configuration_parameter | add_configuration_value | status (default)",
+          "type": "string"
+        },
+        "configuration": {
+          "description": "add_configuration_value: index of the configuration",
+          "type": "integer"
+        },
+        "into": {
+          "description": "expose: an existing linked parameter to add the target to (omit for a new parameter); add_configuration_value: the configuration parameter",
+          "type": "string"
+        },
+        "node_id": {
+          "description": "Node of the open asset (see get_texture_graph) for expose / add_configuration_value",
+          "type": "integer"
+        },
+        "parameter": {
+          "description": "The node's parameter key for expose / add_configuration_value",
+          "type": "string"
+        },
+        "path": {
+          "description": "Asset file path for open / save (relative to the working directory)",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "texture_graph_group_asset"
+  },
+  {
     "description": "Set a geometry graph node's canvas layout: position, requested width / height (canvas units; content is not scaled - the node gets more room; 0 = automatic, content taller/wider than the request wins), and which node edge the input / output pins are laid out on. All arguments except node_id are optional; omitted ones are left unchanged. Returns the resulting layout. Same knobs as the Node Properties window's Position / Size / Inputs / Outputs rows.",
     "inputSchema": {
       "properties": {

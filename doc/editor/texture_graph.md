@@ -813,6 +813,49 @@ the ids a composition allocates, so its uniform names and the SPIR-V cache
 key stay the same in every composition and two instances of an asset never
 share a name.
 
+**Editing a group asset.** The Texture Graph window edits either the
+target Graph Texture of a scene or one group asset file. Its toolbar has the
+asset path field and `Open` (the path in the field), `Browse...` (the
+native file dialog), `New` (an empty asset), and while an asset is open
+`Save` (to the path in the field), `Save As...` (the native save dialog)
+and `Scene Graph`, which closes the asset; picking a target Graph Texture
+closes it too. Closing drops unsaved edits. The file dialog's choice
+arrives through the `texture_group_file_chosen` queue message, since SDL
+may call back on another thread. An open asset is a
+`Texture_group_document` (`texture_group_document.{hpp,cpp}`): a
+`Graph_texture` of its own, read with the asset's key on the nesting
+guard's stack and evaluated by the window's `update()`, its path and its
+parameter list, whose targets name nodes by id while the asset is edited
+and by index in the file. Every edit of the graph is the usual undoable
+edit; while the asset is open on its own a `group_input` forwards nothing,
+so the nodes it feeds preview their inputs' defaults.
+
+The panel left of the canvas lists the interface nodes (direction, name,
+type, order; an edit is the node's parameter edit) and the exposed
+parameters: name, label, the targets of a linked parameter, and the
+default, the configurations and their values of a configuration
+parameter, each removable; `New Configuration Parameter` adds one with one
+empty configuration. A node's context menu adds to the list: `Expose
+Parameter` makes a linked parameter of one of the node's parameters,
+`Add as Target of` adds the parameter to a linked parameter, `Add to
+Configuration` records its current value in a configuration. A parameter
+list edit is one undo step (`Texture_group_parameters_operation`). The
+context menu of a group node in any graph has `Open Group Asset`.
+
+`Save` refuses an asset whose parameter names a node that is no longer in
+the graph or a parameter the node lacks. After the file is written, every
+group node whose asset key is the saved file's, in every scene's Graph
+Textures and nested in their groups, loads it again
+(`Texture_group_node::reload_asset()`), keeping the values of the
+parameters that still exist with the same kind. A refused reload (the
+interface changed while the group's pins are linked) leaves the node with
+its previous asset; the panel's "Last save" section and the log name each
+group node with its outcome. The MCP tool `texture_graph_group_asset`
+(actions `new`, `open`, `save`, `close`, `expose`,
+`new_configuration_parameter`, `add_configuration_value`, `status`) calls
+the same window functions and returns the asset's interface, parameters
+and the last save's reloads.
+
 **Dirty propagation.** An inner node marks its group dirty at the change
 (`on_inner_change()`), and that group its own enclosing group. A change from
 outside (a link, an upstream node) marks the group's `group_input` nodes

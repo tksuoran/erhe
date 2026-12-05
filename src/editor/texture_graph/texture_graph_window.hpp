@@ -2,10 +2,13 @@
 
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_renderer.hpp"
+#include "texture_graph/texture_group_document.hpp"
+#include "app_message.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
 #include "operations/operation.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
+#include "erhe_message_bus/message_bus.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -36,6 +39,15 @@ namespace editor {
 class App_context;
 class Graph_texture;
 class Texture_graph_node;
+
+// What a save did to one group node that uses the saved asset.
+class Texture_group_reload_result
+{
+public:
+    std::string graph{};   // the Graph_texture holding the group node
+    std::size_t node_id{0};
+    std::string error{};   // empty when the node reloaded; else it keeps its previous asset
+};
 
 // ImGui window hosting the texture node graph editor.
 //
@@ -159,7 +171,39 @@ public:
     // Properties window headlessly.
     void select_canvas_nodes(const std::vector<std::size_t>& node_ids);
 
+    // Group asset editing (doc/editor/texture_graph.md "Groups"): while a group
+    // asset is open the window edits it instead of the scene's Graph_texture.
+    void new_group_asset  ();
+    void close_group_asset();
+    // Each returns the reason of a refusal, empty on success.
+    [[nodiscard]] auto open_group_asset(const std::string& path) -> std::string;
+    // Writes the open asset to path (the asset's own path when empty), then reloads the group nodes that use it.
+    [[nodiscard]] auto save_group_asset(const std::string& path) -> std::string;
+    // Adds a linked parameter for the node's parameter, or a target to the linked parameter named into.
+    [[nodiscard]] auto expose_parameter(std::size_t node_id, const std::string& parameter, const std::string& into) -> std::string;
+    // Adds the node parameter's current value to a configuration of a configuration parameter.
+    [[nodiscard]] auto add_configuration_value(std::size_t node_id, const std::string& parameter, const std::string& into, std::size_t configuration) -> std::string;
+    // Adds a configuration parameter with one empty configuration.
+    [[nodiscard]] auto new_configuration_parameter() -> std::string;
+    // Undoable replacement of the open asset's parameter list.
+    void set_group_parameters(std::vector<Texture_group_document_parameter>&& parameters);
+    [[nodiscard]] auto get_group_document     () const -> const std::shared_ptr<Texture_group_document>&;
+    [[nodiscard]] auto get_last_reload_results() const -> const std::vector<Texture_group_reload_result>&;
+
 private:
+    void group_toolbar_imgui();
+    void group_panel_imgui  ();
+    // Returns true when it replaced the parameter list (the caller stops iterating it).
+    [[nodiscard]] auto group_parameter_imgui(std::size_t index) -> bool;
+    // A text field whose edit is reported once, when it is deactivated after an edit.
+    [[nodiscard]] auto panel_text_edit(const char* label, const std::string& value, std::string& out_value) -> bool;
+    [[nodiscard]] auto unique_group_parameter_name(const std::string& base) const -> std::string;
+    void show_group_file_dialog(Texture_group_file_action action);
+    void on_group_file_chosen(const Texture_group_file_chosen_message& message);
+    void reload_group_instances(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key);
+    // Implements Graph_editor_window_base: expose / configuration items, and opening a group node's asset.
+    void node_context_menu_extra_items(std::size_t node_id) override;
+
     auto make_node       (const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
     // Implements Graph_editor_window_base: fills the palette from the texture
     // descriptor registry, and spawns a chosen type through the factory + an
@@ -227,6 +271,17 @@ private:
     int                                              m_spawn_count{0};
     // Reused scratch for the target selector's picker (cleared + refilled each frame).
     std::vector<std::shared_ptr<erhe::Item_base>>    m_target_candidates;
+    std::shared_ptr<Texture_group_document>          m_group_document;
+    std::string                                      m_group_path_edit;
+    std::string                                      m_group_status;
+    std::vector<Texture_group_reload_result>         m_reload_results;
+    std::vector<std::string>                         m_context_parameter_keys; // scratch for the node context menu
+    std::vector<const char*>                         m_combo_items_scratch;
+    unsigned int                                     m_panel_edit_id{0}; // ImGuiID of the panel text field being edited
+    std::string                                      m_panel_edit_text;
+    std::string                                      m_panel_edit_scratch;
+    bool                                             m_file_chosen_subscribed{false};
+    erhe::message_bus::Subscription<Texture_group_file_chosen_message> m_file_chosen_subscription;
 };
 
 } // namespace editor

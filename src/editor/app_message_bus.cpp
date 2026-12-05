@@ -29,6 +29,7 @@ void App_message_bus::update()
     pvs_state_changed.update();
     graph_mesh_binding_changed.update();
     sdf_raymarch_draw_failed.update();
+    texture_group_file_chosen.update();
 }
 
 }

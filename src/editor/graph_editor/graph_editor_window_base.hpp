@@ -287,6 +287,9 @@ protected:
     // node editor suspended (screen space).
     virtual void background_context_menu_extra_items();
 
+    // Extra items appended to the node context menu; node_id is the right-clicked node. Runs inside the open popup.
+    virtual void node_context_menu_extra_items(std::size_t node_id);
+
     std::vector<Palette_category> m_palette_categories; // built lazily by build_palette()
     std::string                   m_palette_filter;     // node-palette search text
     int                           m_instance_slot{1};   // primary singletons are slot 1
@@ -335,6 +338,7 @@ private:
     // Reused scratch for the context menu / shortcut selection queries
     // (cleared at point of use, capacity kept).
     std::vector<std::shared_ptr<Graph_editor_node>> m_selected_nodes_scratch;
+    std::size_t                                     m_context_menu_node_id{0}; // the node the open node context menu was opened on
 };
 
 } // namespace editor

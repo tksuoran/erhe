@@ -110,6 +110,10 @@ void Graph_editor_window_base::background_context_menu_extra_items()
 {
 }
 
+void Graph_editor_window_base::node_context_menu_extra_items(std::size_t)
+{
+}
+
 auto Graph_editor_window_base::get_palette_categories() -> const std::vector<Palette_category>&
 {
     build_palette();
@@ -754,6 +758,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         if (!node_editor.IsNodeSelected(context_node_id)) {
             node_editor.SelectNode(context_node_id, false);
         }
+        m_context_menu_node_id = static_cast<std::size_t>(context_node_id.Get());
         ImGui::OpenPopup("graph_editor_node_menu");
     }
     if (ImGui::BeginPopup("graph_editor_node_menu")) {
@@ -783,6 +788,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
             remove_nodes(m_selected_nodes_scratch);
             node_editor.ClearSelection();
         }
+        node_context_menu_extra_items(m_context_menu_node_id);
         ImGui::EndPopup();
     }
     node_editor.Resume();

@@ -781,6 +781,7 @@ private:
     auto action_texture_graph_export_material (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_select_nodes    (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_set_node_layout (const nlohmann::json& args) -> std::string;
+    auto action_texture_graph_group_asset     (const nlohmann::json& args) -> std::string;
     auto action_open_geometry_graph_window    (const nlohmann::json& args) -> std::string;
     auto action_open_texture_graph_window     (const nlohmann::json& args) -> std::string;
     auto action_open_properties_window        (const nlohmann::json& args) -> std::string;

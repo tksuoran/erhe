@@ -158,6 +158,25 @@ enum class Texture_group_state : unsigned int
 // Reads a group asset file; returns false with the reason in out_error.
 [[nodiscard]] auto read_texture_group_asset_file(const std::filesystem::path& path, nlohmann::json& out_root, std::string& out_error) -> bool;
 
+// The key naming the asset at path in the nesting guard: its weakly canonical path.
+[[nodiscard]] auto texture_group_asset_key(const std::string& path) -> std::string;
+
+// Reads an asset's graph into graph_texture with asset_key on the nesting guard's stack.
+[[nodiscard]] auto read_texture_group_asset_graph(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key, App_context& context) -> bool;
+
+// A group asset read and checked, not yet applied to a group node.
+class Texture_group_prepared_asset
+{
+public:
+    std::shared_ptr<Graph_texture>          subgraph;
+    std::vector<Texture_group_input_node*>  input_nodes;
+    std::vector<Texture_group_output_node*> output_nodes;
+    std::vector<Texture_group_pin_spec>     input_specs;
+    std::vector<Texture_group_pin_spec>     output_specs;
+    std::vector<Texture_group_parameter>    parameters;
+    bool                                    same_pins{false};
+};
+
 // A node group: a group asset loaded into a private subgraph, whose interface nodes are this node's pins.
 class Texture_group_node : public Texture_graph_node
 {
@@ -183,6 +202,9 @@ public:
     // Loads a group asset from its JSON; asset_key names it in the nesting guard and the log.
     void load_asset(const nlohmann::json& root, const std::string& asset_key, const nlohmann::json& saved_interface);
 
+    // Loads a changed asset again, keeping the values of parameters it still has; a refused asset leaves the node as it was and the reason is returned.
+    [[nodiscard]] auto reload_asset(const nlohmann::json& root, const std::string& asset_key) -> std::string;
+
     // Renders the subgraph's buffers and iteration zones that need it, a nested group's before later ones.
     void render_inner_targets(App_context& context, Texture_renderer& renderer);
 
@@ -197,6 +219,8 @@ private:
     void load_path         (const nlohmann::json& saved_interface);
     void fail              (std::string&& error, const nlohmann::json& saved_interface);
     void release_subgraph  ();
+    [[nodiscard]] auto prepare_asset(const nlohmann::json& root, const std::string& asset_key, Texture_group_prepared_asset& out) const -> std::string;
+    void commit_asset      (Texture_group_prepared_asset&& prepared, const std::string& asset_key);
     void set_interface_pins(const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs);
     void set_parameter_value(Texture_group_parameter& parameter, const nlohmann::json& value);
     [[nodiscard]] auto parameter_value_refusal(const Texture_group_parameter& parameter, const nlohmann::json& value) const -> std::string;

@@ -14,6 +14,7 @@
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
 #include "app_context.hpp"
+#include "app_message_bus.hpp"
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
 #include "items.hpp"
@@ -32,13 +33,20 @@
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
+#include "erhe_window/window.hpp"
 
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
+#   include <SDL3/SDL_dialog.h>
+#endif
+
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <string>
 
 namespace editor {
@@ -112,6 +120,14 @@ void Texture_graph_window::resolve_target()
 {
     // Issue #252: the window edits an explicit target, not the global
     // selection. Lock the weak_ptr; a deleted asset resolves to null.
+    if (m_group_document) {
+        // An open group asset is edited instead of the scene's target.
+        if (m_graph_texture != m_group_document->graph) {
+            m_graph_texture = m_group_document->graph;
+            m_spawn_count   = 0;
+        }
+        return;
+    }
     std::shared_ptr<Graph_texture> target = m_target.lock();
     // Self-healing against the scene-close bug class (see doc/editor/coding_rules.md
     // "Scene-hosted references in editor parts"): weak_ptr expiry can
@@ -136,6 +152,8 @@ void Texture_graph_window::resolve_target()
 
 void Texture_graph_window::set_target(const std::shared_ptr<Graph_texture>& graph_texture)
 {
+    // Picking a scene graph leaves the open group asset (unsaved edits are dropped).
+    m_group_document.reset();
     m_target = graph_texture;
     resolve_target();
 }
@@ -171,6 +189,9 @@ void Texture_graph_window::update()
                 evaluate_and_render(*graph_texture);
             }
         }
+    }
+    if (m_group_document) {
+        evaluate_and_render(*m_group_document->graph);
     }
 }
 
@@ -766,7 +787,11 @@ void Texture_graph_window::controls_imgui()
         ImGui::TextUnformatted("Pick one in the Texture Graph window's Target selector, or 'Open Editor' on a Graph Texture in the Content Library.");
         return;
     }
-    ImGui::Text("Editing: %s", m_graph_texture->get_name().c_str());
+    if (m_group_document) {
+        ImGui::Text("Editing group asset: %s", m_group_document->path.empty() ? "(not saved)" : m_group_document->path.c_str());
+    } else {
+        ImGui::Text("Editing: %s", m_graph_texture->get_name().c_str());
+    }
     if (ImGui::Button("Reseed all")) {
         reseed_all();
     }
@@ -796,9 +821,9 @@ void Texture_graph_window::imgui()
         m_focus_requested = false;
     }
 
-    // Issue #252: the target-item selector at the top of the window. Drawn
-    // before resolve_target() so a pick / clear takes effect this frame.
-    target_selector_imgui();
+    // Issue #252: the target-item selector and the group asset toolbar at the
+    // top of the window. Drawn before resolve_target() so a pick takes effect this frame.
+    group_toolbar_imgui();
 
     // Draw the explicit target graph (issue #252). update() also resolves
     // this, but imgui() may run in a frame where it has not yet.
@@ -806,6 +831,14 @@ void Texture_graph_window::imgui()
     if (!m_graph_texture) {
         ImGui::TextUnformatted("No target Graph Texture. Pick one above, or 'Open Editor' on a Graph Texture in the Content Library.");
         return;
+    }
+
+    if (m_group_document) {
+        if (ImGui::BeginChild("group_panel", ImVec2{22.0f * ImGui::GetFontSize(), 0.0f}, ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX)) {
+            group_panel_imgui();
+        }
+        ImGui::EndChild();
+        ImGui::SameLine();
     }
 
     // Issue #251 (bug a): remember where the canvas starts so the zoom-level
@@ -952,6 +985,694 @@ void Texture_graph_window::handle_deletions()
         }
     }
     m_node_editor->EndDelete();
+}
+
+
+// Group asset editing (doc/editor/texture_graph.md "Groups")
+
+namespace {
+
+[[nodiscard]] auto is_reserved_group_parameter_name(const std::string& name) -> bool
+{
+    return name.empty() || (name == "path") || (name == "interface");
+}
+
+// The descriptor's label of a node parameter, else the parameter key.
+[[nodiscard]] auto node_parameter_label(const Texture_graph_node& node, const std::string& parameter) -> std::string
+{
+    const erhe::texgen::Node_descriptor* descriptor = node.descriptor();
+    if ((dynamic_cast<const Texture_descriptor_node*>(&node) != nullptr) && (descriptor != nullptr)) {
+        for (const erhe::texgen::Parameter_descriptor& entry : descriptor->parameters) {
+            if ((entry.name == parameter) && !entry.label.empty()) {
+                return entry.label;
+            }
+        }
+    }
+    return parameter;
+}
+
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
+void queue_group_file(void* userdata, const char* const* filelist, const Texture_group_file_action action)
+{
+    if ((filelist == nullptr) || (*filelist == nullptr)) {
+        return; // an error or nothing chosen
+    }
+    App_message_bus* app_message_bus = static_cast<App_message_bus*>(userdata);
+    app_message_bus->texture_group_file_chosen.queue_message(
+        Texture_group_file_chosen_message{.path = std::filesystem::path{*filelist}, .action = action}
+    );
+}
+
+void s_group_open_callback(void* userdata, const char* const* filelist, int)
+{
+    queue_group_file(userdata, filelist, Texture_group_file_action::open);
+}
+
+void s_group_save_callback(void* userdata, const char* const* filelist, int)
+{
+    queue_group_file(userdata, filelist, Texture_group_file_action::save_as);
+}
+#endif
+
+constexpr const char* c_interface_type_names[] = {"f", "rgb", "rgba", "sdf2d", "fill"};
+
+} // namespace
+
+void Texture_graph_window::new_group_asset()
+{
+    m_group_document = make_texture_group_document(m_app_context);
+    m_group_path_edit.clear();
+    m_reload_results.clear();
+    m_group_status = "New group asset; Save writes it to the path above";
+    resolve_target();
+}
+
+void Texture_graph_window::close_group_asset()
+{
+    m_group_document.reset();
+    m_group_status.clear();
+    resolve_target();
+}
+
+auto Texture_graph_window::open_group_asset(const std::string& path) -> std::string
+{
+    if (path.empty()) {
+        m_group_status = "Open: type the asset path first";
+        return "no path";
+    }
+    std::string error;
+    std::shared_ptr<Texture_group_document> document = open_texture_group_document(path, m_app_context, error);
+    if (!document) {
+        m_group_status = fmt::format("Open failed: {}", error);
+        log_graph_editor->warn("Texture group asset: open of '{}' failed: {}", path, error);
+        return error;
+    }
+    m_group_document  = std::move(document);
+    m_group_path_edit = path;
+    m_reload_results.clear();
+    m_group_status = fmt::format("Opened '{}'", path);
+    resolve_target();
+    request_automatic_layout();
+    return {};
+}
+
+auto Texture_graph_window::save_group_asset(const std::string& path) -> std::string
+{
+    if (!m_group_document) {
+        return "no group asset is open";
+    }
+    const std::string target_path = path.empty() ? m_group_document->path : path;
+    if (target_path.empty()) {
+        m_group_status = "Save: type the asset path first";
+        return "the asset has no path; give one";
+    }
+    std::string error;
+    const nlohmann::json root = write_texture_group_document(*m_group_document, error);
+    if (!error.empty()) {
+        m_group_status = fmt::format("Save refused: {}", error);
+        return error;
+    }
+    {
+        std::ofstream stream{target_path};
+        if (stream) {
+            stream << root.dump(4) << '\n';
+        }
+        if (!stream) {
+            m_group_status = fmt::format("Save failed: cannot write '{}'", target_path);
+            return fmt::format("cannot write '{}'", target_path);
+        }
+    }
+    m_group_document->path = target_path;
+    m_group_path_edit      = target_path;
+
+    // Every group node using the asset, in every scene's graphs and nested in their groups, loads it again.
+    m_reload_results.clear();
+    const std::string asset_key = texture_group_asset_key(target_path);
+    if (m_app_context.app_scenes != nullptr) {
+        for (const std::shared_ptr<Scene_root>& scene_root : m_app_context.app_scenes->get_scene_roots()) {
+            const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
+            if (!content_library) {
+                continue;
+            }
+            for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
+                reload_group_instances(*graph_texture, root, asset_key);
+            }
+        }
+    }
+    std::size_t refused = 0;
+    for (const Texture_group_reload_result& result : m_reload_results) {
+        if (!result.error.empty()) {
+            ++refused;
+        }
+    }
+    m_group_status = fmt::format("Saved '{}'; {} group nodes reloaded, {} refused", target_path, m_reload_results.size() - refused, refused);
+    log_graph_editor->info("Texture group asset: {}", m_group_status);
+    return {};
+}
+
+void Texture_graph_window::reload_group_instances(Graph_texture& graph_texture, const nlohmann::json& root, const std::string& asset_key)
+{
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+        Texture_group_node* group = dynamic_cast<Texture_group_node*>(node.get());
+        if (group == nullptr) {
+            continue;
+        }
+        if (group->get_asset_key() == asset_key) {
+            std::string error = group->reload_asset(root, asset_key);
+            m_reload_results.push_back(
+                Texture_group_reload_result{.graph = graph_texture.get_name(), .node_id = group->get_id(), .error = std::move(error)}
+            );
+        } else if (group->get_subgraph()) {
+            reload_group_instances(*group->get_subgraph(), root, asset_key);
+        }
+    }
+}
+
+auto Texture_graph_window::unique_group_parameter_name(const std::string& base) const -> std::string
+{
+    const auto is_taken = [this](const std::string& name) -> bool {
+        if (is_reserved_group_parameter_name(name)) {
+            return true;
+        }
+        for (const Texture_group_document_parameter& parameter : m_group_document->parameters) {
+            if (parameter.name == name) {
+                return true;
+            }
+        }
+        return false;
+    };
+    std::string name = base;
+    for (int suffix = 2; is_taken(name); ++suffix) {
+        name = fmt::format("{}_{}", base, suffix);
+    }
+    return name;
+}
+
+auto Texture_graph_window::expose_parameter(const std::size_t node_id, const std::string& parameter, const std::string& into) -> std::string
+{
+    if (!m_group_document) {
+        return "no group asset is open";
+    }
+    const std::shared_ptr<Texture_graph_node> node = find_texture_group_document_node(*m_group_document, node_id);
+    if (!node) {
+        return fmt::format("node {} is not in the open group asset", node_id);
+    }
+    nlohmann::json node_parameters = nlohmann::json::object();
+    node->write_parameters(node_parameters);
+    if (!node_parameters.contains(parameter)) {
+        return fmt::format("node {} has no parameter '{}'", node_id, parameter);
+    }
+    std::vector<Texture_group_document_parameter> parameters = m_group_document->parameters;
+    if (into.empty()) {
+        Texture_group_document_parameter exposed{};
+        exposed.name  = unique_group_parameter_name(parameter);
+        exposed.label = node_parameter_label(*node, parameter);
+        exposed.kind  = Texture_group_parameter_kind::linked;
+        exposed.targets.push_back(Texture_group_document_target{.node_id = node_id, .parameter = parameter});
+        parameters.push_back(std::move(exposed));
+    } else {
+        auto i = std::find_if(parameters.begin(), parameters.end(), [&into](const Texture_group_document_parameter& entry) {
+            return (entry.name == into) && (entry.kind == Texture_group_parameter_kind::linked);
+        });
+        if (i == parameters.end()) {
+            return fmt::format("the asset has no linked parameter '{}'", into);
+        }
+        for (const Texture_group_document_target& target : i->targets) {
+            if ((target.node_id == node_id) && (target.parameter == parameter)) {
+                return fmt::format("node {} '{}' is already a target of '{}'", node_id, parameter, into);
+            }
+        }
+        i->targets.push_back(Texture_group_document_target{.node_id = node_id, .parameter = parameter});
+    }
+    set_group_parameters(std::move(parameters));
+    return {};
+}
+
+auto Texture_graph_window::add_configuration_value(const std::size_t node_id, const std::string& parameter, const std::string& into, const std::size_t configuration) -> std::string
+{
+    if (!m_group_document) {
+        return "no group asset is open";
+    }
+    const std::shared_ptr<Texture_graph_node> node = find_texture_group_document_node(*m_group_document, node_id);
+    if (!node) {
+        return fmt::format("node {} is not in the open group asset", node_id);
+    }
+    nlohmann::json node_parameters = nlohmann::json::object();
+    node->write_parameters(node_parameters);
+    if (!node_parameters.contains(parameter)) {
+        return fmt::format("node {} has no parameter '{}'", node_id, parameter);
+    }
+    std::vector<Texture_group_document_parameter> parameters = m_group_document->parameters;
+    auto i = std::find_if(parameters.begin(), parameters.end(), [&into](const Texture_group_document_parameter& entry) {
+        return (entry.name == into) && (entry.kind == Texture_group_parameter_kind::configuration);
+    });
+    if (i == parameters.end()) {
+        return fmt::format("the asset has no configuration parameter '{}'", into);
+    }
+    if (configuration >= i->configurations.size()) {
+        return fmt::format("'{}' has no configuration {}", into, configuration);
+    }
+    std::vector<Texture_group_document_value>& values = i->configurations[configuration].values;
+    auto existing = std::find_if(values.begin(), values.end(), [node_id, &parameter](const Texture_group_document_value& entry) {
+        return (entry.node_id == node_id) && (entry.parameter == parameter);
+    });
+    if (existing != values.end()) {
+        existing->value = node_parameters[parameter];
+    } else {
+        values.push_back(Texture_group_document_value{.node_id = node_id, .parameter = parameter, .value = node_parameters[parameter]});
+    }
+    set_group_parameters(std::move(parameters));
+    return {};
+}
+
+auto Texture_graph_window::new_configuration_parameter() -> std::string
+{
+    if (!m_group_document) {
+        return "no group asset is open";
+    }
+    std::vector<Texture_group_document_parameter> parameters = m_group_document->parameters;
+    Texture_group_document_parameter parameter{};
+    parameter.name  = unique_group_parameter_name("configuration");
+    parameter.label = "Configuration";
+    parameter.kind  = Texture_group_parameter_kind::configuration;
+    parameter.configurations.push_back(Texture_group_document_configuration{.label = "Configuration 1", .values = {}});
+    parameters.push_back(std::move(parameter));
+    set_group_parameters(std::move(parameters));
+    return {};
+}
+
+void Texture_graph_window::set_group_parameters(std::vector<Texture_group_document_parameter>&& parameters)
+{
+    if (!m_group_document) {
+        return;
+    }
+    std::vector<Texture_group_document_parameter> before = m_group_document->parameters;
+    const std::shared_ptr<Operation> operation = std::make_shared<Texture_group_parameters_operation>(m_group_document, std::move(before), std::move(parameters));
+    if (m_app_context.operation_stack->execute_now(operation) == Operation_outcome::refused) {
+        m_group_status = fmt::format("Parameter edit refused: {}", operation->get_error());
+    }
+}
+
+auto Texture_graph_window::get_group_document() const -> const std::shared_ptr<Texture_group_document>&
+{
+    return m_group_document;
+}
+
+auto Texture_graph_window::get_last_reload_results() const -> const std::vector<Texture_group_reload_result>&
+{
+    return m_reload_results;
+}
+
+void Texture_graph_window::show_group_file_dialog(const Texture_group_file_action action)
+{
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
+    if (m_app_context.app_message_bus == nullptr) {
+        return;
+    }
+    if (!m_file_chosen_subscribed) {
+        m_file_chosen_subscription = m_app_context.app_message_bus->texture_group_file_chosen.subscribe(
+            [this](Texture_group_file_chosen_message& message) {
+                on_group_file_chosen(message);
+            }
+        );
+        m_file_chosen_subscribed = true;
+    }
+    SDL_DialogFileFilter filters[2];
+    filters[0].name    = "Texture group assets";
+    filters[0].pattern = "json";
+    filters[1].name    = "All files";
+    filters[1].pattern = "*";
+    SDL_Window* window = (m_app_context.context_window != nullptr) ? static_cast<SDL_Window*>(m_app_context.context_window->get_sdl_window()) : nullptr;
+    if (action == Texture_group_file_action::open) {
+        SDL_ShowOpenFileDialog(s_group_open_callback, m_app_context.app_message_bus, window, filters, 2, nullptr, false);
+    } else {
+        SDL_ShowSaveFileDialog(s_group_save_callback, m_app_context.app_message_bus, window, filters, 2, nullptr);
+    }
+#else
+    static_cast<void>(action);
+    m_group_status = "This build has no native file dialog; type the path";
+#endif
+}
+
+void Texture_graph_window::on_group_file_chosen(const Texture_group_file_chosen_message& message)
+{
+    const std::string path = message.path.string();
+    if (message.action == Texture_group_file_action::open) {
+        static_cast<void>(open_group_asset(path)); // the status line reports the outcome
+    } else {
+        static_cast<void>(save_group_asset(path));
+    }
+}
+
+void Texture_graph_window::group_toolbar_imgui()
+{
+    if (!m_group_document) {
+        target_selector_imgui();
+    }
+    ImGui::TextUnformatted("Group asset");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(18.0f * ImGui::GetFontSize());
+    ImGui::InputText("##group_asset_path", &m_group_path_edit);
+    ImGui::SameLine();
+    if (ImGui::Button("Open")) {
+        static_cast<void>(open_group_asset(m_group_path_edit));
+    }
+    ImGui::SetItemTooltip("Open the group asset at the path");
+    ImGui::SameLine();
+    if (ImGui::Button("Browse...")) {
+        show_group_file_dialog(Texture_group_file_action::open);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("New")) {
+        new_group_asset();
+    }
+    ImGui::SetItemTooltip("Edit a new, empty group asset");
+    if (m_group_document) {
+        ImGui::SameLine();
+        if (ImGui::Button("Save")) {
+            static_cast<void>(save_group_asset(m_group_path_edit));
+        }
+        ImGui::SetItemTooltip("Write the asset to the path and reload the group nodes that use it");
+        ImGui::SameLine();
+        if (ImGui::Button("Save As...")) {
+            show_group_file_dialog(Texture_group_file_action::save_as);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Scene Graph")) {
+            close_group_asset();
+        }
+        ImGui::SetItemTooltip("Close the group asset (unsaved edits are dropped) and edit the target Graph Texture again");
+    }
+    if (!m_group_status.empty()) {
+        ImGui::TextUnformatted(m_group_status.c_str());
+    }
+}
+
+auto Texture_graph_window::panel_text_edit(const char* label, const std::string& value, std::string& out_value) -> bool
+{
+    // One field is edited at a time: it keeps its text in m_panel_edit_text until it is deactivated.
+    const ImGuiID id = ImGui::GetID(label);
+    std::string* buffer = &m_panel_edit_text;
+    if (m_panel_edit_id != id) {
+        m_panel_edit_scratch = value;
+        buffer = &m_panel_edit_scratch;
+    }
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputText(label, buffer);
+    if (ImGui::IsItemActivated()) {
+        m_panel_edit_text = *buffer;
+        m_panel_edit_id   = id;
+    }
+    if (ImGui::IsItemDeactivated() && (m_panel_edit_id == id)) {
+        m_panel_edit_id = 0;
+        if (ImGui::IsItemDeactivatedAfterEdit() && (m_panel_edit_text != value)) {
+            out_value = m_panel_edit_text;
+            return true;
+        }
+    }
+    return false;
+}
+
+auto Texture_graph_window::group_parameter_imgui(const std::size_t index) -> bool
+{
+    const Texture_group_document_parameter& parameter = m_group_document->parameters[index];
+    const bool linked = (parameter.kind == Texture_group_parameter_kind::linked);
+    ImGui::PushID(static_cast<int>(index));
+    ImGui::Text("%s (%s)", parameter.name.c_str(), linked ? "linked" : "configuration");
+    std::vector<Texture_group_document_parameter> edited;
+    bool changed = false;
+    std::string text;
+    ImGui::TextUnformatted("Name");
+    if (panel_text_edit("##name", parameter.name, text)) {
+        if (is_reserved_group_parameter_name(text) || (unique_group_parameter_name(text) != text)) {
+            m_group_status = fmt::format("Parameter name '{}' is empty, reserved or taken", text);
+        } else {
+            edited = m_group_document->parameters;
+            edited[index].name = text;
+            changed = true;
+        }
+    }
+    ImGui::TextUnformatted("Label");
+    if (!changed && panel_text_edit("##label", parameter.label, text)) {
+        edited = m_group_document->parameters;
+        edited[index].label = text;
+        changed = true;
+    }
+    if (linked) {
+        for (std::size_t i = 0, end = parameter.targets.size(); !changed && (i < end); ++i) {
+            const Texture_group_document_target& target = parameter.targets[i];
+            const std::shared_ptr<Texture_graph_node> node = find_texture_group_document_node(*m_group_document, target.node_id);
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::SmallButton("x")) {
+                edited = m_group_document->parameters;
+                edited[index].targets.erase(edited[index].targets.begin() + static_cast<std::ptrdiff_t>(i));
+                changed = true;
+            }
+            ImGui::SetItemTooltip("Remove the target");
+            ImGui::SameLine();
+            ImGui::Text("%s #%zu . %s", node ? node->get_factory_type_name().c_str() : "(removed node)", target.node_id, target.parameter.c_str());
+            ImGui::PopID();
+        }
+    } else {
+        m_combo_items_scratch.clear();
+        for (const Texture_group_document_configuration& configuration : parameter.configurations) {
+            m_combo_items_scratch.push_back(configuration.label.c_str());
+        }
+        int default_index = parameter.default_index;
+        ImGui::SetNextItemWidth(-1.0f);
+        if (!changed && ImGui::Combo("##default", &default_index, m_combo_items_scratch.data(), static_cast<int>(m_combo_items_scratch.size()))) {
+            edited = m_group_document->parameters;
+            edited[index].default_index = default_index;
+            changed = true;
+        }
+        ImGui::SetItemTooltip("The default configuration");
+        for (std::size_t c = 0, c_end = parameter.configurations.size(); !changed && (c < c_end); ++c) {
+            const Texture_group_document_configuration& configuration = parameter.configurations[c];
+            ImGui::PushID(static_cast<int>(c));
+            if (panel_text_edit("##configuration_label", configuration.label, text)) {
+                edited = m_group_document->parameters;
+                edited[index].configurations[c].label = text;
+                changed = true;
+            }
+            for (std::size_t v = 0, v_end = configuration.values.size(); !changed && (v < v_end); ++v) {
+                const Texture_group_document_value& value = configuration.values[v];
+                ImGui::PushID(static_cast<int>(v));
+                if (ImGui::SmallButton("x")) {
+                    edited = m_group_document->parameters;
+                    std::vector<Texture_group_document_value>& values = edited[index].configurations[c].values;
+                    values.erase(values.begin() + static_cast<std::ptrdiff_t>(v));
+                    changed = true;
+                }
+                ImGui::SameLine();
+                ImGui::Text("#%zu . %s = %s", value.node_id, value.parameter.c_str(), value.value.dump().c_str());
+                ImGui::PopID();
+            }
+            if (!changed && (c_end > 1) && ImGui::SmallButton("Remove configuration")) {
+                edited = m_group_document->parameters;
+                edited[index].configurations.erase(edited[index].configurations.begin() + static_cast<std::ptrdiff_t>(c));
+                edited[index].default_index = std::min(edited[index].default_index, static_cast<int>(edited[index].configurations.size()) - 1);
+                changed = true;
+            }
+            ImGui::PopID();
+        }
+        if (!changed && ImGui::SmallButton("Add configuration")) {
+            edited = m_group_document->parameters;
+            edited[index].configurations.push_back(
+                Texture_group_document_configuration{.label = fmt::format("Configuration {}", parameter.configurations.size() + 1), .values = {}}
+            );
+            changed = true;
+        }
+        ImGui::SetItemTooltip("Values are added from a node's context menu, Add to Configuration");
+    }
+    if (!changed && ImGui::SmallButton("Remove parameter")) {
+        edited = m_group_document->parameters;
+        edited.erase(edited.begin() + static_cast<std::ptrdiff_t>(index));
+        changed = true;
+    }
+    ImGui::Separator();
+    ImGui::PopID();
+    if (changed) {
+        set_group_parameters(std::move(edited));
+    }
+    return changed;
+}
+
+void Texture_graph_window::group_panel_imgui()
+{
+    ImGui::SeparatorText("Interface");
+    ImGui::TextWrapped("A Group Input forwards nothing while the asset is open on its own.");
+    if (ImGui::BeginTable("group_interface", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Pin");
+        ImGui::TableSetupColumn("Name");
+        ImGui::TableSetupColumn("Type");
+        ImGui::TableSetupColumn("Order");
+        ImGui::TableHeadersRow();
+        // The rows are the open graph's own interface nodes; an edit goes through set_node_parameters (undoable).
+        const std::vector<std::shared_ptr<Texture_graph_node>>& nodes = m_group_document->graph->nodes();
+        for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+            const std::shared_ptr<Texture_graph_node>& node = nodes[i];
+            const Texture_group_interface_node* interface_node = dynamic_cast<const Texture_group_interface_node*>(node.get());
+            if (interface_node == nullptr) {
+                continue;
+            }
+            const bool input = (dynamic_cast<const Texture_group_input_node*>(interface_node) != nullptr);
+            nlohmann::json edit = nlohmann::json::object();
+            ImGui::PushID(static_cast<int>(node->get_id()));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(input ? "in" : "out");
+            ImGui::TableNextColumn();
+            std::string text;
+            if (panel_text_edit("##interface_name", interface_node->get_interface_name(), text)) {
+                edit["name"] = text;
+            }
+            ImGui::TableNextColumn();
+            int type_index = static_cast<int>(interface_node->get_value_type());
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::Combo("##type", &type_index, c_interface_type_names, static_cast<int>(std::size(c_interface_type_names)))) {
+                edit["type"] = c_interface_type_names[type_index];
+            }
+            ImGui::TableNextColumn();
+            ImGui::Text("%d", interface_node->get_order());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("-")) {
+                edit["order"] = interface_node->get_order() - 1;
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("+")) {
+                edit["order"] = interface_node->get_order() + 1;
+            }
+            ImGui::PopID();
+            if (!edit.empty()) {
+                std::string refusal;
+                if (set_node_parameters(node, edit, refusal) == Operation_outcome::refused) {
+                    m_group_status = fmt::format("Interface edit refused: {}", refusal);
+                }
+                break; // the node list may have changed under the loop
+            }
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Parameters");
+    if (m_group_document->parameters.empty()) {
+        ImGui::TextWrapped("None. Right-click a node, Expose Parameter.");
+    }
+    for (std::size_t i = 0; i < m_group_document->parameters.size(); ++i) {
+        if (group_parameter_imgui(i)) {
+            break; // the list was replaced
+        }
+    }
+    if (ImGui::Button("New Configuration Parameter")) {
+        static_cast<void>(new_configuration_parameter());
+    }
+
+    if (!m_reload_results.empty()) {
+        ImGui::SeparatorText("Last save");
+        for (const Texture_group_reload_result& result : m_reload_results) {
+            if (result.error.empty()) {
+                ImGui::Text("%s #%zu: reloaded", result.graph.c_str(), result.node_id);
+            } else {
+                ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.3f, 1.0f}, "%s #%zu: kept its previous asset: %s", result.graph.c_str(), result.node_id, result.error.c_str());
+            }
+        }
+    }
+}
+
+void Texture_graph_window::node_context_menu_extra_items(const std::size_t node_id)
+{
+    const std::shared_ptr<Graph_editor_node> editor_node = find_graph_editor_node(node_id);
+    Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(editor_node.get());
+    if (node == nullptr) {
+        return;
+    }
+    if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node); (group != nullptr) && !group->get_path().empty()) {
+        ImGui::Separator();
+        if (ImGui::MenuItem("Open Group Asset")) {
+            static_cast<void>(open_group_asset(group->get_path()));
+            return;
+        }
+    }
+    if (!m_group_document) {
+        return;
+    }
+    m_context_parameter_keys.clear();
+    nlohmann::json node_parameters = nlohmann::json::object();
+    node->write_parameters(node_parameters);
+    for (const auto& [key, value] : node_parameters.items()) {
+        m_context_parameter_keys.push_back(key);
+    }
+    if (m_context_parameter_keys.empty()) {
+        return;
+    }
+    bool has_linked        = false;
+    bool has_configuration = false;
+    for (const Texture_group_document_parameter& parameter : m_group_document->parameters) {
+        has_linked        = has_linked        || (parameter.kind == Texture_group_parameter_kind::linked);
+        has_configuration = has_configuration || (parameter.kind == Texture_group_parameter_kind::configuration);
+    }
+    // The chosen item applies after the menus, since it replaces the parameter list they walk.
+    std::string chosen_key;
+    std::string chosen_into;
+    std::size_t chosen_configuration = 0;
+    bool        chosen_is_configuration = false;
+    ImGui::Separator();
+    if (ImGui::BeginMenu("Expose Parameter")) {
+        for (const std::string& key : m_context_parameter_keys) {
+            if (ImGui::MenuItem(key.c_str())) {
+                chosen_key = key;
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Add as Target of", has_linked)) {
+        for (const Texture_group_document_parameter& parameter : m_group_document->parameters) {
+            if ((parameter.kind != Texture_group_parameter_kind::linked) || !ImGui::BeginMenu(parameter.name.c_str())) {
+                continue;
+            }
+            for (const std::string& key : m_context_parameter_keys) {
+                if (ImGui::MenuItem(key.c_str())) {
+                    chosen_key  = key;
+                    chosen_into = parameter.name;
+                }
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Add to Configuration", has_configuration)) {
+        for (const Texture_group_document_parameter& parameter : m_group_document->parameters) {
+            if ((parameter.kind != Texture_group_parameter_kind::configuration) || !ImGui::BeginMenu(parameter.name.c_str())) {
+                continue;
+            }
+            for (std::size_t c = 0, c_end = parameter.configurations.size(); c < c_end; ++c) {
+                ImGui::PushID(static_cast<int>(c));
+                if (ImGui::BeginMenu(parameter.configurations[c].label.c_str())) {
+                    for (const std::string& key : m_context_parameter_keys) {
+                        if (ImGui::MenuItem(key.c_str())) {
+                            chosen_key              = key;
+                            chosen_into             = parameter.name;
+                            chosen_configuration    = c;
+                            chosen_is_configuration = true;
+                        }
+                    }
+                    ImGui::EndMenu();
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenu();
+    }
+    if (chosen_key.empty()) {
+        return;
+    }
+    const std::string error = chosen_is_configuration
+        ? add_configuration_value(node_id, chosen_key, chosen_into, chosen_configuration)
+        : expose_parameter(node_id, chosen_key, chosen_into);
+    if (!error.empty()) {
+        m_group_status = error;
+    }
 }
 
 } // namespace editor

@@ -2189,4 +2189,94 @@ auto Mcp_server::action_texture_graph_set_node_layout(const json& args) -> std::
     return apply_node_layout(*window, *node, args);
 }
 
+auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::string
+{
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window == nullptr) {
+        return make_error_content("Texture graph window not available");
+    }
+    // The same window functions the toolbar, the parameter panel and the node context menu call.
+    const std::string action    = args.value("action", std::string{"status"});
+    const std::string path      = args.value("path", std::string{});
+    const std::size_t node_id   = args.value("node_id", std::size_t{0});
+    const std::string parameter = args.value("parameter", std::string{});
+    const std::string into      = args.value("into", std::string{});
+    std::string error;
+    if (action == "new") {
+        window->new_group_asset();
+    } else if (action == "open") {
+        error = window->open_group_asset(path);
+    } else if (action == "save") {
+        error = window->save_group_asset(path);
+    } else if (action == "close") {
+        window->close_group_asset();
+    } else if (action == "expose") {
+        error = window->expose_parameter(node_id, parameter, into);
+    } else if (action == "new_configuration_parameter") {
+        error = window->new_configuration_parameter();
+    } else if (action == "add_configuration_value") {
+        error = window->add_configuration_value(node_id, parameter, into, args.value("configuration", std::size_t{0}));
+    } else if (action != "status") {
+        error = "unknown action '" + action + "'";
+    }
+    if (!error.empty()) {
+        return make_error_content("texture_graph_group_asset: " + error);
+    }
+
+    json result;
+    const std::shared_ptr<Texture_group_document>& document = window->get_group_document();
+    result["open"] = static_cast<bool>(document);
+    if (document) {
+        result["path"]       = document->path;
+        result["node_count"] = document->graph->nodes().size();
+        json interface_json = json::array();
+        for (const std::shared_ptr<Texture_graph_node>& node : document->graph->nodes()) {
+            const Texture_group_interface_node* interface_node = dynamic_cast<const Texture_group_interface_node*>(node.get());
+            if (interface_node == nullptr) {
+                continue;
+            }
+            interface_json.push_back(json{
+                {"node_id",   node->get_id()},
+                {"direction", (dynamic_cast<const Texture_group_input_node*>(interface_node) != nullptr) ? "input" : "output"},
+                {"name",      interface_node->get_interface_name()},
+                {"type",      erhe::texgen::value_type_name(interface_node->get_value_type())},
+                {"order",     interface_node->get_order()}
+            });
+        }
+        result["interface"] = std::move(interface_json);
+        json parameters_json = json::array();
+        for (const Texture_group_document_parameter& entry : document->parameters) {
+            json parameter_json{{"name", entry.name}, {"label", entry.label}};
+            if (entry.kind == Texture_group_parameter_kind::linked) {
+                parameter_json["kind"] = "linked";
+                json targets = json::array();
+                for (const Texture_group_document_target& target : entry.targets) {
+                    targets.push_back(json{{"node_id", target.node_id}, {"parameter", target.parameter}});
+                }
+                parameter_json["targets"] = std::move(targets);
+            } else {
+                parameter_json["kind"]    = "configuration";
+                parameter_json["default"] = entry.default_index;
+                json configurations = json::array();
+                for (const Texture_group_document_configuration& configuration : entry.configurations) {
+                    json values = json::array();
+                    for (const Texture_group_document_value& value : configuration.values) {
+                        values.push_back(json{{"node_id", value.node_id}, {"parameter", value.parameter}, {"value", value.value}});
+                    }
+                    configurations.push_back(json{{"label", configuration.label}, {"values", std::move(values)}});
+                }
+                parameter_json["configurations"] = std::move(configurations);
+            }
+            parameters_json.push_back(std::move(parameter_json));
+        }
+        result["parameters"] = std::move(parameters_json);
+    }
+    json reloads = json::array();
+    for (const Texture_group_reload_result& reload : window->get_last_reload_results()) {
+        reloads.push_back(json{{"graph", reload.graph}, {"node_id", reload.node_id}, {"reloaded", reload.error.empty()}, {"error", reload.error}});
+    }
+    result["reloads"] = std::move(reloads);
+    return make_json_content(result).dump();
+}
+
 } // namespace editor

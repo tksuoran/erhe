@@ -376,4 +376,18 @@ struct Items_removed_message
     std::shared_ptr<const Removed_items> removed;
 };
 
+enum class Texture_group_file_action : unsigned int
+{
+    open    = 0,
+    save_as = 1
+};
+
+// A file chosen in the texture graph window's native dialog (the dialog's callback may run on another thread).
+class Texture_group_file_chosen_message
+{
+public:
+    std::filesystem::path     path{};
+    Texture_group_file_action action{Texture_group_file_action::open};
+};
+
 }
