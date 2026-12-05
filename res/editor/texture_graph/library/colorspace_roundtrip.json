@@ -1,0 +1,283 @@
+{
+    "version": 1,
+    "label": "Colorspace Roundtrip",
+    "category": "Filters",
+    "stem": "groups_plain",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker colorspace_roundtrip.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "convert_colorspace",
+            "parameters": {
+                "colorspace": 0,
+                "direction": 1
+            },
+            "x": -220.0,
+            "y": -120.0
+        },
+        {
+            "type": "convert_colorspace",
+            "parameters": {
+                "colorspace": 0,
+                "direction": 0
+            },
+            "x": -600.0,
+            "y": -120.0
+        },
+        {
+            "type": "combine",
+            "parameters": {},
+            "x": -160.0,
+            "y": 220.0
+        },
+        {
+            "type": "decompose",
+            "parameters": {},
+            "x": -600.0,
+            "y": 40.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Input",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -1040.0,
+            "y": 60.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "X",
+                "type": "f",
+                "order": 1
+            },
+            "x": -1040.0,
+            "y": 140.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Y",
+                "type": "f",
+                "order": 2
+            },
+            "x": -1040.0,
+            "y": 220.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Z",
+                "type": "f",
+                "order": 3
+            },
+            "x": -1040.0,
+            "y": 300.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Alpha",
+                "type": "f",
+                "order": 4
+            },
+            "x": -1040.0,
+            "y": 380.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Output",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 80.0,
+            "y": 60.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "X",
+                "type": "f",
+                "order": 1
+            },
+            "x": 80.0,
+            "y": 140.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Y",
+                "type": "f",
+                "order": 2
+            },
+            "x": 80.0,
+            "y": 220.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Z",
+                "type": "f",
+                "order": 3
+            },
+            "x": 80.0,
+            "y": 300.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Alpha",
+                "type": "f",
+                "order": 4
+            },
+            "x": 80.0,
+            "y": 380.0
+        },
+        {
+            "type": "colorspace_roundtrip_shader_1",
+            "parameters": {},
+            "x": -360.0,
+            "y": 220.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 1,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 2,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 3,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 14,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 1,
+            "sink_node": 14,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 3,
+            "source_slot": 2,
+            "sink_node": 14,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 3,
+            "source_slot": 3,
+            "sink_node": 14,
+            "sink_slot": 3
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 4
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 5
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 6
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 7
+        },
+        {
+            "source_node": 14,
+            "source_slot": 1,
+            "sink_node": 2,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 14,
+            "source_slot": 2,
+            "sink_node": 2,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 14,
+            "source_slot": 3,
+            "sink_node": 2,
+            "sink_slot": 3
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "RGB <->",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "colorspace"
+                },
+                {
+                    "node": 0,
+                    "parameter": "colorspace"
+                }
+            ]
+        }
+    ]
+}

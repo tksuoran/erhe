@@ -41,12 +41,36 @@ auto build_make_tileable_square_uniform_greyscale() -> Node_descriptor
     return d;
 }
 
+
+// Colorspace Roundtrip: shader_1 - ported from Material Maker colorspace_roundtrip.mmg node shader_1 (MIT).
+auto build_colorspace_roundtrip_shader_1() -> Node_descriptor
+{
+    Node_descriptor d{};
+    d.name     = "colorspace_roundtrip_shader_1";
+    d.label    = "Colorspace Roundtrip: shader_1";
+    d.category = "Filters";
+    add_input(d, "in1_default", Value_type::grayscale, "1.0");
+    add_input(d, "in2_default", Value_type::grayscale, "1.0");
+    add_input(d, "in3_default", Value_type::grayscale, "1.0");
+    add_input(d, "in4_default", Value_type::grayscale, "1.0");
+    add_input(d, "in1_optional", Value_type::grayscale, "$in1_default($uv)");
+    add_input(d, "in2_optional", Value_type::grayscale, "$in2_default($uv)");
+    add_input(d, "in3_optional", Value_type::grayscale, "$in3_default($uv)");
+    add_input(d, "in4_optional", Value_type::grayscale, "$in4_default($uv)");
+    add_output(d, Value_type::grayscale, "$in1_optional($uv)");
+    add_output(d, Value_type::grayscale, "$in2_optional($uv)");
+    add_output(d, Value_type::grayscale, "$in3_optional($uv)");
+    add_output(d, Value_type::grayscale, "$in4_optional($uv)");
+    return d;
+}
+
 } // anonymous namespace
 
 void register_texture_nodes_groups_plain(Texture_node_registry& registry)
 {
     registry.add(build_make_tileable_square_scale(), Palette_visibility::hidden, "groups_plain");
     registry.add(build_make_tileable_square_uniform_greyscale(), Palette_visibility::hidden, "groups_plain");
+    registry.add(build_colorspace_roundtrip_shader_1(), Palette_visibility::hidden, "groups_plain");
 }
 
 } // namespace editor

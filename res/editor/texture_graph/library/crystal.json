@@ -1,0 +1,228 @@
+{
+    "version": 1,
+    "label": "Crystal",
+    "category": "Generators",
+    "stem": "groups_plain",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker crystal.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 13
+            },
+            "x": -1260.0,
+            "y": 200.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 19
+            },
+            "x": -1640.0,
+            "y": 200.0
+        },
+        {
+            "type": "voronoi",
+            "parameters": {
+                "intensity": 1.0,
+                "randomness": 1.0,
+                "scale_x": 16.0,
+                "scale_y": 16.0,
+                "stretch_x": 0.85,
+                "stretch_y": 0.85,
+                "seed": 0.0
+            },
+            "x": -2000.0,
+            "y": 200.0
+        },
+        {
+            "type": "voronoi",
+            "parameters": {
+                "intensity": 1.0,
+                "randomness": 1.0,
+                "scale_x": 16.0,
+                "scale_y": 16.0,
+                "stretch_x": 0.85,
+                "stretch_y": 0.85,
+                "seed": 0.46537599992007017
+            },
+            "x": -2000.0,
+            "y": 520.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 19
+            },
+            "x": -1640.0,
+            "y": 520.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 14
+            },
+            "x": -1260.0,
+            "y": 520.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 1
+            },
+            "x": -920.0,
+            "y": 360.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 3
+            },
+            "x": -660.0,
+            "y": 360.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "f",
+                "order": 0
+            },
+            "x": -120.0,
+            "y": 360.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 1.45,
+                "op": 2
+            },
+            "x": -400.0,
+            "y": 360.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Scale X",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "scale_x"
+                },
+                {
+                    "node": 3,
+                    "parameter": "scale_x"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Scale Y",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "scale_y"
+                },
+                {
+                    "node": 3,
+                    "parameter": "scale_y"
+                }
+            ]
+        }
+    ]
+}

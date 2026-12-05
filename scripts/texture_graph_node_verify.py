@@ -134,6 +134,7 @@ SOURCE_EDGE_FRACTION = 0.1
 CONSTANT_BY_DEFINITION = {
     "uniform":           "a single color",
     "uniform_greyscale": "a single value",
+    "colorspace_roundtrip": "white defaults survive the round trip",
     "tiler_advanced":       "output 0 is the tiled input, whose default is 0; the color map defaults read $uv but feed only the instance maps",
     "tiler_advanced_color": "output 0 is the tiled input, whose default is 1; the color map defaults read $uv but feed only the instance maps",
 }
@@ -220,6 +221,7 @@ OUTPUT_SAME_OK = {
     "spherize:2":        "the r - f field depends on the center and radius only",
     "sixteen_segment:1": "the display mask does not read bevel_map",
     "decompose:3":       "the alpha of the rgb standard source is 1",
+    "colorspace_roundtrip:4": "the source alpha, as decompose:3",
     "bricks:1":          "the brick rectangle does not read the maps",
     "bricks_uneven2_2:1":   "the brick rectangle does not read the maps",
     "bricks_uneven3_2:1":   "the brick rectangle does not read the maps",
@@ -236,6 +238,7 @@ OUTPUT_SAME_OK = {
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {
     "decompose:3":     "the alpha of the rgb standard source is 1",
+    "colorspace_roundtrip:4": "the source alpha, as decompose:3",
 }
 # "<node>:<parameter>": every value of the enum gives the same image in the connected state.
 ENUM_SAME_OK = {

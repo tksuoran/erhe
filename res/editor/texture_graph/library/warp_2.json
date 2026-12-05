@@ -1,0 +1,171 @@
+{
+    "version": 1,
+    "label": "Warp 2",
+    "category": "Generators",
+    "stem": "groups_plain",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker warp_2 (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "transform",
+            "parameters": {
+                "mode": 1,
+                "rotate": 0.0,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "translate_x": 0.5,
+                "translate_y": 0.5
+            },
+            "x": -292.25,
+            "y": -629.0
+        },
+        {
+            "type": "perlin",
+            "parameters": {
+                "iterations": 3.0,
+                "persistence": 0.5,
+                "scale_x": 4.0,
+                "scale_y": 4.0,
+                "seed": 55134.0
+            },
+            "x": -558.25,
+            "y": -720.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 268.75,
+            "y": -656.5
+        },
+        {
+            "type": "transform",
+            "parameters": {
+                "mode": 1,
+                "rotate": 0.0,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "translate_x": 0.5,
+                "translate_y": 0.5
+            },
+            "x": -32.462402,
+            "y": -714.099976
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 1.0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 2.0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0.0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1.0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 2.0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0.0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Scale X",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "scale_x"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Scale Y",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "scale_y"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Iterations",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "iterations"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Persistance",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "persistence"
+                }
+            ]
+        },
+        {
+            "name": "param4",
+            "label": "Warp X",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "translate_x"
+                },
+                {
+                    "node": 3,
+                    "parameter": "translate_x"
+                }
+            ]
+        },
+        {
+            "name": "param5",
+            "label": "Warp Y",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "translate_y"
+                },
+                {
+                    "node": 3,
+                    "parameter": "translate_y"
+                }
+            ]
+        }
+    ]
+}

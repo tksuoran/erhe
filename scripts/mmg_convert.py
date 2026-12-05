@@ -28,7 +28,7 @@ commits, never a build step.
       "diff: <n> identical, <m> differ: <names>". Only line-end whitespace
       and comment lines are ignored. Exit code 0.
 
-  --group <name>[,<name>...] [--stem <stem>] [--out <file>] [--dry-run]
+  --group <name>[,<name>...] [--library-graph "<display name>"[,...]] [--stem <stem>] [--out <file>] [--dry-run]
       Converts a compound (.mmg of type "graph") to the library group asset
       res/editor/texture_graph/library/<name>.json (doc/editor/texture_graph.md
       "Library groups"): ios ports become group_input / group_output nodes,
@@ -40,6 +40,8 @@ commits, never a build step.
       enum value is matched to erhe's list by code, and a seeded inner node
       gets Material Maker's seed (seed_int / 2^32, seed, or its position). A
       linked parameter whose targets all need a map states its own kind.
+      --library-graph converts an inline graph of material_maker/library/base.json
+      (type "graph", picked by its display name) as the asset <snake_case name>.
       An inline shader, a node whose float parameter is an expression, and a
       shader .mmg the library does not name become hidden companion
       descriptors, written with their register lines for
@@ -146,24 +148,38 @@ class Material_maker:
         if not os.path.isdir(self.nodes_dir):
             raise RuntimeError(f"no addons/material_maker/nodes under {root}")
         self.library = []
+        self.inline  = {}   # asset name -> library entry of type "graph" (--library-graph)
         library_path = os.path.join(root, "material_maker", "library", "base.json")
         if os.path.isfile(library_path):
             with open(library_path, encoding="utf-8") as file:
                 self.library = json.load(file)["lib"]
 
+    def add_inline(self, display_name):
+        """Registers the library's inline graph <display_name> under its snake_case name and returns that name."""
+        entry = next((e for e in self.library if (e.get("type") == "graph") and (e.get("display_name") == display_name)), None)
+        if entry is None:
+            raise RuntimeError(f"no inline graph '{display_name}' in material_maker/library/base.json")
+        name = re.sub(r"[^a-z0-9]+", "_", display_name.lower()).strip("_")
+        self.inline[name] = entry
+        return name
+
     def path(self, name):
         return os.path.join(self.nodes_dir, name + ".mmg")
 
     def has(self, name):
-        return os.path.isfile(self.path(name))
+        return (name in self.inline) or os.path.isfile(self.path(name))
 
     def load(self, name):
+        if name in self.inline:
+            return self.inline[name]
         with open(self.path(name), encoding="utf-8") as file:
             text = file.read()
         return json.loads(TRAILING_COMMA.sub(r"\1", text))
 
     def library_entry(self, name):
         """The node's library entry, or that of its newest version (beehive -> beehive2) for the section."""
+        if name in self.inline:
+            return self.inline[name]
         versions = re.compile(re.escape(name) + r"\d+$")
         fallback = None
         for entry in self.library:
@@ -1043,11 +1059,12 @@ class Inner_map:
     """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames.
     outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails."""
 
-    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None):
+    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None):
         self.erhe_type  = erhe_type
         self.inputs     = inputs or {}
         self.outputs    = outputs
         self.parameters = parameters or {}
+        self.values     = values or {}   # old parameter -> {old value: erhe enum index}
 
     def output_slot(self, port):
         if self.outputs is None:
@@ -1061,6 +1078,11 @@ INNER_TYPES = {
     "blend": Inner_map("blend", inputs={0: 1, 1: 0, 2: 2}, parameters={"blend_type": "blend_type1", "amount": "amount1"}),
     # voronoi.mmg: f nodes, f borders, rgb random color, rgba fill; voronoi2.mmg drops the color and outputs a fill.
     "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1}),
+    # transform.mmg: bool repeat; transform2.mmg: enum mode Clamp, Repeat, Extend. The code is the same (fract or clamp).
+    "transform": Inner_map("transform", parameters={"repeat": "mode"}, values={"repeat": {False: 0, True: 1}}),
+    # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, f. bricks3.mmg: x, brick fill, corner fill.
+    # Only x is the same node output; the random color is a fill_to_random_color of the fill and is not mapped.
+    "bricks": Inner_map("bricks", outputs={0: 0}),
 }
 
 # Conversions of a linked parameter's value per target (D12, R11); the names and the exponent range mirror
@@ -1413,6 +1435,12 @@ class Group_converter:
                     self.lack(mm_type, f"node {name}: parameter '{key}' reads '{value}', which the compound's remote does not define")
                     continue
                 value = self.remote_values[named]
+            if inner and (key in inner.values):
+                if value not in inner.values[key]:
+                    self.lack(mm_type, f"node {name}: {key} value {value!r} has no counterpart on erhe's {erhe_type}.{erhe_key}")
+                    return
+                parameters[erhe_key] = inner.values[key][value]
+                continue
             parameters[erhe_key] = convert_value(record, value, self.findings, f"{self.name} node {name} '{key}'")
             if (record or {}).get("kind") == "enum":
                 enum_index = self.enum_index(mm_type, key, erhe_type, erhe_key, parameters[erhe_key], name)
@@ -1666,7 +1694,7 @@ class Group_converter:
             "label":       self.label,
             "category":    self.category,
             "stem":        self.stem,
-            "attribution": f"Converted by scripts/mmg_convert.py from Material Maker {self.name}.mmg "
+            "attribution": f"Converted by scripts/mmg_convert.py from Material Maker {self.name}{'' if self.name in self.mm.inline else '.mmg'} "
                            f"(MIT license, LICENSE.md in this directory)",
             "nodes":       self.nodes,
             "links":       self.links,
@@ -1740,6 +1768,7 @@ def main():
     parser.add_argument("--diff-stem", default="", help="--diff for every node a stem file registers")
     parser.add_argument("--editor", default="", help="headless editor for --check")
     parser.add_argument("--group", default="", help="comma-separated compound names: library group assets")
+    parser.add_argument("--library-graph", default="", help="--group: comma-separated display names of inline graphs of material_maker/library/base.json (Fibers, Warp 1); the asset is the snake_case name")
     parser.add_argument("--dry-run", action="store_true", help="--group: list what erhe lacks, write nothing")
     parser.add_argument("--stem", default="groups_plain", help="--group: the companion stem and the asset's reference stem")
     parser.add_argument("--library-dir", default=LIBRARY_DIR, help="--group: the directory the assets are written to")
@@ -1748,7 +1777,7 @@ def main():
 
     material_maker = Material_maker(args.material_maker)
     findings = Findings()
-    if not (args.descriptor or args.includes or args.check or args.diff or args.diff_stem or args.group):
+    if not (args.descriptor or args.includes or args.library_graph or args.check or args.diff or args.diff_stem or args.group):
         parser.error("one of --descriptor, --includes, --check, --diff, --diff-stem, --group is required")
 
     status = 0
@@ -1780,6 +1809,8 @@ def main():
             with open(os.path.join(args.out, file_name), "w", encoding="ascii", newline="\n") as file:
                 file.write(text)
         print(f"wrote {len(ordered)} chunk(s) to {args.out}: {', '.join(ordered)}")
+    if args.library_graph:
+        args.group = ",".join(split_names(args.group) + [material_maker.add_inline(n) for n in split_names(args.library_graph)])
     if args.group:
         if run_group(material_maker, split_names(args.group), args.stem, args.out, args.dry_run, args.library_dir, findings) != 0:
             status = 1

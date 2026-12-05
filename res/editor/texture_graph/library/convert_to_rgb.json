@@ -1,0 +1,64 @@
+{
+    "version": 1,
+    "label": "Convert to RGB",
+    "category": "Filters",
+    "stem": "groups_plain",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker convert_to_rgb.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "convert_colorspace",
+            "parameters": {
+                "colorspace": 1,
+                "direction": 1
+            },
+            "x": -573.64032,
+            "y": 174.566681
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "XYZA",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -1073.640381,
+            "y": 174.566681
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "RGBA",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -273.64032,
+            "y": 174.566681
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "From",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "colorspace"
+                }
+            ]
+        }
+    ]
+}
