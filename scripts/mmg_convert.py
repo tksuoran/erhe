@@ -556,8 +556,13 @@ def input_records(model, findings):
         texts = [f"{key} {item[key]!r}" for key in ("label", "shortdesc") if item.get(key)]
         if texts:
             findings.add(model.name, f"input '{item['name']}': {', '.join(texts)} not written")
+        default = multiline(item.get("default", ""))
+        vector = {"rgb": "vec3", "rgba": "vec4"}.get(value_type)
+        if vector and re.fullmatch(r"\s*[-+]?[0-9.]+\s*", default):
+            findings.add(model.name, f"input '{item['name']}': scalar default {default!r} of an {value_type} input written as {vector}({default.strip()})")
+            default = f"{vector}({default.strip()})"
         records.append({"name": item["name"], "type": value_type, "function": bool(item.get("function", False)),
-                        "default": multiline(item.get("default", ""))})
+                        "default": default})
     return records
 
 
