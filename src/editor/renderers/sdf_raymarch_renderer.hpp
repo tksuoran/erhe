@@ -42,7 +42,10 @@ namespace erhe::scene_renderer {
     class Program_interface;
     class Scene_pass_resources;
 }
-namespace erhe::sdf { class Sdf_function; }
+namespace erhe::sdf {
+    class Sdf_function;
+    class Sdf_scratch;
+}
 namespace tf { class Executor; }
 
 namespace editor {
@@ -72,6 +75,7 @@ constexpr std::size_t sdf_raymarch_material_count = 8;
 class Sdf_raymarch_input
 {
 public:
+    std::shared_ptr<const erhe::sdf::Sdf_function> function; // the CPU form of program
     erhe::sdf::Sdf_glsl_program program;
     erhe::math::Aabb            box;            // marched region in the function's space
     float                       step_scale{1.0f}; // 1 / L, L the largest finite Lipschitz bound over the box
@@ -92,10 +96,20 @@ public:
 };
 
 // A thumbnail input: the box is the function's bounds plus a margin, [-1, 1]^3 when unbounded.
-[[nodiscard]] auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function) -> std::shared_ptr<const Sdf_raymarch_input>;
+[[nodiscard]] auto make_sdf_raymarch_input(const std::shared_ptr<const erhe::sdf::Sdf_function>& function) -> std::shared_ptr<const Sdf_raymarch_input>;
 
 // A viewport input (the sdf_raymarch node): the given box, clipped as sdf_rasterize clips it.
-[[nodiscard]] auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function, const erhe::math::Aabb& box, float box_shrink) -> std::shared_ptr<const Sdf_raymarch_input>;
+[[nodiscard]] auto make_sdf_raymarch_input(const std::shared_ptr<const erhe::sdf::Sdf_function>& function, const erhe::math::Aabb& box, float box_shrink) -> std::shared_ptr<const Sdf_raymarch_input>;
+
+// The marched function, max(f, distance to the shrunk box), at a local point and its gradient as
+// erhe_sdf_gradient() takes it (erhe_sdf_raymarch.glsl); the CPU twin of the passes' surface.
+class Sdf_raymarch_sample
+{
+public:
+    float     value   {0.0f};
+    glm::vec3 gradient{0.0f}; // not normalized; zero where the function is flat
+};
+[[nodiscard]] auto sample_sdf_raymarch_input(const Sdf_raymarch_input& input, glm::vec3 local_position, erhe::sdf::Sdf_scratch& scratch) -> Sdf_raymarch_sample;
 
 enum class Sdf_raymarch_status : unsigned int
 {

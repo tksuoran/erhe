@@ -6,11 +6,13 @@
 #include "erhe_property/dependency_object.hpp"
 #include "erhe_scene/node_system.hpp"
 #include "erhe_scene/transform_observer.hpp"
+#include "erhe_sdf/sdf_function.hpp"
 
 #include <array>
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -132,6 +134,10 @@ public:
     // node's world transform, visibility or shadow cast. Any thread.
     [[nodiscard]] auto get_sdf_shadow_serial() const -> std::uint64_t;
 
+    // The unit world normal of the node's raymarched surface at a world point the id pass hit, from the
+    // CPU form of the source whose function is nearest zero there; none on a flat spot. Main thread.
+    [[nodiscard]] auto get_sdf_hit_normal(erhe::scene::Node& node, const glm::vec3& world_position) -> std::optional<glm::vec3>;
+
     // Some bound node publishes a raymarched function. Main thread.
     [[nodiscard]] auto has_sdf_raymarch_entries() const -> bool { return m_sdf_raymarch_entry_count > 0; }
 
@@ -167,6 +173,7 @@ private:
     erhe::scene_renderer::Material_set&                               m_material_set;
     std::vector<std::shared_ptr<erhe::primitive::Material>>           m_material_scratch; // apply_sdf_raymarch()
     std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry> m_entries;
+    erhe::sdf::Sdf_scratch                                            m_sdf_hit_scratch; // get_sdf_hit_normal()
     std::size_t                                                       m_sdf_raymarch_entry_count{0}; // entries with a published function; kept where an entry gains or loses its inputs
     // Transform observers may run off the main thread (a load).
     mutable std::mutex                                                m_sdf_shadow_serial_mutex;

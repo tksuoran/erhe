@@ -230,7 +230,13 @@ self shadowing close up where the sphere faces the light (n . l > 0.1), a moved 
 visible and active bound node's functions with the id form of its program
 (`make_sdf_raymarch_id_key()`, built like the caster forms), so the pointer
 and the headset's controller ray hover and select the bound node
-(`doc/editor/rendering.md` "ID renderer"). On a device without worker
+(`doc/editor/rendering.md` "ID renderer"). The hover entry's position comes
+from the id pass depth, its normal from the CPU form of the function the
+source holds (`Sdf_raymarch_input::function`): the gradient of the marched
+function, max(f, box distance), by the shader's central differences, of the
+node's source nearest zero at the hit, through the inverse transpose of the
+node's transform (`Geometry_graph_mesh_system::get_sdf_hit_normal()`, main
+thread). On a device without worker
 contexts the draw creates the pipeline in place. The pending count is the
 `raymarch_variants` term of `get_async_status` and of
 `App_context::get_async_in_flight_count()`; the editor drains the executor
@@ -508,8 +514,9 @@ light and a mesh box's shadow (each keeping the SDF's covered pixel count
 within 2 %), an undone edit (bit-identical), a lit grid tree, and a glTF base
 color texture whose mean linear color matches the texture within 8 / 255.
 `--only-pick` picks the SDF sphere by `pick_at` in its viewport: its centre
-pixel hovers the bound node on the sphere's surface (within 0.01), a pixel
-beside it the ground, a mesh box in front of it the box, a click selects the
+pixel hovers the bound node on the sphere's surface (within 0.01) with the
+sphere's normal (within 0.01, also at an off-centre pixel and on the node
+scaled [1, 2, 1] against the ellipsoid's normal), a pixel beside it the ground, a mesh box in front of it the box, a click selects the
 bound node, and with the node hidden the pixel hovers the ground behind it.
 
 ---

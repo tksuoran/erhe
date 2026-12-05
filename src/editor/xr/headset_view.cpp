@@ -1202,12 +1202,16 @@ void Headset_view::update_hover_with_id_render()
     }
 
     if (id_query.node) {
-        // A raymarched SDF: a content entry naming its node; no mesh, facet or normal.
-        const Hover_entry sdf_entry{
+        // A raymarched SDF: a content entry naming its node, its normal from the CPU form of the function; no mesh or facet.
+        Hover_entry sdf_entry{
             .valid     = true,
             .item_weak = id_query.node,
             .position  = get_pick_position_in_world(id_query.depth)
         };
+        Geometry_graph_mesh_system* const mesh_system = find_geometry_graph_mesh_system(*id_query.node);
+        if ((mesh_system != nullptr) && sdf_entry.position.has_value()) {
+            sdf_entry.normal = mesh_system->get_sdf_hit_normal(*id_query.node, sdf_entry.position.value());
+        }
         merge_hover(Hover_entry::content_slot, sdf_entry);
         return;
     }

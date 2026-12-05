@@ -23,6 +23,7 @@
 #include "erhe_utility/bit_helpers.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <cmath>
 #include <mutex>
 
 namespace editor {
@@ -414,6 +415,37 @@ void Geometry_graph_mesh_system::collect_sdf_id_draws(const Sdf_raymarch_rendere
             );
         }
     }
+}
+
+auto Geometry_graph_mesh_system::get_sdf_hit_normal(erhe::scene::Node& node, const glm::vec3& world_position) -> std::optional<glm::vec3>
+{
+    const std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry>::const_iterator it = m_entries.find(&node);
+    if (it == m_entries.end()) {
+        return {};
+    }
+    const glm::mat4 world_from_local = node.world_from_node();
+    const glm::vec3 local_position   = glm::vec3{glm::inverse(world_from_local) * glm::vec4{world_position, 1.0f}};
+    std::optional<Sdf_raymarch_sample> nearest{};
+    for (const std::shared_ptr<const Sdf_raymarch_source>& source : it->second.sdf_raymarch_sources) {
+        if (!source->input || !source->input->function) {
+            continue;
+        }
+        const Sdf_raymarch_sample sample = sample_sdf_raymarch_input(*source->input, local_position, m_sdf_hit_scratch);
+        if (!nearest.has_value() || (std::abs(sample.value) < std::abs(nearest->value))) {
+            nearest = sample;
+        }
+    }
+    if (!nearest.has_value()) {
+        return {};
+    }
+    // As the shaders' normal_from_local: the inverse transpose of the linear part.
+    const glm::mat3 normal_from_local = glm::transpose(glm::inverse(glm::mat3{world_from_local}));
+    const glm::vec3 world_gradient    = normal_from_local * nearest->gradient;
+    const float     length            = glm::length(world_gradient);
+    if (!(length > 0.0f) || !std::isfinite(length)) {
+        return {};
+    }
+    return world_gradient / length;
 }
 
 void Geometry_graph_mesh_system::collect_sdf_shadow_casters(const Sdf_raymarch_renderer& renderer, Sdf_shadow_caster_snapshot& out) const

@@ -2359,6 +2359,10 @@ PICK_GROUND_POINT = (1.2, 0.0, 0.0)  # a ground point beside the sphere, nothing
 PICK_BOX_SIZE     = 0.2
 PICK_TOLERANCE    = 0.01             # the hit's distance from the sphere's surface
 PICK_TIMEOUT      = 60.0
+PICK_NORMAL_TOLERANCE = 0.01         # length of the difference of the unit normals
+PICK_OFF_CENTRE   = (0.2, 0.75, 0.15) # a point inside the sphere off its centre; its pixel hits the sphere off-centre
+PICK_SCALE        = (1.0, 2.0, 1.0)
+PICK_SCALED_POINT = (0.15, 0.95, 0.0) # inside the scaled sphere, off its centre
 
 
 def pick_pixel(viewport, world):
@@ -2409,6 +2413,11 @@ def run_pick(editor, image_dir):
           content.get("valid") and (content.get("node") == "sdf caster") and ("mesh" not in content), f"{content}")
     check(f"pick: the hover position lies within {PICK_TOLERANCE} of the sphere's surface",
           (error is not None) and (error <= PICK_TOLERANCE), f"error={error}")
+    check_pick_normal(content, sphere_normal, "the sphere's centre pixel")
+
+    # 1b. Off the centre: the normal turns with the surface.
+    content = pick_content(editor, viewport, pick_pixel(viewport, PICK_OFF_CENTRE), names("sdf caster"))
+    check_pick_normal(content, sphere_normal, "an off-centre pixel of the sphere")
 
     # 2. Beside the sphere: the ground.
     content = pick_content(editor, viewport, pick_pixel(viewport, PICK_GROUND_POINT), names("ground"))
@@ -2448,6 +2457,44 @@ def run_pick(editor, image_dir):
     editor.wait_idle()
     content = pick_content(editor, viewport, centre, names("ground"))
     check("pick: with the bound node hidden the sphere's pixel hovers the ground behind it", content.get("node") == "ground", f"{content}")
+
+    # 6. The bound node scaled [1, 2, 1]: the ellipsoid's normal, through the inverse transpose.
+    editor.call("set_item_property", {"item_name": "sdf caster", "scene_name": s.scene, "property": "visible", "value": "true"})
+    editor.call("set_node_transform", {"scene_name": s.scene, "node_name": "sdf caster", "scale": list(PICK_SCALE)})
+    editor.wait_idle()
+
+    def on_ellipsoid(content):
+        if not (content.get("valid") and (content.get("node") == "sdf caster") and (content.get("position") is not None)):
+            return False
+        q = [(content["position"][i] - SHADOW_CENTER[i]) / PICK_SCALE[i] for i in range(3)]
+        return abs(math.sqrt(sum(c * c for c in q)) - SHADOW_RADIUS) <= PICK_TOLERANCE
+
+    content = pick_content(editor, viewport, pick_pixel(viewport, PICK_SCALED_POINT), on_ellipsoid)
+    check("pick: the scaled node's pixel hovers its ellipsoid surface", on_ellipsoid(content), f"{content}")
+    check_pick_normal(content, ellipsoid_normal, "an ellipsoid pixel of the node scaled [1, 2, 1]")
+    editor.call("set_node_transform", {"scene_name": s.scene, "node_name": "sdf caster", "scale": [1.0, 1.0, 1.0]})
+    editor.wait_idle()
+
+
+def sphere_normal(position):
+    return normalized([position[i] - SHADOW_CENTER[i] for i in range(3)])
+
+
+def ellipsoid_normal(position):
+    """The normal of the sphere scaled by PICK_SCALE at the surface point radially nearest position."""
+    q = normalized([(position[i] - SHADOW_CENTER[i]) / PICK_SCALE[i] for i in range(3)])
+    return normalized([q[i] / PICK_SCALE[i] for i in range(3)])
+
+
+def check_pick_normal(content, expected_normal_of, where):
+    """pick_at reports a unit normal within PICK_NORMAL_TOLERANCE of the analytic one at the hover position."""
+    normal = content.get("normal")
+    error = None
+    if (normal is not None) and (content.get("position") is not None):
+        error = math.dist(normal, expected_normal_of(content["position"]))
+    print(f"  pick: {where}: position {content.get('position')} normal {normal}, normal error {error}")
+    check(f"pick: {where} reports a normal within {PICK_NORMAL_TOLERANCE} of the analytic one",
+          (error is not None) and (error <= PICK_NORMAL_TOLERANCE), f"normal={normal} error={error}")
 
 
 def png_rows(path):

@@ -162,7 +162,7 @@ void Sdf_raymarch_node::evaluate(Geometry_graph& graph)
         m_published = Sdf_raymarch_source{.materials = materials};
         return;
     }
-    m_published = Sdf_raymarch_source{.input = make_sdf_raymarch_input(*function, plan.box, plan.band), .materials = materials};
+    m_published = Sdf_raymarch_source{.input = make_sdf_raymarch_input(function, plan.box, plan.band), .materials = materials};
     Sdf_raymarch_renderer* const renderer = graph.get_sdf_raymarch_renderer();
     if (renderer != nullptr) {
         m_lit_failed = !renderer->compile_viewport(*m_published.input, m_drawn_source_hash);

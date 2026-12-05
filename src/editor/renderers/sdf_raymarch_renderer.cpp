@@ -195,11 +195,14 @@ constexpr int c_cap_max_steps  = 768;
 
 } // anonymous namespace
 
-auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function) -> std::shared_ptr<const Sdf_raymarch_input>
+auto make_sdf_raymarch_input(const std::shared_ptr<const erhe::sdf::Sdf_function>& function_pointer) -> std::shared_ptr<const Sdf_raymarch_input>
 {
+    ERHE_VERIFY(function_pointer);
+    const erhe::sdf::Sdf_function& function = *function_pointer;
     std::shared_ptr<Sdf_raymarch_input> input = std::make_shared<Sdf_raymarch_input>();
     erhe::sdf::Sdf_glsl_emitter emitter;
-    input->program = emitter.emit(function);
+    input->function = function_pointer;
+    input->program  = emitter.emit(function);
 
     const erhe::math::Aabb bounds = function.get_bounds();
     erhe::math::Aabb box = erhe::sdf::is_unbounded(bounds)
@@ -214,10 +217,13 @@ auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function) -> std::sh
     return input;
 }
 
-auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function, const erhe::math::Aabb& box, const float box_shrink) -> std::shared_ptr<const Sdf_raymarch_input>
+auto make_sdf_raymarch_input(const std::shared_ptr<const erhe::sdf::Sdf_function>& function_pointer, const erhe::math::Aabb& box, const float box_shrink) -> std::shared_ptr<const Sdf_raymarch_input>
 {
+    ERHE_VERIFY(function_pointer);
+    const erhe::sdf::Sdf_function& function = *function_pointer;
     std::shared_ptr<Sdf_raymarch_input> input = std::make_shared<Sdf_raymarch_input>();
     erhe::sdf::Sdf_glsl_emitter emitter;
+    input->function   = function_pointer;
     input->program    = emitter.emit(function);
     input->box        = box;
     input->box_shrink = box_shrink;
@@ -225,6 +231,36 @@ auto make_sdf_raymarch_input(const erhe::sdf::Sdf_function& function, const erhe
     input->step_scale = std::min(get_step_scale(function, box), 1.0f);
     input->max_steps  = get_max_steps(function, box, input->step_scale);
     return input;
+}
+
+auto sample_sdf_raymarch_input(const Sdf_raymarch_input& input, const glm::vec3 local_position, erhe::sdf::Sdf_scratch& scratch) -> Sdf_raymarch_sample
+{
+    ERHE_VERIFY(input.function);
+    // As erhe_sdf_march() and erhe_sdf_gradient(): the box shrunk by the band, step 1e-3 of its diagonal.
+    const glm::vec3 center       = 0.5f * (input.box.min + input.box.max);
+    const glm::vec3 half_extents = (0.5f * (input.box.max - input.box.min)) - glm::vec3{input.box_shrink};
+    const float     e            = 1.0e-3f * glm::length(input.box.max - input.box.min);
+
+    // The point, then +x, -x, +y, -y, +z, -z.
+    std::array<glm::vec3, 7> positions{};
+    positions[0] = local_position;
+    for (int i = 0; i < 6; ++i) {
+        glm::vec3 offset{0.0f};
+        offset[i >> 1] = ((i & 1) == 0) ? e : -e;
+        positions[1 + i] = local_position + offset;
+    }
+    std::array<float, 7> distances{};
+    input.function->evaluate(positions, distances, std::span<float>{}, scratch);
+
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        const glm::vec3 q   = glm::abs(positions[i] - center) - half_extents;
+        const float     box = glm::length(glm::max(q, glm::vec3{0.0f})) + std::min(std::max(q.x, std::max(q.y, q.z)), 0.0f);
+        distances[i] = std::max(distances[i], box);
+    }
+    return Sdf_raymarch_sample{
+        .value    = distances[0],
+        .gradient = glm::vec3{distances[1] - distances[2], distances[3] - distances[4], distances[5] - distances[6]}
+    };
 }
 
 auto get_sdf_raymarch_status_text(const Sdf_raymarch_status status, const Sdf_raymarch_input& input) -> const char*
