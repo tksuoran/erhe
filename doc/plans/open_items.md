@@ -142,8 +142,22 @@ waits for the user's HDR decisions.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 
+## MoltenVK retirement
+
+The user ruled on 2026-12-05 that MoltenVK no longer needs to be supported
+(`doc/agents/macos.md` "Vulkan drivers"). About thirty documents still
+mention it (plans for frame pacing, the Metal backend, PVS and others,
+`doc/erhe/vulkan_backend.md` "Portability subset"), Work order item 6 names
+MoltenVK fullscreen, and the code keeps its MoltenVK-only paths (the
+portability subset). Whether to sweep the documents and remove those paths
+waits for the user.
+
 ## Quest session follow-ups
 
+- The headset pick path of the raymarched SDF (`Headset_view::update_id_render()`
+  and `update_hover_with_id_render()`, commits 19935954a and feb1c50e7) is
+  not compiled on macOS (no OpenXR): build an OpenXR tree (Windows, Linux or
+  the Quest) and hover an SDF with the controller ray.
 - Storage buffers per fragment stage: the standard layout's fragment stage
   declares nine storage buffers since the SDF raymarch variant gave binding
   5 the fragment stage (`doc/erhe/shader_variants.md` "SDF raymarch"). Log

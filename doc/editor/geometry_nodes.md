@@ -774,7 +774,7 @@ The lit raymarched SDF ("Viewport preview") leaves these for later:
 - One draw per shading model for a sink whose materials differ in BxDF
   model (now `material 0`'s model shades every id, with a warning).
 - A material bound to a subtree instead of an id.
-- The selection outline of a selected SDF node (stencil bit 7), the
+- The hover tint and the selection outline (stencil bit 7) of an SDF node, the
   occlusion test, the PVS bake, the overdraw count and the multiview
   (headset) pass.
 - The SDF in the ray traced paths: DDGI, radiance cascades, the ray trace
