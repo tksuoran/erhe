@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Tilers and splatters (9) | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color`, `tile2x2_variations` | variations, `instance`, `includes` | N12 |
 | Variations (11) | `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `iterate_variations`, `layer_variations`, `layer_variations_color`, `sdrepeat`, `sdcirclerepeat`, `custom_uv2`, `kaleidoscope2` (replaces `kaleidoscope`) | variations; `sdf2d`; rule D15 (`kaleidoscope2`) | N13 |
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | N14 |
 | Compounds without a buffer (8) | `make_tileable_square`, `convert_from_rgb`, `convert_to_rgb`, `colorspace_roundtrip`, `crystal`, and the library's inline graphs Fibers, Warp 1, Warp 2 | groups | N15 |
@@ -439,11 +438,10 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
-| E5 | The group UI: the file toolbar for group assets (new: the geometry graph window has none, though D11 cites one), "Expose parameter" on a node parameter, the interface and parameter list panel | `texture_graph_window.*`, `texture_graph_properties.*` | M | `opus` | E4 |
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N12, N13 | Tilers, variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stems `tilers`, `variations` (`kaleidoscope2` in `transforms`) | M each | `sonnet` | T4 |
+| N13 | Variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stem `variations` (`kaleidoscope2` in `transforms`) | M | `sonnet` | T4 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
@@ -462,7 +460,6 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 12 | E5 | N12 | |
 | 13 | E6 | N13 | K2 |
 | 14 | T5 | - | |
 | 15 | E7 | - | |
@@ -642,12 +639,14 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E4, N1 - N11, G1 (174
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E5, N1 - N12, G1 (183
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; the stems of N5 - N11 pass
-their checks). Next: E5 (lane A, running) and N12 (lane B), then the
-lanes from step 13; T5 has every dependency met and can start beside
-them. Open points for the user, not blocking: an iteration zone in 16-bit
+of 651 on the Metal headless tree before N5; the stems of N5 - N12 pass
+their checks). Next: E6 (lane A) and N13 (lane B), then the lanes from
+step 14; T5 has every dependency met and can start beside
+them. Open points for the user, not blocking: leaving a group asset open in
+the window (Close, Scene Graph, a new target) drops its unsaved edits
+without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50
 iterations of +0.1 give 4.96; 32-bit float is exact); the image node samples an sRGB
 texture decoded to linear, as a material slot reads it, where Material

@@ -226,6 +226,15 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `skewed_bricks`       | Patterns   | `skewed_bricks.mmg`          | Full; reads the `skewed_bricks` include chunk. |
 | `skewed_uneven_bricks` | Patterns   | `skewed_uneven_bricks.mmg`   | Full; reads the `skewed_bricks` include chunk. |
 | `custom_tiles`        | Patterns   | `custom_tiles.mmg`           | Full: an `sdf2d` shape input with an `instance` stanza; pattern and `fill` outputs. |
+| `tiler`               | Transform  | `tiler.mmg`                  | Full. |
+| `tiler_color`         | Transform  | `tiler_color.mmg`            | Full. |
+| `tiler_advanced`      | Transform  | `tiler_advanced.mmg`         | Full. |
+| `tiler_advanced_color` | Transform  | `tiler_advanced_color.mmg`   | Full. |
+| `splatter`            | Transform  | `splatter.mmg`               | Full. |
+| `splatter_color`      | Transform  | `splatter_color.mmg`         | Full. |
+| `circle_splatter`     | Transform  | `circle_splatter.mmg`        | Full. |
+| `circle_splatter_color` | Transform  | `circle_splatter_color.mmg`  | Full. |
+| `tile2x2_variations`  | Transform  | `tile2x2_variations.mmg`     | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
