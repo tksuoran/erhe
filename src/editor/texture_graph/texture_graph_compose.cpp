@@ -170,10 +170,8 @@ public:
         }
         m_visiting.insert(&node);
 
-        // A node inside a group keeps the id its group gave it, so its uniform names are the same in every composition.
-        const int fixed_id = node.get_compose_id();
-        const int id       = (fixed_id != 0) ? fixed_id : m_next_id++;
-        std::unique_ptr<erhe::texgen::Compose_node> owned = std::make_unique<erhe::texgen::Compose_node>(*descriptor, id);
+        // Ids follow the walk, across group boundaries too, so the same graph composes to the same text.
+        std::unique_ptr<erhe::texgen::Compose_node> owned = std::make_unique<erhe::texgen::Compose_node>(*descriptor, m_next_id++);
         erhe::texgen::Compose_node* compose_node = owned.get();
         m_dag.nodes.push_back(std::move(owned));
         m_by_node.emplace(&node, compose_node);

@@ -45,7 +45,9 @@ auto read_graph_mesh_graph(Graph_mesh& graph_mesh, const nlohmann::json& root, A
 {
     const bool ok = read_graph_asset_json<Graph_mesh, Geometry_graph, Geometry_graph_node>(
         graph_mesh, root, context, "Graph mesh",
-        &make_geometry_graph_node,
+        [](App_context& node_context, const std::string& type_name, const nlohmann::json&) {
+            return make_geometry_graph_node(node_context, type_name);
+        },
         [](Geometry_graph_node& node, const std::shared_ptr<Graph_mesh>& owning) {
             node.set_owning_graph_mesh(owning);
         }

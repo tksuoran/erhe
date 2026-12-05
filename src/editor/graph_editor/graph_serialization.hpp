@@ -119,7 +119,7 @@ template <typename NodeT>
 //
 // AssetT provides graph()/nodes()/get_name()/shared_from_this(); GraphT is the
 // concrete graph type (its mark_dirty() is not on the erhe::graph::Graph base);
-// make_node maps a type name to a new shared_ptr<NodeT> (or null for unknown);
+// make_node maps a type name and the saved parameters to a new shared_ptr<NodeT> (or null for unknown);
 // set_owning wires each new node back to its owning asset. log_label prefixes the
 // diagnostics ("Graph texture" / "Graph mesh").
 template <typename AssetT, typename GraphT, typename NodeT, typename MakeNodeFn, typename SetOwningFn>
@@ -146,14 +146,15 @@ auto read_graph_asset_json(
     std::vector<std::shared_ptr<NodeT>> new_nodes;
     const nlohmann::json nodes_json = root.value("nodes", nlohmann::json::array());
     for (const nlohmann::json& node_json : nodes_json) {
-        const std::string type_name = node_json.value("type", "");
-        const std::shared_ptr<NodeT> node = make_node(context, type_name);
+        const std::string    type_name  = node_json.value("type", "");
+        const nlohmann::json parameters = (node_json.contains("parameters") && node_json["parameters"].is_object()) ? node_json["parameters"] : nlohmann::json::object();
+        const std::shared_ptr<NodeT> node = make_node(context, type_name, parameters);
         if (!node) {
             log_graph_editor->warn("{} load: unknown node type '{}'", log_label, type_name);
             return false;
         }
         if (node_json.contains("parameters") && node_json["parameters"].is_object()) {
-            node->read_parameters(node_json["parameters"]);
+            node->read_parameters(parameters);
         }
         node->set_ui_size(node_json.value("width", 0.0f), node_json.value("height", 0.0f));
         node->set_pin_label_width(node_json.value("pin_label_width", Graph_editor_node::default_pin_label_width));

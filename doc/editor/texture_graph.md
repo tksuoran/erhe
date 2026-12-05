@@ -687,7 +687,9 @@ current value. The output and material output nodes bake 8-bit
 size, format or mip chain differs; a parameter edit marks the buffer dirty,
 so the target is re-created once, on the frame the buffer re-renders. The
 replaced target is released at once; the backend frees its memory when the
-frames that used it complete. With `mipmap` the renderer generates the mip
+frames that used it complete. A buffer removed from the graph releases its
+target (the node may stay in the undo stack); an undo re-inserts it dirty and
+it renders again, so a paused buffer renders its current input once. With `mipmap` the renderer generates the mip
 levels after the render (`Blit_command_encoder::generate_mipmaps()`).
 `make_texture_sample_bindings()` carries each buffer's options into the
 compositions that sample it, and the renderer picks one of four samplers
@@ -915,9 +917,18 @@ is not a valid graph, when it contains itself directly or through nested
 groups (the key of every asset being loaded is on a per-thread stack), when
 groups nest deeper than `texture_group_max_depth` (8), when a group inside
 it fails, when it has more than 16 inputs or outputs, when an exposed
-parameter names a node or parameter the asset lacks, and when its interface
-differs from pins that are linked. A failed group has no subgraph and
-forwards nothing.
+parameter names a node or parameter the asset lacks, when its interface
+differs from pins that are linked, and, at a graph load or paste, when its
+interface differs from the saved `interface` (the saved links name pins by
+slot, so pins that were removed, retyped, renamed or reordered would drop
+the graph or rewire it). A failed group has no subgraph and forwards
+nothing; it keeps the saved pins and the saved values of its exposed
+parameters and writes them back, so a graph with a failed group saves back
+unchanged, and a later load or reload of an asset with those pins applies
+the values. Setting the `path` again without `interface` (after
+disconnecting the pins) takes the asset's pins. `interface` is written by
+the group; `texture_graph_set_parameter` refuses a value other than the
+current pins.
 
 **Composition.** A group has no GLSL of its own; its outputs are the
 outputs of its inner nodes. `get_linked_output()` resolves a link from a
@@ -929,11 +940,11 @@ the identity of its type (`texture_conversion_descriptor()`), which converts
 the value. The composition therefore flattens the group:
 `build_texture_compose_dag()` creates a `Compose_node` per inner node as for
 any node, and `compose_input()` carries the walk (and the interior walk of
-an iteration zone) across the boundary. Each inner node gets its compose id
-when the subgraph is made, from a counter that starts at `1 << 20`, above
-the ids a composition allocates, so its uniform names and the SPIR-V cache
-key stay the same in every composition and two instances of an asset never
-share a name.
+an iteration zone) across the boundary. Compose ids follow the walk, inside
+groups as outside, so the same graph composes to the same text after a load,
+a paste or an asset reload (the program cache and the SPIR-V cache find it),
+and two instances of an asset, or nested groups, are distinct nodes of the
+walk and never share a name.
 
 **Editing a group asset.** The Texture Graph window edits either the
 target Graph Texture of a scene or one group asset file. Its toolbar has the
@@ -990,8 +1001,16 @@ topological order, before its own preview of output 0; a nested group
 renders no preview. The window clears a node's render request before its
 render, so a request made during the render (an inner zone's consumers)
 stays for the next frame. Removing a group from the graph keeps its
-subgraph (an undo re-inserts the node with its pins) and releases the inner
-nodes' side effects.
+subgraph (an undo re-inserts the node with its pins) and releases its
+preview and the inner nodes' side effects: buffers and iteration zones drop
+their targets (logged as "released its target") and are marked dirty, so an
+undo renders them again.
+
+**Undo across a reload.** A reload rebuilds the pins of an unlinked group,
+outside the undo history. Link records in the undo stack
+(`Graph_link_record` in `graph_editor/graph_operations.hpp`) hold the node
+and the pin's slot, key and name and resolve the pin at each undo and redo;
+a pin that no longer matches is not connected, and the log names the link.
 
 ### Library groups
 
@@ -1016,7 +1035,12 @@ graph stores the type name, so a load takes the library's current asset;
 or an asset that is refused at load, leaves every instance in the failed
 state with the reason (the node, the MCP node listing, the list tool's
 `state` and `error`), logged once per type and reason; graph load keeps a
-failed instance's saved pins, as for a failed path group.
+failed instance's saved pins, as for a failed path group, and an instance
+whose saved `interface` differs from the library asset's pins loads failed
+with the saved pins. A saved node with an `interface` and no `path` whose
+type the library no longer lists (a removed file, or a name that became a
+built-in type) loads as a failed group of that type with its saved pins and
+values (`make_saved_texture_graph_node()`), and saves back unchanged.
 
 The editor does not write the library: `Open Group Asset` on a library
 group opens its file, `Save` (the window and `texture_graph_group_asset`)

@@ -20,7 +20,9 @@ auto read_graph_texture_graph(Graph_texture& graph_texture, const nlohmann::json
 {
     const bool loaded = read_graph_asset_json<Graph_texture, Texture_graph, Texture_graph_node>(
         graph_texture, root, context, "Graph texture",
-        &make_saved_texture_graph_node,
+        [](App_context& node_context, const std::string& type_name, const nlohmann::json& parameters) {
+            return make_saved_texture_graph_node(node_context, type_name, parameters);
+        },
         [](Texture_graph_node& node, const std::shared_ptr<Graph_texture>& owning) {
             node.set_owning_graph_texture(owning);
         }

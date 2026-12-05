@@ -12,6 +12,9 @@
 
 #include "erhe_texgen/node_descriptor.hpp"
 
+#include <fmt/format.h>
+#include <nlohmann/json.hpp>
+
 namespace editor {
 
 namespace {
@@ -97,8 +100,24 @@ auto make_texture_graph_node(App_context& context, const std::string& type_name)
     return make_node(context, type_name, Node_defaults::new_node);
 }
 
-auto make_saved_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
+auto make_saved_texture_graph_node(App_context& context, const std::string& type_name, const nlohmann::json& saved_parameters) -> std::shared_ptr<Texture_graph_node>
 {
+    // A library group writes its interface and no path (doc/editor/texture_graph.md "Library groups").
+    const bool saved_library_group =
+        (type_name != texture_group_type) &&
+        saved_parameters.is_object() &&
+        saved_parameters.contains("interface") &&
+        !saved_parameters.contains("path");
+    if (saved_library_group && (find_texture_group_library_entry(type_name) == nullptr)) {
+        std::shared_ptr<Texture_group_node> group = std::make_shared<Texture_group_node>(context);
+        group->set_factory_type_name(type_name);
+        group->set_missing_library_type(
+            is_texture_group_reserved_type_name(type_name)
+                ? fmt::format("'{}' is a built-in node type, no longer a library group", type_name)
+                : fmt::format("the library has no group '{}'", type_name)
+        );
+        return group;
+    }
     return make_node(context, type_name, Node_defaults::saved_graph);
 }
 

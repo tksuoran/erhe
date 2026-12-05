@@ -2375,6 +2375,154 @@ def section_usd_output_pin_names():
     check(S, "the scenes close", close_scene_and_wait(first.stem) and close_scene_and_wait(scene_name))
 
 
+def write_group_asset(path, inputs, outputs):
+    """A path group asset: group inputs -> buffer -> invert -> group outputs (all rgba unless typed)."""
+    nodes = []
+    links = []
+    for order, (name, type_name) in enumerate(inputs):
+        nodes.append({"type": "group_input", "parameters": {"name": name, "type": type_name, "order": order}})
+    buffer_index = len(nodes)
+    nodes.append({"type": "buffer", "parameters": {"size": 128, "format": "unorm8", "filter": "linear", "mipmap": False, "pause": False}})
+    invert_index = len(nodes)
+    nodes.append({"type": "invert", "parameters": {}})
+    if inputs:
+        links.append({"source_node": 0, "source_slot": 0, "sink_node": buffer_index, "sink_slot": 2})
+    links.append({"source_node": buffer_index, "source_slot": 2, "sink_node": invert_index, "sink_slot": 0})
+    for order, (name, type_name) in enumerate(outputs):
+        links.append({"source_node": invert_index, "source_slot": 0, "sink_node": len(nodes), "sink_slot": 0})
+        nodes.append({"type": "group_output", "parameters": {"name": name, "type": type_name, "order": order}})
+    pathlib.Path(path).write_text(json.dumps({"version": 1, "nodes": nodes, "links": links}, indent=1), encoding="utf-8")
+
+
+def saved_graph(document, graph_name):
+    graphs = document.get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_textures", [])
+    return next((g.get("graph", {}) for g in graphs if g.get("name") == graph_name), {})
+
+
+def group_entry(node_id):
+    node = node_by_id(get_graph(), node_id)
+    return (node or {}).get("group", {})
+
+
+def reload_group_asset(path):
+    """Open the asset file and save it to the same path: every group node using it loads it again."""
+    mutate("texture_graph_group_asset", {"action": "open", "path": str(path)})
+    mutate("texture_graph_group_asset", {"action": "save", "path": str(path)})
+    mutate("texture_graph_group_asset", {"action": "close"})
+
+
+def log_count(text):
+    return LOG_PATH.read_text(encoding="utf-8", errors="replace").count(text) if LOG_PATH.is_file() else 0
+
+
+def section_group_robustness():
+    """Groups whose asset changes under a saved graph or an undo record (K3a):
+    a scene whose group asset lost a pin, and one with an unknown library type,
+    load with the saved pins and links and save back unchanged; undo of a
+    disconnect refuses a pin that a reload retyped; a reload composes the same
+    shaders (no new program); removing a buffer and a group releases their
+    targets and undo renders them again."""
+    global _scene_name_cache
+    S = "group-robustness"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    asset = TMP_DIR / "robust_group.json"
+    scene_name = _get_scene_name()
+
+    # Saved interface vs a changed asset, and a missing library type.
+    write_group_asset(asset, [("in", "rgba")], [("out", "rgba")])
+    fresh_graph()
+    graph_name = get_graph().get("graph_texture_name")
+    uni   = add_node("uniform")["id"]
+    group = add_node("group")["id"]
+    rer   = add_node("reroute")["id"]
+    set_param(group, {"path": str(asset)})
+    check(S, "the group loads its asset", group_entry(group).get("state") == "loaded", str(group_entry(group)))
+    check(S, "uniform -> group connects", connect(uni, 0, group, 0))
+    check(S, "group -> reroute connects", connect(group, 0, rer, 0))
+    first = TMP_DIR / "robust_first.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(first)}))
+    document = read_glb_json(first)
+    graphs = document["extensions"]["ERHE_node_graphs"]["graph_textures"]
+    saved = next(g for g in graphs if g.get("name") == graph_name)
+    missing = {"type": "no_such_library_group", "parameters": {"interface": {"inputs": [{"name": "input", "type": "rgba"}], "outputs": [{"name": "port0", "type": "f"}]}, "amount": 0.25}}
+    saved["graph"]["nodes"].append(missing)
+    missing_index = len(saved["graph"]["nodes"]) - 1
+    saved["graph"]["links"].append({"source_node": 0, "source_slot": 0, "sink_node": missing_index, "sink_slot": 0})
+    write_glb_json(first, document)
+    original = json.loads(json.dumps(saved["graph"]))
+
+    write_group_asset(asset, [], [("result", "f")])  # the asset loses its input and retypes its output
+    mutate("load_scene", {"path": str(first)})
+    check(S, "the scene with a changed group asset loads", wait_for_scene(first.stem))
+    _scene_name_cache = first.stem
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": first.stem})
+    loaded = get_graph()
+    groups = [n for n in loaded.get("nodes", []) if n.get("group")]
+    check(S, "the graph keeps every node", len(loaded.get("nodes", [])) == len(original["nodes"]), f"{len(loaded.get('nodes', []))} vs {len(original['nodes'])}")
+    check(S, "the graph keeps every link", len(loaded.get("links", [])) == len(original["links"]), f"{len(loaded.get('links', []))} vs {len(original['links'])}")
+    check(S, "both groups are failed with a reason",
+          (len(groups) == 2) and all((g["group"].get("state") == "failed") and g["group"].get("error") for g in groups), str([g.get("group") for g in groups]))
+    second = TMP_DIR / "robust_second.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": first.stem, "path": str(second)}))
+    resaved = saved_graph(read_glb_json(second), graph_name)
+    check(S, "the graph saves back unchanged", resaved.get("nodes") == original["nodes"] and resaved.get("links") == original["links"],
+          f"nodes {resaved.get('nodes')} vs {original['nodes']}")
+    _scene_name_cache = scene_name
+    check(S, "the loaded scene closes", close_scene_and_wait(first.stem))
+
+    # Undo of a disconnect after a reload retyped the pin.
+    write_group_asset(asset, [("in", "rgba")], [("out", "rgba")])
+    fresh_graph()
+    graph_name = get_graph().get("graph_texture_name")
+    uni   = add_node("uniform")["id"]
+    group = add_node("group")["id"]
+    set_param(group, {"path": str(asset)})
+    connect(uni, 0, group, 0)
+    disconnect(uni, 0, group, 0)
+    write_group_asset(asset, [("in", "f")], [("out", "rgba")])
+    reload_group_asset(asset)
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+    pins = node_by_id(get_graph(), group)["inputs"]
+    check(S, "the reload retyped the group input", value_types(pins) == ["f"], str(pins))
+    undo()
+    links = get_graph().get("links", [])
+    check(S, "undo does not connect the retyped pin", not links, str(links))
+
+    # A reload composes the same shaders: no new program.
+    write_group_asset(asset, [("in", "rgba")], [("out", "rgba")])
+    fresh_graph()
+    graph_name = get_graph().get("graph_texture_name")
+    uni   = add_node("uniform")["id"]
+    group = add_node("group")["id"]
+    set_param(group, {"path": str(asset)})
+    connect(uni, 0, group, 0)
+    export_png_retry(group, TMP_DIR / "robust_reload_a.png", size=16)
+    before = log_count("'texture_graph_fragment'")
+    reload_group_asset(asset)
+    mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
+    export_png_retry(group, TMP_DIR / "robust_reload_b.png", size=16)
+    wait_frames(3)
+    after = log_count("'texture_graph_fragment'")
+    check(S, "a reload creates no shader program", after == before, f"{after - before} new program log lines")
+
+    # Removing a buffer and a group releases their targets; undo renders them again.
+    released = "released its target"
+    count = log_count(released)
+    buf = add_node("buffer")["id"]
+    connect(uni, 0, buf, 2)
+    export_png_retry(buf, TMP_DIR / "robust_buffer.png", size=16)
+    wait_frames(3)
+    mutate("texture_graph_remove_node", {"node_id": buf})
+    mutate("texture_graph_remove_node", {"node_id": group})
+    check(S, "removing a buffer and a group releases both targets", log_count(released) >= count + 2, f"{log_count(released) - count} released")
+    undo(2)
+    wait_frames(3)
+    node = node_by_id(get_graph(), buf)
+    check(S, "undo renders the buffer again", bool(node) and bool(node.get("sampled_texture")), str(node)[:200])
+    result = export_png_retry(group, TMP_DIR / "robust_group_undo.png", size=16)
+    check(S, "undo renders the group's inner buffer again", isinstance(result, dict) and result.get("width") == 16, str(result))
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -2403,6 +2551,7 @@ def main():
         section_material_output,
         section_graph_texture_asset,
         section_usd_output_pin_names,
+        section_group_robustness,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")

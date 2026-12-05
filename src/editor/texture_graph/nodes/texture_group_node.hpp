@@ -231,6 +231,9 @@ public:
     // Makes this node an instance of a library group (D13) and loads its asset; called once, by the factory.
     void set_library_entry(const Texture_group_library_entry& entry);
 
+    // Makes this node a failed stand-in for a saved library group whose type the library lacks; called once, by graph load.
+    void set_missing_library_type(std::string&& error);
+
     // Loads a changed asset again, keeping the values of parameters it still has; a refused asset leaves the node as it was and the reason is returned.
     [[nodiscard]] auto reload_asset(const nlohmann::json& root, const std::string& asset_key) -> std::string;
 
@@ -257,9 +260,15 @@ private:
     void set_interface_pins(const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs);
     void set_parameter_value(Texture_group_parameter& parameter, const nlohmann::json& value);
     [[nodiscard]] auto parameter_value_refusal(const Texture_group_parameter& parameter, const nlohmann::json& value) const -> std::string;
+    [[nodiscard]] auto saved_interface_mismatch(const nlohmann::json& saved_interface, const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs) const -> std::string;
+    void apply_failed_values();
+    [[nodiscard]] auto write_interface() const -> nlohmann::json;
 
     App_context&                            m_context;
     const Texture_group_library_entry*      m_library{nullptr};
+    bool                                    m_missing_library_type{false};
+    // Exposed parameter values the group holds while it is failed, written back by a save.
+    nlohmann::json                          m_failed_values = nlohmann::json::object();
     std::string                             m_path;
     std::string                             m_path_edit;
     std::string                             m_asset_key;

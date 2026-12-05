@@ -1,5 +1,6 @@
 #pragma once
 
+#include "editor_log.hpp"
 #include "operations/operation.hpp"
 
 #include "erhe_graph/link.hpp"
@@ -29,24 +30,66 @@ class App_context;
 // distinct Traits give distinct instantiations - the templates sidestep the ODR
 // clash that would otherwise force the identically-shaped classes apart.
 
-// A link endpoint pair, with owning-node shared pointers keeping the Pin objects
-// alive while the record sits in the undo / redo stacks.
+// One end of a recorded link: the pin by its node, slot, key and name, since a node may
+// rebuild its pins while the record sits in the undo / redo stacks (a group's asset reload).
+class Graph_pin_record
+{
+public:
+    std::size_t slot{0};
+    std::size_t key {0};
+    std::string name{};
+};
+
+[[nodiscard]] inline auto make_graph_pin_record(const erhe::graph::Pin& pin) -> Graph_pin_record
+{
+    return Graph_pin_record{.slot = pin.get_slot(), .key = pin.get_key(), .name = std::string{pin.get_name()}};
+}
+
+// The node's pin the record names, or null when the node no longer has that pin.
+[[nodiscard]] inline auto resolve_graph_pin_record(
+    etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
+    const Graph_pin_record&                                     record
+) -> erhe::graph::Pin*
+{
+    if (record.slot >= pins.size()) {
+        return nullptr;
+    }
+    erhe::graph::Pin& pin = pins[record.slot];
+    return ((pin.get_key() == record.key) && (pin.get_name() == record.name)) ? &pin : nullptr;
+}
+
+// A link endpoint pair, with owning-node shared pointers.
 template <typename NodeT>
 class Graph_link_record
 {
 public:
     std::shared_ptr<NodeT> source_node;
     std::shared_ptr<NodeT> sink_node;
-    erhe::graph::Pin*      source_pin{nullptr};
-    erhe::graph::Pin*      sink_pin  {nullptr};
+    Graph_pin_record       source_pin;
+    Graph_pin_record       sink_pin;
+
+    // Resolves both pins; false, with the reason logged, when a node no longer has the recorded pin.
+    [[nodiscard]] auto resolve(const char* label, erhe::graph::Pin*& out_source, erhe::graph::Pin*& out_sink) const -> bool
+    {
+        out_source = resolve_graph_pin_record(source_node->get_output_pins(), source_pin);
+        out_sink   = resolve_graph_pin_record(sink_node  ->get_input_pins (), sink_pin);
+        if ((out_source != nullptr) && (out_sink != nullptr)) {
+            return true;
+        }
+        log_graph_editor->warn(
+            "{}: link '{}' {} -> '{}' {} is not restored: the node's pins changed since it was recorded",
+            label, source_node->get_name(), source_pin.name, sink_node->get_name(), sink_pin.name
+        );
+        return false;
+    }
 };
 
 template <typename NodeT>
 [[nodiscard]] auto make_graph_link_record(erhe::graph::Pin* source_pin, erhe::graph::Pin* sink_pin) -> Graph_link_record<NodeT>
 {
     Graph_link_record<NodeT> record;
-    record.source_pin  = source_pin;
-    record.sink_pin    = sink_pin;
+    record.source_pin  = make_graph_pin_record(*source_pin);
+    record.sink_pin    = make_graph_pin_record(*sink_pin);
     record.source_node = std::dynamic_pointer_cast<NodeT>(source_pin->get_owner_node()->node_from_this());
     record.sink_node   = std::dynamic_pointer_cast<NodeT>(sink_pin  ->get_owner_node()->node_from_this());
     return record;
@@ -101,7 +144,11 @@ private:
             m_window.set_node_position(*m_node.get(), m_position);
         }
         for (const Graph_link_record<Node>& record : m_links) {
-            m_window.connect_pins(*m_asset, record.source_pin, record.sink_pin);
+            erhe::graph::Pin* source_pin = nullptr;
+            erhe::graph::Pin* sink_pin   = nullptr;
+            if (record.resolve(Traits::label, source_pin, sink_pin)) {
+                m_window.connect_pins(*m_asset, source_pin, sink_pin);
+            }
         }
         m_links.clear();
     }
@@ -235,8 +282,23 @@ public:
     void undo   (App_context&) override { if (m_mode == Mode::insert) { remove(); } else { insert(); } }
 
 private:
-    void insert() { m_window.connect_pins   (*m_asset, m_link.source_pin, m_link.sink_pin); }
-    void remove() { m_window.disconnect_pins(*m_asset, m_link.source_pin, m_link.sink_pin); }
+    void insert()
+    {
+        erhe::graph::Pin* source_pin = nullptr;
+        erhe::graph::Pin* sink_pin   = nullptr;
+        if (m_link.resolve(Traits::label, source_pin, sink_pin)) {
+            m_window.connect_pins(*m_asset, source_pin, sink_pin);
+        }
+    }
+
+    void remove()
+    {
+        erhe::graph::Pin* source_pin = nullptr;
+        erhe::graph::Pin* sink_pin   = nullptr;
+        if (m_link.resolve(Traits::label, source_pin, sink_pin)) {
+            m_window.disconnect_pins(*m_asset, source_pin, sink_pin);
+        }
+    }
 
     Window&                 m_window;
     std::shared_ptr<Asset>  m_asset;

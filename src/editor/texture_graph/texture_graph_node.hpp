@@ -64,10 +64,6 @@ public:
     // True for a node whose outputs are the outputs of other nodes (a group): composing it composes them.
     [[nodiscard]] virtual auto forwards_outputs() const -> bool;
 
-    // The Compose_node id of a node inside a group, fixed when the group's subgraph is made; 0 when the walk allocates one.
-    [[nodiscard]] auto get_compose_id() const -> int;
-    void set_compose_id(int id);
-
     // The group whose subgraph holds this node; mark_dirty() reports to it.
     void set_enclosing_group(Texture_graph_node* group);
     [[nodiscard]] auto get_enclosing_group() const -> Texture_graph_node*;
@@ -255,7 +251,6 @@ protected:
     bool                                     m_preview_needs_render{true};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};
-    int                                      m_compose_id{0};
     std::string                              m_link_error;
 
 private:

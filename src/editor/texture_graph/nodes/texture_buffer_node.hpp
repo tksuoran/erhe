@@ -38,6 +38,7 @@ public:
     void render_products    (App_context& context, Texture_renderer& renderer) override;
     void write_parameters   (nlohmann::json& out) const override;
     void read_parameters    (const nlohmann::json& in) override;
+    void on_removed_from_graph() override;
     [[nodiscard]] auto is_sampler_source    () const -> bool  override;
     [[nodiscard]] auto get_target_options   () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index () const -> int   override;

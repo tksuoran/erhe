@@ -141,16 +141,6 @@ auto Texture_graph_node::forwards_outputs() const -> bool
     return false;
 }
 
-auto Texture_graph_node::get_compose_id() const -> int
-{
-    return m_compose_id;
-}
-
-void Texture_graph_node::set_compose_id(const int id)
-{
-    m_compose_id = id;
-}
-
 void Texture_graph_node::set_enclosing_group(Texture_graph_node* const group)
 {
     m_enclosing_group = group;

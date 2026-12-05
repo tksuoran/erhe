@@ -1,5 +1,7 @@
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <memory>
 #include <string>
 
@@ -21,6 +23,7 @@ class Texture_graph_node;
 
 // Same, with the values a node of a saved graph has for parameters the file
 // does not carry (a graph saved before the parameter existed); used by graph load.
-[[nodiscard]] auto make_saved_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
+// A saved library group whose type is no longer a library group loads as a failed group with its saved pins.
+[[nodiscard]] auto make_saved_texture_graph_node(App_context& context, const std::string& type_name, const nlohmann::json& saved_parameters) -> std::shared_ptr<Texture_graph_node>;
 
 } // namespace editor

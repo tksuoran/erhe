@@ -31,6 +31,9 @@ public:
 // The asset of an entry, read at its first use and kept; returns nullptr with the reason in out_error when it cannot be read (logged once).
 [[nodiscard]] auto read_texture_group_library_asset(const Texture_group_library_entry& entry, std::string& out_error) -> const nlohmann::json*;
 
+// Whether name is a built-in node type or a descriptor, which a library file cannot take.
+[[nodiscard]] auto is_texture_group_reserved_type_name(std::string_view name) -> bool;
+
 // Whether path names a file in the library directory, which is read-only to the editor.
 [[nodiscard]] auto is_texture_group_library_path(const std::string& path) -> bool;
 

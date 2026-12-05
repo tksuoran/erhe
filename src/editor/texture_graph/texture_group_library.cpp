@@ -65,7 +65,7 @@ constexpr std::string_view c_json_extension{".json"};
 }
 
 // Factory type names a library file cannot take.
-[[nodiscard]] auto is_reserved_type_name(const std::string& name) -> bool
+[[nodiscard]] auto is_reserved_type_name(const std::string_view name) -> bool
 {
     static constexpr std::string_view c_bespoke_types[] = {
         "output", "material_output", "buffer", "image",
@@ -172,6 +172,11 @@ auto read_texture_group_library_asset(const Texture_group_library_entry& entry, 
     }
     out_error = fmt::format("'{}' is not a library group", entry.name);
     return nullptr;
+}
+
+auto is_texture_group_reserved_type_name(const std::string_view name) -> bool
+{
+    return is_reserved_type_name(name);
 }
 
 auto is_texture_group_library_path(const std::string& path) -> bool

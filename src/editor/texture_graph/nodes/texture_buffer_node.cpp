@@ -8,6 +8,7 @@
 #include "texture_graph/texture_renderer.hpp"
 
 #include "app_context.hpp"
+#include "editor_log.hpp"
 
 #include "erhe_texgen/value_type.hpp"
 
@@ -38,6 +39,16 @@ Texture_buffer_node::Texture_buffer_node(App_context& context, const Texture_tar
     make_output_pin(Texture_pin_key::grayscale, "f");
     make_output_pin(Texture_pin_key::rgb,       "rgb");
     make_output_pin(Texture_pin_key::rgba,      "rgba");
+}
+
+void Texture_buffer_node::on_removed_from_graph()
+{
+    // The undo stack may keep this node; an undo re-inserts it dirty, so it renders again.
+    if (m_preview_texture) {
+        log_graph_editor->info("Texture graph: buffer '{}' released its target", get_name());
+        m_preview_texture.reset();
+    }
+    mark_dirty();
 }
 
 auto Texture_buffer_node::is_sampler_source() const -> bool

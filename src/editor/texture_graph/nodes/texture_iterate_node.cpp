@@ -87,6 +87,13 @@ void Texture_iterate_begin_node::read_parameters(const nlohmann::json& in)
     m_saved_zone = read_zone(in, m_saved_zone);
 }
 
+void Texture_iterate_begin_node::on_removed_from_graph()
+{
+    // The image is the end's target; an undo re-inserts the zone dirty and the end renders it again.
+    m_preview_texture.reset();
+    mark_dirty();
+}
+
 auto Texture_iterate_begin_node::is_sampler_source() const -> bool
 {
     return true;
@@ -244,6 +251,18 @@ void Texture_iterate_end_node::read_parameters(const nlohmann::json& in)
     if (in.contains("mipmap") && in["mipmap"].is_boolean()) {
         m_mipmap = in["mipmap"].get<bool>() ? Texture_target_mipmap::generated : Texture_target_mipmap::none;
     }
+    mark_dirty();
+}
+
+void Texture_iterate_end_node::on_removed_from_graph()
+{
+    // The undo stack may keep this node; an undo re-inserts it dirty, so it renders again.
+    if (m_targets[0] || m_targets[1]) {
+        log_graph_editor->info("Texture graph: iteration zone '{}' released its targets", get_name());
+    }
+    m_targets[0].reset();
+    m_targets[1].reset();
+    m_preview_texture.reset();
     mark_dirty();
 }
 
