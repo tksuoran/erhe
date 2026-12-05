@@ -432,7 +432,10 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2 |
+| K1a | K1 findings 1 - 6, 8, 14, 18: sweep states and parameter extremes recorded and on the sheet; one input linked at a time, a different source per input; connected renders need content; nonfinite in check 2; per-node connected-state parameter overrides replace `CONNECTED_SAME_OK`; `CONSTANT_OK` derived from D19 (input defaults); the self-check failures fail D20; all references re-recorded | `texture_graph_node_verify.py`, `src/editor/mcp/`, `scripts/texture_graph_reference/` | L | `opus` | K1 |
+| K1b | K1 findings 10 - 12: `mmg_convert.py --diff` (committed vs generated text, per node) and the report of stale reference entries; `--check` and `--diff` join the N-unit gate | `scripts/mmg_convert.py` | M | `sonnet` | K1 |
+| K1c | K1 findings 7, 16, 19: capture of draw-time and Vulkan pipeline-creation errors; a nonfinite positive control in the smoke test; the frame-count wait | `src/erhe/graphics/`, `texture_renderer.*`, `texture_graph_smoke_test.py` | M | `opus` | K1b |
+| N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2, K1a, K1b |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3; once `sdcircle` exists, D20 gains a sharp-edged standard source for `edge_detect_1` - `_3` (they saturate on perlin) and their connected references are re-recorded |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
 | N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
@@ -519,7 +522,7 @@ generator reads the source.
 | When | What runs |
 |---|---|
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
-| N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names; a node whose every input defaults to a constant joins `CONSTANT_OK` in `texture_graph_node_verify.py` (`math_v3` and `pixelize` in N1), the only edit a node unit makes to that script |
+| N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names; a node whose every input defaults to a constant joins `CONSTANT_OK` in `texture_graph_node_verify.py` (`math_v3` and `pixelize` in N1), the only edit a node unit makes to that script; `mmg_convert.py --check` and `--diff` over the unit's nodes, and the orchestrator reviews the `--diff` list, not the coder's |
 | E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
 | E2 | A scene texture read through `image` and exported: the center pixels equal the source's; save and load of the scene keeps the reference |
 | E3 | Over MCP: a zone whose loop adds 0.1 gives `0.1 * iterations` after 1, 5 and 50 iterations; `shrink` ends at 1 x 1; undo of a zone removal restores both nodes |
