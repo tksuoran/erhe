@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Newer versions, patterns (5) | `japanese_glyphs2`, `seven_segment2`, `roman_numerals3`, `scratches2`, `weave2` | rule D15 | N4 |
 | Newer versions, noise and filters (5) | `noise2`, `wavelet_noise2`, `fbm4` (replaces `fbm`), `blend2` (replaces `blend`), `transform2` (replaces `transform`) | rule D15 | N5 |
 | 2D SDF shapes (30) | `sdcircle`, `sdbox`, `sdline2`, `sdrhombus`, `sdarc`, `sdngon`, `sdarrow`, `sdellipse`, `sdtunnel`, `sdstairs`, `sdkite`, `sdcross`, `sdcutdisk`, `sdegg`, `sdequilateraltriangle` (N6); `sdheart`, `sdhexagram`, `sdisoscelestriangle`, `sdmoon`, `sdparallelogram`, `sdpie`, `sdroundedbox`, `sdroundedcross`, `sdroundedx`, `sdstar`, `sdstar5`, `sdtrapezoid`, `sdtriangle`, `sdunevencapsule`, `sdvesica` (N7) | `sdf2d` | N6, N7 |
 | 2D SDF operators (11) | `sdboolean_v`, `sdsmoothboolean_v`, `sdroundedshape`, `sdannularshape`, `sdmorph`, `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `sdshow`, `sdshow2` | `sdf2d`; arity 1 | N8 |
@@ -447,7 +446,6 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
-| E1 | D9 | `texture_buffer_node.*`, `texture_renderer.*` | M | `opus` | - |
 | E2 | D16 | `nodes/texture_image_node.*`, the factory, `texture_renderer.*` | M | `opus` | E1 |
 | E3 | D10 | `nodes/texture_iterate_node.*`, the factory, `texture_graph_compose.*`, `texture_renderer.*`, the window's remove path | L | `opus` | E2 |
 | E4 | D11, D12 without the window UI: the nodes, the asset format, flattening, MCP, serialization, undo | `nodes/texture_group_node.*`, `texture_graph_compose.*`, `graph_texture_serialization.*`, the factory, `src/editor/mcp/` | L | `opus` | E3 |
@@ -455,7 +453,8 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2, K1a, K1b |
+| G1 | `mmg_convert.py --check` and `--diff` follow a replacement: a newer `.mmg` name maps to the erhe factory name it replaces (N4 diffed its five nodes by hand) | `scripts/mmg_convert.py` | S | `sonnet` | - |
+| N5 | Replacements by D15 | stems `generators` and `filters` (existing files) | M | `sonnet` | H4, T2, K1a, K1b, G1 |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3; once `sdcircle` exists, D20 gains a sharp-edged standard source for `edge_detect_1` - `_3` (they saturate on perlin) and their connected references are re-recorded |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
 | N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
@@ -478,10 +477,8 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 5 | - | - | K1 |
-| 6 | - | N4 | |
 | 7 | - | N5 | |
-| 8 | E1 | N6 | |
+| 8 | - | N6 | |
 | 9 | E2 | N7 | |
 | 10 | E3 | N8 | |
 | 11 | E4 | N9 | |
@@ -543,7 +540,6 @@ generator reads the source.
 |---|---|
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
 | N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names; the only edits a node unit makes to `texture_graph_node_verify.py` are its exception rows, each with a reason; `mmg_convert.py --check` and `--diff` over the unit's nodes, and the orchestrator reviews the `--diff` list, not the coder's |
-| E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
 | E2 | A scene texture read through `image` and exported: the center pixels equal the source's; save and load of the scene keeps the reference |
 | E3 | Over MCP: a zone whose loop adds 0.1 gives `0.1 * iterations` after 1, 5 and 50 iterations; `shrink` ends at 1 x 1; undo of a zone removal restores both nodes |
 | E4 | Over MCP: a group asset of two inner nodes and a buffer gives the image the same nodes give ungrouped; a linked parameter and a configuration reach their targets; a group in a group; save and load; undo |
@@ -666,6 +662,16 @@ After each commit the orchestrator removes the done unit's row from
 "Units" and "Lanes" and its entries from "Inventory", and keeps this plan's
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
+
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, N1 - N4 (113
+node types; the per-node check passes 447 of 447 and the smoke test 651
+of 651 on the Metal headless tree). Next: G1 and N5 (N5 needs G1), then
+the lanes from step 7; T5 and E2 have every dependency met and can start
+beside them. Open points for the user, not blocking: a new buffer
+defaults to mipmap off where Material Maker defaults it on (E1 kept off
+so existing graphs sample as before); the buffer node's own preview is
+drawn with linear filtering, which a device without 32-bit float
+filtering does not allow.
 
 ## Later
 
