@@ -7,6 +7,30 @@
 
 namespace erhe::texgen {
 
+namespace {
+
+// (size_x + 1) * (size_y + 1) row-major points; missing ones are the regular grid.
+[[nodiscard]] auto normalize_lattice_points(const int size_x, const int size_y, const std::vector<Point_2d>& points) -> std::vector<Point_2d>
+{
+    const std::size_t columns = static_cast<std::size_t>(size_x) + 1;
+    const std::size_t count   = columns * (static_cast<std::size_t>(size_y) + 1);
+    std::vector<Point_2d> result;
+    result.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (i < points.size()) {
+            result.push_back(points[i]);
+        } else {
+            result.push_back(Point_2d{
+                static_cast<float>(i % columns) / static_cast<float>(size_x),
+                static_cast<float>(i / columns) / static_cast<float>(size_y)
+            });
+        }
+    }
+    return result;
+}
+
+} // anonymous namespace
+
 Compose_node::Compose_node(const Node_descriptor& descriptor, const int id)
     : m_descriptor{&descriptor}
     , m_id        {id}
@@ -31,6 +55,20 @@ Compose_node::Compose_node(const Node_descriptor& descriptor, const int id)
         value.gradient_stops         = parameter.default_gradient_stops;
         value.gradient_interpolation = parameter.default_gradient_interpolation;
         value.curve_points           = parameter.default_curve_points;
+        if (parameter.kind == Parameter_kind::polygon_parameter) {
+            value.polygon_points = parameter.default_polygon_points.empty()
+                ? std::vector<Point_2d>{Point_2d{0.2f, 0.2f}, Point_2d{0.7f, 0.4f}, Point_2d{0.4f, 0.7f}}
+                : parameter.default_polygon_points;
+        }
+        if (parameter.kind == Parameter_kind::splines_parameter) {
+            value.splines_points = parameter.default_splines_points;
+            value.splines_points.resize((value.splines_points.size() / 4) * 4);
+        }
+        if (parameter.kind == Parameter_kind::lattice_parameter) {
+            value.lattice_size_x = std::max(1, parameter.default_lattice_size_x);
+            value.lattice_size_y = std::max(1, parameter.default_lattice_size_y);
+            value.lattice_points = normalize_lattice_points(value.lattice_size_x, value.lattice_size_y, parameter.default_lattice_points);
+        }
         m_parameters.push_back(value);
     }
     m_inputs.resize(descriptor.inputs.size());
@@ -221,6 +259,26 @@ void Compose_node::set_curve(const std::string_view name, const std::vector<Curv
         }
     }
     value.curve_points = std::move(sorted);
+}
+
+void Compose_node::set_polygon(const std::string_view name, const std::vector<Point_2d>& points)
+{
+    get_checked_parameter(name, Parameter_kind::polygon_parameter).polygon_points = points;
+}
+
+void Compose_node::set_splines(const std::string_view name, const std::vector<Spline_point>& points)
+{
+    Parameter_value& value = get_checked_parameter(name, Parameter_kind::splines_parameter);
+    value.splines_points = points;
+    value.splines_points.resize((points.size() / 4) * 4);
+}
+
+void Compose_node::set_lattice(const std::string_view name, const int size_x, const int size_y, const std::vector<Point_2d>& points)
+{
+    Parameter_value& value = get_checked_parameter(name, Parameter_kind::lattice_parameter);
+    value.lattice_size_x = std::max(1, size_x);
+    value.lattice_size_y = std::max(1, size_y);
+    value.lattice_points = normalize_lattice_points(value.lattice_size_x, value.lattice_size_y, points);
 }
 
 auto Compose_node::get_parameter_value(const std::size_t parameter_index) const -> const Parameter_value&

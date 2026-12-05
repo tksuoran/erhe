@@ -37,7 +37,10 @@ enum class Parameter_kind : unsigned int {
     bool_parameter     = 3, // substitutes "true"/"false" literal - edit recompiles
     size_parameter     = 4, // power-of-two exponent, substitutes the float literal pow(2, e) - edit recompiles
     gradient_parameter = 5, // emits a per-node "vec4 <name>(float x)" gradient function; $name resolves to it
-    curve_parameter    = 6  // emits a per-node "float <name>(float x)" curve function; $name resolves to it
+    curve_parameter    = 6, // emits a per-node "float <name>(float x)" curve function; $name resolves to it
+    polygon_parameter  = 7, // emits a const vec2 array; $name resolves to its name (polygon or polyline, see polygon_closed)
+    splines_parameter  = 8, // emits a const vec4 array (4 per bezier); $name resolves to its name
+    lattice_parameter  = 9  // emits a const vec2 array; $name resolves to its name, $name_size to an ivec2
 };
 
 // Interpolation between adjacent gradient stops. Ported from Material Maker's
@@ -67,6 +70,25 @@ public:
     float y          {0.0f};
     float left_slope {0.0f};
     float right_slope{0.0f};
+};
+
+// One 2D point of a polygon, polyline or lattice (types/polygon.gd, types/lattice.gd, MIT license).
+class Point_2d
+{
+public:
+    float x{0.0f};
+    float y{0.0f};
+};
+
+// One splines control point (types/splines.gd, MIT license). Four consecutive
+// points form one cubic bezier.
+class Spline_point
+{
+public:
+    float x     {0.0f};
+    float y     {0.0f};
+    float width {0.01f};
+    float offset{0.0f};
 };
 
 class Enum_value
@@ -112,6 +134,19 @@ public:
     // curve_parameter (default control points). Defaults to the identity
     // 0,0 -> 1,1 curve when left empty (see Compose_node ctor).
     std::vector<Curve_point> default_curve_points{};
+
+    // polygon_parameter: polygon or polyline, for the editor widget; empty points become Material Maker's triangle.
+    bool                  polygon_closed        {true};
+    std::vector<Point_2d> default_polygon_points{};
+
+    // splines_parameter: flat list, four points per bezier. Empty is allowed.
+    std::vector<Spline_point> default_splines_points{};
+
+    // lattice_parameter: (size_x + 1) * (size_y + 1) points, row major. Empty
+    // points become the regular grid.
+    int                   default_lattice_size_x{1};
+    int                   default_lattice_size_y{1};
+    std::vector<Point_2d> default_lattice_points{};
 };
 
 // Shared GLSL function library; Node_descriptor::includes references it.

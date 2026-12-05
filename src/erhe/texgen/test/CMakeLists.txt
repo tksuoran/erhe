@@ -7,6 +7,8 @@ add_executable(${_target}
     test_includes.cpp
     test_inputs.cpp
     test_instance.cpp
+    test_point_nodes_glsl.hpp
+    test_point_parameters.cpp
     test_sampler_source.cpp
     test_substitution.cpp
     test_value_type.cpp

@@ -6,6 +6,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
@@ -486,6 +487,40 @@ public:
     shader += "}\n";
     return shader;
 }
+
+// Point-list parameters (polygon / polyline, splines, lattice): a const global
+// array that the node's GLSL reads through "$name" (".length()" and "[i]" work
+// on it, and "vec2 v[] = $name;" copies it). doc/erhe/texgen.md "Point-list
+// parameter codegen". Types: types/polygon.gd, splines.gd, lattice.gd (MIT).
+[[nodiscard]] auto emit_vec2_array(const std::string& array_name, const std::vector<Point_2d>& points) -> std::string
+{
+    std::string shader = fmt::format("const vec2 {}[{}] = vec2[{}](", array_name, std::max<std::size_t>(points.size(), 1), std::max<std::size_t>(points.size(), 1));
+    if (points.empty()) {
+        shader += "vec2(0.0, 0.0)"; // GLSL has no zero-length arrays
+    }
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        shader += fmt::format("{}vec2({}, {})", (i == 0) ? "" : ", ", gradient_float_literal(points[i].x), gradient_float_literal(points[i].y));
+    }
+    shader += ");\n";
+    return shader;
+}
+
+[[nodiscard]] auto emit_splines_array(const std::string& array_name, const std::vector<Spline_point>& points) -> std::string
+{
+    const std::size_t count = std::max<std::size_t>(points.size(), 4); // one all-zero bezier when empty
+    std::string shader = fmt::format("const vec4 {}[{}] = vec4[{}](", array_name, count, count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const Spline_point point = (i < points.size()) ? points[i] : Spline_point{0.0f, 0.0f, 0.0f, 0.0f};
+        shader += fmt::format(
+            "{}vec4({}, {}, {}, {})", (i == 0) ? "" : ", ",
+            gradient_float_literal(point.x), gradient_float_literal(point.y),
+            gradient_float_literal(point.width), gradient_float_literal(point.offset)
+        );
+    }
+    shader += ");\n";
+    return shader;
+}
+
 
 // Zero-ish literal of a value type, used as the error expression when
 // composition must bail out (cycles, excessive depth): the marker rides in a
@@ -1117,6 +1152,31 @@ auto Compose_engine::compose_node(
                 scope.variables[parameter.name] = function_name;
                 if (generate_declarations) {
                     rv.add_global(emit_curve_function(function_name, value.curve_points));
+                }
+                break;
+            }
+            case Parameter_kind::polygon_parameter: {
+                const std::string array_name = fmt::format("{}_{}_pos", genname, parameter.name);
+                scope.variables[parameter.name] = array_name;
+                if (generate_declarations) {
+                    rv.add_global(emit_vec2_array(array_name, value.polygon_points));
+                }
+                break;
+            }
+            case Parameter_kind::splines_parameter: {
+                const std::string array_name = fmt::format("{}_{}_points", genname, parameter.name);
+                scope.variables[parameter.name] = array_name;
+                if (generate_declarations) {
+                    rv.add_global(emit_splines_array(array_name, value.splines_points));
+                }
+                break;
+            }
+            case Parameter_kind::lattice_parameter: {
+                const std::string array_name = fmt::format("{}_{}_pos", genname, parameter.name);
+                scope.variables[parameter.name] = array_name;
+                scope.variables[parameter.name + "_size"] = fmt::format("ivec2({}, {})", value.lattice_size_x, value.lattice_size_y);
+                if (generate_declarations) {
+                    rv.add_global(emit_vec2_array(array_name, value.lattice_points));
                 }
                 break;
             }

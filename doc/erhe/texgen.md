@@ -86,6 +86,7 @@ recompile), erhe bakes the literals into the function body. Any value edit
 therefore recomposes the source and recompiles - but the on-disk SPIR-V cache
 de-duplicates unchanged sources, and this keeps the codegen pure string logic
 with no std140 array-uniform layout or per-frame array upload.
+
 - Built-ins: `$uv` (current coordinate expression), `$seed` (the per-node
   float uniform plus the seed variation, `(p_o{id}_seed +
   fract(_seed_variation_))`, see "Variations"), `$name` -> `o{id}`, `$name_uv` -> variant-unique
@@ -132,6 +133,32 @@ with no std140 array-uniform layout or per-frame array upload.
   `$(name)` form glues against adjacent identifier text (`blend_$(mode)`).
   Unknown variables substitute an `(error: name not found)` marker instead
   of throwing.
+
+### Point-list parameter codegen
+`Parameter_kind::polygon_parameter` (polygon and polyline; `Parameter_descriptor::polygon_closed` is
+for the editor widget, the emission is the same), `splines_parameter` and `lattice_parameter` carry
+their defaults on `Parameter_descriptor` and their live points on `Parameter_value`
+(`polygon_points`, `splines_points`, `lattice_size_x/y` + `lattice_points`);
+`Compose_node::set_polygon` / `set_splines` / `set_lattice` set them. As for gradient and curve, the
+points are baked as GLSL constants (the DECISION above). Each kind emits one `const` array into the
+globals and `$name` resolves to the array name, so the GLSL of Material Maker's nodes compiles as ported
+(types/polygon.gd, splines.gd, lattice.gd, MIT):
+- polygon / polyline: `const vec2 o{id}_{name}_pos[N]`. `sdpolygon` copies it with
+  `vec2 v[] = $polygon;` and reads `v.length()`; `polycurve` the same with `$curve` and reads
+  `v[i..i+3]` per cubic segment (and `v[0..2]`, `v[l-3..l-1]` when `$ends`: needs 3 points or more).
+- splines: `const vec4 o{id}_{name}_points[4*B]` (x, y, width, offset; four points per bezier). `splines`
+  loops `for (int i = 0; i < $splines.length(); i += 4)` and reads `$splines[i]` .. `$splines[i+3]`.
+  A trailing partial bezier is dropped; an empty list emits one all-zero bezier so the reads stay in
+  range.
+- lattice: `const vec2 o{id}_{name}_pos[(sx+1)*(sy+1)]`, row major, and `$name_size` resolves to the
+  literal `ivec2(sx, sy)`. `distort` copies `vec2 p[] = $lattice;`, reads `ivec2 lsize = $lattice_size;`
+  and indexes `p[y*(lsize.x+1)+x]`. `set_lattice` clamps the cell counts to 1 and fills missing points
+  with the regular grid.
+- An empty polygon emits the single point (0, 0) (GLSL has no zero-length arrays). An empty default
+  polygon becomes Material Maker's triangle in the `Compose_node` constructor; an empty default lattice
+  becomes the regular grid.
+`test_point_nodes_glsl.hpp` holds the four nodes' GLSL verbatim; `ERHE_TEXGEN_DUMP_DIR` makes
+`Point_parameters.material_maker_nodes_compose` write the assembled fragments for `glslangValidator`.
 
 ## Variations
 

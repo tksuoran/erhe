@@ -29,6 +29,13 @@ public:
 
     // curve_parameter: control-point data (live-editable).
     std::vector<Curve_point>   curve_points{};
+
+    // polygon_parameter, splines_parameter, lattice_parameter: live points.
+    std::vector<Point_2d>      polygon_points {};
+    std::vector<Spline_point>  splines_points {};
+    int                        lattice_size_x {1};
+    int                        lattice_size_y {1};
+    std::vector<Point_2d>      lattice_points {};
 };
 
 // Binding of one input to an upstream node output.
@@ -91,6 +98,15 @@ public:
     // x; an empty / single-point list is accepted (the emitted function then
     // returns a constant). Mirrors set_size_exponent's tolerant validation.
     void set_curve(std::string_view name, const std::vector<Curve_point>& points);
+
+    // An empty list emits the single point (0, 0): GLSL has no zero-length arrays.
+    void set_polygon(std::string_view name, const std::vector<Point_2d>& points);
+
+    // Four points per bezier; a trailing partial bezier is dropped (doc/erhe/texgen.md).
+    void set_splines(std::string_view name, const std::vector<Spline_point>& points);
+
+    // (size_x + 1) * (size_y + 1) row-major points, padded with the regular grid (doc/erhe/texgen.md).
+    void set_lattice(std::string_view name, int size_x, int size_y, const std::vector<Point_2d>& points);
     [[nodiscard]] auto get_parameter_value(std::size_t parameter_index) const -> const Parameter_value&;
     [[nodiscard]] auto get_parameter_index(std::string_view name) const -> std::size_t;
 

@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::texgen`: `Parameter_kind::polygon_parameter`, `splines_parameter` and `lattice_parameter`; `Point_2d`, `Spline_point`;
+  `Compose_node::set_polygon()`, `set_splines()` and `set_lattice()`; the point lists on `Parameter_descriptor` and `Parameter_value`.
 - `erhe::texgen`: `Value_type::sdf2d` and `Value_type::fill`; `value_type_slot()`, `is_link_compatible()`,
   `preview_function_glsl()` and `to_preview()`; `assemble_fragment()` writes an `sdf2d` / `fill` sink through its preview.
 - `erhe::texgen`: `Node_descriptor::instance` (per-node GLSL definitions emitted once per composition after the input helpers).
