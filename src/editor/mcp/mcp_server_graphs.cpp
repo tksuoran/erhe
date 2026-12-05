@@ -2244,6 +2244,18 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
     if (renderer == nullptr) {
         return make_error_content("Texture renderer not available");
     }
+    // As texture_graph_export_png: a channel sampling a texture whose program is pending answers once it renders.
+    const bool sampled_texture_waits = std::any_of(
+        exports.begin(), exports.end(),
+        [](const Material_channel_export& channel) -> bool { return channel.sampled_texture_waits; }
+    );
+    if (sampled_texture_waits) {
+        if (renderer->get_pending_program_count() != 0) {
+            mark_current_request_progress(); // a compile running is progress
+        }
+        m_defer_current_request = true;
+        return {};
+    }
 
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::path{dir}, ec);

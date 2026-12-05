@@ -114,6 +114,7 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     out.uniforms      = shader_code.get_uniforms();
     out.sampler_decls = shader_code.get_samplers();
     make_texture_sample_bindings(dag, out.sampler_bindings);
+    out.sampled_texture_waits = texture_dag_waits_for_program(dag);
     return true;
 }
 
@@ -144,6 +145,17 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     }
     const std::vector<Texture_payload> roots{occlusion, roughness, metallic};
     return compose_export(build_texture_combiner_dag(orm_combiner_descriptor(), roots), out);
+}
+
+// Starts the compile of a channel whose sampled texture waits and reports the deferred render.
+[[nodiscard]] auto defer_for_sampled_texture(Texture_renderer& renderer, const Material_channel_export& composed) -> bool
+{
+    if (!composed.sampled_texture_waits) {
+        return false;
+    }
+    static_cast<void>(renderer.request_program(composed.fragment, composed.uniforms, composed.sampler_decls, Texture_target_options{}));
+    renderer.note_deferred_render();
+    return true;
 }
 
 } // namespace
@@ -410,6 +422,9 @@ void Texture_material_output_node::render_separate_channel(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
+    if (defer_for_sampled_texture(renderer, composed)) {
+        return; // keeps the previous texture / assignment; the window wakes the node
+    }
     const bool ok = renderer.render_into(
         *m_context.current_command_buffer, slot.target, size, size,
         composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings
@@ -465,6 +480,9 @@ void Texture_material_output_node::render_orm(
 
     if (m_context.current_command_buffer == nullptr) {
         return;
+    }
+    if (defer_for_sampled_texture(renderer, composed)) {
+        return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = renderer.render_into(
         *m_context.current_command_buffer, m_orm_target, size, size,
