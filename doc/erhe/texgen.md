@@ -26,7 +26,9 @@ the editor's node graph bridges to this library.
 - `Node_descriptor` -- immutable data table mirroring Material Maker's
   shader_model: inputs (name, type, default expression, `function` flag),
   outputs (type + expression template), parameters (float/color/enum/bool/
-  size), `global` GLSL library, inline `code` statements.
+  size), `includes` (non-owning `Global_chunk*` list, `name` + `code`, emitted
+  into the globals in order before the node's own `global`; the exact-text
+  de-duplication applies), `global` GLSL library, inline `code` statements.
 - `Compose_node` -- lightweight non-owning DAG node: descriptor pointer,
   stable integer id (feeds `o{id}` name generation), per-instance parameter
   values, per-input bindings (upstream node + output index, null =

@@ -114,6 +114,14 @@ public:
     std::vector<Curve_point> default_curve_points{};
 };
 
+// Shared GLSL function library; Node_descriptor::includes references it.
+class Global_chunk
+{
+public:
+    std::string name{};
+    std::string code{};
+};
+
 class Node_descriptor
 {
 public:
@@ -123,6 +131,7 @@ public:
     std::vector<Input_descriptor>     inputs    {};
     std::vector<Output_descriptor>    outputs   {};
     std::vector<Parameter_descriptor> parameters{};
+    std::vector<const Global_chunk*>  includes  {}; // not owning; emitted in order before global
     std::string                       global    {}; // GLSL function library injected once (deduplicated)
     std::string                       code      {}; // inline statements run before the output expressions
 

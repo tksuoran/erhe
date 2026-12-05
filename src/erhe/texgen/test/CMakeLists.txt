@@ -4,6 +4,7 @@ add_executable(${_target}
     test_descriptors.hpp
     test_assembly.cpp
     test_gradient_curve.cpp
+    test_includes.cpp
     test_inputs.cpp
     test_sampler_source.cpp
     test_substitution.cpp

@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::texgen`: `Global_chunk` and `Node_descriptor::includes` (shared GLSL chunks emitted before the node's `global`).
 - `erhe::graphics`: `Render_pass_format` and `make_render_pass_format()`; `Front_face_flip`;
   `Render_pipeline_create_info::set_format()` (`doc/erhe/graphics.md`).
 - `erhe::graphics`: `Base_render_pipeline::find_pipeline_for()` (no creation) and the `Render_pass_format` overload of

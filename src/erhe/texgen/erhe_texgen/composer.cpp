@@ -845,9 +845,16 @@ auto Compose_engine::compose_node(
         scope.inputs[input_def.name] = i;
     }
 
-    // Global function library (deduplicated by exact content downstream)
-    if (generate_declarations && !descriptor.global.empty()) {
-        rv.add_global(descriptor.global);
+    // Included chunks, then the node's own global library (deduplicated by exact content downstream)
+    if (generate_declarations) {
+        for (const Global_chunk* chunk : descriptor.includes) {
+            if (!chunk->code.empty()) {
+                rv.add_global(chunk->code);
+            }
+        }
+        if (!descriptor.global.empty()) {
+            rv.add_global(descriptor.global);
+        }
     }
 
     // Inline code stanza: one per (node, uv) variant. $name_uv is the
