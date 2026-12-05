@@ -176,6 +176,12 @@ private:
     [[nodiscard]] auto get_current_graph() -> erhe::graph::Graph* override;
     auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> override;
     void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
+    // Adds the other node of each iteration zone that has one node in nodes.
+    void complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes) override;
+    // Appends a paired iterate_begin and iterate_end, not yet in a graph.
+    void make_iteration_zone(std::vector<std::shared_ptr<Texture_graph_node>>& out);
+    // The palette's "Iterate": both nodes in one undo step; returns the iterate_end.
+    auto add_iteration_zone(Graph_texture& graph_texture, const ImVec2* position) -> Texture_graph_node*;
     // Issue #252: the target-item selector row drawn at the top of the
     // window. Drag-drop a Graph_texture asset onto it, pick from the popup,
     // or clear it. Bound to m_target.

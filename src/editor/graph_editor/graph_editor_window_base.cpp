@@ -132,6 +132,10 @@ void Graph_editor_window_base::add_all_palette_nodes()
     request_grid_layout();
 }
 
+void Graph_editor_window_base::complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>&)
+{
+}
+
 void Graph_editor_window_base::sync_canvas_with_model()
 {
     erhe::graph::Graph* graph = get_current_graph();
@@ -758,6 +762,7 @@ void Graph_editor_window_base::node_context_menu(ax::NodeEditor::EditorContext& 
         const ImVec2 paste_position = node_editor.ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
         m_selected_nodes_scratch.clear();
         collect_selected_nodes(m_selected_nodes_scratch);
+        complete_node_set(m_selected_nodes_scratch);
         const bool has_nodes = !m_selected_nodes_scratch.empty();
         if (ImGui::MenuItem("Cut", "Ctrl+X", false, has_nodes)) {
             copy_nodes(m_selected_nodes_scratch);
@@ -808,6 +813,7 @@ void Graph_editor_window_base::handle_clipboard_shortcuts(ax::NodeEditor::Editor
                     }
                 }
             }
+            complete_node_set(m_selected_nodes_scratch);
             if (!m_selected_nodes_scratch.empty()) {
                 if (accept_duplicate) {
                     duplicate_nodes(m_selected_nodes_scratch);

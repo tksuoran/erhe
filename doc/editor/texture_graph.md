@@ -31,7 +31,8 @@ Compared against Material Maker master: 392 `.mmg` node definitions under
 `engine/nodes/gen_*.gd` (buffer, switch, image, text, graph/group, remote,
 comment, export, iterate_buffer, ...). erhe has 83 node types: 79 descriptors
 in `src/editor/texture_graph/nodes/descriptors/` plus the
-descriptor-less `output`, `material_output`, `buffer` and `image` nodes
+descriptor-less `output`, `material_output`, `buffer`, `image`, `iterate_begin`
+and `iterate_end` nodes
 (`texture_graph_node_factory.cpp`). The 392 count includes internal companion
 sub-nodes of compound graphs (`edge_detect_1..3`, `fill_preprocess`, ...), so
 the user-visible Material Maker library is somewhat smaller than the raw file
@@ -132,6 +133,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `switch` / `switch_grayscale` / `switch_rgb` | Utility | `gen_switch.gd` (engine) | Compile-time branch select, same semantics (the unselected branch emits no code). MM's node is dynamic-arity and typed "any"; erhe pins are static and per-type, so this is a fixed 4-choice switch registered once per value type. |
 | `buffer`              | Utility    | `gen_buffer.gd` (engine)     | Explicit RTT cut point, same semantics (size, format, filter, mipmap; dirty-driven re-render). Format is a three-way choice where MM has a `f32` flag ("Buffer node"). |
 | `image`               | Generators | `gen_image.gd` (engine)      | Samples a texture of the scene's content library instead of an image file; an sRGB texture reads as linear values ("Image node"). MM's `texture` node (a texture of the 3D scene) has no counterpart. |
+| `iterate_begin` / `iterate_end` | Utility | `gen_iterate_buffer.gd` (engine) | MM's `iterate_buffer` as a zone of two nodes, created together by the palette entry "Iterate", so the graph stays acyclic ("Iteration"). Size, iterations (1 - 50), shrink, format, filter, mipmap; `autostop` and the iteration index uniform are not carried over. |
 | `math_v3`             | Filters    | `math_v3.mmg`                 | Full; includes `sdf3d_rotate`. |
 | `smooth_minmax`       | Filters    | `smooth_minmax.mmg`           | Full. |
 | `alter_hsv`           | Filters    | `alter_hsv.mmg`               | Full; includes `adjust_hsv`. |
@@ -237,7 +239,7 @@ ones still missing are the backlog, prioritized in
 | Bit packing                  | 4      | `pack_1x32_to_2x16`, `pack_2x16_to_1x32`, ... | 1 | 1 | 1.0 | Missing. Trivial ports, niche use. |
 | Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | Only `blur` covered. Mostly buffer-dependent multi-pass filters. |
 | Node groups (subgraphs)      | 1      | `graph` (engine, `gen_graph.gd`) | 4 | 3 | 0.75 | Missing; the geometry graph's Group pattern is the precedent. Payoff grows with library size. |
-| Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | Missing; requires iterate-buffer machinery (`gen_iterate_buffer.gd`), which erhe does not have. |
+| Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | Missing; needs the iterate-buffer machinery (`gen_iterate_buffer.gd`), which erhe has as the iteration zone ("Iteration"). |
 | Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | Missing; the per-node seed and reseed system covers part of the use case. |
 | Editor conveniences          | ~8     | `comment`, `remote`, `export`, `portal`, `text`, `webcam` (engine) | 2 | 1 | 0.5 | Missing; low value in erhe (PNG export and MCP scripting already cover the main uses). |
 | 3D SDF + raymarching         | 42     | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_boolean`, `sdf3d_revolution`, `raymarching`, `material_raymarching` | 5 | 2 | 0.4 | Out of scope for the texture graph (no `sdf3d` type planned); the shape and operation nodes are planned as geometry graph nodes in `doc/plans/geometry_graph/sdf3d.md`. |
@@ -648,6 +650,64 @@ output. The node resolves the name when it evaluates (a load, a parameter
 edit, an undo) and, while it is drawn, once per frame until the texture is
 found, since the content library announces no additions; a texture that
 arrives later while the node is not drawn is found at the node's next edit.
+
+### Iteration
+
+Material Maker's `iterate_buffer` feeds its own output back into its loop
+input, a cycle `erhe::graph` refuses. erhe splits it into a zone of two
+nodes, which the palette entry "Iterate" (and `texture_graph_add_node` with
+type `iterate`, which answers with the end node) creates together, in one
+undo step:
+
+- `iterate_begin` (`Texture_iterate_begin_node`) has one `rgba` output, the
+  image of the previous iteration. It is a sampler source.
+- `iterate_end` (`Texture_iterate_end_node`) has the inputs `init` and
+  `loop` and one `rgba` output, the result of the last iteration, also a
+  sampler source. Its parameters, with their saved keys:
+
+| Key | Values | New node |
+|---|---|---|
+| `zone`       | the id of its `iterate_begin` | - |
+| `size`       | 128, 256, 512, 1024, 2048 | 512 |
+| `iterations` | 1 - 50 | 5 |
+| `shrink`     | `true`, `false` | `false` |
+| `format`     | `unorm8`, `float16`, `float32` | `float16` |
+| `filter`     | `nearest`, `linear` | `linear` |
+| `mipmap`     | `true`, `false` | `false` |
+
+The end holds its begin (`Texture_iterate_end_node::set_begin()`); the begin
+saves its own id as `zone` and the end the id of its begin. Graph load and
+paste pair each end with the begin of the same saved `zone` among the nodes
+they create (`pair_texture_iteration_zones()`), so a pasted or duplicated
+zone pairs with its own copy. Removing either node removes both in one undo
+step, and copy, cut and duplicate take the other node along
+(`Graph_editor_window_base::complete_node_set()`); undo re-inserts the same
+node objects, which keep their pairing.
+
+When the end is dirty, its `render_products()` renders `init` into target A
+at `size`, then for each iteration binds A as the begin's image, renders the
+`loop` subtree into target B and swaps the two. With `shrink` iteration `i`
+renders at `size >> i`, at least 1 x 1, as Material Maker does (which stops
+at 4 x 4); the loop subtree is composed by uv, so it reads the previous,
+larger image through the sampler at the smaller size. All iterations are
+recorded in the frame of the dirty pass (decision 8), always the full count.
+A buffer or a nested zone inside the loop subtree that depends on the begin
+renders again in each iteration, before the loop subtree. Targets are
+re-created only when their size, format or mip chain changes, as for the
+buffer node, so a shrinking zone allocates in its dirty pass; a steady frame
+renders nothing.
+
+The begin has no image while `init` renders, so an `init` subtree that
+samples it does not render. After the iterations the begin keeps the input
+of the last iteration; a node that samples the begin outside the loop reads
+that image. The previews of the begin's downstream nodes rendered earlier in
+the frame with the previous images, so the end requests one more render of
+each of them (`request_preview_render()`, without marking them dirty);
+they render on the next frame. An end without a paired begin iterates a
+loop subtree that does not read the previous image; a begin without an end
+has no image. `texture_graph_export_png` of the end exports its result, and
+the node listing reports the size of a sampler source's texture as
+`sampled_texture`.
 
 ---
 

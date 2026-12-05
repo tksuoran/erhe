@@ -263,6 +263,8 @@ protected:
     virtual auto paste_nodes(const nlohmann::json& clipboard, const ImVec2& position) -> std::vector<std::size_t> = 0;
     // Removes the nodes as one undo step (remove_graph_nodes).
     virtual void remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes) = 0;
+    // Adds the nodes an edit of nodes must take along (an iteration zone's other node); the base adds none.
+    virtual void complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes);
 
     // Fills m_palette_categories once (the node set is fixed per editor).
     virtual void build_palette() = 0;

@@ -78,6 +78,8 @@ public:
     // result is cached. See Texture_graph_window::update().
     [[nodiscard]] auto preview_needs_render() const -> bool;
     void clear_preview_needs_render();
+    // Re-renders the products once without re-evaluating (a sampled texture changed, the composition did not).
+    void request_preview_render();
 
     // Index of the output slot shown as this node's preview thumbnail, or a
     // negative value when the node has no previewable output (e.g. the output
@@ -150,6 +152,10 @@ public:
     // The format of a sampler source's target and the filter and mipmap of the
     // sampler that reads it downstream; the default is the preview target's.
     [[nodiscard]] virtual auto get_target_options() const -> Texture_target_options;
+
+    // Whether texture_graph_export_png renders the subtree linked to an input
+    // instead of this node's output: true for a node without a descriptor that has inputs.
+    [[nodiscard]] virtual auto exports_input() const -> bool;
 
     // Called when the node leaves the graph (deletion, undo of add, graph
     // clear / load). Side effects outside the graph (e.g. a sink node's

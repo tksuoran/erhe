@@ -3,6 +3,7 @@
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
+#include "texture_graph/nodes/texture_iterate_node.hpp"
 
 #include "graph_editor/graph_serialization.hpp"
 
@@ -17,13 +18,17 @@ auto write_graph_texture_graph(Graph_texture& graph_texture) -> nlohmann::json
 
 auto read_graph_texture_graph(Graph_texture& graph_texture, const nlohmann::json& root, App_context& context) -> bool
 {
-    return read_graph_asset_json<Graph_texture, Texture_graph, Texture_graph_node>(
+    const bool loaded = read_graph_asset_json<Graph_texture, Texture_graph, Texture_graph_node>(
         graph_texture, root, context, "Graph texture",
         &make_saved_texture_graph_node,
         [](Texture_graph_node& node, const std::shared_ptr<Graph_texture>& owning) {
             node.set_owning_graph_texture(owning);
         }
     );
+    if (loaded) {
+        pair_texture_iteration_zones(graph_texture.nodes());
+    }
+    return loaded;
 }
 
 } // namespace editor

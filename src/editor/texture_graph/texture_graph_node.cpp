@@ -142,6 +142,11 @@ void Texture_graph_node::clear_preview_needs_render()
     m_preview_needs_render = false;
 }
 
+void Texture_graph_node::request_preview_render()
+{
+    m_preview_needs_render = true;
+}
+
 auto Texture_graph_node::preview_output_index() const -> int
 {
     return get_output_pins().empty() ? -1 : 0;
@@ -263,6 +268,11 @@ auto Texture_graph_node::get_sampled_texture() const -> const erhe::graphics::Te
 auto Texture_graph_node::get_target_options() const -> Texture_target_options
 {
     return Texture_target_options{};
+}
+
+auto Texture_graph_node::exports_input() const -> bool
+{
+    return (descriptor() == nullptr) && !get_input_pins().empty();
 }
 
 void Texture_graph_node::evaluate(Texture_graph&)

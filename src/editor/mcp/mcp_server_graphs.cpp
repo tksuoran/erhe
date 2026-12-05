@@ -28,6 +28,7 @@
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
@@ -39,6 +40,7 @@
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/image_writer.hpp"
+#include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_imgui/imgui_node_editor.h"
 #include "erhe_math/math_util.hpp"
@@ -942,8 +944,7 @@ namespace {
 [[nodiscard]] auto build_texture_export_dag(Texture_graph_node& node, const std::size_t output_slot) -> Texture_compose_dag
 {
     const std::size_t input_count = node.get_input_pins().size();
-    // A node without inputs (image) samples its own output.
-    if ((node.descriptor() != nullptr) || (input_count == 0)) {
+    if (!node.exports_input()) {
         return build_texture_compose_dag(node, output_slot);
     }
     for (std::size_t i = input_count; i-- > 0; ) {
@@ -981,7 +982,7 @@ namespace {
     }
 
     const ImVec2 position = window.get_node_position(node);
-    return json{
+    json result{
         {"id",         node.get_id()},
         {"name",       node.get_name()},
         {"type",       node.get_factory_type_name()},
@@ -991,6 +992,16 @@ namespace {
         {"outputs",    outputs},
         {"composable", composable}
     };
+    // The texture a sampler source (buffer, image, iteration zone) binds downstream.
+    const erhe::graphics::Texture* sampled_texture = node.is_sampler_source() ? node.get_sampled_texture() : nullptr;
+    if (sampled_texture != nullptr) {
+        result["sampled_texture"] = json{
+            {"width",  sampled_texture->get_width()},
+            {"height", sampled_texture->get_height()},
+            {"format", erhe::dataformat::c_str(sampled_texture->get_pixelformat())}
+        };
+    }
+    return result;
 }
 
 // Find a content-library asset by name across scenes (or one scene when
@@ -1912,6 +1923,14 @@ auto Mcp_server::query_texture_graph_list_node_types(const json& args) -> std::s
         for (const Graph_editor_window_base::Palette_category& category : window->get_palette_categories()) {
             for (const Graph_editor_window_base::Palette_entry& entry : category.entries) {
                 if (get_texture_node_descriptor(entry.type_name) != nullptr) {
+                    continue;
+                }
+                if (entry.type_name == texture_iterate_palette_type) {
+                    // The entry creates a zone of two nodes; both are node types.
+                    for (const std::string_view zone_type : {texture_iterate_begin_type, texture_iterate_end_type}) {
+                        const std::shared_ptr<Texture_graph_node> node = make_texture_graph_node(m_context, std::string{zone_type});
+                        types.push_back(bespoke_texture_node_type_json(*node, node->get_name(), category.name));
+                    }
                     continue;
                 }
                 const std::shared_ptr<Texture_graph_node> node = make_texture_graph_node(m_context, entry.type_name);

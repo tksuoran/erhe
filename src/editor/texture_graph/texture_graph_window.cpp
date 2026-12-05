@@ -9,6 +9,7 @@
 #include "texture_graph/texture_graph_operations.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
 #include "app_context.hpp"
@@ -314,6 +315,13 @@ void Texture_graph_window::remove_node(const std::shared_ptr<Texture_graph_node>
     if (!graph_texture) {
         return; // empty state - no asset selected
     }
+    const std::shared_ptr<Texture_graph_node> partner = get_texture_iteration_partner(*node);
+    const std::vector<std::shared_ptr<Texture_graph_node>>& nodes = graph_texture->nodes();
+    if (partner && (std::find(nodes.begin(), nodes.end(), partner) != nodes.end())) {
+        // Either node of an iteration zone removes the zone, in one undo step.
+        remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, {node, partner});
+        return;
+    }
     m_app_context.operation_stack->execute_now(
         std::make_shared<Texture_graph_node_insert_remove_operation>(
             *this, graph_texture, node, Texture_graph_node_insert_remove_operation::Mode::remove
@@ -429,7 +437,16 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
     if (!graph_texture) {
         return {}; // empty state - no asset selected
     }
-    return paste_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, clipboard, position, &make_texture_graph_node);
+    const std::vector<std::size_t> pasted = paste_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, clipboard, position, &make_texture_graph_node);
+    // The pasted iteration zones pair among the pasted nodes, by the zone ids the clipboard carries.
+    std::vector<std::shared_ptr<Texture_graph_node>> pasted_nodes;
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture->nodes()) {
+        if (std::find(pasted.begin(), pasted.end(), node->get_id()) != pasted.end()) {
+            pasted_nodes.push_back(node);
+        }
+    }
+    pair_texture_iteration_zones(pasted_nodes);
+    return pasted;
 }
 
 void Texture_graph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
@@ -438,7 +455,41 @@ void Texture_graph_window::remove_nodes(const std::vector<std::shared_ptr<Graph_
     if (!graph_texture) {
         return; // empty state - no asset selected
     }
-    remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, nodes);
+    std::vector<std::shared_ptr<Graph_editor_node>> zone_complete_nodes = nodes;
+    complete_node_set(zone_complete_nodes);
+    remove_graph_nodes<Texture_graph_op_traits>(*this, m_app_context, graph_texture, zone_complete_nodes);
+}
+
+void Texture_graph_window::complete_node_set(std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
+{
+    const std::shared_ptr<Graph_texture>& graph_texture = get_current_graph_texture();
+    if (!graph_texture) {
+        return;
+    }
+    const std::vector<std::shared_ptr<Texture_graph_node>>& graph_nodes = graph_texture->nodes();
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(nodes[i].get());
+        if (node == nullptr) {
+            continue;
+        }
+        const std::shared_ptr<Texture_graph_node> partner = get_texture_iteration_partner(*node);
+        if (
+            partner &&
+            (std::find(graph_nodes.begin(), graph_nodes.end(), partner) != graph_nodes.end()) &&
+            (std::find(nodes.begin(), nodes.end(), partner) == nodes.end())
+        ) {
+            nodes.push_back(partner);
+        }
+    }
+}
+
+void Texture_graph_window::make_iteration_zone(std::vector<std::shared_ptr<Texture_graph_node>>& out)
+{
+    const std::shared_ptr<Texture_graph_node> begin = make_node(std::string{texture_iterate_begin_type});
+    const std::shared_ptr<Texture_graph_node> end   = make_node(std::string{texture_iterate_end_type});
+    std::static_pointer_cast<Texture_iterate_end_node>(end)->set_begin(std::static_pointer_cast<Texture_iterate_begin_node>(begin));
+    out.push_back(begin);
+    out.push_back(end);
 }
 
 auto Texture_graph_window::next_node_spawn_position() -> ImVec2
@@ -458,6 +509,9 @@ auto Texture_graph_window::add_node_of_type(const std::string& type_name, const 
     if (!graph_texture) {
         return nullptr; // empty state - no asset selected
     }
+    if (type_name == texture_iterate_palette_type) {
+        return add_iteration_zone(*graph_texture, position);
+    }
     const std::shared_ptr<Texture_graph_node> node = make_node(type_name);
     if (!node) {
         return nullptr;
@@ -471,6 +525,28 @@ auto Texture_graph_window::add_node_of_type(const std::string& type_name, const 
     }
     set_node_position(*node.get(), (position != nullptr) ? *position : next_node_spawn_position());
     return node.get();
+}
+
+auto Texture_graph_window::add_iteration_zone(Graph_texture& graph_texture, const ImVec2* position) -> Texture_graph_node*
+{
+    std::vector<std::shared_ptr<Texture_graph_node>> zone;
+    make_iteration_zone(zone);
+    const std::shared_ptr<Graph_texture> asset = std::dynamic_pointer_cast<Graph_texture>(graph_texture.shared_from_this());
+    Compound_operation::Parameters parameters;
+    for (const std::shared_ptr<Texture_graph_node>& node : zone) {
+        parameters.operations.push_back(
+            std::make_shared<Texture_graph_node_insert_remove_operation>(
+                *this, asset, node, Texture_graph_node_insert_remove_operation::Mode::insert
+            )
+        );
+    }
+    if (m_app_context.operation_stack->execute_now(std::make_shared<Compound_operation>(std::move(parameters))) == Operation_outcome::refused) {
+        return nullptr; // a live edit is open (logged by the stack)
+    }
+    const ImVec2 begin_position = (position != nullptr) ? *position : next_node_spawn_position();
+    set_node_position(*zone[0].get(), begin_position);
+    set_node_position(*zone[1].get(), ImVec2{begin_position.x + 640.0f, begin_position.y});
+    return zone[1].get();
 }
 
 auto Texture_graph_window::get_current_graph_texture() -> const std::shared_ptr<Graph_texture>&
@@ -550,16 +626,23 @@ void Texture_graph_window::add_nodes_from_palette(const std::vector<std::string>
     operations.reserve(type_names.size());
     new_nodes.reserve(type_names.size());
     for (const std::string& type_name : type_names) {
-        const std::shared_ptr<Texture_graph_node> node = make_node(type_name);
-        if (!node) {
-            continue; // unknown type - skip rather than abort the batch
+        const std::size_t first_new = new_nodes.size();
+        if (type_name == texture_iterate_palette_type) {
+            make_iteration_zone(new_nodes);
+        } else {
+            const std::shared_ptr<Texture_graph_node> node = make_node(type_name);
+            if (!node) {
+                continue; // unknown type - skip rather than abort the batch
+            }
+            new_nodes.push_back(node);
         }
-        new_nodes.push_back(node);
-        operations.push_back(
-            std::make_shared<Texture_graph_node_insert_remove_operation>(
-                *this, graph_texture, node, Texture_graph_node_insert_remove_operation::Mode::insert
-            )
-        );
+        for (std::size_t i = first_new, end = new_nodes.size(); i < end; ++i) {
+            operations.push_back(
+                std::make_shared<Texture_graph_node_insert_remove_operation>(
+                    *this, graph_texture, new_nodes[i], Texture_graph_node_insert_remove_operation::Mode::insert
+                )
+            );
+        }
     }
     if (operations.empty()) {
         return;
@@ -615,9 +698,10 @@ void Texture_graph_window::build_palette()
         const std::string label = descriptor->label.empty() ? descriptor->name : descriptor->label;
         category.entries.push_back(Palette_entry{.type_name = descriptor->name, .label = label});
     }
-    // The image and buffer nodes are descriptor-less sampler sources.
+    // The image, buffer and iteration zone nodes are descriptor-less sampler sources.
     find_or_add_category("Generators").entries.push_back(Palette_entry{.type_name = "image", .label = "Image"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = "buffer", .label = "Buffer"});
+    find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = std::string{texture_iterate_palette_type}, .label = "Iterate"});
 
     // The sink nodes have no descriptor; list them in their own category last.
     find_or_add_category("Output").entries.push_back(Palette_entry{.type_name = "output",          .label = "Output"});
