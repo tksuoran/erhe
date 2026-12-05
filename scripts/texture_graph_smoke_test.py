@@ -1812,7 +1812,7 @@ def section_nonfinite_mask():
     texels = 16 * 16
     got = count("zero_div_zero", {"op": 3, "default_in1": 0.0, "default_in2": 0.0, "clamp": False})
     check(S, "0/0 is NaN in every texel", got == texels, f"nonfinite_texels={got}")
-    got = count("sqrt_negative", {"op": 17, "default_in1": -1.0, "default_in2": 0.0, "clamp": False})
+    got = count("sqrt_negative", {"op": 36, "default_in1": -1.0, "default_in2": 0.0, "clamp": False})
     check(S, "sqrt(-1) is NaN in every texel", got == texels, f"nonfinite_texels={got}")
     got = count("finite", {"op": 3, "default_in1": 0.5, "default_in2": 0.25, "clamp": False})
     check(S, "0.5/0.25 is finite in every texel", got == 0, f"nonfinite_texels={got}")

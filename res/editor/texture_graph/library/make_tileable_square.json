@@ -181,7 +181,7 @@
                 "clamp": false,
                 "default_in1": 0.0,
                 "default_in2": 0.0,
-                "op": 14
+                "op": 20
             },
             "x": 100.0,
             "y": 0.0

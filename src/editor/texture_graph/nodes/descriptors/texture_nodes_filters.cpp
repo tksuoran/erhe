@@ -347,53 +347,70 @@ auto build_normal_map() -> Node_descriptor
 // Phase 4b filters / math
 // ---------------------------------------------------------------------------
 
-// Math - the two-operand math node ported from Material Maker math.mmg (MIT).
-// The "op" enum substitutes a full GLSL expression fragment (which itself
-// samples the two inputs); the "clamp" boolean picks between the raw and the
-// clamped result local, exactly like Material Maker.
+// Math - ported from Material Maker math.mmg (MIT).
 auto build_math() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "math";
     d.label    = "Math";
     d.category = "Filters";
-    d.global =
-        "float pingpong(float a, float b) {\n"
-        "    return (b != 0.0) ? abs(fract((a - b) / (b * 2.0)) * b * 2.0 - b) : 0.0;\n"
-        "}\n";
     add_input(d, "in1", Value_type::grayscale, "$default_in1");
     add_input(d, "in2", Value_type::grayscale, "$default_in2");
     add_enum(
         d, "op", "Operation",
         {
-            Enum_value{"A+B",               "$in1($uv)+$in2($uv)"},
-            Enum_value{"A-B",               "$in1($uv)-$in2($uv)"},
-            Enum_value{"A*B",               "$in1($uv)*$in2($uv)"},
-            Enum_value{"A/B",               "$in1($uv)/$in2($uv)"},
-            Enum_value{"pow(A, B)",         "pow($in1($uv),$in2($uv))"},
-            Enum_value{"log(A)",            "log($in1($uv))"},
-            Enum_value{"abs(A)",            "abs($in1($uv))"},
-            Enum_value{"floor(A)",          "floor($in1($uv))"},
-            Enum_value{"fract(A)",          "fract($in1($uv))"},
-            Enum_value{"min(A, B)",         "min($in1($uv),$in2($uv))"},
-            Enum_value{"max(A, B)",         "max($in1($uv),$in2($uv))"},
-            Enum_value{"A<B",               "(1.0-step($in2($uv),$in1($uv)))"},
-            Enum_value{"sin(A*B)",          "sin($in1($uv)*$in2($uv))"},
-            Enum_value{"cos(A*B)",          "cos($in1($uv)*$in2($uv))"},
-            Enum_value{"smoothstep(0,1,A)", "smoothstep(0.0, 1.0, $in1($uv))"},
-            Enum_value{"ping-pong(A, B)",   "pingpong($in1($uv),$in2($uv))"},
-            Enum_value{"mod(A, B)",         "mod($in1($uv), $in2($uv))"},
-            Enum_value{"sqrt(A)",           "sqrt($in1($uv))"}
+            Enum_value{"A+B", "$in1($uv)+$in2($uv)"},
+            Enum_value{"A-B", "$in1($uv)-$in2($uv)"},
+            Enum_value{"A*B", "$in1($uv)*$in2($uv)"},
+            Enum_value{"A/B", "$in1($uv)/$in2($uv)"},
+            Enum_value{"log(A)", "log($in1($uv))"},
+            Enum_value{"log2(A)", "log2($in1($uv))"},
+            Enum_value{"pow(A, B)", "pow($in1($uv),$in2($uv))"},
+            Enum_value{"abs(A)", "abs($in1($uv))"},
+            Enum_value{"round(A)", "round($in1($uv))"},
+            Enum_value{"floor(A)", "floor($in1($uv))"},
+            Enum_value{"ceil(A)", "ceil($in1($uv))"},
+            Enum_value{"trunc(A)", "trunc($in1($uv))"},
+            Enum_value{"fract(A)", "fract($in1($uv))"},
+            Enum_value{"min(A, B)", "min($in1($uv),$in2($uv))"},
+            Enum_value{"max(A, B)", "max($in1($uv),$in2($uv))"},
+            Enum_value{"A<B", "(1.0-step($in2($uv),$in1($uv)))"},
+            Enum_value{"cos(A*B)", "cos($in1($uv)*$in2($uv))"},
+            Enum_value{"sin(A*B)", "sin($in1($uv)*$in2($uv))"},
+            Enum_value{"tan(A*B)", "tan($in1($uv)*$in2($uv))"},
+            Enum_value{"sqrt(1-A\xC2\xB2)", "sqrt(1.0-$in1($uv)*$in1($uv))"},
+            Enum_value{"smoothstep(0.0, 1.0, A)", "smoothstep(0.0, 1.0, $in1($uv))"},
+            Enum_value{"ping-pong(A, B)", "pingpong($in1($uv),$in2($uv))"},
+            Enum_value{"sign(A)", "sign($in1($uv))"},
+            Enum_value{"mod(A, B)", "mod($in1($uv), $in2($uv))"},
+            Enum_value{"atan2(A, B)", "atan($in1($uv),$in2($uv))"},
+            Enum_value{"asin(A)", "asin($in1($uv))"},
+            Enum_value{"acos(A)", "acos($in1($uv))"},
+            Enum_value{"atan(A)", "atan($in1($uv))"},
+            Enum_value{"sinh(A)", "sinh($in1($uv))"},
+            Enum_value{"cosh(A)", "cosh($in1($uv))"},
+            Enum_value{"tanh(A)", "tanh($in1($uv))"},
+            Enum_value{"exp(A)", "exp($in1($uv))"},
+            Enum_value{"snap(A, B)", "floor($in1($uv)/$in2($uv))*$in2($uv)"},
+            Enum_value{"radians(A)", "radians($in1($uv))"},
+            Enum_value{"degrees(A)", "degrees($in1($uv))"},
+            Enum_value{"log(A, B)", "log($in1($uv))/log($in2($uv))"},
+            Enum_value{"sqrt(A)", "sqrt($in1($uv))"}
         },
         0
     );
     add_float(d, "default_in1", "Default A", 0.0f, 0.0f, 1.0f, 0.01f);
     add_float(d, "default_in2", "Default B", 0.0f, 0.0f, 1.0f, 0.01f);
-    add_bool (d, "clamp",       "Clamp",     false);
+    add_bool(d, "clamp", "Clamp", false);
+    d.global =
+        "float pingpong(float a, float b)\n"
+        "{\n"
+        "  return (b != 0.0) ? abs(fract((a - b) / (b * 2.0)) * b * 2.0 - b) : 0.0;\n"
+        "}";
     d.code =
         "float $(name_uv)_clamp_false = $op;\n"
         "float $(name_uv)_clamp_true = clamp($(name_uv)_clamp_false, 0.0, 1.0);\n";
-    add_output(d, Value_type::grayscale, "$(name_uv)_clamp_$clamp");
+    add_output(d, Value_type::grayscale, "$(name_uv)_clamp_$clamp"); // Output
     return d;
 }
 
