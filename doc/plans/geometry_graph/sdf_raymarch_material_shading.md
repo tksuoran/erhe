@@ -467,8 +467,9 @@ it; the library itself does not.
 
 **D17 What is checked where.** The change is GLSL in `res/shaders`, the
 shared interface and the editor renderer; no backend source changes
-unless G1 reports one. On this Mac: Metal 3 (every check), then MoltenVK
-with validation on, KosmicKrisp and Metal 4 by unit X1 (S14). Native
+unless G1 reports one. On this Mac: Metal 3 (every check), then KosmicKrisp
+with validation on and Metal 4 by unit X1 (S14); MoltenVK is no longer
+supported (user, 2026-12-05). Native
 Vulkan (Linux, Windows) and OpenGL are "Verification open" at the end of
 this plan and run on those machines with the final pass list.
 
@@ -649,7 +650,7 @@ puts the answer into the brief:
 | C2 | `erhe_scene_renderer_gpu_tests --gtest_filter='Sdf_shadow.*'` |
 | C3 | `scripts/sdf_function_verify.py --only-shadows`; the orchestrator reads the three images of case 1 once |
 | P1 | `erhe_scene_renderer_tests --gtest_filter='Shader_key.*'`; `scripts/sdf_function_verify.py --only-pick`; one hover by hand over MCP in the windowed editor (the orchestrator) |
-| X1 | On `build_xcode_vulkan` (MoltenVK, validation on; then KosmicKrisp; a windowed tree, so the display is on) and on Metal 4 (`build_xcode_metal4` for the GPU tests, `build_xcode_metal4_headless` for the script): `erhe_scene_renderer_gpu_tests --gtest_filter='Sdf_*:Shadow_extra_caster.*'`, `erhe_graphics_gpu_tests --gtest_filter='*Sdf*'`, and `scripts/sdf_function_verify.py` with `--only-lit`, `--only-shadows` and `--only-pick` |
+| X1 | On `build_xcode_vulkan` (KosmicKrisp, validation on; a windowed tree, so the display is on) and on Metal 4 (`build_xcode_metal4` for the GPU tests, `build_xcode_metal4_headless` for the script): `erhe_scene_renderer_gpu_tests --gtest_filter='Sdf_*:Shadow_extra_caster.*'`, `erhe_graphics_gpu_tests --gtest_filter='*Sdf*'`, and `scripts/sdf_function_verify.py` with `--only-lit`, `--only-shadows` and `--only-pick` |
 | Final pass (once, after X1) | On Metal 3: `erhe_sdf_tests`, `erhe_scene_renderer_tests`, `erhe_scene_renderer_gpu_tests`, `erhe_graphics_gpu_tests`, `erhe_voxel_tests`, `erhe_voxel_gpu_tests`, every group of `scripts/sdf_function_verify.py`, `scripts/geometry_nodes_smoke_test.py`, `scripts/shadow_verify.py`, `scripts/shadow_tint_verify.py`, `mcp_server_tests`, `ctest -C Debug -L "gpu|editor"`; a build of every target of `build_xcode_metal` (`example`, `hello_swap`, `hextiles` included) and of the `editor` of `build_xcode_none`; `scripts/check_doc_links.py` |
 
 Every brief states that the coder runs the checks of its row and nothing

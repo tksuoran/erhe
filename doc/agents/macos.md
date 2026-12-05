@@ -91,11 +91,10 @@ fresh Android Studio install lacks and the macOS install recipe are in
 The Vulkan build runs on MoltenVK or on Mesa's KosmicKrisp, whichever ICD the
 loader picks; select one explicitly for `ctest` or the editor with
 `VK_DRIVER_FILES=<ICD directory>/MoltenVK_icd.json` or
-`VK_DRIVER_FILES=<ICD directory>/libkosmickrisp_icd.json`. Run both drivers
-when verifying Vulkan changes on macOS: they differ in limits
-(`maxPerSetDescriptors`), in `VK_KHR_portability_subset` (MoltenVK only) and in
-timestamp behavior (`doc/erhe/vulkan_backend.md` "Texture heap" and
-"Portability subset", `doc/erhe/graphics.md` `Gpu_timer`).
+`VK_DRIVER_FILES=<ICD directory>/libkosmickrisp_icd.json`. Vulkan changes
+are verified on macOS with KosmicKrisp only: MoltenVK is no longer a
+supported driver (user, 2026-12-05), so a MoltenVK failure blocks nothing
+and needs no fix.
 
 Run tests and the editor without sourcing the Vulkan SDK's `setup-env.sh`
 (the configure script sources it for itself): with that environment, SDL's
