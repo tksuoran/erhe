@@ -9,6 +9,7 @@
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/join_geometry_node.hpp"
 #include "geometry_graph/nodes/lattice_node.hpp"
+#include "geometry_graph/nodes/material_node.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/mesh_box_node.hpp"
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
@@ -66,6 +67,7 @@ auto make_geometry_graph_node(App_context& context, const std::string& type_name
     else if (type_name == "float")        { node = std::make_shared<Float_value_node  >(); }
     else if (type_name == "integer")      { node = std::make_shared<Integer_value_node>(); }
     else if (type_name == "vector")       { node = std::make_shared<Vector_value_node >(); }
+    else if (type_name == "material")     { node = std::make_shared<Material_node     >(context); }
     else if (type_name == "math")         { node = std::make_shared<Math_node         >(); }
     else if (type_name == "passthrough")  { node = std::make_shared<Passthrough_node  >(); }
     else if (type_name == "output")       { node = std::make_shared<Geometry_output_node>(context); }

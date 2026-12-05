@@ -291,6 +291,8 @@ erhe_target_sources_grouped(
     game/scripted_driver.hpp
     geometry_graph/geometry_graph.cpp
     geometry_graph/geometry_graph.hpp
+    geometry_graph/material_reference_parameter.cpp
+    geometry_graph/material_reference_parameter.hpp
     geometry_graph/geometry_graph_mesh.cpp
     geometry_graph/geometry_graph_mesh.hpp
     geometry_graph/geometry_graph_mesh_system.cpp
@@ -327,6 +329,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/join_geometry_node.hpp
     geometry_graph/nodes/lattice_node.cpp
     geometry_graph/nodes/lattice_node.hpp
+    geometry_graph/nodes/material_node.cpp
+    geometry_graph/nodes/material_node.hpp
     geometry_graph/nodes/math_node.cpp
     geometry_graph/nodes/math_node.hpp
     geometry_graph/nodes/mesh_box_node.cpp

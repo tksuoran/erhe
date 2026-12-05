@@ -1,7 +1,7 @@
 #pragma once
 
-#include "assets/asset_reference.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/material_reference_parameter.hpp"
 
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_property/dependency_property.hpp"
@@ -54,7 +54,7 @@ public:
     void read_parameters (const nlohmann::json& in) override;
 
     // Registered parameter properties (D18 / D27; Mesh_torus_node is the
-    // recipe). The material Asset_reference is not a property and draws
+    // recipe). The material parameter is not a property and draws
     // through unregistered_parameters_imgui().
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
     [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
@@ -75,15 +75,8 @@ public:
     void take_evaluated(Geometry_output_node& from);
 
 private:
-    // Main-thread lazy resolution of the stored material key through the
-    // asset manager (R4: read_parameters only stores the key).
-    void resolve_reference();
-    // The material picker (reference retry + index stepper), shared by the
-    // canvas imgui() and unregistered_parameters_imgui().
-    void material_imgui();
-
     App_context&                               m_context;
-    Asset_reference                            m_material_reference;
+    Material_reference_parameter               m_material_parameter;
     std::string                                m_name{"Geometry Graph"};
     bool                                       m_physics_enabled{false};
     erhe::physics::Motion_mode                 m_physics_motion_mode{erhe::physics::Motion_mode::e_static};

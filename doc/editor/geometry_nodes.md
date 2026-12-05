@@ -210,6 +210,14 @@ ax::NodeEditor, so enum parameters use arrow-stepper widgets
   (all 9 operators via an enum plus a per-operator ratio), boolean (CSG union /
   intersection / difference), transform and lattice deform
   (`doc/editor/lattice_deform_geometry_node.md`).
+- **Values**: `material` (no inputs, one `material` output on pin key
+  `Geometry_pin_key::material`). Its parameter is a material of the owning
+  scene's content library, picked and saved by name as the output node's
+  material is; both nodes hold a `Material_reference_parameter`
+  (`geometry_graph/material_reference_parameter.hpp`: the picker, the
+  main-thread resolve and the JSON). The node resolves in
+  `prepare_for_evaluation()` and the shadow clone copies that capture, so
+  the evaluation worker never touches the asset manager.
 - **SDF** (`sdf_nodes`, compiled only with `ERHE_VOXEL_LIBRARY=openvdb`, in
   their own palette category with an orchid pin color): `sdf_sphere`,
   `sdf_capsule`, `voxelize` (geometry -> sdf), `sdf_mesh` (sdf -> geometry
