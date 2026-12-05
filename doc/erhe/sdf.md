@@ -234,6 +234,11 @@ constants, inputs, outputs, blocks other than `sdf_parameters`) with the
 prefix `sdf_host_`, and no library function name starts with `sdf_host_` or
 `sdf_node_`. A host function body calls only `sdf_map` and `sdf_host_*`
 functions, so its local names cannot hide one it calls.
+The lit SDF variant of `standard.frag` (`doc/erhe/shader_variants.md` "SDF
+raymarch") is a host whose globals carry no `sdf_host_` prefix; the
+`Sdf_lit.compiles` GPU test builds it for every descriptor's function, and a
+name of the emitted source that collides with a `standard.frag` global is
+resolved by an `erhe_` prefix on the `standard.frag` global.
 Globals that start with `pnanovdb_`, `PNANOVDB_`, `NANOVDB_`,
 `erhe_pnanovdb_` or `ERHE_PNANOVDB_` belong to the included grid files, and the block name
 `sdf_buffer` belongs to the emitter; no library function, host global or

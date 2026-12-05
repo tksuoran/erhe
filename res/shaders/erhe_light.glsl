@@ -152,6 +152,10 @@ float get_light_relative_receiver_rounding(vec3 view_relative_position, float ve
 // light and covers every plane R1 admits (doc/erhe/shadows.md "Undetermined
 // receiver plane").
 vec4 get_receiver_geometric_normal(vec3 view_relative_position, float vertex_rounding) {
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+    // A marched hit has no screen derivatives: the SDF normal and its error (erhe_sdf_raymarch.glsl).
+    return erhe_sdf_receiver_plane;
+#else
     vec3  dp_dx    = ERHE_DFDX(view_relative_position);
     vec3  dp_dy    = ERHE_DFDY(view_relative_position);
     vec3  n        = cross(dp_dx, dp_dy);
@@ -162,6 +166,7 @@ vec4 get_receiver_geometric_normal(vec3 view_relative_position, float vertex_rou
     float derivative_error = 2.0 * get_position_rounding(view_relative_position, vertex_rounding);
     float normal_error     = (derivative_error * (length(dp_dx) + length(dp_dy) + derivative_error)) / n_length;
     return vec4(n / n_length, normal_error);
+#endif
 }
 #endif
 

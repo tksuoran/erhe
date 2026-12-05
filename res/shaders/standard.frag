@@ -16,6 +16,16 @@
 #if defined(ERHE_VARIANT_SHADOW_TINT)
 #include "erhe_shadow_tint.glsl"
 #endif
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+// The marched surface; its globals replace the varyings below.
+#include "erhe_sdf_raymarch.glsl"
+#endif
+// The box of an SDF draw is drawn by its back faces (doc/erhe/shader_variants.md "SDF raymarch").
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+#  define ERHE_FRONT_FACING true
+#else
+#  define ERHE_FRONT_FACING gl_FrontFacing
+#endif
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 #include "erhe_bxdf.glsl"
 #include "erhe_camera_view.glsl"
@@ -155,6 +165,7 @@ vec4 erhe_id_color()
 layout(location = 0) in vec4 v_point_color;
 #endif
 
+#if !defined(ERHE_VARIANT_SDF_RAYMARCH)
 #if defined(ERHE_USE_VARYING_POSITION)
 layout(location = 0) in vec4      v_position;
 // Position relative to the pass's view origin (see standard.vert), and the
@@ -244,6 +255,7 @@ const  vec3 v_T_scale_only     = vec3(1.0, 0.0, 0.0);
 const  vec3 v_B_scale_only     = vec3(0.0, 0.0, 1.0);
 const  vec3 v_position_scale_only = vec3(0.0);
 #endif
+#endif // !ERHE_VARIANT_SDF_RAYMARCH
 
 // Selects the texcoord source for a texture / feature from its
 // compile-time ERHE_*_TEXGEN_MODE define (an ERHE_TEXGEN_MODE_* value,
@@ -279,11 +291,18 @@ const float erhe_terrain_uv_scale = 1.0;
     ((mode) == ERHE_TEXGEN_MODE_TERRAIN_UV) ? (v_texcoord_0 * erhe_terrain_uv_scale) : \
     v_texcoord_0)
 #endif
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+// The placeholder coordinate (D18) for every texgen mode.
+#  undef ERHE_SELECT_TEXCOORD
+#  define ERHE_SELECT_TEXCOORD(mode) v_texcoord_0
+#endif
 
 // TODO In the future we might have alpha test which would need material_index
 //      to be passed to fragment shader
+#if !defined(ERHE_VARIANT_SDF_RAYMARCH)
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 7) flat in uint v_material_index;
+#endif
 #endif
 
 #if defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
@@ -492,10 +511,19 @@ float terrain_checker_wave(float x, float w)
     return ((hi - lo) / w) * (1.0 - smoothstep(0.5, 1.0, w));
 }
 
+#  if defined(ERHE_VARIANT_SDF_RAYMARCH)
+// fwidth(p) from the ray differentials (D18), set before the call.
+vec2 erhe_sdf_checker_width = vec2(0.0);
+#  endif
+
 // Taken in uniform control flow: it reads the texcoord's derivatives. One cell per unit of p.
 vec3 terrain_checker_color(vec2 p, vec3 N, vec3 V, vec3 base_color)
 {
+#  if defined(ERHE_VARIANT_SDF_RAYMARCH)
+    vec2  w        = max(erhe_sdf_checker_width, vec2(1.0e-4));
+#  else
     vec2  w        = max(fwidth(p), vec2(1.0e-4));
+#  endif
     float parity   = terrain_checker_wave(p.x, w.x) * terrain_checker_wave(p.y, w.y);
     float tone     = mix(c_terrain_checker_dark, c_terrain_checker_light, 0.5 + 0.5 * parity);
     float shade    = mix(c_terrain_checker_v_dot_n_min, 1.0, max(dot(V, N), 0.0));
@@ -661,6 +689,10 @@ float erhe_shadow_cube_caster_value()
 
 void main()
 {
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+    erhe_sdf_raymarch_surface();
+#endif
+
 #if ERHE_OVERDRAW == ERHE_OVERDRAW_RASTERIZED
     // Every rasterized fragment counts, before any discard
     // (erhe_overdraw.glsl).
@@ -737,10 +769,19 @@ void main()
     // A material texture fetch. Under IDENTITY_TEXTURE_TRANSFORM (every bound
     // sampler of the material has rotation 0, scale 1, offset 0) the
     // transform fields are not read and the texcoord is used as is.
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+    // A marched hit has no screen derivatives: the ray differentials of the texcoord (D18).
+#  if defined(ERHE_IDENTITY_TEXTURE_TRANSFORM)
+#    define ERHE_SAMPLE_MATERIAL_TEXTURE(HANDLE, TEXCOORD, ROTATION_SCALE, OFFSET) sample_texture_grad((HANDLE), (TEXCOORD), vec4(1.0, 0.0, 0.0, 1.0), vec2(0.0), erhe_sdf_texcoord_dx, erhe_sdf_texcoord_dy)
+#  else
+#    define ERHE_SAMPLE_MATERIAL_TEXTURE(HANDLE, TEXCOORD, ROTATION_SCALE, OFFSET) sample_texture_grad((HANDLE), (TEXCOORD), (ROTATION_SCALE), (OFFSET), erhe_sdf_texcoord_dx, erhe_sdf_texcoord_dy)
+#  endif
+#else
 #ifdef ERHE_IDENTITY_TEXTURE_TRANSFORM
 #  define ERHE_SAMPLE_MATERIAL_TEXTURE(HANDLE, TEXCOORD, ROTATION_SCALE, OFFSET) sample_texture((HANDLE), (TEXCOORD))
 #else
 #  define ERHE_SAMPLE_MATERIAL_TEXTURE(HANDLE, TEXCOORD, ROTATION_SCALE, OFFSET) sample_texture((HANDLE), (TEXCOORD), (ROTATION_SCALE), (OFFSET))
+#endif
 #endif
 
 #ifdef ERHE_USE_BASE_COLOR_TEXTURE
@@ -851,7 +892,7 @@ void main()
 
     // A back face is drawn only for a double-sided material; it shades with
     // the reversed frame (glTF doubleSided), which also mirrors the normal map.
-    if (!gl_FrontFacing) {
+    if (!ERHE_FRONT_FACING) {
         N = -N;
         T = -T;
         B = -B;
@@ -1039,6 +1080,10 @@ void main()
     roughness_y = mix(roughness_x, roughness_y, mat_float(anisotropy_strength));
 
 #  ifdef ERHE_USE_NORMAL_TEXTURE
+#    if defined(ERHE_VARIANT_SDF_RAYMARCH)
+    // A material of the draw that binds no normal map keeps the marched normal (D18).
+    if (material.normal_texture.x != max_u32)
+#    endif
     {
         // The texels become a tangent space normal as
         // `texel * normal_texture_decode_scale + normal_texture_decode_bias`
@@ -1196,7 +1241,7 @@ void main()
 #  if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
         // A closed leaf (thickness above 0) is one layer: the faces turned
         // away from the light write nothing.
-        if ((float(material.thickness) > 0.0) && !gl_FrontFacing) {
+        if ((float(material.thickness) > 0.0) && !ERHE_FRONT_FACING) {
             discard;
         }
         vec3 covered_transmittance = vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w);
@@ -1244,11 +1289,11 @@ void main()
         // The face the viewer sees selects its parameters; the material's
         // base color, roughness and reflectance are the front face's.
         float      leaf_transmission_factor = float(material.diffuse_transmission.w);
-        brdf_vec3  leaf_albedo              = gl_FrontFacing ? brdf_vec3(base_color) : brdf_vec3(vec3(material.back_base_color_roughness.rgb));
+        brdf_vec3  leaf_albedo              = ERHE_FRONT_FACING ? brdf_vec3(base_color) : brdf_vec3(vec3(material.back_base_color_roughness.rgb));
         brdf_vec3  leaf_reflect_albedo      = leaf_albedo * brdf_float(1.0 - leaf_transmission_factor);
         brdf_vec3  leaf_transmission        = brdf_vec3(vec3(material.diffuse_transmission.rgb) * leaf_transmission_factor);
-        brdf_float leaf_roughness           = gl_FrontFacing ? brdf_float(roughness_x) : brdf_float(max(float(material.back_base_color_roughness.w), c_roughness_floor));
-        brdf_float leaf_reflectance         = brdf_float(gl_FrontFacing ? float(material.reflectance) : float(material.back_reflectance));
+        brdf_float leaf_roughness           = ERHE_FRONT_FACING ? brdf_float(roughness_x) : brdf_float(max(float(material.back_base_color_roughness.w), c_roughness_floor));
+        brdf_float leaf_reflectance         = brdf_float(ERHE_FRONT_FACING ? float(material.reflectance) : float(material.back_reflectance));
 #    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) leaf_bsdf(leaf_reflect_albedo, leaf_roughness, leaf_reflectance, leaf_transmission, L_arg, V, N)
 #  elif defined(ERHE_USES_ANISOTROPIC_BRDF)
 #    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) anisotropic_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, L_arg, V, T, B, N, ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg))
@@ -1639,6 +1684,10 @@ void main()
 #  elif ERHE_SHADER_DEBUG == 2 // fragment_normal
         out_color.rgb = srgb_to_linear(vec3(0.5) + 0.5 * N);
 #  elif ERHE_SHADER_DEBUG == 3 // normal_texture
+#    if defined(ERHE_VARIANT_SDF_RAYMARCH)
+        // The stored texels, fetched with the ray differentials (D18).
+        out_color.rgb = srgb_to_linear(ERHE_SAMPLE_MATERIAL_TEXTURE(material.normal_texture, ERHE_SELECT_TEXCOORD(ERHE_NORMAL_TEXGEN_MODE), vec4(material.normal_rotation_scale), vec2(material.normal_offset)).rgb);
+#    else
 #    ifdef ERHE_USE_NORMAL_TEXTURE
 #      if ERHE_NORMALMAP_IS_TWO_CHANNEL(ERHE_NORMAL_TEXTURE_ENCODING)
         // Reconstruct the conventional RGB visualization from the X+Y map.
@@ -1653,6 +1702,7 @@ void main()
 #      endif
 #    else
         out_color.rgb = vec3(0.5);
+#    endif
 #    endif
 #  elif ERHE_SHADER_DEBUG == 4 // tangent
         out_color.rgb = srgb_to_linear(vec3(0.5) + 0.5 * T);
@@ -1818,6 +1868,10 @@ void main()
         {
             // Texcoord 0 in the base color texture transform (a terrain sets the scale to its cells per region side).
             vec2 checker_p = mat2(vec4(material.base_color_rotation_scale).xy, vec4(material.base_color_rotation_scale).zw) * v_texcoord_0 + vec2(material.base_color_offset);
+#    if defined(ERHE_VARIANT_SDF_RAYMARCH)
+            mat2 checker_m = mat2(vec4(material.base_color_rotation_scale).xy, vec4(material.base_color_rotation_scale).zw);
+            erhe_sdf_checker_width = abs(checker_m * erhe_sdf_texcoord_dx) + abs(checker_m * erhe_sdf_texcoord_dy);
+#    endif
             out_color.rgb = terrain_checker_color(checker_p, N, V, vec3(base_color));
         }
 #  elif ERHE_SHADER_DEBUG == 40 // terrain_height_map

@@ -71,6 +71,7 @@ if (TARGET erhe::gpu_test_support)
         test_pvs_disocclusion_cases.cpp
         test_pvs_disocclusion_cases.hpp
         test_pvs_disocclusion_gpu.cpp
+        test_sdf_lit_gpu.cpp
         test_shadow_gpu.cpp
         test_shadow_tint_gpu.cpp
     )
@@ -85,6 +86,7 @@ if (TARGET erhe::gpu_test_support)
             erhe::scene_renderer
             erhe::primitive
             erhe::scene
+            erhe::sdf
             erhe::item
             erhe::property
             erhe::verify

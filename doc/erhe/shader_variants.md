@@ -645,6 +645,26 @@ that take the binding points of blocks the variant does not declare;
 `sdf_buffer` is declared only when the defines also carry
 `ERHE_SDF_RAYMARCH_BUFFER` (`Sdf_raymarch_interface::c_buffer_define`).
 
+Under the axis `standard.vert` emits the 36 vertices of the march box from
+`gl_VertexID`, and the first statement of `standard.frag`'s `main()` calls
+`erhe_sdf_raymarch_surface()` (`res/shaders/erhe_sdf_raymarch.glsl`): it
+marches the ray, discards a miss, writes `gl_FragDepth` and fills the
+surface globals that take the place of the varyings (position, view
+relative position, position rounding, normal, tangent frame, texture
+coordinates, material index), the receiver plane that
+`get_receiver_geometric_normal()` returns, and the placeholder texture
+coordinate. `ERHE_FRONT_FACING` is `true` under the axis and
+`gl_FrontFacing` otherwise, since the box is drawn by its back faces.
+Textures use the placeholder coordinate `erhe_sdf_raymarch_texcoord()`,
+the two local coordinates other than the dominant axis of the local
+normal, sampled with `sample_texture_grad()` and the gradients of the
+neighbour pixels' rays meeting the tangent plane (a marched hit has no
+screen derivatives); a normal map is fetched only through a bound handle.
+`erhe_sdf_raymarch.glsl` stops with `#error` when an axis the key forces
+off is set. The `Sdf_lit.*` GPU tests (`erhe_scene_renderer_gpu_tests`)
+compare the variant with a mesh: shading, shadow receiving, material by
+id, textures, and a compile of every SDF descriptor's function.
+
 ## Light array layout invariant
 
 The shaded lights are one array, `light_array.lights` (a storage block at
