@@ -5,8 +5,8 @@
 Launches its own headless editor through prepared_asset_verify.Editor
 (doc/testing.md "Verify scripts"), lists the node types with
 texture_graph_list_node_types, fails on a descriptor self-check failure the
-list reports, and checks every descriptor node, or those of --only-stem /
---only-nodes:
+list reports and on a library group that fails to load, and checks every
+descriptor node and library group, or those of --only-stem / --only-nodes:
 
 0. source: each standard source variant spans the value range and has steep
    steps, so the filters linked to it in check 2 have something to act on;
@@ -984,7 +984,11 @@ def main():
     try:
         listing = editor.call("texture_graph_list_node_types")
         results.record("descriptor self-check", "D19", list(listing["self_check_failures"]))
-        types = [t for t in listing["types"] if t["descriptor"]]
+        # Descriptor nodes and library groups (D13), whose pins and parameters the list reports from an instance.
+        types = [t for t in listing["types"] if t["descriptor"] or t.get("library", False)]
+        results.record("library groups", "D13", [
+            f"{t['type']}: {t['state']}: {t['error']}" for t in types if t.get("library", False) and (t["state"] != "loaded")
+        ])
         known = {t["type"] for t in types}
         results.record("exception lists", "-", [
             f"{table_name} names {key}, and {key.split(':')[0]} is not a node type"

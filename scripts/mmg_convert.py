@@ -28,6 +28,23 @@ commits, never a build step.
       "diff: <n> identical, <m> differ: <names>". Only line-end whitespace
       and comment lines are ignored. Exit code 0.
 
+  --group <name>[,<name>...] [--stem <stem>] [--out <file>] [--dry-run]
+      Converts a compound (.mmg of type "graph") to the library group asset
+      res/editor/texture_graph/library/<name>.json (doc/editor/texture_graph.md
+      "Library groups"): ios ports become group_input / group_output nodes,
+      buffer and iterate_buffer the buffer node and an iteration zone, the
+      remote's widgets the asset's exposed parameters, a node erhe has keeps
+      its type (INNER_TYPES maps an older version to the newer erhe node).
+      An inline shader, a node whose float parameter is an expression, and a
+      shader .mmg the library does not name become hidden companion
+      descriptors, written with their register lines for
+      texture_nodes_<stem>.cpp (default groups_plain) to --out. Inner nodes
+      keep their .mmg order, so a re-run writes the same files. --dry-run
+      writes nothing and prints "group <name>: lacks <type>: <reason>" for
+      each inner node or parameter erhe cannot represent; without --dry-run
+      such a compound is not written. The asset names Material Maker's
+      license, which res/editor/texture_graph/library/LICENSE.md carries.
+
 A newer .mmg name (REPLACEMENTS: japanese_glyphs2, bricks3, ...) stands for the
 erhe node it replaces, whose factory name has no version suffix: --descriptor
 writes build_<erhe name>() and the register line under that name, --check and
@@ -348,10 +365,15 @@ def scan_collisions(findings, node, own_global, includes, erhe_globals):
 class Node_model:
     """A shader_model after generic expansion at arity 1, with the instance defaults."""
 
-    def __init__(self, material_maker, name, findings):
+    def __init__(self, material_maker, name, findings, data=None):
+        """data: an inline shader node of a compound instead of <name>.mmg."""
         self.name = name
         self.erhe_name = erhe_name_of(name)
-        data = material_maker.load(name)
+        self.label_override       = None
+        self.category_override    = None
+        self.attribution_override = None
+        if data is None:
+            data = material_maker.load(name)
         if data.get("type") not in (None, "shader"):
             raise RuntimeError(f"{name}.mmg is of type '{data.get('type')}', not a shader node")
         model = data.get("shader_model")
@@ -445,6 +467,8 @@ class Node_model:
 
     def label(self):
         """The node's title in Material Maker: the shader_model name."""
+        if self.label_override:
+            return self.label_override
         if self.model_name:
             return self.model_name
         if self.library_entry and self.library_entry.get("display_name"):
@@ -452,6 +476,8 @@ class Node_model:
         return self.erhe_name.replace("_", " ").title()
 
     def category(self):
+        if self.category_override:
+            return self.category_override
         tree_item = self.library_entry.get("tree_item", "") if self.library_entry else ""
         for prefix, category in CATEGORIES:
             if (tree_item == prefix) or tree_item.startswith(prefix + "/"):
@@ -650,7 +676,8 @@ def emit_descriptor(model, findings, erhe_globals):
     scan_collisions(findings, name, model.global_text, model.includes, erhe_globals)
 
     out = []
-    out.append(f"// {model.label()} - ported from Material Maker {name}.mmg (MIT).")
+    attribution = model.attribution_override or f"{name}.mmg"
+    out.append(f"// {model.label()} - ported from Material Maker {attribution} (MIT).")
     out.append(f"auto build_{erhe_name}() -> Node_descriptor")
     out.append("{")
     out.append("    Node_descriptor d{};")
@@ -949,6 +976,578 @@ def run_diff(material_maker, names, erhe_globals):
     print(f"diff: {len(identical)} identical, {len(differ)} differ: {', '.join(differ)}")
 
 
+# --- --group: compounds as library groups (D13, D14) -------------------------------
+
+LIBRARY_DIR = os.path.join(REPO_ROOT, "res", "editor", "texture_graph", "library")
+
+# Node types without a descriptor that the texture graph factory creates (doc/editor/texture_graph.md).
+BESPOKE_TYPES = ("output", "material_output", "buffer", "image", "group", "group_input", "group_output",
+                 "iterate_begin", "iterate_end")
+
+
+class Inner_map:
+    """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames."""
+
+    def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None):
+        self.erhe_type  = erhe_type
+        self.inputs     = inputs or {}
+        self.outputs    = outputs or {}
+        self.parameters = parameters or {}
+
+
+# Inner node types of compounds whose erhe node is a newer version with other ports or parameters.
+# blend.mmg: s1 (layer), s2 (base), a; blend2.mmg at arity 1: b (base), l1 (layer), a1.
+INNER_TYPES = {
+    "blend": Inner_map("blend", inputs={0: 1, 1: 0, 2: 2}, parameters={"blend_type": "blend_type1", "amount": "amount1"}),
+}
+
+# Buffer and iteration target sizes erhe offers (Texture_buffer_node).
+TARGET_SIZES = (128, 256, 512, 1024, 2048)
+
+
+class Erhe_types:
+    """The node types erhe has, read from the sources: descriptor names, the .mmg each was ported from, library groups."""
+
+    def __init__(self, library_dir):
+        self.source_mmg = {}
+        self.names = set(BESPOKE_TYPES)
+        attribution = re.compile(r"ported from Material Maker (\w+)\.mmg[^\n]*\n(?:\[\[[^\n]*\n)?auto build_(\w+)\(")
+        for file_name in sorted(os.listdir(DESCRIPTORS_DIR)):
+            with open(os.path.join(DESCRIPTORS_DIR, file_name), encoding="utf-8") as file:
+                source = file.read()
+            self.names.update(re.findall(r'd\.name\s*=\s*"(\w+)"', source))
+            self.names.update(re.findall(r'registry\.add\(build_\w+\("(\w+)"', source))
+            for mmg, function in attribution.findall(source):
+                self.source_mmg[function] = mmg
+        self.library = set()
+        if os.path.isdir(library_dir):
+            self.library = {f[:-5] for f in os.listdir(library_dir) if f.endswith(".json")}
+
+    def has(self, name):
+        return (name in self.names) or (name in self.library)
+
+
+def category_of_entry(entry):
+    tree_item = entry.get("tree_item", "") if entry else ""
+    for prefix, category in CATEGORIES:
+        if (tree_item == prefix) or tree_item.startswith(prefix + "/"):
+            return category
+    return "Utility"
+
+
+def glsl_substitute(text, parameter, expression):
+    """$parameter and $(parameter) -> (expression)."""
+    pattern = re.compile(r"\$\(" + re.escape(parameter) + r"\)|\$" + re.escape(parameter) + r"(?![A-Za-z0-9_])")
+    return pattern.sub(lambda _: f"({expression})", text)
+
+
+def convert_value(record, value, findings, where):
+    """A .mmg parameter value in the JSON form of Texture_descriptor_node::write_parameters()."""
+    kind = record.get("kind") if record else None
+    if kind == "float":
+        return float(value)
+    if kind == "color":
+        value = value if isinstance(value, dict) else {}
+        return [float(value.get(c, 1.0 if c == "a" else 0.0)) for c in "rgba"]
+    if kind in ("enum", "size"):
+        return int(value)
+    if kind == "bool":
+        return bool(value)
+    if kind == "gradient":
+        value = value if isinstance(value, dict) else {}
+        return {"interpolation": int(value.get("interpolation", 1)),
+                "stops": [{"pos": float(p.get("pos", 0.0)), "color": [float(p.get(c, 1.0 if c == "a" else 0.0)) for c in "rgba"]}
+                          for p in value.get("points", [])]}
+    if kind == "curve":
+        value = value if isinstance(value, dict) else {}
+        return [{"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0)), "l": float(p.get("ls", 0.0)), "r": float(p.get("rs", 0.0))}
+                for p in value.get("points", [])]
+    if record is None:
+        findings.add(where, f"value {format_value(value)} of a parameter whose kind the script does not know, written as is")
+    return value
+
+
+class Group_converter:
+    """One compound .mmg as a group asset plus its companion descriptors. Missing lists what erhe lacks."""
+
+    def __init__(self, material_maker, name, erhe, stem, findings):
+        self.mm        = material_maker
+        self.name      = name
+        self.erhe      = erhe
+        self.stem      = stem
+        self.findings  = findings
+        self.missing   = []      # (inner type, reason)
+        self.nodes     = []      # erhe asset nodes
+        self.links     = []
+        self.parameters = []
+        self.companions = []     # Node_model
+        self.shared_companions = {}  # mm type -> Node_model of a companion .mmg (S1)
+        self.out_map   = {}      # (mm node, port) -> (index, slot)
+        self.in_map    = {}
+        self.param_map = {}      # (mm node, mm parameter) -> (index, erhe parameter, record)
+        self.out_types = {}      # (mm node, port) -> io type
+        self.named     = {}      # named_parameter name -> widget
+        self.models    = {}      # mm type -> Node_model or None
+        data = material_maker.load(name)
+        if data.get("type") != "graph":
+            raise RuntimeError(f"{name}.mmg is of type '{data.get('type')}', not a compound (graph)")
+        self.data = data
+        self.entry = material_maker.library_entry(name)
+        self.label = data.get("label") or data.get("shortdesc") or name.replace("_", " ").title()
+        self.category = category_of_entry(self.entry)
+        self.remote_values = {}
+        for node in data["nodes"]:
+            if node["type"] == "remote":
+                self.remote_values.update(node.get("parameters") or {})
+                for widget in node.get("widgets") or []:
+                    if widget.get("type") == "named_parameter":
+                        self.named[widget["name"]] = widget
+
+    def lack(self, inner_type, reason):
+        self.missing.append((inner_type, reason))
+
+    def model_of(self, mm_type):
+        """The Node_model of a shader .mmg, or None."""
+        if mm_type not in self.models:
+            model = None
+            if self.mm.has(mm_type):
+                try:
+                    model = Node_model(self.mm, mm_type, Findings())
+                except RuntimeError:
+                    model = None
+            self.models[mm_type] = model
+        return self.models[mm_type]
+
+    def add_node(self, erhe_type, parameters, mm_node, offset=0):
+        position = mm_node.get("node_position") or {}
+        self.nodes.append({"type": erhe_type, "parameters": parameters,
+                           "x": float(position.get("x", 0.0)), "y": float(position.get("y", 0.0)) + (80.0 * offset)})
+        return len(self.nodes) - 1
+
+    # Inner nodes -------------------------------------------------------------------
+
+    def convert_nodes(self):
+        for node in self.data["nodes"]:
+            node_type = node["type"]
+            name = node["name"]
+            if node_type in ("remote", "comment"):
+                continue
+            if node_type == "ios":
+                self.convert_ios(node)
+            elif node_type == "buffer":
+                self.convert_buffer(node)
+            elif node_type == "iterate_buffer":
+                self.convert_iterate(node)
+            elif node_type == "switch":
+                pass  # after the other nodes: its type follows its producers
+            elif node_type == "shader":
+                model = Node_model(self.mm, name, self.findings, data=node)
+                self.add_companion(model, node, f"inline shader '{name}'")
+            elif node_type == "graph":
+                self.lack("graph", f"inline graph '{node.get('label', name)}' (node {name})")
+            else:
+                self.convert_typed(node)
+        for node in self.data["nodes"]:
+            if node["type"] == "switch":
+                self.convert_switch(node)
+
+    def convert_ios(self, node):
+        is_input = node["name"] == "gen_inputs"
+        for port, item in enumerate(node.get("ports") or []):
+            io_type = item.get("type")
+            if io_type not in VALUE_TYPES:
+                self.lack(io_type, f"group {'input' if is_input else 'output'} '{item.get('name')}' of type '{io_type}'")
+                continue
+            index = self.add_node("group_input" if is_input else "group_output",
+                                  {"name": item.get("name", f"port{port}"), "type": io_type, "order": port}, node, port)
+            if is_input:
+                self.out_map[(node["name"], port)] = (index, 0)
+                self.out_types[(node["name"], port)] = io_type
+            else:
+                self.in_map[(node["name"], port)] = (index, 0)
+
+    def target_options(self, parameters, complex_defaults, where):
+        """size, format, filter, mipmap of a Material Maker buffer (gen_buffer.gd): 16-bit float unless f32 (S9)."""
+        exponent = int(parameters.get("size", 9))
+        size = 1 << exponent
+        clamped = min(max(size, TARGET_SIZES[0]), TARGET_SIZES[-1])
+        if clamped != size:
+            self.findings.add(self.name, f"{where}: size {size} is outside erhe's {TARGET_SIZES[0]} - {TARGET_SIZES[-1]}, written as {clamped}")
+        return {
+            "size":   clamped,
+            "format": "float32" if parameters.get("f32", False) else "float16",
+            "filter": "linear" if parameters.get("filter", True) else "nearest",
+            "mipmap": bool(parameters.get("mipmap", complex_defaults)),
+        }
+
+    def convert_buffer(self, node):
+        parameters = node.get("parameters") or {}
+        version = node.get("version", 0)
+        options = self.target_options(parameters, version == 2, f"buffer {node['name']}")
+        options["pause"] = False
+        index = self.add_node("buffer", options, node)
+        self.in_map[(node["name"], 0)] = (index, 0)
+        self.out_map[(node["name"], 0)] = (index, 0)
+        self.out_types[(node["name"], 0)] = "rgba"
+        self.param_map[(node["name"], "size")] = (index, "size", {"kind": "target_size"})
+        for key in ("f32", "filter", "mipmap"):
+            self.param_map[(node["name"], key)] = (index, key, {"kind": "target_" + key})
+
+    def convert_iterate(self, node):
+        parameters = node.get("parameters") or {}
+        zone = 1 + sum(1 for n in self.nodes if n["type"] == "iterate_begin")
+        if parameters.get("autostop", False):
+            self.findings.add(self.name, f"iterate_buffer {node['name']}: autostop is not ported (Later), the zone runs every iteration")
+        begin = self.add_node("iterate_begin", {"zone": zone}, node)
+        options = self.target_options(parameters, False, f"iterate_buffer {node['name']}")
+        end_parameters = {"zone": zone, "size": options["size"], "iterations": int(parameters.get("iterations", 5)),
+                          "shrink": bool(parameters.get("shrink", False)), "format": options["format"],
+                          "filter": options["filter"], "mipmap": options["mipmap"]}
+        end = self.add_node("iterate_end", end_parameters, node, 1)
+        self.in_map[(node["name"], 0)] = (end, 0)
+        self.in_map[(node["name"], 1)] = (end, 1)
+        self.out_map[(node["name"], 0)] = (end, 0)
+        self.out_map[(node["name"], 1)] = (begin, 0)
+        self.out_types[(node["name"], 0)] = "rgba"
+        self.out_types[(node["name"], 1)] = "rgba"
+        self.param_map[(node["name"], "size")] = (end, "size", {"kind": "target_size"})
+        self.param_map[(node["name"], "iterations")] = (end, "iterations", {"kind": "int"})
+
+    def convert_switch(self, node):
+        parameters = node.get("parameters") or {}
+        outputs = int(parameters.get("outputs", 2))
+        choices = int(parameters.get("choices", 2))
+        if (outputs != 1) or (choices > 4):
+            self.lack("switch", f"switch {node['name']} with {outputs} outputs and {choices} choices (erhe's switch: 1 output, 4 choices)")
+            return
+        producer_type = None
+        for connection in self.data.get("connections", []):
+            if connection["to"] == node["name"]:
+                producer_type = self.out_types.get((connection["from"], connection["from_port"]))
+                if producer_type:
+                    break
+        erhe_type = {"f": "switch_grayscale", "rgb": "switch_rgb"}.get(producer_type, "switch")
+        if producer_type in ("sdf2d", "fill"):
+            self.lack("switch", f"switch {node['name']} of type {producer_type}")
+            return
+        index = self.add_node(erhe_type, {"source": int(parameters.get("source", 0))}, node)
+        for port in range(choices):
+            self.in_map[(node["name"], port)] = (index, port)
+        self.out_map[(node["name"], 0)] = (index, 0)
+        self.out_types[(node["name"], 0)] = producer_type or "rgba"
+        self.param_map[(node["name"], "source")] = (index, "source", {"kind": "enum"})
+
+    def erhe_type_of(self, mm_type):
+        """(erhe type, Inner_map or None, reason when erhe lacks it)."""
+        if mm_type in INNER_TYPES:
+            inner = INNER_TYPES[mm_type]
+            return inner.erhe_type, inner, None
+        erhe_type = erhe_name_of(mm_type)
+        if erhe_type not in self.erhe.names:
+            # A node erhe registers under another name than its .mmg.
+            erhe_type = next((n for n, source in sorted(self.erhe.source_mmg.items()) if source == mm_type), erhe_type)
+        if erhe_type in self.erhe.names:
+            source = self.erhe.source_mmg.get(erhe_type)
+            if (source is not None) and (source != mm_type):
+                return None, None, f"erhe's {erhe_type} is ported from {source}.mmg; INNER_TYPES needs a port and parameter map for {mm_type}.mmg"
+            return erhe_type, None, None
+        if not self.mm.has(mm_type):
+            return None, None, f"no {mm_type}.mmg and no erhe node type"
+        mm_kind = self.mm.load(mm_type).get("type")
+        if mm_kind == "graph":
+            if mm_type in self.erhe.library:
+                return mm_type, None, None
+            return None, None, f"compound {mm_type}.mmg, not converted to the library yet"
+        if any(entry.get("type") == mm_type for entry in self.mm.library):
+            return None, None, f"library node {mm_type}.mmg, not ported yet (a descriptor unit ports it)"
+        if mm_kind in (None, "shader") and (self.model_of(mm_type) is not None):
+            # A shader .mmg the library does not name is a companion of compounds (S1): a hidden descriptor of its own name.
+            if mm_type not in self.shared_companions:
+                model = Node_model(self.mm, mm_type, self.findings)
+                model.category_override = self.category
+                self.shared_companions[mm_type] = model
+            return mm_type, None, None
+        return None, None, f"{mm_type}.mmg of type '{mm_kind}', which erhe has no node for"
+
+    def convert_typed(self, node):
+        mm_type = node["type"]
+        name = node["name"]
+        generic_size = int(node.get("generic_size", 1))
+        if generic_size != 1:
+            self.lack(mm_type, f"node {name} at generic_size {generic_size} (R3: arity 1)")
+            return
+        values = node.get("parameters") or {}
+        expressions = {k: v for k, v in values.items() if isinstance(v, str) and not re.fullmatch(r"\$\w+", v.strip())}
+        if expressions:
+            model = self.model_of(mm_type)
+            if model is None:
+                self.lack(mm_type, f"node {name} has expression parameters {sorted(expressions)} and {mm_type}.mmg is not a shader node")
+                return
+            model = Node_model(self.mm, mm_type, self.findings)
+            model.instance_values = dict(values)
+            self.add_companion(model, node, f"node '{name}' ({mm_type}.mmg) with expression parameters")
+            return
+        erhe_type, inner, reason = self.erhe_type_of(mm_type)
+        if erhe_type is None:
+            self.lack(mm_type, reason)
+            return
+        model = self.model_of(self.erhe.source_mmg.get(erhe_type) or mm_type)
+        records = {r["name"]: r for r in parameter_records(model, Findings())} if model else {}
+        parameters = {}
+        index = len(self.nodes)
+        for key, value in values.items():
+            erhe_key = inner.parameters.get(key, key) if inner else key
+            record = records.get(erhe_key)
+            if records and record is None:
+                self.findings.add(self.name, f"node {name}: parameter '{key}' is not a parameter of erhe's {erhe_type}, dropped")
+                continue
+            self.param_map[(name, key)] = (index, erhe_key, record)
+            if isinstance(value, str):
+                named = value.strip()[1:]
+                if named not in self.remote_values:
+                    self.lack(mm_type, f"node {name}: parameter '{key}' reads '{value}', which the compound's remote does not define")
+                    continue
+                value = self.remote_values[named]
+            parameters[erhe_key] = convert_value(record, value, self.findings, f"{self.name} node {name} '{key}'")
+        self.note_seed(node)
+        self.add_node(erhe_type, parameters, node)
+        mm_outputs = model.outputs if model else []
+        port_count = max([len(mm_outputs)] + [c["from_port"] + 1 for c in self.data.get("connections", []) if c["from"] == name])
+        for port in range(port_count):
+            slot = inner.outputs.get(port, port) if inner else port
+            self.out_map[(name, port)] = (index, slot)
+            if port < len(mm_outputs):
+                self.out_types[(name, port)] = mm_outputs[port].get("type")
+        for connection in self.data.get("connections", []):
+            if connection["to"] == name:
+                port = connection["to_port"]
+                self.in_map[(name, port)] = (index, inner.inputs.get(port, port) if inner else port)
+
+    def note_seed(self, node):
+        for key in ("seed", "seed_int"):
+            if node.get(key):
+                self.findings.add(self.name, f"node {node['name']}: {key} {node[key]} is not written; the erhe node keeps its own seed")
+
+    def add_companion(self, model, node, what):
+        """A hidden descriptor <group>_<inner name> (D13): an inline shader, or a typed node whose expression parameters are substituted."""
+        name = node["name"]
+        companion = f"{self.name}_{re.sub(r'[^A-Za-z0-9_]', '_', name)}"
+        for key, value in list(model.instance_values.items()):
+            if not (isinstance(value, str) and not re.fullmatch(r"\$\w+", value.strip())):
+                continue
+            parameter = next((p for p in model.parameters if p["name"] == key), None)
+            if parameter is None:
+                self.findings.add(self.name, f"node {name}: expression parameter '{key}' is not a parameter of the node, dropped")
+                continue
+            if parameter.get("type") != "float":
+                self.lack(node["type"], f"node {name}: parameter '{key}' of type {parameter.get('type')} holds the expression '{value}'")
+                continue
+            model.parameters = [p for p in model.parameters if p["name"] != key]
+            del model.instance_values[key]
+            for referenced in re.findall(r"\$(\w+)", value):
+                if referenced in ("uv", "seed", "time") or referenced.startswith("name"):
+                    continue
+                widget = self.named.get(referenced)
+                if widget is None:
+                    self.lack(node["type"], f"node {name}: '{key}' = '{value}' reads ${referenced}, which is not a named parameter of the compound")
+                    continue
+                if not any(p["name"] == referenced for p in model.parameters):
+                    model.parameters.append({"name": referenced, "type": "float", "label": widget.get("label", referenced),
+                                             "default": widget.get("default", 0.0), "min": widget.get("min", 0.0),
+                                             "max": widget.get("max", 1.0), "step": widget.get("step", 0.01)})
+                    model.instance_values[referenced] = self.remote_values.get(referenced, widget.get("default", 0.0))
+            model.global_text = glsl_substitute(model.global_text, key, value)
+            model.code        = glsl_substitute(model.code, key, value)
+            model.instance    = glsl_substitute(model.instance, key, value)
+            for output in model.outputs:
+                output[output["type"]] = glsl_substitute(multiline(output.get(output["type"], "")), key, value)
+            for item in model.inputs:
+                item["default"] = glsl_substitute(multiline(item.get("default", "")), key, value)
+            for other in model.parameters:
+                for entry in other.get("values") or []:
+                    entry["value"] = glsl_substitute(entry.get("value", ""), key, value)
+        model.name = companion
+        model.erhe_name = companion
+        model.label_override = f"{self.label}: {model.label()}" if node["type"] != "shader" else f"{self.label}: {name}"
+        model.category_override = self.category
+        model.attribution_override = f"{self.name}.mmg node {name}" + (f" ({node['type']}.mmg)" if node["type"] != "shader" else "")
+        records = {r["name"]: r for r in parameter_records(model, Findings())}
+        index = len(self.nodes)
+        parameters = {}
+        for key, record in records.items():
+            if record.get("kind") is not None:
+                self.param_map[(name, key)] = (index, key, record)
+                parameters[key] = record["default"]
+        self.note_seed(node)
+        self.add_node(companion, parameters, node)
+        for port, output in enumerate(model.outputs):
+            self.out_map[(name, port)] = (index, port)
+            self.out_types[(name, port)] = output.get("type")
+        for port in range(len(model.inputs)):
+            self.in_map[(name, port)] = (index, port)
+        self.companions.append(model)
+        self.findings.add(self.name, f"companion descriptor {companion}: {what}")
+
+    # Links and parameters ----------------------------------------------------------
+
+    def convert_links(self):
+        for connection in self.data.get("connections", []):
+            source = self.out_map.get((connection["from"], connection["from_port"]))
+            sink = self.in_map.get((connection["to"], connection["to_port"]))
+            if (source is None) or (sink is None):
+                self.findings.add(self.name, f"link {connection['from']}:{connection['from_port']} -> {connection['to']}:{connection['to_port']} has no erhe end, dropped")
+                continue
+            self.links.append({"source_node": source[0], "source_slot": source[1], "sink_node": sink[0], "sink_slot": sink[1]})
+
+    def target(self, node, widget, where):
+        """(index, erhe parameter, record) of a remote's target, or None."""
+        mapped = self.param_map.get((node, widget))
+        if mapped is None:
+            self.findings.add(self.name, f"{where}: the target {node}.{widget} has no erhe parameter, dropped")
+        return mapped
+
+    def target_value(self, record, value, where):
+        kind = record.get("kind") if record else None
+        if kind == "target_size":
+            return min(max(1 << int(value), TARGET_SIZES[0]), TARGET_SIZES[-1])
+        if kind == "target_f32":
+            return "float32" if value else "float16"
+        if kind == "target_filter":
+            return "linear" if value else "nearest"
+        if kind == "target_mipmap":
+            return bool(value)
+        if kind == "int":
+            return int(value)
+        return convert_value(record, value, self.findings, where)
+
+    def convert_parameters(self):
+        for node in self.data["nodes"]:
+            if node["type"] != "remote":
+                continue
+            for widget in node.get("widgets") or []:
+                name = widget["name"]
+                label = (widget.get("label") or widget.get("shortdesc") or name).strip().rstrip(":").strip()
+                where = f"remote parameter {name}"
+                value = self.remote_values.get(name, widget.get("default"))
+                if widget["type"] == "linked_control":
+                    targets, kinds = [], set()
+                    for linked in widget.get("linked_widgets") or []:
+                        mapped = self.target(linked["node"], linked["widget"], where)
+                        if mapped is None:
+                            continue
+                        index, parameter, record = mapped
+                        kinds.add((record or {}).get("kind"))
+                        if (record or {}).get("kind") == "target_f32":
+                            parameter = "format"
+                        self.nodes[index]["parameters"][parameter] = self.target_value(record, value, where)
+                        targets.append({"node": index, "parameter": parameter})
+                    if "target_f32" in kinds:
+                        self.lack("remote", f"{where} ('{label}') writes a bool to buffer 'f32', which erhe holds as the enum 'format'")
+                        continue
+                    if ("target_size" in kinds) and ("size" in kinds):
+                        self.lack("remote", f"{where} ('{label}') links a buffer size (pixels) with size parameters (exponents)")
+                        continue
+                    if targets:
+                        self.parameters.append({"name": name, "label": label, "targets": targets})
+                elif widget["type"] == "config_control":
+                    configurations = []
+                    for configuration_label, entries in (widget.get("configurations") or {}).items():
+                        values = []
+                        for entry in entries:
+                            mapped = self.target(entry["node"], entry["widget"], where)
+                            if mapped is None:
+                                continue
+                            index, parameter, record = mapped
+                            values.append({"node": index, "parameter": parameter,
+                                           "value": self.target_value(record, entry["value"], where)})
+                        configurations.append({"label": configuration_label, "values": values})
+                    if configurations:
+                        self.parameters.append({"name": name, "label": label, "default": int(value or 0),
+                                                "configurations": configurations})
+                elif widget["type"] == "named_parameter":
+                    # Targets: the companion parameters an expression reads and the parameters that are exactly $name.
+                    targets = []
+                    for index, node_json in enumerate(self.nodes):
+                        if node_json["type"].startswith(self.name + "_") and (name in node_json["parameters"]):
+                            targets.append({"node": index, "parameter": name})
+                    for inner in self.data["nodes"]:
+                        for key, inner_value in (inner.get("parameters") or {}).items():
+                            if isinstance(inner_value, str) and (inner_value.strip() == f"${name}"):
+                                mapped = self.param_map.get((inner["name"], key))
+                                if mapped is not None:
+                                    targets.append({"node": mapped[0], "parameter": mapped[1]})
+                    if targets:
+                        self.parameters.append({"name": name, "label": label, "targets": targets})
+                else:
+                    self.lack("remote", f"{where}: widget type '{widget['type']}'")
+
+    def convert(self):
+        self.convert_nodes()
+        self.convert_links()
+        self.convert_parameters()
+        return {
+            "version":     1,
+            "label":       self.label,
+            "category":    self.category,
+            "stem":        self.stem,
+            "attribution": f"Converted by scripts/mmg_convert.py from Material Maker {self.name}.mmg "
+                           f"(MIT license, LICENSE.md in this directory)",
+            "nodes":       self.nodes,
+            "links":       self.links,
+            "parameters":  self.parameters,
+        }
+
+
+def run_group(material_maker, names, stem, out, dry_run, library_dir, findings):
+    """--group: writes <library_dir>/<name>.json and the companion descriptors to out; --dry-run writes nothing."""
+    erhe = Erhe_types(library_dir)
+    status = 0
+    functions, registers = [], []
+    erhe_globals = read_erhe_globals()
+    for name in names:
+        converter = Group_converter(material_maker, name, erhe, stem, findings)
+        asset = converter.convert()
+        inner_types = sorted({n["type"] for n in converter.data["nodes"]})
+        print(f"group {name}: {len(converter.data['nodes'])} inner nodes ({', '.join(inner_types)}); "
+              f"{len(asset['nodes'])} erhe nodes, {len(asset['links'])} links, {len(asset['parameters'])} parameters, "
+              f"{len(converter.companions) + len(converter.shared_companions)} companions")
+        for companion in sorted(converter.shared_companions):
+            print(f"group {name}: companion descriptor {companion} from {companion}.mmg")
+        counts = {}
+        for item in converter.missing:
+            counts[item] = counts.get(item, 0) + 1
+        for (inner_type, reason), count in counts.items():
+            print(f"group {name}: lacks {inner_type}: {reason}" + (f" (x{count})" if count > 1 else ""))
+        if not converter.missing:
+            print(f"group {name}: lacks nothing")
+        if dry_run:
+            continue
+        if converter.missing:
+            print(f"group {name}: not written")
+            status = 1
+            continue
+        if (converter.companions or converter.shared_companions) and not out:
+            raise RuntimeError(f"group {name} has companion descriptors; give --out <file>")
+        for model in converter.companions + list(converter.shared_companions.values()):
+            if any(f"auto build_{model.erhe_name}()" in f for f in functions):
+                continue
+            function, register, _ = emit_descriptor(model, findings, erhe_globals)
+            functions.append(function)
+            registers.append("    " + register.replace("Palette_visibility::visible", "Palette_visibility::hidden").replace("<stem>", stem))
+        os.makedirs(library_dir, exist_ok=True)
+        path = os.path.join(library_dir, f"{name}.json")
+        with open(path, "w", encoding="ascii", newline="\n") as file:
+            file.write(json.dumps(asset, indent=4) + "\n")
+        print(f"group {name}: wrote {path}")
+    if functions and not dry_run:
+        with open(out, "w", encoding="ascii", newline="\n") as file:
+            file.write("\n\n\n".join(functions) + "\n\n")
+            file.write(f"// Register lines for texture_nodes_{stem}.cpp:\n")
+            file.write("\n".join("//" + r for r in registers) + "\n")
+        print(f"wrote {len(functions)} companion descriptor(s) to {out}")
+    return status
+
+
 # --- Main -------------------------------------------------------------------------
 
 def split_names(text):
@@ -964,13 +1563,17 @@ def main():
     parser.add_argument("--diff", default="", help="comma-separated node names: committed build_<name>() against the generator")
     parser.add_argument("--diff-stem", default="", help="--diff for every node a stem file registers")
     parser.add_argument("--editor", default="", help="headless editor for --check")
-    parser.add_argument("--out", default="", help="output file (--descriptor) or directory (--includes)")
+    parser.add_argument("--group", default="", help="comma-separated compound names: library group assets")
+    parser.add_argument("--dry-run", action="store_true", help="--group: list what erhe lacks, write nothing")
+    parser.add_argument("--stem", default="groups_plain", help="--group: the companion stem and the asset's reference stem")
+    parser.add_argument("--library-dir", default=LIBRARY_DIR, help="--group: the directory the assets are written to")
+    parser.add_argument("--out", default="", help="output file (--descriptor, --group companions) or directory (--includes)")
     args = parser.parse_args()
 
     material_maker = Material_maker(args.material_maker)
     findings = Findings()
-    if not (args.descriptor or args.includes or args.check or args.diff or args.diff_stem):
-        parser.error("one of --descriptor, --includes, --check, --diff, --diff-stem is required")
+    if not (args.descriptor or args.includes or args.check or args.diff or args.diff_stem or args.group):
+        parser.error("one of --descriptor, --includes, --check, --diff, --diff-stem, --group is required")
 
     status = 0
     if args.descriptor:
@@ -1001,6 +1604,9 @@ def main():
             with open(os.path.join(args.out, file_name), "w", encoding="ascii", newline="\n") as file:
                 file.write(text)
         print(f"wrote {len(ordered)} chunk(s) to {args.out}: {', '.join(ordered)}")
+    if args.group:
+        if run_group(material_maker, split_names(args.group), args.stem, args.out, args.dry_run, args.library_dir, findings) != 0:
+            status = 1
     if args.diff or args.diff_stem:
         diff_names = split_names(args.diff) + (stem_mmg_names(material_maker, args.diff_stem) if args.diff_stem else [])
         run_diff(material_maker, diff_names, read_erhe_globals())

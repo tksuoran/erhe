@@ -7,6 +7,7 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_operations.hpp"
+#include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
@@ -105,6 +106,8 @@ Texture_graph_window::Texture_graph_window(
             log_graph_editor->error("Texture graph: descriptor compose error - {}", failure);
         }
     }
+    // Lists the library groups at startup, on the main thread.
+    static_cast<void>(texture_group_library_entries());
 }
 
 Texture_graph_window::~Texture_graph_window() noexcept
@@ -726,6 +729,11 @@ void Texture_graph_window::build_palette()
         const std::string label = descriptor->label.empty() ? descriptor->name : descriptor->label;
         category.entries.push_back(Palette_entry{.type_name = descriptor->name, .label = label});
     }
+    for (const Texture_group_library_entry& entry : texture_group_library_entries()) {
+        find_or_add_category(entry.category.empty() ? std::string{"Other"} : entry.category).entries.push_back(
+            Palette_entry{.type_name = entry.name, .label = entry.label}
+        );
+    }
     // The image, buffer and iteration zone nodes are descriptor-less sampler sources.
     find_or_add_category("Generators").entries.push_back(Palette_entry{.type_name = "image", .label = "Image"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = "buffer", .label = "Buffer"});
@@ -1085,6 +1093,10 @@ auto Texture_graph_window::save_group_asset(const std::string& path) -> std::str
     if (target_path.empty()) {
         m_group_status = "Save: type the asset path first";
         return "the asset has no path; give one";
+    }
+    if (is_texture_group_library_path(target_path)) {
+        m_group_status = fmt::format("Save refused: '{}' is a library group, read-only; Save As writes a copy elsewhere", target_path);
+        return fmt::format("'{}' is in the library directory {}, which the editor does not write; save a copy elsewhere", target_path, texture_group_library_directory);
     }
     std::string error;
     const nlohmann::json root = write_texture_group_document(*m_group_document, error);

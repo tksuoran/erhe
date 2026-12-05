@@ -4,6 +4,7 @@
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
 #include "texture_graph/texture_payload.hpp"
+#include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/texture_renderer.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
@@ -20,6 +21,7 @@
 #include <cstdint>
 #include <fstream>
 #include <mutex>
+#include <set>
 #include <sstream>
 
 namespace editor {
@@ -129,6 +131,15 @@ public:
         );
     }
     return array;
+}
+
+// A library asset is shared by every instance, so its failure is logged once per reason.
+[[nodiscard]] auto first_library_failure(const std::string& key, const std::string& error) -> bool
+{
+    static std::mutex                                   mutex;
+    static std::set<std::pair<std::string, std::string>> logged;
+    const std::lock_guard<std::mutex> lock{mutex};
+    return logged.emplace(key, error).second;
 }
 
 class Interface_entry
@@ -399,7 +410,16 @@ void Texture_group_node::fail(std::string&& error, const nlohmann::json& saved_i
     release_subgraph();
     m_state = Texture_group_state::failed;
     m_error = std::move(error);
-    log_graph_editor->warn("Texture group: asset '{}' refused: {}", m_path, m_error);
+    if (m_library == nullptr) {
+        log_graph_editor->warn("Texture group: asset '{}' refused: {}", m_path, m_error);
+    } else if (first_library_failure(m_asset_key, m_error)) {
+        log_graph_editor->error("Texture group: library group '{}' ({}) fails to load: {}", m_asset_key, m_path, m_error);
+    }
+    apply_saved_interface(saved_interface);
+}
+
+void Texture_group_node::apply_saved_interface(const nlohmann::json& saved_interface)
+{
     if (has_links()) {
         return; // the linked pins stay; the group forwards nothing
     }
@@ -415,6 +435,31 @@ void Texture_group_node::fail(std::string&& error, const nlohmann::json& saved_i
         outputs.clear();
     }
     set_interface_pins(inputs, outputs);
+}
+
+void Texture_group_node::set_library_entry(const Texture_group_library_entry& entry)
+{
+    m_library   = &entry;
+    m_path      = entry.path;
+    m_path_edit = entry.path;
+    m_asset_key = entry.key;
+    std::string error;
+    const nlohmann::json* root = read_texture_group_library_asset(entry, error);
+    if (root == nullptr) {
+        fail(std::move(error), nlohmann::json{});
+        return;
+    }
+    load_asset(*root, entry.key, nlohmann::json{});
+}
+
+auto Texture_group_node::get_library_entry() const -> const Texture_group_library_entry*
+{
+    return m_library;
+}
+
+auto Texture_group_node::get_input_nodes() const -> const std::vector<Texture_group_input_node*>&
+{
+    return m_input_nodes;
 }
 
 void Texture_group_node::load_path(const nlohmann::json& saved_interface)
@@ -708,7 +753,12 @@ auto Texture_group_node::parameter_value_refusal(const Texture_group_parameter& 
 
 void Texture_group_node::read_parameters(const nlohmann::json& in)
 {
-    if (in.contains("path") && in["path"].is_string()) {
+    if (m_library != nullptr) {
+        // The type names the asset; a saved graph's pins are kept for an asset that failed.
+        if ((m_state == Texture_group_state::failed) && in.contains("interface")) {
+            apply_saved_interface(in["interface"]);
+        }
+    } else if (in.contains("path") && in["path"].is_string()) {
         const std::string path = in["path"].get<std::string>();
         // A failed asset is read again when its path is set again.
         if ((path != m_path) || (m_state == Texture_group_state::failed)) {
@@ -735,6 +785,9 @@ void Texture_group_node::read_parameters(const nlohmann::json& in)
 auto Texture_group_node::refuse_parameters(const nlohmann::json& in) const -> std::string
 {
     if (in.contains("path")) {
+        if (m_library != nullptr) {
+            return fmt::format("the asset of a library group is its type '{}'; 'path' does not apply", m_library->name);
+        }
         if (!in["path"].is_string()) {
             return "'path' must be a string";
         }
@@ -756,7 +809,9 @@ auto Texture_group_node::refuse_parameters(const nlohmann::json& in) const -> st
 
 void Texture_group_node::write_parameters(nlohmann::json& out) const
 {
-    out["path"]      = m_path;
+    if (m_library == nullptr) {
+        out["path"] = m_path; // a library group's type names its asset
+    }
     out["interface"] = nlohmann::json{
         {"inputs",  pin_specs_json(get_input_pins())},
         {"outputs", pin_specs_json(get_output_pins())}
@@ -869,7 +924,9 @@ void Texture_group_node::set_item_host(erhe::Item_host* item_host)
 void Texture_group_node::imgui()
 {
     ImGui::TextUnformatted("Asset");
-    if (has_links()) {
+    if (m_library != nullptr) {
+        ImGui::Text("Library: %s", m_library->label.c_str());
+    } else if (has_links()) {
         ImGui::TextUnformatted(m_path.c_str());
     } else {
         ImGui::SetNextItemWidth(160.0f * content_scale());

@@ -438,6 +438,11 @@ def listed_node_types():
     return {t["type"] for t in call("texture_graph_list_node_types")["types"]}
 
 
+def palette_node_types():
+    """The listed node types the palette offers ("Add all" adds one of each); hidden companions are not among them."""
+    return {t["type"] for t in call("texture_graph_list_node_types")["types"] if t.get("palette") == "visible"}
+
+
 def section_every_node_type():
     S = "node-types"
     listed = listed_node_types()
@@ -1342,7 +1347,7 @@ def section_add_all():
     check(S, "graph starts empty", len(get_graph()["nodes"]) == 0)
 
     result = call("texture_graph_add_all")
-    listed = listed_node_types()
+    listed = palette_node_types()
     expected = len(listed)
     check(S, f"add_all reports {expected} nodes added",
           isinstance(result, dict) and (result.get("added") == expected),

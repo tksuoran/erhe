@@ -1,5 +1,6 @@
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
+#include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
@@ -75,7 +76,14 @@ enum class Node_defaults : unsigned int
 
     const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(type_name);
     if (descriptor == nullptr) {
-        return {};
+        const Texture_group_library_entry* library_entry = find_texture_group_library_entry(type_name);
+        if (library_entry == nullptr) {
+            return {};
+        }
+        std::shared_ptr<Texture_group_node> group = std::make_shared<Texture_group_node>(context);
+        group->set_factory_type_name(type_name);
+        group->set_library_entry(*library_entry);
+        return group;
     }
     std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_descriptor_node>(*descriptor);
     node->set_factory_type_name(type_name); // used by graph serialization to recreate the node

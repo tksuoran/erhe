@@ -1,0 +1,358 @@
+{
+    "version": 1,
+    "label": "Make Tileable Square",
+    "category": "Filters",
+    "stem": "groups_plain",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker make_tileable_square.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "translate",
+            "parameters": {
+                "translate_x": -1.0,
+                "translate_y": 0.0
+            },
+            "x": -500.0,
+            "y": 300.0
+        },
+        {
+            "type": "translate",
+            "parameters": {
+                "translate_x": 0.0,
+                "translate_y": 1.0
+            },
+            "x": -500.0,
+            "y": 420.0
+        },
+        {
+            "type": "translate",
+            "parameters": {
+                "translate_x": 0.0,
+                "translate_y": -1.0
+            },
+            "x": -500.0,
+            "y": 540.0
+        },
+        {
+            "type": "translate",
+            "parameters": {
+                "translate_x": 1.0,
+                "translate_y": 0.0
+            },
+            "x": -500.0,
+            "y": 180.0
+        },
+        {
+            "type": "translate",
+            "parameters": {
+                "translate_x": 0.5,
+                "translate_y": 0.0
+            },
+            "x": 100.0,
+            "y": 180.0
+        },
+        {
+            "type": "make_tileable_square_scale",
+            "parameters": {
+                "cx": 0.0,
+                "cy": 0.0,
+                "fw": 0.1
+            },
+            "x": -500.0,
+            "y": 0.0
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 0
+            },
+            "x": -200.0,
+            "y": 180.0
+        },
+        {
+            "type": "tones_step",
+            "parameters": {
+                "invert": true,
+                "value": 0.5,
+                "width": 0.1
+            },
+            "x": -200.0,
+            "y": 60.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -940.0,
+            "y": 200.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 400.0,
+            "y": 200.0
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 0
+            },
+            "x": -200.0,
+            "y": 300.0
+        },
+        {
+            "type": "rotate",
+            "parameters": {
+                "cx": 0.0,
+                "cy": 0.0,
+                "rotate": 180.0
+            },
+            "x": 100.0,
+            "y": 300.0
+        },
+        {
+            "type": "rotate",
+            "parameters": {
+                "cx": 0.0,
+                "cy": 0.0,
+                "rotate": 90.0
+            },
+            "x": 100.0,
+            "y": 420.0
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 0
+            },
+            "x": -200.0,
+            "y": 420.0
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 0
+            },
+            "x": -200.0,
+            "y": 540.0
+        },
+        {
+            "type": "rotate",
+            "parameters": {
+                "cx": 0.0,
+                "cy": 0.0,
+                "rotate": -90.0
+            },
+            "x": 100.0,
+            "y": 540.0
+        },
+        {
+            "type": "transform",
+            "parameters": {
+                "mode": 1,
+                "rotate": 0.0,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "translate_x": 0.0,
+                "translate_y": 0.0
+            },
+            "x": 100.0,
+            "y": 660.0
+        },
+        {
+            "type": "make_tileable_square_uniform_greyscale",
+            "parameters": {},
+            "x": -200.0,
+            "y": 0.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 20
+            },
+            "x": 100.0,
+            "y": 0.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 12,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 15,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 15,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 14,
+            "source_slot": 0,
+            "sink_node": 16,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 16,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 18,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 18,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "fw",
+            "label": "Width",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "fw"
+                },
+                {
+                    "node": 7,
+                    "parameter": "width"
+                }
+            ]
+        }
+    ]
+}

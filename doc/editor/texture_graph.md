@@ -528,6 +528,16 @@ precedent; it is unrelated to this feature despite the name.
      and comment lines are ignored; the exit code is 0. Material Maker's
      doc images are node screenshots, so this diff is the machine-made list
      of where a port deviates from its source.
+   - `--group <name>[,...] [--stem <stem>] --out <file>`: converts a
+     compound (a `.mmg` of type `graph`) to the library group asset
+     `res/editor/texture_graph/library/<name>.json` and writes its companion
+     descriptors, with their `hidden` register lines for
+     `texture_nodes_<stem>.cpp` (default stem `groups_plain`), to `<file>`
+     ("Library groups"). `--dry-run` writes nothing and prints, per
+     compound, the inner nodes, the counts, the companions and one
+     `group <name>: lacks <type>: <reason>` line per inner node or remote
+     parameter erhe cannot represent (else `lacks nothing`); `--group`
+     without `--dry-run` writes no asset of a compound that lacks anything.
 
    The script changes no GLSL; it prints a `finding <node>: ...` line for
    each trap it recognizes: an instance-block default that differs from the
@@ -889,6 +899,63 @@ stays for the next frame. Removing a group from the graph keeps its
 subgraph (an undo re-inserts the node with its pins) and releases the inner
 nodes' side effects.
 
+### Library groups
+
+`res/editor/texture_graph/library/<name>.json` is a group asset with a
+`label`, a `category`, a `stem` and an `attribution`; the directory holds
+Material Maker's license text beside the assets (`LICENSE.md`).
+`texture_group_library.{hpp,cpp}` lists the directory once, when
+`Texture_graph_window` is constructed on the main thread, sorted by name
+(`std::filesystem` on the desktop, `SDL_EnumerateDirectory()` on Android,
+where `res/` is in the APK's assets; files are read with
+`erhe::file::read()`). Each file is parsed at the listing, since the
+palette needs its label and category, and its JSON is kept. A file whose
+name is a descriptor or a built-in node type is skipped with an error.
+
+Each file is the factory type `<name>`: `make_texture_graph_node()` creates
+a `Texture_group_node` and `set_library_entry()` loads the kept JSON under
+the nesting key `library:<name>`, so library groups nest in each other and
+in user assets with the guard of "Groups". The palette lists the library
+groups under their category. A library group writes no `path`; a saved
+graph stores the type name, so a load takes the library's current asset;
+`texture_graph_set_parameter` refuses `path`. A file that does not parse,
+or an asset that is refused at load, leaves every instance in the failed
+state with the reason (the node, the MCP node listing, the list tool's
+`state` and `error`), logged once per type and reason; graph load keeps a
+failed instance's saved pins, as for a failed path group.
+
+The editor does not write the library: `Open Group Asset` on a library
+group opens its file, `Save` (the window and `texture_graph_group_asset`)
+refuses a path in the library directory, and `Save As` writes a copy
+elsewhere, which a path group can then reference.
+
+`texture_graph_list_node_types` reports a library group from an instance:
+`descriptor: false`, `library: true`, `state`, `error`, `stem` (the
+asset's), its pins, and per exposed parameter the inner target's widget
+(kind, range) with the asset's value as `default`; a configuration
+parameter is an `enum` of its labels. An input's `default` is the default
+expressions of the inner inputs it feeds, which an unlinked group input
+reads.
+
+**Conversion** (`mmg_convert.py --group`). Inner nodes keep their order in
+the `.mmg`, so a re-run writes the same file. An inner node maps to:
+
+| Material Maker | erhe |
+|---|---|
+| a node erhe has (`REPLACEMENTS` renames newer versions) | that type, its parameter values converted to erhe's JSON |
+| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`) |
+| a shader `.mmg` the library does not name | a hidden companion descriptor of the `.mmg`'s own name |
+| an inline `shader`, or a node whose float parameter is an expression (`"1.0+$fw"`, `"$uv.x"`) | a hidden companion descriptor `<group>_<inner name>`; the expression is substituted for the parameter in its GLSL and each `$name` of a named parameter becomes a float parameter |
+| another compound | the library group of that name |
+| `ios` | one `group_input` / `group_output` per port, `order` the port index |
+| `buffer`, `iterate_buffer` | `buffer` and an iteration zone (`size` 2^n clamped to 128 - 2048, `float16` or `float32` by `f32`) |
+| `switch` with one output | `switch`, `switch_grayscale` or `switch_rgb` by its producer's type |
+| `remote` | the asset's `parameters`: `linked_control` and `named_parameter` as linked parameters, `config_control` as a configuration |
+
+Seeds of inner nodes are not written. A missing kind (an inline graph, a
+switch of several outputs, a linked parameter whose targets hold one value
+in different units) is a `lacks` line.
+
 ---
 
 ## Verification Strategy
@@ -911,8 +978,10 @@ nodes' side effects.
 - **Per-node checks**: `scripts/texture_graph_node_verify.py --editor <path>`
   launches its own headless editor (`doc/testing.md` "Verify scripts"), lists
   the node types with the MCP tool `texture_graph_list_node_types`, fails
-  when its `self_check_failures` is not empty, and checks every descriptor
-  node, or those of `--only-stem <stem>[,...]` / `--only-nodes <type>[,...]`:
+  when its `self_check_failures` is not empty or a library group is not
+  `loaded`, and checks every descriptor node and library group (whose
+  reference entries live under the asset's `stem`), or those of
+  `--only-stem <stem>[,...]` / `--only-nodes <type>[,...]`:
   0. each standard source variant in use spans the value range (minimum at
      most 0.1, maximum at least 0.9, standard deviation at least 0.15) and a
      tenth of its texels step by more than 0.15 to the next texel, so a
@@ -1034,8 +1103,9 @@ erhe (this feature):
 - `scripts/texture_graph_smoke_test.py` - headless verification
 - `scripts/texture_graph_node_verify.py` - per-node checks; their reference
   statistics in `scripts/texture_graph_reference/`
-- `scripts/mmg_convert.py` - `.mmg` to descriptor C++ and include chunks
-  ("Porting a Material Maker node")
+- `scripts/mmg_convert.py` - `.mmg` to descriptor C++, include chunks and
+  library group assets ("Porting a Material Maker node", "Library groups")
+- `res/editor/texture_graph/library/` - the library group assets
 
 ## Future work
 

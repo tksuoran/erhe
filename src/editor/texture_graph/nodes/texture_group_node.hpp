@@ -18,6 +18,7 @@ namespace editor {
 
 class App_context;
 class Graph_texture;
+class Texture_group_library_entry;
 class Texture_group_node;
 
 // Factory type names (doc/editor/texture_graph.md "Groups").
@@ -202,6 +203,9 @@ public:
     // Loads a group asset from its JSON; asset_key names it in the nesting guard and the log.
     void load_asset(const nlohmann::json& root, const std::string& asset_key, const nlohmann::json& saved_interface);
 
+    // Makes this node an instance of a library group (D13) and loads its asset; called once, by the factory.
+    void set_library_entry(const Texture_group_library_entry& entry);
+
     // Loads a changed asset again, keeping the values of parameters it still has; a refused asset leaves the node as it was and the reason is returned.
     [[nodiscard]] auto reload_asset(const nlohmann::json& root, const std::string& asset_key) -> std::string;
 
@@ -214,10 +218,14 @@ public:
     [[nodiscard]] auto get_asset_key () const -> const std::string&;
     [[nodiscard]] auto get_parameters() const -> const std::vector<Texture_group_parameter>&;
     [[nodiscard]] auto get_subgraph  () const -> const std::shared_ptr<Graph_texture>&;
+    [[nodiscard]] auto get_input_nodes() const -> const std::vector<Texture_group_input_node*>&;
+    // The library entry of a library group, nullptr for a group that references an asset by its path.
+    [[nodiscard]] auto get_library_entry() const -> const Texture_group_library_entry*;
 
 private:
     void load_path         (const nlohmann::json& saved_interface);
     void fail              (std::string&& error, const nlohmann::json& saved_interface);
+    void apply_saved_interface(const nlohmann::json& saved_interface);
     void release_subgraph  ();
     [[nodiscard]] auto prepare_asset(const nlohmann::json& root, const std::string& asset_key, Texture_group_prepared_asset& out) const -> std::string;
     void commit_asset      (Texture_group_prepared_asset&& prepared, const std::string& asset_key);
@@ -226,6 +234,7 @@ private:
     [[nodiscard]] auto parameter_value_refusal(const Texture_group_parameter& parameter, const nlohmann::json& value) const -> std::string;
 
     App_context&                            m_context;
+    const Texture_group_library_entry*      m_library{nullptr};
     std::string                             m_path;
     std::string                             m_path_edit;
     std::string                             m_asset_key;

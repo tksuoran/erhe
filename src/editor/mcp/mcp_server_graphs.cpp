@@ -28,6 +28,7 @@
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/texture_group_library.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/texture_payload.hpp"
@@ -1920,6 +1921,71 @@ namespace {
     };
 }
 
+// A library group (D13 of doc/plans/texture_graph.md): pins and exposed parameters from an instance.
+[[nodiscard]] auto library_group_type_json(const Texture_group_node& node, const Texture_group_library_entry& entry) -> json
+{
+    // An unlinked group input reads as the default expressions of the inner inputs it feeds.
+    const std::vector<Texture_group_input_node*>& input_nodes = node.get_input_nodes();
+    json inputs = json::array();
+    const auto& input_pins = node.get_input_pins();
+    for (std::size_t i = 0, end = input_pins.size(); i < end; ++i) {
+        std::string default_expression;
+        if ((i < input_nodes.size()) && !input_nodes[i]->get_output_pins().empty()) {
+            for (const erhe::graph::Link* link : input_nodes[i]->get_output_pins().front().get_links()) {
+                const Texture_graph_node* consumer = dynamic_cast<const Texture_graph_node*>(link->get_sink()->get_owner_node());
+                const erhe::texgen::Node_descriptor* descriptor = (consumer != nullptr) ? consumer->descriptor() : nullptr;
+                const std::size_t slot = link->get_sink()->get_slot();
+                if ((descriptor != nullptr) && (slot < descriptor->inputs.size())) {
+                    const std::string& expression = descriptor->inputs[slot].default_expression;
+                    if (default_expression.find(expression) == std::string::npos) {
+                        default_expression += default_expression.empty() ? expression : (" " + expression);
+                    }
+                }
+            }
+        }
+        inputs.push_back({
+            {"name",     std::string{input_pins[i].get_name()}},
+            {"type",     texture_pin_value_type_name(input_pins[i].get_key())},
+            {"function", false},
+            {"default",  default_expression}
+        });
+    }
+    json outputs = json::array();
+    for (const erhe::graph::Pin& pin : node.get_output_pins()) {
+        outputs.push_back({{"type", texture_pin_value_type_name(pin.get_key())}});
+    }
+    json parameters = json::array();
+    for (const Texture_group_parameter& parameter : node.get_parameters()) {
+        json j;
+        if (parameter.kind == Texture_group_parameter_kind::configuration) {
+            j = json{{"kind", "enum"}, {"enum_labels", parameter.configuration_labels}};
+        } else if (parameter.widget.has_value()) {
+            j = texture_parameter_json(parameter.widget.value());
+        } else {
+            j = json{{"kind", parameter.value.is_boolean() ? "bool" : "other"}};
+        }
+        j["name"]    = parameter.name;
+        j["label"]   = parameter.label;
+        j["default"] = parameter.value; // the asset's value, not the inner node's default
+        parameters.push_back(j);
+    }
+    return json{
+        {"type",       entry.name},
+        {"label",      entry.label},
+        {"category",   entry.category},
+        {"stem",       entry.stem},
+        {"palette",    "visible"},
+        {"descriptor", false},
+        {"library",    true},
+        {"state",      (node.get_state() == Texture_group_state::loaded) ? "loaded" : "failed"},
+        {"error",      node.get_error()},
+        {"seeded",     false},
+        {"inputs",     inputs},
+        {"outputs",    outputs},
+        {"parameters", parameters}
+    };
+}
+
 [[nodiscard]] auto parse_texture_export_size(const json& args, int& width, int& height) -> std::string
 {
     constexpr int c_max_size = 4096;
@@ -1955,6 +2021,14 @@ auto Mcp_server::query_texture_graph_list_node_types(const json& args) -> std::s
         for (const Graph_editor_window_base::Palette_category& category : window->get_palette_categories()) {
             for (const Graph_editor_window_base::Palette_entry& entry : category.entries) {
                 if (get_texture_node_descriptor(entry.type_name) != nullptr) {
+                    continue;
+                }
+                if (const Texture_group_library_entry* library_entry = find_texture_group_library_entry(entry.type_name); library_entry != nullptr) {
+                    const std::shared_ptr<Texture_graph_node> node = make_texture_graph_node(m_context, entry.type_name);
+                    const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node.get());
+                    if (group != nullptr) {
+                        types.push_back(library_group_type_json(*group, *library_entry));
+                    }
                     continue;
                 }
                 if (entry.type_name == texture_iterate_palette_type) {
