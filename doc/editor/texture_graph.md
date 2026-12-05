@@ -547,30 +547,45 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   the node types with the MCP tool `texture_graph_list_node_types` and checks
   every descriptor node, or those of `--only-stem <stem>[,...]` /
   `--only-nodes <type>[,...]`:
+  0. each standard source in use spans the value range (minimum at most
+     0.1, maximum at least 0.9, standard deviation at least 0.15) and a
+     tenth of its texels step by more than 0.15 to the next texel, so a
+     filter linked to it has detail and edges to act on. The sources are
+     `perlin` for `f` and `perlin_color` for `rgb` and `rgba`, both at
+     scale 16 with one octave; `sdcircle` for `sdf2d` and the fill output
+     of `bricks` for `fill` take part once those exist, and until then an
+     input of such a type fails check 2 naming the missing source;
   1. the node alone, each output exported at 64 x 64: the export succeeds,
      the export's `count_nonfinite` mask finds no NaN or infinite value, and
      the image is not one constant unless the node is in `CONSTANT_OK`
      (generators of one color, and filters whose every input defaults to a
      constant);
-  2. every input linked to the standard source of its type (`perlin` for
-     `f`, `perlin_color` for `rgb` and `rgba`): the export succeeds and an
-     output differs from check 1, unless the node is in `CONNECTED_SAME_OK`;
+  2. every input linked to the standard source of its type: the export
+     succeeds, and an output differs from check 1 exactly when the node is
+     not in `CONNECTED_SAME_OK` (a listed node whose output changes fails,
+     so the list holds only nodes that need it);
   3. from the connected state, each enum value and each bool state, one at
      a time: every output exports (a value whose GLSL does not compile fails
      here, since `texture_graph_export_png` answers a failed compile with the
      compiler's message);
   4. a seeded node's image changes after a reseed (`RESEED_SAME_OK` lists
      the seeded nodes whose seed does not reach the image);
-  5. the mean and standard deviation per channel of the check 1 images
-     match `scripts/texture_graph_reference/<stem>.json` within 0.05, and for
-     an unseeded node the 4 x 4 block averages within 0.08, which catches a
-     flipped image. `--record` writes the entries of the nodes it ran
-     instead.
+  5. the mean and standard deviation per channel of the check 1 and the
+     check 2 images match `scripts/texture_graph_reference/<stem>.json`
+     within 0.05, and for an unseeded node the 4 x 4 block averages within
+     0.08, which catches a flipped image. The file carries `"format": 2`
+     and per node a `default` and, for a node with inputs, a `connected`
+     entry per output; a missing entry or another format fails the check.
+     `--record` writes the entries of the nodes it ran instead.
 
-  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, the check 1 images
-  at 128 x 128 in a grid in registration order, with `<stem>.txt` naming the
-  node and output of each cell. The script prints one line per failed check
-  and the summary `nodes=<n> checks=<n> pass=<n> fail=<n>`.
+  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, per node output
+  the check 1 render and the check 2 render side by side at 128 x 128 in
+  registration order (four pairs per row; a node without inputs leaves its
+  connected cell black), with `<stem>.txt` naming the node, output and state
+  of each cell. Since most filters render a constant with their inputs
+  unconnected, the connected cell is the one that shows what a filter does.
+  The script prints one line per failed check and the summary
+  `nodes=<n> checks=<n> pass=<n> fail=<n>`.
 - **Compile failures are results**: `Texture_renderer` builds a composed
   program under an `erhe::graphics::Shader_error_capture`
   (`doc/erhe/graphics.md` "Shader errors"), so a source that does not

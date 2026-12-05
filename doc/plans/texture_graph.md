@@ -363,24 +363,29 @@ That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
   own headless editor through `prepared_asset_verify.Editor`
   (`doc/testing.md` "Verify scripts") and checks every node type the list
   tool reports, or those of `--only-stem <stem>[,...]` or `--only-nodes`:
+  0. source: each standard source in use spans the value range and has
+     steep steps, so a filter has detail and edges to act on;
   1. default: the node alone, each output exported at 64 x 64: the export
      succeeds, every value is finite, and the image is not one constant
      unless the node is in the script's `CONSTANT_OK` list;
   2. connected: every input linked to the standard source of its type
-     (`perlin`, `perlin_color`, `gradient`, `sdcircle`, the fill output of
-     `bricks`): the export succeeds and at least one output differs from
-     check 1;
+     (`perlin`, `perlin_color` at scale 16 with one octave, `sdcircle`, the
+     fill output of `bricks`): the export succeeds and an output differs
+     from check 1 exactly when the node is not in `CONNECTED_SAME_OK`;
   3. sweep: from the connected state, each enum value and each state of
      each bool, one at a time: the export succeeds;
   4. seed: a seeded node gives a different image after a reseed;
-  5. reference: the mean and standard deviation per channel of check 1
-     against `scripts/texture_graph_reference/<stem>.json` (tolerance
-     0.05), and for an unseeded node a 4 x 4 block average (tolerance
-     0.08). `--record` writes the file of the stems it ran.
-  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, the check 1
-  renders at 128 x 128 in a grid in table order, and `<stem>.txt`, which
-  names the node and output of each cell. The script prints one line per
-  failed check and the summary `nodes=<n> checks=<n> pass=<n> fail=<n>`.
+  5. reference: the mean and standard deviation per channel of the check 1
+     and the check 2 images against
+     `scripts/texture_graph_reference/<stem>.json` (format 2: a `default`
+     and a `connected` entry per node; tolerance 0.05), and for an unseeded
+     node a 4 x 4 block average (tolerance 0.08). `--record` writes the file
+     of the stems it ran.
+  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, per node output
+  the check 1 and the check 2 render side by side at 128 x 128 in table
+  order, and `<stem>.txt`, which names the node, output and state of each
+  cell. The script prints one line per failed check and the summary
+  `nodes=<n> checks=<n> pass=<n> fail=<n>`.
 - D21 `scripts/texture_graph_smoke_test.py` launches its editor the same
   way and waits on conditions. Its "all node types present" check compares
   with the list tool; `NODE_SPECS` stays for the default-parameter checks
