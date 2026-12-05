@@ -72,13 +72,13 @@ recommended answers; a different ruling rewrites the D sections it names.
   parameter only through subtrees a `.variation` reference reaches, which
   needs a reachability analysis in the composer.
 - O8 Buffer precision (S9). Recommended: the buffer node gets a format
-  parameter (D8); a buffer created from now on defaults to 16-bit float as
+  parameter (D9); a buffer created from now on defaults to 16-bit float as
   in Material Maker, a saved buffer without the key stays 8-bit, and the
   output nodes keep their bake formats. Alternative: keep 8-bit as the
   default and set float only inside the library groups that need it.
 - O9 Reference images. Recommended: the reference of each node is recorded
   from erhe's own render after the coder has compared it with the node's
-  image in Material Maker's documentation (D16, S10). Alternative: render
+  image in Material Maker's documentation (D20, S10). Alternative: render
   references with Material Maker itself, which needs its binary and a
   scripted export on every machine that records.
 - O10 Shader compilation off the main thread. Recommended: in this plan as
