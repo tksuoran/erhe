@@ -1,9 +1,11 @@
 # Material shading of the raymarched SDF (lights, shadows, graph materials)
 
-Status: proposed
+Status: in progress
 
-Written 2026-12-05. Nothing is built. The user ruled on the open decisions
-O1 - O7 on 2026-12-05 ("Rulings"), so every unit may start.
+Written 2026-12-05; the user ruled on O1 - O7 the same day ("Rulings").
+Built: M1, M2, M3, G1, G2, C1 and checkpoint K1. All five blocks the
+variant displaces are storage blocks, so the SDF blocks are read-only
+storage blocks too (`doc/erhe/shader_variants.md` "SDF raymarch").
 
 This plan extends the "Viewport preview" paragraph of
 `doc/editor/geometry_nodes.md`, `doc/erhe/shader_variants.md`,
@@ -249,8 +251,8 @@ removed from a linked material changes the key, which is a miss of D6.
 
 **D5 Blocks and bindings.** The variant declares three blocks of its own:
 
-- `sdf_parameters` (uniform, `vec4 slots[256]`, as today);
-- `sdf_draw` (uniform): `mat4 clip_from_local`, `mat4 local_from_clip`
+- `sdf_parameters` (storage, read-only, `vec4 slots[256]`);
+- `sdf_draw` (storage, read-only): `mat4 clip_from_local`, `mat4 local_from_clip`
   (D18), `mat4 world_from_local`,
   `mat4 normal_from_local` (inverse transpose, padded), `vec4
   camera_local`, `vec4 box_min_step`, `vec4 box_max_shrink`, `vec4
