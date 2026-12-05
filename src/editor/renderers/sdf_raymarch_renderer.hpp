@@ -6,6 +6,8 @@
 #include "erhe_graphics/ring_buffer_client.hpp"
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_math/aabb.hpp"
+#include "erhe_math/coordinate_conventions.hpp"
+#include "erhe_math/viewport.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_scene_renderer/shadow_extra_casters.hpp"
 #include "erhe_sdf/sdf_glsl_emitter.hpp"
@@ -21,15 +23,19 @@
 #include <unordered_map>
 #include <vector>
 
+namespace erhe { class Item_base; }
 namespace erhe::graphics {
     class Buffer;
     class Command_buffer;
     class Device;
+    class Render_command_encoder;
+    class Render_pass;
     class Render_pipeline;
     class Shader_stages;
     class Texture;
 }
 namespace erhe::primitive { class Material; }
+namespace erhe::scene { class Camera_snapshot; }
 namespace erhe::scene_renderer {
     class Base_render_parameters;
     class Mesh_memory;
@@ -43,7 +49,6 @@ namespace editor {
 
 class App_message_bus;
 class Render_context;
-class Sdf_raymarch_draw;
 
 // The GPU copy of one buffer data list (Sdf_glsl_program::buffer_key), shared by every input with that
 // list; the Buffer goes when the last holder does (doc/editor/geometry_nodes.md "Node previews").
@@ -118,6 +123,36 @@ public:
     bool                                                  valid     {false};
 };
 
+// One function the SDF raymarch pass draws in a view (Sdf_raymarch_renderer::render_viewport()), or the id pass
+// (Sdf_raymarch_renderer::render_id(); the material members unset).
+class Sdf_raymarch_draw
+{
+public:
+    glm::mat4                                         world_from_local{1.0f};
+    // The entry's source; shared, as the mesh system may replace it while the render phase draws.
+    std::shared_ptr<const Sdf_raymarch_source>        source;
+    // Forward Material_set slots by id, the default material in place of a null one.
+    std::array<uint32_t, sdf_raymarch_material_count> material_slots{};
+    // make_sdf_raymarch_key() of the materials over an empty environment, taken in the prepare
+    // phase; the render phase adds the view's environment axes.
+    erhe::scene_renderer::Shader_key                  material_key{};
+    // The bound node, which the id pass names (doc/editor/geometry_nodes.md "Viewport preview").
+    std::weak_ptr<erhe::Item_base>                    node;
+};
+
+// What the id pass gives render_id(): its open render pass, with the camera block, viewport and scissor bound.
+class Sdf_id_pass
+{
+public:
+    erhe::graphics::Render_command_encoder& encoder;
+    const erhe::graphics::Render_pass&      render_pass;
+    const erhe::scene::Camera_snapshot&     camera;
+    erhe::math::Viewport                    viewport;
+    bool                                    reverse_depth{true};
+    erhe::math::Depth_range                 depth_range{erhe::math::Depth_range::zero_to_one};
+    erhe::math::Coordinate_conventions      conventions;
+};
+
 // One function the shadow passes draw (Sdf_raymarch_renderer::render_shadow_casters()).
 class Sdf_shadow_caster
 {
@@ -157,7 +192,7 @@ private:
 };
 
 // Raymarches emitted SDF functions into node thumbnails and, lit by the scene as a variant of the standard
-// shader, into the viewports and, by its caster forms, into the shadow maps (doc/editor/geometry_nodes.md "Viewport preview").
+// shader, into the viewports, by its caster forms, into the shadow maps and, by its id form, into the id pass (doc/editor/geometry_nodes.md "Viewport preview").
 class Sdf_raymarch_renderer
 {
 public:
@@ -218,6 +253,11 @@ public:
         const erhe::scene_renderer::Shadow_extra_caster_pass& pass,
         std::span<const Sdf_shadow_caster>                    casters
     ) -> erhe::scene_renderer::Shadow_extra_caster_result;
+
+    // Render phase, inside the id pass after its meshes: draws draws[i] with the id form of its program
+    // (make_sdf_raymarch_id_key()), writing first_id + i. A draw whose form is still to be built is
+    // skipped and requested from a task, as render_shadow_casters() does.
+    void render_id(const Sdf_id_pass& pass, std::span<const Sdf_raymarch_draw> draws, std::uint32_t first_id);
 
     // Any thread: the requested lit programs and pipeline variants not built yet.
     [[nodiscard]] auto get_pending_variant_count() const -> std::size_t;
@@ -293,6 +333,7 @@ private:
     };
 
     void write_parameters(std::span<std::byte> span, std::size_t byte_count, const Sdf_raymarch_input& input) const;
+    // A caster form's or the id form's key: its program alone is requested, its variants made at the draw.
     [[nodiscard]] auto is_caster_key  (const erhe::scene_renderer::Shader_key& shader_key) const -> bool;
     // Under m_cache_mutex: notes the key as drawn in frame_index and looks its program up.
     [[nodiscard]] auto find_drawn_program(const Lit_key& key, std::uint64_t frame_index) -> const Sdf_raymarch_program*;
@@ -334,6 +375,7 @@ private:
     std::size_t                                             m_march_offset          {0};
     // make_sdf_raymarch_caster_key() of map_2d and cube_face.
     std::array<erhe::scene_renderer::Shader_key, 2>         m_caster_keys{};
+    erhe::scene_renderer::Shader_key                        m_id_key{}; // make_sdf_raymarch_id_key()
     // Filled by compiles on any thread, looked up by the render phase and the main thread, all under
     // m_cache_mutex; unordered_map nodes stay put and entries are immutable, so a pointer to one stays valid.
     mutable std::mutex                                      m_cache_mutex;

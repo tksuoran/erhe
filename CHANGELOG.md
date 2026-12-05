@@ -32,6 +32,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   (`doc/erhe/shader_variants.md` "SDF raymarch").
 - `erhe::scene_renderer`: `Sdf_draw_values::caster_depth_clamp`; `write_sdf_draw()` writes the `caster_mode` member
   of `sdf_draw`.
+- `erhe::scene_renderer`: `make_sdf_raymarch_id_key()`; `Sdf_draw_offsets::id` and `Sdf_draw_values::id`
+  (`sdf_draw.id`); `Primitive_buffer::Id_range::Kind`, `Id_range::kind` and `Id_range::lock_item()`: a range of
+  `Kind::item` names an application's item, and `lock_mesh()` returns null for it
+  (`doc/erhe/shader_variants.md` "SDF raymarch").
 - `erhe::sdf`: descriptor `sdf3d_color` (group "Material id", int parameter `id` 0..7) sets the material id of its
   input and passes distance and bounds through (`doc/erhe/sdf.md`).
 - `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a

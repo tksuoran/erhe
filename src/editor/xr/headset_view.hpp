@@ -3,6 +3,7 @@
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 #include "app_message.hpp"
 #include "renderers/programs.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 #include "scene/headlamp.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_render_state.hpp"
@@ -677,6 +678,8 @@ private:
     // update_node_transforms() in the render phase (the headset still
     // records against poses located in R; doc/editor/render_thread.md section 2.2).
     erhe::scene_renderer::Joint_poses                    m_render_joint_poses;
+    // update_id_render(): the scene's SDF draws, cleared after each use (capacity kept).
+    std::vector<Sdf_raymarch_draw>                       m_sdf_id_draws;
     std::vector<std::shared_ptr<Headset_view_resources>> m_view_resources;
     // Indexed by Render_view::slot; entries are created lazily on first
     // use. Disjoint from m_view_resources so the per-eye fallback path

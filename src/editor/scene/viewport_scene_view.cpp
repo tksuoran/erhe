@@ -1151,6 +1151,17 @@ void Viewport_scene_view::update_hover_with_id_render()
         return;
     }
 
+    if (id_query.node) {
+        // A raymarched SDF: a content entry naming its node; no mesh, facet or normal.
+        const Hover_entry sdf_entry{
+            .valid     = true,
+            .item_weak = id_query.node,
+            .position  = get_position_in_world_viewport_depth(id_query.depth)
+        };
+        merge_hover(Hover_entry::content_slot, sdf_entry);
+        return;
+    }
+
     Hover_entry entry{
         .valid                      = id_query.valid,
         .scene_mesh_weak            = id_query.mesh,

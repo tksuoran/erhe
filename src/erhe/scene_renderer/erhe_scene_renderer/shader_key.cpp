@@ -1078,4 +1078,13 @@ auto make_sdf_raymarch_caster_key(const Shadow_extra_caster_map map) -> Shader_k
     return key;
 }
 
+auto make_sdf_raymarch_id_key() -> Shader_key
+{
+    // As the mesh id keys: no environment axis; the fragment writes the draw's id.
+    Shader_key key{};
+    key.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+    key.set(Shader_bool::VARIANT_ID_RENDER,    true);
+    return key;
+}
+
 } // namespace erhe::scene_renderer

@@ -120,6 +120,10 @@ public:
     // Material_set::update() wrote; remakes a material key whose materials changed.
     void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out);
 
+    // The id pass prepare (App_rendering::prepare_id(), the headset's pick pass): clears out and adds a draw,
+    // with its node and no material, for every drawable published function of a visible and active bound node.
+    void collect_sdf_id_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const;
+
     // The prepare phase (M2): clears out and adds a caster, with its world bounds, for every drawable
     // published function of a bound node that casts shadows (visible and, a Mesh node, shadow_cast).
     void collect_sdf_shadow_casters(const Sdf_raymarch_renderer& renderer, Sdf_shadow_caster_snapshot& out) const;

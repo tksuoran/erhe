@@ -12,17 +12,22 @@
 #include "erhe_camera_view.glsl"
 #include "erhe_position_rounding.glsl"
 
-// The casters: VARIANT_DEPTH_ONLY for a depth technique 2D map, VARIANT_SHADOW_CUBE for a point cube face.
+// The casters: VARIANT_DEPTH_ONLY for a depth technique 2D map, VARIANT_SHADOW_CUBE for a point cube face; and the
+// id form, VARIANT_ID_RENDER. ERHE_SDF_RAYMARCH_CASTER marks all three: the march alone, no surface globals.
 #if defined(ERHE_VARIANT_SHADOW_DISTANCE) || defined(ERHE_VARIANT_SHADOW_TINT)
 #   error "VARIANT_SDF_RAYMARCH casts into the depth technique's 2D maps and the point cubes only"
 #endif
-#if defined(ERHE_VARIANT_DEPTH_ONLY) && defined(ERHE_VARIANT_SHADOW_CUBE)
-#   error "VARIANT_SDF_RAYMARCH: one caster form per program"
+#if (defined(ERHE_VARIANT_DEPTH_ONLY) && defined(ERHE_VARIANT_SHADOW_CUBE)) || \
+    (defined(ERHE_VARIANT_ID_RENDER) && (defined(ERHE_VARIANT_DEPTH_ONLY) || defined(ERHE_VARIANT_SHADOW_CUBE)))
+#   error "VARIANT_SDF_RAYMARCH: one caster or id form per program"
 #endif
-#if defined(ERHE_VARIANT_DEPTH_ONLY) || defined(ERHE_VARIANT_SHADOW_CUBE)
+#if defined(ERHE_VARIANT_ID_RENDER_ALPHA_TEST)
+#   error "VARIANT_SDF_RAYMARCH: the id form has no material"
+#endif
+#if defined(ERHE_VARIANT_DEPTH_ONLY) || defined(ERHE_VARIANT_SHADOW_CUBE) || defined(ERHE_VARIANT_ID_RENDER)
 #   define ERHE_SDF_RAYMARCH_CASTER 1
 #elif defined(ERHE_VARIANT_POSITION_PASS)
-#   error "VARIANT_SDF_RAYMARCH has no position pass form but its shadow casters"
+#   error "VARIANT_SDF_RAYMARCH has no position pass form but its shadow casters and its id form"
 #endif
 #if defined(ERHE_MULTIVIEW)
 #   error "VARIANT_SDF_RAYMARCH draws single-view passes only"

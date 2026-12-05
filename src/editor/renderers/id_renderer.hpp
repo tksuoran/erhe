@@ -47,6 +47,7 @@ namespace erhe::scene {
     class Camera_snapshot;
     class Mesh;
     class Skin;
+    class Xformable; using Node = Xformable;
 }
 namespace erhe::scene_renderer {
     class Joint_buffer;
@@ -77,6 +78,8 @@ public:
         uint32_t                           id             {0};
         float                              depth          {0.0f};
         std::shared_ptr<erhe::scene::Mesh> mesh           {};
+        // The node of a raymarched SDF's range; mesh is null then.
+        std::shared_ptr<erhe::scene::Node> node           {};
         std::size_t                        index_of_gltf_primitive_in_mesh{0};
         // The GEO facet index under the queried pixel, decoded as (id - range.offset).
         // The id pass emits the facet id per vertex (a_custom_0), so this is the
@@ -142,6 +145,10 @@ public:
         erhe::scene_renderer::Material_set*                                material_set{nullptr};
         Mesh_filter                                                        mesh_filter{Mesh_filter::all};
         std::optional<Id_scan_request>                                     scan{}; // the frame's region scan this pass carries (take_frame_scan())
+        // The raymarched SDFs drawn after the meshes, whatever the mesh filter (the raytrace BVH has none);
+        // a null renderer draws none.
+        std::span<const Sdf_raymarch_draw>                                 sdf_draws{};
+        Sdf_raymarch_renderer*                                             sdf_renderer{nullptr};
     };
 
     // Prepare phase (main thread): buckets the meshes on the original
@@ -282,10 +289,21 @@ private:
     // The newest completed readback whose rect contains (x, y): its slot in
     // m_transfer_entries, or -1. The caller holds m_transfer_mutex.
     [[nodiscard]] auto read_pixel(int x, int y, uint32_t& out_id, float& out_depth, uint64_t& out_frame_number) const -> int;
+    // The view the SDF draws of a pass take (Sdf_raymarch_renderer::render_id()).
+    class Pass_view
+    {
+    public:
+        const erhe::scene::Camera_snapshot& camera;
+        erhe::math::Viewport                viewport;
+        bool                                reverse_depth{true};
+        erhe::math::Depth_range             depth_range{erhe::math::Depth_range::zero_to_one};
+        erhe::math::Coordinate_conventions  conventions;
+    };
     void draw_prepared(
         erhe::graphics::Render_command_encoder& render_encoder,
         const erhe::graphics::Render_pass&      render_pass,
-        const Id_pass_prepared&                 prepared
+        const Id_pass_prepared&                 prepared,
+        const Pass_view&                        view
     );
 
     void update_framebuffer(erhe::math::Viewport viewport);

@@ -226,7 +226,11 @@ published functions are applied or released and when a bound node's world
 transform, visibility or `shadow_cast` changes (observers on the entry, no
 per-frame comparison). `--only-shadows` compares the SDF sphere's shadow
 with a mesh sphere's for a directional, a spot and a point light, checks
-self shadowing close up where the sphere faces the light (n . l > 0.1), a moved node and the kept shadow passes. On a device without worker
+self shadowing close up where the sphere faces the light (n . l > 0.1), a moved node and the kept shadow passes. The id pass draws each
+visible and active bound node's functions with the id form of its program
+(`make_sdf_raymarch_id_key()`, built like the caster forms), so the pointer
+and the headset's controller ray hover and select the bound node
+(`doc/editor/rendering.md` "ID renderer"). On a device without worker
 contexts the draw creates the pipeline in place. The pending count is the
 `raymarch_variants` term of `get_async_status` and of
 `App_context::get_async_in_flight_count()`; the editor drains the executor
@@ -503,6 +507,10 @@ evaluation run (counted from the `editor.graph_editor` trace), an added
 light and a mesh box's shadow (each keeping the SDF's covered pixel count
 within 2 %), an undone edit (bit-identical), a lit grid tree, and a glTF base
 color texture whose mean linear color matches the texture within 8 / 255.
+`--only-pick` picks the SDF sphere by `pick_at` in its viewport: its centre
+pixel hovers the bound node on the sphere's surface (within 0.01), a pixel
+beside it the ground, a mesh box in front of it the box, a click selects the
+bound node, and with the node hidden the pixel hovers the ground behind it.
 
 ---
 

@@ -2,9 +2,11 @@
 
 #include "erhe_scene_renderer/primitive_buffer.hpp"
 #include "erhe_scene_renderer/render_bucket_snapshot.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -43,8 +45,14 @@ public:
     bool                                                          prepared{false};
     erhe::scene_renderer::Render_bucket_snapshot                  buckets;
     // Deterministic per gather: the offsets start at
-    // Primitive_buffer::first_id_offset and follow the record order.
+    // Primitive_buffer::first_id_offset and follow the record order; the
+    // SDF draws' ranges (Kind::item, one id each) follow the meshes'.
     std::vector<erhe::scene_renderer::Primitive_buffer::Id_range> id_ranges;
+    // The raymarched SDFs the pass draws after its meshes, sdf_draws[i] with
+    // id sdf_first_id + i, by sdf_renderer (doc/editor/geometry_nodes.md "Viewport preview").
+    std::vector<Sdf_raymarch_draw>                                sdf_draws;
+    std::uint32_t                                                 sdf_first_id{0};
+    Sdf_raymarch_renderer*                                        sdf_renderer{nullptr};
     // The scene's material set the records' material slots index; the
     // render phase binds it for the alpha-tested buckets' discard (its copy
     // of this frame, Material_set::bind()).

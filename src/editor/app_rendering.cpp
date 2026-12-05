@@ -2296,15 +2296,24 @@ void App_rendering::prepare_id(const Render_context& context, Id_pass_prepared& 
         layers.rendertarget()->meshes,
         layers.bone()->meshes
     };
+    // The SDFs, whatever the mesh filter: the raytrace BVH has no SDF shape.
+    Sdf_raymarch_renderer* const sdf_renderer = m_context.sdf_raymarch_renderer;
+    m_sdf_id_draws.clear();
+    if (sdf_renderer != nullptr) {
+        scene_root->get_geometry_graph_mesh_system().collect_sdf_id_draws(*sdf_renderer, m_sdf_id_draws);
+    }
     m_context.id_renderer->prepare(
         Id_renderer::Prepare_parameters{
             .mesh_spans      = mesh_spans,
             .material_set    = &scene_root->get_material_set(),
             .mesh_filter     = mesh_filter,
-            .scan            = scan
+            .scan            = scan,
+            .sdf_draws       = m_sdf_id_draws,
+            .sdf_renderer    = sdf_renderer
         },
         out
     );
+    m_sdf_id_draws.clear();
 }
 
 void App_rendering::render_id(const Render_context& context)

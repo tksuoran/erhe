@@ -331,6 +331,8 @@ private:
     Pipeline_renderpasses             m_pipeline_passes;
     Composer                          m_composer;
     Lod_drawn_levels                  m_lod_drawn_levels;
+    // prepare_id(): the scene's SDF draws, cleared after each use (capacity kept).
+    std::vector<Sdf_raymarch_draw>    m_sdf_id_draws;
     std::shared_ptr<Composition_pass> m_grid_composition_pass;
     std::shared_ptr<Composition_pass> m_sky_composition_pass;
 

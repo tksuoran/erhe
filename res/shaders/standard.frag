@@ -126,7 +126,7 @@ vec4 erhe_flat_draw_color()
 }
 #endif
 
-#if defined(ERHE_VARIANT_ID_RENDER)
+#if defined(ERHE_VARIANT_ID_RENDER) && !defined(ERHE_VARIANT_SDF_RAYMARCH)
 // Matching the layout locations standard.vert assigns under the
 // ID-render variant.
 layout(location = 19) flat in int v_primitive_index;
@@ -152,12 +152,20 @@ vec4 vec4_from_uint(uint i)
 // carries. Id_renderer::get() unpacks (r << 24) | (g << 16) | (b << 8) | a
 // and walks the range table to recover (mesh, primitive_index, facet_id).
 // The id pipelines never blend, so alpha lands as written.
+#if defined(ERHE_VARIANT_SDF_RAYMARCH)
+// The draw's one id; a marched surface has no facets.
+vec4 erhe_id_color()
+{
+    return vec4_from_uint(sdf_draw.id.x);
+}
+#else
 vec4 erhe_id_color()
 {
     uint facet_id = uint(v_primitive_id);
     vec4 id_rgba  = vec4_from_uint(facet_id);
     return id_rgba + primitive.primitives[v_primitive_index].color;
 }
+#endif
 #endif
 
 #if defined(ERHE_VARIANT_POINTS)
@@ -695,6 +703,10 @@ void main()
     return;
 #  elif defined(ERHE_VARIANT_DEPTH_ONLY)
     erhe_sdf_march(); // writes gl_FragDepth
+    return;
+#  elif defined(ERHE_VARIANT_ID_RENDER)
+    erhe_sdf_march(); // writes gl_FragDepth
+    out_color = erhe_id_color();
     return;
 #  else
     erhe_sdf_raymarch_surface();

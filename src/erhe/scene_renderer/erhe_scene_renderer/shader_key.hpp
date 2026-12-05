@@ -602,4 +602,8 @@ enum class Shadow_extra_caster_map : unsigned int;
 // VARIANT_DEPTH_ONLY for a 2D map, with VARIANT_SHADOW_CUBE for a point cube face. No material axis.
 [[nodiscard]] auto make_sdf_raymarch_caster_key(Shadow_extra_caster_map map) -> Shader_key;
 
+// The key of a raymarched SDF in the id pass (doc/erhe/shader_variants.md "SDF raymarch"): VARIANT_SDF_RAYMARCH with
+// VARIANT_ID_RENDER. No environment or material axis.
+[[nodiscard]] auto make_sdf_raymarch_id_key() -> Shader_key;
+
 } // namespace erhe::scene_renderer

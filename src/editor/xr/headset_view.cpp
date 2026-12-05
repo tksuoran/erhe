@@ -17,6 +17,7 @@
 #include "app_scenes.hpp"
 #include "quad_view.hpp"
 #include "rendertarget_imgui_host.hpp"
+#include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "renderers/id_renderer.hpp"
 #include "erhe_scene_renderer/cull_frame_registry.hpp"
 #include "erhe_scene_renderer/content_wide_line_renderer.hpp"
@@ -1125,6 +1126,12 @@ void Headset_view::update_id_render(erhe::graphics::Command_buffer& command_buff
         layers.content()->meshes,
         layers.rendertarget()->meshes
     };
+    // The SDFs through the same path as the desktop id pass (App_rendering::prepare_id()).
+    Sdf_raymarch_renderer* const sdf_renderer = m_context.sdf_raymarch_renderer;
+    m_sdf_id_draws.clear();
+    if (sdf_renderer != nullptr) {
+        scene_root->get_geometry_graph_mesh_system().collect_sdf_id_draws(*sdf_renderer, m_sdf_id_draws);
+    }
     // The headset prepares its pick pass where it renders it, in the render
     // phase (doc/editor/render_thread.md section 2.2 lists its live reads).
     m_context.id_renderer->render_immediate(
@@ -1136,7 +1143,9 @@ void Headset_view::update_id_render(erhe::graphics::Command_buffer& command_buff
             // static), true -> ID pass covers everything.
             .mesh_filter     = m_context.id_renderer->covers_all_meshes()
                 ? Id_renderer::Mesh_filter::all
-                : Id_renderer::Mesh_filter::deformed_only
+                : Id_renderer::Mesh_filter::deformed_only,
+            .sdf_draws       = m_sdf_id_draws,
+            .sdf_renderer    = sdf_renderer
         },
         Id_renderer::Render_parameters{
             .command_buffer     = command_buffer,
@@ -1152,6 +1161,7 @@ void Headset_view::update_id_render(erhe::graphics::Command_buffer& command_buff
             .joint_poses        = joint_poses
         }
     );
+    m_sdf_id_draws.clear();
 }
 
 auto Headset_view::get_pick_position_in_world(const float depth) const -> std::optional<glm::vec3>
@@ -1188,6 +1198,17 @@ void Headset_view::update_hover_with_id_render()
     const int extent = Id_renderer::get_extent();
     const Id_renderer::Id_query_result id_query = m_context.id_renderer->get(extent / 2, extent / 2);
     if (!id_query.valid) {
+        return;
+    }
+
+    if (id_query.node) {
+        // A raymarched SDF: a content entry naming its node; no mesh, facet or normal.
+        const Hover_entry sdf_entry{
+            .valid     = true,
+            .item_weak = id_query.node,
+            .position  = get_pick_position_in_world(id_query.depth)
+        };
+        merge_hover(Hover_entry::content_slot, sdf_entry);
         return;
     }
 

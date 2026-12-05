@@ -152,7 +152,18 @@ material with a base color texture (a glTF's uniform color PNG) shows
 the texture on the SDF: the image differs from the one without it, its mean
 color lies within 8 / 255 of the texture's, and binding adds no evaluation run.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--only-lit] [--image <png>] [--preview-dir <dir>]
+Group pick (--only-pick; D19 of
+doc/plans/geometry_graph/sdf_raymarch_material_shading.md): the shadows
+group's scene (the mesh sphere hidden) in its viewport, each case by pick_at,
+called again frame by frame until the id pass's readback names the expected
+node or a timeout passes. 1. The pixel at the SDF sphere's centre hovers the
+content slot with the bound node, its position within 0.01 of the sphere's
+surface. 2. A pixel beside the sphere hovers the ground. 3. A mesh box between
+the camera and the SDF hovers the box. 4. A pick at the sphere then selects the
+bound node (mouse_click, the selection tool's click). 5. With the bound node
+hidden the pixel hovers the ground behind it.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--only-lit] [--only-pick] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -2347,6 +2358,102 @@ def run_shadows(editor, image_dir):
     check("shadows: the viewport with the cache equals the viewport without it", differing == 0, f"{differing} pixels")
 
 
+PICK_EYE          = (0.0, 1.6, 2.8)
+PICK_GROUND_POINT = (1.2, 0.0, 0.0)  # a ground point beside the sphere, nothing in front of it
+PICK_BOX_SIZE     = 0.2
+PICK_TOLERANCE    = 0.01             # the hit's distance from the sphere's surface
+PICK_TIMEOUT      = 60.0
+
+
+def pick_pixel(viewport, world):
+    """The pick_at pixel a world point projects to: its window point less the viewport's origin, as
+    mesh_modeling_verify.py picks."""
+    import curve_verify as cv  # noqa: E402 - the viewport projection
+    ndc = cv.ndc_of(viewport, world)
+    return (0.5 + 0.5 * ndc[0]) * viewport["width"], (0.5 - 0.5 * ndc[1]) * viewport["height"]
+
+
+def pick_content(editor, viewport, pixel, condition):
+    """pick_at at pixel, again frame by frame (the id pass's readback lands frames later) until condition(content
+    slot) holds or PICK_TIMEOUT passes; the last content slot."""
+    arguments = {"viewport": viewport["title"], "x": float(pixel[0]), "y": float(pixel[1])}
+    deadline = time.monotonic() + PICK_TIMEOUT
+    while True:
+        content = editor.call("pick_at", arguments)["slots"][0]
+        if condition(content) or (time.monotonic() >= deadline):
+            return content
+        editor.wait_frames(2)
+
+
+def run_pick(editor, image_dir):
+    """D19 of doc/plans/geometry_graph/sdf_raymarch_material_shading.md: the SDF in the id pass."""
+    import curve_verify as cv  # noqa: E402 - the scene camera and viewport helpers
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    os.makedirs(image_dir, exist_ok=True)
+    s = Shadow_scene(editor, image_dir)
+    s.show(sdf=True, mesh=False)
+    cv.set_camera(editor, s.scene, PICK_EYE, SHADOW_CENTER)
+    viewport = cv.viewport_of(editor, s.scene)
+    s.graph.get()
+    editor.wait_idle()
+    centre = pick_pixel(viewport, SHADOW_CENTER)
+    print(f"  pick: viewport {viewport['title']} {viewport['width']}x{viewport['height']}, sphere centre at pixel {centre[0]:.1f}, {centre[1]:.1f}")
+
+    def names(name):
+        return lambda content: content.get("valid") and (content.get("node") == name)
+
+    # 1. The sphere's centre pixel hovers the bound node, on the sphere's surface.
+    content = pick_content(editor, viewport, centre, names("sdf caster"))
+    error = None
+    if content.get("position") is not None:
+        error = abs(math.dist(content["position"], SHADOW_CENTER) - SHADOW_RADIUS)
+    print(f"  pick: centre pixel content {content}, surface distance error {error}")
+    check("pick: the pixel at the SDF sphere's centre hovers the content slot with the bound node",
+          content.get("valid") and (content.get("node") == "sdf caster") and ("mesh" not in content), f"{content}")
+    check(f"pick: the hover position lies within {PICK_TOLERANCE} of the sphere's surface",
+          (error is not None) and (error <= PICK_TOLERANCE), f"error={error}")
+
+    # 2. Beside the sphere: the ground.
+    content = pick_content(editor, viewport, pick_pixel(viewport, PICK_GROUND_POINT), names("ground"))
+    check("pick: a pixel beside the sphere hovers the ground", content.get("node") == "ground", f"{content}")
+
+    # 3. A mesh box between the camera and the SDF.
+    box_center = [PICK_EYE[i] + 0.5 * (SHADOW_CENTER[i] - PICK_EYE[i]) for i in range(3)]
+    editor.call("create_shape", {"scene_name": s.scene, "shape": "box", "name": "pick box", "size": [PICK_BOX_SIZE] * 3,
+                                 "position": box_center, "motion_mode": "none"})
+    editor.wait_idle()
+    content = pick_content(editor, viewport, centre, names("pick box"))
+    check("pick: a mesh box between the camera and the SDF hovers the box", content.get("node") == "pick box", f"{content}")
+    editor.call("delete_nodes", {"scene_name": s.scene, "names": ["pick box"]})
+    editor.wait_idle()
+
+    # 4. A pick at the sphere selects the bound node: the pointer moves there (a wheel turn of zero), its hover names
+    # the node, then the click.
+    editor.call("select_items", {"scene_name": s.scene, "ids": []})
+    editor.wait_idle()
+    window_point = (viewport["x"] + centre[0], viewport["y"] + centre[1])
+    editor.call("mouse_wheel", {"x": window_point[0], "y": window_point[1], "dy": 0.0})
+    editor.wait_idle()
+    content = pick_content(editor, viewport, centre, names("sdf caster"))
+    check("pick: the sphere hovers the bound node again with the box gone", content.get("node") == "sdf caster", f"{content}")
+    editor.call("mouse_click", {"x": window_point[0], "y": window_point[1]})
+    deadline = time.monotonic() + PICK_TIMEOUT
+    selected = []
+    while True:
+        selected = [item.get("name") for item in editor.call("get_selection").get("items", [])]
+        if ("sdf caster" in selected) or (time.monotonic() >= deadline):
+            break
+        editor.wait_frames(1)
+    check("pick: a click at the sphere selects the bound node", selected == ["sdf caster"], f"selection {selected}")
+
+    # 5. The bound node hidden: the ground behind it.
+    editor.call("set_item_property", {"item_name": "sdf caster", "scene_name": s.scene, "property": "visible", "value": "false"})
+    editor.wait_idle()
+    content = pick_content(editor, viewport, centre, names("ground"))
+    check("pick: with the bound node hidden the sphere's pixel hovers the ground behind it", content.get("node") == "ground", f"{content}")
+
+
 def png_rows(path):
     """(width, channels, unfiltered rows) of an 8-bit RGB / RGBA PNG."""
     with open(path, "rb") as file:
@@ -2437,12 +2544,13 @@ def main():
     parser.add_argument("--only-materials", action="store_true", help="run only the materials group")
     parser.add_argument("--only-shadows", action="store_true", help="run only the shadows group")
     parser.add_argument("--only-lit", action="store_true", help="run only the lit group")
+    parser.add_argument("--only-pick", action="store_true", help="run only the pick group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows or args.only_lit)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows or args.only_lit or args.only_pick)
 
     cold_problems = cold_start_problems()
     editor = Editor(args.editor)
@@ -2467,6 +2575,8 @@ def main():
             run_shadows(editor, args.preview_dir)
         if run_all or args.only_lit:
             run_lit(editor, args.preview_dir)
+        if run_all or args.only_pick:
+            run_pick(editor, args.preview_dir)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

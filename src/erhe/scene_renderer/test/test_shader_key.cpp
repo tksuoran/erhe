@@ -867,6 +867,35 @@ TEST(Shader_key, sdf_raymarch_caster_keys)
     EXPECT_FALSE(has_define(cube_face, "ERHE_VARIANT_DEPTH_ONLY"));
 }
 
+// The id form: the SDF axis and the id axis; no environment or material axis of the default key moves.
+TEST(Shader_key, sdf_raymarch_id_key)
+{
+    using erhe::scene_renderer::make_sdf_raymarch_id_key;
+    const Shader_key id_key = make_sdf_raymarch_id_key();
+
+    Shader_key expected{};
+    expected.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+    expected.set(Shader_bool::VARIANT_ID_RENDER,    true);
+    EXPECT_EQ(id_key, expected);
+    EXPECT_EQ(id_key.get_hash(), expected.get_hash());
+
+    EXPECT_TRUE (has_define(id_key, "ERHE_VARIANT_SDF_RAYMARCH"));
+    EXPECT_TRUE (has_define(id_key, "ERHE_VARIANT_ID_RENDER"));
+    EXPECT_FALSE(has_define(id_key, "ERHE_VARIANT_DEPTH_ONLY"));
+    EXPECT_FALSE(has_define(id_key, "ERHE_VARIANT_SHADOW_CUBE"));
+    EXPECT_FALSE(has_define(id_key, "ERHE_VARIANT_SHADOW_DISTANCE"));
+    EXPECT_EQ(id_key.get(Shader_int::BXDF_MODEL),             Shader_key{}.get(Shader_int::BXDF_MODEL));
+    EXPECT_EQ(id_key.get(Shader_int::MATERIAL_BLENDING_MODE), Shader_key{}.get(Shader_int::MATERIAL_BLENDING_MODE));
+    EXPECT_EQ(id_key.get(Shader_int::SHADOW_FILTER),          Shader_key{}.get(Shader_int::SHADOW_FILTER));
+    EXPECT_FALSE(id_key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
+
+    // Distinct from the caster forms.
+    using erhe::scene_renderer::Shadow_extra_caster_map;
+    using erhe::scene_renderer::make_sdf_raymarch_caster_key;
+    EXPECT_NE(id_key, make_sdf_raymarch_caster_key(Shadow_extra_caster_map::map_2d));
+    EXPECT_NE(id_key, make_sdf_raymarch_caster_key(Shadow_extra_caster_map::cube_face));
+}
+
 namespace {
 
 // The environment keys of the former inline sites, as they were written in

@@ -2288,6 +2288,12 @@ auto Mcp_server::query_pick_at(const json& args) -> std::string
                 const std::shared_ptr<erhe::scene::Node> joint = m_context.bone_visualization->get_joint_for_proxy(mesh.get());
                 j["joint"] = joint ? joint->get_name() : "";
             }
+        } else {
+            // An entry without a mesh that stands for a node (a raymarched SDF's id pass hit).
+            const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(entry.item_weak.lock());
+            if (node) {
+                j["node"] = node->get_name();
+            }
         }
         const std::shared_ptr<Grid> grid = entry.grid_weak.lock();
         if (grid) {

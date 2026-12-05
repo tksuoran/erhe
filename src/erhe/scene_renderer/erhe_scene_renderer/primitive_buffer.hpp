@@ -265,15 +265,26 @@ public:
     // built it (a readback resolves it frames later), and a mesh can be
     // destroyed in between (its scene closed, its undo history dropped), so
     // the mesh is held weakly: lock_mesh() is null once the mesh is gone.
+    // A range the application appends for its own draws (Kind::item; the
+    // editor's raymarched SDF names its node) has no mesh primitive.
     class Id_range
     {
     public:
+        enum class Kind : unsigned int
+        {
+            mesh_primitive = 0, // mesh is the Mesh, written by append_records()
+            item                // mesh is the item an application's draw names
+        };
+
+        // Null for Kind::item.
         [[nodiscard]] auto lock_mesh() const -> std::shared_ptr<erhe::scene::Mesh>;
+        [[nodiscard]] auto lock_item() const -> std::shared_ptr<erhe::Item_base>;
 
         uint32_t                      offset                         {0};
         uint32_t                      length                         {0};
         std::weak_ptr<erhe::Item_base> mesh                          {};
         std::size_t                   index_of_gltf_primitive_in_mesh{0};
+        Kind                          kind                           {Kind::mesh_primitive};
     };
 
     // append_records() for the id pass: io_id_offset carries the id offset across

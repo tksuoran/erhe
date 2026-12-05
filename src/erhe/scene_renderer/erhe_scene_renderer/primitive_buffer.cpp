@@ -129,8 +129,15 @@ Primitive_buffer::Primitive_buffer(erhe::graphics::Device& graphics_device, Prim
 
 auto Primitive_buffer::Id_range::lock_mesh() const -> std::shared_ptr<erhe::scene::Mesh>
 {
-    // Only write_primitive() fills the table, always with a Mesh.
+    if (kind != Kind::mesh_primitive) {
+        return {};
+    }
     return std::static_pointer_cast<erhe::scene::Mesh>(mesh.lock());
+}
+
+auto Primitive_buffer::Id_range::lock_item() const -> std::shared_ptr<erhe::Item_base>
+{
+    return mesh.lock();
 }
 
 void Primitive_buffer::write_primitive(

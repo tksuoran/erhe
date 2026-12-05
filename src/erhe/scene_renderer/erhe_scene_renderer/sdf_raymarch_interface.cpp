@@ -47,7 +47,8 @@ Sdf_raymarch_interface::Sdf_raymarch_interface(erhe::graphics::Device& graphics_
         .box_max_shrink    = sdf_draw_block.add_vec4 ("box_max_shrink"   )->get_offset_in_parent(),
         .depth_mode        = sdf_draw_block.add_vec4 ("depth_mode"       )->get_offset_in_parent(),
         .material_slots    = sdf_draw_block.add_uvec4("material_slots", 2)->get_offset_in_parent(),
-        .caster_mode       = sdf_draw_block.add_vec4 ("caster_mode"      )->get_offset_in_parent()
+        .caster_mode       = sdf_draw_block.add_vec4 ("caster_mode"      )->get_offset_in_parent(),
+        .id                = sdf_draw_block.add_uvec4("id"               )->get_offset_in_parent()
     }
 {
     sdf_parameters_block.add_vec4("slots", parameter_slot_count);
@@ -88,6 +89,8 @@ void write_sdf_draw(const Sdf_raymarch_interface& sdf_interface, const std::span
     std::memcpy(data + offsets.depth_mode,        glm::value_ptr(depth_mode),              sizeof(glm::vec4));
     std::memcpy(data + offsets.material_slots,    values.material_slots.data(),            sizeof(values.material_slots));
     std::memcpy(data + offsets.caster_mode,       glm::value_ptr(caster_mode),             sizeof(glm::vec4));
+    const glm::uvec4 id{values.id, 0u, 0u, 0u};
+    std::memcpy(data + offsets.id,                glm::value_ptr(id),                      sizeof(glm::uvec4));
 }
 
 } // namespace erhe::scene_renderer

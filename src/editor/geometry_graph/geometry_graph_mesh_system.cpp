@@ -378,7 +378,38 @@ void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_r
                     .world_from_local = world_from_local,
                     .source           = source,
                     .material_slots   = slots,
-                    .material_key     = material_key.key
+                    .material_key     = material_key.key,
+                    .node             = entry.first->weak_from_this()
+                }
+            );
+        }
+    }
+}
+
+void Geometry_graph_mesh_system::collect_sdf_id_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const
+{
+    out.clear();
+    if (m_sdf_raymarch_entry_count == 0) {
+        return;
+    }
+    for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
+        erhe::scene::Node* const node = entry.first;
+        // As the id pass's meshes: visible and active.
+        if ((node == nullptr) || entry.second.sdf_raymarch_sources.empty() || !node->is_visible() || !node->is_active()) {
+            continue;
+        }
+        const glm::mat4 world_from_local = node->world_from_node();
+        for (const std::shared_ptr<const Sdf_raymarch_source>& source : entry.second.sdf_raymarch_sources) {
+            if (!renderer.is_viewport_drawable(*source)) {
+                continue;
+            }
+            out.push_back(
+                Sdf_raymarch_draw{
+                    .world_from_local = world_from_local,
+                    .source           = source,
+                    .material_slots   = {},
+                    .material_key     = {},
+                    .node             = node->weak_from_this()
                 }
             );
         }

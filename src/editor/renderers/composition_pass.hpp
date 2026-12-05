@@ -183,20 +183,6 @@ enum class Composition_pass_result : unsigned int {
 // pass's explicit primitive_settings, or its editor-global appearance.
 [[nodiscard]] auto get_pass_primitive_settings(const Composition_pass_data& data, const Render_context& context, int64_t host_system_time_ns) -> erhe::scene_renderer::Primitive_interface_settings;
 
-// One function the SDF raymarch pass draws in a view (Sdf_raymarch_renderer::render_viewport()).
-class Sdf_raymarch_draw
-{
-public:
-    glm::mat4                                         world_from_local{1.0f};
-    // The entry's source; shared, as the mesh system may replace it while the render phase draws.
-    std::shared_ptr<const Sdf_raymarch_source>        source;
-    // Forward Material_set slots by id, the default material in place of a null one.
-    std::array<uint32_t, sdf_raymarch_material_count> material_slots{};
-    // make_sdf_raymarch_key() of the materials over an empty environment, taken in the prepare
-    // phase; the render phase adds the view's environment axes.
-    erhe::scene_renderer::Shader_key                  material_key{};
-};
-
 // The graphics preset axes of a view's content color passes, read once for the fill passes and the
 // SDF raymarch pass, so both draw with one environment (doc/erhe/shader_variants.md "Environment key").
 class Color_pass_preset_axes

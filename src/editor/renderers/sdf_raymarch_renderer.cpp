@@ -67,6 +67,14 @@ namespace {
 
 constexpr int c_step_cells_per_axis = 4;
 
+// Toward the camera: its position, or for an orthographic camera its +Z axis at infinity.
+[[nodiscard]] auto get_camera_world(const erhe::scene::Camera_snapshot& camera) -> glm::vec4
+{
+    return camera.projection().is_orthographic()
+        ? (camera.world_from_node() * glm::vec4{0.0f, 0.0f, 1.0f, 0.0f})
+        : camera.position_in_world();
+}
+
 [[nodiscard]] auto is_same_format(const erhe::graphics::Render_pass_format& lhs, const erhe::graphics::Render_pass_format& rhs) -> bool
 {
     return
@@ -319,6 +327,7 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(
 
     m_caster_keys[0] = erhe::scene_renderer::make_sdf_raymarch_caster_key(erhe::scene_renderer::Shadow_extra_caster_map::map_2d);
     m_caster_keys[1] = erhe::scene_renderer::make_sdf_raymarch_caster_key(erhe::scene_renderer::Shadow_extra_caster_map::cube_face);
+    m_id_key         = erhe::scene_renderer::make_sdf_raymarch_id_key();
 }
 
 Sdf_raymarch_renderer::~Sdf_raymarch_renderer() noexcept = default;
@@ -520,7 +529,7 @@ auto Sdf_raymarch_renderer::build_lit(const Sdf_raymarch_input& input, const erh
     );
     compiled.valid = true;
     if (is_caster_key(shader_key)) {
-        return compiled; // its variants take the shadow pass's blend, made at the draw (render_shadow_casters())
+        return compiled; // its variants take the pass's blend and format, made at the draw (render_shadow_casters(), render_id())
     }
 
     // The unflipped variant of every format the viewport pass met, so a known format draws at once.
@@ -618,7 +627,7 @@ auto Sdf_raymarch_renderer::find_drawn_program(const Lit_key& key, const std::ui
 
 auto Sdf_raymarch_renderer::is_caster_key(const erhe::scene_renderer::Shader_key& shader_key) const -> bool
 {
-    return (shader_key == m_caster_keys[0]) || (shader_key == m_caster_keys[1]);
+    return (shader_key == m_caster_keys[0]) || (shader_key == m_caster_keys[1]) || (shader_key == m_id_key);
 }
 
 auto Sdf_raymarch_renderer::request_caster_program(
@@ -703,7 +712,7 @@ void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_input& input, const
     const std::chrono::steady_clock::time_point end_time = std::chrono::steady_clock::now();
     log_graph_editor->info(
         "Sdf_raymarch_renderer: built {} {:016x} key {:016x}{} in {} ms{}",
-        caster ? "caster program" : "lit variant",
+        caster ? "caster or id program" : "lit variant",
         key.program.source_hash,
         key.program.shader_key.get_hash(),
         (key.front_face_flip == erhe::graphics::Front_face_flip::enabled) ? " (flipped)" : "",
@@ -990,10 +999,7 @@ void Sdf_raymarch_renderer::render_viewport(
         base.viewport, base.reverse_depth, base.depth_range, base.conventions
     );
     const glm::mat4 clip_from_world = projection_transforms.clip_from_world.get_matrix();
-    // Toward the camera: its position, or for an orthographic camera its +Z axis at infinity.
-    const glm::vec4 camera_world = camera.projection().is_orthographic()
-        ? (camera.world_from_node() * glm::vec4{0.0f, 0.0f, 1.0f, 0.0f})
-        : camera.position_in_world();
+    const glm::vec4 camera_world = get_camera_world(camera);
 
     const erhe::scene_renderer::Sdf_raymarch_interface& sdf_interface = m_program_interface.sdf_raymarch_interface;
     const erhe::graphics::Render_pass_format format          = erhe::graphics::make_render_pass_format(base.render_pass->get_descriptor());
@@ -1213,6 +1219,109 @@ auto Sdf_raymarch_renderer::render_shadow_casters(
         draw_range.release();
     }
     return result;
+}
+
+void Sdf_raymarch_renderer::render_id(const Sdf_id_pass& pass, const std::span<const Sdf_raymarch_draw> draws, const std::uint32_t first_id)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (draws.empty()) {
+        return;
+    }
+    const erhe::scene::Camera_projection_transforms projection_transforms = pass.camera.projection_transforms(
+        pass.viewport, pass.reverse_depth, pass.depth_range, pass.conventions
+    );
+    const glm::mat4 clip_from_world = projection_transforms.clip_from_world.get_matrix();
+    const glm::vec4 camera_world    = get_camera_world(pass.camera);
+
+    const erhe::scene_renderer::Sdf_raymarch_interface& sdf_interface      = m_program_interface.sdf_raymarch_interface;
+    const erhe::scene_renderer::Vertex_input_entry&     empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
+    const std::size_t   parameter_bytes = sdf_interface.sdf_parameters_block.get_size_bytes();
+    const std::size_t   draw_bytes      = sdf_interface.sdf_draw_block.get_size_bytes();
+    const std::uint64_t frame_index     = m_device.get_frame_index();
+    erhe::graphics::Render_command_encoder& encoder = pass.encoder;
+    erhe::graphics::Scoped_debug_group scope{encoder.get_command_buffer(), "Sdf id"};
+
+    for (std::size_t draw_index = 0, end = draws.size(); draw_index < end; ++draw_index) {
+        const Sdf_raymarch_draw& draw = draws[draw_index];
+        if (!draw.source || !draw.source->input) {
+            continue;
+        }
+        const Sdf_raymarch_input&  input  = *draw.source->input;
+        const Sdf_raymarch_buffer* buffer = draw.source->buffer.get();
+        const bool has_buffer = !input.program.buffer_entries.empty();
+        if (has_buffer && (buffer == nullptr)) {
+            continue;
+        }
+        const float determinant = glm::determinant(glm::mat3{draw.world_from_local});
+        if (!std::isfinite(determinant) || (determinant == 0.0f)) {
+            continue;
+        }
+        const Lit_key key{.source_hash = input.program.source_hash, .shader_key = m_id_key};
+        const Sdf_raymarch_program* program = find_drawn_program(key, frame_index);
+        if (program == nullptr) {
+            // Pending: this frame's pass leaves the SDF out, so a pick passes through it.
+            if (request_caster_program(draw.source->input, key) == Caster_program_state::pending) {
+                continue;
+            }
+            program = find_drawn_program(key, frame_index);
+        }
+        if ((program == nullptr) || !program->valid) {
+            continue; // failed to build; never requested again
+        }
+        erhe::graphics::Render_pipeline* const pipeline = program->viewport_pipeline->get_pipeline_for(
+            pass.render_pass.get_descriptor(),
+            nullptr,
+            program->shader_stages.get(),
+            empty_vertex_input.vertex_input.get(),
+            &empty_vertex_input.vertex_format,
+            (determinant < 0.0f),
+            false
+        );
+        if ((pipeline == nullptr) || !pipeline->is_valid()) {
+            continue;
+        }
+
+        erhe::graphics::Ring_buffer_range parameters_range = m_lit_parameters_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, parameter_bytes);
+        write_parameters(parameters_range.get_span(), parameter_bytes, input);
+        parameters_range.bytes_written(parameter_bytes);
+        parameters_range.close();
+
+        erhe::graphics::Ring_buffer_range draw_range = m_lit_draw_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, draw_bytes);
+        erhe::scene_renderer::write_sdf_draw(
+            sdf_interface,
+            draw_range.get_span(),
+            erhe::scene_renderer::Sdf_draw_values{
+                .clip_from_world    = clip_from_world,
+                .world_from_local   = draw.world_from_local,
+                .camera_world       = camera_world,
+                .box_min            = input.box.min,
+                .box_max            = input.box.max,
+                .step_scale         = input.step_scale,
+                .box_shrink         = input.box_shrink,
+                .max_steps          = input.max_steps,
+                .depth_range        = pass.depth_range,
+                .reverse_depth      = pass.reverse_depth,
+                .material_slots     = {},
+                .caster_depth_clamp = false,
+                .id                 = first_id + static_cast<std::uint32_t>(draw_index)
+            }
+        );
+        draw_range.bytes_written(draw_bytes);
+        draw_range.close();
+
+        // The viewport and scissor stay as the id pass set them (the readback rect).
+        encoder.set_render_pipeline(*pipeline);
+        if (has_buffer) {
+            encoder.set_buffer(erhe::graphics::Buffer_target::storage, buffer->buffer.get(), 0, buffer->byte_count, sdf_buffer_binding_point);
+        }
+        m_lit_parameters_buffer.bind(encoder, parameters_range);
+        m_lit_draw_buffer.bind(encoder, draw_range);
+        encoder.draw_primitives(erhe::graphics::Primitive_type::triangle, 0, 36);
+
+        parameters_range.release();
+        draw_range.release();
+    }
 }
 
 void Sdf_shadow_casters::set_frame(Sdf_raymarch_renderer* const renderer, const Sdf_shadow_caster_snapshot* const snapshot)

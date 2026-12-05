@@ -350,6 +350,26 @@ void Id_renderer::prepare(const Prepare_parameters& parameters, Id_pass_prepared
         s_filtered_meshes.clear();
     }
     out.buckets.has_meshes = !out.buckets.get_buckets().empty();
+
+    // The SDFs after the meshes, one id each: a range names the bound node.
+    out.sdf_draws.clear();
+    out.sdf_renderer = parameters.sdf_renderer;
+    out.sdf_first_id = id_offset;
+    if (parameters.sdf_renderer != nullptr) {
+        out.sdf_draws.insert(out.sdf_draws.end(), parameters.sdf_draws.begin(), parameters.sdf_draws.end());
+        for (const Sdf_raymarch_draw& draw : out.sdf_draws) {
+            out.id_ranges.push_back(
+                Primitive_buffer::Id_range{
+                    .offset                          = id_offset,
+                    .length                          = 1,
+                    .mesh                            = draw.node,
+                    .index_of_gltf_primitive_in_mesh = 0,
+                    .kind                            = Primitive_buffer::Id_range::Kind::item
+                }
+            );
+            ++id_offset;
+        }
+    }
 }
 
 void Id_renderer::render_immediate(const Prepare_parameters& prepare_parameters, const Render_parameters& parameters)
@@ -361,7 +381,8 @@ void Id_renderer::render_immediate(const Prepare_parameters& prepare_parameters,
 void Id_renderer::draw_prepared(
     erhe::graphics::Render_command_encoder& render_encoder,
     const erhe::graphics::Render_pass&      render_pass,
-    const Id_pass_prepared&                 prepared
+    const Id_pass_prepared&                 prepared,
+    const Pass_view&                        view
 )
 {
     ERHE_PROFILE_FUNCTION();
@@ -468,6 +489,22 @@ void Id_renderer::draw_prepared(
 
         primitive_range.release();
         draw_indirect_buffer_range.range.release();
+    }
+
+    if ((prepared.sdf_renderer != nullptr) && !prepared.sdf_draws.empty()) {
+        prepared.sdf_renderer->render_id(
+            Sdf_id_pass{
+                .encoder       = render_encoder,
+                .render_pass   = render_pass,
+                .camera        = view.camera,
+                .viewport      = view.viewport,
+                .reverse_depth = view.reverse_depth,
+                .depth_range   = view.depth_range,
+                .conventions   = view.conventions
+            },
+            prepared.sdf_draws,
+            prepared.sdf_first_id
+        );
     }
 
     prepared.material_set->unbind(render_encoder.get_command_buffer());
@@ -1009,7 +1046,18 @@ void Id_renderer::render(const Render_parameters& parameters, const Id_pass_prep
         }
 
         //// TODO Abstraction for partial clear
-        draw_prepared(encoder, *m_render_pass.get(), prepared);
+        draw_prepared(
+            encoder,
+            *m_render_pass.get(),
+            prepared,
+            Pass_view{
+                .camera        = camera,
+                .viewport      = viewport,
+                .reverse_depth = parameters.reverse_depth,
+                .depth_range   = parameters.depth_range,
+                .conventions   = parameters.conventions
+            }
+        );
     }
 
     // Transfer pixel data from GPU to CPU
@@ -1150,7 +1198,18 @@ void Id_renderer::render_image(const Image_render_parameters& parameters, const 
         // The whole image: viewport and scissor both cover the target.
         encoder.set_viewport_rect(viewport.x, viewport.y, viewport.width, viewport.height);
         encoder.set_scissor_rect (viewport.x, viewport.y, viewport.width, viewport.height);
-        draw_prepared(encoder, parameters.render_pass, prepared);
+        draw_prepared(
+            encoder,
+            parameters.render_pass,
+            prepared,
+            Pass_view{
+                .camera        = parameters.camera,
+                .viewport      = viewport,
+                .reverse_depth = parameters.reverse_depth,
+                .depth_range   = parameters.depth_range,
+                .conventions   = parameters.conventions
+            }
+        );
     }
     camera_range.release();
     if (bind_joint_buffer) {
@@ -1254,6 +1313,16 @@ auto Id_renderer::get(const int x, const int y) -> Id_query_result
             (result.id >= r.offset) &&
             (result.id < (r.offset + r.length))
         ) {
+            if (r.kind == erhe::scene_renderer::Primitive_buffer::Id_range::Kind::item) {
+                // A raymarched SDF's range: its node, gone as a mesh can be.
+                std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(r.lock_item());
+                if (!node) {
+                    return result;
+                }
+                result.valid = true;
+                result.node  = std::move(node);
+                return result;
+            }
             // The mesh was drawn frames ago; it is gone when its scene closed
             // since, and then the pixel names nothing.
             std::shared_ptr<erhe::scene::Mesh> mesh = r.lock_mesh();
@@ -1341,7 +1410,7 @@ auto Id_renderer::take_scan_result() -> const Scan_result&
             if ((id >= range.offset) && (id < (range.offset + range.length))) {
                 std::shared_ptr<erhe::scene::Mesh> mesh = range.lock_mesh();
                 if (!mesh) {
-                    break; // destroyed since the scan frame (see Id_range)
+                    break; // destroyed since the scan frame (see Id_range), or an SDF's node, which no scan selects
                 }
                 Scan_hit hit;
                 hit.mesh            = std::move(mesh);

@@ -674,7 +674,12 @@ radial distance of the plane through the hit (the SDF normal's) on the
 texel centre ray, or the hit's own distance when that is farther
 (`doc/erhe/point_light_shadows.md` "Stored distance"). `sdf_draw.caster_mode.x`
 is 1 when the pass depth clamps, and the march then does not clip at the
-near plane. A caster hit stops up to its march tolerance nearer the light
+near plane. With `VARIANT_ID_RENDER` (`make_sdf_raymarch_id_key()`, no
+environment or material axis) the variant is the id form: the same march,
+from the view's camera, writes `gl_FragDepth`, and the fragment writes
+`sdf_draw.id.x`, the draw's one id, packed as `erhe_id_color()` packs a
+mesh's (no facet ids). `ERHE_SDF_RAYMARCH_CASTER` marks the caster and id
+forms, which declare no surface globals. A caster hit stops up to its march tolerance nearer the light
 than the surface, at most `epsilon * (1 + extent)` (the march box
 diagonal), which the mesh caster bound (`shadow_params.x`) does not
 carry; the surface's position rounding adds it to its own hit tolerance,
