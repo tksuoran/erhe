@@ -108,7 +108,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `brightness_contrast` | Filters    | `brightness_contrast.mmg`    | Full. |
 | `normal_map`          | Filters    | `normal_map.mmg`             | MM's compound graph (buffer + switch + edge detect) flattened to the edge-detect core; "Default" output format only. |
 | `blur`                | Filters    | `gaussian_blur_x/_y.mmg`     | Self-contained 2D 13x13 kernel instead of MM's separable X/Y pair around buffers; composes without a buffer (expensively). |
-| `math`                | Filters    | `math.mmg`                   | 18 operations. MM also has `math_v3` for vec3. |
+| `math`                | Filters    | `math.mmg`                   | Full (37 operations). MM also has `math_v3` for vec3. |
 | `invert`              | Filters    | `invert.mmg`                 | Full. |
 | `quantize`            | Filters    | `quantize.mmg`               | Full. |
 | `adjust_hsv`          | Filters    | `adjust_hsv.mmg`             | Full. MM also has `alter_hsv`. |
@@ -986,9 +986,8 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 A linked parameter whose targets are all buffer sizes holds pixels and
 needs no map; one whose targets are all buffer formats states `kind: bool`.
 An enum value is matched to erhe's list by its code, then by its label,
-since erhe's list may differ from the `.mmg`'s (`math` has 18 of Material
-Maker's 37 operations, in another order); a value erhe lacks is a `lacks`
-line. An inner node whose GLSL reads its seed gets erhe's `seed` from
+since erhe's list may differ from the `.mmg`'s; a value erhe lacks is a
+`lacks` line. An inner node whose GLSL reads its seed gets erhe's `seed` from
 Material Maker's (`gen_base.gd` `_deserialize()`: `seed_int` / 2^32,
 `seed`, `seed_value`, else from the node's position), so two noise nodes of
 one compound differ as in Material Maker; the compound's own seed, which
