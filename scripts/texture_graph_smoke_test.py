@@ -347,8 +347,8 @@ def export_png(node_id, path, size=16, output_slot=0):
 NODE_SPECS = {
     "uniform":             ([],                      ["rgba"], {"color": [0.8, 0.8, 0.8, 1.0]}),
     "perlin":              ([],                      ["f"],    {"scale_x": 4.0, "scale_y": 4.0, "iterations": 3.0, "persistence": 0.5}),
-    "voronoi":             ([],                      ["f", "f", "rgb"], {"scale_x": 4.0, "randomness": 1.0}),
-    "bricks":              ([],                      ["f"],    {"pattern": 0, "rows": 6.0, "columns": 3.0}),
+    "voronoi":             ([],                      ["f", "f", "fill"], {"scale_x": 4.0, "randomness": 0.85}),
+    "bricks":              (["f", "f", "f"],         ["f", "fill", "fill"], {"pattern": 0, "rows": 6.0, "columns": 3.0}),
     "shape":               ([],                      ["f"],    {"shape": 0, "sides": 6.0, "radius": 0.85}),
     "fbm":                 (["f"],                   ["f"],    {"noise": 9, "scale_x": 2.0, "iterations": 5.0, "persistence": 0.5}),
     "noise":               (["f"],                   ["f"],    {"size": 4, "density": 0.5}),
@@ -414,8 +414,8 @@ NODE_SPECS = {
     "switch_grayscale":    (["f"]*4,                 ["f"],    {"source": 0}),
     "switch_rgb":          (["rgb"]*4,               ["rgb"],  {"source": 0}),
     "pattern":             ([],                      ["f"],    {"mix": 0, "x_wave": 0, "x_scale": 4.0, "y_wave": 0, "y_scale": 4.0}),
-    "beehive":             ([],                      ["f", "rgb", "rgb"], {"sx": 4.0, "sy": 4.0}),
-    "cairo":               ([],                      ["f"],    {"sx": 4.0, "sy": 4.0, "angle": 30.0, "round": 0.0}),
+    "beehive":             ([],                      ["f", "fill"], {"sx": 4.0, "sy": 4.0}),
+    "cairo":               ([],                      ["f", "fill"], {"sx": 4.0, "sy": 4.0, "angle": 30.0, "round": 0.5}),
     "arc_pavement":        ([],                      ["f", "rgb", "rgb"], {"repeat": 2.0, "rows": 8.0, "bricks": 8.0, "mortar": 0.1, "bevel": 0.1}),
     "iching":              ([],                      ["f"],    {"columns": 4.0, "rows": 4.0}),
     "runes":               ([],                      ["f"],    {"columns": 4.0, "rows": 4.0}),
@@ -1231,11 +1231,11 @@ def section_deterministic_patterns():
               f"max-min={delta}")
 
     # -- multi-output generators: every output separately --------------------
-    for type_name in ["beehive", "arc_pavement"]:
+    for type_name, output_count in [("beehive", 2), ("arc_pavement", 3)]:
         fresh_graph()
         node_id = add_node(type_name)["id"]
         node = node_by_id(get_graph(), node_id)
-        check(S, f"{type_name} exposes 3 outputs", len(node["outputs"]) == 3,
+        check(S, f"{type_name} exposes {output_count} outputs", len(node["outputs"]) == output_count,
               f"count={len(node['outputs'])}")
         for slot in range(len(node["outputs"])):
             delta = spread(node_id, type_name, output_slot=slot)

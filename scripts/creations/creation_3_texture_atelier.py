@@ -80,7 +80,7 @@ def bricks_normal(c):
 
 def stained_glass(c):
     g = c.texture_graph("Stained Glass")
-    cells = g.add("voronoi", {"scale_x": 6.0, "scale_y": 6.0, "randomness": 0.9})
+    cells = g.add("voronoi", {"scale_x": 6.0, "scale_y": 6.0, "randomness": 0.9, "intensity": 0.75})
     edges = g.add("tones_range", {"value": 0.05, "width": 0.08, "contrast": 0.9, "invert": True})
     color = g.add("colorize", {"gradient": grad([
         (0.00, [0.85, 0.10, 0.10, 1.0]),
@@ -115,7 +115,7 @@ def woven(c):
 
 def kaleido(c):
     g = c.texture_graph("Kaleidoscope")
-    cells = g.add("voronoi", {"scale_x": 5.0, "scale_y": 5.0, "randomness": 1.0})
+    cells = g.add("voronoi", {"scale_x": 5.0, "scale_y": 5.0, "randomness": 1.0, "intensity": 0.75})
     color = g.add("colorize", {"gradient": grad([
         (0.00, [0.05, 0.00, 0.25, 1.0]),
         (0.25, [0.80, 0.10, 0.55, 1.0]),

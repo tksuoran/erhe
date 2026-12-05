@@ -64,191 +64,233 @@ auto build_perlin() -> Node_descriptor
 }
 
 
-// Voronoi - global ported from Material Maker voronoi.mmg (MIT), based on
-// Inigo Quilez, https://www.shadertoy.com/view/ldl3W8 (MIT). Reduced from
-// Material Maker's four outputs to three (distance-to-center, distance-to-edge,
-// per-cell random color); the companion-node "Fill" output is dropped.
+// Voronoi - ported from Material Maker voronoi2.mmg (MIT).
 auto build_voronoi() -> Node_descriptor
 {
     Node_descriptor d{};
-    d.name   = "voronoi";
-    d.label  = "Voronoi";
+    d.name     = "voronoi";
+    d.label    = "Voronoi";
     d.category = "Generators";
+    add_float(d, "scale_x", "Scale X", 4.0f, 1.0f, 32.0f, 1.0f);
+    add_float(d, "scale_y", "Scale Y", 4.0f, 1.0f, 32.0f, 1.0f);
+    add_float(d, "stretch_x", "Stretch X", 1.0f, 0.01f, 1.0f, 0.01f);
+    add_float(d, "stretch_y", "Stretch Y", 1.0f, 0.01f, 1.0f, 0.01f);
+    add_float(d, "intensity", "Intensity", 1.0f, 0.0f, 1.0f, 0.01f);
+    add_float(d, "randomness", "Randomness", 0.85f, 0.0f, 1.0f, 0.01f);
     d.global =
-        "// Based on https://www.shadertoy.com/view/ldl3W8 (MIT), Inigo Quilez\n"
+        "// Based on https://www.shadertoy.com/view/ldl3W8\n"
+        "// The MIT License\n"
+        "// Copyright \xC2\xA9 2013 Inigo Quilez\n"
         "vec3 iq_voronoi(vec2 x, vec2 size, vec2 stretch, float randomness, vec2 seed) {\n"
-        "    vec2 n = floor(x);\n"
-        "    vec2 f = fract(x);\n"
-        "    vec2 mg, mr, mc;\n"
-        "    float md = 8.0;\n"
-        "    for (int j=-1; j<=1; j++)\n"
-        "    for (int i=-1; i<=1; i++) {\n"
-        "        vec2 g = vec2(float(i),float(j));\n"
-        "        vec2 o = randomness*rand2(seed + mod(n + g + size, size));\n"
-        "        vec2 c = g + o;\n"
-        "        vec2 r = c - f;\n"
-        "        vec2 rr = r*stretch;\n"
-        "        float d = dot(rr,rr);\n"
-        "        if (d<md) {\n"
-        "            mc = c;\n"
-        "            md = d;\n"
-        "            mr = r;\n"
-        "            mg = g;\n"
-        "        }\n"
-        "    }\n"
-        "    md = 8.0;\n"
-        "    for (int j=-2; j<=2; j++)\n"
-        "    for (int i=-2; i<=2; i++) {\n"
-        "        vec2 g = mg + vec2(float(i),float(j));\n"
-        "        vec2 o = randomness*rand2(seed + mod(n + g + size, size));\n"
-        "        vec2 r = g + o - f;\n"
-        "        vec2 rr = (mr-r)*stretch;\n"
-        "        if (dot(rr,rr)>0.00001)\n"
-        "            md = min(md, dot(0.5*(mr+r)*stretch, normalize((r-mr)*stretch)));\n"
-        "    }\n"
-        "    return vec3(md, mc+n);\n"
+        "\tvec2 n = floor(x);\n"
+        "\tvec2 f = fract(x);\n"
+        "\n"
+        "\tvec2 mg, mr, mc;\n"
+        "\tfloat md = 8.0;\n"
+        "\tfor (int j=-1; j<=1; j++)\n"
+        "\tfor (int i=-1; i<=1; i++) {\n"
+        "\t\tvec2 g = vec2(float(i),float(j));\n"
+        "\t\tvec2 o = randomness*rand2(seed + mod(n + g + size, size));\n"
+        "\t\tvec2 c = g + o;\n"
+        "\t\tvec2 r = c - f;\n"
+        "\t\tvec2 rr = r*stretch;\n"
+        "\t\tfloat d = dot(rr,rr);\n"
+        "\n"
+        "\t\tif (d<md) {\n"
+        "\t\t\tmc = c;\n"
+        "\t\t\tmd = d;\n"
+        "\t\t\tmr = r;\n"
+        "\t\t\tmg = g;\n"
+        "\t\t}\n"
+        "\t}\n"
+        "\n"
+        "\tmd = 8.0;\n"
+        "\tfor (int j=-2; j<=2; j++)\n"
+        "\tfor (int i=-2; i<=2; i++) {\n"
+        "\t\tvec2 g = mg + vec2(float(i),float(j));\n"
+        "\t\tvec2 o = randomness*rand2(seed + mod(n + g + size, size));\n"
+        "\t\tvec2 r = g + o - f;\n"
+        "\t\tvec2 rr = (mr-r)*stretch;\n"
+        "\t\tif (dot(rr,rr)>0.00001)\n"
+        "\t   \t\tmd = min(md, dot(0.5*(mr+r)*stretch, normalize((r-mr)*stretch)));\n"
+        "\t}\n"
+        "\n"
+        "\treturn vec3(md, mc+n);\n"
         "}\n"
         "\n"
         "vec4 voronoi(vec2 uv, vec2 size, vec2 stretch, float intensity, float randomness, float seed) {\n"
-        "    uv *= size;\n"
-        "    vec3 v = iq_voronoi(uv, size, stretch, randomness, rand2(vec2(seed, 1.0-seed)));\n"
-        "    return vec4(v.yz, intensity*length((uv-v.yz)*stretch), v.x);\n"
+        "\tuv *= size;\n"
+        "\tvec3 v = iq_voronoi(uv, size, stretch, randomness, rand2(vec2(seed, 1.0-seed)));\n"
+        "\treturn vec4(v.yz, intensity*length((uv-v.yz)*stretch), v.x);\n"
         "}\n";
-    d.code = "vec4 $(name_uv)_xyzw = voronoi($uv, vec2($scale_x, $scale_y), vec2($stretch_y, $stretch_x), $intensity, $randomness, $seed);\n";
-    add_float(d, "scale_x",    "Scale X",    4.0f, 1.0f, 32.0f, 1.0f);
-    add_float(d, "scale_y",    "Scale Y",    4.0f, 1.0f, 32.0f, 1.0f);
-    add_float(d, "stretch_x",  "Stretch X",  1.0f, 0.01f, 1.0f, 0.01f);
-    add_float(d, "stretch_y",  "Stretch Y",  1.0f, 0.01f, 1.0f, 0.01f);
-    add_float(d, "intensity",  "Intensity",  0.75f, 0.0f, 1.0f, 0.01f);
-    add_float(d, "randomness", "Randomness", 1.0f, 0.0f, 1.0f, 0.01f);
-    add_output(d, Value_type::grayscale, "$(name_uv)_xyzw.z");                                                    // Nodes
-    add_output(d, Value_type::grayscale, "$(name_uv)_xyzw.w");                                                    // Borders
-    add_output(d, Value_type::rgb,       "rand3(fract(floor($(name_uv)_xyzw.xy)/vec2($scale_x, $scale_y)))");     // Random color
+    d.code =
+        "vec4 $(name_uv)_xyzw = voronoi($uv, vec2($scale_x, $scale_y), vec2($stretch_y, $stretch_x), $intensity, $randomness, $seed);";
+    add_output(d, Value_type::grayscale, "$(name_uv)_xyzw.z"); // Nodes
+    add_output(d, Value_type::grayscale, "$(name_uv)_xyzw.w"); // Borders
+    add_output(d, Value_type::fill, "round(vec4(fract(($(name_uv)_xyzw.xy-1.0)/vec2($scale_x, $scale_y)), vec2(2.0)/vec2($scale_x, $scale_y))*4096.0)/4096.0"); // Fill
     return d;
 }
 
 
-// Bricks - globals ported from Material Maker bricks.mmg (MIT). Reduced to the
-// grayscale "Bricks pattern" output; the per-brick random-color / UV / corner
-// outputs and their map inputs (mortar/bevel/round maps) are dropped, so this
-// is a pure generator.
+// Bricks - ported from Material Maker bricks3.mmg (MIT).
 auto build_bricks() -> Node_descriptor
 {
     Node_descriptor d{};
-    d.name   = "bricks";
-    d.label  = "Bricks";
-    d.category = "Generators";
-    d.global =
-        "vec4 oldbrick(vec2 uv, vec2 bmin, vec2 bmax, float mortar, float round_radius, float bevel) {\n"
-        "    float color;\n"
-        "    vec2 size = bmax - bmin;\n"
-        "    float min_size = min(size.x, size.y);\n"
-        "    mortar *= min_size;\n"
-        "    bevel *= min_size;\n"
-        "    round_radius *= min_size;\n"
-        "    vec2 center = 0.5*(bmin+bmax);\n"
-        "    vec2 d = abs(uv-center)-0.5*(size)+vec2(round_radius+mortar);\n"
-        "    color = length(max(d,vec2(0))) + min(max(d.x,d.y),0.0)-round_radius;\n"
-        "    color = clamp(-color/bevel, 0.0, 1.0);\n"
-        "    vec2 tiled_brick_pos = mod(bmin, vec2(1.0, 1.0));\n"
-        "    return vec4(color, center, tiled_brick_pos.x+7.0*tiled_brick_pos.y);\n"
-        "}\n"
-        "\n"
-        "vec4 oldbricks_rb(vec2 uv, vec2 count, float repeat, float offset) {\n"
-        "    count *= repeat;\n"
-        "    float x_offset = offset*step(0.5, fract(uv.y*count.y*0.5));\n"
-        "    vec2 bmin = floor(vec2(uv.x*count.x-x_offset, uv.y*count.y));\n"
-        "    bmin.x += x_offset;\n"
-        "    bmin /= count;\n"
-        "    return vec4(bmin, bmin+vec2(1.0)/count);\n"
-        "}\n"
-        "\n"
-        "vec4 oldbricks_rb2(vec2 uv, vec2 count, float repeat, float offset) {\n"
-        "    count *= repeat;\n"
-        "    float x_offset = offset*step(0.5, fract(uv.y*count.y*0.5));\n"
-        "    count.x = count.x*(1.0+step(0.5, fract(uv.y*count.y*0.5)));\n"
-        "    vec2 bmin = floor(vec2(uv.x*count.x-x_offset, uv.y*count.y));\n"
-        "    bmin.x += x_offset;\n"
-        "    bmin /= count;\n"
-        "    return vec4(bmin, bmin+vec2(1.0)/count);\n"
-        "}\n"
-        "\n"
-        "vec4 oldbricks_hb(vec2 uv, vec2 count, float repeat, float offset) {\n"
-        "    float pc = count.x+count.y;\n"
-        "    float c = pc*repeat;\n"
-        "    vec2 corner = floor(uv*c);\n"
-        "    float cdiff = mod(corner.x-corner.y, pc);\n"
-        "    if (cdiff < count.x) {\n"
-        "        return vec4((corner-vec2(cdiff, 0.0))/c, (corner-vec2(cdiff, 0.0)+vec2(count.x, 1.0))/c);\n"
-        "    } else {\n"
-        "        return vec4((corner-vec2(0.0, pc-cdiff-1.0))/c, (corner-vec2(0.0, pc-cdiff-1.0)+vec2(1.0, count.y))/c);\n"
-        "    }\n"
-        "}\n"
-        "\n"
-        "vec4 oldbricks_bw(vec2 uv, vec2 count, float repeat, float offset) {\n"
-        "    vec2 c = 2.0*count*repeat;\n"
-        "    vec2 corner1 = floor(uv*c);\n"
-        "    vec2 corner2 = count*floor(repeat*2.0*uv);\n"
-        "    float cdiff = mod(dot(floor(repeat*2.0*uv), vec2(1.0)), 2.0);\n"
-        "    vec2 corner;\n"
-        "    vec2 size;\n"
-        "    if (cdiff == 0.0) {\n"
-        "        corner = vec2(corner1.x, corner2.y);\n"
-        "        size = vec2(1.0, count.y);\n"
-        "    } else {\n"
-        "        corner = vec2(corner2.x, corner1.y);\n"
-        "        size = vec2(count.x, 1.0);\n"
-        "    }\n"
-        "    return vec4(corner/c, (corner+size)/c);\n"
-        "}\n"
-        "\n"
-        "vec4 oldbricks_sb(vec2 uv, vec2 count, float repeat, float offset) {\n"
-        "    vec2 c = (count+vec2(1.0))*repeat;\n"
-        "    vec2 corner1 = floor(uv*c);\n"
-        "    vec2 corner2 = (count+vec2(1.0))*floor(repeat*uv);\n"
-        "    vec2 rcorner = corner1 - corner2;\n"
-        "    vec2 corner;\n"
-        "    vec2 size;\n"
-        "    if (rcorner.x == 0.0 && rcorner.y < count.y) {\n"
-        "        corner = corner2;\n"
-        "        size = vec2(1.0, count.y);\n"
-        "    } else if (rcorner.y == 0.0) {\n"
-        "        corner = corner2+vec2(1.0, 0.0);\n"
-        "        size = vec2(count.x, 1.0);\n"
-        "    } else if (rcorner.x == count.x) {\n"
-        "        corner = corner2+vec2(count.x, 1.0);\n"
-        "        size = vec2(1.0, count.y);\n"
-        "    } else if (rcorner.y == count.y) {\n"
-        "        corner = corner2+vec2(0.0, count.y);\n"
-        "        size = vec2(count.x, 1.0);\n"
-        "    } else {\n"
-        "        corner = corner2+vec2(1.0);\n"
-        "        size = vec2(count.x-1.0, count.y-1.0);\n"
-        "    }\n"
-        "    return vec4(corner/c, (corner+size)/c);\n"
-        "}\n";
-    d.code =
-        "vec4 $(name_uv)_rect = oldbricks_$pattern($uv, vec2($columns, $rows), $repeat, $row_offset);\n"
-        "vec4 $(name_uv)_brick = oldbrick($uv, $(name_uv)_rect.xy, $(name_uv)_rect.zw, $mortar, $round, max(0.001, $bevel));\n";
+    d.name     = "bricks";
+    d.label    = "Bricks";
+    d.category = "Patterns";
+    add_input(d, "mortar_map", Value_type::grayscale, "1.0");
+    add_input(d, "bevel_map", Value_type::grayscale, "1.0");
+    add_input(d, "round_map", Value_type::grayscale, "1.0");
     add_enum(
         d, "pattern", "Pattern",
         {
-            Enum_value{"Running Bond",   "rb"},
-            Enum_value{"Running Bond 2", "rb2"},
-            Enum_value{"Herringbone",    "hb"},
-            Enum_value{"Basket Weave",   "bw"},
-            Enum_value{"Spanish Bond",   "sb"}
+            Enum_value{"Running Bond", "rb"},
+            Enum_value{"English Bond", "rb2"},
+            Enum_value{"Flemish Bond", "rb3"},
+            Enum_value{"Herringbone", "hb"},
+            Enum_value{"Basket Weave", "bw"},
+            Enum_value{"Spanish Bond", "sb"}
         },
         0
     );
-    add_float(d, "repeat",     "Repeat",  1.0f, 1.0f,  8.0f, 1.0f);
-    add_float(d, "rows",       "Rows",    6.0f, 1.0f, 64.0f, 1.0f);
-    add_float(d, "columns",    "Columns", 3.0f, 1.0f, 64.0f, 1.0f);
-    add_float(d, "row_offset", "Offset",  0.5f, 0.0f,  1.0f, 0.01f);
-    add_float(d, "mortar",     "Mortar",  0.1f, 0.0f,  0.5f, 0.01f);
-    add_float(d, "bevel",      "Bevel",   0.1f, 0.0f,  0.5f, 0.01f);
-    add_float(d, "round",      "Round",   0.0f, 0.0f,  0.5f, 0.01f);
-    add_output(d, Value_type::grayscale, "$(name_uv)_brick.x");
+    add_float(d, "repeat", "Repeat", 1.0f, 1.0f, 8.0f, 1.0f);
+    add_float(d, "rows", "Rows", 6.0f, 1.0f, 64.0f, 1.0f);
+    add_float(d, "columns", "Columns", 3.0f, 1.0f, 64.0f, 1.0f);
+    add_float(d, "row_offset", "Offset", 0.5f, 0.0f, 1.0f, 0.01f);
+    add_float(d, "mortar", "Mortar", 0.1f, 0.0f, 0.5f, 0.01f);
+    add_float(d, "bevel", "Bevel", 0.1f, 0.0f, 0.5f, 0.01f);
+    add_float(d, "round", "Round", 0.0f, 0.0f, 0.5f, 0.01f);
+    add_float(d, "corner", "Corner", 0.3f, 0.0f, 0.5f, 0.01f);
+    d.global =
+        "vec4 brick(vec2 uv, vec2 bmin, vec2 bmax, float mortar, float round_radius, float bevel, float brick_height) {\n"
+        "\tfloat color;\n"
+        "\tvec2 size = bmax - bmin;\n"
+        "\tfloat min_size = min(size.x, size.y);\n"
+        "\n"
+        "\tmortar *= brick_height;\n"
+        "\tbevel *= brick_height;\n"
+        "\tround_radius *= brick_height;\n"
+        "\n"
+        "\tvec2 center = 0.5*(bmin+bmax);\n"
+        "\tvec2 d = abs(uv-center)-0.5*(size)+vec2(round_radius+mortar);\n"
+        "\tcolor = length(max(d,vec2(0))) + min(max(d.x,d.y),0.0)-round_radius;\n"
+        "\tcolor = clamp(-color/bevel, 0.0, 1.0);\n"
+        "\tvec2 tiled_brick_pos = mod(bmin, vec2(1.0, 1.0));\n"
+        "\treturn vec4(color, center, tiled_brick_pos.x+7.0*tiled_brick_pos.y);\n"
+        "}\n"
+        "\n"
+        "vec4 brick_corner_bb(vec2 uv, vec2 bmin, vec2 bmax, float mortar, float corner, float brick_height) {\n"
+        "\tvec2 center = 0.5*(bmin + bmax);\n"
+        "\tvec2 size = bmax - bmin;\n"
+        "\tfloat max_size = max(size.x, size.y);\n"
+        "\tfloat min_size = min(size.x, size.y);\n"
+        "\n"
+        "\tmortar *= brick_height;\n"
+        "\tcorner *= brick_height;\n"
+        "\t\n"
+        "\tvec2 corner1 = vec2(bmin + mortar);\n"
+        "\tvec2 corner2 = vec2(bmax.x - mortar - corner, bmin.y + mortar);\n"
+        "\tvec2 corner3 = vec2(bmin.x + mortar, bmax.y - mortar - corner);\n"
+        "\tvec2 corner4 = vec2(bmax - mortar - corner);\n"
+        "\tvec2 top = uv.x < center.x ? corner1 : corner2;\n"
+        "\tvec2 bottom = uv.x < center.x ? corner3 : corner4;\n"
+        "\tvec2 positions = uv.y < center.y ? top : bottom;\n"
+        "\treturn vec4(round(fract(positions)*4096.0)/4096.0, corner, corner);\n"
+        "}\n"
+        "\n"
+        "vec4 bricks_rb(vec2 uv, vec2 count, float repeat, float offset) {\n"
+        "\tcount *= repeat;\n"
+        "\tfloat x_offset = offset*step(0.5, fract(uv.y*count.y*0.5));\n"
+        "\tvec2 bmin = floor(vec2(uv.x*count.x-x_offset, uv.y*count.y));\n"
+        "\tbmin.x += x_offset;\n"
+        "\tbmin /= count;\n"
+        "\treturn vec4(bmin, bmin+vec2(1.0)/count);\n"
+        "}\n"
+        "\n"
+        "vec4 bricks_rb2(vec2 uv, vec2 count, float repeat, float offset) {\n"
+        "\tcount *= repeat;\n"
+        "\tfloat x_offset = offset*step(0.5, fract(uv.y*count.y*0.5));\n"
+        "\tcount.x = count.x*(1.0+step(0.5, fract(uv.y*count.y*0.5)));\n"
+        "\tvec2 bmin = floor(vec2(uv.x*count.x-x_offset, uv.y*count.y));\n"
+        "\tbmin.x += x_offset;\n"
+        "\tbmin /= count;\n"
+        "\treturn vec4(bmin, bmin+vec2(1.0)/count);\n"
+        "}\n"
+        "\n"
+        "vec4 bricks_rb3(vec2 uv, vec2 count, float repeat, float offset) {\n"
+        "\tvec4 bb = bricks_rb(uv, count, repeat, offset);\n"
+        "\t\n"
+        "\tif ( (uv.x - bb.x) / (bb.z - bb.x) < 1.0/3.0) {\n"
+        "\t\tbb.z = bb.x + (bb.z - bb.x) / 3.0;\n"
+        "\t} else {\n"
+        "\t\tbb.x = bb.x + (bb.z - bb.x) / 3.0;\n"
+        "\t}\n"
+        "\treturn bb;\n"
+        "}\n"
+        "\n"
+        "vec4 bricks_hb(vec2 uv, vec2 count, float repeat, float offset) {\n"
+        "\tfloat pc = count.x+count.y;\n"
+        "\tfloat c = pc*repeat;\n"
+        "\tvec2 corner = floor(uv*c);\n"
+        "\tfloat cdiff = mod(corner.x-corner.y, pc);\n"
+        "\tif (cdiff < count.x) {\n"
+        "\t\treturn vec4((corner-vec2(cdiff, 0.0))/c, (corner-vec2(cdiff, 0.0)+vec2(count.x, 1.0))/c);\n"
+        "\t} else {\n"
+        "\t\treturn vec4((corner-vec2(0.0, pc-cdiff-1.0))/c, (corner-vec2(0.0, pc-cdiff-1.0)+vec2(1.0, count.y))/c);\n"
+        "\t}\n"
+        "}\n"
+        "\n"
+        "vec4 bricks_bw(vec2 uv, vec2 count, float repeat, float offset) {\n"
+        "\tvec2 c = 2.0*count*repeat;\n"
+        "\tfloat mc = max(c.x, c.y);\n"
+        "\tvec2 corner1 = floor(uv*c);\n"
+        "\tvec2 corner2 = count*floor(repeat*2.0*uv);\n"
+        "\tfloat cdiff = mod(dot(floor(repeat*2.0*uv), vec2(1.0)), 2.0);\n"
+        "\tvec2 corner;\n"
+        "\tvec2 size;\n"
+        "\tif (cdiff == 0.0) {\n"
+        "\t\tcorner = vec2(corner1.x, corner2.y);\n"
+        "\t\tsize = vec2(1.0, count.y);\n"
+        "\t} else {\n"
+        "\t\tcorner = vec2(corner2.x, corner1.y);\n"
+        "\t\tsize = vec2(count.x, 1.0);\n"
+        "\t}\n"
+        "\treturn vec4(corner/c, (corner+size)/c);\n"
+        "}\n"
+        "\n"
+        "vec4 bricks_sb(vec2 uv, vec2 count, float repeat, float offset) {\n"
+        "\tvec2 c = (count+vec2(1.0)) * repeat;\n"
+        "\tfloat mc = max(c.x, c.y);\n"
+        "\tvec2 corner1 = floor(uv*c);\n"
+        "\tvec2 corner2 = (count+vec2(1.0))*floor(repeat*uv);\n"
+        "\tvec2 rcorner = corner1 - corner2;\n"
+        "\tvec2 corner;\n"
+        "\tvec2 size;\n"
+        "\tif (rcorner.x == 0.0 && rcorner.y < count.y) {\n"
+        "\t\tcorner = corner2;\n"
+        "\t\tsize = vec2(1.0, count.y);\n"
+        "\t} else if (rcorner.y == 0.0) {\n"
+        "\t\tcorner = corner2+vec2(1.0, 0.0);\n"
+        "\t\tsize = vec2(count.x, 1.0);\n"
+        "\t} else if (rcorner.x == count.x) {\n"
+        "\t\tcorner = corner2+vec2(count.x, 1.0);\n"
+        "\t\tsize = vec2(1.0, count.y);\n"
+        "\t} else if (rcorner.y == count.y) {\n"
+        "\t\tcorner = corner2+vec2(0.0, count.y);\n"
+        "\t\tsize = vec2(count.x, 1.0);\n"
+        "\t} else {\n"
+        "\t\tcorner = corner2+vec2(1.0);\n"
+        "\t\tsize = vec2(count.x-1.0, count.y-1.0);\n"
+        "\t}\n"
+        "\treturn vec4(corner/c, (corner+size)/c);\n"
+        "}";
+    d.code =
+        "vec4 $(name_uv)_rect = bricks_$pattern($uv, vec2($columns, $rows), $repeat, $row_offset);\n"
+        "vec4 $(name_uv) = brick($uv, $(name_uv)_rect.xy, $(name_uv)_rect.zw, $mortar*$mortar_map($uv), $round*$round_map($uv), max(0.001, $bevel*$bevel_map($uv)), 1.0 / $rows);";
+    add_output(d, Value_type::grayscale, "$(name_uv).x"); // Bricks pattern
+    add_output(d, Value_type::fill, "round(vec4(fract($(name_uv)_rect.xy), $(name_uv)_rect.zw - $(name_uv)_rect.xy)*4096.0)/4096.0"); // Brick Fill
+    add_output(d, Value_type::fill, "brick_corner_bb($uv, $(name_uv)_rect.xy, $(name_uv)_rect.zw, $mortar*$mortar_map($uv), $corner, 1.0 / $rows)"); // Corner Fill
     return d;
 }
 

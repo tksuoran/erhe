@@ -149,6 +149,7 @@ CONNECTED_PARAMETERS = {
     "smooth_minmax":    ({"default_in1": 0.5, "default_in2": 0.5, "k": 0.1}, "an input linked alone meets the other's default 0, min(noise, 0) = 0"),
     "alter_hsv":        ({"all": 1.0}, "at All 0.2 the maps move a channel by under 3 LSB"),
     "color_pick":       ({"threshold": 0.3, "falloff": 0.2}, "at threshold 0.01 and falloff 0 no noise texel is near the picked color"),
+    "bricks":           ({"round": 0.25}, "round_map scales Round, whose default is 0"),
     "shape":            ({"shape": "Polygon"}, "the default Circle has no sides"),
     "rotate":           ({"rotate": 45.0}, "the center does not matter at rotation 0"),
     "transform":        ({"rotate": 45.0, "translate_x": 0.3, "translate_y": 0.3}, "the extremes of Rotate, +-720 degrees, repeat rotation 0; the tx, ty and r maps scale Translate and Rotate, whose default is 0"),
@@ -177,6 +178,7 @@ OUTPUT_SAME_OK = {
     "spherize:2":        "the r - f field depends on the center and radius only",
     "sixteen_segment:1": "the display mask does not read bevel_map",
     "decompose:3":       "the alpha of the rgb standard source is 1",
+    "bricks:1":          "the brick rectangle does not read the maps",
 }
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {

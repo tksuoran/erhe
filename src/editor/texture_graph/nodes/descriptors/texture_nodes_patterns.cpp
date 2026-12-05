@@ -224,75 +224,127 @@ auto build_pattern() -> Node_descriptor
 }
 
 
-// Beehive - ported from Material Maker beehive.mmg (MIT). Hexagonal tiling
-// with a pattern, a per-cell random color and a per-cell UV map output.
+// Beehive - ported from Material Maker beehive2.mmg (MIT).
 auto build_beehive() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "beehive";
     d.label    = "Beehive";
     d.category = "Patterns";
+    add_float(d, "sx", "Size X", 4.0f, 1.0f, 64.0f, 1.0f);
+    add_float(d, "sy", "Size Y", 4.0f, 1.0f, 64.0f, 1.0f);
     d.global =
-        "float beehive_dist(vec2 p) {\n"
-        "    vec2 s = vec2(1.0, 1.73205080757);\n"
-        "    p = abs(p);\n"
-        "    return max(dot(p, s*0.5), p.x);\n"
+        "float beehive_dist(vec2 p){\n"
+        "\tvec2 s = vec2(1.0, 1.73205080757);\n"
+        "\tp = abs(p);\n"
+        "\treturn max(dot(p, s*.5), p.x);\n"
         "}\n"
         "\n"
         "vec4 beehive_center(vec2 p) {\n"
-        "    vec2 s = vec2(1.0, 1.73205080757);\n"
-        "    vec4 hC = floor(vec4(p, p - vec2(0.5, 1.0))/vec4(s, s)) + 0.5;\n"
-        "    vec4 h = vec4(p - hC.xy*s, p - (hC.zw + 0.5)*s);\n"
-        "    return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, hC.xy) : vec4(h.zw, hC.zw + 9.73);\n"
+        "\tvec2 s = vec2(1.0, 1.73205080757);\n"
+        "\tvec4 hC = floor(vec4(p, p - vec2(.5, 1))/vec4(s,s)) + .5;\n"
+        "\tvec4 h = vec4(p - hC.xy*s, p - (hC.zw + .5)*s);\n"
+        "\treturn dot(h.xy, h.xy)<dot(h.zw, h.zw) ? vec4(h.xy, hC.xy) : vec4(h.zw, hC.zw + 9.73);\n"
         "}\n";
-    add_float(d, "sx", "Size X", 4.0f, 1.0f, 64.0f, 1.0f);
-    add_float(d, "sy", "Size Y", 4.0f, 1.0f, 64.0f, 1.0f);
     d.code =
-        "vec2 $(name_uv)_bh_uv = $uv*vec2($sx, $sy*1.73205080757);\n"
-        "vec4 $(name_uv)_bh_center = beehive_center($(name_uv)_bh_uv);\n";
-    add_output(d, Value_type::grayscale, "1.0-2.0*beehive_dist($(name_uv)_bh_center.xy)");
-    add_output(d, Value_type::rgb,       "rand3(fract($(name_uv)_bh_center.zw/vec2($sx, $sy))+vec2(float($seed)))");
-    add_output(
-        d, Value_type::rgb,
-        "vec3(vec2(0.5)+$(name_uv)_bh_center.xy, rand(fract($(name_uv)_bh_center.zw/vec2($sx, $sy))+vec2(float($seed))))"
-    );
+        "vec2 $(name_uv)_scale = vec2($sx, $sy*1.73205080757);\n"
+        "vec2 $(name_uv)_uv = $uv*$(name_uv)_scale;\n"
+        "vec4 $(name_uv)_center = beehive_center($(name_uv)_uv);\n"
+        "vec4 $(name_uv)_fill = fract(vec4($(name_uv)_uv-$(name_uv)_center.xy-vec2(0.5, 0.57735026919), vec2(1.0, 1.15470053838))/$(name_uv)_scale.xyxy);\n"
+        "$(name_uv)_fill = floor($(name_uv)_fill*16384.0)/16384.0;";
+    add_output(d, Value_type::grayscale, "1.0-2.0*beehive_dist($(name_uv)_center.xy)"); // Output
+    add_output(d, Value_type::fill, "$(name_uv)_fill"); // Fill
     return d;
 }
 
 
-// Cairo - ported from Material Maker cairo.mmg (MIT). Cairo pentagonal tiling.
-// Material Maker's second output is a "fill" bounding box for its Fill
-// companion node, which needs the Fill family's iterate-buffer machinery; only
-// the pattern output is ported, so cairo_bbox is not carried over either.
+// Cairo - ported from Material Maker cairo.mmg (MIT).
 auto build_cairo() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "cairo";
     d.label    = "Cairo";
     d.category = "Patterns";
+    add_float(d, "sx", "Size X", 4.0f, 1.0f, 64.0f, 1.0f);
+    add_float(d, "sy", "Size Y", 4.0f, 1.0f, 64.0f, 1.0f);
+    add_float(d, "angle", "Angle", 30.0f, 0.0f, 90.0f, 0.01f);
+    add_float(d, "round", "Round", 0.5f, 0.0f, 1.0f, 0.01f);
     d.global =
         "float cairo_round(vec2 uv, float angle, float k) {\n"
-        "    vec2 cell = floor(uv);\n"
-        "    float ca = cos(angle);\n"
-        "    float sa = sin(angle);\n"
-        "    vec2 corner = fract(uv)-0.5;\n"
-        "    uv = 0.5-abs(corner);\n"
-        "    uv = mix(uv, uv.yx, mod(cell.x+cell.y, 2.0));\n"
-        "    float side = dot(vec2(-sa, ca), uv);\n"
-        "    float d1 = abs(side);\n"
-        "    float d2 = abs(dot(vec2(-sa, ca), mix(vec2(uv.x, 1.0-uv.y), vec2(1.0-uv.x, uv.y), step(side, 0.0))));\n"
-        "    float d3 = abs(dot(vec2(ca, sa), uv));\n"
-        "    float d4 = mix(0.5-uv.x, 0.5-uv.y, step(side, 0.0));\n"
-        "    return clamp(-log2(exp2(-k*d1)+exp2(-k*d2)+exp2(-k*d3)+exp2(-k*d4))/k, 0.0, 1.0);\n"
+        "\tvec2 cell = floor(uv);\n"
+        "\tfloat ca = cos(angle);\n"
+        "\tfloat sa = sin(angle);\n"
+        "\tvec2 corner = fract(uv)-0.5;\n"
+        "\tuv = 0.5-abs(corner);\n"
+        "\tuv = mix(uv, uv.yx, mod(cell.x+cell.y, 2.0));\n"
+        "\tfloat side = dot(vec2(-sa, ca), uv);\n"
+        "\tfloat d1 = abs(side);\n"
+        "\tfloat d2 = abs(dot(vec2(-sa, ca), mix(vec2(uv.x, 1.0-uv.y), vec2(1.0-uv.x, uv.y), step(side, 0.0))));\n"
+        "\tfloat d3 = abs(dot(vec2(ca, sa), uv));\n"
+        "\tfloat d4 = mix(0.5-uv.x, 0.5-uv.y, step(side, 0.0));\n"
+        "\treturn clamp(-log2(exp2(-k*d1)+exp2(-k*d2)+exp2(-k*d3)+exp2(-k*d4))/k, 0.0, 1.0);\n"
+        "}\n"
+        "\n"
+        "vec4 cairo_bbox(vec2 uv, float angle) {\n"
+        "\tvec2 cell = floor(uv);\n"
+        "\tfloat cell_type = mod(cell.x+cell.y, 2.0);\n"
+        "\tfloat ca = cos(angle);\n"
+        "\tfloat sa = sin(angle);\n"
+        "\tfloat l = 0.0;\n"
+        "\tfloat r = 1.0;\n"
+        "\tfloat b = 0.0;\n"
+        "\tfloat t = 1.0;\n"
+        "\tvec2 corner = fract(uv)-0.5;\n"
+        "\tuv = 0.5-abs(corner);\n"
+        "\tuv = mix(uv, uv.yx, cell_type);\n"
+        "\tfloat side = dot(vec2(-sa, ca), uv);\n"
+        "\tfloat ta = tan(angle);\n"
+        "\tfloat c = min(0.5, 0.5/ta);\n"
+        "\tfloat s = min(0.5, 0.5*ta);\n"
+        "\tif (cell_type > 0.5) {\n"
+        "\t\tif (side > 0.0) {\n"
+        "\t\t\tif (corner.y > 0.0) {\n"
+        "\t\t\t\tt = 1.0+s;\n"
+        "\t\t\t\tb = 1.0-c;\n"
+        "\t\t\t} else {\n"
+        "\t\t\t\tt = c;\n"
+        "\t\t\t\tb = -s;\n"
+        "\t\t\t}\n"
+        "\t\t} else {\n"
+        "\t\t\tif (corner.x > 0.0) {\n"
+        "\t\t\t\tl = 1.0-s;\n"
+        "\t\t\t\tr = 1.0+c;\n"
+        "\t\t\t} else {\n"
+        "\t\t\t\tl = -c;\n"
+        "\t\t\t\tr = s;\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t} else {\n"
+        "\t\tif (side > 0.0) {\n"
+        "\t\t\tif (corner.x > 0.0) {\n"
+        "\t\t\t\tl = 1.0-c;\n"
+        "\t\t\t\tr = 1.0+s;\n"
+        "\t\t\t} else {\n"
+        "\t\t\t\tl = -s;\n"
+        "\t\t\t\tr = c;\n"
+        "\t\t\t}\n"
+        "\t\t} else {\n"
+        "\t\t\tif (corner.y > 0.0) {\n"
+        "\t\t\t\tt = 1.0+c;\n"
+        "\t\t\t\tb = 1.0-s;\n"
+        "\t\t\t} else {\n"
+        "\t\t\t\tt = s;\n"
+        "\t\t\t\tb = -c;\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t}\n"
+        "\tfloat d1 = abs(side);\n"
+        "\tfloat d3 = abs(dot(vec2(ca, sa), uv));\n"
+        "\tfloat d4 = mix(0.5-uv.x, 0.5-uv.y, step(side, 0.0));\n"
+        "\treturn vec4(cell.x+l, cell.y+b, r-l, t-b);\n"
         "}\n";
-    add_float(d, "sx",    "Size X", 4.0f,  1.0f, 64.0f, 1.0f);
-    add_float(d, "sy",    "Size Y", 4.0f,  1.0f, 64.0f, 1.0f);
-    add_float(d, "angle", "Angle", 30.0f,  0.0f, 90.0f, 0.01f);
-    add_float(d, "round", "Round",  0.0f,  0.0f,  1.0f, 0.01f);
-    add_output(
-        d, Value_type::grayscale,
-        "cairo_round($uv*vec2($sx, $sy), $angle*0.01745329251, 200.0-190.0*$round)"
-    );
+    add_output(d, Value_type::grayscale, "cairo_round($uv*vec2($sx, $sy), $angle*0.01745329251, 200.0-190.0*$round)"); // Output
+    add_output(d, Value_type::fill, "floor(8192.0*fract(cairo_bbox($uv*vec2($sx, $sy), $angle*0.01745329251)/vec2($sx, $sy).xyxy))/8192.0"); // Fill
     return d;
 }
 
