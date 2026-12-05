@@ -180,6 +180,21 @@ void Texture_material_output_node::resolve_reference()
     if (m_material_reference.get() || m_material_reference.get_key().name.empty()) {
         return;
     }
+    // A scene-local name means the graph's own scene: the material and the
+    // baked textures (registered in that scene's library) land together even
+    // when another open scene has a same-named material.
+    const Asset_key& key = m_material_reference.get_key();
+    if (key.scope == Asset_scope::scene_local) {
+        const std::shared_ptr<Content_library> library = get_content_library();
+        if (library) {
+            for (const std::shared_ptr<erhe::primitive::Material>& material : library->get_all<erhe::primitive::Material>()) {
+                if (material && (material->get_name() == key.name)) {
+                    m_material_reference.adopt(*m_context.asset_manager, material);
+                    return;
+                }
+            }
+        }
+    }
     m_material_reference.resolve(*m_context.asset_manager);
 }
 

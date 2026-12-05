@@ -248,6 +248,18 @@ def read_glb_json(path):
     raise RuntimeError(f"no JSON chunk in GLB: {path}")
 
 
+def close_scene_and_wait(scene_name, tries=100):
+    """close_scene is queued; poll list_scenes until the scene is gone, so a
+    later section sees only the scenes it created."""
+    mutate("close_scene", {"scene_name": scene_name})
+    for _ in range(tries):
+        scenes = call("list_scenes").get("scenes", [])
+        if not any(s.get("name") == scene_name for s in scenes):
+            return True
+        wait_frames(1)
+    return False
+
+
 def wait_for_scene(scene_name, tries=50):
     """load_scene is queued; poll list_scenes until the scene appears."""
     for _ in range(tries):
@@ -761,6 +773,7 @@ def section_implicit_conversions():
     after = [g for g in call("get_graph_textures")["graph_textures"] if g["name"] == asset_name]
     check(S, "reloaded asset keeps the cross-type link and bakes", len(after) == before + 1 and all(g.get("has_output") for g in after),
           detail=str(after))
+    check(S, "loaded scene closes", close_scene_and_wait(f"conversion_roundtrip_{run}"))
 
 
 def section_undo_redo():
@@ -2064,6 +2077,7 @@ def section_graph_texture_asset():
     after = [g for g in after_list if g["name"] == "Smoke Asset"]
     check(S, "reloaded scene reconstructs the asset", len(after) >= before + 1, detail=f"{before}->{len(after)}")
     check(S, "reloaded asset bakes an output", all(g.get("has_output") for g in after) and len(after) >= 1, detail=str(after))
+    check(S, "loaded scene closes", close_scene_and_wait("asset_roundtrip"))
 
 
 def main():
