@@ -474,6 +474,12 @@ category, connects its function inputs, meshes it through `sdf_rasterize` ->
 value pin and the multi-link union, and round-trips the graph through a scene
 save and load. `--only-rasterize` checks the auto box, the warnings, `clipped`,
 the voxel cap, undo / redo of a box edit and renders a smooth union.
+`--only-lit` checks the lit SDF viewport by `render_scene_image`: the SDF
+sphere against the mesh sphere (mean linear difference at most 8 / 255), two
+`sdf3d_color` materials, a base color edit and a texture binding that add no
+evaluation run (counted from the `editor.graph_editor` trace), an added
+light, a mesh box's shadow, an undone edit, a lit grid tree, and a glTF base
+color texture whose mean linear color matches the texture within 8 / 255.
 
 ---
 

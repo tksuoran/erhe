@@ -131,7 +131,23 @@ shadow pass (draw counts unchanged, passes cached), and the viewport
 captured with and without the shadow map cache is identical above the
 status bar (scripts/shadow_map_cache_check.py's condition).
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--image <png>] [--preview-dir <dir>]
+Group lit (--only-lit; E2 of
+doc/plans/geometry_graph/sdf_raymarch_material_shading.md): the lit raymarched
+viewport, every image by render_scene_image. 1. An sdf3d_sphere on the sink
+against a mesh sphere through the output node, same material and lights: the
+mean absolute linear color difference is at most 8 / 255 over the pixels both
+cover, two pixels inside the silhouette. 2. Two sdf3d_color subtrees with a red
+and a blue material: both colors cover pixels. 3. A base color edit of a linked
+material changes the image and adds no evaluation run (the editor.graph_editor
+trace lines "evaluating node"). 4. Adding a light changes the image once
+nothing is pending. 5. A mesh box between a shadow casting light and the SDF
+darkens pixels of the SDF. 6. An undone parameter edit gives the first image
+again. 7. A grid tree (sdf_function_from_grid, OpenVDB builds) draws lit. 8. A
+material with a base color texture (a glTF's uniform color PNG) shows
+the texture on the SDF: the image differs from the one without it, its mean
+color lies within 8 / 255 of the texture's, and binding adds no evaluation run.
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--only-lit] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -1510,6 +1526,380 @@ def run_materials(editor):
         shutil.rmtree(work_directory, ignore_errors=True)
 
 
+LIT_CAMERA        = {"eye": [0.0, 0.4, 2.2], "target": [0.0, 0.0, 0.0], "fov_y_degrees": 40.0, "near": 0.05, "far": 50.0}
+LIT_SIZE          = (320, 240)
+LIT_COVERAGE_MODE = 37
+LIT_TOLERANCE     = 8.0 / 255.0
+EVALUATING_LINE   = "Geometry_graph: evaluating node"
+LIT_POINT_LIGHT   = {"type": "point", "position": [1.5, 2.0, 2.0], "intensity": 20.0, "cast_shadow": False}
+
+
+def read_pfm(path):
+    """(width, height, flat tuple of RGB floats) of a render_scene_image linear render."""
+    with open(path, "rb") as file:
+        data = file.read()
+    header = []
+    position = 0
+    while len(header) < 3:
+        end = data.index(b"\n", position)
+        header.append(data[position:end].decode("ascii").strip())
+        position = end + 1
+    width, height = (int(value) for value in header[1].split())
+    byte_order = "<" if float(header[2]) < 0.0 else ">"
+    return width, height, struct.unpack(f"{byte_order}{width * height * 3}f", data[position:position + (width * height * 12)])
+
+
+def interior_pixels(covered, margin):
+    """The covered pixels whose whole (2 margin + 1) square neighborhood is covered."""
+    return {(x, y) for (x, y) in covered
+            if all(((x + dx), (y + dy)) in covered for dx in range(-margin, margin + 1) for dy in range(-margin, margin + 1))}
+
+
+class Lit_scene:
+    """A scene with a Graph Mesh bound to a node, the Graph window targeting it, and the lit render helpers."""
+
+    def __init__(self, editor, image_dir, name, scene=None):
+        self.editor    = editor
+        self.image_dir = image_dir
+        self.name      = name
+        self.scene     = scene if scene is not None else new_scene(editor)
+        editor.call("create_graph_mesh", {"name": name, "scene_name": self.scene})
+        self.graph     = Graph(editor)
+
+    def material(self, name, base_color, bxdf="isotropic_brdf"):
+        self.editor.call("create_material", {"scene_name": self.scene, "name": name, "base_color": base_color, "bxdf_model": bxdf})
+        self.editor.wait_idle()
+        node = self.graph.add("material")["id"]
+        self.graph.set_parameters(node, {"material": name})
+        return node
+
+    def sink(self, function_node, material_nodes, voxel_size=0.01):
+        sink = self.graph.add("sdf_raymarch")["id"]
+        self.graph.set_parameters(sink, {"voxel_size": voxel_size})
+        self.graph.connect(function_node, 0, sink, 0)
+        for index, material_node in enumerate(material_nodes):
+            self.graph.connect(material_node, 0, sink, 1 + index)
+        return sink
+
+    def bind(self, node_name="lit node"):
+        self.editor.call("create_node", {"name": node_name, "scene_name": self.scene})
+        self.editor.wait_idle()
+        self.editor.call("set_node_graph_mesh", {"scene_name": self.scene, "node_name": node_name, "graph_mesh": self.name})
+
+    def light(self, **arguments):
+        self.editor.call("create_light", dict(arguments, scene_name=self.scene))
+
+    def settle(self):
+        self.graph.get()
+        self.editor.wait_idle()
+
+    def render(self, name, output="png", shader_debug=None):
+        path = os.path.join(self.image_dir, f"lit_{self.name.replace(' ', '_')}_{name}")
+        if os.path.isfile(path):
+            os.remove(path)
+        self.settle()
+        arguments = {"scene": self.scene, "camera": LIT_CAMERA, "width": LIT_SIZE[0], "height": LIT_SIZE[1], "output": output, "path": path}
+        if output == "linear":
+            arguments["msaa_samples"] = 0
+        if shader_debug is not None:
+            arguments["shader_debug"] = shader_debug
+        self.editor.call("render_scene_image", arguments, timeout_s=120.0)
+        check(f"render_scene_image writes {os.path.basename(path)}", os.path.isfile(path) and (os.path.getsize(path) > 0), path)
+        return path
+
+    def pixels(self, name):
+        return decode_png(self.render(name))[2]
+
+    def covered(self, name):
+        """The covered pixels of a linear debug render (NaN is the background)."""
+        width, height, values = read_pfm(self.render(name, "linear", LIT_COVERAGE_MODE))
+        return {(i % width, i // width) for i in range(width * height) if not math.isnan(values[i * 3])}
+
+    def linear(self, name):
+        return read_pfm(self.render(name, "linear"))[2]
+
+
+def png_difference(first, second, threshold=0):
+    """(mean absolute difference in 1/255 units over all pixels, pixel count differing by more than threshold)."""
+    total = 0.0
+    count = 0
+    pixel_count = 0
+    for row_a, row_b in zip(first, second):
+        for pixel_a, pixel_b in zip(row_a, row_b):
+            difference = sum(abs(pixel_a[c] - pixel_b[c]) for c in range(3)) / 3.0
+            total += difference
+            pixel_count += 1
+            if difference > threshold:
+                count += 1
+    return total / max(pixel_count, 1), count
+
+
+def evaluation_runs(offset):
+    """The node evaluations (editor.graph_editor trace lines) the editor logged after the marker."""
+    return log_text_after(offset).count(EVALUATING_LINE)
+
+
+def lit_sphere_scene(editor, image_dir, name, shadow=False, light=True):
+    """A r 0.5 sdf3d_sphere on the sink, material 0 an orange isotropic_brdf, one point light."""
+    scene = Lit_scene(editor, image_dir, name)
+    material = scene.material(f"{name} material", [0.7, 0.5, 0.3])
+    sphere = scene.graph.add("sdf3d_sphere")["id"]
+    scene.graph.set_parameters(sphere, {"r": 0.5})
+    sink = scene.sink(sphere, [material])
+    scene.bind()
+    if light:
+        scene.light(**dict(LIT_POINT_LIGHT, cast_shadow=shadow))
+    scene.settle()
+    return scene, sphere, sink, material
+
+
+def lit_case_1(editor, image_dir):
+    scene = Lit_scene(editor, image_dir, "lit case 1")
+    material_name = "lit case 1 material"
+    material = scene.material(material_name, [0.7, 0.5, 0.3])
+    sphere = scene.graph.add("sdf3d_sphere")["id"]
+    scene.graph.set_parameters(sphere, {"r": 0.5})
+    sink = scene.sink(sphere, [material])
+    mesh_sphere = scene.graph.add("sphere")["id"]
+    scene.graph.set_parameters(mesh_sphere, {"radius": 0.5, "slices": 128, "stacks": 128})
+    output = scene.graph.add("output")["id"]
+    scene.graph.set_parameters(output, {"material": material_name})
+    scene.bind()
+    scene.light(**LIT_POINT_LIGHT)
+    scene.light(type="directional", intensity=2.0, cast_shadow=False)
+    sdf_linear = scene.linear("sdf.pfm")
+    sdf_covered = scene.covered("sdf_coverage.pfm")
+    # The mesh alone: the sink loses its function, the mesh sphere feeds the output.
+    editor.call("geometry_graph_disconnect", {"source_node_id": sphere, "source_slot": 0, "sink_node_id": sink, "sink_slot": 0})
+    scene.graph.connect(mesh_sphere, 0, output, 0)
+    mesh_linear = scene.linear("mesh.pfm")
+    mesh_covered = scene.covered("mesh_coverage.pfm")
+    both = interior_pixels(sdf_covered, 2) & interior_pixels(mesh_covered, 2)
+    width = LIT_SIZE[0]
+    total = 0.0
+    for (x, y) in both:
+        i = ((y * width) + x) * 3
+        total += sum(abs(sdf_linear[i + c] - mesh_linear[i + c]) for c in range(3)) / 3.0
+    mean = total / max(len(both), 1)
+    print(f"  lit 1: {len(both)} pixels both cover (2 px inside), mean absolute linear difference {mean * 255.0:.3f} / 255")
+    check("lit 1: the SDF sphere matches the mesh sphere (mean linear difference <= 8 / 255 over the pixels both cover)",
+          (len(both) > 100) and (mean <= LIT_TOLERANCE), f"pixels={len(both)} mean={mean * 255.0:.3f}/255")
+
+
+def lit_case_2(editor, image_dir):
+    scene = Lit_scene(editor, image_dir, "lit case 2")
+    red = scene.material("lit red", [0.9, 0.05, 0.05])
+    blue = scene.material("lit blue", [0.05, 0.05, 0.9])
+
+    def colored_sphere(x, material_id):
+        sphere = scene.graph.add("sdf3d_sphere")["id"]
+        scene.graph.set_parameters(sphere, {"r": 0.35})
+        move = scene.graph.add("sdf3d_translate")["id"]
+        scene.graph.set_parameters(move, {"x": x, "y": 0.0, "z": 0.0})
+        scene.graph.connect(sphere, 0, move, 0)
+        color = scene.graph.add("sdf3d_color")["id"]
+        scene.graph.set_parameters(color, {"id": material_id})
+        scene.graph.connect(move, 0, color, 0)
+        return color
+
+    left = colored_sphere(-0.4, 0)
+    right = colored_sphere(0.4, 1)
+    union = scene.graph.add("sdf3d_boolean")
+    slots = [pin["slot"] for pin in union["inputs"] if pin["key"] == SDF_FUNCTION_KEY]
+    scene.graph.connect(left, 0, union["id"], slots[0])
+    scene.graph.connect(right, 0, union["id"], slots[1])
+    scene.sink(union["id"], [red, blue])
+    scene.bind()
+    scene.light(**LIT_POINT_LIGHT)
+    red_count = 0
+    blue_count = 0
+    for row in scene.pixels("colors.png"):
+        for (r, g, b) in row:
+            if (r > g + 40) and (r > b + 40):
+                red_count += 1
+            if (b > g + 40) and (b > r + 40):
+                blue_count += 1
+    print(f"  lit 2: red pixels {red_count}, blue pixels {blue_count}")
+    check("lit 2: the red and the blue material both cover pixels", (red_count > 500) and (blue_count > 500), f"red={red_count} blue={blue_count}")
+
+
+def lit_case_3_and_4_and_6(editor, image_dir):
+    scene, sphere, sink, _ = lit_sphere_scene(editor, image_dir, "lit case 3")
+    material_name = "lit case 3 material"
+    first = scene.pixels("first.png")
+    # 3. A base color edit changes the image and runs no evaluation.
+    offset = log_offset()
+    editor.call("edit_material", {"scene_name": scene.scene, "material_name": material_name, "base_color": [0.1, 0.6, 0.9]})
+    editor.wait_idle()
+    edited = scene.pixels("base_color_edit.png")
+    runs = evaluation_runs(offset)
+    mean, _ = png_difference(first, edited)
+    print(f"  lit 3: base color edit mean difference {mean:.2f} / 255, evaluation runs {runs}")
+    check("lit 3: a base color edit of the linked material changes the image", mean > 8.0, f"mean difference {mean:.2f}/255")
+    check("lit 3: ... and adds no evaluation run", runs == 0, f"{runs} evaluating node lines")
+    editor.call("edit_material", {"scene_name": scene.scene, "material_name": material_name, "base_color": [0.7, 0.5, 0.3]})
+    editor.wait_idle()
+    # 4. A light added with nothing pending changes the image.
+    before = scene.pixels("before_light.png")
+    scene.light(type="spot", position=[-1.5, 1.0, 2.0], intensity=10.0, cast_shadow=False)
+    scene.settle()
+    after = scene.pixels("after_light.png")
+    mean, count = png_difference(before, after)
+    print(f"  lit 4: adding a light changes {count} pixels, mean difference {mean:.2f} / 255")
+    check("lit 4: adding a light changes the image", (mean > 0.5) and (count > 200), f"mean={mean:.2f}/255 pixels={count}")
+    # 6. An undone parameter edit gives the first image again.
+    offset = log_offset()
+    scene.graph.set_parameters(sphere, {"r": 0.3})
+    scene.settle()
+    check("lit 6: the control: a parameter edit does log evaluation runs (the trace is on)", evaluation_runs(offset) > 0, f"{evaluation_runs(offset)} lines")
+    smaller = scene.pixels("smaller.png")
+    edit_mean, edit_count = png_difference(after, smaller)
+    editor.call("undo")
+    scene.settle()
+    undone = scene.pixels("undone.png")
+    undone_mean, undone_count = png_difference(after, undone)
+    print(f"  lit 6: the r edit changes {edit_count} pixels (mean {edit_mean:.2f}); after undo {undone_count} pixels differ (mean {undone_mean:.4f})")
+    check("lit 6: the parameter edit changes the image", edit_count > 500, f"{edit_count} pixels")
+    check("lit 6: the undone edit gives the first image again", undone_count == 0, f"{undone_count} pixels differ, mean {undone_mean:.4f}/255")
+
+
+def lit_case_5(editor, image_dir):
+    scene, _, _, _ = lit_sphere_scene(editor, image_dir, "lit case 5", shadow=True)
+    editor.call("create_material", {"scene_name": scene.scene, "name": "lit case 5 box", "base_color": [0.5, 0.5, 0.5]})
+    editor.wait_idle()
+    free = scene.pixels("no_box.png")
+    # On the line from the sphere to the light, outside the camera's view, so the box casts and is not seen.
+    editor.call("create_shape", {"scene_name": scene.scene, "shape": "box", "name": "lit case 5 caster", "size": [0.5, 0.5, 0.5],
+                                 "position": [1.0, 1.35, 1.35], "motion_mode": "none", "material_name": "lit case 5 box"})
+    scene.settle()
+    shadowed = scene.pixels("box.png")
+    darker = 0
+    brighter = 0
+    for row_a, row_b in zip(free, shadowed):
+        for pixel_a, pixel_b in zip(row_a, row_b):
+            difference = sum(pixel_b) - sum(pixel_a)
+            if difference < -48:
+                darker += 1
+            elif difference > 48:
+                brighter += 1
+    print(f"  lit 5: the box darkens {darker} pixels and brightens {brighter}")
+    check("lit 5: a mesh box between the light and the SDF shadows it", (darker > 200) and (brighter < (darker // 10)), f"darker={darker} brighter={brighter}")
+
+
+def lit_case_7(editor, image_dir):
+    if not has_rasterize(editor):
+        check("lit 7: an OpenVDB build (sdf_rasterize is in the palette)", False, f"{palette_types(editor, 'SDF')}")
+        return
+    start = log_offset()
+    scene = Lit_scene(editor, image_dir, "lit case 7")
+    material = scene.material("lit case 7 material", [0.7, 0.5, 0.3])
+    grid = scene.graph.add("sdf_sphere")["id"]
+    scene.graph.set_parameters(grid, {"radius": 0.4, "voxel_size": 0.05})
+    from_grid = scene.graph.add("sdf_function_from_grid")["id"]
+    scene.graph.connect(grid, 0, from_grid, 0)
+    sink = scene.sink(from_grid, [material])
+    scene.bind()
+    scene.light(**LIT_POINT_LIGHT)
+    node, _ = wait_node(editor, scene.graph, sink, lambda n: not warnings_of(n))
+    wait_log_counts(editor, start, uploaded=1)
+    pixels = scene.pixels("grid.png")
+    covered = scene.covered("grid_coverage.pfm")
+    luminances = [sum(pixels[y][x]) / 3.0 for (x, y) in covered]
+    spread = (max(luminances) - min(luminances)) if luminances else 0.0
+    red_over_blue = (sum(pixels[y][x][0] - pixels[y][x][2] for (x, y) in covered) / max(len(covered), 1))
+    print(f"  lit 7: grid tree covers {len(covered)} pixels, luminance spread {spread:.1f} / 255, mean red minus blue {red_over_blue:.1f}")
+    check("lit 7: a grid tree shows no warning and covers pixels", (not warnings_of(node)) and (len(covered) > 1000),
+          f"warnings={warnings_of(node)} covered={len(covered)}")
+    check("lit 7: the grid tree is shaded (luminance spread over the sphere) in the material's hue",
+          (spread >= 60.0) and (red_over_blue > 10.0), f"spread={spread:.1f} red-blue={red_over_blue:.1f}")
+
+
+def write_texture_source(directory, color):
+    """texture_source.gltf: one box out of the view whose material samples a uniform color PNG, so the texture is in the content library."""
+    builder = pav.Gltf_builder()
+    with open(os.path.join(directory, "uniform.png"), "wb") as handle:
+        handle.write(pav.png_bytes(8, 8, [[c for x in range(8) for c in (color[0], color[1], color[2], 255)] for y in range(8)]))
+    document = {
+        "asset": {"version": "2.0", "generator": "sdf_function_verify.py"},
+        "scene": 0, "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": "Texture Box", "mesh": 0, "translation": [20.0, 20.0, -20.0]}],
+        "meshes": [{"name": "box", "primitives": [builder.primitive(pav.make_box(0.5, 0.5, 0.5), 0)]}],
+        "materials": [{"name": "Uniform", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "samplers": [{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}],
+        "images": [{"uri": "uniform.png"}],
+        "accessors": builder.accessors, "bufferViews": builder.views
+    }
+    binary = builder.padded_binary()
+    document["buffers"] = [{"uri": "texture_source.bin", "byteLength": len(binary)}]
+    with open(os.path.join(directory, "texture_source.bin"), "wb") as handle:
+        handle.write(binary)
+    path = os.path.join(directory, "texture_source.gltf")
+    with open(path, "w", encoding="utf-8") as handle:
+        pav.json.dump(document, handle)
+    return path
+
+
+def lit_case_8(editor, image_dir):
+    texture_color = (51, 178, 76)
+    work_directory = tempfile.mkdtemp(prefix="sdf_function_verify_lit_")
+    try:
+        # The texture comes from a loaded glTF: a Graph Texture shows as a flat gray in render_scene_image.
+        source_scene = editor.open_foreign(write_texture_source(work_directory, texture_color))
+        textures = editor.call("get_scene_textures", {"scene_name": source_scene}).get("textures", [])
+        check("lit 8: the glTF's texture is in the content library", len(textures) >= 1, f"{textures}")
+        if not textures:
+            return
+        scene = Lit_scene(editor, image_dir, "lit case 8", scene=source_scene)
+        material_name = "lit case 8 material"
+        material = scene.material(material_name, [1.0, 1.0, 1.0], bxdf="unlit")
+        sphere = scene.graph.add("sdf3d_sphere")["id"]
+        scene.graph.set_parameters(sphere, {"r": 0.5})
+        scene.sink(sphere, [material])
+        scene.bind()
+        scene.light(**LIT_POINT_LIGHT)
+        plain = scene.pixels("plain.png")
+        covered = scene.covered("coverage.pfm")
+        offset = log_offset()
+        editor.call("edit_material", {"scene_name": scene.scene, "material_name": material_name,
+                                      "texture_samplers": {"base_color": {"texture": textures[0]["name"]}}})
+        editor.wait_idle()
+        textured = scene.pixels("textured.png")
+        runs = evaluation_runs(offset)
+        mean, count = png_difference(plain, textured, 8)
+        # The linear render (no tone mapping) against the sRGB-decoded texture.
+        linear = scene.linear("textured.pfm")
+        points = list(interior_pixels(covered, 2))
+        mean_color = [sum(linear[(((y * LIT_SIZE[0]) + x) * 3) + c] for (x, y) in points) / max(len(points), 1) for c in range(3)]
+        expected = [((v / 255.0) / 12.92) if (v / 255.0) <= 0.04045 else ((((v / 255.0) + 0.055) / 1.055) ** 2.4) for v in texture_color]
+        worst = max(abs(mean_color[c] - expected[c]) for c in range(3))
+        print(f"  lit 8: textured image differs from the plain one by {mean:.2f} / 255 ({count} pixels differ by more than 8); "
+              f"mean linear color {[round(v, 4) for v in mean_color]} against the texture {[round(v, 4) for v in expected]} "
+              f"(worst {worst * 255.0:.2f} / 255); evaluation runs {runs}")
+        check("lit 8: the textured material differs from the same material without the texture", (mean > 8.0) and (count > 500), f"mean={mean:.2f} pixels={count}")
+        check("lit 8: the mean linear color of the SDF lies within 8 / 255 of the texture's", (len(points) > 100) and (worst <= LIT_TOLERANCE),
+              f"mean={mean_color} texture={expected} worst={worst * 255.0:.2f}/255")
+        check("lit 8: binding the texture adds no evaluation run", runs == 0, f"{runs} evaluating node lines")
+    finally:
+        shutil.rmtree(work_directory, ignore_errors=True)
+
+
+def run_lit(editor, image_dir):
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    os.makedirs(image_dir, exist_ok=True)
+    editor.call("set_log_levels", {"loggers": {"editor.graph_editor": "trace"}})
+    try:
+        lit_case_1(editor, image_dir)
+        lit_case_2(editor, image_dir)
+        lit_case_3_and_4_and_6(editor, image_dir)
+        lit_case_5(editor, image_dir)
+        lit_case_7(editor, image_dir)
+        lit_case_8(editor, image_dir)
+    finally:
+        editor.call("set_log_levels", {"loggers": {"editor.graph_editor": "info"}})
+
+
 def run_responsive(editor, image_dir, cold_problems):
     """D27: the grid tree's thumbnail program is built off the main thread while the main thread answers.
     Runs first in its editor: no program of the tree is built and no raymarch format is met yet."""
@@ -1993,12 +2383,13 @@ def main():
     parser.add_argument("--only-responsive", action="store_true", help="run only the responsive group")
     parser.add_argument("--only-materials", action="store_true", help="run only the materials group")
     parser.add_argument("--only-shadows", action="store_true", help="run only the shadows group")
+    parser.add_argument("--only-lit", action="store_true", help="run only the lit group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows or args.only_lit)
 
     cold_problems = cold_start_problems()
     editor = Editor(args.editor)
@@ -2021,6 +2412,8 @@ def main():
             run_materials(editor)
         if run_all or args.only_shadows:
             run_shadows(editor, args.preview_dir)
+        if run_all or args.only_lit:
+            run_lit(editor, args.preview_dir)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]
