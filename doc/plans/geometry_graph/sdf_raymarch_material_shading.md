@@ -696,18 +696,15 @@ keeps what is left.
 
 ### State
 
-Remaining, in this order (2026-12-05 handoff):
+K3 fixes 21311de20 and P1 19935954a are built; the user hovered and
+picked the SDF in the windowed editor on 2026-12-05 ("Hover and picking
+works fine"). Remaining, in this order:
 
-1. K3 review (Fable, medium) per "Review", over 61200eef6..head; at the
-   checkpoint build the `editor` of `build_xcode_vulkan`,
-   `build_xcode_metal4` and `build_xcode_none` (after `cmake <tree>`).
-2. P1 (D19, R8): the SDF in the id pass; the orchestrator reviews it and
-   the user hovers it in the windowed editor.
-3. X1 per "Verification", plus whether the shared layout's ninth
+1. X1 per "Verification", plus whether the shared layout's ninth
    fragment-stage storage buffer (binding 5 gained the fragment stage)
    fits the Quest's `maxPerStageDescriptorStorageBuffers`.
-4. The final pass of "Verification".
-5. Close: the documents of "Documents at integration" are written as
+2. The final pass of "Verification".
+3. Close: the documents of "Documents at integration" are written as
    each unit landed; remove the comments and script docstrings that cite
    this plan's decision ids (the `shadows` group's docstring cites
    "D13 - D15"), move what stays open to the subsystem documents' future
