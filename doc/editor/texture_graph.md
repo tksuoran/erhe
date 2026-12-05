@@ -648,7 +648,17 @@ input into its own square texture; downstream compositions sample that
 texture (`tex_<binding>`) instead of inlining the subtree. With no source,
 linked directly or through an unconnected group input, it renders
 transparent black, as Material Maker's `gen_buffer.gd`; so does the
-`init` input of an iteration zone. Its parameters,
+`init` input of an iteration zone.
+
+An input a descriptor reads as `$in.texture` or `$in.size`
+(`Node_descriptor::input_needs_sampler_source()`) needs a sampler source
+(a buffer, an image node, an iteration zone) linked to it, directly or
+through a group input of the same type. A node whose such input is linked to
+any other source does not render; `Texture_descriptor_node::evaluate()`
+sets the node's link error, drawn in red on the node, listed as
+`link_error` by `get_texture_graph` and logged once when it changes. An
+unlinked such input is no error: the node composes nothing until a buffer
+is linked. Its parameters,
 with their saved keys:
 
 | Key | Values | New node | Saved graph without the key |
@@ -712,7 +722,10 @@ Texture itself. The node holds the texture under the rules of
 resolves the name in its own scene's library only, and only while that
 scene is registered, so a scene closing takes the node and its texture out
 together; it subscribes to `App_message_bus::items_removed` and drops the
-texture when an undo takes it out of the library, keeping the name.
+texture when an undo takes it out of the library, keeping the name. A node
+leaving the graph (into the undo history) drops its texture the same way,
+keeping the texture's current name, so an undo of the removal resolves a
+renamed texture.
 
 A node whose texture is missing (no name, a name the library does not list,
 a texture removed) has an output without a producer: a link from it reads
@@ -1147,6 +1160,8 @@ target needs a map and no stated kind fits them) is a `lacks` line.
   descriptor standalone at `Texture_graph_window` construction and logs
   "Texture graph: all N node descriptors compose cleanly" - the cheapest
   confirmation that a newly added descriptor's GLSL substitutes and assembles.
+  The inputs `Node_descriptor::input_needs_sampler_source()` names get a
+  sampler source linked; the others compose their default expressions.
   `texture_graph_list_node_types` returns its failures as
   `self_check_failures`, and the per-node checks fail on any.
   The check also reports a function name that two different texts among the

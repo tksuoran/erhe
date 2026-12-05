@@ -192,6 +192,7 @@ void Texture_descriptor_node::evaluate(Texture_graph&)
     // their producer, so downstream nodes and (Step 3) sinks can walk upstream
     // via the payload references with correct types.
     pull_inputs();
+    update_sampler_input_error(m_descriptor);
     for (std::size_t i = 0, end = m_descriptor.outputs.size(); i < end; ++i) {
         Texture_payload payload{};
         payload.source_node  = this;

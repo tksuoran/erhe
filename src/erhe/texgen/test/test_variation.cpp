@@ -255,11 +255,11 @@ TEST(Variation, buffer_sample_ignores_seed_variation)
 
 TEST(Variation, unknown_input_suffix_substitutes_error_marker)
 {
-    const Node_descriptor descriptor = make_variation_descriptor("$in.texture($uv)", "0.0");
+    const Node_descriptor descriptor = make_variation_descriptor("$in.colour($uv)", "0.0");
     const Compose_node    node{descriptor, 2};
     const Composer        composer{};
     EXPECT_NE(
-        composer.compose(node, 0).get_code().find("(error: unknown suffix texture for input in)"),
+        composer.compose(node, 0).get_code().find("(error: unknown suffix colour for input in)"),
         std::string::npos
     );
 }

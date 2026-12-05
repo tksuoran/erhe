@@ -132,7 +132,7 @@ public:
     ) -> erhe::texgen::Compose_node*
     {
         int binding;
-        const auto binding_it = m_source_binding.find(&source);
+        const std::unordered_map<Texture_graph_node*, int>::iterator binding_it = m_source_binding.find(&source);
         if (binding_it == m_source_binding.end()) {
             binding = m_next_binding++;
             m_source_binding.emplace(&source, binding);

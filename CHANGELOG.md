@@ -9,6 +9,7 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::texgen`: `Node_descriptor::input_needs_sampler_source()` and `references_input_member()` (`doc/erhe/texgen.md`).
 - `erhe::texgen`: `$in.texture` and `$in.size` for an input linked to a sampler source (`doc/erhe/texgen.md`).
 - `erhe::texgen`: the controlled variation: helpers and instance functions take `vec4 _controlled_variation_`; `$?1` - `$?4`; `$in.variation(coord, seed, controlled)`.
   The sampler-source `Compose_node` constructor refuses an `sdf2d` or `fill` type.

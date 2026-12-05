@@ -173,22 +173,18 @@ auto check_texture_node_descriptors() -> std::vector<std::string>
     const erhe::texgen::Composer composer{};
     for (const Node_descriptor* descriptor : registry().ordered) {
         for (std::size_t output_index = 0, end = descriptor->outputs.size(); output_index < end; ++output_index) {
-            // A single unconnected node uses each input's default expression,
-            // so this exercises every ported GLSL template + parameter
-            // substitution without needing an editor graph.
+            // A lone node composes every template with the inputs' default expressions,
+            // except an input read as $in.texture / $in.size, which gets a sampler source.
             erhe::texgen::Compose_node compose_node{*descriptor, 1};
-            erhe::texgen::Shader_code  shader_code = composer.compose(compose_node, output_index);
-            std::string                fragment    = composer.assemble_fragment(shader_code);
-            // $input.texture and $input.size need a buffer behind the input: link one to each input.
             std::vector<std::unique_ptr<erhe::texgen::Compose_node>> samplers;
-            if (fragment.find("needs an input linked to a buffer") != std::string::npos) {
-                for (std::size_t input_index = 0, input_end = descriptor->inputs.size(); input_index < input_end; ++input_index) {
+            for (std::size_t input_index = 0, input_end = descriptor->inputs.size(); input_index < input_end; ++input_index) {
+                if (descriptor->input_needs_sampler_source(input_index)) {
                     samplers.push_back(std::make_unique<erhe::texgen::Compose_node>(static_cast<int>(100 + input_index), static_cast<int>(input_index), erhe::texgen::Value_type::rgba));
                     compose_node.set_input(input_index, samplers.back().get(), 0);
                 }
-                shader_code = composer.compose(compose_node, output_index);
-                fragment    = composer.assemble_fragment(shader_code);
             }
+            const erhe::texgen::Shader_code shader_code = composer.compose(compose_node, output_index);
+            const std::string               fragment    = composer.assemble_fragment(shader_code);
             if (fragment.find("(error:") != std::string::npos) {
                 failures.push_back(
                     fmt::format("node '{}' output {} ({})", descriptor->name, output_index, erhe::texgen::value_type_name(descriptor->outputs[output_index].type))

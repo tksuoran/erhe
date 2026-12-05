@@ -37,6 +37,8 @@ private:
     void resolve();
     void set_texture(const std::shared_ptr<erhe::graphics::Texture>& texture);
     void on_items_removed(Items_removed_message& message);
+    // Drops the texture, keeping its current name to resolve it again.
+    void release_texture();
 
     App_context&                                          m_context;
     std::string                                           m_texture_name;

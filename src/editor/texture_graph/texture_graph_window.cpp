@@ -1203,7 +1203,7 @@ auto Texture_graph_window::expose_parameter(const std::size_t node_id, const std
         exposed.targets.push_back(Texture_group_document_target{.node_id = node_id, .parameter = parameter});
         parameters.push_back(std::move(exposed));
     } else {
-        auto i = std::find_if(parameters.begin(), parameters.end(), [&into](const Texture_group_document_parameter& entry) {
+        std::vector<Texture_group_document_parameter>::iterator i = std::find_if(parameters.begin(), parameters.end(), [&into](const Texture_group_document_parameter& entry) {
             return (entry.name == into) && (entry.kind == Texture_group_parameter_kind::linked);
         });
         if (i == parameters.end()) {
@@ -1235,7 +1235,7 @@ auto Texture_graph_window::add_configuration_value(const std::size_t node_id, co
         return fmt::format("node {} has no parameter '{}'", node_id, parameter);
     }
     std::vector<Texture_group_document_parameter> parameters = m_group_document->parameters;
-    auto i = std::find_if(parameters.begin(), parameters.end(), [&into](const Texture_group_document_parameter& entry) {
+    std::vector<Texture_group_document_parameter>::iterator i = std::find_if(parameters.begin(), parameters.end(), [&into](const Texture_group_document_parameter& entry) {
         return (entry.name == into) && (entry.kind == Texture_group_parameter_kind::configuration);
     });
     if (i == parameters.end()) {
@@ -1245,7 +1245,7 @@ auto Texture_graph_window::add_configuration_value(const std::size_t node_id, co
         return fmt::format("'{}' has no configuration {}", into, configuration);
     }
     std::vector<Texture_group_document_value>& values = i->configurations[configuration].values;
-    auto existing = std::find_if(values.begin(), values.end(), [node_id, &parameter](const Texture_group_document_value& entry) {
+    std::vector<Texture_group_document_value>::iterator existing = std::find_if(values.begin(), values.end(), [node_id, &parameter](const Texture_group_document_value& entry) {
         return (entry.node_id == node_id) && (entry.parameter == parameter);
     });
     if (existing != values.end()) {

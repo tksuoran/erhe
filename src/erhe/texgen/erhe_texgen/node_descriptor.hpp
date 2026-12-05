@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe::texgen {
@@ -174,6 +175,12 @@ public:
     // True when any template of this descriptor references $seed / $(seed)
     // or uses $rnd(...) - such nodes get a per-node seed uniform.
     [[nodiscard]] auto uses_seed() const -> bool;
+
+    // True when a template reads input input_index as $in.texture or $in.size: the input needs a sampler source.
+    [[nodiscard]] auto input_needs_sampler_source(std::size_t input_index) const -> bool;
 };
+
+// True when text references input input_name as "$input_name.member" (spaces allowed around the dot).
+[[nodiscard]] auto references_input_member(std::string_view text, std::string_view input_name, std::string_view member) -> bool;
 
 } // namespace erhe::texgen

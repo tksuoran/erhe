@@ -151,4 +151,38 @@ TEST(Sampler_source, texture_and_size_suffixes)
         << error_code.get_code();
 }
 
+// The descriptor declares which inputs need a sampler source: those its templates read as $x.texture or $x.size.
+TEST(Sampler_source, input_needs_sampler_source)
+{
+    Node_descriptor descriptor{};
+    descriptor.name = "mixed_reader";
+    for (const char* name : {"in", "in_size", "plain", "sized", "listed"}) {
+        Input_descriptor input{};
+        input.name               = name;
+        input.default_expression = "vec4(0.0)";
+        descriptor.inputs.push_back(input);
+    }
+    Enum_value enum_value{};
+    enum_value.code = "$listed . size";
+    Parameter_descriptor parameter{};
+    parameter.kind = Parameter_kind::enum_parameter;
+    parameter.enum_values.push_back(enum_value);
+    descriptor.parameters.push_back(parameter);
+    descriptor.code     = "vec4 a = textureLod($in.texture, $uv, 0.0);";
+    descriptor.instance = "float f(vec2 uv) { return $sized.size + $in_size($uv).x + $plain.variation($uv).x; }";
+    Output_descriptor output{};
+    output.expression = "a + $plain($uv) + $in_size.texturex";
+    descriptor.outputs.push_back(output);
+
+    EXPECT_TRUE (descriptor.input_needs_sampler_source(0)); // $in.texture
+    EXPECT_FALSE(descriptor.input_needs_sampler_source(1)); // $in_size(...) and .texturex are not members
+    EXPECT_FALSE(descriptor.input_needs_sampler_source(2)); // $plain(...) and .variation
+    EXPECT_TRUE (descriptor.input_needs_sampler_source(3)); // $sized.size in instance
+    EXPECT_TRUE (descriptor.input_needs_sampler_source(4)); // spaces around the dot, in an enum value
+    EXPECT_FALSE(descriptor.input_needs_sampler_source(5)); // out of range
+
+    EXPECT_TRUE (references_input_member("$plain.variation($uv)", "plain", "variation"));
+    EXPECT_FALSE(references_input_member("$plainer.variation($uv)", "plain", "variation"));
+}
+
 } // namespace erhe::texgen::test

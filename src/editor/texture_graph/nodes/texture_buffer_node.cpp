@@ -1,4 +1,5 @@
 #include "texture_graph/nodes/texture_buffer_node.hpp"
+#include "texture_graph/nodes/texture_target_tables.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
 
@@ -18,32 +19,7 @@
 
 namespace editor {
 
-namespace {
-
-constexpr const char* c_size_names [] = { "128", "256", "512", "1024", "2048" };
-constexpr int         c_size_values[] = {  128,   256,   512,   1024,   2048  };
-constexpr int         c_size_count   = 5;
-
-// Indexed by Texture_target_format / Texture_target_filter; the keys are the saved values.
-constexpr const char* c_format_labels[] = { "8-bit unorm", "16-bit float", "32-bit float" };
-constexpr const char* c_format_keys  [] = { "unorm8", "float16", "float32" };
-constexpr int         c_format_count    = 3;
-constexpr const char* c_filter_labels[] = { "Nearest", "Linear" };
-constexpr const char* c_filter_keys  [] = { "nearest", "linear" };
-constexpr int         c_filter_count    = 2;
-
-// Index of key in keys, or -1.
-[[nodiscard]] auto find_key(const std::string& key, const char* const* keys, const int count) -> int
-{
-    for (int i = 0; i < count; ++i) {
-        if (key == keys[i]) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-} // namespace
+using namespace texture_target_tables;
 
 Texture_buffer_node::Texture_buffer_node(App_context& context, const Texture_target_format format)
     : Texture_graph_node{"Buffer"}

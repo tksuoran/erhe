@@ -1887,6 +1887,24 @@ def section_buffer():
     check(S, "an unfed buffer is transparent black", all(lbuf[i] == 0 for i in range(lw * lh * lch)), f"first={list(lbuf[:8])}")
 
 
+
+def section_iterate_unsourced_init():
+    """An iteration zone whose init is unlinked and whose loop is the begin itself:
+    the unsourced init renders transparent black and the loop copies it, so the result is all zero."""
+    S = "iterate_unsourced_init"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    fresh_graph()
+    end = add_node("iterate")["id"]
+    begin = params_of(end)["zone"]
+    check(S, "the zone has a begin", isinstance(begin, int) and begin != end, f"zone={begin}")
+    check(S, "begin -> end loop connects", connect(begin, 0, end, 1))
+    get_graph()
+    png = TMP_DIR / "iterate_unsourced_init.png"
+    result = export_png_retry(end, png, size=8)
+    check(S, "export of the end succeeds", isinstance(result, dict) and result.get("width") == 8, f"result={result}")
+    w, h, ch, buf = decode_png(png)
+    check(S, "an unsourced init iterates to transparent black", ch == 4 and all(buf[i] == 0 for i in range(w * h * ch)), f"channels={ch} first={list(buf[:8])}")
+
 def write_glb_json(path, document):
     """Replace the JSON chunk of a .glb file, keeping its other chunks."""
     blob = pathlib.Path(path).read_bytes()
@@ -2378,6 +2396,7 @@ def main():
         section_switch,
         section_buffer,
         section_buffer_format,
+        section_iterate_unsourced_init,
         section_blur,
         section_reseed,
         section_output_node,

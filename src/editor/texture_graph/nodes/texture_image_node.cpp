@@ -92,16 +92,23 @@ void Texture_image_node::set_texture(const std::shared_ptr<erhe::graphics::Textu
 void Texture_image_node::on_items_removed(Items_removed_message& message)
 {
     if (m_texture && message.removed->lookup.contains(m_texture.get())) {
-        m_texture_name = m_texture->get_name(); // kept, so the texture resolves again when it comes back
-        m_texture.reset();
+        release_texture();
         mark_dirty();
     }
+}
+
+void Texture_image_node::release_texture()
+{
+    if (m_texture) {
+        m_texture_name = m_texture->get_name(); // the current name (a rename follows), so the texture resolves again
+    }
+    m_texture.reset();
 }
 
 void Texture_image_node::on_removed_from_graph()
 {
     // A removed node waits in the undo history; it must not keep the texture alive there.
-    m_texture.reset();
+    release_texture();
     m_preview_texture.reset();
 }
 

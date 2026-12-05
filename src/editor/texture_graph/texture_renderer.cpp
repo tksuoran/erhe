@@ -357,20 +357,20 @@ auto Texture_renderer::get_compiled(
         log_graph_editor->warn("Texture graph: fragment shader failed to compile/link; keeping previous texture:\n{}", compiled.error);
         // Cache the failure (valid == false) so the same bad source is not
         // recompiled every frame until the composition text changes.
-        const auto inserted = m_cache.emplace(hash, std::move(compiled));
+        const std::pair<std::unordered_map<std::size_t, Texture_renderer::Compiled>::iterator, bool> inserted = m_cache.emplace(hash, std::move(compiled));
         return &inserted.first->second;
     }
     compiled.shader_stages = std::make_unique<erhe::graphics::Shader_stages>(m_device, std::move(prototype));
     if (!compiled.shader_stages->is_valid()) {
         compiled.error = error_capture.get_errors();
         log_graph_editor->warn("Texture graph: shader stages are not valid; keeping previous texture:\n{}", compiled.error);
-        const auto inserted = m_cache.emplace(hash, std::move(compiled));
+        const std::pair<std::unordered_map<std::size_t, Texture_renderer::Compiled>::iterator, bool> inserted = m_cache.emplace(hash, std::move(compiled));
         return &inserted.first->second;
     }
 
     compiled.layout = &layout;
     compiled.valid  = true;
-    const auto inserted = m_cache.emplace(hash, std::move(compiled));
+    const std::pair<std::unordered_map<std::size_t, Texture_renderer::Compiled>::iterator, bool> inserted = m_cache.emplace(hash, std::move(compiled));
     return &inserted.first->second;
 }
 

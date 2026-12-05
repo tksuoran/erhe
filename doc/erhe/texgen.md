@@ -185,6 +185,9 @@ Port of Material Maker's seed variation (`gen_shader.gd`
 - `$in.texture` / `$in.size` (a sampler-source input only): the sampler
   name `tex_<binding>` / `float(textureSize(tex_<binding>, 0).x)`; any other
   source composes `(error: <in>.<suffix> needs an input linked to a buffer)`.
+  `Node_descriptor::input_needs_sampler_source(i)` is true when a template
+  (`code`, `instance`, an output, a default expression, an enum value) reads
+  input `i` that way; `references_input_member()` finds `$in.member`.
   Any other suffix substitutes an error marker.
 - A buffer (sampler source) is rendered with its own entry point, so its
   texture does not vary with the variations of the node that samples it. A sampler source

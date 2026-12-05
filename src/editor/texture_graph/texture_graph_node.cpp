@@ -5,6 +5,7 @@
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "app_context.hpp"
+#include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
 #include "tools/selection_tool.hpp"
 
@@ -21,8 +22,11 @@
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
+
+#include <algorithm>
 
 namespace editor {
 
@@ -55,7 +59,44 @@ void Texture_graph_node::commit_parameter_operation(App_context& app_context, st
 
 void Texture_graph_node::after_node_content(App_context& app_context)
 {
+    if (!m_link_error.empty()) {
+        ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.3f, 1.0f}, "%s", m_link_error.c_str());
+    }
     draw_preview(app_context);
+}
+
+auto Texture_graph_node::get_link_error() const -> const std::string&
+{
+    return m_link_error;
+}
+
+void Texture_graph_node::set_link_error(std::string&& error)
+{
+    if (error == m_link_error) {
+        return;
+    }
+    m_link_error = std::move(error);
+    if (!m_link_error.empty()) {
+        log_graph_editor->warn("Texture graph: node '{}': {}", get_name(), m_link_error);
+    }
+}
+
+void Texture_graph_node::update_sampler_input_error(const erhe::texgen::Node_descriptor& descriptor)
+{
+    std::string error;
+    const std::size_t input_count = std::min(descriptor.inputs.size(), compose_input_count());
+    for (std::size_t i = 0; i < input_count; ++i) {
+        if (!descriptor.input_needs_sampler_source(i)) {
+            continue;
+        }
+        // The compose walk binds a sampler only to a sampler source; any other source composes an error.
+        const Texture_payload source = compose_input(i);
+        if ((source.source_node != nullptr) && !source.source_node->is_sampler_source()) {
+            error = fmt::format("input '{}' needs a buffer linked, not '{}'", descriptor.inputs[i].name, source.source_node->get_name());
+            break;
+        }
+    }
+    set_link_error(std::move(error));
 }
 
 Texture_graph_node::Texture_graph_node(const char* label)

@@ -282,39 +282,10 @@ public:
     return code;
 }
 
-// True when text references input input_name as "$input_name.variation(".
+// True when text references input input_name as "$input_name.variation".
 [[nodiscard]] auto references_variation(const std::string& text, const std::string& input_name) -> bool
 {
-    const std::string reference = "$" + input_name;
-    std::size_t position = 0;
-    while (true) {
-        position = text.find(reference, position);
-        if (position == std::string::npos) {
-            return false;
-        }
-        std::size_t p = position + reference.length();
-        position = p;
-        if ((p < text.length()) && is_word_letter(text[p])) {
-            continue;
-        }
-        while ((p < text.length()) && is_space(text[p])) {
-            ++p;
-        }
-        if ((p >= text.length()) || (text[p] != '.')) {
-            continue;
-        }
-        ++p;
-        while ((p < text.length()) && is_space(text[p])) {
-            ++p;
-        }
-        constexpr std::string_view suffix{"variation"};
-        if (
-            (text.compare(p, suffix.length(), suffix) == 0) &&
-            (((p + suffix.length()) >= text.length()) || !is_word_letter(text[p + suffix.length()]))
-        ) {
-            return true;
-        }
-    }
+    return references_input_member(text, input_name, "variation");
 }
 
 // ---------------------------------------------------------------------------

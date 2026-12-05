@@ -187,6 +187,9 @@ public:
     // destructor, since the node object may stay alive in the undo stack.
     virtual void on_removed_from_graph();
 
+    // Why an input's link cannot compose (an input read as $in.texture fed by a non-buffer), or empty.
+    [[nodiscard]] auto get_link_error() const -> const std::string&;
+
     // The Graph_texture asset this node belongs to (set when the node is added
     // to a graph). A sink node uses it so an in-window "assign to material" binds
     // the material to the owning asset (a live, persisted texture_reference) rather
@@ -227,6 +230,12 @@ protected:
     // node's pins in lockstep with the descriptor.
     void build_pins_from_descriptor(const erhe::texgen::Node_descriptor& descriptor);
 
+    // Sets the link error from the inputs the descriptor reads as a sampler; logs when it changes. Call in evaluate().
+    void update_sampler_input_error(const erhe::texgen::Node_descriptor& descriptor);
+
+    // Sets the link error; logs a new non-empty one once.
+    void set_link_error(std::string&& error);
+
     // Removes every pin and payload slot; the pins must have no links.
     void clear_pins();
 
@@ -247,6 +256,7 @@ protected:
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};
     int                                      m_compose_id{0};
+    std::string                              m_link_error;
 
 private:
     void draw_preview(App_context& context);

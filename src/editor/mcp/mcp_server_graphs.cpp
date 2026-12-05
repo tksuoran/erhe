@@ -995,6 +995,9 @@ namespace {
         {"outputs",    outputs},
         {"composable", composable}
     };
+    if (!node.get_link_error().empty()) {
+        result["link_error"] = node.get_link_error();
+    }
     // A group's asset state and its exposed parameters (doc/editor/texture_graph.md "Groups").
     if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(&node); group != nullptr) {
         static constexpr const char* c_state_names[] = {"empty", "loaded", "failed"};
@@ -1957,7 +1960,7 @@ namespace {
     // An unlinked group input reads as the default expressions of the inner inputs it feeds.
     const std::vector<Texture_group_input_node*>& input_nodes = node.get_input_nodes();
     json inputs = json::array();
-    const auto& input_pins = node.get_input_pins();
+    const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& input_pins = node.get_input_pins();
     for (std::size_t i = 0, end = input_pins.size(); i < end; ++i) {
         std::string default_expression;
         if ((i < input_nodes.size()) && !input_nodes[i]->get_output_pins().empty()) {
