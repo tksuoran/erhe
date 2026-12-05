@@ -134,6 +134,8 @@ SOURCE_EDGE_FRACTION = 0.1
 CONSTANT_BY_DEFINITION = {
     "uniform":           "a single color",
     "uniform_greyscale": "a single value",
+    "tiler_advanced":       "output 0 is the tiled input, whose default is 0; the color map defaults read $uv but feed only the instance maps",
+    "tiler_advanced_color": "output 0 is the tiled input, whose default is 1; the color map defaults read $uv but feed only the instance maps",
 }
 
 # Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
@@ -164,6 +166,9 @@ CONNECTED_PARAMETERS = {
     "transform":        ({"rotate": 45.0, "translate_x": 0.3, "translate_y": 0.3}, "the extremes of Rotate, +-720 degrees, repeat rotation 0; the tx, ty and r maps scale Translate and Rotate, whose default is 0"),
     "scale":            ({"scale_x": 2.0, "scale_y": 2.0}, "the center does not matter at scale 1"),
     "supersample":      ({"size": 4}, "at the default size 2^9 the window is under a texel, so Count changes the average by under 3 LSB"),
+    "tiler_advanced":       ({"translate_x": 0.3, "translate_y": 0.3, "rotate": 45.0}, "the tr_x, tr_y and r maps scale Translate and Rotate, whose default is 0"),
+    "tiler_advanced_color": ({"translate_x": 0.3, "translate_y": 0.3, "rotate": 45.0, "variations": True}, "the tr_x, tr_y and r maps scale Translate and Rotate, whose default is 0; the seed reaches the image only through the input variation"),
+    "circle_splatter_color": ({"variations": True}, "the seed reaches the image only through the input variation at Rnd Rotate, Rnd Scale and Rnd Opacity 0"),
     "crop":             ({"x1": -0.25, "x2": 0.25, "keep_aspect": True}, "the full default rectangle samples only inside, so the edge modes and the preview are unseen"),
 }
 
@@ -183,6 +188,12 @@ INPUT_SAME_OK = {
     "warp:strength_map":    "it scales the slope of d, which is flat while d is unconnected",
     "custom_tiles:mortar_map":"the unconnected shape is the constant 0, so (0 - Mortar) / Bevel clamps to 0 whatever the maps",
     "custom_tiles:bevel_map":"the unconnected shape is the constant 0, so (0 - Mortar) / Bevel clamps to 0 whatever the maps",
+    "tiler:mask": "the input default is 0, so no tile draws anything whatever the mask",
+    "tiler_color:mask": "the input default has alpha 0, so no tile draws anything whatever the mask",
+    "tiler_advanced:mask": "the input default is 0, so the tiled output and the maps stay constant whatever the mask",
+    "splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
+    "splatter_color:mask": "the input default has alpha 0, so no splat draws anything whatever the mask",
+    "circle_splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
 }
 # "<node>:<slot>": no input linked alone changes the output.
 OUTPUT_SAME_OK = {
