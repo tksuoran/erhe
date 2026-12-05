@@ -154,6 +154,11 @@ CONNECTED_PARAMETERS = {
     "alter_hsv":        ({"all": 1.0}, "at All 0.2 the maps move a channel by under 3 LSB"),
     "color_pick":       ({"threshold": 0.3, "falloff": 0.2}, "at threshold 0.01 and falloff 0 no noise texel is near the picked color"),
     "bricks":           ({"round": 0.25}, "round_map scales Round, whose default is 0"),
+    "bricks_uneven2_2":     ({"round": 0.25}, "round_map scales Round, whose default is 0"),
+    "bricks_uneven3_2":     ({"round": 0.25}, "round_map scales Round, whose default is 0"),
+    "bricks_uneven4":       ({"round": 0.25}, "round_map scales Round, whose default is 0"),
+    "skewed_bricks":        ({"round": 0.25}, "round_map scales Round, whose default is 0"),
+    "skewed_uneven_bricks": ({"round": 0.25}, "round_map scales Round, whose default is 0"),
     "shape":            ({"shape": "Polygon"}, "the default Circle has no sides"),
     "rotate":           ({"rotate": 45.0}, "the center does not matter at rotation 0"),
     "transform":        ({"rotate": 45.0, "translate_x": 0.3, "translate_y": 0.3}, "the extremes of Rotate, +-720 degrees, repeat rotation 0; the tx, ty and r maps scale Translate and Rotate, whose default is 0"),
@@ -176,6 +181,8 @@ INPUT_SAME_OK = {
     "normal_blend2:a1":     "b and l1 default to the same flat normal, so the opacity has nothing to blend",
     "fill_to_color2:map":   "the edge color shows while in is unconnected (an empty fill), so map is not read",
     "warp:strength_map":    "it scales the slope of d, which is flat while d is unconnected",
+    "custom_tiles:mortar_map":"the unconnected shape is the constant 0, so (0 - Mortar) / Bevel clamps to 0 whatever the maps",
+    "custom_tiles:bevel_map":"the unconnected shape is the constant 0, so (0 - Mortar) / Bevel clamps to 0 whatever the maps",
 }
 # "<node>:<slot>": no input linked alone changes the output.
 OUTPUT_SAME_OK = {
@@ -184,6 +191,17 @@ OUTPUT_SAME_OK = {
     "sixteen_segment:1": "the display mask does not read bevel_map",
     "decompose:3":       "the alpha of the rgb standard source is 1",
     "bricks:1":          "the brick rectangle does not read the maps",
+    "bricks_uneven2_2:1":   "the brick rectangle does not read the maps",
+    "bricks_uneven3_2:1":   "the brick rectangle does not read the maps",
+    "bricks_uneven4:1":     "the brick rectangle does not read the maps",
+    "skewed_bricks:1":            "the skewed brick uv depends on the brick geometry only, not the maps",
+    "skewed_bricks:2":            "the skewed corner uv depends on the brick geometry only, not the maps",
+    "skewed_bricks:3":            "the brick fill depends on the brick geometry only, not the maps",
+    "skewed_bricks:4":            "the corner fill depends on the brick geometry only, not the maps",
+    "skewed_uneven_bricks:1":     "the skewed brick uv depends on the brick geometry only, not the maps",
+    "skewed_uneven_bricks:2":     "the skewed corner uv depends on the brick geometry only, not the maps",
+    "skewed_uneven_bricks:3":     "the brick fill depends on the brick geometry only, not the maps",
+    "skewed_uneven_bricks:4":     "the corner fill depends on the brick geometry only, not the maps",
 }
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {
@@ -212,6 +230,12 @@ NONFINITE_OK = {
     "tones:in_max=min": "In White = In Black divides by zero in Material Maker's adjust_levels",
     "tones:in_mid=min": "In Mid = In Black divides by zero in Material Maker's adjust_levels",
     "tones:in_mid=max": "In Mid = In White divides by zero in Material Maker's adjust_levels",
+    "skewed_bricks:rows=min": "Rows 0 makes the brick height 1 / 0, as in Material Maker",
+    "skewed_bricks:columns=min": "Columns 0 divides by the zero column count, as in Material Maker",
+    "skewed_bricks:corner=min": "Corner 0 divides by the zero corner size, as in Material Maker",
+    "skewed_uneven_bricks:rows=min": "Rows 0 makes the brick height 1 / 0, as in Material Maker",
+    "skewed_uneven_bricks:columns=min": "Columns 0 divides by the zero column count, as in Material Maker",
+    "skewed_uneven_bricks:corner=min": "Corner 0 divides by the zero corner size, as in Material Maker",
 }
 # "<node>:<slot>": the output of the node alone (check 1) has non-finite values, as in Material Maker.
 DEFAULT_NONFINITE_OK = {
