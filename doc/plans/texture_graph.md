@@ -167,7 +167,6 @@ unit of "Units" that ports the entry.
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | E7 |
-| Height, normal and occlusion compounds (9) | `normal_map2`, `occlusion2`, `hbao`, `normal2height`, `slope`, `smooth_curvature`, `smooth_curvature2`, `dilate`, `bevel` | groups, buffer options; N16's blurs | N17 |
 | Iterating compounds (5) | `fill2`, `fill_from_colors`, `sd_mask_to_sdf`, `auto_tones`, `symmetric_nearest_neighbor` | iteration, groups, `fill`, `sdf2d`, float buffers | N20 |
 | Deferred or left out by R1 (16) | `text`, `custom`, `pixels`, `pixels_smooth`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
 
@@ -458,7 +457,6 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
-| N17 | Compounds as library groups | one asset per node; companion stem `groups_height`; it also removes `normal_map` from stem `filters` (D15) | M each | `sonnet` | inside a unit `dilate` before `bevel`; `smooth_curvature` uses N16's `fast_blur`, `anisotropic_kuwahara` N16's `gaussian_blur` |
 | N20 | Iterating compounds | assets; companion stem `groups_iterate` | M | `opus` | E6, E3, N9 |
 
 `sonnet` units are the ones this plan specifies down to the interface or
@@ -474,8 +472,8 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 17 | N17, N17a | E8 | |
-| 19 | N20 | | K4, final pass |
+| 17 | N20 | E8 | |
+| 18 | | | K4, final pass |
 
 The files of the two units of a step do not overlap: lane A holds the
 scripts, `src/erhe/texgen/` and the editor mechanisms, one unit after the
@@ -649,7 +647,7 @@ status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
 Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
-E6a, E7 with N14, K3 with K3a and K3b, M1, N1 - N13, N15, N15a, N16, N18, N19, N21, G1 (202 node types; the stems of N5 - N13 and N21
+E6a, E7 with N14, K3 with K3a and K3b, M1, N1 - N13, N15 - N19 with N15a and N17a, N21, G1 (202 node types; the stems of N5 - N13 and N21
 pass their checks on the Metal headless tree). E6 reads each library file
 once when the library is listed, since the palette needs its label, where
 D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
@@ -673,18 +671,20 @@ lane it drove another lane's editor once (K3a), so run it through an
 editor of its own on another port (`ERHE_MCP_PORT`). N18 converts a switch of several outputs
 (`warp_dilation3`); it saw once, not again, a 45-LSB difference in
 `anisotropic_kuwahara` after a sharpness bounce at uniformity 0, perhaps a
-stale render of a nested group's buffers (for K4). N17 is committed in lane A only: it found that
+stale render of a nested group's buffers (for K4). N17 found that
 the converter linked every buffer through its greyscale pin, that a
 material export of a channel with a buffer behind it does not compose its
 samplers, and that Material Maker's normals (flat (0.5, 0.5, 0)) reach
 the material through its material node's conversion
 (`*vec3(-1, 1, -1) + vec3(1, 0, 1)`), which erhe's material output lacked
 (the orchestrator's ruling: erhe's material output applies it). N17a
-fixes those, adds a hidden flag for library assets and regenerates the
-assets; N19's three assets are regenerated after N17a is integrated
-(`clouds_noise2`'s nested `fast_blur` size was set by hand). Cold first
+fixed those, added a hidden flag for library assets and regenerated the
+assets; the N18 and N19 assets followed at integration, and
+`anisotropic_kuwahara`'s uniformity exception, which hid the greyscale
+buffers, is gone. Creations 3 and 18 put `normal_map_convert` before an
+`output` bound to a normal slot; they were not run. Cold first
 compile, Debug Metal: `clouds_noise2` 0.86 s for 5 programs. In
-progress: N17a (lane A) and E8 (lane B). Open points for the user, not blocking: leaving a group asset open in
+progress: N20 (lane A) and E8 (lane B). Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50

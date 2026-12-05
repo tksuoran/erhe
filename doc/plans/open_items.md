@@ -142,7 +142,7 @@ waits for the user's HDR decisions.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. Texture graph, the remaining Material Maker features: harness, K1, K2,
-    E1 - E7, K3, M1, N1 - N16, N18, N19, N21 and G1 built; resume at N17a and E8
+    E1 - E7, K3, M1, K3, N1 - N19, N21 and G1 built; resume at E8 and N20
     (`doc/plans/texture_graph.md` "Execution" > "State").
 
 ## MoltenVK retirement
@@ -257,6 +257,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- The tasks of `Sdf_raymarch_renderer::request_variant()` and
+  `request_caster_program()` build pipelines without a
+  `Scoped_worker_context`, which OpenGL needs on a worker thread (Vulkan,
+  Metal and the null device do not); found by the texture graph E8 scout.
 - A Graph Texture (`create_graph_texture`, bound with
   `set_material_texture_source`) as a material's base color renders flat
   gray in `render_scene_image` on an SDF and on a mesh sphere, although
