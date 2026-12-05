@@ -711,6 +711,11 @@ filtering does not allow.
   and the O(n*k) right-to-left `replace_variables` shuffle, whose re-scan
   order is load-bearing (`doc/erhe/texgen.md` "Performance notes / Known
   limitations").
+- Import of Material Maker graphs (`.ptex`) in the editor, asked for by
+  the user on 2026-12-05. `scripts/mmg_convert.py` is a porting tool and
+  not a build step; an importer carries its node type, parameter and enum
+  mapping (`--group`) into the editor in C++, maps each node to its erhe
+  port or library group, and reports the nodes R1 leaves out.
 - A home for the bake driver. `Texture_graph_window::update()` evaluates
   and bakes every `Graph_texture` of every scene and the window owns the
   shared `Texture_renderer` (`doc/editor/graph_texture.md`); both run
