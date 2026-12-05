@@ -40,7 +40,8 @@ Sdf_raymarch_interface::Sdf_raymarch_interface(erhe::graphics::Device& graphics_
         .box_min_step      = sdf_draw_block.add_vec4 ("box_min_step"     )->get_offset_in_parent(),
         .box_max_shrink    = sdf_draw_block.add_vec4 ("box_max_shrink"   )->get_offset_in_parent(),
         .depth_mode        = sdf_draw_block.add_vec4 ("depth_mode"       )->get_offset_in_parent(),
-        .material_slots    = sdf_draw_block.add_uvec4("material_slots", 2)->get_offset_in_parent()
+        .material_slots    = sdf_draw_block.add_uvec4("material_slots", 2)->get_offset_in_parent(),
+        .caster_mode       = sdf_draw_block.add_vec4 ("caster_mode"      )->get_offset_in_parent()
     }
 {
     sdf_parameters_block.add_vec4("slots", parameter_slot_count);

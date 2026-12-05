@@ -25,6 +25,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `Shadow_extra_caster_result` and `Shadow_renderer::Render_parameters::extra_casters`: shadow casters outside the
   shadow draw lists, fitted to and drawn into the depth technique's 2D layers and point cube faces
   (`doc/erhe/shadows.md` "Extra shadow casters").
+- `erhe::scene_renderer`: `make_sdf_raymarch_caster_key()`; `Sdf_draw_offsets::caster_mode`
+  (`sdf_draw.caster_mode`); `Shadow_extra_caster_pass::clip_from_world` is set for cube faces
+  (`doc/erhe/shader_variants.md` "SDF raymarch").
 - `erhe::sdf`: descriptor `sdf3d_color` (group "Material id", int parameter `id` 0..7) sets the material id of its
   input and passes distance and bounds through (`doc/erhe/sdf.md`).
 - `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a

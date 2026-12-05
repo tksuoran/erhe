@@ -52,7 +52,8 @@ namespace erhe::scene_renderer::test {
 enum class Shadow_light_kind : unsigned int
 {
     directional,
-    spot
+    spot,
+    point // the cube path: one R32F cube of Shadow_map_settings::resolution texels per face edge
 };
 
 [[nodiscard]] auto c_str(Shadow_light_kind light_kind) -> const char*;
@@ -91,7 +92,7 @@ public:
 // about frame_axis, then frame_translation. The identity frame keeps every
 // matrix exact; a general frame gives the matrices the last-bit rounding
 // noise a real scene has. In station coordinates the spot light sits at
-// (0, spot_height, 0); the directional light's stable fit is anchored at the
+// (0, spot_height, 0), as does the point light; the directional light's stable fit is anchored at the
 // view camera (0, 3, 0) with radius shadow_range, so its light camera sits at
 // (0, 3 + shadow_range, 0). Whether the head-on tie shows depends on where
 // last-bit rounding falls (doc/erhe/shadows.md "Minimum bias", R6), so the
@@ -189,6 +190,10 @@ protected:
     void add_box   (const glm::vec3& min_corner, const glm::vec3& max_corner);
     // A caster box with its own material (make_material()).
     void add_box   (const glm::vec3& min_corner, const glm::vec3& max_corner, const std::shared_ptr<erhe::primitive::Material>& material);
+    // A UV sphere caster (station-local center), slices x stacks quads.
+    void add_sphere(const glm::vec3& center, float radius, int slices, int stacks);
+    // Removes every caster; the floor stays.
+    void remove_casters();
     [[nodiscard]] auto make_material(const erhe::primitive::Material_create_info& create_info) -> std::shared_ptr<erhe::primitive::Material>;
     void set_light (Shadow_light_kind light_kind, const Shadow_pose& pose);
 
@@ -244,6 +249,9 @@ private:
     std::shared_ptr<erhe::graphics::Texture>                   m_distance_map;
     std::shared_ptr<erhe::graphics::Texture>                   m_tint_map;
     std::shared_ptr<erhe::graphics::Texture>                   m_tint_depth_map;
+    std::shared_ptr<erhe::graphics::Texture>                   m_point_cube_map;
+    std::shared_ptr<erhe::graphics::Texture>                   m_point_cube_depth;
+    std::vector<std::unique_ptr<erhe::graphics::Render_pass>>  m_point_cube_render_passes;
     Shadow_technique_case                                      m_shadow_technique{Shadow_technique_case::depth};
     std::vector<std::unique_ptr<erhe::graphics::Render_pass>>  m_shadow_render_passes;
     erhe::dataformat::Format                                   m_shadow_map_format{erhe::dataformat::Format::format_undefined};

@@ -666,7 +666,16 @@ normal, sampled with `sample_texture_grad()` and the gradients of the
 neighbour pixels' rays meeting the tangent plane (a marched hit has no
 screen derivatives); a normal map is fetched only through a bound handle.
 `erhe_sdf_raymarch.glsl` stops with `#error` when an axis the key forces
-off is set. The `Sdf_lit.*` GPU tests (`erhe_scene_renderer_gpu_tests`)
+off is set. With `VARIANT_DEPTH_ONLY` (a 2D shadow map) or
+`VARIANT_SHADOW_CUBE` (a point light cube face) the variant is a shadow
+caster (`make_sdf_raymarch_caster_key(map)`): the same march, from the
+pass's camera (the light), writes `gl_FragDepth`; the cube form stores the
+radial distance of the plane through the hit (the SDF normal's) on the
+texel centre ray, or the hit's own distance when that is farther
+(`doc/erhe/point_light_shadows.md` "Stored distance"). `sdf_draw.caster_mode.x`
+is 1 when the pass depth clamps, and the march then does not clip at the
+near plane. The distance and tint forms are `#error`: the SDF casts only
+into the depth technique's maps. The `Sdf_lit.*` GPU tests (`erhe_scene_renderer_gpu_tests`)
 compare the variant with a mesh: shading, shadow receiving, material by
 id, textures, and a compile of every SDF descriptor's function.
 

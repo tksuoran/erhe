@@ -1,7 +1,7 @@
 #ifndef ERHE_SDF_RAYMARCH_GLSL
 #define ERHE_SDF_RAYMARCH_GLSL
 
-// The surface of a lit raymarched SDF draw, VARIANT_SDF_RAYMARCH of standard.frag
+// The surface of a lit raymarched SDF draw, VARIANT_SDF_RAYMARCH of standard.frag, and its shadow caster forms
 // (doc/erhe/shader_variants.md "SDF raymarch"). The fragment stage is the emitted
 // source (vec2 sdf_map(vec3 p)) followed by standard.frag; the march after Material
 // Maker (addons/material_maker/nodes/preview_sdf3d.gdshader,
@@ -12,8 +12,17 @@
 #include "erhe_camera_view.glsl"
 #include "erhe_position_rounding.glsl"
 
-#if defined(ERHE_VARIANT_POSITION_PASS)
-#   error "VARIANT_SDF_RAYMARCH has no position pass form"
+// The casters: VARIANT_DEPTH_ONLY for a depth technique 2D map, VARIANT_SHADOW_CUBE for a point cube face.
+#if defined(ERHE_VARIANT_SHADOW_DISTANCE) || defined(ERHE_VARIANT_SHADOW_TINT)
+#   error "VARIANT_SDF_RAYMARCH casts into the depth technique's 2D maps and the point cubes only"
+#endif
+#if defined(ERHE_VARIANT_DEPTH_ONLY) && defined(ERHE_VARIANT_SHADOW_CUBE)
+#   error "VARIANT_SDF_RAYMARCH: one caster form per program"
+#endif
+#if defined(ERHE_VARIANT_DEPTH_ONLY) || defined(ERHE_VARIANT_SHADOW_CUBE)
+#   define ERHE_SDF_RAYMARCH_CASTER 1
+#elif defined(ERHE_VARIANT_POSITION_PASS)
+#   error "VARIANT_SDF_RAYMARCH has no position pass form but its shadow casters"
 #endif
 #if defined(ERHE_MULTIVIEW)
 #   error "VARIANT_SDF_RAYMARCH draws single-view passes only"
@@ -33,6 +42,7 @@
 // The box point standard.vert emits; the ray through the fragment passes it.
 layout(location = 0) in vec3 erhe_sdf_v_local;
 
+#if !defined(ERHE_SDF_RAYMARCH_CASTER)
 // The surface globals standard.frag reads in place of its varyings (doc/erhe/shader_variants.md "SDF raymarch");
 // erhe_sdf_raymarch_surface() writes them.
 vec4  v_position;
@@ -67,6 +77,8 @@ vec2 erhe_sdf_raymarch_texcoord(vec3 local_position, int axis)
     return (axis == 0) ? local_position.yz : ((axis == 1) ? local_position.xz : local_position.xy);
 }
 
+#endif // !ERHE_SDF_RAYMARCH_CASTER
+
 // The axis of the largest absolute component; ties to x, then y.
 int erhe_sdf_dominant_axis(vec3 n)
 {
@@ -86,6 +98,7 @@ vec2 erhe_sdf_bounded_map(vec3 p, vec3 center, vec3 half_extents)
     return vec2(max(value.x, box), value.y);
 }
 
+#if !defined(ERHE_SDF_RAYMARCH_CASTER)
 // The texture coordinate where the ray through the clip point ndc meets the tangent plane (p, n), all local.
 vec2 erhe_sdf_neighbor_texcoord(vec3 ndc, vec3 p, vec3 n, vec3 rd, vec4 camera_local, int axis)
 {
@@ -99,34 +112,62 @@ vec2 erhe_sdf_neighbor_texcoord(vec3 ndc, vec3 p, vec3 n, vec3 rd, vec4 camera_l
     vec3  x     = q + (d * (dot(n, p - q) / rate));
     return erhe_sdf_raymarch_texcoord(x, axis);
 }
+#endif
 
-// Marches the ray of this fragment and fills the surface globals; a miss is discarded. Called first in main().
-void erhe_sdf_raymarch_surface()
+// The hit of this fragment's ray, all local.
+struct Sdf_march_hit
 {
+    vec3  p;            // the hit
+    vec3  rd;           // the unit ray direction
+    float t;            // the hit's distance from the march start
+    vec2  value;        // the function at the hit
+    vec4  clip;         // the hit in clip space
+    vec3  center;       // the box of the bounded function
+    vec3  half_extents;
+    float extent;       // the diagonal of the marched box
+    float epsilon;      // the hit tolerance at t = 0
+    vec4  camera_local; // the eye (w = 1) or the unit direction toward it (w = 0)
+};
+
+// Marches the ray of this fragment and writes gl_FragDepth; a miss is discarded.
+Sdf_march_hit erhe_sdf_march()
+{
+    Sdf_march_hit hit;
     vec3  box_min      = sdf_draw.box_min_step.xyz;
     vec3  box_max      = sdf_draw.box_max_shrink.xyz;
     float step_scale   = sdf_draw.box_min_step.w;
-    vec3  center       = 0.5 * (box_min + box_max);
-    vec3  half_extents = 0.5 * (box_max - box_min) - vec3(sdf_draw.box_max_shrink.w);
-    vec4  camera_local = sdf_draw.camera_local;
+    hit.center         = 0.5 * (box_min + box_max);
+    hit.half_extents   = 0.5 * (box_max - box_min) - vec3(sdf_draw.box_max_shrink.w);
+    hit.camera_local   = sdf_draw.camera_local;
     int   max_steps    = int(sdf_draw.depth_mode.z);
 
     // The ray through this fragment, as a line through erhe_sdf_v_local; t < 0 is toward the camera.
+    vec4 camera_local = hit.camera_local;
     vec3 rd = (camera_local.w > 0.5) ? normalize(erhe_sdf_v_local - camera_local.xyz) : -normalize(camera_local.xyz);
+    hit.rd = rd;
 
     // The near plane in local space, positive in front of it: the clip-space near
     // condition (z >= -w, z >= 0, or z <= w reversed) as a combination of clip rows.
     mat4  clip_from_local = sdf_draw.clip_from_local;
-    vec4  row_z           = vec4(clip_from_local[0].z, clip_from_local[1].z, clip_from_local[2].z, clip_from_local[3].z);
-    vec4  row_w           = vec4(clip_from_local[0].w, clip_from_local[1].w, clip_from_local[2].w, clip_from_local[3].w);
     bool  reverse_depth   = (sdf_draw.depth_mode.y > 0.5);
-    vec4  near_plane      = reverse_depth ? (row_w - row_z) : ((sdf_draw.depth_mode.x > 0.5) ? (row_w + row_z) : row_z);
-    float near_rate       = dot(near_plane.xyz, rd);
-    float near_offset     = dot(near_plane, vec4(erhe_sdf_v_local, 1.0));
-    if ((near_rate <= 0.0) && (near_offset < 0.0)) {
-        discard; // the whole ray lies behind the near plane
+#if defined(ERHE_SDF_RAYMARCH_CASTER)
+    // A depth clamped pass keeps the casters in front of its near plane (doc/erhe/shadows.md "Shadow pass mechanics").
+    bool  clip_near       = (sdf_draw.caster_mode.x < 0.5);
+#else
+    const bool clip_near  = true;
+#endif
+    float t_near_plane    = -1.0e30;
+    if (clip_near) {
+        vec4  row_z       = vec4(clip_from_local[0].z, clip_from_local[1].z, clip_from_local[2].z, clip_from_local[3].z);
+        vec4  row_w       = vec4(clip_from_local[0].w, clip_from_local[1].w, clip_from_local[2].w, clip_from_local[3].w);
+        vec4  near_plane  = reverse_depth ? (row_w - row_z) : ((sdf_draw.depth_mode.x > 0.5) ? (row_w + row_z) : row_z);
+        float near_rate   = dot(near_plane.xyz, rd);
+        float near_offset = dot(near_plane, vec4(erhe_sdf_v_local, 1.0));
+        if ((near_rate <= 0.0) && (near_offset < 0.0)) {
+            discard; // the whole ray lies behind the near plane
+        }
+        t_near_plane = (near_rate > 0.0) ? (-near_offset / near_rate) : -1.0e30;
     }
-    float t_near_plane = (near_rate > 0.0) ? (-near_offset / near_rate) : -1.0e30;
 
     vec3  inv_rd = 1.0 / rd;
     vec3  t0     = (box_min - erhe_sdf_v_local) * inv_rd;
@@ -141,15 +182,15 @@ void erhe_sdf_raymarch_surface()
 
     vec3  ro           = erhe_sdf_v_local + rd * t_near;
     float march_length = t_far - t_near;
-    float extent       = length(box_max - box_min);
-    float epsilon      = 1.0e-4 * extent;
+    hit.extent         = length(box_max - box_min);
+    hit.epsilon        = 1.0e-4 * hit.extent;
     float t            = 0.0;
-    bool  hit          = false;
+    bool  found        = false;
     vec2  value        = vec2(0.0);
     for (int i = 0; i < max_steps; ++i) {
-        value = erhe_sdf_bounded_map(ro + rd * t, center, half_extents);
-        if (value.x < epsilon * (1.0 + t)) {
-            hit = true;
+        value = erhe_sdf_bounded_map(ro + rd * t, hit.center, hit.half_extents);
+        if (value.x < hit.epsilon * (1.0 + t)) {
+            found = true;
             break;
         }
         t += value.x * step_scale;
@@ -157,25 +198,31 @@ void erhe_sdf_raymarch_surface()
             break;
         }
     }
-    if (!hit) {
+    if (!found) {
         discard;
     }
 
-    vec3 p    = ro + rd * t;
-    vec4 clip = clip_from_local * vec4(p, 1.0);
-    if (clip.w <= 0.0) {
+    hit.p     = ro + rd * t;
+    hit.t     = t;
+    hit.value = value;
+    hit.clip  = clip_from_local * vec4(hit.p, 1.0);
+    if (hit.clip.w <= 0.0) {
         discard;
     }
-    float z     = clip.z / clip.w;
+    float z     = hit.clip.z / hit.clip.w;
     float depth = (sdf_draw.depth_mode.x > 0.5) ? (0.5 * z + 0.5) : z;
     if (reverse_depth ? (depth < 0.0) : (depth > 1.0)) {
         discard; // past the far plane
     }
-    gl_FragDepth = clamp(depth, 0.0, 1.0); // a hit on the near plane may round past it
+    gl_FragDepth = clamp(depth, 0.0, 1.0); // a hit on the near plane may round past it; a depth clamped one does
+    return hit;
+}
 
-    // Central differences; one map call site in a loop, so a large sdf_map (a grid leaf) is inlined once.
-    float e = 1.0e-3 * extent;
-    vec3  n = vec3(0.0);
+// The local gradient of the function by central differences of step e; one map call site in a loop, so a large
+// sdf_map (a grid leaf) is inlined once.
+vec3 erhe_sdf_gradient(vec3 p, vec3 center, vec3 half_extents, float e)
+{
+    vec3 n = vec3(0.0);
     for (int i = 0; i < 6; ++i) {
         int   axis      = i >> 1;
         float direction = ((i & 1) == 0) ? 1.0 : -1.0;
@@ -183,8 +230,54 @@ void erhe_sdf_raymarch_surface()
         offset[axis] = direction * e;
         n[axis] += direction * erhe_sdf_bounded_map(p + offset, center, half_extents).x;
     }
+    return n;
+}
+
+// The march started inside the solid: the hit is a near-plane cap, which has no function normal.
+bool erhe_sdf_is_near_cut(Sdf_march_hit hit)
+{
+    return (hit.t == 0.0) && (hit.value.x < 0.0);
+}
+
+#if defined(ERHE_VARIANT_SHADOW_CUBE)
+// The point cube caster: the radial distance from the light, on this texel's centre ray, of the plane of the SDF
+// normal through the hit, or the hit's own distance if farther (doc/erhe/point_light_shadows.md "Stored distance").
+// The face's eye is the light, so camera_local is the light position.
+float erhe_sdf_raymarch_cube_caster_value()
+{
+    Sdf_march_hit hit = erhe_sdf_march();
+    vec3  light_to_caster  = mat3(sdf_draw.world_from_local) * (hit.p - hit.camera_local.xyz);
+    vec3  n                = erhe_sdf_gradient(hit.p, hit.center, hit.half_extents, 1.0e-3 * hit.extent);
+    float n_length         = length(n);
+    vec3  centre           = get_point_shadow_texel_centre(light_to_caster, light_control_block.shadow_map_resolution);
+    vec3  centre_direction = normalize(centre);
+    float stored_distance  = length(light_to_caster);
+    if ((n_length > 0.0) && !erhe_sdf_is_near_cut(hit)) {
+        vec3  plane_normal = normalize(mat3(sdf_draw.normal_from_local) * (n / n_length));
+        float centre_cos   = abs(dot(plane_normal, centre_direction));
+        if (centre_cos >= erhe_point_shadow_plane_cos_min) {
+            stored_distance = max(abs(dot(plane_normal, light_to_caster)) / centre_cos, stored_distance);
+        }
+    }
+    return stored_distance;
+}
+#endif
+
+#if !defined(ERHE_SDF_RAYMARCH_CASTER)
+// Marches the ray of this fragment and fills the surface globals; a miss is discarded. Called first in main().
+void erhe_sdf_raymarch_surface()
+{
+    Sdf_march_hit hit = erhe_sdf_march();
+    vec3  p            = hit.p;
+    vec3  rd           = hit.rd;
+    float t            = hit.t;
+    vec4  clip         = hit.clip;
+    vec4  camera_local = hit.camera_local;
+    float extent       = hit.extent;
+
+    vec3  n           = erhe_sdf_gradient(p, hit.center, hit.half_extents, 1.0e-3 * extent);
     float n_length    = length(n);
-    bool  near_cut    = (t == 0.0) && (value.x < 0.0); // the march started inside the solid: a near-plane cap
+    bool  near_cut    = erhe_sdf_is_near_cut(hit);
     bool  has_normal  = (n_length > 0.0) && !near_cut;
     vec3  local_n     = has_normal ? (n / n_length) : -rd;
 
@@ -201,7 +294,7 @@ void erhe_sdf_raymarch_surface()
     }
     v_position = sdf_draw.world_from_local * vec4(p, 1.0);
 #if !defined(ERHE_SHADOW_NORMAL_OFFSET)
-    v_position_rounding = epsilon * (1.0 + t) * sdf_draw.depth_mode.w;
+    v_position_rounding = hit.epsilon * (1.0 + t) * sdf_draw.depth_mode.w;
 #endif
     v_N = world_n;
 
@@ -229,8 +322,9 @@ void erhe_sdf_raymarch_surface()
         ? vec4(world_n, 0.0)
         : (has_normal ? vec4(world_n, (2.0 * sqrt(3.0) * tap_error) / n_length) : vec4(0.0));
 
-    int id = clamp(int(round(value.y)), 0, 7);
+    int id = clamp(int(round(hit.value.y)), 0, 7);
     v_material_index = sdf_draw.material_slots[id >> 2][id & 3];
 }
+#endif // !ERHE_SDF_RAYMARCH_CASTER
 
 #endif // ERHE_SDF_RAYMARCH_GLSL

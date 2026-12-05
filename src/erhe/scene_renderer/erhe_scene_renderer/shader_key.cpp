@@ -1,5 +1,6 @@
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
+#include "erhe_scene_renderer/shadow_extra_casters.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
@@ -1061,6 +1062,19 @@ auto make_sdf_raymarch_key(
 
     // The kernel takes screen derivatives of the normal, which a marched hit has not.
     key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(Specular_anti_aliasing::off));
+    return key;
+}
+
+auto make_sdf_raymarch_caster_key(const Shadow_extra_caster_map map) -> Shader_key
+{
+    // As the mesh casters' keys: no environment axis; the march reads no material.
+    Shader_key key{};
+    key.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+    switch (map) {
+        case Shadow_extra_caster_map::map_2d:    key.set(Shader_bool::VARIANT_DEPTH_ONLY,  true); break;
+        case Shadow_extra_caster_map::cube_face: key.set(Shader_bool::VARIANT_SHADOW_CUBE, true); break;
+        default: ERHE_FATAL("bad Shadow_extra_caster_map"); break;
+    }
     return key;
 }
 

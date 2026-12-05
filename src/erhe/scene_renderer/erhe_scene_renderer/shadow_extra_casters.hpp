@@ -39,7 +39,8 @@ public:
     erhe::math::Viewport                           scissor{};
     Shadow_extra_caster_map                        map{Shadow_extra_caster_map::map_2d};
     erhe::scene::Light_type                        light_type{erhe::scene::Light_type::directional};
-    // map_2d: the pass's light projection (Light_projection_transforms::clip_from_world).
+    // map_2d: the pass's light projection (Light_projection_transforms::clip_from_world); cube_face: the face
+    // camera's, with the face's conventions.
     glm::mat4                                      clip_from_world{1.0f};
     // cube_face: the light position, the face (+X -X +Y -Y +Z -Z) and the light range.
     glm::vec3                                      light_position{0.0f};

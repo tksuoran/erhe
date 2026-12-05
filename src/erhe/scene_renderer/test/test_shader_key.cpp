@@ -13,6 +13,7 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/skin.hpp"
 #include "erhe_scene_renderer/draw_list_key.hpp"
+#include "erhe_scene_renderer/shadow_extra_casters.hpp"
 #include "scene_renderer_test_logging.hpp"
 
 #include <gtest/gtest.h>
@@ -835,6 +836,35 @@ TEST(Shader_key, sdf_raymarch_key_rejects_multiview)
     environment.set(Shader_int::SHADER_MULTIVIEW_COUNT, 2u);
     const Material* const materials[] = {material.get()};
     EXPECT_DEATH((void)make_sdf_raymarch_key(environment, materials), "");
+}
+
+// The caster forms: the SDF axis with exactly one caster axis, the map's; no other axis of the default key moves.
+TEST(Shader_key, sdf_raymarch_caster_keys)
+{
+    using erhe::scene_renderer::Shadow_extra_caster_map;
+    using erhe::scene_renderer::make_sdf_raymarch_caster_key;
+    const Shader_key map_2d    = make_sdf_raymarch_caster_key(Shadow_extra_caster_map::map_2d);
+    const Shader_key cube_face = make_sdf_raymarch_caster_key(Shadow_extra_caster_map::cube_face);
+
+    Shader_key expected_2d{};
+    expected_2d.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+    expected_2d.set(Shader_bool::VARIANT_DEPTH_ONLY,   true);
+    Shader_key expected_cube{};
+    expected_cube.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+    expected_cube.set(Shader_bool::VARIANT_SHADOW_CUBE,  true);
+    EXPECT_EQ(map_2d,    expected_2d);
+    EXPECT_EQ(cube_face, expected_cube);
+    EXPECT_NE(map_2d.get_hash(), cube_face.get_hash());
+
+    for (const Shader_key* key : { &map_2d, &cube_face }) {
+        EXPECT_TRUE (has_define(*key, "ERHE_VARIANT_SDF_RAYMARCH"));
+        EXPECT_FALSE(has_define(*key, "ERHE_VARIANT_SHADOW_DISTANCE"));
+        EXPECT_FALSE(has_define(*key, "ERHE_VARIANT_SHADOW_TINT"));
+    }
+    EXPECT_TRUE (has_define(map_2d,    "ERHE_VARIANT_DEPTH_ONLY"));
+    EXPECT_FALSE(has_define(map_2d,    "ERHE_VARIANT_SHADOW_CUBE"));
+    EXPECT_TRUE (has_define(cube_face, "ERHE_VARIANT_SHADOW_CUBE"));
+    EXPECT_FALSE(has_define(cube_face, "ERHE_VARIANT_DEPTH_ONLY"));
 }
 
 namespace {

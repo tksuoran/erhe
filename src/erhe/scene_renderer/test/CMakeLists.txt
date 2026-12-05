@@ -74,6 +74,7 @@ if (TARGET erhe::gpu_test_support)
         test_pvs_disocclusion_cases.hpp
         test_pvs_disocclusion_gpu.cpp
         test_sdf_lit_gpu.cpp
+        test_sdf_shadow_gpu.cpp
         test_shadow_extra_caster_gpu.cpp
         test_shadow_gpu.cpp
         test_shadow_tint_gpu.cpp

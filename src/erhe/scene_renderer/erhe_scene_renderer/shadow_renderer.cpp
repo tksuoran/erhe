@@ -1809,6 +1809,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                                 .scissor                 = parameters.point_shadow_viewport,
                                 .map                     = Shadow_extra_caster_map::cube_face,
                                 .light_type              = erhe::scene::Light_type::point,
+                                .clip_from_world         = lpt->projection.clip_from_node_transform(parameters.point_shadow_viewport, parameters.reverse_depth, parameters.depth_range, cube_conventions).get_matrix() * face_transform.get_inverse_matrix(),
                                 .light_position          = light_pos,
                                 .face                    = face,
                                 .range                   = parameters.light_set.get_lights()[light_slot].get_range(),

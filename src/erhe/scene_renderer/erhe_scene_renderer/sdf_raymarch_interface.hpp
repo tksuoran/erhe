@@ -21,6 +21,7 @@ public:
     std::size_t box_max_shrink   {0}; // vec4
     std::size_t depth_mode       {0}; // vec4 x: depth range, y: reverse depth, z: step budget, w: largest node scale
     std::size_t material_slots   {0}; // uvec4[2], the material slot of each id 0 - 7
+    std::size_t caster_mode      {0}; // vec4 x: 1 when a shadow caster pass depth clamps; read by the caster forms only
 };
 
 // The blocks of the VARIANT_SDF_RAYMARCH variant of the standard shader

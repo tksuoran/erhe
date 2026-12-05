@@ -532,10 +532,14 @@ casters, tint casters included; distance technique layers draw none. A
 draw-list cube face with no surviving entry is skipped only when no extra
 bound reaches the light's range sphere. The pass's binds stay in place;
 the caster binds its own pipeline from the pass's render pass and
-occluder blend. A pass whose extra casters answer `pending` is stored as
+occluder blend; a cube face pass also carries the face camera's
+`clip_from_world` (with the cube conventions). A pass whose extra casters answer `pending` is stored as
 not kept (also replacing an older kept entry of that pass), so it is
 drawn again next frame. An extra caster behind a tint caster does not
 stop that tint caster's write into the tint map.
+`Sdf_shadow.matches_mesh` (`erhe_scene_renderer_gpu_tests`) checks the
+SDF caster forms of `doc/erhe/shader_variants.md` "SDF raymarch" against a
+mesh caster for directional (also depth clamped), spot and point lights.
 
 ### Shadow fit cache
 

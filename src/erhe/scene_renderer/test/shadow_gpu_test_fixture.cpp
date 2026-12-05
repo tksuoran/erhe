@@ -52,6 +52,7 @@ auto c_str(const Shadow_light_kind light_kind) -> const char*
     switch (light_kind) {
         case Shadow_light_kind::directional: return "directional";
         case Shadow_light_kind::spot:        return "spot";
+        case Shadow_light_kind::point:       return "point";
         default:                             return "?";
     }
 }
@@ -108,9 +109,9 @@ auto Shadow_pose::get_world_from_station() const -> glm::mat4
 auto describe(const Shadow_light_kind light_kind, const Shadow_pose& pose) -> std::string
 {
     const std::string frame = fmt::format("frame angle {}", pose.frame_angle);
-    return (light_kind == Shadow_light_kind::spot)
-        ? fmt::format("spot height {} {}", pose.spot_height, frame)
-        : fmt::format("directional shadow range {} {}", pose.shadow_range, frame);
+    return (light_kind == Shadow_light_kind::directional)
+        ? fmt::format("directional shadow range {} {}", pose.shadow_range, frame)
+        : fmt::format("{} height {} {}", c_str(light_kind), pose.spot_height, frame);
 }
 
 auto Shadow_tie_result::total_failing() const -> int
@@ -268,6 +269,10 @@ void Shadow_gpu_test::TearDown()
     m_distance_map.reset();
     m_tint_map.reset();
     m_tint_depth_map.reset();
+    m_point_cube_render_passes.clear();
+    m_point_cube_map.reset();
+    m_point_cube_depth.reset();
+    m_light_projections.shadow_cube_texture.reset();
     m_light_projections.shadow_tint_texture.reset();
     m_light_projections.shadow_tint_depth_texture.reset();
     m_light.reset();
@@ -386,6 +391,61 @@ void Shadow_gpu_test::add_box(const glm::vec3& min_corner, const glm::vec3& max_
     flush_meshes();
 }
 
+void Shadow_gpu_test::add_sphere(const glm::vec3& center, const float radius, const int slices, const int stacks)
+{
+    erhe::primitive::Triangle_soup soup{};
+    soup.vertex_format = erhe::dataformat::Vertex_format{
+        erhe::dataformat::Vertex_stream{
+            0,
+            {
+                {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::position, 0},
+                {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::normal,   0},
+                {erhe::dataformat::Format::format_32_vec4_float, erhe::dataformat::Vertex_attribute_usage::color,    0}
+            }
+        }
+    };
+    for (int i = 0; i <= stacks; ++i) {
+        const float theta = glm::pi<float>() * static_cast<float>(i) / static_cast<float>(stacks);
+        for (int j = 0; j <= slices; ++j) {
+            const float     phi      = glm::two_pi<float>() * static_cast<float>(j) / static_cast<float>(slices);
+            const glm::vec3 normal{std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi)};
+            const glm::vec3 position = center + (radius * normal);
+            const float vertex[10] = { position.x, position.y, position.z, normal.x, normal.y, normal.z, 1.0f, 1.0f, 1.0f, 1.0f };
+            const std::size_t offset = soup.vertex_data.size();
+            soup.vertex_data.resize(offset + sizeof(vertex));
+            std::memcpy(soup.vertex_data.data() + offset, vertex, sizeof(vertex));
+        }
+    }
+    // Counter-clockwise seen from outside.
+    for (int i = 0; i < stacks; ++i) {
+        for (int j = 0; j < slices; ++j) {
+            const uint32_t a = static_cast<uint32_t>((i * (slices + 1)) + j);
+            const uint32_t b = static_cast<uint32_t>(((i + 1) * (slices + 1)) + j);
+            const uint32_t c = b + 1u;
+            const uint32_t d = a + 1u;
+            for (const uint32_t index : { a, c, b, a, d, c }) {
+                soup.index_data.push_back(index);
+            }
+        }
+    }
+    std::optional<erhe::primitive::Buffer_mesh> buffer_mesh = erhe::primitive::build_buffer_mesh_from_triangle_soup(
+        soup,
+        m_mesh_memory->make_primitive_buffer_info()
+    );
+    ASSERT_TRUE(buffer_mesh.has_value()) << "sphere mesh build failed";
+    std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>("caster sphere");
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh.value())), m_material);
+    mesh->set_value(erhe::scene::Mesh::shadow_cast_property, true);
+    mesh->set_world_from_node(m_world_from_station);
+    m_meshes.push_back(mesh);
+    flush_meshes();
+}
+
+void Shadow_gpu_test::remove_casters()
+{
+    m_meshes.resize(1);
+}
+
 auto Shadow_gpu_test::make_material(const erhe::primitive::Material_create_info& create_info) -> std::shared_ptr<erhe::primitive::Material>
 {
     std::shared_ptr<erhe::primitive::Material> material = std::make_shared<erhe::primitive::Material>(create_info);
@@ -408,7 +468,9 @@ void Shadow_gpu_test::set_light(const Shadow_light_kind light_kind, const Shadow
 
     m_light = std::make_shared<erhe::scene::Light>(c_str(light_kind));
     m_light->set_light_type(
-        (light_kind == Shadow_light_kind::spot) ? erhe::scene::Light_type::spot : erhe::scene::Light_type::directional
+        (light_kind == Shadow_light_kind::spot)
+            ? erhe::scene::Light_type::spot
+            : ((light_kind == Shadow_light_kind::point) ? erhe::scene::Light_type::point : erhe::scene::Light_type::directional)
     );
     m_light->set_color      (glm::vec3{1.0f, 1.0f, 1.0f});
     m_light->set_intensity  (1.0f);
@@ -419,7 +481,7 @@ void Shadow_gpu_test::set_light(const Shadow_light_kind light_kind, const Shadow
     m_light->set_outer_spot_angle(0.5f * glm::pi<float>());
     m_light->set_cast_shadow(true);
     // Straight down onto the plane: node +Z (the direction toward the light)
-    // is world +Y. Position matters for the spot light only.
+    // is world +Y. Position matters for the spot and point lights only.
     m_light->set_world_from_node(
         m_world_from_station *
         erhe::math::create_look_at(glm::vec3{0.0f, pose.spot_height, 0.0f}, glm::vec3{0.0f, 0.0f, 0.0f}, glm::vec3{0.0f, 0.0f, -1.0f})
@@ -441,6 +503,9 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
     m_distance_map.reset();
     m_tint_map.reset();
     m_tint_depth_map.reset();
+    m_point_cube_render_passes.clear();
+    m_point_cube_map.reset();
+    m_point_cube_depth.reset();
     m_shadow_map_format = settings.depth_format;
     m_shadow_technique  = settings.technique;
     const bool use_distance = (settings.technique == Shadow_technique_case::distance);
@@ -575,6 +640,75 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
     descriptor.debug_label                     = erhe::utility::Debug_label{"shadow test map pass"};
     m_shadow_render_passes.push_back(std::make_unique<erhe::graphics::Render_pass>(graphics_device, descriptor));
 
+    // A point light: its cube, as the editor's Shadow_render_node allocates it
+    // (doc/erhe/point_light_shadows.md "Storage and passes"), with the tint maps off.
+    const bool point_light = (m_light->get_light_type() == erhe::scene::Light_type::point);
+    if (point_light) {
+        ASSERT_FALSE(settings.tint) << "the fixture's point cube has no tint maps";
+        m_point_cube_map = std::make_shared<erhe::graphics::Texture>(
+            graphics_device,
+            erhe::graphics::Texture_create_info{
+                .device            = graphics_device,
+                .usage_mask        =
+                    erhe::graphics::Image_usage_flag_bit_mask::color_attachment |
+                    erhe::graphics::Image_usage_flag_bit_mask::sampled |
+                    erhe::graphics::Image_usage_flag_bit_mask::transfer_dst,
+                .type              = erhe::graphics::Texture_type::texture_cube_map_array,
+                .pixelformat       = erhe::dataformat::Format::format_32_scalar_float,
+                .width             = settings.resolution,
+                .height            = settings.resolution,
+                .depth             = 1,
+                .array_layer_count = 6,
+                .debug_label       = erhe::utility::Debug_label{"shadow test point cube"}
+            }
+        );
+        m_point_cube_depth = std::make_shared<erhe::graphics::Texture>(
+            graphics_device,
+            erhe::graphics::Texture_create_info{
+                .device      = graphics_device,
+                .usage_mask  = erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment,
+                .type        = erhe::graphics::Texture_type::texture_2d,
+                .pixelformat = settings.depth_format,
+                .width       = settings.resolution,
+                .height      = settings.resolution,
+                .debug_label = erhe::utility::Debug_label{"shadow test point cube depth"}
+            }
+        );
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                command_buffer.transition_texture_layout(*m_point_cube_map,   erhe::graphics::Image_layout::shader_read_only_optimal);
+                command_buffer.transition_texture_layout(*m_point_cube_depth, erhe::graphics::Image_layout::depth_stencil_attachment_optimal);
+            }
+        );
+        for (unsigned int face = 0; face < 6; ++face) {
+            erhe::graphics::Render_pass_descriptor face_descriptor{};
+            face_descriptor.color_attachments[0].texture        = m_point_cube_map.get();
+            face_descriptor.color_attachments[0].texture_level  = 0;
+            face_descriptor.color_attachments[0].texture_layer  = face;
+            face_descriptor.color_attachments[0].load_action    = erhe::graphics::Load_action::Clear;
+            face_descriptor.color_attachments[0].store_action   = erhe::graphics::Store_action::Store;
+            face_descriptor.color_attachments[0].usage_before   = shadow_map_sampled;
+            face_descriptor.color_attachments[0].layout_before  = erhe::graphics::Image_layout::shader_read_only_optimal;
+            face_descriptor.color_attachments[0].usage_after    = shadow_map_sampled;
+            face_descriptor.color_attachments[0].layout_after   = erhe::graphics::Image_layout::shader_read_only_optimal;
+            face_descriptor.color_attachments[0].clear_value[0] = 1.0e30;
+            face_descriptor.depth_attachment.texture            = m_point_cube_depth.get();
+            face_descriptor.depth_attachment.texture_level      = 0;
+            face_descriptor.depth_attachment.texture_layer      = 0;
+            face_descriptor.depth_attachment.load_action        = erhe::graphics::Load_action::Clear;
+            face_descriptor.depth_attachment.store_action       = erhe::graphics::Store_action::Dont_care;
+            face_descriptor.depth_attachment.usage_before       = erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment;
+            face_descriptor.depth_attachment.layout_before      = erhe::graphics::Image_layout::depth_stencil_attachment_optimal;
+            face_descriptor.depth_attachment.usage_after        = erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment;
+            face_descriptor.depth_attachment.layout_after       = erhe::graphics::Image_layout::depth_stencil_attachment_optimal;
+            face_descriptor.depth_attachment.clear_value[0]     = reverse_depth ? 0.0 : 1.0;
+            face_descriptor.render_target_width                 = settings.resolution;
+            face_descriptor.render_target_height                = settings.resolution;
+            face_descriptor.debug_label                         = erhe::utility::Debug_label{fmt::format("shadow test point cube face {}", face)};
+            m_point_cube_render_passes.push_back(std::make_unique<erhe::graphics::Render_pass>(graphics_device, face_descriptor));
+        }
+    }
+
     const erhe::math::Coordinate_conventions conventions = graphics_device.get_info().coordinate_conventions;
     const erhe::math::Viewport view_viewport  {0, 0, c_view_size, c_view_size};
     const erhe::math::Viewport shadow_viewport{0, 0, settings.resolution, settings.resolution};
@@ -611,6 +745,9 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
                     .use_distance          = use_distance,
                     .tint_texture          = m_tint_map,
                     .tint_depth_texture    = m_tint_depth_map,
+                    .point_cube_texture       = m_point_cube_map,
+                    .point_cube_render_passes = point_light ? &m_point_cube_render_passes : nullptr,
+                    .point_shadow_viewport    = point_light ? shadow_viewport : erhe::math::Viewport{},
                     .extra_casters         = settings.extra_casters
                 }
             );

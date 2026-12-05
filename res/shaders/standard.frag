@@ -640,7 +640,7 @@ float erhe_shadow_distance_caster_value()
 }
 #endif
 
-#if defined(ERHE_VARIANT_SHADOW_CUBE)
+#if defined(ERHE_VARIANT_SHADOW_CUBE) && !defined(ERHE_VARIANT_SDF_RAYMARCH)
 // Omnidirectional point-light shadow caster: store the radial distance
 // from the light, on this texel's centre ray, of the caster's plane into
 // the R32F cube face (doc/erhe/point_light_shadows.md "Stored distance").
@@ -690,7 +690,15 @@ float erhe_shadow_cube_caster_value()
 void main()
 {
 #if defined(ERHE_VARIANT_SDF_RAYMARCH)
+#  if defined(ERHE_VARIANT_SHADOW_CUBE)
+    out_color = vec4(erhe_sdf_raymarch_cube_caster_value());
+    return;
+#  elif defined(ERHE_VARIANT_DEPTH_ONLY)
+    erhe_sdf_march(); // writes gl_FragDepth
+    return;
+#  else
     erhe_sdf_raymarch_surface();
+#  endif
 #endif
 
 #if ERHE_OVERDRAW == ERHE_OVERDRAW_RASTERIZED
@@ -738,7 +746,7 @@ void main()
     return;
 #endif
 
-#if defined(ERHE_VARIANT_SHADOW_CUBE) && !defined(ERHE_VARIANT_SHADOW_TINT)
+#if defined(ERHE_VARIANT_SHADOW_CUBE) && !defined(ERHE_VARIANT_SHADOW_TINT) && !defined(ERHE_VARIANT_SDF_RAYMARCH)
     out_color = vec4(erhe_shadow_cube_caster_value());
     return;
 #endif

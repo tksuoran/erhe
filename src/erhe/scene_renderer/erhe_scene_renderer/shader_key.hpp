@@ -596,4 +596,10 @@ public:
     std::span<const erhe::primitive::Material* const> materials
 ) -> Shader_key;
 
+enum class Shadow_extra_caster_map : unsigned int;
+
+// The key of a raymarched SDF shadow caster (doc/erhe/shader_variants.md "SDF raymarch"): VARIANT_SDF_RAYMARCH with
+// VARIANT_DEPTH_ONLY for a 2D map, with VARIANT_SHADOW_CUBE for a point cube face. No material axis.
+[[nodiscard]] auto make_sdf_raymarch_caster_key(Shadow_extra_caster_map map) -> Shader_key;
+
 } // namespace erhe::scene_renderer
