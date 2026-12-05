@@ -88,14 +88,14 @@ def stained_glass(c):
         (0.50, [0.10, 0.60, 0.20, 1.0]),
         (0.75, [0.10, 0.30, 0.85, 1.0]),
         (1.00, [0.55, 0.10, 0.70, 1.0])])})
-    lead = g.add("blend", {"blend_type": 2, "amount": 1.0})  # multiply lead lines over color
+    lead = g.add("blend", {"blend_type1": 2, "amount1": 1.0})  # multiply lead lines over color
     out = g.add("output", {"name": "Stained Glass", "size": 1024})
     g.link(cells, edges)          # slot 0: distance field
     g.link(cells, color, src_slot=1)  # slot 1: per-cell random value
-    g.link(color, lead)
+    g.link(color, lead, dst_slot=1)
     edges_rgba = g.add("ensure_rgba")
     g.link(edges, edges_rgba)
-    g.link(edges_rgba, lead, dst_slot=1)
+    g.link(edges_rgba, lead)
     g.link(lead, out, dst_slot=2)
     return "Stained Glass"
 

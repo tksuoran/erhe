@@ -350,8 +350,8 @@ NODE_SPECS = {
     "voronoi":             ([],                      ["f", "f", "rgb"], {"scale_x": 4.0, "randomness": 1.0}),
     "bricks":              ([],                      ["f"],    {"pattern": 0, "rows": 6.0, "columns": 3.0}),
     "shape":               ([],                      ["f"],    {"shape": 0, "sides": 6.0, "radius": 0.85}),
-    "fbm":                 ([],                      ["f"],    {"noise": 1, "scale_x": 4.0, "iterations": 5.0, "persistence": 0.5}),
-    "noise":               ([],                      ["f"],    {"size": 4, "density": 0.5}),
+    "fbm":                 (["f"],                   ["f"],    {"noise": 9, "scale_x": 2.0, "iterations": 5.0, "persistence": 0.5}),
+    "noise":               (["f"],                   ["f"],    {"size": 4, "density": 0.5}),
     "color_noise":         ([],                      ["rgb"],  {"size": 4}),
     "gradient":            ([],                      ["rgba"], {"repeat": 1.0, "rotate": 0.0, "mirror": False, "gradient": "GRADIENT"}),
     "circular_gradient":   ([],                      ["rgba"], {"repeat": 1.0, "mirror": False, "gradient": "GRADIENT"}),
@@ -361,10 +361,10 @@ NODE_SPECS = {
     "sine_wave":           ([],                      ["f"],    {"amplitude": 0.5, "frequency": 1.0, "phase": 0.0}),
     "truchet":             ([],                      ["f"],    {"shape": 0, "size": 4.0}),
     "weave":               (["f"],                   ["f", "f", "f"], {"columns": 4.0, "rows": 4.0, "width_x": 0.9, "width_y": 0.9, "stitch": 1.0}),
-    "blend":               (["rgba", "rgba"],        ["rgba"], {"blend_type": 2, "amount": 0.5}),
+    "blend":               (["rgba", "rgba", "f"],   ["rgba"], {"blend_type1": 0, "amount1": 0.5}),
     "colorize":            (["f"],                   ["rgba"], {"gradient": "GRADIENT"}),
     "curve":               (["rgba"],                ["rgba"], {"curve": "CURVE"}),
-    "transform":           (["rgba"],                ["rgba"], {"scale_x": 1.0, "scale_y": 1.0, "repeat": False}),
+    "transform":           (["rgba", "f", "f", "f", "f", "f"], ["rgba"], {"scale_x": 1.0, "scale_y": 1.0, "mode": 0}),
     "brightness_contrast": (["rgba"],                ["rgba"], {"brightness": 0.0, "contrast": 1.0}),
     "normal_map":          (["f"],                   ["rgb"],  {"amount": 0.5, "size": 9}),
     "blur":                (["rgba"],                ["rgba"], {"radius": 0.05}),
@@ -378,7 +378,7 @@ NODE_SPECS = {
     "swap_channels":       (["rgba"],                ["rgba"], {"out_r": 2, "out_g": 4, "out_b": 6, "out_a": 8}),
     "reroute":             (["rgba"],                ["rgba"], {}),
     "voronoi_triangle":    ([],                      ["f", "f", "rgb", "rgb", "rgb"], {"scale_x": 4.0, "randomness": 0.85}),
-    "wavelet_noise":       ([],                      ["f"],    {"type": 4, "scale_x": 4.0, "iterations": 3.0}),
+    "wavelet_noise":       ([],                      ["f"],    {"type": 0, "scale_x": 1.0, "iterations": 3.0}),
     "noise_anisotropic":   ([],                      ["f"],    {"scale_x": 4.0, "scale_y": 256.0, "smoothness": 1.0}),
     "noise_white":         ([],                      ["f"],    {"size": 11}),
     "perlin_color":        ([],                      ["rgb"],  {"scale_x": 4.0, "iterations": 3.0, "persistence": 0.5}),
@@ -538,7 +538,7 @@ def section_parameter_sweeps():
     sweep(shape, {"shape": 0, "sides": 3.0}, {"shape": 2, "sides": 8.0}, "shape enum/sides")
 
     blend = add_node("blend")["id"]
-    sweep(blend, {"blend_type": 0, "amount": 0.25}, {"blend_type": 5, "amount": 0.75}, "blend type/amount")
+    sweep(blend, {"blend_type1": 0, "amount1": 0.25}, {"blend_type1": 5, "amount1": 0.75}, "blend type/amount")
 
     # Gradient (colorize) and curve control-point data do not fit the scalar
     # sweep() helper; round-trip them with dedicated structural checks.
@@ -580,8 +580,8 @@ def section_parameter_sweeps():
           f"a={ca} b={cb} undo={c_undo} redo={c_redo}")
 
     tr = add_node("transform")["id"]
-    sweep(tr, {"translate_x": 0.0, "rotate": 0.0, "scale_x": 1.0, "repeat": False},
-              {"translate_x": 0.3, "rotate": 90.0, "scale_x": 2.0, "repeat": True}, "transform trs")
+    sweep(tr, {"translate_x": 0.0, "rotate": 0.0, "scale_x": 1.0, "mode": 0},
+              {"translate_x": 0.3, "rotate": 90.0, "scale_x": 2.0, "mode": 1}, "transform trs")
 
     bc = add_node("brightness_contrast")["id"]
     sweep(bc, {"brightness": -0.5, "contrast": 0.5}, {"brightness": 0.5, "contrast": 1.8}, "brightness/contrast")

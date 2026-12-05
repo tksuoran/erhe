@@ -132,7 +132,7 @@ CONNECTED_PARAMETERS = {
     "color_pick":       ({"threshold": 0.3, "falloff": 0.2}, "at threshold 0.01 and falloff 0 no noise texel is near the picked color"),
     "shape":            ({"shape": "Polygon"}, "the default Circle has no sides"),
     "rotate":           ({"rotate": 45.0}, "the center does not matter at rotation 0"),
-    "transform":        ({"rotate": 45.0}, "the extremes of Rotate, +-720 degrees, repeat rotation 0"),
+    "transform":        ({"rotate": 45.0, "translate_x": 0.3, "translate_y": 0.3}, "the extremes of Rotate, +-720 degrees, repeat rotation 0; the tx, ty and r maps scale Translate and Rotate, whose default is 0"),
     "scale":            ({"scale_x": 2.0, "scale_y": 2.0}, "the center does not matter at scale 1"),
     "supersample":      ({"size": 4}, "at the default size 2^9 the window is under a texel, so Count changes the average by under 3 LSB"),
     "crop":             ({"x1": -0.25, "x2": 0.25, "keep_aspect": True}, "the full default rectangle samples only inside, so the edge modes and the preview are unseen"),

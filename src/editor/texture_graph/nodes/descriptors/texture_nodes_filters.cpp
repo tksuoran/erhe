@@ -14,47 +14,159 @@ namespace {
 // Filters (with inputs)
 // ---------------------------------------------------------------------------
 
-// Blend - ported from Material Maker blend.mmg (MIT), its global as the blend chunk. The mask input is
-// dropped (opacity comes from the amount parameter only) and the "Linear Light"
-// mode is dropped because Material Maker ships no blend_linear_light function.
+// Blend - ported from Material Maker blend2.mmg (MIT).
 auto build_blend() -> Node_descriptor
 {
     Node_descriptor d{};
-    d.name   = "blend";
-    d.label  = "Blend";
+    d.name     = "blend";
+    d.label    = "Blend";
     d.category = "Filters";
-    d.includes = {&mm_include_blend()};
-    add_input(d, "s1", Value_type::rgba, "vec4($uv.x, 1.0, 1.0, 1.0)");
-    add_input(d, "s2", Value_type::rgba, "vec4(1.0, $uv.y, 1.0, 1.0)");
+    d.includes = {&mm_include_blend(), &mm_include_adjust_hsv()};
+    add_input(d, "b", Value_type::rgba, "vec4($uv.x, 1.0, 1.0, 1.0)");
+    add_input(d, "l1", Value_type::rgba, "vec4(1.0, $uv.y, 1.0, 1.0)");
+    add_input(d, "a1", Value_type::grayscale, "1.0");
     add_enum(
-        d, "blend_type", "Blend mode",
+        d, "blend_type1", "Blend mode",
         {
-            Enum_value{"Normal",     "normal"},
-            Enum_value{"Dissolve",   "dissolve"},
-            Enum_value{"Multiply",   "multiply"},
-            Enum_value{"Screen",     "screen"},
-            Enum_value{"Overlay",    "overlay"},
+            Enum_value{"Normal", "normal"},
+            Enum_value{"Dissolve", "dissolve"},
+            Enum_value{"Multiply", "multiply"},
+            Enum_value{"Screen", "screen"},
+            Enum_value{"Overlay", "overlay"},
             Enum_value{"Hard Light", "hard_light"},
             Enum_value{"Soft Light", "soft_light"},
-            Enum_value{"Burn",       "burn"},
-            Enum_value{"Dodge",      "dodge"},
-            Enum_value{"Lighten",    "lighten"},
-            Enum_value{"Darken",     "darken"},
+            Enum_value{"Burn", "burn"},
+            Enum_value{"Dodge", "dodge"},
+            Enum_value{"Lighten", "lighten"},
+            Enum_value{"Darken", "darken"},
             Enum_value{"Difference", "difference"},
-            Enum_value{"Additive",   "additive"},
-            Enum_value{"AddSub",     "addsub"}
+            Enum_value{"Additive", "additive"},
+            Enum_value{"AddSub", "addsub"},
+            Enum_value{"Linear Light", "linear_light"},
+            Enum_value{"Vivid Light", "vivid_light"},
+            Enum_value{"Pin Light", "pin_light"},
+            Enum_value{"Hard Mix", "hard_mix"},
+            Enum_value{"Exclusion", "exclusion"},
+            Enum_value{"Hue", "hue"},
+            Enum_value{"Saturation", "saturation"},
+            Enum_value{"Color", "color"},
+            Enum_value{"Value", "value"}
         },
-        2 // Multiply
+        0
     );
-    add_float(d, "amount", "Opacity", 0.5f, 0.0f, 1.0f, 0.01f);
+    add_float(d, "amount1", "Opacity", 0.5f, 0.0f, 1.0f, 0.01f);
+    d.global =
+        "float blend_linear_light_f(float c1, float c2) {\n"
+        "\treturn (c1 + 2.0 * c2) - 1.0;\n"
+        "}\n"
+        "\n"
+        "vec3 blend_linear_light(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "return opacity*vec3(blend_linear_light_f(c1.x, c2.x), blend_linear_light_f(c1.y, c2.y), blend_linear_light_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
+        "}\n"
+        "\n"
+        "float blend_vivid_light_f(float c1, float c2) {\n"
+        "\treturn (c1 < 0.5) ? 1.0 - (1.0 - c2) / (2.0 * c1) : c2 / (2.0 * (1.0 - c1));\n"
+        "}\n"
+        "\n"
+        "vec3 blend_vivid_light(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\treturn opacity*vec3(blend_vivid_light_f(c1.x, c2.x), blend_vivid_light_f(c1.y, c2.y), blend_vivid_light_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
+        "}\n"
+        "\n"
+        "float blend_pin_light_f( float c1, float c2) {\n"
+        "\treturn (2.0 * c1 - 1.0 > c2) ? 2.0 * c1 - 1.0 : ((c1 < 0.5 * c2) ? 2.0 * c1 : c2);\n"
+        "}\n"
+        "\n"
+        "vec3 blend_pin_light(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\treturn opacity*vec3(blend_pin_light_f(c1.x, c2.x), blend_pin_light_f(c1.y, c2.y), blend_pin_light_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
+        "}\n"
+        "\n"
+        "float blend_hard_mix_f(float c1, float c2) {\n"
+        "\treturn floor(c1 + c2);\n"
+        "}\n"
+        "\n"
+        "vec3 blend_hard_mix(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\t\treturn opacity*vec3(blend_hard_mix_f(c1.x, c2.x), blend_hard_mix_f(c1.y, c2.y), blend_hard_mix_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
+        "}\n"
+        "\n"
+        "float blend_exclusion_f(float c1, float c2) {\n"
+        "\treturn c1 + c2 - 2.0 * c1 * c2;\n"
+        "}\n"
+        "\n"
+        "vec3 blend_exclusion(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\treturn opacity*vec3(blend_exclusion_f(c1.x, c2.x), blend_exclusion_f(c1.y, c2.y), blend_exclusion_f(c1.z, c2.z)) + (1.0-opacity)*c2;\n"
+        "}\n"
+        "\n"
+        "vec3 blend_hue(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\tvec3 outcol = c2;\n"
+        "\n"
+        "\tvec3 hsv, hsv2, tmp;\n"
+        "\thsv2 = rgb_to_hsv(c1);\n"
+        "\n"
+        "\tif (hsv2.y != 0.0) {\n"
+        "\t\thsv = rgb_to_hsv(outcol);\n"
+        "\t\thsv.x = hsv2.x;\n"
+        "\t\ttmp = hsv_to_rgb(hsv);\n"
+        "\t\toutcol = mix(outcol, tmp, opacity);\n"
+        "\t}\n"
+        "\treturn outcol;\n"
+        "}\n"
+        "\n"
+        "vec3 blend_saturation(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\tfloat facm = 1.0 - opacity;\n"
+        "\n"
+        "\tvec3 outcol = c2;\n"
+        "\tvec3 hsv, hsv2;\n"
+        "\n"
+        "\thsv = rgb_to_hsv(outcol);\n"
+        "\n"
+        "\tif (hsv.y != 0.0) {\n"
+        "\t\thsv2 = rgb_to_hsv(c1);\n"
+        "\n"
+        "\t\thsv.y = facm * hsv.y + opacity * hsv2.y;\n"
+        "\t\toutcol = hsv_to_rgb(hsv);\n"
+        "\t}\n"
+        "\treturn outcol;\n"
+        "}\n"
+        "\n"
+        "vec3 blend_color(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\tfloat facm = 1.0 - opacity;\n"
+        "\n"
+        "\tvec3 outcol = c2;\n"
+        "\n"
+        "\tvec3 hsv, hsv2, tmp;\n"
+        "\thsv2 = rgb_to_hsv(c1);\n"
+        "\n"
+        "\tif (hsv2.y != 0.0) {\n"
+        "\t\thsv = rgb_to_hsv(outcol);\n"
+        "\t\thsv.x = hsv2.x;\n"
+        "\t\thsv.y = hsv2.y;\n"
+        "\t\ttmp = hsv_to_rgb(hsv);\n"
+        "\n"
+        "\t\toutcol = mix(outcol, tmp, opacity);\n"
+        "\t}\n"
+        "\treturn outcol;\n"
+        "}\n"
+        "\n"
+        "vec3 blend_value(vec2 uv, vec3 c1, vec3 c2, float opacity) {\n"
+        "\tfloat facm = 1.0 - opacity;\n"
+        "\n"
+        "\tvec3 hsv, hsv2;\n"
+        "\thsv = rgb_to_hsv(c2);\n"
+        "\thsv2 = rgb_to_hsv(c1);\n"
+        "\n"
+        "\thsv.z = facm * hsv.z + opacity * hsv2.z;\n"
+        "\treturn hsv_to_rgb(hsv);\n"
+        "}";
     d.code =
-        "vec4 $(name_uv)_s1 = $s1($uv);\n"
-        "vec4 $(name_uv)_s2 = $s2($uv);\n"
-        "float $(name_uv)_a = $amount;\n";
-    add_output(
-        d, Value_type::rgba,
-        "vec4(blend_$blend_type($uv, $(name_uv)_s1.rgb, $(name_uv)_s2.rgb, $(name_uv)_a*$(name_uv)_s1.a), min(1.0, $(name_uv)_s2.a+$(name_uv)_a*$(name_uv)_s1.a))"
-    );
+        "vec4 $(name_uv)_b = $b($uv);\n"
+        "vec4 $(name_uv)_l;\n"
+        "float $(name_uv)_a;\n"
+        "\n"
+        "$(name_uv)_l = $l1($uv);\n"
+        "$(name_uv)_a = $amount1*$a1($uv);\n"
+        "$(name_uv)_b = vec4(blend_$blend_type1($uv, $(name_uv)_l.rgb, $(name_uv)_b.rgb, $(name_uv)_a*$(name_uv)_l.a), min(1.0, $(name_uv)_b.a+$(name_uv)_a*$(name_uv)_l.a));\n"
+        "\n";
+    add_output(d, Value_type::rgba, "$(name_uv)_b"); // Output
     return d;
 }
 
@@ -112,37 +224,49 @@ auto build_curve() -> Node_descriptor
 }
 
 
-// Transform - global ported from Material Maker transform.mmg (MIT). The
-// optional per-channel map inputs (tx/ty/r/sx/sy) are dropped; the transform is
-// driven by the scalar parameters only.
+// Transform - ported from Material Maker transform2.mmg (MIT).
 auto build_transform() -> Node_descriptor
 {
     Node_descriptor d{};
-    d.name   = "transform";
-    d.label  = "Transform";
-    d.category = "Filters";
-    d.global =
-        "vec2 mm_transform(vec2 uv, vec2 translate, float rotate, vec2 scale, bool repeat) {\n"
-        "    vec2 rv;\n"
-        "    uv -= translate;\n"
-        "    uv -= vec2(0.5);\n"
-        "    rv.x = cos(rotate)*uv.x + sin(rotate)*uv.y;\n"
-        "    rv.y = -sin(rotate)*uv.x + cos(rotate)*uv.y;\n"
-        "    rv /= scale;\n"
-        "    rv += vec2(0.5);\n"
-        "    if (repeat) { return fract(rv); } else { return clamp(rv, vec2(0.0), vec2(1.0)); }\n"
-        "}\n";
-    add_input(d, "i", Value_type::rgba, "vec4($uv, 0.0, 1.0)");
-    add_float(d, "translate_x", "Translate X", 0.0f, -1.0f,   1.0f, 0.005f);
-    add_float(d, "translate_y", "Translate Y", 0.0f, -1.0f,   1.0f, 0.005f);
-    add_float(d, "rotate",      "Rotate",      0.0f, -720.0f, 720.0f, 0.5f);
-    add_float(d, "scale_x",     "Scale X",     1.0f,  0.0f,  50.0f, 0.005f);
-    add_float(d, "scale_y",     "Scale Y",     1.0f,  0.0f,  50.0f, 0.005f);
-    add_bool (d, "repeat",      "Repeat",      false);
-    add_output(
-        d, Value_type::rgba,
-        "$i(mm_transform($uv, vec2($translate_x, $translate_y), $rotate*0.01745329251, vec2($scale_x, $scale_y), $repeat))"
+    d.name     = "transform";
+    d.label    = "Transform";
+    d.category = "Transform";
+    add_input(d, "i1", Value_type::rgba, "vec4($uv, 0.0, 1.0)");
+    add_input(d, "tx", Value_type::grayscale, "1.0");
+    add_input(d, "ty", Value_type::grayscale, "1.0");
+    add_input(d, "r", Value_type::grayscale, "1.0");
+    add_input(d, "sx", Value_type::grayscale, "1.0");
+    add_input(d, "sy", Value_type::grayscale, "1.0");
+    add_float(d, "translate_x", "Translate X", 0.0f, -1.0f, 1.0f, 0.005f);
+    add_float(d, "translate_y", "Translate Y", 0.0f, -1.0f, 1.0f, 0.005f);
+    add_float(d, "rotate", "Rotate", 0.0f, -720.0f, 720.0f, 0.005f);
+    add_float(d, "scale_x", "Scale X", 1.0f, 0.0f, 50.0f, 0.005f);
+    add_float(d, "scale_y", "Scale Y", 1.0f, 0.0f, 50.0f, 0.005f);
+    add_enum(
+        d, "mode", "Mode",
+        {
+            Enum_value{"Clamp", "transform2_clamp"},
+            Enum_value{"Repeat", "fract"},
+            Enum_value{"Extend", ""}
+        },
+        0
     );
+    d.global =
+        "vec2 transform2_clamp(vec2 uv) {\n"
+        "\treturn clamp(uv, vec2(0.0), vec2(1.0));\n"
+        "}\n"
+        "\n"
+        "vec2 transform2(vec2 uv, vec2 translate, float rotate, vec2 scale) {\n"
+        " \tvec2 rv;\n"
+        "\tuv -= translate;\n"
+        "\tuv -= vec2(0.5);\n"
+        "\trv.x = cos(rotate)*uv.x + sin(rotate)*uv.y;\n"
+        "\trv.y = -sin(rotate)*uv.x + cos(rotate)*uv.y;\n"
+        "\trv /= scale;\n"
+        "\trv += vec2(0.5);\n"
+        "\treturn rv;\t\n"
+        "}";
+    add_output(d, Value_type::rgba, "$i1($mode(transform2($uv, vec2($translate_x*(2.0*$tx($uv)-1.0), $translate_y*(2.0*$ty($uv)-1.0)), $rotate*0.01745329251*(2.0*$r($uv)-1.0), vec2($scale_x*(2.0*$sx($uv)-1.0), $scale_y*(2.0*$sy($uv)-1.0)))))"); // Output#
     return d;
 }
 

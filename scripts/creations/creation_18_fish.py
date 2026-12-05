@@ -399,13 +399,13 @@ def scallop_height(g):
             "translate_y": stagger / SCALE_CELLS,
             "scale_x": 1.0 / SCALE_CELLS,
             "scale_y": 1.0 / SCALE_CELLS,
-            "repeat": True,
+            "mode": 1,  # Repeat
         })
         g.link(rgba, tile)
         grids.append(tile)
-    merge = g.add("blend", {"blend_type": 9, "amount": 1.0})  # lighten = max
-    g.link(grids[0], merge)
-    g.link(grids[1], merge, dst_slot=1)
+    merge = g.add("blend", {"blend_type1": 9, "amount1": 1.0})  # lighten = max
+    g.link(grids[0], merge, dst_slot=1)
+    g.link(grids[1], merge)
     grey = g.add("greyscale", {"mode": 4})  # max - undoes the vec3 spread
     g.link(merge, grey)
     return grey
@@ -430,9 +430,9 @@ def build_skin_graphs(c):
                                "iterations": 5.0})
         mottle_rgba = g.add("ensure_rgba")
         g.link(mottle, mottle_rgba)
-        mix = g.add("blend", {"blend_type": 6, "amount": 0.20})  # soft light
-        g.link(mottle_rgba, mix)         # s1: mottle layer
-        g.link(color, mix, dst_slot=1)   # s2: scale albedo base
+        mix = g.add("blend", {"blend_type1": 6, "amount1": 0.20})  # soft light
+        g.link(mottle_rgba, mix, dst_slot=1)  # l1: mottle layer
+        g.link(color, mix)  # b: scale albedo base
         out = g.add("output", {"name": ALBEDO_GRAPH, "size": 1024})
         g.link(mix, out, dst_slot=2)     # rgba slot
     if NORMAL_GRAPH not in existing:
@@ -633,10 +633,10 @@ def mandarin_maze_albedo(g, name, fbm_params, stops, speckle=None):
         else:
             layer = g.add("ensure_rgba")
             g.link(dots, layer)
-        mix = g.add("blend", {"blend_type": speckle["blend_type"],
-                              "amount": speckle["amount"]})
-        g.link(layer, mix)           # s1: speckle layer
-        g.link(top, mix, dst_slot=1)  # s2: maze base
+        mix = g.add("blend", {"blend_type1": speckle["blend_type"],
+                              "amount1": speckle["amount"]})
+        g.link(layer, mix, dst_slot=1)  # l1: speckle layer
+        g.link(top, mix)  # b: maze base
         top = mix
     out = g.add("output", {"name": name, "size": 1024})
     g.link(top, out, dst_slot=2)     # rgba slot
@@ -646,7 +646,7 @@ def mandarin_v3_albedo(g, name):
     """V3: vibrant layered composition (side-view reference). One shared fbm
     field feeds a VIVID blue colorize (base) and an alpha-masked orange-band
     colorize (labyrinth stripes with navy rims) composited with blend normal
-    - the blend node multiplies opacity by s1.alpha, so the colorize alpha
+    - the blend node multiplies opacity by the layer alpha, so the colorize alpha
     stops ARE the stripe mask. A linear-gradient node (alpha ramp along u)
     tints the head zone green-teal, voronoi distance-to-center makes
     scattered yellow spots, and the whole composite goes through warp driven
@@ -678,9 +678,9 @@ def mandarin_v3_albedo(g, name):
         (0.87, [0.0, 0.0, 0.0, 0.0]),
         (1.00, [0.0, 0.0, 0.0, 0.0])])})
     g.link(field, orange)
-    comp1 = g.add("blend", {"blend_type": 0, "amount": 1.0})  # normal
-    g.link(orange, comp1)            # s1: masked orange bands
-    g.link(base, comp1, dst_slot=1)  # s2: blue base
+    comp1 = g.add("blend", {"blend_type1": 0, "amount1": 1.0})  # normal
+    g.link(orange, comp1, dst_slot=1)  # l1: masked orange bands
+    g.link(base, comp1)  # b: blue base
     # Head-zone green tint: linear gradient along u, alpha 0 over most of the
     # tile. Box-cage tile orientation varies, so this is an experiment - if a
     # tile flips u the tint lands at the wrong end of that tile.
@@ -689,9 +689,9 @@ def mandarin_v3_albedo(g, name):
         (0.70, [0.0, 0.0, 0.0, 0.0]),
         (0.85, [0.25, 0.75, 0.45, 0.45]),
         (1.00, [0.50, 0.85, 0.35, 0.65])])})
-    comp2 = g.add("blend", {"blend_type": 0, "amount": 1.0})
-    g.link(head, comp2)
-    g.link(comp1, comp2, dst_slot=1)
+    comp2 = g.add("blend", {"blend_type1": 0, "amount1": 1.0})
+    g.link(head, comp2, dst_slot=1)
+    g.link(comp1, comp2)
     # Yellow spots: voronoi output 0 = intensity-scaled distance to the cell
     # center (0 at each center), randomness 1 scatters organically.
     spots_src = g.add("voronoi", {"scale_x": 12.0, "scale_y": 12.0,
@@ -702,9 +702,9 @@ def mandarin_v3_albedo(g, name):
         (0.18, [0.0, 0.0, 0.0, 0.0]),
         (1.00, [0.0, 0.0, 0.0, 0.0])])})
     g.link(spots_src, spots)
-    comp3 = g.add("blend", {"blend_type": 0, "amount": 0.9})
-    g.link(spots, comp3)
-    g.link(comp2, comp3, dst_slot=1)
+    comp3 = g.add("blend", {"blend_type1": 0, "amount1": 0.9})
+    g.link(spots, comp3, dst_slot=1)
+    g.link(comp2, comp3)
     wiggle = g.add("fbm", {"noise": 1, "scale_x": 1.6, "scale_y": 1.6,
                            "iterations": 2.0})
     warped = g.add("warp", {"amount": 0.06})
@@ -717,23 +717,23 @@ def mandarin_v3_albedo(g, name):
 def _layered_albedo(g, name, field_params, base_stops, band_stops,
                     spot_scale, spot_stops, spot_amount, warp_amount):
     """Shared V3/V4 layered composition: one fbm field -> base colorize +
-    alpha-masked band colorize (blend normal, opacity = amount * s1.alpha),
+    alpha-masked band colorize (blend normal, opacity = amount * layer alpha),
     voronoi center-distance spots, low-frequency warp over the composite."""
     field = g.add("fbm", field_params)
     base = g.add("colorize", {"gradient": grad(base_stops)})
     g.link(field, base)
     bands = g.add("colorize", {"gradient": grad(band_stops)})
     g.link(field, bands)
-    comp = g.add("blend", {"blend_type": 0, "amount": 1.0})  # normal
-    g.link(bands, comp)
-    g.link(base, comp, dst_slot=1)
+    comp = g.add("blend", {"blend_type1": 0, "amount1": 1.0})  # normal
+    g.link(bands, comp, dst_slot=1)
+    g.link(base, comp)
     spots_src = g.add("voronoi", {"scale_x": spot_scale, "scale_y": spot_scale,
                                   "randomness": 1.0, "intensity": 0.75})
     spots = g.add("colorize", {"gradient": grad(spot_stops)})
     g.link(spots_src, spots)
-    comp2 = g.add("blend", {"blend_type": 0, "amount": spot_amount})
-    g.link(spots, comp2)
-    g.link(comp, comp2, dst_slot=1)
+    comp2 = g.add("blend", {"blend_type1": 0, "amount1": spot_amount})
+    g.link(spots, comp2, dst_slot=1)
+    g.link(comp, comp2)
     wiggle = g.add("fbm", {"noise": 1, "scale_x": 1.6, "scale_y": 1.6,
                            "iterations": 2.0})
     warped = g.add("warp", {"amount": warp_amount})
@@ -945,9 +945,9 @@ def build_mandarin_fin_skins(c, sfx, sail=False):
             (0.00, clear), (0.80, clear),
             (0.92, [1.00, 0.50, 0.05, 0.55]),
             (1.00, [1.00, 0.58, 0.10, 0.85])])})
-        mix = g.add("blend", {"blend_type": 0, "amount": 1.0})  # normal
-        g.link(edge, mix)
-        g.link(rays, mix, dst_slot=1)
+        mix = g.add("blend", {"blend_type1": 0, "amount1": 1.0})  # normal
+        g.link(edge, mix, dst_slot=1)
+        g.link(rays, mix)
         out = g.add("output", {"name": fin_name, "size": 512})
         g.link(mix, out, dst_slot=2)
     if tail_name not in existing:
@@ -967,12 +967,12 @@ def build_mandarin_fin_skins(c, sfx, sail=False):
             (0.00, [0.04, 0.30, 0.95, 0.85]),
             (0.07, clear), (0.93, clear),
             (1.00, [0.04, 0.30, 0.95, 0.85])])})
-        mix1 = g.add("blend", {"blend_type": 0, "amount": 1.0})
-        g.link(rim_u, mix1)
-        g.link(rays, mix1, dst_slot=1)
-        mix2 = g.add("blend", {"blend_type": 0, "amount": 1.0})
-        g.link(rim_v, mix2)
-        g.link(mix1, mix2, dst_slot=1)
+        mix1 = g.add("blend", {"blend_type1": 0, "amount1": 1.0})
+        g.link(rim_u, mix1, dst_slot=1)
+        g.link(rays, mix1)
+        mix2 = g.add("blend", {"blend_type1": 0, "amount1": 1.0})
+        g.link(rim_v, mix2, dst_slot=1)
+        g.link(mix1, mix2)
         out = g.add("output", {"name": tail_name, "size": 512})
         g.link(mix2, out, dst_slot=2)
     sail_name = None
