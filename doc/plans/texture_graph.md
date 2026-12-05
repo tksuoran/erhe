@@ -60,6 +60,11 @@ with the note of R3.
   documentation (D20, S10).
 - R10 Shader compilation off the main thread is in this plan, as unit E8,
   last.
+- R11 A linked parameter whose targets encode its value differently (a
+  size exponent to a buffer sized in pixels, a "32 bits" bool to a buffer's
+  format) names a conversion per target (D12). The user chose the
+  per-target map on 2026-12-05, after E6's dry runs found 23 of the 36
+  compounds need it.
 
 ## Source facts
 
@@ -161,7 +166,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Controlled variations (4) | `controlled_variations`, `iterate_variations`, `layer_variations`, `layer_variations_color` | controlled variation (D7a) | N21 |
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | N14 |
 | Compounds without a buffer (8) | `make_tileable_square`, `convert_from_rgb`, `convert_to_rgb`, `colorspace_roundtrip`, `crystal`, and the library's inline graphs Fibers, Warp 1, Warp 2 | groups | N15 |
 | Blur compounds (8) | `gaussian_blur`, `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth`, `denoiser` | groups, buffer options | N16 |
@@ -300,7 +304,12 @@ That is 171 entries to port: 169 in the 21 node units and 2 engine nodes.
   target and writes an edit to every target; a configuration parameter is
   an enum whose value sets a list of `{node, parameter, value}`. The group
   node shows them as its own parameters (properties, MCP, serialization,
-  undo). The write to the targets happens at the edit.
+  undo). The write to the targets happens at the edit. A target may carry
+  `map`, the name of a conversion applied to the value written to it (R11):
+  `pow2` (a size exponent to pixels) and `f32_format` (a bool to the
+  `float32` or `float16` format), from a table in the group node that the
+  converter shares; the parameter's kind and range come from the first
+  target, which has no map.
 - D13 Library groups. `res/editor/texture_graph/library/<name>.json` is a
   group asset with a `category` and a `label`. The directory is listed at
   startup and each file registers as factory type `<name>`, a
@@ -448,13 +457,12 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
-| E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N21 | Controlled variations | stem `variations` (existing file) | M | `sonnet` | - |
+| E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
 | K2a | K2's fixes: refusal tests of cross-slot links in `texture_graph_smoke_test.py` (sdf2d -> f, fill -> rgb, f -> sdf2d, and a load of a file holding one); load paths name the refusal ("incompatible pin types", not "refused (cycle?)": `graph_serialization.hpp`, `usd.cpp`); USD save and load name a link's source pin by index, not by the type-derived pin name two outputs share (`usd.cpp` ~1344, ~1759) | `scripts/texture_graph_smoke_test.py`, `src/editor/graph_editor/graph_serialization.hpp`, `src/editor/parsers/usd.cpp` | S | `sonnet` | - |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
-| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
+| E6a | D12's per-target map (R11): the asset format, the group node's write, MCP and the panel show it; `mmg_convert.py --group` writes it for the size and 32-bit links; the converter maps `crystal`'s inner `voronoi.mmg` onto erhe's `voronoi` (`voronoi2`) | `nodes/texture_group_node.*`, `texture_graph_window.cpp` (the panel), `scripts/mmg_convert.py` | M | `opus` | - |
+| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6a; N16 before N17 and N18; inside a unit `fast_blur` before `binary_smooth`, `smooth_curvature` and `clouds_noise2`, `dilate` before `bevel`, `gaussian_blur` before `anisotropic_kuwahara` (shared companions) |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
 | N20 | Iterating compounds | assets; companion stem `groups_iterate` | M | `opus` | E6, E3, N9 |
 
@@ -471,8 +479,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 13 | E6 | - | K2 |
-| 14 | K2a | N21 | |
+| 14 | E6a | K2a | |
 | 15 | E7 | - | |
 | 16 | N15 | N16 | K3 |
 | 17 | N17 | N18 | |
@@ -650,15 +657,15 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, E1 - E5, N1 - N13, G1 (190
-node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; the stems of N5 - N13 pass
-their checks). K2 passed with four should-fix findings: T6 takes the variation test
-gaps and a sampler-source type guard, K2a the rest. Next: E6 (lane A)
-and N21 (lane B), both running; then
-N21 port the controlled variation (D7a), then the lanes from
-step 15; T5 has every dependency met and can start beside
-them. Open points for the user, not blocking: leaving a group asset open in
+Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2, E1 - E6, N1 -
+N13, N21, G1 (198 node types; the stems of N5 - N13 and N21 pass their
+checks on the Metal headless tree). E6 reads each library file once when
+the library is listed, since the palette needs its label, where D13 says
+at first use; its dry runs list what N15 - N20 meet besides R11:
+`occlusion2` holds an inline graph and `warp_dilation3` switches with four
+and two outputs, which the converter does not convert (each unit reports
+or leaves them out). Next: E6a (lane A) and K2a (lane B), then the lanes
+from step 15. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50

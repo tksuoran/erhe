@@ -242,6 +242,10 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `sdrepeat`            | SDF        | `sdrepeat.mmg`               | Full. |
 | `sdcirclerepeat`      | SDF        | `sdcirclerepeat.mmg`         | Full; reads the `sdcirclerepeat` include chunk. |
 | `custom_uv2`          | Transform  | `custom_uv2.mmg`             | Full. |
+| `controlled_variations` | Variations | `controlled_variations.mmg`  | Full. |
+| `iterate_variations`  | Variations | `iterate_variations.mmg`     | Full. |
+| `layer_variations`    | Variations | `layer_variations.mmg`       | Full. |
+| `layer_variations_color` | Variations | `layer_variations_color.mmg` | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -284,7 +288,7 @@ ones still missing are the backlog, prioritized in
 | Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | Only `blur` covered. Mostly buffer-dependent multi-pass filters. |
 | Node groups (subgraphs)      | 1      | `graph` (engine, `gen_graph.gd`) | 4 | 3 | 0.75 | Groups with interface pins, exposed parameters and asset editing in the window ("Groups"); library groups converted from MM's compounds follow (E6 and N15 - N20 of `doc/plans/texture_graph.md`). |
 | Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | The `fill` value type and 11 consumers are ported (N9 of `doc/plans/texture_graph.md`); `fill` and `fill_from_colors`, which derive a fill from an image, iterate and follow with N20. |
-| Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `custom_uv2` and `randomize` ported, with the seed variation of `doc/erhe/texgen.md`; `controlled_variations`, `iterate_variations`, `layer_variations` and `layer_variations_color` follow with the controlled variation (T6, N21 of `doc/plans/texture_graph.md`). |
+| Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | All ported: `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `custom_uv2`, `randomize`, and with the controlled variation `controlled_variations`, `iterate_variations`, `layer_variations` and `layer_variations_color` (`doc/erhe/texgen.md`). |
 | Editor conveniences          | ~8     | `comment`, `remote`, `export`, `portal`, `text`, `webcam` (engine) | 2 | 1 | 0.5 | Missing; low value in erhe (PNG export and MCP scripting already cover the main uses). |
 | 3D SDF + raymarching         | 42     | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_boolean`, `sdf3d_revolution`, `raymarching`, `material_raymarching` | 5 | 2 | 0.4 | Out of scope for the texture graph (no `sdf3d` type planned); the shape and operation nodes are planned as geometry graph nodes in `doc/plans/geometry_graph/sdf3d.md`. |
 | 3D / mesh-based textures     | 42     | `tex3d_*` (36), `mesh`, `mesh_curvature`, `brush_triplanar`, `sphere`, `box`, `mwf_*` workflow nodes | 5 | 1 | 0.2 | Out of scope (erhe texture graph is 2D `vec2 uv` only). |
