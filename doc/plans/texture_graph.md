@@ -455,7 +455,6 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
 
 `sonnet` units are the ones this plan specifies down to the interface or
 that the generator carries. When one stops on something the plan did not
@@ -470,7 +469,6 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 17 | | E8 | |
 | 18 | | | K4, final pass |
 
 The files of the two units of a step do not overlap: lane A holds the
@@ -492,7 +490,6 @@ generator reads the source.
 | Unit | Model | Question |
 |---|---|---|
 | E4 | `sonnet` | The geometry graph's group: classes and files, the asset load and private subgraph, the depth guard, how the file toolbar edits a group asset |
-| E8 | `sonnet` | The pending-program model of `Sdf_raymarch_renderer`: the functions, the lists and their guards, the hand-off to the main thread, how `get_async_status` counts it |
 
 ### Build trees
 
@@ -528,7 +525,6 @@ generator reads the source.
 | E6 | `mmg_convert.py --group make_tileable_square`; D20 `--only-nodes make_tileable_square`; the node appears in `texture_graph_list_node_types` |
 | E7 | Over MCP: a point list set, read back and exported for each kind; one `capture_screenshot` per widget, read by the coder |
 | N15 - N20 | `mmg_convert.py --group --dry-run` reports nothing missing; D20 as for N1 - N14 with `--only-nodes <the unit's nodes>` |
-| E8 | D20 over all nodes with the SPIR-V cache directory absent; while a 2048 x 2048 `clouds_noise2` compiles, `wait_frames` keeps returning (the main loop runs); `texture_graph_smoke_test.py` in full |
 | Final pass (once, after K4) | `erhe_texgen_tests`, `erhe_graph_tests`, the graphics GPU test executable, D20 over all nodes on every backend tree of the machine, `texture_graph_smoke_test.py`, `scripts/geometry_nodes_smoke_test.py` (the shared graph window), `mcp_server_tests`, `ctest`, the builds of `AGENTS.md` "Building" (editor, `src/example`, `src/hello_swap`, `src/hextiles`), the build without a graphics API, the Quest build (build only), `scripts/check_doc_links.py` |
 
 Every brief states that the coder runs the checks of its row and nothing
@@ -645,7 +641,7 @@ status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
 Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
-E6a, E7 with N14, K3 with K3a and K3b, M1, N1 - N13, N15 - N20 with N15a and N17a, N21, G1 (202 node types; the stems of N5 - N13 and N21
+E6a, E7 with N14, E8 with E8a, K3 with K3a and K3b, M1, N1 - N13, N15 - N20 with N15a and N17a, N21, G1 (202 node types; the stems of N5 - N13 and N21
 pass their checks on the Metal headless tree). E6 reads each library file
 once when the library is listed, since the palette needs its label, where
 D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
@@ -690,7 +686,12 @@ exposed `Iterations` parameters target a zone's `iterations` and list as
 kind `other`, so the node check does not sweep them. The family table
 of `doc/editor/texture_graph.md` ("Material Maker families") still names
 the compounds of N15 - N20 as missing: the final pass rewrites its
-status column. In progress: E8 (lane B). Open points for the user, not blocking: leaving a group asset open in
+status column. E8 compiles on worker tasks; a cold Metal compile is about 0.2 s, so
+the main-loop check while `clouds_noise2` compiles shows little on this
+Mac (38 frame replies, longest gap 27 ms, while `anisotropic_kuwahara`
+compiled). The smoke test's USD section needs a USD build (the scratch
+tree `build_xcode_metal_headless_usd` in worker B is stale). In
+progress: K4. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50

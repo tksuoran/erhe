@@ -142,7 +142,7 @@ waits for the user's HDR decisions.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. Texture graph, the remaining Material Maker features: harness, K1, K2,
-    E1 - E7, K3, M1, K3, N1 - N21 and G1 built; resume at E8, then K4
+    E1 - E7, K3, M1, K3, N1 - N21, E8 and G1 built; resume at K4, then the final pass
     (`doc/plans/texture_graph.md` "Execution" > "State").
 
 ## MoltenVK retirement
@@ -257,6 +257,10 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- Loading a glTF scene with materials logs "property 'motion_mode': object
+  is sealed" errors (five in a full `texture_graph_smoke_test.py` run, the
+  first right after "Processing 18 materials" of `cross_slot_bad.glb`);
+  present on `game` before the texture graph E8 change.
 - The tasks of `Sdf_raymarch_renderer::request_variant()` and
   `request_caster_program()` build pipelines without a
   `Scoped_worker_context`, which OpenGL needs on a worker thread (Vulkan,
