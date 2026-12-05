@@ -56,6 +56,8 @@ namespace erhe::graphics {
 
 namespace {
 
+thread_local Shader_error_capture* t_shader_error_capture = nullptr;
+
 // The present calibration cache (doc/erhe/graphics.md "Present calibration
 // cache"): reads follow the graphics config, and the environment variable
 // ERHE_PRESENT_CALIBRATION_CACHE=0 disables them for scripts.
@@ -473,8 +475,33 @@ void Device::set_shader_error_callback(Shader_error_callback callback)
 {
     m_shader_error_callback = std::move(callback);
 }
+Shader_error_capture::Shader_error_capture(Device& device)
+    : m_device  {device}
+    , m_previous{t_shader_error_capture}
+{
+    t_shader_error_capture = this;
+}
+
+Shader_error_capture::~Shader_error_capture() noexcept
+{
+    t_shader_error_capture = m_previous;
+}
+
+auto Shader_error_capture::get_errors() const -> const std::string&
+{
+    return m_errors;
+}
+
 void Device::shader_error(const std::string& error_log, const std::string& shader_source)
 {
+    Shader_error_capture* const capture = t_shader_error_capture;
+    if ((capture != nullptr) && (&capture->m_device == this)) {
+        capture->m_errors += error_log;
+        if (!error_log.empty() && (error_log.back() != '\n')) {
+            capture->m_errors += '\n';
+        }
+        return;
+    }
     if (m_shader_error_callback) {
         m_shader_error_callback(error_log, shader_source, erhe_get_callstack());
     }

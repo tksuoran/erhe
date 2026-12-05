@@ -27,6 +27,7 @@ public:
     std::vector<Node_descriptor>        descriptors;
     std::vector<const Node_descriptor*> ordered;
     std::vector<const Node_descriptor*> palette;
+    std::vector<Texture_node_type>      types;
 
     Descriptor_registry()
     {
@@ -62,8 +63,16 @@ public:
             descriptors.push_back(entry.descriptor);
         }
         ordered.reserve(descriptors.size());
+        types.reserve(descriptors.size());
         for (std::size_t i = 0, end = descriptors.size(); i < end; ++i) {
             ordered.push_back(&descriptors[i]);
+            types.push_back(
+                Texture_node_type{
+                    .descriptor = &descriptors[i],
+                    .stem       = entries[i].stem,
+                    .visibility = entries[i].visibility
+                }
+            );
             if (entries[i].visibility == Palette_visibility::visible) {
                 palette.push_back(&descriptors[i]);
             }
@@ -143,6 +152,11 @@ auto get_texture_node_descriptor(const std::string_view type_name) -> const Node
 auto all_texture_node_descriptors() -> const std::vector<const Node_descriptor*>&
 {
     return registry().ordered;
+}
+
+auto all_texture_node_types() -> const std::vector<Texture_node_type>&
+{
+    return registry().types;
 }
 
 auto palette_texture_node_descriptors() -> const std::vector<const Node_descriptor*>&

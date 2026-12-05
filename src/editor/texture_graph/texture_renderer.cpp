@@ -79,6 +79,29 @@ namespace {
 // fragment outputs, so the input declaration is prepended to the body.
 constexpr const char* c_fragment_varying = "layout(location = 0) in vec2 v_uv;\n";
 
+// The program's UBO block and sampler layout come from the lists, so equal
+// text with other lists (unreferenced uniforms in another order) is another program.
+[[nodiscard]] auto program_key(
+    const std::string&                                fragment_body,
+    const std::vector<erhe::texgen::Uniform>&         uniforms,
+    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
+) -> std::size_t
+{
+    std::size_t hash = std::hash<std::string>{}(fragment_body);
+    const auto combine = [&hash](const std::size_t value) {
+        hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+    };
+    for (const erhe::texgen::Uniform& uniform : uniforms) {
+        combine(std::hash<std::string>{}(uniform.name));
+        combine(static_cast<std::size_t>(uniform.kind));
+    }
+    for (const erhe::texgen::Sampler_binding& sampler : sampler_decls) {
+        combine(std::hash<std::string>{}(sampler.name));
+        combine(static_cast<std::size_t>(sampler.binding));
+    }
+    return hash;
+}
+
 } // namespace
 
 Texture_renderer::Texture_renderer(erhe::graphics::Device& device)
@@ -163,7 +186,7 @@ auto Texture_renderer::get_compiled(
     const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
 ) -> const Compiled*
 {
-    const std::size_t hash = std::hash<std::string>{}(fragment_body);
+    const std::size_t hash = program_key(fragment_body, uniforms, sampler_decls);
     const auto it = m_cache.find(hash);
     if (it != m_cache.end()) {
         return &it->second;
@@ -254,9 +277,12 @@ auto Texture_renderer::get_compiled(
         },
         .bind_group_layout = &layout
     };
+    // A composed source may fail to compile; that is a result for the caller, not a fatal shader error.
+    const erhe::graphics::Shader_error_capture error_capture{m_device};
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, shader_create_info);
     if (!prototype.is_valid()) {
-        log_graph_editor->warn("Texture graph: fragment shader failed to compile/link; keeping previous texture");
+        compiled.error = error_capture.get_errors();
+        log_graph_editor->warn("Texture graph: fragment shader failed to compile/link; keeping previous texture:\n{}", compiled.error);
         // Cache the failure (valid == false) so the same bad source is not
         // recompiled every frame until the composition text changes.
         const auto inserted = m_cache.emplace(hash, std::move(compiled));
@@ -284,11 +310,25 @@ auto Texture_renderer::get_compiled(
     compiled.pipeline = std::make_unique<erhe::graphics::Render_pipeline>(m_device, pipeline_create_info);
     compiled.valid    = compiled.pipeline->is_valid();
     if (!compiled.valid) {
-        log_graph_editor->warn("Texture graph: render pipeline is not valid; keeping previous texture");
+        compiled.error = error_capture.get_errors();
+        log_graph_editor->warn("Texture graph: render pipeline is not valid; keeping previous texture:\n{}", compiled.error);
     }
 
     const auto inserted = m_cache.emplace(hash, std::move(compiled));
     return &inserted.first->second;
+}
+
+auto Texture_renderer::get_compile_error(
+    const std::string&                                fragment_body,
+    const std::vector<erhe::texgen::Uniform>&         uniforms,
+    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
+) const -> std::string
+{
+    const auto it = m_cache.find(program_key(fragment_body, uniforms, sampler_decls));
+    if ((it == m_cache.end()) || it->second.valid) {
+        return {};
+    }
+    return it->second.error.empty() ? std::string{"program failed to build"} : it->second.error;
 }
 
 auto Texture_renderer::render_into(

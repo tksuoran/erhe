@@ -106,6 +106,14 @@ public:
         const std::vector<Texture_sample_binding>&        sampler_bindings = {}
     ) -> bool;
 
+    // The compiler's message for a composition whose program failed to build;
+    // empty when it built or was never rendered.
+    [[nodiscard]] auto get_compile_error(
+        const std::string&                                fragment_body,
+        const std::vector<erhe::texgen::Uniform>&         uniforms,
+        const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {}
+    ) const -> std::string;
+
     // Color format of textures produced by this helper (linear rgba8).
     [[nodiscard]] static auto color_format() -> erhe::dataformat::Format;
 
@@ -129,6 +137,7 @@ private:
         bool                                              has_ubo     {false};
         bool                                              has_samplers{false};
         bool                                              valid       {false};
+        std::string                                       error;
     };
 
     [[nodiscard]] auto get_compiled(

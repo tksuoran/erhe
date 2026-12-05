@@ -13,6 +13,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `preview_function_glsl()` and `to_preview()`; `assemble_fragment()` writes an `sdf2d` / `fill` sink through its preview.
 - `erhe::texgen`: `Node_descriptor::instance` (per-node GLSL definitions emitted once per composition after the input helpers).
 - `erhe::texgen`: `Global_chunk` and `Node_descriptor::includes` (shared GLSL chunks emitted before the node's `global`).
+- `erhe::graphics`: `Shader_error_capture`: while one is alive, the shader errors its thread reports to the device are
+  collected in it instead of reaching the shader error callback (`doc/erhe/graphics.md` "Shader errors").
 - `erhe::graphics`: `Render_pass_format` and `make_render_pass_format()`; `Front_face_flip`;
   `Render_pipeline_create_info::set_format()` (`doc/erhe/graphics.md`).
 - `erhe::graphics`: `Base_render_pipeline::find_pipeline_for()` (no creation) and the `Render_pass_format` overload of

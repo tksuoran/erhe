@@ -12822,7 +12822,15 @@
     "name": "texture_graph_set_parameter"
   },
   {
-    "description": "Compose and render a texture graph node's output to a PNG file. For a generator/filter node the given output slot is rendered; for the Output node (no output pins) the connected input's subtree is rendered. Returns the written path and its width/height. Requires the graphics device (works in the headless Vulkan build).",
+    "description": "List every texture graph node type the factory creates, in registration order: type (the name texture_graph_add_node takes), label, category, stem (the descriptor source file texture_nodes_<stem>.cpp; empty for the descriptor-less output, material_output and buffer nodes), palette ('visible' or 'hidden'), descriptor (false for the descriptor-less nodes), seeded (whether the node has a per-node seed, set as parameter 'seed'), inputs (name, type f / rgb / rgba, function flag), outputs (type) and parameters (name, label, kind float / color / enum / bool / size / gradient / curve, default, min / max / step for float, min / max exponent for size, enum_labels for enum).",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "texture_graph_list_node_types"
+  },
+  {
+    "description": "Compose and render a texture graph node's output to a PNG file. For a generator/filter node the given output slot is rendered; for the Output node (no output pins) the connected input's subtree is rendered. Returns the written path and its width/height. A composition error or a shader that fails to compile answers with an error result. Requires the graphics device (works in the headless build).",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -12844,6 +12852,10 @@
         "height": {
           "description": "Image height in pixels, 1..4096 (required)",
           "type": "integer"
+        },
+        "count_nonfinite": {
+          "description": "Also render a mask of the float values before the 8-bit store and report 'nonfinite_texels', the number of texels with a NaN or infinite channel (default false)",
+          "type": "boolean"
         }
       },
       "required": [

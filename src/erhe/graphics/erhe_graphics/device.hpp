@@ -589,6 +589,25 @@ class Frame_state;
 class Frame_begin_info;
 class Frame_end_info;
 
+// While alive, the shader errors this thread reports to the device are collected
+// here instead of reaching the shader error callback (doc/erhe/graphics.md "Shader errors").
+class Shader_error_capture final
+{
+public:
+    explicit Shader_error_capture(Device& device);
+    ~Shader_error_capture() noexcept;
+    Shader_error_capture(const Shader_error_capture&) = delete;
+    void operator=      (const Shader_error_capture&) = delete;
+
+    [[nodiscard]] auto get_errors() const -> const std::string&;
+
+private:
+    friend class Device;
+    Device&               m_device;
+    Shader_error_capture* m_previous{nullptr};
+    std::string           m_errors;
+};
+
 class Device_impl;
 class Device final
 {

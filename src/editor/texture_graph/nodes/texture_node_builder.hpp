@@ -1,5 +1,7 @@
 #pragma once
 
+#include "texture_graph/nodes/texture_node_descriptors.hpp"
+
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
 
@@ -20,12 +22,6 @@ using erhe::texgen::Value_type;
 using erhe::texgen::Gradient_stop;
 using erhe::texgen::Curve_point;
 using erhe::texgen::Gradient_interpolation;
-
-enum class Palette_visibility : unsigned int
-{
-    visible,
-    hidden
-};
 
 // Collects node descriptors in registration order (doc/editor/texture_graph.md "Node descriptor sources").
 class Texture_node_registry

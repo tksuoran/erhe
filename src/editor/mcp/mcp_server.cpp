@@ -1225,6 +1225,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "texture_graph_set_parameter",    &Mcp_server::action_texture_graph_set_parameter   },
         { "texture_graph_connect",          &Mcp_server::action_texture_graph_connect         },
         { "texture_graph_disconnect",       &Mcp_server::action_texture_graph_disconnect      },
+        { "texture_graph_list_node_types",  &Mcp_server::query_texture_graph_list_node_types  },
         { "texture_graph_export_png",       &Mcp_server::action_texture_graph_export_png      },
         { "texture_graph_export_material",  &Mcp_server::action_texture_graph_export_material },
         { "texture_graph_select_nodes",     &Mcp_server::action_texture_graph_select_nodes    },

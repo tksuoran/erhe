@@ -776,6 +776,7 @@ private:
     auto action_texture_graph_set_parameter   (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_connect         (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_disconnect      (const nlohmann::json& args) -> std::string;
+    auto query_texture_graph_list_node_types  (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_export_png      (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_export_material (const nlohmann::json& args) -> std::string;
     auto action_texture_graph_select_nodes    (const nlohmann::json& args) -> std::string;

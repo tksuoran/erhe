@@ -854,6 +854,19 @@ and rejects one with a different value ("Macro redefined; different
 substitutions"), so the two cannot drift apart silently. Count and size axes
 (`LIGHT_COUNT_*`, `SHADOW_DEPTH_BITS`, `SHADER_MULTIVIEW_COUNT`) stay numbers.
 
+## Shader errors
+
+A shader that fails to compile or link, and a pipeline the backend cannot
+create, reach `Device::shader_error()`, which calls the function
+`Device::set_shader_error_callback()` installed; the editor's callback stops
+the editor, since an engine shader that does not build is a bug. A source
+whose failure is a result for its caller - the editor's texture graph composes
+its fragment shaders from user-built graphs - is built while a
+`Shader_error_capture` is alive on the building thread: the errors that thread
+reports to that device go into the capture (`get_errors()`) instead of the
+callback, and the prototype or pipeline reports itself invalid as usual.
+Captures nest; each covers the thread that constructed it only.
+
 ## Shader program observer
 
 `Device::set_shader_program_observer()` installs one function called for

@@ -476,6 +476,42 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   checks. Its `NODE_SPECS` table must gain a row (pins + default parameters)
   for every new node type, which is what keeps the "all N node types present"
   check honest.
+- **Per-node checks**: `scripts/texture_graph_node_verify.py --editor <path>`
+  launches its own headless editor (`doc/testing.md` "Verify scripts"), lists
+  the node types with the MCP tool `texture_graph_list_node_types` and checks
+  every descriptor node, or those of `--only-stem <stem>[,...]` /
+  `--only-nodes <type>[,...]`:
+  1. the node alone, each output exported at 64 x 64: the export succeeds,
+     the export's `count_nonfinite` mask finds no NaN or infinite value, and
+     the image is not one constant unless the node is in `CONSTANT_OK`
+     (generators of one color, and filters whose every input defaults to a
+     constant);
+  2. every input linked to the standard source of its type (`perlin` for
+     `f`, `perlin_color` for `rgb` and `rgba`): the export succeeds and an
+     output differs from check 1, unless the node is in `CONNECTED_SAME_OK`;
+  3. from the connected state, each enum value and each bool state, one at
+     a time: every output exports (a value whose GLSL does not compile fails
+     here, since `texture_graph_export_png` answers a failed compile with the
+     compiler's message);
+  4. a seeded node's image changes after a reseed (`RESEED_SAME_OK` lists
+     the seeded nodes whose seed does not reach the image);
+  5. the mean and standard deviation per channel of the check 1 images
+     match `scripts/texture_graph_reference/<stem>.json` within 0.05, and for
+     an unseeded node the 4 x 4 block averages within 0.08, which catches a
+     flipped image. `--record` writes the entries of the nodes it ran
+     instead.
+
+  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, the check 1 images
+  at 128 x 128 in a grid in registration order, with `<stem>.txt` naming the
+  node and output of each cell. The script prints one line per failed check
+  and the summary `nodes=<n> checks=<n> pass=<n> fail=<n>`.
+- **Compile failures are results**: `Texture_renderer` builds a composed
+  program under an `erhe::graphics::Shader_error_capture`
+  (`doc/erhe/graphics.md` "Shader errors"), so a source that does not
+  compile leaves the node's previous image and its message in the program
+  cache instead of stopping the editor. The cache key covers the uniform and
+  sampler lists with the text: two compositions of equal text whose uniform
+  lists differ build different UBO layouts.
 - **Descriptor self-check**: `check_texture_node_descriptors()` composes every
   descriptor standalone at `Texture_graph_window` construction and logs
   "Texture graph: all N node descriptors compose cleanly" - the cheapest
@@ -522,6 +558,8 @@ erhe (this feature):
   (`doc/erhe/texgen.md`)
 - `src/editor/texture_graph/` - editor integration
 - `scripts/texture_graph_smoke_test.py` - headless verification
+- `scripts/texture_graph_node_verify.py` - per-node checks; their reference
+  statistics in `scripts/texture_graph_reference/`
 
 ## Future work
 

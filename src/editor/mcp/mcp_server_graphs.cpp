@@ -25,6 +25,7 @@
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/texture_graph.hpp"
 #include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_payload.hpp"
@@ -47,6 +48,8 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_sdf/sdf_function.hpp"
 #include "erhe_texgen/composer.hpp"
+#include "erhe_texgen/node_descriptor.hpp"
+#include "erhe_texgen/value_type.hpp"
 #include "erhe_texgen/shader_code.hpp"
 
 #include <fmt/format.h>
@@ -1742,6 +1745,152 @@ auto Mcp_server::action_texture_graph_disconnect(const json& args) -> std::strin
 namespace {
 
 // Returns an empty string when 'width' and 'height' are valid, else the reason.
+[[nodiscard]] auto texture_parameter_kind_name(const erhe::texgen::Parameter_kind kind) -> const char*
+{
+    switch (kind) {
+        case erhe::texgen::Parameter_kind::float_parameter:    return "float";
+        case erhe::texgen::Parameter_kind::color_parameter:    return "color";
+        case erhe::texgen::Parameter_kind::enum_parameter:     return "enum";
+        case erhe::texgen::Parameter_kind::bool_parameter:     return "bool";
+        case erhe::texgen::Parameter_kind::size_parameter:     return "size";
+        case erhe::texgen::Parameter_kind::gradient_parameter: return "gradient";
+        case erhe::texgen::Parameter_kind::curve_parameter:    return "curve";
+        default:                                               return "unknown";
+    }
+}
+
+[[nodiscard]] auto texture_parameter_json(const erhe::texgen::Parameter_descriptor& parameter) -> json
+{
+    json j{
+        {"name",  parameter.name},
+        {"label", parameter.label},
+        {"kind",  texture_parameter_kind_name(parameter.kind)}
+    };
+    switch (parameter.kind) {
+        case erhe::texgen::Parameter_kind::float_parameter: {
+            j["default"] = parameter.default_float;
+            j["min"]     = parameter.min_value;
+            j["max"]     = parameter.max_value;
+            j["step"]    = parameter.step;
+            break;
+        }
+        case erhe::texgen::Parameter_kind::color_parameter: {
+            j["default"] = parameter.default_color;
+            break;
+        }
+        case erhe::texgen::Parameter_kind::enum_parameter: {
+            json labels = json::array();
+            for (const erhe::texgen::Enum_value& value : parameter.enum_values) {
+                labels.push_back(value.label);
+            }
+            j["default"]     = parameter.default_enum_index;
+            j["enum_labels"] = labels;
+            break;
+        }
+        case erhe::texgen::Parameter_kind::bool_parameter: {
+            j["default"] = parameter.default_bool;
+            break;
+        }
+        case erhe::texgen::Parameter_kind::size_parameter: {
+            j["default"] = parameter.default_size_exponent;
+            j["min"]     = parameter.min_size_exponent;
+            j["max"]     = parameter.max_size_exponent;
+            break;
+        }
+        case erhe::texgen::Parameter_kind::gradient_parameter: {
+            json stops = json::array();
+            for (const erhe::texgen::Gradient_stop& stop : parameter.default_gradient_stops) {
+                stops.push_back({{"pos", stop.position}, {"color", stop.color}});
+            }
+            j["default"] = {
+                {"interpolation", static_cast<int>(parameter.default_gradient_interpolation)},
+                {"stops",         stops}
+            };
+            break;
+        }
+        case erhe::texgen::Parameter_kind::curve_parameter: {
+            json points = json::array();
+            for (const erhe::texgen::Curve_point& point : parameter.default_curve_points) {
+                points.push_back({{"x", point.x}, {"y", point.y}, {"l", point.left_slope}, {"r", point.right_slope}});
+            }
+            j["default"] = points;
+            break;
+        }
+        default: {
+            break;
+        }
+    }
+    return j;
+}
+
+[[nodiscard]] auto texture_node_type_json(const Texture_node_type& type) -> json
+{
+    const erhe::texgen::Node_descriptor& descriptor = *type.descriptor;
+    json inputs = json::array();
+    for (const erhe::texgen::Input_descriptor& input : descriptor.inputs) {
+        inputs.push_back({
+            {"name",     input.name},
+            {"type",     erhe::texgen::value_type_name(input.type)},
+            {"function", input.function}
+        });
+    }
+    json outputs = json::array();
+    for (const erhe::texgen::Output_descriptor& output : descriptor.outputs) {
+        outputs.push_back({{"type", erhe::texgen::value_type_name(output.type)}});
+    }
+    json parameters = json::array();
+    for (const erhe::texgen::Parameter_descriptor& parameter : descriptor.parameters) {
+        parameters.push_back(texture_parameter_json(parameter));
+    }
+    return json{
+        {"type",       descriptor.name},
+        {"label",      descriptor.label},
+        {"category",   descriptor.category},
+        {"stem",       std::string{type.stem}},
+        {"palette",    (type.visibility == Palette_visibility::visible) ? "visible" : "hidden"},
+        {"descriptor", true},
+        {"seeded",     descriptor.uses_seed()},
+        {"inputs",     inputs},
+        {"outputs",    outputs},
+        {"parameters", parameters}
+    };
+}
+
+// A node without a descriptor (output, material_output, buffer): pins from an instance.
+[[nodiscard]] auto bespoke_texture_node_type_json(Texture_graph_node& node, const std::string& label, const std::string& category) -> json
+{
+    json inputs = json::array();
+    for (const erhe::graph::Pin& pin : node.get_input_pins()) {
+        inputs.push_back({
+            {"name",     std::string{pin.get_name()}},
+            {"type",     texture_pin_value_type_name(pin.get_key())},
+            {"function", false}
+        });
+    }
+    json outputs = json::array();
+    for (const erhe::graph::Pin& pin : node.get_output_pins()) {
+        outputs.push_back({{"type", texture_pin_value_type_name(pin.get_key())}});
+    }
+    json defaults = json::object();
+    node.write_parameters(defaults);
+    json parameters = json::array();
+    for (const auto& [name, value] : defaults.items()) {
+        parameters.push_back({{"name", name}, {"default", value}});
+    }
+    return json{
+        {"type",       node.get_factory_type_name()},
+        {"label",      label},
+        {"category",   category},
+        {"stem",       ""},
+        {"palette",    "visible"},
+        {"descriptor", false},
+        {"seeded",     false},
+        {"inputs",     inputs},
+        {"outputs",    outputs},
+        {"parameters", parameters}
+    };
+}
+
 [[nodiscard]] auto parse_texture_export_size(const json& args, int& width, int& height) -> std::string
 {
     constexpr int c_max_size = 4096;
@@ -1763,6 +1912,34 @@ namespace {
 }
 
 } // anonymous namespace
+
+auto Mcp_server::query_texture_graph_list_node_types(const json& args) -> std::string
+{
+    static_cast<void>(args);
+    json types = json::array();
+    for (const Texture_node_type& type : all_texture_node_types()) {
+        types.push_back(texture_node_type_json(type));
+    }
+    // The descriptor-less nodes, as the window's palette lists them.
+    Texture_graph_window* window = m_context.texture_graph_window;
+    if (window != nullptr) {
+        for (const Graph_editor_window_base::Palette_category& category : window->get_palette_categories()) {
+            for (const Graph_editor_window_base::Palette_entry& entry : category.entries) {
+                if (get_texture_node_descriptor(entry.type_name) != nullptr) {
+                    continue;
+                }
+                const std::shared_ptr<Texture_graph_node> node = make_texture_graph_node(m_context, entry.type_name);
+                if (!node) {
+                    continue;
+                }
+                types.push_back(bespoke_texture_node_type_json(*node, entry.label, category.name));
+            }
+        }
+    }
+    json result;
+    result["types"] = types;
+    return make_json_content(result).dump();
+}
 
 auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::string
 {
@@ -1811,7 +1988,11 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     const std::vector<Texture_sample_binding> sampler_bindings = gather_texture_sample_bindings(dag);
     std::vector<std::uint8_t> pixels;
     if (!renderer->render_and_read_rgba8(width, height, fragment, shader_code.get_uniforms(), pixels, shader_code.get_samplers(), sampler_bindings)) {
-        return make_error_content("Render / readback failed (shader compile error, or a sampled buffer has not rendered yet)");
+        const std::string compile_error = renderer->get_compile_error(fragment, shader_code.get_uniforms(), shader_code.get_samplers());
+        if (!compile_error.empty()) {
+            return make_error_content("Shader compile failed: " + compile_error);
+        }
+        return make_error_content("Render / readback failed (a sampled buffer has not rendered yet)");
     }
 
     std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();
@@ -1821,11 +2002,37 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
         return make_error_content("Failed to write PNG '" + path + "' (image writer backend may be disabled)");
     }
 
-    return make_json_content({
+    json result{
         {"path",   path},
         {"width",  width},
         {"height", height}
-    }).dump();
+    };
+    if (args.value("count_nonfinite", false)) {
+        // The unorm target clamps NaN / Inf away, so a second render writes a mask of the float value's bits.
+        erhe::texgen::Compose_options value_options = texture_graph_compose_options();
+        value_options.function_name = "texture_graph_value";
+        const erhe::texgen::Composer    value_composer{value_options};
+        const erhe::texgen::Shader_code value_code = value_composer.compose(*dag.sink, dag.sink_output_index);
+        const std::string mask_fragment =
+            value_composer.assemble_fragment(value_code) +
+            "void main() {\n"
+            "    texture_graph_value();\n"
+            "    uvec4 exponent = floatBitsToUint(out_color) & uvec4(0x7f800000u);\n"
+            "    out_color = any(equal(exponent, uvec4(0x7f800000u))) ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0);\n"
+            "}\n";
+        std::vector<std::uint8_t> mask;
+        if (!renderer->render_and_read_rgba8(width, height, mask_fragment, value_code.get_uniforms(), mask, value_code.get_samplers(), sampler_bindings)) {
+            return make_error_content("Non-finite mask shader compile failed: " + renderer->get_compile_error(mask_fragment, value_code.get_uniforms(), value_code.get_samplers()));
+        }
+        std::size_t nonfinite_texels = 0;
+        for (std::size_t i = 0, end = mask.size(); i < end; i += 4) {
+            if (mask[i] > 127) {
+                ++nonfinite_texels;
+            }
+        }
+        result["nonfinite_texels"] = nonfinite_texels;
+    }
+    return make_json_content(result).dump();
 }
 
 auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::string
