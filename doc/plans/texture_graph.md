@@ -448,11 +448,10 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| T6 | D7a | `composer.cpp`, `compose_node.*`, `test_variation.cpp` (goldens) | M | `sonnet` | T5 |
+| T6 | D7a | `composer.cpp`, `compose_node.*`, `test_variation.cpp` (goldens) | M | `sonnet` | - |
 | N21 | Controlled variations | stem `variations` (existing file) | M | `sonnet` | T6 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
@@ -472,7 +471,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 13 | E6 | T5 | K2 |
+| 13 | E6 | - | K2 |
 | 14 | - | T6 | |
 | 15 | E7 | N21 | |
 | 16 | N15 | N16 | K3 |
@@ -651,11 +650,11 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E5, N1 - N13, G1 (190
+Built: H1 - H5, T1 - T5, K1 with its fixes K1a - K1c, E1 - E5, N1 - N13, G1 (190
 node types; the per-node check passes 447 of 447 and the smoke test 651
 of 651 on the Metal headless tree before N5; the stems of N5 - N13 pass
-their checks). Next: E6 (lane A), T5 (lane B) and the K2 review, all running; then
-T6 and N21 port the controlled variation (D7a), then the lanes from
+their checks). Next: E6 (lane A), T6 (lane B) and the K2 review, all running; then
+N21 port the controlled variation (D7a), then the lanes from
 step 15; T5 has every dependency met and can start beside
 them. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
