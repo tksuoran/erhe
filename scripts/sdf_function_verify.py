@@ -100,7 +100,7 @@ cold start, checked before the editor launches: no spirv_cache/ and no
 pipeline_cache/ in the repository root and MESA_SHADER_CACHE_DISABLE=true.
 The tree then feeds an sdf_raymarch bound to a scene node and draws in
 render_scene_image. The group runs first in its editor, which has met no
-format, so a task logs "built viewport variant" for the tree's viewport
+format, so a task logs "built lit variant" for the tree's lit
 program and the capture renders again (D24, D26). get_async_status then
 reports raymarch_variants 0.
 
@@ -1427,7 +1427,7 @@ RESPONSIVE_TIMEOUT   = 120.0
 RESPONSIVE_MAX_REPLY = 1.0
 # Under this the thumbnail compile came from a warm cache and the group proves nothing.
 THUMBNAIL_BUILT      = re.compile(r"built thumbnail program ([0-9a-f]{16}) in (\d+) ms on (the main thread|a worker thread)")
-VIEWPORT_BUILT       = re.compile(r"built viewport program ([0-9a-f]{16}) in")
+VIEWPORT_BUILT       = re.compile(r"built lit program ([0-9a-f]{16}) key")
 CAPTURE_RENDERS_AGAIN = "a raymarch draw waits for its pipeline variant, the view renders again"
 
 
@@ -2033,7 +2033,7 @@ def run_responsive(editor, image_dir, cold_problems):
     viewport_match = VIEWPORT_BUILT.search(viewport_text)
     check("the grid tree's viewport program is built", viewport_match is not None)
     if viewport_match is not None:
-        variant_built = f"built viewport variant {viewport_match.group(1)}" in viewport_text
+        variant_built = f"built lit variant {viewport_match.group(1)}" in viewport_text
         check(f"no format met: a task builds viewport variant {viewport_match.group(1)}", variant_built)
         check("... and render_scene_image renders again once it exists (D26)", CAPTURE_RENDERS_AGAIN in viewport_text)
     status = editor.call("get_async_status")
