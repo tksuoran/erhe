@@ -406,7 +406,7 @@ NODE_SPECS = {
     "swirl":               (["rgba"],                ["rgba"], {"angle": 0.0, "radius": 0.5, "tile": False}),
     "spherize":            (["rgba"],                ["rgba", "f", "f"], {"r": 0.9, "a": 1.0}),
     "magnify":             (["rgba", "f"],           ["rgba"], {"scale": 1.0}),
-    "kaleidoscope":        (["rgba"],                ["rgba"], {"count": 4.0, "offset": 0.0}),
+    "kaleidoscope":        (["rgba"],                ["rgba"], {"count": 5.0, "offset": 0.0, "variations": False}),
     "warp":                (["rgba", "f", "f"],      ["rgba"], {"mode": 0, "amount": 0.0, "eps": 0.05}),
     "directional_warp":    (["rgba", "f", "f"],      ["rgba"], {"angle": 0.0, "strength": 0.1}),
     "refract":             (["rgba", "f"],           ["rgba"], {"refract": 1.0}),

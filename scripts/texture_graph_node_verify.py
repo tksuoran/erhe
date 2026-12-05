@@ -170,6 +170,8 @@ CONNECTED_PARAMETERS = {
     "tiler_advanced_color": ({"translate_x": 0.3, "translate_y": 0.3, "rotate": 45.0, "variations": True}, "the tr_x, tr_y and r maps scale Translate and Rotate, whose default is 0; the seed reaches the image only through the input variation"),
     "circle_splatter_color": ({"variations": True}, "the seed reaches the image only through the input variation at Rnd Rotate, Rnd Scale and Rnd Opacity 0"),
     "crop":             ({"x1": -0.25, "x2": 0.25, "keep_aspect": True}, "the full default rectangle samples only inside, so the edge modes and the preview are unseen"),
+    "kaleidoscope":     ({"variations": True}, "the seed reaches the image only through the input variation (the sector index)"),
+    "custom_uv2":       ({"inputs": "4", "sx": 0.5, "sy": 0.5}, "with one input the tile offset floor(rand * 1) is 0, so the seed does not reach the image, and Clamp, Repeat and Extend agree inside the unit square; a scale under 1 leaves it"),
 }
 
 # "<node>:<input>": linking the input alone changes no output.
@@ -194,6 +196,7 @@ INPUT_SAME_OK = {
     "splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
     "splatter_color:mask": "the input default has alpha 0, so no splat draws anything whatever the mask",
     "circle_splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
+    "custom_uv2:map": "the unconnected input in1 is the constant vec4(1.0), so the sampling coordinate does not matter",
 }
 # "<node>:<slot>": no input linked alone changes the output.
 OUTPUT_SAME_OK = {
@@ -232,6 +235,11 @@ EXTREME_SAME_OK = {
     "fill_to_color2:edgecolor":        "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_grey2:edgecolor":  "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_color3:edgecolor": "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
+    "variations_sdf2d:v1": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
+    "variations_sdf2d:v2": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
+    "variations_sdf2d:v3": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
+    "variations_sdf2d:v4": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
+    "variations_sdf2d:v5": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
 }
 # "<node>:<sweep state>": the sweep state has non-finite values, as in Material Maker.
 NONFINITE_OK = {
@@ -254,7 +262,8 @@ DEFAULT_NONFINITE_OK = {
 }
 # Seeded nodes whose seed does not reach the image in the connected state.
 RESEED_SAME_OK = {
-    "kaleidoscope": "the seed reaches only the sector index for Material Maker's input variations, which the port drops",
+    "variations_sdf2d": "the seed reaches the image only through the input's seed, and the sdcircle standard source reads none",
+    "sdcirclerepeat": "the seed reaches the image only through the input variation, and the sdcircle standard source reads none",
 }
 
 

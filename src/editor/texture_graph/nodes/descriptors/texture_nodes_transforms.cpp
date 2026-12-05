@@ -22,7 +22,7 @@ namespace {
 //
 // Ported from Material Maker rotate.mmg, scale.mmg, shear.mmg, skew.mmg,
 // mirror.mmg, repeat.mmg, swirl.mmg, spherize.mmg, magnify.mmg,
-// kaleidoscope.mmg, warp.mmg, directional_warp.mmg and refract.mmg (MIT).
+// kaleidoscope2.mmg, warp.mmg, directional_warp.mmg and refract.mmg (MIT).
 //
 // Globals here are deliberately SELF-CONTAINED, even where Material Maker
 // shares one helper between nodes (its swirl calls the same rotate() as its
@@ -274,33 +274,32 @@ auto build_magnify() -> Node_descriptor
 }
 
 
-// Kaleidoscope - ported from Material Maker kaleidoscope.mmg (MIT). Material
-// Maker's "variations" option is dropped: it feeds the per-sector index into
-// its input-variation machinery, which erhe's composer has no equivalent for.
-// The helper still returns the sector index in .z so it can be revisited.
+// Kaleidoscope - ported from Material Maker kaleidoscope2.mmg (MIT).
 auto build_kaleidoscope() -> Node_descriptor
 {
     Node_descriptor d{};
     d.name     = "kaleidoscope";
     d.label    = "Kaleidoscope";
     d.category = "Transform";
-    d.global =
-        "vec3 mm_uv_kaleidoscope(vec2 uv, float count, float offset, float seed) {\n"
-        "    float pi = 3.14159265359;\n"
-        "    offset *= pi/180.0;\n"
-        "    offset += pi*(1.0/count+0.5);\n"
-        "    uv -= vec2(0.5);\n"
-        "    float l = length(uv);\n"
-        "    float angle = atan(uv.y, uv.x)+offset;\n"
-        "    angle += (1.0-sign(angle))*pi;\n"
-        "    float a = mod(angle, 2.0*pi/count)-offset;\n"
-        "    return vec3(vec2(0.5)+l*vec2(cos(a), sin(a)), rand(vec2(seed))+floor(0.5*angle*count/pi));\n"
-        "}\n";
-    add_input(d, "in", Value_type::rgba, "vec4($uv, 0.0, 1.0)", true);
-    add_float(d, "count",  "Count",  4.0f,    2.0f,  10.0f, 1.0f);
+    add_input(d, "i1", Value_type::rgba, "vec4($uv, 0, 1)", true);
+    add_float(d, "count", "Count", 5.0f, 2.0f, 10.0f, 1.0f);
     add_float(d, "offset", "Offset", 0.0f, -180.0f, 180.0f, 0.1f);
-    d.code = "vec3 $(name_uv)_kal = mm_uv_kaleidoscope($uv, $count, $offset, $seed);\n";
-    add_output(d, Value_type::rgba, "$in($(name_uv)_kal.xy)");
+    add_bool(d, "variations", "Variations", false);
+    d.global =
+        "vec3 kal_rotate(vec2 uv, float count, float offset, float seed) {\n"
+        "\tfloat pi = 3.14159265359;\n"
+        "\toffset *= pi/180.0;\n"
+        "\toffset += pi*(1.0/count+0.5);\n"
+        "\tuv -= vec2(0.5);\n"
+        "\tfloat l = length(uv);\n"
+        "\tfloat angle = atan(uv.y, uv.x)+offset;\n"
+        "\tangle += (1.0-sign(angle))*pi;\n"
+        "\tfloat a = mod(angle, 2.0*pi/count)-offset;\n"
+        "\treturn vec3(vec2(0.5)+l*vec2(cos(a), sin(a)), (rand(vec2(seed))+floor(0.5*angle*count/pi))/count);\n"
+        "}";
+    d.code =
+        "vec3 $(name_uv)_kal = kal_rotate($uv, $count, $offset, $seed);";
+    add_output(d, Value_type::rgba, "$i1.variation($(name_uv)_kal.xy, $variations ? $(name_uv)_kal.z : 0.0)"); // Output#
     return d;
 }
 
