@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Small filters and utilities (14) | `math_v3`, `smooth_minmax`, `alter_hsv`, `set_alpha`, `color_conversion`, `normal_map_convert`, `pixelize`, `color_pick`, `normal_blend2`, `randomize`, `pack_1x32_to_2x16`, `pack_2x16_to_1x32`, `pack_2x32_to_4x16`, `pack_4x16_to_2x32` | `includes`; arity 1 for the two generic ones | N1 |
 | Sampling filters (11) | `edge_detect`, `edge_detect_1`, `edge_detect_2`, `edge_detect_3`, `sharpen`, `make_tileable`, `supersample`, `normal2height_simple`, `height_to_angle`, `height_to_offset`, `crop` | `instance` | N2 |
 | Patterns and transforms (9) | `sixteen_segment`, `mesh`, `weave_random`, `diagonal_weave`, `translate`, `circle_map`, `inverse_circle_map`, `tile2x2`, `trimsheet` | `instance` (`mesh`); arity 1 | N3 |
 | Newer versions, patterns (5) | `japanese_glyphs2`, `seven_segment2`, `roman_numerals3`, `scratches2`, `weave2` | rule D15 | N4 |
@@ -431,7 +430,7 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N1 - N3 | "Inventory" rows of the same names | stems `filters_small`, `filters_sampling`, `patterns_more` | M each | `sonnet` | H4, T2 |
+| N2, N3 | "Inventory" rows of the same names | stems `filters_sampling`, `patterns_more` | M each | `sonnet` | H4, T2 |
 | N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2 |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3 |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
@@ -455,7 +454,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 4 | H3 | N1 | |
+| 4 | H3 | - | |
 | 5 | N2 | N3 | K1 |
 | 6 | - | N4 | |
 | 7 | - | N5 | |
@@ -562,7 +561,7 @@ runs at four checkpoints only:
 
 | Checkpoint | After | Given | Asked |
 |---|---|---|---|
-| K1 harness | H1 - H4, T1, T2, N1 - N3 integrated | `git diff <H1 parent>..<head> -- scripts src/erhe/texgen src/editor/mcp src/editor/texture_graph/nodes/texture_node_descriptors.cpp`, the three node stems, D1 - D5, D14, D19 - D21, S4, S14 | Can a broken node pass D20 (an error in a non-default enum value, an ignored input, a wrong default, a vertically flipped image)? Does the generator lose or alter anything of a `shader_model` (labels, steps, defaults, enum code)? `instance` against `gen_shader.gd` for an input sampled in both `code` and `instance`, and for two instances of one node; the collision check's blind spots; waits without sleeps in both scripts |
+| K1 harness | H1 - H4, T1, T2, N1 - N3 integrated | `git diff <H1 parent>..<head> -- scripts src/erhe/texgen src/editor/mcp src/editor/texture_graph/nodes/texture_node_descriptors.cpp`, the three node stems, D1 - D5, D14, D19 - D21, S4, S14 | Can a broken node pass D20 (an error in a non-default enum value, an ignored input, a wrong default, a vertically flipped image)? Does the generator lose or alter anything of a `shader_model` (labels, steps, defaults, enum code)? `instance` against `gen_shader.gd` for an input sampled in both `code` and `instance`, and for two instances of one node; the collision check's blind spots; waits without sleeps in both scripts; Material Maker's doc images are node screenshots and sample graphs, not default renders (found in N1), so what in D20 stands in for the coder's image comparison |
 | K2 types and variations | T3, T4, N4 - N13 integrated | `git show` of T3 and T4, `git diff <K1 head>..<head> -- src/editor/texture_graph/nodes/descriptors` for the stems with replaced nodes and three new stems it picks, D6, D7, D15, S2, S5 | Slot rules at every link path (drag, MCP connect, scene load); the sink wrap of the new types on export and bake; the seed variation through inline inputs, nested function inputs, buffers and `$rnd`; whether each replaced node equals its newer `.mmg` and nothing still names the old parameter set (D15); the regenerated goldens |
 | K3 mechanisms | E1 - E6, N15, N16 integrated | `git show` of E1 - E6 (E6's assets left out), two group assets it picks, D9 - D14, D16, S7 - S9 | Compose ids and uniform names of group instances (two instances, nested groups, reload); dirty propagation into and out of a group and an iteration zone, with nothing recomputed per frame; target lifetime against frames in flight; the scene-hosted reference of `image`; undo and serialization of zones, groups and exposed parameters; a library asset that fails to load; `AGENTS.md` rules across the series |
 | K4 final | N14, N17 - N20, T5, E7, E8 integrated, before the final pass | `git show` of T5, E7 and E8, `git diff <H1 parent>..<head> --stat` with the files it picks, D8, D10, D17, D18 | Everything a worker compile reads or writes and its guard; a program finishing after its node is removed or the window closes; whether the main thread still compiles anywhere; iteration cost at 50 iterations and 2048 x 2048; allocations on the per-frame path; anything this plan states that the code does not do; whether the documents describe the code |
