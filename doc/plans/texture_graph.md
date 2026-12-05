@@ -424,7 +424,6 @@ above; generated descriptor text and group assets are not counted.
 | H2 | D19, D20 | `src/editor/mcp/`, `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_reference/` (recorded for the 79 nodes) | L | `opus` | H1 |
 | H3 | D21 | `scripts/texture_graph_smoke_test.py` | M | `sonnet` | H2 |
 | H4 | D14 `--descriptor`, `--includes`, `--check`; D2's chunks and the ported nodes moved onto them | `scripts/mmg_convert.py`, `texture_node_includes.cpp`, the existing stems | L | `opus` | H2, T1 |
-| T1 | D4 | `node_descriptor.hpp`, `composer.cpp`, `test_includes.cpp` | S | `sonnet` | - |
 | T2 | D5 | `node_descriptor.*`, `composer.cpp`, `test_instance.cpp` | M | `opus` | T1 |
 | T3 | D6 | `value_type.*`, `composer.cpp`, `test_value_type.cpp`, `test_texgen_render.cpp`; editor `texture_payload.*`, `texture_graph.cpp`, the pin colors | M | `opus` | T2 |
 | T4 | D7 | `composer.cpp`, the texgen tests and goldens | L | `opus` | T3 |
@@ -461,7 +460,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 2 | H2 | T1 | |
+| 2 | H2 | - | |
 | 3 | H4 | T2 | |
 | 4 | H3 | N1 | |
 | 5 | N2 | N3 | K1 |
