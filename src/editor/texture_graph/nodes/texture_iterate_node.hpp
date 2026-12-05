@@ -84,8 +84,10 @@ public:
 private:
     // Adds the buffers and zones upstream of node that depend on begin to m_interior, dependencies first; returns whether node depends on begin.
     auto collect_interior(Texture_graph_node& node, Texture_iterate_begin_node& begin) -> bool;
-    // Previews downstream of the begin node re-render with the final images.
+    // Consumers of the begin node, inside the groups it feeds too, re-render with the final images.
     void request_begin_consumer_previews(Texture_iterate_begin_node& begin);
+    // Requests one more render of node (none for an interior node) and walks its consumers.
+    void visit_begin_consumer(Texture_graph_node* node);
     // Fills m_interior for the zone's loop input.
     void collect_zone_interior(Texture_iterate_begin_node* begin, const Texture_input& loop);
 

@@ -829,7 +829,7 @@ In the node's parameters, `texture_graph_set_parameter` and
   `(x + 1) * (y + 1)` points, row major.
 
 `Texture_descriptor_node::refuse_parameters()` refuses a value of another
-shape, and nothing changes; a graph file's malformed list leaves the
+shape or a lattice size outside 1 - 8 per axis, and nothing changes; a graph file's malformed list leaves the
 parameter at its current points and logs a warning. `texture_graph_list_node_types` reports the
 descriptor's own default; a node starts from the `Compose_node`
 normalization of it (an empty polygon is Material Maker's triangle).
@@ -886,7 +886,10 @@ of the last iteration; a node that samples the begin outside the loop reads
 that image. The previews of the begin's downstream nodes rendered earlier in
 the frame with the previous images, so the end requests one more render of
 each of them (`request_preview_render()`, without marking them dirty);
-they render on the next frame. An end without a paired begin iterates a
+they render on the next frame. The walk enters a group the begin feeds
+through its `group_input`, so the group's inner buffers render again too;
+the buffers and zones of the loop subtree rendered from the last
+iteration's input already and get no request. An end without a paired begin iterates a
 loop subtree that does not read the previous image; a begin without an end
 has no image. `texture_graph_export_png` of the end exports its result, and
 the node listing reports the size of a sampler source's texture as
@@ -1156,20 +1159,32 @@ of the requested format under an `erhe::graphics::Scoped_worker_context`
 task reads its job and the renderer's members that do not change after
 construction (device, vertex source, fragment outputs, shared layouts) and,
 for a pipeline job, the installed program's stages; it writes its job's
-results and, last, the job's done flag under the renderer's job mutex. The
-renderer's destructor waits for every job, so a window closed or a scene
-closed while a task runs frees nothing the task reads; a job whose node was
+results and, last, the job's state under the renderer's job mutex. The
+renderer's destructor waits for every spawned job, of which those not
+started build nothing, so a window closed or a scene closed while a task
+runs frees nothing the task reads; a job whose node was
 removed is installed like any other. Without an executor, and on a device
 without worker contexts (OpenGL without a window), the compile runs in
 place. A failed compile is cached as before and logs its message once.
+
+A request names its requester, the target the program renders into (a
+node's preview, a buffer's target, a zone's init or loop target, a material
+channel). A requester has at most one job spawned: a newer program it asks
+for while that job runs waits as its one deferred job, and replaces the
+inputs of its job that has not started, so a drag of a point list, gradient
+or curve point, which composes a new program each frame, builds the program
+in flight and the latest one only. A request that finds its program built,
+failed or compiling for another requester drops the requester's job that has
+not started. `take_finished_programs()` spawns a deferred job when its
+requester's job finishes.
 
 The render returns false while the program is pending, and the target keeps
 the previous image. `Texture_graph_window::update()` takes the finished
 jobs once per frame (`take_finished_programs()`, the hand-off; a check of an
 empty list when none runs); when a program arrived, every node of the walked
 graphs that waits for one is asked to render again, before that frame's
-render pass. The window marks a node waiting when its render found a program
-pending (`Texture_renderer::get_deferred_render_count()` changed across
+render pass; a dropped job wakes them too. The window marks a node waiting
+when its render found a program pending (`Texture_renderer::get_deferred_render_count()` changed across
 `render_products()`); a node waiting renders on no other request than a
 wake, `mark_dirty()` or `request_preview_render()`, and a node whose
 composition samples a waiting texture (a buffer, a zone, a group's inner
@@ -1177,11 +1192,19 @@ buffer) waits too, so it is not drawn from an image of the previous
 program. An iteration zone requests the programs of its init, loop and
 interior targets first and renders none of its iterations while any is
 pending; a group does the same for its inner targets and its preview.
+`Texture_material_output_node` renders each channel on its own: a channel
+whose program or sampled texture waits keeps its previous texture while the
+other channels render, so the material can mix old and new channels until
+the program arrives.
 
 `render_and_read_rgba8()` (the export tools) waits for a pending job of its
-program and compiles an absent one in place, so a readback never shows
-another program's image; `texture_graph_export_png` answers on a later frame
-while a texture it samples waits for a program. `get_async_status` reports
+program (spawning it when deferred) and compiles an absent one in place, so
+a readback never shows another program's image. `texture_graph_export_png`
+and `texture_graph_export_material` answer on a later frame while a texture
+they sample is not current (`texture_dag_samples_pending_texture()`): it
+waits for a program, it or its enclosing group waits for a requested render,
+or a node upstream of it changed and is not evaluated yet. Inside `batch`
+such an export reports that it cannot wait. `get_async_status` reports
 the jobs not yet taken as `texture_programs`, a term of `idle`
 (`App_context::get_async_in_flight_count()`), so a script's idle wait covers
 the compiles.

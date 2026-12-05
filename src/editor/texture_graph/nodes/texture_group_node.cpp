@@ -1147,7 +1147,7 @@ void Texture_group_node::render_products(App_context& context, Texture_renderer&
     // All inner targets and the preview render with ready programs, or none does (the previous images stay).
     Texture_program_state state = request_inner_programs(renderer);
     if (input.source.source_node != nullptr) {
-        state = combine_program_states(state, request_dag_program(renderer, dag));
+        state = combine_program_states(state, request_dag_program(renderer, dag, m_preview_texture));
     }
     if (state == Texture_program_state::pending) {
         return;

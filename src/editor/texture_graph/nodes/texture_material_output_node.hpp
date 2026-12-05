@@ -33,7 +33,8 @@ public:
     std::vector<erhe::texgen::Uniform>         uniforms;
     std::vector<erhe::texgen::Sampler_binding> sampler_decls;
     std::vector<Texture_sample_binding>        sampler_bindings;
-    bool                                       sampled_texture_waits{false}; // a texture it samples waits for a program
+    bool                                       sampled_texture_waits  {false}; // a texture it samples waits for a program
+    bool                                       sampled_texture_pending{false}; // texture_dag_samples_pending_texture()
 };
 
 // Terminal PBR material node: its inputs are the physically-based channels

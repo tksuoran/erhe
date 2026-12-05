@@ -742,16 +742,15 @@ auto texture_lattice_editor(
         draw_list->AddCircleFilled(box.to_screen(points[i].x, points[i].y), (is_selected ? 4.5f : 3.5f) * scale, is_selected ? c_selected_color : c_point_color);
     }
 
-    // Material Maker's lattice editor offers sizes 1 - 8.
     int new_size_x = size_x;
     int new_size_y = size_y;
     ImGui::SetNextItemWidth(70.0f * scale);
-    const bool x_changed = ImGui::DragInt("##size_x", &new_size_x, 0.05f, 1, 8);
+    const bool x_changed = ImGui::DragInt("##size_x", &new_size_x, 0.05f, 1, texture_lattice_max_size);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(70.0f * scale);
-    const bool y_changed = ImGui::DragInt("Size##size_y", &new_size_y, 0.05f, 1, 8);
-    new_size_x = std::clamp(new_size_x, 1, 8);
-    new_size_y = std::clamp(new_size_y, 1, 8);
+    const bool y_changed = ImGui::DragInt("Size##size_y", &new_size_y, 0.05f, 1, texture_lattice_max_size);
+    new_size_x = std::clamp(new_size_x, 1, texture_lattice_max_size);
+    new_size_y = std::clamp(new_size_y, 1, texture_lattice_max_size);
     if ((x_changed || y_changed) && complete && ((new_size_x != size_x) || (new_size_y != size_y))) {
         std::vector<Point_2d> resized;
         resized.reserve(static_cast<std::size_t>((new_size_x + 1) * (new_size_y + 1)));

@@ -108,7 +108,9 @@ public:
 //
 // A program it has not built is compiled by a task on executor, under a worker
 // context (doc/editor/texture_graph.md "Program compilation"); with a null
-// executor or a device without worker contexts it is compiled in place.
+// executor or a device without worker contexts it is compiled in place. A request
+// names its requester, the target the program renders into: a newer request of a
+// requester supersedes its job that has not started.
 class Texture_renderer
 {
 public:
@@ -137,13 +139,15 @@ public:
     [[nodiscard]] auto get_deferred_render_count() const -> std::uint64_t;
     void note_deferred_render();
 
-    // Main thread. The state of the composition's program for a target with
-    // target_options; starts its compile when it is neither built nor pending.
+    // Main thread. The state of the composition's program for a target with target_options;
+    // starts its compile when it is neither built nor pending. requester is the target
+    // variable a render_into() of the program writes; its address names the requester.
     [[nodiscard]] auto request_program(
         const std::string&                                fragment_body,
         const std::vector<erhe::texgen::Uniform>&         uniforms,
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
-        const Texture_target_options&                     target_options
+        const Texture_target_options&                     target_options,
+        const std::shared_ptr<erhe::graphics::Texture>&   requester
     ) -> Texture_program_state;
 
     // Renders the assembled fragment body into target (re-creating it when its
@@ -151,7 +155,7 @@ public:
     // generates its mip levels when target_options asks for them, and leaves it
     // in shader_read_only layout. Returns false on shader compile failure and
     // while the program is pending, leaving target unchanged (the caller keeps
-    // the previous good texture).
+    // the previous good texture). target is the requester of the program.
     [[nodiscard]] auto render_into(
         erhe::graphics::Command_buffer&                   command_buffer,
         std::shared_ptr<erhe::graphics::Texture>&         target,
@@ -224,14 +228,26 @@ private:
         std::string                                       error;
     };
 
+    enum class Compile_job_state : unsigned int
+    {
+        deferred = 0, // not spawned: its requester's previous job runs
+        queued   = 1, // spawned, not started: a newer request of its requester replaces its inputs
+        running  = 2,
+        done     = 3
+    };
+
     // A compile of the stages and one pipeline (stages set), or of one pipeline
     // of an installed program (stages null). The task reads the inputs and
-    // writes the results; done is written under m_job_mutex, last.
+    // writes the results; state and superseded change under m_job_mutex.
     class Compile_job
     {
     public:
+        // Moves the inputs of a newer job of the same requester into this one.
+        void take_inputs(Compile_job& newer);
+
         std::size_t                                       key   {0};
         Texture_target_format                             format{Texture_target_format::unorm8};
+        const void*                                       requester{nullptr}; // null: never superseded
         // Inputs of a stages job, made on the main thread.
         std::string                                       fragment_source;
         std::unique_ptr<erhe::graphics::Shader_resource>  ubo_block;
@@ -241,7 +257,8 @@ private:
         const Compiled*                                   installed{nullptr};
         std::unique_ptr<erhe::graphics::Render_pipeline>  pipeline;
         std::string                                       pipeline_error;
-        bool                                              done{false};
+        Compile_job_state                                 state{Compile_job_state::queued};
+        bool                                              superseded{false}; // the task builds nothing, nothing is installed
     };
 
     enum class Compile_site : unsigned int
@@ -256,6 +273,7 @@ private:
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
         Texture_target_format                             format,
         Compile_site                                      site,
+        const void*                                       requester,
         Compiled*&                                        out_compiled
     ) -> Texture_program_state;
     [[nodiscard]] auto make_stages_job(
@@ -271,9 +289,14 @@ private:
     void build(Compile_job& job) const;
     void build_stages  (Compile_job& job) const;
     void build_pipeline(Compile_job& job, const Compiled& compiled) const;
-    void spawn(std::unique_ptr<Compile_job>&& job);
+    // Spawns job, or hands its inputs to its requester's job that has not started, or
+    // defers it while its requester's job runs.
+    void submit(std::unique_ptr<Compile_job>&& job);
+    void spawn(Compile_job& job);
+    // Drops requester's jobs that have not started and build another program or format.
+    void drop_stale_jobs(const void* requester, std::size_t key, Texture_target_format format);
     void install(Compile_job& job);
-    // Main thread: blocks until every job of key is done, then installs the finished jobs.
+    // Main thread: spawns the deferred jobs of key, blocks until every job of key is done, then installs the finished jobs.
     void wait_for_jobs(std::size_t key);
     [[nodiscard]] auto make_target (int width, int height, const Texture_target_options& options) -> std::shared_ptr<erhe::graphics::Texture>;
     [[nodiscard]] auto get_sampler (const Texture_sample_binding& binding) const -> const erhe::graphics::Sampler&;
@@ -294,11 +317,12 @@ private:
     tf::Executor*                                                   m_executor{nullptr};
     // Main thread only; entries are never erased, so a Compiled* stays valid for the renderer's life.
     std::unordered_map<std::size_t, Compiled>                       m_cache;
-    // Added and removed on the main thread under m_job_mutex; a task writes its job's done under it.
+    // Added and removed on the main thread under m_job_mutex; a task writes its job's state under it.
     mutable std::mutex                                              m_job_mutex;
     std::condition_variable                                         m_job_done;
     std::vector<std::unique_ptr<Compile_job>>                       m_jobs;
     std::vector<std::unique_ptr<Compile_job>>                       m_finished_scratch; // main thread
+    std::vector<Compile_job*>                                       m_spawn_scratch;    // main thread
     std::uint64_t                                                   m_program_generation{0};
     std::uint64_t                                                   m_deferred_render_count{0};
     std::array<std::vector<std::shared_ptr<erhe::graphics::Buffer>>, s_frame_ring> m_ubo_ring;

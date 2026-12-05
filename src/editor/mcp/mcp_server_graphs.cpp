@@ -2147,8 +2147,8 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     if (renderer == nullptr) {
         return make_error_content("Texture renderer not available");
     }
-    // A sampled texture whose program is pending is the previous program's image: answer once it renders.
-    if (texture_dag_waits_for_program(dag)) {
+    // A sampled texture that waits for a program or a render is a previous image: answer once it renders.
+    if (texture_dag_samples_pending_texture(dag)) {
         if (renderer->get_pending_program_count() != 0) {
             mark_current_request_progress(); // a compile running is progress
         }
@@ -2244,12 +2244,12 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
     if (renderer == nullptr) {
         return make_error_content("Texture renderer not available");
     }
-    // As texture_graph_export_png: a channel sampling a texture whose program is pending answers once it renders.
-    const bool sampled_texture_waits = std::any_of(
+    // As texture_graph_export_png: a channel sampling a texture that waits for a program or a render answers once it renders.
+    const bool sampled_texture_pending = std::any_of(
         exports.begin(), exports.end(),
-        [](const Material_channel_export& channel) -> bool { return channel.sampled_texture_waits; }
+        [](const Material_channel_export& channel) -> bool { return channel.sampled_texture_pending; }
     );
-    if (sampled_texture_waits) {
+    if (sampled_texture_pending) {
         if (renderer->get_pending_program_count() != 0) {
             mark_current_request_progress(); // a compile running is progress
         }

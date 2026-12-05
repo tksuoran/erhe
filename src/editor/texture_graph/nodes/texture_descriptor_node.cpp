@@ -75,8 +75,13 @@ namespace {
                 return "not an object with 'size' and 'points'";
             }
             const nlohmann::json& size = entry["size"];
-            if (!size.is_array() || (size.size() != 2) || !size[0].is_number_integer() || !size[1].is_number_integer() || (size[0].get<int>() < 1) || (size[1].get<int>() < 1)) {
-                return "'size' is not [x, y] of integers of at least 1";
+            if (!size.is_array() || (size.size() != 2) || !size[0].is_number_integer() || !size[1].is_number_integer()) {
+                return "'size' is not [x, y] of integers";
+            }
+            for (const nlohmann::json& axis : size) {
+                if ((axis.get<std::int64_t>() < 1) || (axis.get<std::int64_t>() > texture_lattice_max_size)) {
+                    return "'size' is not [x, y] of integers 1 - " + std::to_string(texture_lattice_max_size);
+                }
             }
             const std::string reason = refuse_point_array(entry["points"], {"x", "y"});
             if (!reason.empty()) {

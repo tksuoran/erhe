@@ -220,15 +220,20 @@ protected:
         const Texture_target_options&             target_options = {}
     ) -> bool;
 
-    // The program of dag for a target with target_options, requested; pending also while
-    // a texture it samples waits for a program.
+    // The program of render_dag() into target with target_options, requested; pending also
+    // while a texture it samples waits for a program.
     [[nodiscard]] auto request_dag_program(
-        Texture_renderer&             renderer,
-        const Texture_compose_dag&    dag,
-        const Texture_target_options& target_options = {}
+        Texture_renderer&                               renderer,
+        const Texture_compose_dag&                      dag,
+        const std::shared_ptr<erhe::graphics::Texture>& target,
+        const Texture_target_options&                   target_options = {}
     ) -> Texture_program_state;
-    // The program of render_unsourced(), requested.
-    [[nodiscard]] auto request_unsourced_program(Texture_renderer& renderer, const Texture_target_options& target_options = {}) -> Texture_program_state;
+    // The program of render_unsourced() into target, requested.
+    [[nodiscard]] auto request_unsourced_program(
+        Texture_renderer&                               renderer,
+        const std::shared_ptr<erhe::graphics::Texture>& target,
+        const Texture_target_options&                   target_options = {}
+    ) -> Texture_program_state;
 
     // Renders transparent black into `target`: what a target holds when its input has no source
     // (Material Maker's default generated shader).
@@ -282,5 +287,9 @@ void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Te
 
 // Whether a texture dag samples waits for a program.
 [[nodiscard]] auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool;
+
+// Whether a texture dag samples is not current: it waits for a program, it or its enclosing
+// group waits for a requested render, or a node upstream of it changed and is not evaluated.
+[[nodiscard]] auto texture_dag_samples_pending_texture(const Texture_compose_dag& dag) -> bool;
 
 } // namespace editor

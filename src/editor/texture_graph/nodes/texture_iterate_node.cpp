@@ -1,5 +1,6 @@
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"
+#include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_target_tables.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
@@ -339,6 +340,18 @@ auto Texture_iterate_end_node::collect_interior(Texture_graph_node& node, Textur
     return depends;
 }
 
+void Texture_iterate_end_node::visit_begin_consumer(Texture_graph_node* const node)
+{
+    if ((node == nullptr) || (node == this) || !m_visited.insert(node).second) {
+        return;
+    }
+    // The interior rendered from the last iteration's input already.
+    if (std::find(m_interior.begin(), m_interior.end(), node) == m_interior.end()) {
+        node->request_preview_render();
+    }
+    m_pending.push_back(node);
+}
+
 void Texture_iterate_end_node::request_begin_consumer_previews(Texture_iterate_begin_node& begin)
 {
     m_visited.clear();
@@ -350,11 +363,15 @@ void Texture_iterate_end_node::request_begin_consumer_previews(Texture_iterate_b
         for (erhe::graph::Pin& pin : node->get_output_pins()) {
             for (erhe::graph::Link* link : pin.get_links()) {
                 Texture_graph_node* sink = dynamic_cast<Texture_graph_node*>(link->get_sink()->get_owner_node());
-                if ((sink == nullptr) || (sink == this) || !m_visited.insert(sink).second) {
-                    continue;
+                // A group's inner nodes read the input through its group_input.
+                if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(sink); group != nullptr) {
+                    const std::vector<Texture_group_input_node*>& input_nodes = group->get_input_nodes();
+                    const std::size_t                             slot        = link->get_sink()->get_slot();
+                    if (slot < input_nodes.size()) {
+                        visit_begin_consumer(input_nodes[slot]);
+                    }
                 }
-                sink->request_preview_render();
-                m_pending.push_back(sink);
+                visit_begin_consumer(sink);
             }
         }
     }
@@ -376,11 +393,11 @@ auto Texture_iterate_end_node::request_programs(Texture_renderer& renderer) -> T
     const Texture_target_options options = get_target_options();
     const Texture_input init = typed_input_from_links(c_init_input);
     Texture_program_state state = (init.source.source_node == nullptr)
-        ? request_unsourced_program(renderer, options)
-        : request_dag_program(renderer, build_texture_input_dag(init), options);
+        ? request_unsourced_program(renderer, m_targets[0], options)
+        : request_dag_program(renderer, build_texture_input_dag(init), m_targets[0], options);
     const Texture_input loop = typed_input_from_links(c_loop_input);
     if (loop.source.source_node != nullptr) {
-        state = combine_program_states(state, request_dag_program(renderer, build_texture_input_dag(loop), options));
+        state = combine_program_states(state, request_dag_program(renderer, build_texture_input_dag(loop), m_targets[1], options));
     }
     collect_zone_interior(begin.get(), loop);
     for (Texture_graph_node* node : m_interior) {

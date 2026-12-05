@@ -114,7 +114,8 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
     out.uniforms      = shader_code.get_uniforms();
     out.sampler_decls = shader_code.get_samplers();
     make_texture_sample_bindings(dag, out.sampler_bindings);
-    out.sampled_texture_waits = texture_dag_waits_for_program(dag);
+    out.sampled_texture_waits   = texture_dag_waits_for_program(dag);
+    out.sampled_texture_pending = out.sampled_texture_waits || texture_dag_samples_pending_texture(dag);
     return true;
 }
 
@@ -148,12 +149,16 @@ enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
 }
 
 // Starts the compile of a channel whose sampled texture waits and reports the deferred render.
-[[nodiscard]] auto defer_for_sampled_texture(Texture_renderer& renderer, const Material_channel_export& composed) -> bool
+[[nodiscard]] auto defer_for_sampled_texture(
+    Texture_renderer&                               renderer,
+    const Material_channel_export&                  composed,
+    const std::shared_ptr<erhe::graphics::Texture>& target
+) -> bool
 {
     if (!composed.sampled_texture_waits) {
         return false;
     }
-    static_cast<void>(renderer.request_program(composed.fragment, composed.uniforms, composed.sampler_decls, Texture_target_options{}));
+    static_cast<void>(renderer.request_program(composed.fragment, composed.uniforms, composed.sampler_decls, Texture_target_options{}, target));
     renderer.note_deferred_render();
     return true;
 }
@@ -422,7 +427,7 @@ void Texture_material_output_node::render_separate_channel(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    if (defer_for_sampled_texture(renderer, composed)) {
+    if (defer_for_sampled_texture(renderer, composed, slot.target)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = renderer.render_into(
@@ -481,7 +486,7 @@ void Texture_material_output_node::render_orm(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    if (defer_for_sampled_texture(renderer, composed)) {
+    if (defer_for_sampled_texture(renderer, composed, m_orm_target)) {
         return; // keeps the previous texture / assignment; the window wakes the node
     }
     const bool ok = renderer.render_into(

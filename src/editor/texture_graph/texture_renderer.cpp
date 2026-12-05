@@ -192,12 +192,33 @@ Texture_renderer::Texture_renderer(erhe::graphics::Device& device, tf::Executor*
 Texture_renderer::~Texture_renderer() noexcept
 {
     std::unique_lock<std::mutex> lock{m_job_mutex};
+    // A job that has not started builds nothing; a deferred one was never spawned.
+    for (const std::unique_ptr<Compile_job>& job : m_jobs) {
+        if (job->state == Compile_job_state::queued) {
+            job->superseded = true;
+        }
+    }
     m_job_done.wait(
         lock,
         [this]() -> bool {
-            return std::all_of(m_jobs.begin(), m_jobs.end(), [](const std::unique_ptr<Compile_job>& job) -> bool { return job->done; });
+            return std::all_of(
+                m_jobs.begin(), m_jobs.end(),
+                [](const std::unique_ptr<Compile_job>& job) -> bool {
+                    return (job->state == Compile_job_state::done) || (job->state == Compile_job_state::deferred);
+                }
+            );
         }
     );
+}
+
+void Texture_renderer::Compile_job::take_inputs(Compile_job& newer)
+{
+    key             = newer.key;
+    format          = newer.format;
+    fragment_source = std::move(newer.fragment_source);
+    ubo_block       = std::move(newer.ubo_block);
+    stages          = std::move(newer.stages);
+    installed       = newer.installed;
 }
 
 auto Texture_renderer::color_format() -> erhe::dataformat::Format
@@ -452,30 +473,95 @@ void Texture_renderer::build_pipeline(Compile_job& job, const Compiled& compiled
     job.pipeline = std::move(pipeline);
 }
 
-void Texture_renderer::spawn(std::unique_ptr<Compile_job>&& job)
+void Texture_renderer::submit(std::unique_ptr<Compile_job>&& job)
 {
-    Compile_job* const job_pointer = job.get();
+    Compile_job* to_spawn = nullptr;
     {
         const std::lock_guard<std::mutex> lock{m_job_mutex};
+        bool requester_runs = false;
+        if (job->requester != nullptr) {
+            for (const std::unique_ptr<Compile_job>& existing : m_jobs) {
+                if ((existing->requester != job->requester) || existing->superseded) {
+                    continue;
+                }
+                if ((existing->state == Compile_job_state::deferred) || (existing->state == Compile_job_state::queued)) {
+                    existing->take_inputs(*job);
+                    return;
+                }
+                if (existing->state == Compile_job_state::running) {
+                    requester_runs = true;
+                }
+            }
+        }
+        // At most one job of a requester is spawned at a time; take_finished_programs() spawns the next.
+        job->state = requester_runs ? Compile_job_state::deferred : Compile_job_state::queued;
+        if (!requester_runs) {
+            to_spawn = job.get();
+        }
         m_jobs.push_back(std::move(job));
     }
-    // The destructor waits for every job, so the task's this and job outlive it.
+    if (to_spawn != nullptr) {
+        spawn(*to_spawn);
+    }
+}
+
+void Texture_renderer::spawn(Compile_job& job)
+{
+    Compile_job* const job_pointer = &job;
+    // The destructor waits for every spawned job, so the task's this and job outlive it.
     erhe::task::spawn(
         *m_executor,
         [this, job_pointer]() {
+            {
+                const std::lock_guard<std::mutex> lock{m_job_mutex};
+                if (job_pointer->superseded) {
+                    job_pointer->state = Compile_job_state::done;
+                    m_job_done.notify_all();
+                    return;
+                }
+                job_pointer->state = Compile_job_state::running; // from here on its inputs are the task's
+            }
             {
                 const erhe::graphics::Scoped_worker_context worker_context{m_device};
                 build(*job_pointer);
             }
             const std::lock_guard<std::mutex> lock{m_job_mutex};
-            job_pointer->done = true;
+            job_pointer->state = Compile_job_state::done;
             m_job_done.notify_all();
         }
     );
 }
 
+void Texture_renderer::drop_stale_jobs(const void* const requester, const std::size_t key, const Texture_target_format format)
+{
+    // m_jobs changes on the main thread only, so this read needs no lock.
+    if ((requester == nullptr) || m_jobs.empty()) {
+        return;
+    }
+    const std::lock_guard<std::mutex> lock{m_job_mutex};
+    bool erased = false;
+    for (std::unique_ptr<Compile_job>& job : m_jobs) {
+        if ((job->requester != requester) || job->superseded || ((job->key == key) && (job->format == format))) {
+            continue;
+        }
+        if (job->state == Compile_job_state::queued) {
+            job->superseded = true; // its task finishes it without a build
+        } else if (job->state == Compile_job_state::deferred) {
+            job.reset();
+            erased = true;
+        }
+    }
+    if (erased) {
+        std::erase_if(m_jobs, [](const std::unique_ptr<Compile_job>& job) -> bool { return !job; });
+        ++m_program_generation; // wakes a node that waited for the dropped program
+    }
+}
+
 void Texture_renderer::install(Compile_job& job)
 {
+    if (job.superseded) {
+        return;
+    }
     if (job.stages) {
         Compiled& compiled = *job.stages;
         if (job.pipeline) {
@@ -501,15 +587,29 @@ auto Texture_renderer::take_finished_programs() -> std::uint64_t
         return m_program_generation;
     }
     m_finished_scratch.clear();
+    m_spawn_scratch.clear();
     {
         const std::lock_guard<std::mutex> lock{m_job_mutex};
         for (std::unique_ptr<Compile_job>& job : m_jobs) {
-            if (job->done) {
+            if (job->state == Compile_job_state::done) {
                 m_finished_scratch.push_back(std::move(job));
             }
         }
         std::erase_if(m_jobs, [](const std::unique_ptr<Compile_job>& job) -> bool { return !job; });
+        // A deferred job starts once its requester has no job running.
+        for (const std::unique_ptr<Compile_job>& finished : m_finished_scratch) {
+            for (const std::unique_ptr<Compile_job>& job : m_jobs) {
+                if ((job->state == Compile_job_state::deferred) && (job->requester == finished->requester)) {
+                    job->state = Compile_job_state::queued;
+                    m_spawn_scratch.push_back(job.get());
+                }
+            }
+        }
     }
+    for (Compile_job* job : m_spawn_scratch) {
+        spawn(*job);
+    }
+    m_spawn_scratch.clear();
     if (m_finished_scratch.empty()) {
         return m_program_generation;
     }
@@ -540,7 +640,7 @@ void Texture_renderer::note_deferred_render()
 auto Texture_renderer::has_job(const std::size_t key) const -> bool
 {
     for (const std::unique_ptr<Compile_job>& job : m_jobs) {
-        if (job->key == key) {
+        if ((job->key == key) && !job->superseded) {
             return true;
         }
     }
@@ -550,7 +650,7 @@ auto Texture_renderer::has_job(const std::size_t key) const -> bool
 auto Texture_renderer::has_pipeline_job(const std::size_t key, const Texture_target_format format) const -> bool
 {
     for (const std::unique_ptr<Compile_job>& job : m_jobs) {
-        if ((job->key == key) && (job->format == format)) {
+        if ((job->key == key) && (job->format == format) && !job->superseded) {
             return true;
         }
     }
@@ -561,11 +661,17 @@ void Texture_renderer::wait_for_jobs(const std::size_t key)
 {
     {
         std::unique_lock<std::mutex> lock{m_job_mutex};
+        for (const std::unique_ptr<Compile_job>& job : m_jobs) {
+            if ((job->key == key) && (job->state == Compile_job_state::deferred)) {
+                job->state = Compile_job_state::queued;
+                spawn(*job);
+            }
+        }
         m_job_done.wait(
             lock,
             [this, key]() -> bool {
                 for (const std::unique_ptr<Compile_job>& job : m_jobs) {
-                    if ((job->key == key) && !job->done) {
+                    if ((job->key == key) && (job->state != Compile_job_state::done)) {
                         return false;
                     }
                 }
@@ -582,54 +688,57 @@ auto Texture_renderer::request_compiled(
     const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
     const Texture_target_format                       format,
     const Compile_site                                site,
+    const void* const                                 requester,
     Compiled*&                                        out_compiled
 ) -> Texture_program_state
 {
     out_compiled = nullptr;
     const std::size_t key = program_key(fragment_body, uniforms, sampler_decls);
     const bool use_task = (site == Compile_site::task) && (m_executor != nullptr) && m_device.supports_worker_contexts();
+    std::unique_ptr<Compile_job> job;
     const std::unordered_map<std::size_t, Compiled>::iterator it = m_cache.find(key);
     if (it != m_cache.end()) {
         Compiled& compiled = it->second;
         if (!compiled.valid) {
+            drop_stale_jobs(requester, key, format);
             return Texture_program_state::failed;
         }
         out_compiled = &compiled;
         if (compiled.pipelines[format_index(format)]) {
+            drop_stale_jobs(requester, key, format);
             return Texture_program_state::ready;
         }
         if (has_pipeline_job(key, format)) {
+            drop_stale_jobs(requester, key, format);
             ++m_deferred_render_count;
             return Texture_program_state::pending;
         }
-        std::unique_ptr<Compile_job> job = std::make_unique<Compile_job>();
+        job = std::make_unique<Compile_job>();
         job->key       = key;
         job->format    = format;
         job->installed = &compiled;
-        if (use_task) {
-            spawn(std::move(job));
+    } else {
+        if (has_job(key)) {
+            // A stages job of another format is still running; this format's pipeline follows it.
+            drop_stale_jobs(requester, key, format);
             ++m_deferred_render_count;
             return Texture_program_state::pending;
         }
-        build(*job);
-        install(*job);
-        return compiled.valid ? Texture_program_state::ready : Texture_program_state::failed;
+        job = make_stages_job(key, format, fragment_body, uniforms, sampler_decls);
     }
-    if (has_job(key)) {
-        // A stages job of another format is still running; this format's pipeline follows it.
-        ++m_deferred_render_count;
-        return Texture_program_state::pending;
-    }
-    std::unique_ptr<Compile_job> job = make_stages_job(key, format, fragment_body, uniforms, sampler_decls);
     if (use_task) {
-        spawn(std::move(job));
+        // submit() hands the job to the requester's job that has not started, if there is one.
+        job->requester = requester;
+        submit(std::move(job));
         ++m_deferred_render_count;
         return Texture_program_state::pending;
     }
+    drop_stale_jobs(requester, key, format);
     build(*job);
     install(*job);
     Compiled& compiled = m_cache.at(key);
     if (!compiled.valid) {
+        out_compiled = nullptr;
         return Texture_program_state::failed;
     }
     out_compiled = &compiled;
@@ -640,11 +749,12 @@ auto Texture_renderer::request_program(
     const std::string&                                fragment_body,
     const std::vector<erhe::texgen::Uniform>&         uniforms,
     const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
-    const Texture_target_options&                     target_options
+    const Texture_target_options&                     target_options,
+    const std::shared_ptr<erhe::graphics::Texture>&   requester
 ) -> Texture_program_state
 {
     Compiled* compiled = nullptr;
-    return request_compiled(fragment_body, uniforms, sampler_decls, resolve_target_options(target_options).format, Compile_site::task, compiled);
+    return request_compiled(fragment_body, uniforms, sampler_decls, resolve_target_options(target_options).format, Compile_site::task, &requester, compiled);
 }
 
 auto Texture_renderer::get_compile_error(
@@ -678,7 +788,7 @@ auto Texture_renderer::render_into(
 
     const Texture_target_options options = resolve_target_options(target_options);
     Compiled* compiled = nullptr;
-    const Texture_program_state state = request_compiled(fragment_body, uniforms, sampler_decls, options.format, Compile_site::task, compiled);
+    const Texture_program_state state = request_compiled(fragment_body, uniforms, sampler_decls, options.format, Compile_site::task, &target, compiled);
     if (state != Texture_program_state::ready) {
         return false; // compile failure or pending - keep previous texture
     }
@@ -830,7 +940,7 @@ auto Texture_renderer::render_and_read_rgba8(
         }
         Compiled* compiled = nullptr;
         const Texture_program_state state = request_compiled(
-            fragment_body, uniforms, sampler_decls, Texture_target_format::unorm8, Compile_site::in_place, compiled
+            fragment_body, uniforms, sampler_decls, Texture_target_format::unorm8, Compile_site::in_place, nullptr, compiled
         );
         if (state != Texture_program_state::ready) {
             return false;

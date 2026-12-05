@@ -73,6 +73,9 @@ enum class Polygon_shape : unsigned int {
     float                                     scale = 1.0f
 ) -> bool;
 
+// Material Maker's lattice editor offers sizes 1 - texture_lattice_max_size per axis.
+constexpr int texture_lattice_max_size = 8;
+
 // Grid points move; a size change resamples the grid as Material Maker's lattice resize().
 [[nodiscard]] auto texture_lattice_editor(
     const char*                           id,

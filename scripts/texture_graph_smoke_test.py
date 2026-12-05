@@ -2566,6 +2566,235 @@ def section_group_robustness():
     check(S, "undo renders the group's inner buffer again", isinstance(result, dict) and result.get("width") == 16, str(result))
 
 
+def section_lattice_bounds():
+    """A lattice is 1 - 8 points per axis (K4a): a larger size is refused and nothing changes."""
+    S = "lattice-bounds"
+    fresh_graph()
+    distort = add_node("distort")["id"]
+    before = (params_of(distort) or {}).get("lattice")
+    def grid(nx, ny):
+        return {"size": [nx, ny], "points": [{"x": x / nx, "y": y / ny} for y in range(ny + 1) for x in range(nx + 1)]}
+    for nx, ny in ((9, 1), (1, 9), (65536, 65536), (0, 2)):
+        value = grid(nx, ny) if 0 < (nx * ny) <= 100 else {"size": [nx, ny], "points": []}
+        error = call_expect_error("texture_graph_set_parameter", {"node_id": distort, "parameters": {"lattice": value}})
+        check(S, f"a {nx} x {ny} lattice is refused", (error is not None) and ("'size'" in error), str(error))
+    check(S, "a refused lattice leaves the parameter", (params_of(distort) or {}).get("lattice") == before)
+    set_param(distort, {"lattice": grid(8, 8)})
+    after = (params_of(distort) or {}).get("lattice") or {}
+    check(S, "an 8 x 8 lattice is taken", after.get("size") == [8, 8], str(after.get("size")))
+
+
+def wait_programs_idle(tries=1200):
+    """Frames until no compile job is pending (get_async_status texture_programs)."""
+    for _ in range(tries):
+        if call("get_async_status").get("texture_programs", 0) == 0:
+            return True
+        wait_frames(1)
+    return False
+
+
+def settle(frames=4):
+    """Frames for renders that a render requested, then for the compiles they started."""
+    for _ in range(3):
+        wait_frames(frames)
+        wait_programs_idle()
+    wait_frames(frames)
+
+
+def center_rgb(node_id, name, output_slot=0):
+    path = TMP_DIR / name
+    export_png_retry(node_id, path, size=8, output_slot=output_slot)
+    w, h, ch, buf = decode_png(path)
+    return pixel(w, ch, buf, w // 2, h // 2)[:3]
+
+
+def rgb_near(actual, expected_unit, tol=3):
+    expected = [round(c * 255) for c in expected_unit[:3]]
+    return all(abs(actual[i] - expected[i]) <= tol for i in range(3)), expected
+
+
+def section_program_supersede():
+    """A drag of a point list makes a new program each frame (K4a): a node's newer
+    program supersedes its job that has not started, so at most the job in flight
+    and the latest one are pending, and the latest one is the one built."""
+    S = "program-supersede"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    fresh_graph()
+    poly = add_node("sdpolygon")["id"]
+    settle()
+    nonce = (time.time_ns() % 1000003) / 2.0e7  # points no earlier run compiled (no shader cache hit)
+    peak = 0
+    edits = 40
+    last = None
+    for i in range(edits):
+        t = nonce + (i * 0.005)
+        last = [{"x": 0.15 + t, "y": 0.2}, {"x": 0.4, "y": 0.75 + (t * 0.25)}, {"x": 0.8, "y": 0.35}]
+        set_param(poly, {"polygon": last})
+        wait_frames(1)
+        peak = max(peak, call("get_async_status").get("texture_programs", 0))
+    print(f"  peak texture_programs over {edits} edits: {peak}")
+    check(S, f"{edits} point edits in successive frames keep at most 2 compile jobs", peak <= 2, f"peak={peak}")
+    check(S, "the compile jobs drain", wait_programs_idle())
+    params = params_of(poly) or {}
+    check(S, "the node holds the last points", approx_list([p["x"] for p in params.get("polygon", [])], [p["x"] for p in last]), str(params.get("polygon")))
+
+
+def write_zone_group_asset(path):
+    """A group whose iteration zone's begin feeds the group output: exposed color -> init, begin -> loop and output."""
+    nodes = [
+        {"type": "uniform", "parameters": {"color": [0.2, 0.4, 0.6, 1.0]}},
+        {"type": "iterate_begin", "parameters": {"zone": 7}},
+        {"type": "iterate_end", "parameters": {"zone": 7, "size": 128, "iterations": 1, "shrink": False, "format": "unorm8", "filter": "linear", "mipmap": False}},
+        {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}},
+    ]
+    links = [
+        {"source_node": 0, "source_slot": 0, "sink_node": 2, "sink_slot": 0},
+        {"source_node": 1, "source_slot": 0, "sink_node": 2, "sink_slot": 1},
+        {"source_node": 1, "source_slot": 0, "sink_node": 3, "sink_slot": 0},
+    ]
+    parameters = [{"name": "color", "label": "Color", "targets": [{"node": 0, "parameter": "color"}]}]
+    pathlib.Path(path).write_text(json.dumps({"version": 1, "nodes": nodes, "links": links, "parameters": parameters}, indent=1), encoding="utf-8")
+
+
+def section_iterate_group_boundary():
+    """The image an iteration zone leaves in its begin reaches the consumers across a
+    group boundary (K4a): a top-level begin feeding a group's inner buffer, and a
+    begin inside a group feeding a buffer behind the group."""
+    S = "iterate-group-boundary"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    c0 = [0.2, 0.4, 0.6, 1.0]
+    c1 = [0.7, 0.1, 0.3, 1.0]
+
+    # A top-level begin -> group (input -> buffer -> invert -> output).
+    asset = TMP_DIR / "zone_feeds_group.json"
+    write_group_asset(asset, [("in", "rgba")], [("out", "rgba")])
+    fresh_graph()
+    uni = add_node("uniform")["id"]
+    set_param(uni, {"color": c0})
+    end = add_node("iterate")["id"]
+    begin = params_of(end)["zone"]
+    set_param(end, {"iterations": 1, "size": 128, "format": "unorm8"})
+    connect(uni, 0, end, 0)
+    connect(begin, 0, end, 1)
+    group = add_node("group")["id"]
+    set_param(group, {"path": str(asset)})
+    check(S, "begin -> group connects", connect(begin, 0, group, 0))
+    settle()
+    ok, expected = rgb_near(center_rgb(group, "zgb_a0.png"), [1.0 - c for c in c0[:3]])
+    check(S, "the group's inner buffer holds the begin's first image", ok, f"expected~{expected}")
+    set_param(uni, {"color": c1})
+    settle()
+    actual = center_rgb(group, "zgb_a1.png")
+    ok, expected = rgb_near(actual, [1.0 - c for c in c1[:3]])
+    check(S, "the group's inner buffer re-renders from the begin's new image", ok, f"pixel={actual} expected~{expected}")
+
+    # A begin inside a group -> group output -> top-level buffer -> reroute.
+    asset2 = TMP_DIR / "zone_in_group.json"
+    write_zone_group_asset(asset2)
+    fresh_graph()
+    group2 = add_node("group")["id"]
+    set_param(group2, {"path": str(asset2)})
+    check(S, "the zone group loads", group_entry(group2).get("state") == "loaded", str(group_entry(group2)))
+    buf = add_node("buffer")["id"]
+    rer = add_node("reroute")["id"]
+    check(S, "group -> buffer connects", connect(group2, 0, buf, 2))
+    connect(buf, 2, rer, 0)
+    set_param(group2, {"color": c0})
+    settle()
+    ok, expected = rgb_near(center_rgb(rer, "zgb_b0.png"), c0)
+    check(S, "the buffer behind the group holds the inner begin's first image", ok, f"expected~{expected}")
+    set_param(group2, {"color": c1})
+    settle()
+    actual = center_rgb(rer, "zgb_b1.png")
+    ok, expected = rgb_near(actual, c1)
+    check(S, "the buffer behind the group re-renders from the inner begin's new image", ok, f"pixel={actual} expected~{expected}")
+
+
+def write_buffer_group_asset(path):
+    """A group: exposed color -> uniform -> buffer -> group output."""
+    nodes = [
+        {"type": "uniform", "parameters": {"color": [0.2, 0.4, 0.6, 1.0]}},
+        {"type": "buffer", "parameters": {"size": 128, "format": "unorm8", "filter": "linear", "mipmap": False, "pause": False}},
+        {"type": "group_output", "parameters": {"name": "out", "type": "rgba", "order": 0}},
+    ]
+    links = [
+        {"source_node": 0, "source_slot": 0, "sink_node": 1, "sink_slot": 2},
+        {"source_node": 1, "source_slot": 2, "sink_node": 2, "sink_slot": 0},
+    ]
+    parameters = [{"name": "color", "label": "Color", "targets": [{"node": 0, "parameter": "color"}]}]
+    pathlib.Path(path).write_text(json.dumps({"version": 1, "nodes": nodes, "links": links, "parameters": parameters}, indent=1), encoding="utf-8")
+
+
+def batch_export_center(set_args, tool, export_args, png_path):
+    """One frame: a parameter edit and an export. Returns (pixel, error): an export that
+    waits for the edit's render reports that it cannot wait inside a batch."""
+    reply = rpc("tools/call", {"name": "batch", "arguments": {"calls": [
+        {"tool": "texture_graph_set_parameter", "arguments": set_args},
+        {"tool": tool, "arguments": export_args},
+    ]}})
+    text = reply.get("result", {}).get("content", [{}])[0].get("text", "")
+    try:
+        results = json.loads(text).get("results", [])
+    except (json.JSONDecodeError, AttributeError):
+        return None, text
+    if len(results) < 2:
+        return None, text
+    if not results[1].get("ok", False):
+        return None, json.dumps(results[1].get("result"))
+    w, h, ch, buf = decode_png(pathlib.Path(png_path))
+    return pixel(w, ch, buf, w // 2, h // 2)[:3], None
+
+
+def section_export_pending_render():
+    """An export never reads a sampled buffer whose render an edit requested (K4a):
+    a group parameter edit and an export in one frame either wait or show the edit."""
+    S = "export-pending-render"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    c0 = [0.2, 0.4, 0.6, 1.0]
+    c1 = [0.7, 0.1, 0.3, 1.0]
+    c2 = [0.5, 0.9, 0.1, 1.0]
+    asset = TMP_DIR / "buffer_group.json"
+    write_buffer_group_asset(asset)
+    fresh_graph()
+    group = add_node("group")["id"]
+    set_param(group, {"path": str(asset)})
+    check(S, "the buffer group loads", group_entry(group).get("state") == "loaded", str(group_entry(group)))
+    set_param(group, {"color": c0})
+    settle()
+    ok, expected = rgb_near(center_rgb(group, "epr_0.png"), c0)
+    check(S, "the group exports its inner buffer", ok, f"expected~{expected}")
+
+    png = TMP_DIR / "epr_batch.png"
+    actual, error = batch_export_center(
+        {"node_id": group, "parameters": {"color": c1}},
+        "texture_graph_export_png",
+        {"node_id": group, "path": str(png), "width": 8, "height": 8},
+        png
+    )
+    print(f"  batched export: pixel={actual} error={error}")
+    stale_free = (error is not None and "later frame" in error) or (actual is not None and rgb_near(actual, c1)[0])
+    check(S, "an export in the frame of a group edit waits or shows the edit", stale_free, f"pixel={actual} error={error}")
+    set_param(group, {"color": c2})
+    actual = center_rgb(group, "epr_2.png")
+    ok, expected = rgb_near(actual, c2)
+    check(S, "an export right after a group edit shows the edit", ok, f"pixel={actual} expected~{expected}")
+
+    mat = add_node("material_output")["id"]
+    connect(group, 0, mat, 0)
+    set_param(mat, {"name": "Pending Mat", "size": 64, "assign": False})
+    settle()
+    mat_dir = TMP_DIR / "pending_material"
+    actual, error = batch_export_center(
+        {"node_id": group, "parameters": {"color": c0}},
+        "texture_graph_export_material",
+        {"node_id": mat, "dir": str(mat_dir), "width": 8, "height": 8},
+        mat_dir / "Pending Mat_albedo.png"
+    )
+    print(f"  batched material export: pixel={actual} error={error}")
+    stale_free = (error is not None and "later frame" in error) or (actual is not None and rgb_near(actual, c0)[0])
+    check(S, "a material export in the frame of a group edit waits or shows the edit", stale_free, f"pixel={actual} error={error}")
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -2595,6 +2824,10 @@ def main():
         section_graph_texture_asset,
         section_usd_output_pin_names,
         section_group_robustness,
+        section_lattice_bounds,
+        section_program_supersede,
+        section_iterate_group_boundary,
+        section_export_pending_render,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")
