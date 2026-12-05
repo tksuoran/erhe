@@ -144,7 +144,11 @@ void Geometry_graph_mesh_system::on_node_active_changed(erhe::scene::Node& node)
 {
     // The controlled products are ordinary prims below the node, so the
     // derived active bit reaches them the way it reaches any other child.
-    static_cast<void>(node);
+    // The SDF casters are drawn at the node itself.
+    const std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry>::const_iterator i = m_entries.find(&node);
+    if ((i != m_entries.end()) && !i->second.sdf_raymarch_sources.empty()) {
+        bump_sdf_shadow_serial();
+    }
 }
 
 void Geometry_graph_mesh_system::report_binding_changed()
@@ -391,7 +395,8 @@ void Geometry_graph_mesh_system::collect_sdf_shadow_casters(const Sdf_raymarch_r
     }
     for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
         erhe::scene::Node* const node = entry.first;
-        if ((node == nullptr) || entry.second.sdf_raymarch_sources.empty() || !node->is_visible()) {
+        // As a mesh caster (Shadow_renderer::fit()): visible and active.
+        if ((node == nullptr) || entry.second.sdf_raymarch_sources.empty() || !node->is_visible() || !node->is_active()) {
             continue;
         }
         // A Mesh node casts by its shadow_cast; any other node has no such switch and casts.

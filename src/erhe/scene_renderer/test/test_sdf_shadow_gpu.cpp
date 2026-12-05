@@ -190,7 +190,7 @@ private:
     // The caster forms of the function, one per map kind (make_sdf_raymarch_caster_key()).
     [[nodiscard]] auto get_stages(const Shadow_extra_caster_map map) -> erhe::graphics::Shader_stages*
     {
-        const auto it = m_stages.find(map);
+        const std::map<Shadow_extra_caster_map, std::unique_ptr<erhe::graphics::Shader_stages>>::const_iterator it = m_stages.find(map);
         if (it != m_stages.end()) {
             return it->second.get();
         }

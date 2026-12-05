@@ -319,6 +319,7 @@ private:
         bool                                         prepared   {false};
         erhe::scene_renderer::Render_bucket_snapshot casters;
         Sdf_shadow_caster_snapshot                   sdf_casters;
+        std::weak_ptr<Scene_root>                    sdf_scene; // the scene sdf_casters was taken from
     };
     std::vector<Caster_slot>                                  m_caster_slots;
     // The extra casters the passes draw: the frame's sdf_casters (render thread).

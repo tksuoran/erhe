@@ -740,3 +740,5 @@ Remaining, in this order (2026-12-05 handoff):
 - SDF draws shaded clustered in every light mode (O5).
 - Lit program cache eviction (entries are never evicted; each topology
   edit times each drawn key adds one).
+- A receiver bound for SDF casters whose gradient is below 1 (smooth
+  blends).

@@ -26,10 +26,7 @@ enum class Shadow_extra_caster_map : unsigned int
     cube_face // one face of a point light's R32F distance cube
 };
 
-// One shadow pass an IShadow_extra_casters draws into (doc/erhe/shadows.md
-// "Extra shadow casters"). The pass's render pass has begun, and its encoder
-// holds the pass's binds: bind group layout, camera block (the light camera,
-// or the cube face camera), light and control blocks, joints, material set.
+// One begun shadow pass an IShadow_extra_casters draws into (doc/erhe/shadows.md "Extra shadow casters").
 class Shadow_extra_caster_pass
 {
 public:
@@ -63,10 +60,7 @@ enum class Shadow_extra_caster_result : unsigned int
     pending // a program was not ready: the pass is drawn again next frame
 };
 
-// Shadow casters that are not meshes of the shadow draw lists (the editor's
-// raymarched SDFs), drawn by Shadow_renderer into the depth technique's 2D
-// layers and point cube faces after the pass's occluders
-// (Shadow_renderer::Render_parameters::extra_casters). Render thread.
+// Non-mesh shadow casters (doc/erhe/shadows.md "Extra shadow casters"); render thread.
 class IShadow_extra_casters
 {
 public:

@@ -621,14 +621,21 @@ void Shadow_render_node::prepare_casters(const uint64_t frame_index, const std::
     slot.prepared    = false;
 
     // The SDF casters of both paths (doc/erhe/shadows.md "Extra shadow casters"), as the render phase draws them.
+    // The slot's snapshot is walked again only when its scene or the casters serial moved.
     const std::shared_ptr<Scene_root> scene_root = m_scene_view.get_scene_root();
-    if (scene_root && (m_context.sdf_raymarch_renderer != nullptr) && scene_root->get_geometry_graph_mesh_system().has_sdf_raymarch_entries()) {
-        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{scene_root->item_host_mutex};
-        scene_root->get_geometry_graph_mesh_system().collect_sdf_shadow_casters(*m_context.sdf_raymarch_renderer, slot.sdf_casters);
+    if (scene_root && (m_context.sdf_raymarch_renderer != nullptr)) {
+        const Geometry_graph_mesh_system& mesh_system = scene_root->get_geometry_graph_mesh_system();
+        const bool same_scene = !slot.sdf_scene.owner_before(scene_root) && !scene_root.owner_before(slot.sdf_scene);
+        if (!same_scene || (slot.sdf_casters.serial != mesh_system.get_sdf_shadow_serial())) {
+            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{scene_root->item_host_mutex};
+            mesh_system.collect_sdf_shadow_casters(*m_context.sdf_raymarch_renderer, slot.sdf_casters);
+            slot.sdf_scene = scene_root;
+        }
     } else {
         slot.sdf_casters.casters.clear();
         slot.sdf_casters.bounds.clear();
         slot.sdf_casters.serial = 0;
+        slot.sdf_scene.reset();
     }
 
     // The render phase takes the draw-list path with the gate on; the

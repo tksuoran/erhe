@@ -678,7 +678,10 @@ near plane. A caster hit stops up to its march tolerance nearer the light
 than the surface, at most `epsilon * (1 + extent)` (the march box
 diagonal), which the mesh caster bound (`shadow_params.x`) does not
 carry; the surface's position rounding adds it to its own hit tolerance,
-so the receiver bias covers the SDF shadowing itself. The distance and tint forms are `#error`: the SDF casts only
+so the receiver bias covers the SDF shadowing itself. The bound holds where
+the function's gradient length is at least 1; where it is smaller (smooth
+boolean blends, scaled operands) the hit offset is the tolerance divided by
+the gradient length, which the bound does not cover. The distance and tint forms are `#error`: the SDF casts only
 into the depth technique's maps. The `Sdf_lit.*` GPU tests (`erhe_scene_renderer_gpu_tests`)
 compare the variant with a mesh: shading, shadow receiving, material by
 id, textures, and a compile of every SDF descriptor's function.
