@@ -19,7 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions. Item 36 is ready to build.
+waits for the user's HDR decisions.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").
@@ -141,8 +141,6 @@ waits for the user's HDR decisions. Item 36 is ready to build.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Material shading of the raymarched SDF: every unit built on `game`;
-    next X1 and the final pass (`doc/plans/geometry_graph/sdf_raymarch_material_shading.md` "State").
 
 ## Quest session follow-ups
 
@@ -789,6 +787,11 @@ carrying 1,000 items.
   `level_tools_verify.py --cwd <dir>` runs against a copy of the committed
   config. To look at: why a hidden Operations window changes viewport hover
   and clicks.
+- `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails
+  with the committed config on the macOS windowed Debug tree
+  `build_xcode_metal` (2026-12-05: `moved_x` 0.036, the threshold 0.05,
+  mcp_server_tests.cpp:5533), at e69b16cd5 as at head. To look at: whether
+  the drag or the threshold is off on that tree.
 - Deterministic clock and no time-based sleeps (AGENTS.md "Waiting for the
   editor: no time-based sleeps"; `doc/testing.md` "Verify scripts"). The
   scripts that launch the editor through `prepared_asset_verify.Editor` and

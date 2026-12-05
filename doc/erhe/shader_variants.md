@@ -612,7 +612,7 @@ no DDGI, lightmap or flat draw color value.
 ### SDF raymarch
 
 `VARIANT_SDF_RAYMARCH` (`ERHE_VARIANT_SDF_RAYMARCH`) is the lit draw of a
-raymarched SDF function (doc/plans/geometry_graph/sdf_raymarch_material_shading.md).
+raymarched SDF function (doc/editor/geometry_nodes.md "Viewport preview").
 `make_sdf_raymarch_key(environment_key, materials)` builds its key:
 
 - `materials[0]` derived over the environment key with no vertex format,

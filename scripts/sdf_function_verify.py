@@ -104,19 +104,17 @@ format, so a task logs "built lit variant" for the tree's lit
 program and the capture renders again (D24, D26). get_async_status then
 reports raymarch_variants 0.
 
-Group materials (--only-materials; D9 of
-doc/plans/geometry_graph/sdf_raymarch_material_shading.md): sdf_raymarch has
+Group materials (--only-materials; doc/editor/geometry_nodes.md "Viewport preview"): sdf_raymarch has
 a function input and eight material inputs; with none linked,
 get_geometry_graph reports the scene's default material for all eight ids. A
 `material` node outputs the material it names; linked to `material 0` it
 shades every unlinked id, and a second one of another BxDF model on
-`material 3` gives the O7 warning that names both. The sink is bound to a
+`material 3` gives the BxDF model warning that names both. The sink is bound to a
 scene node (its materials join the forward material set). Removing the sink
 and undoing the removal reports the same eight names. The scene saved and
 loaded back keeps the material nodes' materials by name and the sink's names.
 
-Group shadows (--only-shadows; D13 - D15 of
-doc/plans/geometry_graph/sdf_raymarch_material_shading.md): an sdf3d_sphere
+Group shadows (--only-shadows; doc/editor/geometry_nodes.md "Viewport preview"): an sdf3d_sphere
 on an sdf_raymarch bound to a node above a ground box, and a mesh sphere of
 the same size, shown one at a time under the hard shadow filter, for a
 directional, a spot and a point light (render_scene_image). 1. The ground
@@ -132,8 +130,7 @@ shadow pass (draw counts unchanged, passes cached), and the viewport
 captured with and without the shadow map cache is identical above the
 status bar (scripts/shadow_map_cache_check.py's condition).
 
-Group lit (--only-lit; E2 of
-doc/plans/geometry_graph/sdf_raymarch_material_shading.md): the lit raymarched
+Group lit (--only-lit; doc/editor/geometry_nodes.md "Viewport preview"): the lit raymarched
 viewport, every image by render_scene_image. 1. An sdf3d_sphere on the sink
 against a mesh sphere through the output node, same material and lights: the
 mean absolute linear color difference is at most 8 / 255 over the pixels both
@@ -152,8 +149,7 @@ material with a base color texture (a glTF's uniform color PNG) shows
 the texture on the SDF: the image differs from the one without it, its mean
 color lies within 8 / 255 of the texture's, and binding adds no evaluation run.
 
-Group pick (--only-pick; D19 of
-doc/plans/geometry_graph/sdf_raymarch_material_shading.md): the shadows
+Group pick (--only-pick; doc/editor/geometry_nodes.md "Viewport preview"): the shadows
 group's scene (the mesh sphere hidden) in its viewport, each case by pick_at,
 called again frame by frame until the id pass's readback names the expected
 node or a timeout passes. 1. The pixel at the SDF sphere's centre hovers the
@@ -1498,7 +1494,7 @@ def run_materials(editor):
     check("get_geometry_graph reports the sink's eight material names", material_names(node) == expected_names,
           f"{material_names(node)}")
     mixed = [w for w in warnings_of(node) if w.startswith("Material 3 ")]
-    check("two BxDF models on one sink give the O7 warning naming both",
+    check("two BxDF models on one sink give the BxDF model warning naming both",
           (len(mixed) == 1) and (unlit_name in mixed[0]) and ("(unlit)" in mixed[0]) and (lit_name in mixed[0]) and ("(isotropic_brdf)" in mixed[0]),
           f"warnings={warnings_of(node)}")
 
@@ -2236,7 +2232,7 @@ def self_shadow_acne(s, tag, light_name, light_arguments, position, direction):
 
 
 def run_shadows(editor, image_dir):
-    """D13 - D15 of doc/plans/geometry_graph/sdf_raymarch_material_shading.md: the SDF casts and receives shadows."""
+    """The SDF casts and receives shadows."""
     editor.call("reset_editor_state")
     editor.wait_idle()
     os.makedirs(image_dir, exist_ok=True)
@@ -2386,7 +2382,7 @@ def pick_content(editor, viewport, pixel, condition):
 
 
 def run_pick(editor, image_dir):
-    """D19 of doc/plans/geometry_graph/sdf_raymarch_material_shading.md: the SDF in the id pass."""
+    """The SDF in the id pass: hover and pick."""
     import curve_verify as cv  # noqa: E402 - the scene camera and viewport helpers
     editor.call("reset_editor_state")
     editor.wait_idle()

@@ -753,7 +753,36 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
   analytic 3D SDF function nodes (the Material Maker sdf3d family).
 - [plans/geometry_graph/nanovdb_preview.md](../plans/geometry_graph/nanovdb_preview.md) -
   the raymarched preview of a grid function (NanoVDB).
-- [plans/geometry_graph/sdf_raymarch_material_shading.md](../plans/geometry_graph/sdf_raymarch_material_shading.md) -
-  material shading, lights and shadows of the raymarched SDF.
 - [plans/geometry_graph/creation_tools.md](../plans/geometry_graph/creation_tools.md) -
   the authoring tools the AI creations still lack.
+
+### Raymarched SDF shading
+
+The lit raymarched SDF ("Viewport preview") leaves these for later:
+
+- A texture mapping in place of the placeholder coordinate (the two local
+  coordinates other than the dominant normal axis): triplanar blending or
+  a mapping the graph gives; the texgen modes of a material on an SDF; the
+  detail blend, layer and macro variation paths.
+- One draw per shading model for a sink whose materials differ in BxDF
+  model (now `material 0`'s model shades every id, with a warning).
+- A material bound to a subtree instead of an id.
+- The selection outline of a selected SDF node (stencil bit 7), the
+  occlusion test, the PVS bake, the overdraw count and the multiview
+  (headset) pass.
+- The SDF in the ray traced paths: DDGI, radiance cascades, the ray trace
+  renderer, the lightmap baker.
+- Casting into the maps of the distance technique and the tint maps of
+  transparent shadows; blended and alpha-tested SDF materials.
+- Extra-caster changes that forget only the shadow passes their bounds
+  reach (a change now forgets every pass).
+- SDF draws shaded clustered in every light mode.
+- Lit program cache eviction (entries are never evicted; each topology
+  edit times each drawn key adds one).
+- A shadow receiver bound for SDF casters whose gradient is below 1
+  (smooth blends; `doc/erhe/shader_variants.md` "SDF raymarch").
+- Region scans (box and paint selection) and `Scene_id_capture` that
+  resolve SDF ids.
+- Runs not made yet: native Vulkan with validation (Linux, Windows) and
+  OpenGL (Linux) of the `Sdf_*` GPU tests and the `lit`, `shadows` and
+  `pick` groups.
