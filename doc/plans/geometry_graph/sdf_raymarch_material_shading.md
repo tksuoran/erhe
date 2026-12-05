@@ -95,6 +95,12 @@ placeholder. O5 ok. O6 ok for now O7 ok for now."
   material of the sink, with a warning. The alternative (one draw per
   shading model, the function marched once per model) is under "Later".
 
+The user added on 2026-12-05: "Editor controller ray needs SDF raymarched
+rendering to be picked via ID renderer".
+
+- R8: the id pass draws the SDF, so the pointer and controller rays hover
+  and pick it (D19, unit P1). The selection outline stays under "Later".
+
 ## Source facts
 
 Read from the erhe tree at `2a78c2076`.
@@ -345,7 +351,7 @@ then per draw resolves the program of D6, writes `sdf_parameters` and
 36 vertices; then ends the pass. Per draw it allocates nothing. The
 multiview pass stays without the SDF.
 
-**D11 Passes that do not draw the SDF.** The id pass, the occlusion
+**D11 Passes that do not draw the SDF.** The occlusion
 test's occluder set, the PVS bake, the overdraw count, the ray traced
 paths (DDGI, radiance cascades, the ray trace renderer, the lightmap
 baker) and the node thumbnails stay as they are. "Later" lists them.
@@ -397,6 +403,23 @@ visibility change, and removal.
 terms take the receiver error from `v_position_rounding` (D2). C3's
 acne check is the gate; a bias that the check needs is a term with a
 stated bound, added in `erhe_sdf_raymarch.glsl`.
+
+### Picking
+
+**D19 The SDF in the id pass (R8).** A third caster-like form,
+`make_sdf_raymarch_id_key()`: `VARIANT_SDF_RAYMARCH` with
+`VARIANT_ID_RENDER`, no environment or material axes. The same march
+writes `gl_FragDepth`; the fragment writes the draw's one id (no facet
+ids). `Id_renderer` draws the frame's `Sdf_raymarch_draw` list after its
+meshes, whatever its mesh filter (the raytrace BVH has no SDF shape),
+with consecutive ids after the mesh ranges; an `Id_range` names either a
+mesh primitive or the SDF's node. `Id_renderer::get()` returns the node
+for an SDF range, and `update_hover_with_id_render()` makes a content
+entry with `item_weak` set to the node, no mesh, and the position from
+the read depth, which `Selection` already takes as the hovered node. The
+headset's pick camera draws through the same path. While the id program
+is pending the SDF is not in the id pass and a pick passes through it.
+`pick_at` reports the node of an entry without a mesh.
 
 ### Textures
 
@@ -456,7 +479,8 @@ this plan and run on those machines with the final pass list.
 3. **Lit viewport.** D6, D10, O6, and the `lit` script group (E1, E2).
 4. **Shadows cast.** D13, D14, D15 and the `shadows` script group
    (C1 - C3).
-5. **Other backends and the final pass** (X1).
+5. **Picking.** D19 and the `pick` script group (P1).
+6. **Other backends and the final pass** (X1).
 
 A commit that changes the public API of `erhe::sdf` or
 `erhe::scene_renderer` adds its `CHANGELOG.md` line.
@@ -478,6 +502,8 @@ A commit that changes the public API of `erhe::sdf` or
 | `--only-materials` | `scripts/sdf_function_verify.py` | below |
 | `--only-lit` | same | below |
 | `--only-shadows` | same | below |
+| `Shader_key.*sdf*id*` | `erhe_scene_renderer_tests` | `make_sdf_raymarch_id_key()`: the two variant axes and nothing of the environment or materials |
+| `--only-pick` | `scripts/sdf_function_verify.py` | below |
 
 `materials`: a `material` node round-trips through save and load by name;
 `get_geometry_graph` reports the sink's eight names; an unlinked sink
@@ -508,6 +534,14 @@ shadow visibility (shader_debug 30) below 0.5.
 `scripts/shadow_map_cache_check.py`'s kept-pass condition holds with an
 SDF caster in the scene.
 
+`pick` (each by `pick_at` on a viewport showing the scene): 1. the pixel
+at the SDF sphere's centre hovers the content slot with the bound node,
+its position within 0.01 of the sphere's surface. 2. A pixel beside the
+sphere hovers the ground. 3. A mesh box between the camera and the SDF
+hovers the box. 4. A pick at the sphere then selects the bound node
+(the selection tool's click over MCP). 5. With the bound node hidden the
+pixel hovers what is behind it.
+
 ## Execution
 
 The orchestrator follows `doc/agents/orchestration_harness.md`; this
@@ -530,6 +564,7 @@ above.
 | C1 | `IShadow_extra_casters` in `Shadow_renderer` and `Shadow_map_cache` (D13); `Shadow_extra_caster.*` | L | `opus` | - |
 | C2 | Caster variants in the shaders (D14, D3); `Sdf_shadow.matches_mesh` | M | `opus` | G2, C1 |
 | C3 | The editor's extra casters over the raymarch entries, serial, pending programs (D14, D15); script group `shadows` | M | `opus` | E1, C2 |
+| P1 | The id form of D19 in the shaders, `Sdf_raymarch_renderer`, `Id_renderer`, the hover entry and `pick_at`; `Shader_key.*sdf*id*`; script group `pick` | M | `opus` | C3 |
 | X1 | The backend runs of D17; no source change, a report | S | `sonnet` | all |
 
 `sonnet` units are specified down to the interface; when one stops on
@@ -549,7 +584,8 @@ once):
 | 4 | C2 | E1 |
 | 5 | - | E2 |
 | 6 | C3 | - |
-| 7 | X1 | - |
+| 7 | P1 | - |
+| 8 | X1 | - |
 
 The files of two units in one step do not overlap: G1, G2, C1 and C2
 have `src/erhe/scene_renderer/` and `res/shaders/`; M1 has
@@ -612,7 +648,8 @@ puts the answer into the brief:
 | C1 | `erhe_scene_renderer_gpu_tests --gtest_filter='Shadow_extra_caster.*'`; `scripts/shadow_map_cache_check.py` |
 | C2 | `erhe_scene_renderer_gpu_tests --gtest_filter='Sdf_shadow.*'` |
 | C3 | `scripts/sdf_function_verify.py --only-shadows`; the orchestrator reads the three images of case 1 once |
-| X1 | On `build_xcode_vulkan` (MoltenVK, validation on; then KosmicKrisp; a windowed tree, so the display is on) and on Metal 4 (`build_xcode_metal4` for the GPU tests, `build_xcode_metal4_headless` for the script): `erhe_scene_renderer_gpu_tests --gtest_filter='Sdf_*:Shadow_extra_caster.*'`, `erhe_graphics_gpu_tests --gtest_filter='*Sdf*'`, and `scripts/sdf_function_verify.py` with `--only-lit` and `--only-shadows` |
+| P1 | `erhe_scene_renderer_tests --gtest_filter='Shader_key.*'`; `scripts/sdf_function_verify.py --only-pick`; one hover by hand over MCP in the windowed editor (the orchestrator) |
+| X1 | On `build_xcode_vulkan` (MoltenVK, validation on; then KosmicKrisp; a windowed tree, so the display is on) and on Metal 4 (`build_xcode_metal4` for the GPU tests, `build_xcode_metal4_headless` for the script): `erhe_scene_renderer_gpu_tests --gtest_filter='Sdf_*:Shadow_extra_caster.*'`, `erhe_graphics_gpu_tests --gtest_filter='*Sdf*'`, and `scripts/sdf_function_verify.py` with `--only-lit`, `--only-shadows` and `--only-pick` |
 | Final pass (once, after X1) | On Metal 3: `erhe_sdf_tests`, `erhe_scene_renderer_tests`, `erhe_scene_renderer_gpu_tests`, `erhe_graphics_gpu_tests`, `erhe_voxel_tests`, `erhe_voxel_gpu_tests`, every group of `scripts/sdf_function_verify.py`, `scripts/geometry_nodes_smoke_test.py`, `scripts/shadow_verify.py`, `scripts/shadow_tint_verify.py`, `mcp_server_tests`, `ctest -C Debug -L "gpu|editor"`; a build of every target of `build_xcode_metal` (`example`, `hello_swap`, `hextiles` included) and of the `editor` of `build_xcode_none`; `scripts/check_doc_links.py` |
 
 Every brief states that the coder runs the checks of its row and nothing
@@ -664,11 +701,13 @@ Remaining, in this order (2026-12-05 handoff):
 1. K3 review (Fable, medium) per "Review", over 61200eef6..head; at the
    checkpoint build the `editor` of `build_xcode_vulkan`,
    `build_xcode_metal4` and `build_xcode_none` (after `cmake <tree>`).
-2. X1 per "Verification", plus whether the shared layout's ninth
+2. P1 (D19, R8): the SDF in the id pass; the orchestrator reviews it and
+   the user hovers it in the windowed editor.
+3. X1 per "Verification", plus whether the shared layout's ninth
    fragment-stage storage buffer (binding 5 gained the fragment stage)
    fits the Quest's `maxPerStageDescriptorStorageBuffers`.
-3. The final pass of "Verification".
-4. Close: the documents of "Documents at integration" are written as
+4. The final pass of "Verification".
+5. Close: the documents of "Documents at integration" are written as
    each unit landed; remove the comments and script docstrings that cite
    this plan's decision ids (the `shadows` group's docstring cites
    "D13 - D15"), move what stays open to the subsystem documents' future
@@ -690,7 +729,7 @@ Remaining, in this order (2026-12-05 handoff):
 - One draw per shading model for a sink whose materials differ in BxDF
   model (R7).
 - A material bound to a subtree (O2 (c)).
-- The SDF in the id pass (picking and selection outline), the occlusion
+- The selection outline of a selected SDF node (stencil bit 7), the occlusion
   test, the PVS bake, the overdraw count and the multiview (headset) pass.
 - The SDF in the ray traced paths: DDGI, radiance cascades, the ray trace
   renderer, the lightmap baker.
