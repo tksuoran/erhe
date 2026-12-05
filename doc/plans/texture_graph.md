@@ -2,9 +2,8 @@
 
 Status: proposed
 
-Written 2026-12-05. Nothing of this plan is built. The open decisions O1 -
-O10 wait for the user's rulings; a unit starts when the decisions its row
-in "Units" names are ruled.
+Written 2026-12-05. The user ruled on its decisions the same day (R1 -
+R10). Nothing of this plan is built; the first unit is H1.
 
 This plan extends `doc/editor/texture_graph.md` (the texture graph as it
 is; its node-coverage tables stay the single record of what is ported and
@@ -17,73 +16,48 @@ node groups, and the 170 nodes of "Inventory".
 
 ## Rulings
 
-None yet. Each ruling is recorded here as `R<n>` with its date and the
-decision it answers, before the units that decision gates start.
+The user ruled on 2026-12-05: the planner's recommendations, except R2 and
+with the note of R3.
 
-## Open decisions
-
-Each states what the source cannot settle, the alternatives and the
-planner's recommendation. The decisions of "Decisions" are written for the
-recommended answers; a different ruling rewrites the D sections it names.
-
-- O1 Scope. Recommended: port everything in "Inventory" and leave these out
-  for good: the 3D SDF, raymarching, `tex3d_*`, workflow (`mwf_*`), mesh map
-  (`meshmap`, `mesh_triplanar`) and painting families, `variations_sdf3dc`,
+- R1 Scope. Everything in "Inventory" is ported. Left out for good: the 3D
+  SDF, raymarching, `tex3d_*`, workflow (`mwf_*`), mesh map (`meshmap`,
+  `mesh_triplanar`) and painting families, `variations_sdf3dc`,
   `variations_tex3d`, `remote` (D12 replaces it), `comment`,
   `comment_line`, `export`, `autoexport`, `debug`, `portal`, `webcam` and
   Easy SDF (`sdf`, an embedded shape editor). Deferred to "Later", ported
-  only on a later request: `text`, `custom` (a node whose GLSL the user
-  types), `pixels`, `pixels_smooth`, `controlled_variations`.
-- O2 Newer versions of nodes erhe already has (S3). Recommended: upgrade
-  the erhe node in place under its existing factory name when both versions
-  are descriptors, by rule D15, so saved graphs keep loading. A version
-  that is a compound in Material Maker is added under Material Maker's name
-  beside the erhe node (`gaussian_blur` beside `blur`, `normal_map2` beside
-  `normal_map`). Alternative: add every newer version as a second node.
-- O3 Variable-arity ports (S6). Recommended: fixed arity, expanded by the
+  on a later request: `text`, `custom` (a node whose GLSL the user types),
+  `pixels`, `pixels_smooth`, `controlled_variations`.
+- R2 Newer versions of nodes erhe already has (S3): "no need for any
+  backwards compatibility". The newer version replaces the erhe node (D15);
+  graphs saved with the replaced node are not migrated.
+- R3 Variable-arity ports (S6) have a fixed arity for now, expanded by the
   generator (D14) at arity 1: one layer over the base, one image, one extra
-  shape; more are chained with a second node. Alternative: pins that grow
-  with a count parameter, which needs pin sets that change on a live node
-  in the node class, the undo operations and the serialization.
-- O4 The shape of iteration (S8). Recommended: a zone of two nodes,
-  `iterate_begin` and `iterate_end` (D10), so the graph stays acyclic and
-  `erhe::graph` stays unchanged. Alternative: one `iterate_buffer` node as
-  in Material Maker with a feedback link that `Graph::connect()` accepts as
-  the one permitted cycle.
-- O5 Compound nodes (S7). Recommended: node groups (D11, D12), with
-  Material Maker's 39 compound nodes shipped as group assets under
-  `res/editor/texture_graph/library/`, converted from the `.mmg` files by a
-  script and shown in the palette as ordinary nodes (D13). The same
-  mechanism is the user's own node groups. Alternative: flatten each
-  compound by hand into one descriptor, as `normal_map` and `blur` are
-  today, which works only where no inner buffer is needed.
-- O6 How nodes are ported. Recommended: a generator script (D14) writes the
-  C++ descriptor from the `.mmg`; the coder fixes what glslang rejects, and
-  the committed C++ table stays the definition (decision 4 of
-  `doc/editor/texture_graph.md`). Alternative: load `.mmg` files at run
-  time, which vendors about 400 files of a foreign format and leaves no
-  place for per-node fixes.
-- O7 Variations (S5). Recommended: Material Maker's uniform model for the
-  seed variation (D7): every input helper function and every `instance`
-  function carries one more parameter. Every composed source changes once,
-  so the byte-exact goldens of `erhe_texgen_tests` are regenerated and the
-  SPIR-V cache refills. The controlled variation (`$?1` - `$?4`, used by
-  `controlled_variations` alone) is left out. Alternative: thread the
-  parameter only through subtrees a `.variation` reference reaches, which
-  needs a reachability analysis in the composer.
-- O8 Buffer precision (S9). Recommended: the buffer node gets a format
-  parameter (D9); a buffer created from now on defaults to 16-bit float as
-  in Material Maker, a saved buffer without the key stays 8-bit, and the
-  output nodes keep their bake formats. Alternative: keep 8-bit as the
-  default and set float only inside the library groups that need it.
-- O9 Reference images. Recommended: the reference of each node is recorded
-  from erhe's own render after the coder has compared it with the node's
-  image in Material Maker's documentation (D20, S10). Alternative: render
-  references with Material Maker itself, which needs its binary and a
-  scripted export on every machine that records.
-- O10 Shader compilation off the main thread. Recommended: in this plan as
-  unit E8, last, because the library grows threefold and a group node
-  compiles several shaders at once. Alternative: a plan of its own.
+  shape; more are chained with a second node. Ports that grow as in
+  Material Maker are future work ("Later").
+- R4 Iteration (S8) is a zone of two nodes, `iterate_begin` and
+  `iterate_end` (D10); the graph stays acyclic and `erhe::graph` unchanged.
+- R5 Compound nodes (S7) are node groups (D11, D12). Material Maker's 39
+  compounds ship as group assets under `res/editor/texture_graph/library/`,
+  converted from the `.mmg` files by a script and shown in the palette as
+  ordinary nodes (D13). The user's own node groups are the same mechanism.
+- R6 Nodes are ported through a generator script (D14) that writes the C++
+  descriptor from the `.mmg`; the coder fixes what glslang rejects, and the
+  committed C++ table stays the definition (decision 4 of
+  `doc/editor/texture_graph.md`).
+- R7 Variations (S5) follow Material Maker's uniform model for the seed
+  variation (D7). Every composed source changes once, so the byte-exact
+  goldens of `erhe_texgen_tests` are regenerated and the SPIR-V cache
+  refills. The controlled variation (`$?1` - `$?4`, used by
+  `controlled_variations` alone) is left out.
+- R8 Buffer precision (S9): the buffer node gets a format parameter (D9); a
+  new buffer defaults to 16-bit float as in Material Maker, a saved buffer
+  without the key reads as 8-bit, and the output nodes keep their bake
+  formats.
+- R9 The reference of each node is recorded from erhe's own render after
+  the coder has compared it with the node's image in Material Maker's
+  documentation (D20, S10).
+- R10 Shader compilation off the main thread is in this plan, as unit E8,
+  last.
 
 ## Source facts
 
@@ -189,14 +163,14 @@ unit of "Units" that ports the entry.
 | Sampling filters (11) | `edge_detect`, `edge_detect_1`, `edge_detect_2`, `edge_detect_3`, `sharpen`, `make_tileable`, `supersample`, `normal2height_simple`, `height_to_angle`, `height_to_offset`, `crop` | `instance` | N2 |
 | Patterns and transforms (9) | `sixteen_segment`, `mesh`, `weave_random`, `diagonal_weave`, `translate`, `circle_map`, `inverse_circle_map`, `tile2x2`, `trimsheet` | `instance` (`mesh`); arity 1 | N3 |
 | Newer versions, patterns (5) | `japanese_glyphs2`, `seven_segment2`, `roman_numerals3`, `scratches2`, `weave2` | rule D15 | N4 |
-| Newer versions, noise and filters (5) | `noise2`, `wavelet_noise2`, `fbm4` (its bases appended to `fbm`), `blend2` (the mask input), `transform2` (the map inputs) | rule D15 | N5 |
+| Newer versions, noise and filters (5) | `noise2`, `wavelet_noise2`, `fbm4` (replaces `fbm`), `blend2` (replaces `blend`), `transform2` (replaces `transform`) | rule D15 | N5 |
 | 2D SDF shapes (30) | `sdcircle`, `sdbox`, `sdline2`, `sdrhombus`, `sdarc`, `sdngon`, `sdarrow`, `sdellipse`, `sdtunnel`, `sdstairs`, `sdkite`, `sdcross`, `sdcutdisk`, `sdegg`, `sdequilateraltriangle` (N6); `sdheart`, `sdhexagram`, `sdisoscelestriangle`, `sdmoon`, `sdparallelogram`, `sdpie`, `sdroundedbox`, `sdroundedcross`, `sdroundedx`, `sdstar`, `sdstar5`, `sdtrapezoid`, `sdtriangle`, `sdunevencapsule`, `sdvesica` (N7) | `sdf2d` | N6, N7 |
 | 2D SDF operators (11) | `sdboolean_v`, `sdsmoothboolean_v`, `sdroundedshape`, `sdannularshape`, `sdmorph`, `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `sdshow`, `sdshow2` | `sdf2d`; arity 1 | N8 |
 | Fill consumers (11) | `fill_to_position2`, `fill_to_size2`, `fill_to_color2`, `fill_to_random_grey2`, `fill_to_random_color3`, `fill_to_uv2`, `fill_to_orientation2`, `fill_to_gradient2`, `fill_select`, `fill_to_rgba`, `rgba_to_fill` | `fill` | N9 |
 | Brick variants (6) | `bricks_uneven2_2`, `bricks_uneven3_2`, `bricks_uneven4`, `skewed_bricks`, `skewed_uneven_bricks`, `custom_tiles` | `fill`; `sdf2d` and `instance` (`custom_tiles`) | N10 |
-| Newer versions with fill outputs (3, and `cairo`) | `bricks3`, `beehive2`, `voronoi2`; the `fill` output of the ported `cairo` | `fill`; rule D15 | N11 |
+| Newer versions with fill outputs (3, and `cairo`) | `bricks3`, `beehive2`, `voronoi2`; `cairo` generated again with its `fill` output | `fill`; rule D15 | N11 |
 | Tilers and splatters (9) | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color`, `tile2x2_variations` | variations, `instance`, `includes` | N12 |
-| Variations (11) | `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `iterate_variations`, `layer_variations`, `layer_variations_color`, `sdrepeat`, `sdcirclerepeat`, `custom_uv2`, `kaleidoscope2` (the "Variations" switch of the ported `kaleidoscope`) | variations; `sdf2d`; rule D15 (`kaleidoscope2`) | N13 |
+| Variations (11) | `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `iterate_variations`, `layer_variations`, `layer_variations_color`, `sdrepeat`, `sdcirclerepeat`, `custom_uv2`, `kaleidoscope2` (replaces `kaleidoscope`) | variations; `sdf2d`; rule D15 (`kaleidoscope2`) | N13 |
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | N14 |
 | Compounds without a buffer (8) | `make_tileable_square`, `convert_from_rgb`, `convert_to_rgb`, `colorspace_roundtrip`, `crystal`, and the library's inline graphs Fibers, Warp 1, Warp 2 | groups | N15 |
 | Blur compounds (8) | `gaussian_blur`, `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth`, `denoiser` | groups, buffer options | N16 |
@@ -205,13 +179,11 @@ unit of "Units" that ports the entry.
 | Noise composites (3) | `dirt`, `directional_noise`, `clouds_noise2` (26, 53 and 63 inner nodes) | groups, buffer options, variations; N5's `fbm` bases | N19 |
 | Iterating compounds (5) | `fill2`, `fill_from_colors`, `sd_mask_to_sdf`, `auto_tones`, `symmetric_nearest_neighbor` | iteration, groups, `fill`, `sdf2d`, float buffers | N20 |
 | Engine nodes (2) | `image`; `iterate_buffer` | asset reference; iteration | E2, E3 |
-| Deferred or left out by O1 (17) | `text`, `custom`, `pixels`, `pixels_smooth`, `controlled_variations`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
+| Deferred or left out by R1 (17) | `text`, `custom`, `pixels`, `pixels_smooth`, `controlled_variations`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
 
 That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
 
 ## Decisions
-
-Written for the recommended answers of "Open decisions".
 
 ### Layout of the node sources
 
@@ -296,7 +268,7 @@ Written for the recommended answers of "Open decisions".
 ### Editor
 
 - D9 Buffer options. `Texture_buffer_node` gains `format` (8-bit unorm,
-  16-bit float, 32-bit float; default by O8), `filter` (nearest, linear)
+  16-bit float, 32-bit float; default by R8), `filter` (nearest, linear)
   and `mipmap` (mip levels generated after the buffer renders).
   `Texture_renderer` creates a buffer's target and sampler from them.
 - D10 Iteration. The palette entry "Iterate" creates two nodes.
@@ -344,7 +316,7 @@ Written for the recommended answers of "Open decisions".
   D1 (pins, parameters with the defaults of the `.mmg`'s instance block
   (S14), labels, enum values, `includes` as `mm_include_*` references,
   `instance`, `code`, outputs; generic ports expanded at
-  arity 1, O3), the register line, and the coverage row for
+  arity 1, R3), the register line, and the coverage row for
   `doc/editor/texture_graph.md`. The GLSL is copied verbatim; the script
   prints a finding for each construct of S14 it recognizes and changes
   none. `--includes` writes the chunks of D2. `--group <name>` writes the group asset of a compound (inner types
@@ -355,11 +327,16 @@ Written for the recommended answers of "Open decisions".
   reply of `texture_graph_list_node_types` for a node erhe has. The output
   is a starting point the coder edits and commits; the script is not a
   build step.
-- D15 Upgrade in place (O2). The node keeps its factory name, its parameter
-  names and its enum order; new enum values are appended; a new parameter's
-  default reproduces the image the node gave before; a new input's default
-  expression does the same. A unit that cannot keep the rule for a node
-  stops on that node and reports the difference.
+- D15 Replacement (R2). A newer version replaces the erhe node: the
+  descriptor is the generator's output for the newer `.mmg`, registered
+  under the erhe factory name, which carries no version suffix (`bricks`,
+  `blend`, `fbm`, `kaleidoscope`). The unit removes the old descriptor,
+  rewrites the node's `NODE_SPECS` row and the smoke test sections that set
+  its parameters for the new parameter set, records its reference again,
+  and updates any committed file under `res/` that uses the node. A
+  compound version replaces the erhe descriptor the same way: the library
+  group `normal_map` (converted from `normal_map2`) replaces the descriptor
+  `normal_map`, and the group `gaussian_blur` replaces `blur`.
 - D16 The image node. `image` has no input, one `rgba` output and one
   parameter: a texture of the scene's content library, held by the rules of
   `doc/editor/coding_rules.md` "Scene-hosted references in editor parts"
@@ -447,32 +424,32 @@ above; generated descriptor text and group assets are not counted.
 | H1 | D1 - D3: split the descriptor file, the registry, every stem's empty file, the include file, the name-collision check | `nodes/descriptors/`, `texture_node_builder.hpp`, `texture_node_includes.cpp`, `texture_node_descriptors.*`, `src/editor/CMakeLists.txt` | L | `sonnet` | - |
 | H2 | D19, D20 | `src/editor/mcp/`, `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_reference/` (recorded for the 79 nodes) | L | `opus` | H1 |
 | H3 | D21 | `scripts/texture_graph_smoke_test.py` | M | `sonnet` | H2 |
-| H4 | D14 `--descriptor`, `--includes`, `--check`; D2's chunks and the ported nodes moved onto them | `scripts/mmg_convert.py`, `texture_node_includes.cpp`, the existing stems | L | `opus` | H2, T1; O3, O6 |
+| H4 | D14 `--descriptor`, `--includes`, `--check`; D2's chunks and the ported nodes moved onto them | `scripts/mmg_convert.py`, `texture_node_includes.cpp`, the existing stems | L | `opus` | H2, T1 |
 | T1 | D4 | `node_descriptor.hpp`, `composer.cpp`, `test_includes.cpp` | S | `sonnet` | - |
 | T2 | D5 | `node_descriptor.*`, `composer.cpp`, `test_instance.cpp` | M | `opus` | T1 |
 | T3 | D6 | `value_type.*`, `composer.cpp`, `test_value_type.cpp`, `test_texgen_render.cpp`; editor `texture_payload.*`, `texture_graph.cpp`, the pin colors | M | `opus` | T2 |
-| T4 | D7 | `composer.cpp`, the texgen tests and goldens | L | `opus` | T3; O7 |
+| T4 | D7 | `composer.cpp`, the texgen tests and goldens | L | `opus` | T3 |
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
-| E1 | D9 | `texture_buffer_node.*`, `texture_renderer.*` | M | `opus` | O8 |
+| E1 | D9 | `texture_buffer_node.*`, `texture_renderer.*` | M | `opus` | - |
 | E2 | D16 | `nodes/texture_image_node.*`, the factory, `texture_renderer.*` | M | `opus` | E1 |
-| E3 | D10 | `nodes/texture_iterate_node.*`, the factory, `texture_graph_compose.*`, `texture_renderer.*`, the window's remove path | L | `opus` | E2; O4 |
-| E4 | D11, D12 without the window UI: the nodes, the asset format, flattening, MCP, serialization, undo | `nodes/texture_group_node.*`, `texture_graph_compose.*`, `graph_texture_serialization.*`, the factory, `src/editor/mcp/` | L | `opus` | E3; O5 |
+| E3 | D10 | `nodes/texture_iterate_node.*`, the factory, `texture_graph_compose.*`, `texture_renderer.*`, the window's remove path | L | `opus` | E2 |
+| E4 | D11, D12 without the window UI: the nodes, the asset format, flattening, MCP, serialization, undo | `nodes/texture_group_node.*`, `texture_graph_compose.*`, `graph_texture_serialization.*`, the factory, `src/editor/mcp/` | L | `opus` | E3 |
 | E5 | The group UI: the file toolbar for group assets, "Expose parameter" on a node parameter, the interface and parameter list panel | `texture_graph_window.*`, `texture_graph_properties.*` | M | `opus` | E4 |
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
-| E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6; O10 |
+| E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
 | N1 - N3 | "Inventory" rows of the same names | stems `filters_small`, `filters_sampling`, `patterns_more` | M each | `sonnet` | H4, T2 |
-| N4, N5 | Upgrades by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `opus` | H4, T2; O2 |
+| N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2 |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3 |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
-| N11 | Fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `opus` | T3, N4, N5; O2 |
+| N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
 | N12, N13 | Tilers, variations | stems `tilers`, `variations` (`kaleidoscope2` in `transforms`) | M each | `sonnet` | T4 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
-| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp` | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
+| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
 | N20 | Iterating compounds | assets; companion stem `groups_iterate` | M | `opus` | E6, E3, N9 |
 
-O1 gates every N unit. `sonnet` units are the ones this plan specifies down to the interface or
+`sonnet` units are the ones this plan specifies down to the interface or
 that the generator carries. When one stops on something the plan did not
 foresee, the orchestrator hands the same brief with the coder's finding to
 an `opus` coder. A node the generator's output cannot be made to compile or
@@ -527,7 +504,6 @@ generator reads the source.
 | H2 | `sonnet` | What `texture_graph_export_png` does when the composed shader fails to compile, and the calls `scripts/sdf_function_verify.py` makes on `prepared_asset_verify.Editor` to launch, wait and stop |
 | T2 | `sonnet` | How `composer.cpp` emits a function-form input helper and the once-per-composition declarations: the functions, their order, the line ranges |
 | T3 | `haiku` | Every use of `Value_type::`, `value_type_count` and `Texture_pin_key` outside `src/erhe/texgen/erhe_texgen/` |
-| N4, N5, N11 | `sonnet` | Per pair (erhe node, newer `.mmg`): the parameters, inputs, outputs and enum values added, removed or renamed, as a table |
 | E2 | `sonnet` | Which editor node or part holds a content library texture by the scene-hosted reference rule, and how the buffer node hands its texture to `Texture_renderer` as a sampler |
 | E4 | `sonnet` | The geometry graph's group: classes and files, the asset load and private subgraph, the depth guard, how the file toolbar edits a group asset |
 | E8 | `sonnet` | The pending-program model of `Sdf_raymarch_renderer`: the functions, the lists and their guards, the hand-off to the main thread, how `get_async_status` counts it |
@@ -564,7 +540,7 @@ generator reads the source.
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
 | T3 | `erhe_texgen_tests --gtest_filter='Value_type.*'`; the `Texgen_render_test.*` cases it adds; `texture_graph_smoke_test.py --only connect_rules,implicit_conversions` |
 | T4 | `erhe_texgen_tests` in full (every golden changes); `Texgen_render_test.*`; D20 `--only-stem transforms,filters` |
-| N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections that cover the upgraded nodes |
+| N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names |
 | E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
 | E2 | A scene texture read through `image` and exported: the center pixels equal the source's; save and load of the scene keeps the reference |
 | E3 | Over MCP: a zone whose loop adds 0.1 gives `0.1 * iterations` after 1, 5 and 50 iterations; `shrink` ends at 1 x 1; undo of a zone removal restores both nodes |
@@ -606,7 +582,7 @@ runs at four checkpoints only:
 | Checkpoint | After | Given | Asked |
 |---|---|---|---|
 | K1 harness | H1 - H4, T1, T2, N1 - N3 integrated | `git diff <H1 parent>..<head> -- scripts src/erhe/texgen src/editor/mcp src/editor/texture_graph/nodes/texture_node_descriptors.cpp`, the three node stems, D1 - D5, D14, D19 - D21, S4, S14 | Can a broken node pass D20 (an error in a non-default enum value, an ignored input, a wrong default, a vertically flipped image)? Does the generator lose or alter anything of a `shader_model` (labels, steps, defaults, enum code)? `instance` against `gen_shader.gd` for an input sampled in both `code` and `instance`, and for two instances of one node; the collision check's blind spots; waits without sleeps in both scripts |
-| K2 types and variations | T3, T4, N4 - N13 integrated | `git show` of T3 and T4, `git diff <K1 head>..<head> -- src/editor/texture_graph/nodes/descriptors` for the upgraded stems and three new stems it picks, D6, D7, D15, S2, S5 | Slot rules at every link path (drag, MCP connect, scene load); the sink wrap of the new types on export and bake; the seed variation through inline inputs, nested function inputs, buffers and `$rnd`; whether a saved graph of each upgraded node loads to the same image (D15); the regenerated goldens |
+| K2 types and variations | T3, T4, N4 - N13 integrated | `git show` of T3 and T4, `git diff <K1 head>..<head> -- src/editor/texture_graph/nodes/descriptors` for the stems with replaced nodes and three new stems it picks, D6, D7, D15, S2, S5 | Slot rules at every link path (drag, MCP connect, scene load); the sink wrap of the new types on export and bake; the seed variation through inline inputs, nested function inputs, buffers and `$rnd`; whether each replaced node equals its newer `.mmg` and nothing still names the old parameter set (D15); the regenerated goldens |
 | K3 mechanisms | E1 - E6, N15, N16 integrated | `git show` of E1 - E6 (E6's assets left out), two group assets it picks, D9 - D14, D16, S7 - S9 | Compose ids and uniform names of group instances (two instances, nested groups, reload); dirty propagation into and out of a group and an iteration zone, with nothing recomputed per frame; target lifetime against frames in flight; the scene-hosted reference of `image`; undo and serialization of zones, groups and exposed parameters; a library asset that fails to load; `AGENTS.md` rules across the series |
 | K4 final | N14, N17 - N20, T5, E7, E8 integrated, before the final pass | `git show` of T5, E7 and E8, `git diff <H1 parent>..<head> --stat` with the files it picks, D8, D10, D17, D18 | Everything a worker compile reads or writes and its guard; a program finishing after its node is removed or the window closes; whether the main thread still compiles anywhere; iteration cost at 50 iterations and 2048 x 2048; allocations on the per-frame path; anything this plan states that the code does not do; whether the documents describe the code |
 
@@ -630,7 +606,7 @@ Template for descriptor units (N1 - N14):
 
 ```
 Unit <id> of doc/plans/texture_graph.md: port <n> Material Maker nodes as
-texture graph descriptors. Read the plan's D1, D2, D14, D15 (upgrade units)
+texture graph descriptors. Read the plan's D1, D2, D14, D15 (replacement units)
 and S14, and doc/editor/texture_graph.md "Verification Strategy".
 Nodes: <list from the Inventory row>.
 Material Maker checkout: <path>. Worktree: <path>. Editor: <headless path>.
@@ -691,11 +667,13 @@ in one commit, before the units it gates.
 
 - `autostop` of an iteration zone (S8): it needs the largest difference of
   two iterations read back from the GPU.
-- The nodes O1 defers: `text` (a string rasterized into a texture),
+- The nodes R1 defers: `text` (a string rasterized into a texture),
   `custom`, `pixels`, `pixels_smooth`, `controlled_variations` with the
   controlled variation of S5.
-- Pins that grow with a count parameter (O3), which lifts the arity of the
-  generic nodes.
+- Ports that grow as in Material Maker (R3): an input, output or parameter
+  set that follows a count on the node, which lifts the fixed arity of the
+  generic nodes (S6). It needs pin sets that change on a live node in the
+  node class, the undo operations and the serialization.
 - "Group selected nodes" as one undoable step in the window.
 - Uniform-array gradient and curve control points. `erhe::texgen` bakes the
   control points into the emitted helper as GLSL constants, so a value edit
