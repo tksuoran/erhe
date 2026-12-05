@@ -1,0 +1,167 @@
+{
+    "version": 1,
+    "label": "Normal Map",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker normal_map2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Normal",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -458.663818359375,
+            "y": 73.04736328125
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Bump",
+                "type": "f",
+                "order": 0
+            },
+            "x": -1147.91015625,
+            "y": 77.9473648071289
+        },
+        {
+            "type": "normal_map_edge_detect_1",
+            "parameters": {
+                "algo": 0,
+                "size": 10,
+                "amount": 1.0
+            },
+            "x": -691.092529296875,
+            "y": 239.868774414063
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float32",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -702.5,
+            "y": -27.0291137695313
+        },
+        {
+            "type": "ensure_greyscale",
+            "parameters": {},
+            "x": -703.5,
+            "y": -84.9617156982422
+        },
+        {
+            "type": "switch",
+            "parameters": {
+                "source": 1
+            },
+            "x": -683.5,
+            "y": 141.29736328125
+        }
+    ],
+    "links": [
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param2",
+            "label": "Algorithm",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "algo"
+                }
+            ]
+        },
+        {
+            "name": "size",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "size"
+                },
+                {
+                    "node": 3,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "strength",
+            "label": "Strength",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "amount"
+                }
+            ]
+        },
+        {
+            "name": "buffer",
+            "label": "Buffer",
+            "default": 1,
+            "configurations": [
+                {
+                    "label": "False",
+                    "values": [
+                        {
+                            "node": 5,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "True",
+                    "values": [
+                        {
+                            "node": 5,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

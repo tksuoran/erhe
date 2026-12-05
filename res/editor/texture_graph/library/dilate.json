@@ -1,0 +1,275 @@
+{
+    "version": 1,
+    "label": "Dilate",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker dilate.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 283.308715820313,
+            "y": -510.988342285156
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "mask",
+                "type": "f",
+                "order": 0
+            },
+            "x": -124.306457519531,
+            "y": -462.481384277344
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "source",
+                "type": "rgb",
+                "order": 1
+            },
+            "x": -124.306457519531,
+            "y": -382.481384277344
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": 1126.21105957031,
+            "y": -488.481384277344
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 510.676452636719,
+            "y": -100.695678710938
+        },
+        {
+            "type": "dilate_dilate_pass_1",
+            "parameters": {
+                "s": 10,
+                "d": 0.27,
+                "tile": true
+            },
+            "x": 547.301208496094,
+            "y": -542.369018554688
+        },
+        {
+            "type": "dilate_dilate_pass_4",
+            "parameters": {
+                "s": 10,
+                "d": 0.27,
+                "distance": 0,
+                "tile": true
+            },
+            "x": 558.310546875,
+            "y": -294.577270507813
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 899.033874511719,
+            "y": -345.711547851563
+        },
+        {
+            "type": "default_color",
+            "parameters": {
+                "default": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ]
+            },
+            "x": 284.131286621094,
+            "y": -66.0206604003906
+        },
+        {
+            "type": "dilate_dilate_pass_3",
+            "parameters": {
+                "amount": 0.0
+            },
+            "x": 759.301208496094,
+            "y": -172.368988037109
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float32",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 544.77001953125,
+            "y": -431.83056640625
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 2,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 4,
+            "source_slot": 2,
+            "sink_node": 9,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 10,
+            "source_slot": 2,
+            "sink_node": 6,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "s"
+                },
+                {
+                    "node": 6,
+                    "parameter": "s"
+                },
+                {
+                    "node": 0,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 7,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 10,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Length",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "d"
+                },
+                {
+                    "node": 6,
+                    "parameter": "d"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Fill",
+            "targets": [
+                {
+                    "node": 9,
+                    "parameter": "amount"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Distance function",
+            "targets": [
+                {
+                    "node": 6,
+                    "parameter": "distance"
+                }
+            ]
+        },
+        {
+            "name": "param4",
+            "label": "Tile",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "tile"
+                },
+                {
+                    "node": 6,
+                    "parameter": "tile"
+                }
+            ]
+        }
+    ]
+}

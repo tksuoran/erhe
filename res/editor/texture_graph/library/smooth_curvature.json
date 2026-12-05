@@ -1,0 +1,404 @@
+{
+    "version": 1,
+    "label": "Smooth Curvature",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker smooth_curvature.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "normal_map",
+            "parameters": {
+                "size": 11,
+                "strength": 1.0,
+                "buffer": 1
+            },
+            "x": -684.409057617188,
+            "y": 680.0
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 4
+            },
+            "x": 510.361206054688,
+            "y": 903.779296875
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 4
+            },
+            "x": 510.179382324219,
+            "y": 803.91552734375
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 4
+            },
+            "x": 509.270233154297,
+            "y": 702.279174804688
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 4
+            },
+            "x": 509.542999267578,
+            "y": 600.279174804688
+        },
+        {
+            "type": "invert",
+            "parameters": {},
+            "x": 754.354553222656,
+            "y": 603.172790527344
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": -1097.16284179688,
+            "y": 678.835876464844
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 908.046325683594,
+            "y": 596.806823730469
+        },
+        {
+            "type": "smooth_curvature_598_3",
+            "parameters": {
+                "size": 11,
+                "amount": 1.0,
+                "width": 1.0
+            },
+            "x": -94.1354751586914,
+            "y": 510.526458740234
+        },
+        {
+            "type": "smooth_curvature_598_2",
+            "parameters": {
+                "size": 11,
+                "amount": 1.0,
+                "width": 2.0
+            },
+            "x": -100.207931518555,
+            "y": 638.757873535156
+        },
+        {
+            "type": "smooth_curvature_598_4",
+            "parameters": {
+                "size": 11,
+                "amount": 1.0,
+                "width": 4.0
+            },
+            "x": -97.5320816040039,
+            "y": 755.803344726563
+        },
+        {
+            "type": "smooth_curvature_598_5",
+            "parameters": {
+                "size": 11,
+                "amount": 1.0,
+                "width": 8.0
+            },
+            "x": -95.7138671875,
+            "y": 877.621520996094
+        },
+        {
+            "type": "smooth_curvature_598_6",
+            "parameters": {
+                "size": 11,
+                "amount": 1.0,
+                "width": 16.0
+            },
+            "x": -92.0774917602539,
+            "y": 992.8486328125
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 2048,
+                "param1": 5.0,
+                "param2": 2.0,
+                "param3": 1.0
+            },
+            "x": 167.15608215332,
+            "y": 638.560974121094
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 2048,
+                "param1": 8.0,
+                "param2": 2.0,
+                "param3": 1.0
+            },
+            "x": 171.701690673828,
+            "y": 756.742797851563
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 2048,
+                "param1": 16.0,
+                "param2": 2.0,
+                "param3": 1.0
+            },
+            "x": 167.377044677734,
+            "y": 877.651916503906
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 2048,
+                "param1": 34.0,
+                "param2": 2.0,
+                "param3": 1.0
+            },
+            "x": 170.104278564453,
+            "y": 992.197326660156
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -426.449279785156,
+            "y": 678.75
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 2048,
+                "param1": 2.0,
+                "param2": 2.0,
+                "param3": 1.0
+            },
+            "x": 165.344848632813,
+            "y": 501.102722167969
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 14,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 15,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 15,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 12,
+            "source_slot": 0,
+            "sink_node": 16,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 16,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 17,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 17,
+            "source_slot": 2,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 2,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 2,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 2,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 2,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 18,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 18,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 1
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "size"
+                },
+                {
+                    "node": 8,
+                    "parameter": "size"
+                },
+                {
+                    "node": 9,
+                    "parameter": "size"
+                },
+                {
+                    "node": 10,
+                    "parameter": "size"
+                },
+                {
+                    "node": 11,
+                    "parameter": "size"
+                },
+                {
+                    "node": 12,
+                    "parameter": "size"
+                },
+                {
+                    "node": 13,
+                    "parameter": "param0",
+                    "map": "pow2"
+                },
+                {
+                    "node": 14,
+                    "parameter": "param0",
+                    "map": "pow2"
+                },
+                {
+                    "node": 15,
+                    "parameter": "param0",
+                    "map": "pow2"
+                },
+                {
+                    "node": 16,
+                    "parameter": "param0",
+                    "map": "pow2"
+                },
+                {
+                    "node": 17,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 18,
+                    "parameter": "param0",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Intensity",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "strength"
+                }
+            ]
+        }
+    ]
+}

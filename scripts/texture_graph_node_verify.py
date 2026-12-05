@@ -136,6 +136,8 @@ CONSTANT_BY_DEFINITION = {
     "uniform":           "a single color",
     "uniform_greyscale": "a single value",
     "colorspace_roundtrip": "white defaults survive the round trip",
+    "normal_map":           "with Buffer on and the input unconnected, the buffer holds transparent black (as in Material Maker), so the alone render is the normal of a constant",
+    "occlusion2":           "the input is unconnected, so the buffer of the inner blur holds transparent black and the occlusion of a constant is one value",
     "tiler_advanced":       "output 0 is the tiled input, whose default is 0; the color map defaults read $uv but feed only the instance maps",
     "tiler_advanced_color": "output 0 is the tiled input, whose default is 1; the color map defaults read $uv but feed only the instance maps",
 }
@@ -211,6 +213,10 @@ INPUT_SAME_OK = {
     "slope_blur2:heightmap":   "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the heightmap",
     "multi_warp2:heightmap": "the in input is unconnected, a constant, and a warp of a constant is that constant whatever the heightmap",
     "warp_dilation3:port0":  "port1 (the image) is unconnected, black, and a dilation of black is black whatever the height map port0",
+    "dilate:source": "the mask is unconnected (a black buffer), so nothing is dilated and the output is black whatever the source",
+    "dilate_dilate_pass_3:source": "the distance input is unconnected (0), so the output is black whatever the source",
+    "normal2height_normal2height_base:nm": "h is unconnected (0), so the output is the small sum of the nm term over the symmetric kernel, under 2 LSB",
+    "normal2height_normal2height_base:q": "h is unconnected (0), so the weights q sets multiply a constant and the output stays 0",
     "switch:in2":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch:in3":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch:in4":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
@@ -257,11 +263,15 @@ OUTPUT_SAME_OK = {
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {
     "anisotropic_kuwahara_shader_2:0": "the structure tensor holds squared gradients of the smooth standard source, std 0.002",
+    "smooth_curvature_598_3:0": "at Size 2^12 and Width 1 the emboss steps one texel of a 4096 grid, below 2 LSB of the smooth source in an 18 x 18 export",
+    "smooth_curvature_598_2:0": "at Size 2^12 and Width 2 the emboss steps two texels of a 4096 grid, below 2 LSB of the smooth source in an 18 x 18 export",
     "decompose:3":     "the alpha of the rgb standard source is 1",
     "colorspace_roundtrip:4": "the source alpha, as decompose:3",
 }
 # "<node>:<parameter>": every value of the enum gives the same image in the connected state.
 ENUM_SAME_OK = {
+    "normal_map:buffer": "the buffer holds the input sampled at its own resolution, which the 18 x 18 export of a smooth source cannot tell from the input itself",
+    "smooth_curvature2:param4": "the buffer holds the input sampled at its own resolution, which the 18 x 18 export of a smooth source cannot tell from the input itself",
     "controlled_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
     "iterate_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
     "layer_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
@@ -278,6 +288,9 @@ EXTREME_SAME_OK = {
     "directional_noise_fbm2_2:persistence": "the compound sets Iterations 1, and fbm2's one octave divided by its own weight does not depend on persistence",
     "directional_noise_fbm2_3:persistence": "the compound sets Iterations 1, and fbm2's one octave divided by its own weight does not depend on persistence",
     "anisotropic_kuwahara:uniformity": "the standard source is smooth noise, whose structure tensor the blur (sigma 0 to 50 texels at the 128 grid) moves by at most 1 LSB in the export",
+    "normal2height_normal2height_base:scale": "scale multiplies the nm term, which the symmetric kernel cancels to under 2 LSB at 18 x 18",
+    "slope_dilate_pass_1:p": "steps divides by max(1.0, p) and p is at most 1, so p changes nothing",
+    "slope_dilate_pass_2:p": "steps divides by max(1.0, p) and p is at most 1, so p changes nothing",
     "fill_to_color2:edgecolor":        "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_grey2:edgecolor":  "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_color3:edgecolor": "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
@@ -297,6 +310,12 @@ NONFINITE_OK = {
     "gaussian_blur_hq:param4=min":  "when the step skips the center tap, a texel whose Amount is near 0 has a zero kernel sum and the blur divides 0 by 0, as in Material Maker's gaussian_blur_x_hq code",
     "gaussian_blur_hq:param4=inner": "when the step skips the center tap, a texel whose Amount is near 0 has a zero kernel sum and the blur divides 0 by 0, as in Material Maker's gaussian_blur_x_hq code",
     "denoiser:param3=min": "Sharpening 0 divides by the zero threshold in the smartDeNoise code, as in Material Maker",
+    "smooth_curvature2:param3=min": "Radius 0 divides 0 by 0 in the curvature code (r / q and the division by radius), as in Material Maker",
+    "hbao_voronoi_2:threshold=min": "Sharpening 0 divides by the zero threshold in the smartDeNoise code, as in Material Maker",
+    "normal2height_edge_detect_1:amount=min": "Amount 0 divides by the zero amount, as in Material Maker",
+    "slope_dilate_pass_1:d=min": "Length 0 divides by the zero d, as in Material Maker",
+    "slope_dilate_pass_2:d=min": "Length 0 divides by the zero d, as in Material Maker",
+    "smooth_curvature2_598:radius=min": "Radius 0 divides 0 by 0 in the curvature code, as in Material Maker",
     "voronoi_triangle:randomness=min": "on the regular grid of randomness 0 the normal output normalizes a zero corner, as in Material Maker",
     "pattern:mix=Pow": "pow() of the sine wave 0.5 - 0.5 cos, which rounds below 0 at its minimum, as in Material Maker",
     "tones:in_min=max": "In Black = In White divides by zero in Material Maker's adjust_levels",
@@ -312,6 +331,7 @@ NONFINITE_OK = {
 }
 # node type: why the node cannot be checked alone (its group checks it).
 NOT_STANDALONE = {
+    "occlusion2_fast_blur_fast_blur_shader": "it reads $in.texture and $in.size, which need a buffer behind the input; the group occlusion2_fast_blur checks it",
     "fast_blur_shader": "it reads $in.texture and $in.size, which need a buffer behind the input; the group fast_blur checks it",
 }
 # "<node>:<slot>": the output of the node alone (check 1) has non-finite values, as in Material Maker.

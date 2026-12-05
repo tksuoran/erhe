@@ -71,7 +71,7 @@ def bricks(c):
 def bricks_normal(c):
     g = c.texture_graph("Bricks Normal")
     pattern = g.add("bricks", {"rows": 8.0, "columns": 4.0})
-    normal = g.add("normal_map", {"amount": 1.0, "size": 10})
+    normal = g.add("normal_map", {"strength": 1.0, "size": 10})
     out = g.add("output", {"name": "Bricks Normal", "size": 1024})
     g.link(pattern, normal)       # normal_map takes the grayscale height field
     g.link(normal, out, dst_slot=1)

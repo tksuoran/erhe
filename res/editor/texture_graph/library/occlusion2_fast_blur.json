@@ -1,0 +1,102 @@
+{
+    "version": 1,
+    "label": "Occlusion: Fast Blur",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from the inline graph 'fast_blur' of Material Maker occlusion2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "occlusion2_fast_blur_fast_blur_shader",
+            "parameters": {
+                "sigma": 20.0,
+                "quality": 1.0
+            },
+            "x": -161.600006,
+            "y": 143.188766
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -187.0,
+            "y": 61.5
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": -602.0,
+            "y": 91.75
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 88.0,
+            "y": 61.75
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 2,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "size"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Sigma",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "sigma"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Quality",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "quality"
+                }
+            ]
+        }
+    ]
+}

@@ -438,7 +438,7 @@ def build_skin_graphs(c):
     if NORMAL_GRAPH not in existing:
         g = c.texture_graph(NORMAL_GRAPH)
         height = scallop_height(g)
-        normal = g.add("normal_map", {"amount": 0.7, "size": 10})
+        normal = g.add("normal_map", {"strength": 0.7, "size": 10})
         g.link(height, normal)
         out = g.add("output", {"name": NORMAL_GRAPH, "size": 1024})
         g.link(normal, out, dst_slot=1)  # rgb slot
@@ -1003,7 +1003,7 @@ def build_mandarin_skin(c, name_key, skin_key):
     if normal_name not in existing:
         g = c.texture_graph(normal_name)
         height = g.add("fbm", skin["fbm"])
-        normal = g.add("normal_map", {"amount": skin["normal_amount"], "size": 10})
+        normal = g.add("normal_map", {"strength": skin["normal_amount"], "size": 10})
         g.link(height, normal)
         out = g.add("output", {"name": normal_name, "size": 1024})
         g.link(normal, out, dst_slot=1)  # rgb slot

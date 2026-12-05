@@ -1,0 +1,212 @@
+{
+    "version": 1,
+    "label": "Smooth Curvature 2",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker smooth_curvature2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 300.603302,
+            "y": -549.522034
+        },
+        {
+            "type": "smooth_curvature2_598",
+            "parameters": {
+                "quality": 4.0,
+                "strength": 1.0,
+                "radius": 1.0
+            },
+            "x": 286.999847,
+            "y": -359.903259
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Heightmap",
+                "type": "f",
+                "order": 0
+            },
+            "x": -135.453888,
+            "y": -518.927429
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Curvature",
+                "type": "f",
+                "order": 0
+            },
+            "x": 586.203247,
+            "y": -534.919678
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 293.839874,
+            "y": -225.201691
+        },
+        {
+            "type": "switch",
+            "parameters": {
+                "source": 1
+            },
+            "x": 310.739746,
+            "y": -451.658417
+        },
+        {
+            "type": "switch",
+            "parameters": {
+                "source": 1
+            },
+            "x": 312.239838,
+            "y": -129.465912
+        }
+    ],
+    "links": [
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 2,
+            "sink_node": 6,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "size"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Quality",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "quality"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Strength",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "strength"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Radius",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "radius"
+                }
+            ]
+        },
+        {
+            "name": "param4",
+            "label": "Buffer",
+            "default": 1,
+            "configurations": [
+                {
+                    "label": "False",
+                    "values": [
+                        {
+                            "node": 5,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 6,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "True",
+                    "values": [
+                        {
+                            "node": 5,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 6,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

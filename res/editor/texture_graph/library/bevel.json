@@ -1,0 +1,137 @@
+{
+    "version": 1,
+    "label": "Bevel",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker bevel.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "dilate",
+            "parameters": {
+                "param0": 10,
+                "param1": 0.1,
+                "param2": 0,
+                "param3": 0
+            },
+            "x": -399.0,
+            "y": 800.0
+        },
+        {
+            "type": "tonality",
+            "parameters": {
+                "curve": [
+                    {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "l": 0.0,
+                        "r": 1.0
+                    },
+                    {
+                        "x": 1.0,
+                        "y": 1.0,
+                        "l": 1.0,
+                        "r": 0.0
+                    }
+                ]
+            },
+            "x": -180.0,
+            "y": 900.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": -1000.0,
+            "y": 800.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "f",
+                "order": 0
+            },
+            "x": 0.0,
+            "y": 800.0
+        },
+        {
+            "type": "bevel_1536",
+            "parameters": {},
+            "x": -600.0,
+            "y": 800.0
+        },
+        {
+            "type": "bevel_1536_2",
+            "parameters": {},
+            "x": -180.0,
+            "y": 800.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "size",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "param0"
+                }
+            ]
+        },
+        {
+            "name": "distance",
+            "label": "Distance",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "param1"
+                }
+            ]
+        },
+        {
+            "name": "bevel",
+            "label": "Bevel",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "curve"
+                }
+            ]
+        }
+    ]
+}

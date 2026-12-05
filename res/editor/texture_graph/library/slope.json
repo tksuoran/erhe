@@ -1,0 +1,284 @@
+{
+    "version": 1,
+    "label": "Slope",
+    "category": "Transform",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker slope.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 79.308716,
+            "y": -434.988342
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 551.308716,
+            "y": -656.988403
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "mask",
+                "type": "f",
+                "order": 0
+            },
+            "x": -285.306458,
+            "y": -444.481384
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "f",
+                "order": 0
+            },
+            "x": 975.210999,
+            "y": -466.481384
+        },
+        {
+            "type": "slope_dilate_pass_1",
+            "parameters": {
+                "s": 11,
+                "d": 0.2,
+                "p": 1.0
+            },
+            "x": 337.301147,
+            "y": -500.368958
+        },
+        {
+            "type": "slope_dilate_pass_4",
+            "parameters": {
+                "s": 11,
+                "d": 0.2,
+                "p": 1.0
+            },
+            "x": 567.310547,
+            "y": -572.577271
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 760.403809,
+            "y": -455.191284
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 532.280334,
+            "y": -164.698944
+        },
+        {
+            "type": "slope_dilate_pass_2",
+            "parameters": {
+                "s": 11,
+                "d": 0.2,
+                "p": 1.0
+            },
+            "x": 336.272766,
+            "y": -358.079498
+        },
+        {
+            "type": "slope_dilate_pass_3",
+            "parameters": {
+                "s": 11,
+                "d": 0.2,
+                "p": 1.0
+            },
+            "x": 553.282166,
+            "y": -285.287811
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 14
+            },
+            "x": 540.77887,
+            "y": -444.191284
+        }
+    ],
+    "links": [
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 1,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 2,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 7,
+            "source_slot": 2,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "size",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 4,
+                    "parameter": "s"
+                },
+                {
+                    "node": 5,
+                    "parameter": "s"
+                },
+                {
+                    "node": 8,
+                    "parameter": "s"
+                },
+                {
+                    "node": 9,
+                    "parameter": "s"
+                },
+                {
+                    "node": 0,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 1,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 6,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 7,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "length",
+            "label": "Length",
+            "targets": [
+                {
+                    "node": 4,
+                    "parameter": "d"
+                },
+                {
+                    "node": 5,
+                    "parameter": "d"
+                },
+                {
+                    "node": 8,
+                    "parameter": "d"
+                },
+                {
+                    "node": 9,
+                    "parameter": "d"
+                }
+            ]
+        },
+        {
+            "name": "slope",
+            "label": "Slope",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "p"
+                },
+                {
+                    "node": 9,
+                    "parameter": "p"
+                },
+                {
+                    "node": 4,
+                    "parameter": "p"
+                },
+                {
+                    "node": 8,
+                    "parameter": "p"
+                }
+            ]
+        }
+    ]
+}

@@ -112,7 +112,7 @@ REPLACEMENTS = {
     "roman_numerals3": "roman_numerals", "scratches2": "scratches", "weave2": "weave",
     "noise2": "noise", "wavelet_noise2": "wavelet_noise", "fbm4": "fbm", "blend2": "blend",
     "transform2": "transform", "kaleidoscope2": "kaleidoscope", "bricks3": "bricks",
-    "beehive2": "beehive", "voronoi2": "voronoi",
+    "beehive2": "beehive", "voronoi2": "voronoi", "normal_map2": "normal_map",
 }
 REPLACED_BY = {erhe: mmg for mmg, erhe in REPLACEMENTS.items()}
 
@@ -1100,6 +1100,9 @@ INNER_TYPES = {
     # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, f. bricks3.mmg: x, brick fill, corner fill.
     # x is the same node output; the random color is a fill_to_random_color3 of the fill (bricks3's own workflow).
     "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}),
+    # normal_map.mmg: param0 size, param1 strength, param2 format, param4 buffer; normal_map2.mmg (the library group
+    # normal_map, D15) has no format: its param2 is the algorithm. The old default format is the new default.
+    "normal_map": Inner_map("normal_map", parameters={"param0": "size", "param1": "strength", "param2": None, "param4": "buffer"}),
 }
 
 # Conversions of a linked parameter's value per target (D12, R11); the names and the exponent range mirror
@@ -1112,6 +1115,9 @@ TARGET_MAPS = {
 }
 # param_map kinds whose value a target map converts.
 MAP_OF_KIND = {"target_size": "pow2", "target_f32": "f32_format"}
+
+# The pin of the buffer node that holds each value type, input and output alike.
+BUFFER_SLOTS = {"f": 0, "rgb": 1, "rgba": 2}
 
 # Buffer and iteration target sizes erhe offers (Texture_buffer_node).
 TARGET_SIZES = (128, 256, 512, 1024, 2048)
@@ -1132,6 +1138,7 @@ class Erhe_types:
             self.names.update(re.findall(r'registry\.add\(build_\w+\("(\w+)"', source))
             for mmg, function in attribution.findall(source):
                 self.source_mmg[function] = mmg
+        self.library_dir = library_dir
         self.library = set()
         if os.path.isdir(library_dir):
             self.library = {f[:-5] for f in os.listdir(library_dir) if f.endswith(".json")}
@@ -1210,9 +1217,12 @@ def model_uses_seed(model):
 class Group_converter:
     """One compound .mmg as a group asset plus its companion descriptors. Missing lists what erhe lacks."""
 
-    def __init__(self, material_maker, name, erhe, stem, findings):
+    def __init__(self, material_maker, name, erhe, stem, findings, parent=None):
         self.mm        = material_maker
-        self.name      = name
+        self.source    = name                # the .mmg (or inline graph) it is converted from
+        self.name      = erhe_name_of(name)  # the asset and the companion prefix (D15)
+        self.parent    = parent              # the converter of the compound an inline graph is a node of
+        self.inline_assets = {}              # asset name -> (Group_converter, asset) of the inline graphs of this compound
         self.erhe      = erhe
         self.stem      = stem
         self.findings  = findings
@@ -1284,12 +1294,48 @@ class Group_converter:
                 model = Node_model(self.mm, name, self.findings, data=node)
                 self.add_companion(model, node, f"inline shader '{name}'")
             elif node_type == "graph":
-                self.lack("graph", f"inline graph '{node.get('label', name)}' (node {name})")
+                self.convert_inline_graph(node)
             else:
                 self.convert_typed(node)
         for node in self.data["nodes"]:
             if node["type"] == "switch":
                 self.convert_switch(node)
+
+    def convert_inline_graph(self, node):
+        """A graph node of a compound (occlusion2's Fast Blur) is converted as its own asset <group>_<node name>,
+        which the node then instantiates like another compound. The library has no hidden groups, so it is listed."""
+        asset_name = f"{self.name}_{re.sub(r'[^A-Za-z0-9_]', '_', node['name'])}"
+        entry = dict(node)
+        entry["tree_item"] = (self.entry or {}).get("tree_item", "")
+        self.mm.inline[asset_name] = entry
+        converter = Group_converter(self.mm, asset_name, self.erhe, self.stem, self.findings, parent=self)
+        asset = converter.convert()
+        asset["label"] = f"{self.label}: {node.get('label') or node['name']}"
+        self.inline_assets[asset_name] = (converter, asset)
+        self.missing.extend(converter.missing)
+        self.convert_typed(dict(node, type=asset_name))
+
+    def group_interface(self, erhe_type):
+        """(parameter records, output types) of the group asset erhe_type, an inline one of this compound or a library file; (None, None) for another type."""
+        asset = self.inline_assets[erhe_type][1] if (erhe_type in self.inline_assets) else None
+        if asset is None:
+            path = os.path.join(self.erhe.library_dir, erhe_type + ".json")
+            if (erhe_type not in self.erhe.library) or not os.path.isfile(path):
+                return None, None
+            with open(path, encoding="utf-8") as file:
+                asset = json.load(file)
+        records = {}
+        for parameter in asset.get("parameters") or []:
+            kind = "group"  # the value is written as the node holds it
+            targets = parameter.get("targets") or []
+            plain = next((t for t in targets if "map" not in t), None)
+            if ("configurations" in parameter):
+                kind = "int"
+            elif (plain is not None) and (asset["nodes"][plain["node"]]["type"] in ("buffer", "iterate_end")) and (plain["parameter"] == "size"):
+                kind = "target_size"  # pixels: Material Maker's exponent is converted
+            records[parameter["name"]] = {"kind": kind}
+        outputs = sorted((n for n in asset["nodes"] if n["type"] == "group_output"), key=lambda n: n["parameters"].get("order", 0))
+        return records, [n["parameters"].get("type") for n in outputs]
 
     def convert_ios(self, node):
         is_input = node["name"] == "gen_inputs"
@@ -1326,8 +1372,10 @@ class Group_converter:
         options = self.target_options(parameters, version == 2, f"buffer {node['name']}")
         options["pause"] = False
         index = self.add_node("buffer", options, node)
+        # The buffer node has an input and an output pin per f, rgb, rgba; Material Maker's buffer is rgba. The input
+        # slot follows the producer's type in convert_links(), and the output is the rgba pin.
         self.in_map[(node["name"], 0)] = (index, 0)
-        self.out_map[(node["name"], 0)] = (index, 0)
+        self.out_map[(node["name"], 0)] = (index, BUFFER_SLOTS["rgba"])
         self.out_types[(node["name"], 0)] = "rgba"
         self.param_map[(node["name"], "size")] = (index, "size", {"kind": "target_size"})
         self.param_map[(node["name"], "f32")] = (index, "format", {"kind": "target_f32"})
@@ -1390,6 +1438,8 @@ class Group_converter:
             inner = INNER_TYPES[mm_type]
             return inner.erhe_type, inner, None
         erhe_type = erhe_name_of(mm_type)
+        if (erhe_type in self.erhe.library) or (mm_type in self.inline_assets):
+            return erhe_type, None, None  # a library group, before the lookup of a descriptor ported from a node of this .mmg
         if erhe_type not in self.erhe.names:
             # A node erhe registers under another name than its .mmg.
             erhe_type = next((n for n, source in sorted(self.erhe.source_mmg.items()) if source == mm_type), erhe_type)
@@ -1402,7 +1452,7 @@ class Group_converter:
             return None, None, f"no {mm_type}.mmg and no erhe node type"
         mm_kind = self.mm.load(mm_type).get("type")
         if mm_kind == "graph":
-            if mm_type in self.erhe.library:
+            if (mm_type in self.erhe.library) or (mm_type in self.inline_assets):
                 return mm_type, None, None
             return None, None, f"compound {mm_type}.mmg, not converted to the library yet"
         if any(entry.get("type") == mm_type for entry in self.mm.library):
@@ -1438,12 +1488,16 @@ class Group_converter:
         if erhe_type is None:
             self.lack(mm_type, reason)
             return
-        model = self.model_of(self.erhe.source_mmg.get(erhe_type) or mm_type)
-        records = {r["name"]: r for r in parameter_records(model, Findings())} if model else {}
+        group_records, group_outputs = self.group_interface(erhe_type)
+        model = None if (group_records is not None) else self.model_of(self.erhe.source_mmg.get(erhe_type) or mm_type)
+        records = group_records if (group_records is not None) else ({r["name"]: r for r in parameter_records(model, Findings())} if model else {})
         parameters = {}
         index = len(self.nodes)
         for key, value in values.items():
             erhe_key = inner.parameters.get(key, key) if inner else key
+            if erhe_key is None:
+                self.findings.add(self.name, f"node {name}: parameter '{key}' of {mm_type}.mmg has no counterpart on erhe's {erhe_type}, dropped")
+                continue
             record = records.get(erhe_key)
             if records and record is None:
                 self.findings.add(self.name, f"node {name}: parameter '{key}' is not a parameter of erhe's {erhe_type}, dropped")
@@ -1460,6 +1514,9 @@ class Group_converter:
                     self.lack(mm_type, f"node {name}: {key} value {value!r} has no counterpart on erhe's {erhe_type}.{erhe_key}")
                     return
                 parameters[erhe_key] = inner.values[key][value]
+                continue
+            if group_records is not None:
+                parameters[erhe_key] = self.target_value(record, value, f"{self.name} node {name} '{key}'")
                 continue
             parameters[erhe_key] = convert_value(record, value, self.findings, f"{self.name} node {name} '{key}'")
             if (record or {}).get("kind") == "enum":
@@ -1490,6 +1547,8 @@ class Group_converter:
             self.out_map[(name, port)] = (index, slot)
             if slot < len(mm_outputs):
                 self.out_types[(name, port)] = mm_outputs[slot].get("type")
+            elif group_outputs and (slot < len(group_outputs)):
+                self.out_types[(name, port)] = group_outputs[slot]
         for connection in self.data.get("connections", []):
             if connection["to"] == name:
                 port = connection["to_port"]
@@ -1578,7 +1637,7 @@ class Group_converter:
         model.erhe_name = companion
         model.label_override = f"{self.label}: {model.label()}" if node["type"] != "shader" else f"{self.label}: {name}"
         model.category_override = self.category
-        model.attribution_override = f"{self.name}.mmg node {name}" + (f" ({node['type']}.mmg)" if node["type"] != "shader" else "")
+        model.attribution_override = f"{(self.parent or self).source}.mmg node {name}" + (f" ({node['type']}.mmg)" if node["type"] != "shader" else "")
         records = {r["name"]: r for r in parameter_records(model, Findings())}
         index = len(self.nodes)
         parameters = {}
@@ -1605,7 +1664,10 @@ class Group_converter:
             if (source is None) or (sink is None):
                 self.findings.add(self.name, f"link {connection['from']}:{connection['from_port']} -> {connection['to']}:{connection['to_port']} has no erhe end, dropped")
                 continue
-            self.links.append({"source_node": source[0], "source_slot": source[1], "sink_node": sink[0], "sink_slot": sink[1]})
+            sink_slot = sink[1]
+            if self.nodes[sink[0]]["type"] == "buffer":
+                sink_slot = BUFFER_SLOTS.get(self.out_types.get((connection["from"], connection["from_port"])), BUFFER_SLOTS["rgba"])
+            self.links.append({"source_node": source[0], "source_slot": source[1], "sink_node": sink[0], "sink_slot": sink_slot})
 
     def target(self, node, widget, where):
         """(index, erhe parameter, record) of a remote's target, or None."""
@@ -1720,8 +1782,10 @@ class Group_converter:
             "label":       self.label,
             "category":    self.category,
             "stem":        self.stem,
-            "attribution": f"Converted by scripts/mmg_convert.py from Material Maker {self.name}{'' if self.name in self.mm.inline else '.mmg'} "
-                           f"(MIT license, LICENSE.md in this directory)",
+            "attribution": (f"Converted by scripts/mmg_convert.py from the inline graph '{self.data.get('name')}' of Material Maker {self.parent.source}.mmg "
+                            if self.parent is not None else
+                            f"Converted by scripts/mmg_convert.py from Material Maker {self.source}{'' if self.source in self.mm.inline else '.mmg'} ")
+                           + "(MIT license, LICENSE.md in this directory)",
             "nodes":       self.nodes,
             "links":       self.links,
             "parameters":  self.parameters,
@@ -1729,7 +1793,7 @@ class Group_converter:
 
 
 def run_group(material_maker, names, stem, out, dry_run, library_dir, findings):
-    """--group: writes <library_dir>/<name>.json and the companion descriptors to out; --dry-run writes nothing."""
+    """--group: writes <library_dir>/<asset>.json (and one per inline graph of the compound) and the companion descriptors to out; --dry-run writes nothing."""
     erhe = Erhe_types(library_dir)
     status = 0
     functions, registers = [], []
@@ -1737,12 +1801,15 @@ def run_group(material_maker, names, stem, out, dry_run, library_dir, findings):
     for name in names:
         converter = Group_converter(material_maker, name, erhe, stem, findings)
         asset = converter.convert()
-        inner_types = sorted({n["type"] for n in converter.data["nodes"]})
-        print(f"group {name}: {len(converter.data['nodes'])} inner nodes ({', '.join(inner_types)}); "
-              f"{len(asset['nodes'])} erhe nodes, {len(asset['links'])} links, {len(asset['parameters'])} parameters, "
-              f"{len(converter.companions) + len(converter.shared_companions)} companions")
-        for companion in sorted(converter.shared_companions):
-            print(f"group {name}: companion descriptor {companion} from {companion}.mmg")
+        # The group's own asset, then the assets of its inline graphs.
+        parts = [(converter, asset)] + [converter.inline_assets[key] for key in sorted(converter.inline_assets)]
+        for part, part_asset in parts:
+            inner_types = sorted({n["type"] for n in part.data["nodes"]})
+            print(f"group {part.name}: {len(part.data['nodes'])} inner nodes ({', '.join(inner_types)}); "
+                  f"{len(part_asset['nodes'])} erhe nodes, {len(part_asset['links'])} links, {len(part_asset['parameters'])} parameters, "
+                  f"{len(part.companions) + len(part.shared_companions)} companions")
+            for companion in sorted(part.shared_companions):
+                print(f"group {part.name}: companion descriptor {companion} from {companion}.mmg")
         counts = {}
         for item in converter.missing:
             counts[item] = counts.get(item, 0) + 1
@@ -1756,19 +1823,20 @@ def run_group(material_maker, names, stem, out, dry_run, library_dir, findings):
             print(f"group {name}: not written")
             status = 1
             continue
-        if (converter.companions or converter.shared_companions) and not out:
+        if any(part.companions or part.shared_companions for part, _ in parts) and not out:
             raise RuntimeError(f"group {name} has companion descriptors; give --out <file>")
-        for model in converter.companions + list(converter.shared_companions.values()):
-            if any(f"auto build_{model.erhe_name}()" in f for f in functions):
-                continue
-            function, register, _ = emit_descriptor(model, findings, erhe_globals)
-            functions.append(function)
-            registers.append("    " + register.replace("Palette_visibility::visible", "Palette_visibility::hidden").replace("<stem>", stem))
-        os.makedirs(library_dir, exist_ok=True)
-        path = os.path.join(library_dir, f"{name}.json")
-        with open(path, "w", encoding="ascii", newline="\n") as file:
-            file.write(json.dumps(asset, indent=4) + "\n")
-        print(f"group {name}: wrote {path}")
+        for part, part_asset in parts:
+            for model in part.companions + list(part.shared_companions.values()):
+                if any(f"auto build_{model.erhe_name}()" in f for f in functions):
+                    continue
+                function, register, _ = emit_descriptor(model, findings, erhe_globals)
+                functions.append(function)
+                registers.append("    " + register.replace("Palette_visibility::visible", "Palette_visibility::hidden").replace("<stem>", stem))
+            os.makedirs(library_dir, exist_ok=True)
+            path = os.path.join(library_dir, f"{part.name}.json")
+            with open(path, "w", encoding="ascii", newline="\n") as file:
+                file.write(json.dumps(part_asset, indent=4) + "\n")
+            print(f"group {part.name}: wrote {path}")
     if functions and not dry_run:
         with open(out, "w", encoding="ascii", newline="\n") as file:
             file.write("\n\n\n".join(functions) + "\n\n")

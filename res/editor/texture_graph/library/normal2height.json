@@ -1,0 +1,184 @@
+{
+    "version": 1,
+    "label": "Normal to Height",
+    "category": "Filters",
+    "stem": "groups_height",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker normal2height.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 188.669312,
+            "y": -219.641479
+        },
+        {
+            "type": "normal2height_edge_detect_1",
+            "parameters": {
+                "size": 10,
+                "amount": 25.0
+            },
+            "x": 178.169312,
+            "y": -111.062531
+        },
+        {
+            "type": "normal2height_normal2height_base",
+            "parameters": {
+                "size": 10,
+                "scale": 25.0
+            },
+            "x": 182.669312,
+            "y": 0.358521
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "normal",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -267.830688,
+            "y": -196.470093
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "height",
+                "type": "f",
+                "order": 0
+            },
+            "x": 488.669312,
+            "y": -227.470093
+        },
+        {
+            "type": "normal2height_simple",
+            "parameters": {
+                "center_height": 0.5,
+                "scale": 25.0,
+                "size": 10
+            },
+            "x": 173.906769,
+            "y": -331.184387
+        }
+    ],
+    "links": [
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param2",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "size"
+                },
+                {
+                    "node": 2,
+                    "parameter": "size"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size"
+                },
+                {
+                    "node": 0,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Base Height",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "center_height"
+                }
+            ]
+        },
+        {
+            "name": "param0",
+            "label": "Strength",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "amount"
+                },
+                {
+                    "node": 2,
+                    "parameter": "scale"
+                },
+                {
+                    "node": 5,
+                    "parameter": "scale"
+                }
+            ]
+        }
+    ]
+}

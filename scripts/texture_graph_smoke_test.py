@@ -366,7 +366,7 @@ NODE_SPECS = {
     "curve":               (["rgba"],                ["rgba"], {"curve": "CURVE"}),
     "transform":           (["rgba", "f", "f", "f", "f", "f"], ["rgba"], {"scale_x": 1.0, "scale_y": 1.0, "mode": 0}),
     "brightness_contrast": (["rgba"],                ["rgba"], {"brightness": 0.0, "contrast": 1.0}),
-    "normal_map":          (["f"],                   ["rgb"],  {"amount": 0.5, "size": 9}),
+    "normal_map":          (["f"],                   ["rgb"],  {}),
     "gaussian_blur":       (["rgba", "f"],           ["rgba"], {}),
     "math":                (["f", "f"],              ["f"],    {"op": 0, "default_in1": 0.0, "default_in2": 0.0, "clamp": False}),
     "invert":              (["rgba"],                ["rgba"], {}),
@@ -592,7 +592,7 @@ def section_parameter_sweeps():
     sweep(bc, {"brightness": -0.5, "contrast": 0.5}, {"brightness": 0.5, "contrast": 1.8}, "brightness/contrast")
 
     nm = add_node("normal_map")["id"]
-    sweep(nm, {"amount": 0.2, "size": 6}, {"amount": 1.5, "size": 10}, "normal_map amount/size")
+    sweep(nm, {"strength": 0.2, "size": 8}, {"strength": 1.5, "size": 10}, "normal_map strength/size")
 
 
 def section_parameter_abuse():
@@ -622,10 +622,10 @@ def section_parameter_abuse():
     p = params_of(uni)
     check(S, "uniform out-of-range color accepted", approx_list(p.get("color"), [-1.0, 5.0, 0.5, 1.0]), f"params={p}")
 
-    nm = add_node("normal_map")["id"]
-    set_param(nm, {"size": 0})  # size exponent 0 -> 1px kernel
-    p = params_of(nm)
-    check(S, "normal_map size exponent 0 accepted", p.get("size") == 0, f"params={p}")
+    ed = add_node("edge_detect")["id"]
+    set_param(ed, {"size": 0})  # size exponent 0 -> 1px kernel
+    p = params_of(ed)
+    check(S, "edge_detect size exponent 0 accepted", p.get("size") == 0, f"params={p}")
 
     out = add_node("output")["id"]
     set_param(out, {"size": 0})  # not one of 256/512/1024/2048 -> keeps previous
