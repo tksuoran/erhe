@@ -196,6 +196,7 @@ INPUT_SAME_OK = {
     "splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
     "splatter_color:mask": "the input default has alpha 0, so no splat draws anything whatever the mask",
     "circle_splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
+    "layer_variations:mask": "the unconnected input in is the constant 1, and mix(1, 1, mask) is 1 whatever the mask",
     "custom_uv2:map": "the unconnected input in1 is the constant vec4(1.0), so the sampling coordinate does not matter",
 }
 # "<node>:<slot>": no input linked alone changes the output.
@@ -223,6 +224,10 @@ FLAT_OK = {
 }
 # "<node>:<parameter>": every value of the enum gives the same image in the connected state.
 ENUM_SAME_OK = {
+    "controlled_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
+    "iterate_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
+    "layer_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
+    "layer_variations_color:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
 }
 # "<node>:<parameter>": every value of the enum gives a different image in the connected state.
 ENUM_ALL_DISTINCT = {
@@ -235,6 +240,7 @@ EXTREME_SAME_OK = {
     "fill_to_color2:edgecolor":        "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_grey2:edgecolor":  "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_color3:edgecolor": "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
+    "controlled_variations:v1": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
     "variations_sdf2d:v1": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
     "variations_sdf2d:v2": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
     "variations_sdf2d:v3": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
