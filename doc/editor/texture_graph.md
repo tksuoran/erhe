@@ -75,18 +75,18 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `multigradient`       | Gradients  | `multigradient.mmg`          | Full (rgb input warps uv and offsets the seed). |
 | `sine_wave`           | Patterns   | `sine_wave.mmg`              | Full. |
 | `truchet`             | Patterns   | `truchet.mmg`                | Line and circle tiles. MM also has `truchet_generic`. |
-| `weave`               | Patterns   | `weave.mmg`                  | Width map input dropped. MM also has `weave2`, `diagonal_weave`, `weave_random`. |
+| `weave`               | Patterns   | `weave2.mmg`                 | Full; Width Map input; outputs Output, Horizontal mask, Vertical mask; Width X / Width Y and Stitch. MM also has `diagonal_weave`, `weave_random`. |
 | `pattern`             | Patterns   | `pattern.mmg`                | Full (6 waveforms x 6 combiners). `wave_*` / `mix_*` prefixed `pat_`. |
 | `beehive`             | Patterns   | `beehive.mmg`                | Full, including the random-color and per-cell UV map outputs. |
 | `cairo`               | Patterns   | `cairo.mmg`                  | Pattern output only; the `fill` output needs the Fill family's iterate-buffer machinery, so `cairo_bbox` is not carried over. |
 | `arc_pavement`        | Patterns   | `arc_pavement.mmg`           | Full, including the random-color and brick UV outputs. MM's `PI` spelled out; `pavement` prefixed `ap_`. |
 | `iching`              | Patterns   | `iching.mmg`                 | Full. Grid-size default taken from the .mmg instance (4); the shader_model default of 0 is below its own minimum of 2. |
 | `runes`               | Patterns   | `runes.mmg`                  | Full; sdline2's `sdLine` inlined as `rune_sd_line`. Grid-size default as for `iching`. |
-| `roman_numerals`      | Patterns   | `roman_numerals.mmg`         | Full; `sdLine` inlined as `rn_sd_line`. Two glslang fixes (int literals in `clamp`, brace-initialized `const int val[]`) and defaults taken from the .mmg instance - the shader_model `bevel` of 0.5 leaves a peak output of 0.03. |
-| `seven_segment`       | Patterns   | `seven_segment.mmg`          | Full (multi-digit). MM's `m` / `fs` / `ssd` / `ssd_multi` prefixed `ss_`. |
-| `scratches`           | Patterns   | `scratches.mmg`              | Full. |
+| `roman_numerals`      | Patterns   | `roman_numerals3.mmg`        | Full; Number Map and Bevel Map inputs, Number 1..399, Align; uses the `sdline2` / `sdroundedbox` chunks. |
+| `seven_segment`       | Patterns   | `seven_segment2.mmg`         | Full (multi-digit, Number Map and Bevel Map); `m` / `fs` prefixed `ss_` (`sixteen_segment` defines them differently). |
+| `scratches`           | Patterns   | `scratches2.mmg`             | Full; Angle parameter. |
 | `profile`             | Patterns   | `profile.mmg`                | Full (both styles), using the existing gradient parameter widget. |
-| `japanese_glyphs`     | Patterns   | `japanese_glyphs.mmg`        | Full (46 hiragana + 46 katakana, single glyph or grid). The largest port in the library; transcribed from the .mmg by a generator. `curve` / `sdline2` / `sdbox` includes inlined, every symbol prefixed `jg_` (MM's bare `s`, `l`, `box`, `grid`). |
+| `japanese_glyphs`     | Patterns   | `japanese_glyphs2.mmg`       | Full (46 hiragana + 46 katakana, single glyph or grid); Bevel Map input; uses the `curve` / `sdline2` / `sdbox` chunks. |
 | `blend`               | Filters    | `blend.mmg`                  | 14 modes; mask input dropped (opacity parameter only); "Linear Light" mode dropped (MM ships no implementation). |
 | `colorize`            | Filters    | `colorize.mmg`               | Full, including gradient widget codegen. |
 | `curve`               | Filters    | `curve.mmg` (widget)         | Hermite tone curve per RGB channel, alpha pass-through. |

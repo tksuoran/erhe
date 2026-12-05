@@ -117,7 +117,7 @@ CONSTANT_BY_DEFINITION = {
 # Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
 CONNECTED_PARAMETERS = {
     "mesh":             ({"shape": "Input"}, "Shape 1 and Shape 2 draw a built-in block and do not read the input"),
-    "roman_numerals":   ({"bevel": 0.1, "n": 8.0}, "bevel_map scales Bevel (default 0); the default number 5 is one numeral, which has no spacing"),
+    "roman_numerals":   ({"r": 0.3, "bevel": 1.0, "n": 8.0}, "bevel_map scales Bevel * Thickness, 0.005 at the defaults, under a texel; the default number 5 is one numeral, which has no spacing"),
     "seven_segment":    ({"bevel": 0.1, "digits": 3.0}, "bevel_map scales Bevel (default 0); one digit has no spacing"),
     "sixteen_segment":  ({"b": 0.1, "dp": True}, "bevel_map scales Bevel (default 0); the decimal point parameters need Decimal Point"),
     "shear":            ({"amount": 0.5}, "Amount 0 is the identity"),

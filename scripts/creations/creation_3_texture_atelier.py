@@ -102,7 +102,7 @@ def stained_glass(c):
 
 def woven(c):
     g = c.texture_graph("Woven Fabric")
-    weave = g.add("weave", {"columns": 10.0, "rows": 10.0, "width": 0.85})
+    weave = g.add("weave", {"columns": 10.0, "rows": 10.0, "width_x": 0.85, "width_y": 0.85})
     color = g.add("colorize", {"gradient": grad([
         (0.00, [0.06, 0.05, 0.10, 1.0]),
         (0.60, [0.35, 0.12, 0.45, 1.0]),
