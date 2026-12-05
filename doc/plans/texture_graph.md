@@ -167,8 +167,7 @@ unit of "Units" that ports the entry.
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | E7 |
-| Compounds without a buffer (8) | `make_tileable_square`, `convert_from_rgb`, `convert_to_rgb`, `colorspace_roundtrip`, `crystal`, and the library's inline graphs Fibers, Warp 1, Warp 2 | groups | N15 |
-| Blur compounds (8) | `gaussian_blur`, `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth`, `denoiser` | groups, buffer options | N16 |
+| Compounds without a buffer (1 left) | the library's inline graph Fibers | groups | N15a |
 | Height, normal and occlusion compounds (9) | `normal_map2`, `occlusion2`, `hbao`, `normal2height`, `slope`, `smooth_curvature`, `smooth_curvature2`, `dilate`, `bevel` | groups, buffer options; N16's blurs | N17 |
 | Warp, morphology and Kuwahara compounds (6) | `warp_dilation3`, `multi_warp2`, `morphology3`, `classic_kuwahara`, `anisotropic_kuwahara`, `generalized_kuwahara` | groups, buffer options; N1's `pack_*`, N16's blurs | N18 |
 | Noise composites (3) | `dirt`, `directional_noise`, `clouds_noise2` (26, 53 and 63 inner nodes) | groups, buffer options, variations; N5's `fbm` bases | N19 |
@@ -462,7 +461,8 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
-| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | N16 before N17 and N18; inside a unit `fast_blur` before `binary_smooth`, `smooth_curvature` and `clouds_noise2`, `dilate` before `bevel`, `gaussian_blur` before `anisotropic_kuwahara` (shared companions) |
+| N17 - N18 | Compounds as library groups | one asset per node; companion stems `groups_height`, `groups_warp`; N17 also removes `normal_map` from stem `filters` (D15) | M each | `sonnet` | inside a unit `dilate` before `bevel`; `smooth_curvature` uses N16's `fast_blur`, `anisotropic_kuwahara` N16's `gaussian_blur` |
+| N15a | Fibers: the converter maps the older `bricks` output 1 (random color per brick) to bricks' fill output through a `fill_to_random_color` node; a version 1 `buffer` converts with mipmap on (fast_blur's `textureLod` reads mips; N16 set it by hand) | `scripts/mmg_convert.py`, asset `fibers`, stem `groups_plain` | S | `sonnet` | - |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16 |
 | N20 | Iterating compounds | assets; companion stem `groups_iterate` | M | `opus` | E6, E3, N9 |
 
@@ -479,7 +479,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 16 | N15 | N16 | K3 |
+| 16 | N15a | | K3 |
 | 17 | N17 | N18 | |
 | 18 | | N19 | |
 | 19 | E8 | N20 | K4, final pass |
@@ -656,7 +656,7 @@ status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
 Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
-E6a, E7 with N14, M1, N1 - N13, N21, G1 (202 node types; the stems of N5 - N13 and N21
+E6a, E7 with N14, M1, N1 - N13, N15, N16, N21, G1 (202 node types; the stems of N5 - N13 and N21
 pass their checks on the Metal headless tree). E6 reads each library file
 once when the library is listed, since the palette needs its label, where
 D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
@@ -665,12 +665,10 @@ as they are, and `crystal` and `clouds_noise2` since M1; `binary_smooth`,
 `bevel` needs `dilate`, `anisotropic_kuwahara` needs `gaussian_blur`;
 `occlusion2` holds an inline graph and `warp_dilation3` switches with four
 and two outputs, which the converter does not convert (N17, N18 take them
-out and report, or the converter grows them). In progress: N15 (lane A)
-and N16 (lane B). N16 found that a buffer fed by an unconnected group
-input never rendered; it takes the fix (an unsourced buffer renders
-transparent black, as Material Maker's `get_default_generated_shader()`)
-and `$in.texture` / `$in.size` in the composer for `fast_blur` and
-`occlusion2`. Open points for the user, not blocking: leaving a group asset open in
+out and report, or the converter grows them). N16 made an unsourced buffer (or
+iteration `init`) render transparent black and added `$in.texture` /
+`$in.size`; no script yet covers an iteration zone with `init`
+unconnected (for K3). In progress: K3 and N15a (lane A); N17 and N18 follow K3. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50

@@ -542,7 +542,10 @@ precedent; it is unrelated to this feature despite the name.
      `res/editor/texture_graph/library/<name>.json` and writes its companion
      descriptors, with their `hidden` register lines for
      `texture_nodes_<stem>.cpp` (default stem `groups_plain`), to `<file>`
-     ("Library groups"). `--dry-run` writes nothing and prints, per
+     ("Library groups"). `--library-graph "<display name>"[,...]` adds an
+     inline graph of Material Maker's `material_maker/library/base.json`,
+     converted as the asset of its snake_case name (`warp_1`).
+     `--dry-run` writes nothing and prints, per
      compound, the inner nodes, the counts, the companions and one
      `group <name>: lacks <type>: <reason>` line per inner node or remote
      parameter erhe cannot represent (else `lacks nothing`); `--group`
@@ -1021,7 +1024,7 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 | Material Maker | erhe |
 |---|---|
 | a node erhe has (`REPLACEMENTS` renames newer versions) | that type, its parameter values converted to erhe's JSON |
-| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `voronoi` keeps its first two outputs, a link from the others is a `lacks` line) |
+| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `transform`, whose `repeat` becomes `mode`; `voronoi` keeps its first two outputs and `bricks` its first, a link from the others is a `lacks` line) |
 | a shader `.mmg` the library does not name | a hidden companion descriptor of the `.mmg`'s own name |
 | an inline `shader`, or a node whose float parameter is an expression (`"1.0+$fw"`, `"$uv.x"`) | a hidden companion descriptor `<group>_<inner name>`; the expression is substituted for the parameter in its GLSL and each `$name` of a named parameter becomes a float parameter |
 | another compound | the library group of that name |
