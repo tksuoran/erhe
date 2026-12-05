@@ -816,11 +816,15 @@ auto Device_impl::get_or_create_compatible_render_pass(
         return VK_NULL_HANDLE;
     }
 
-    {
-        std::lock_guard<std::mutex> lock{m_compatible_render_pass_mutex};
-        m_compatible_render_pass_map[hash] = render_pass;
+    std::lock_guard<std::mutex> lock{m_compatible_render_pass_mutex};
+    // Another thread may have stored one for this hash while this one was unlocked
+    auto it = m_compatible_render_pass_map.find(hash);
+    if (it != m_compatible_render_pass_map.end()) {
+        // No pipeline references the duplicate yet, so it can be destroyed right away
+        vkDestroyRenderPass(m_vulkan_device, render_pass, nullptr);
+        return it->second;
     }
-
+    m_compatible_render_pass_map.emplace(hash, render_pass);
     return render_pass;
 }
 
