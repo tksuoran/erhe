@@ -540,6 +540,9 @@ stop that tint caster's write into the tint map.
 `Sdf_shadow.matches_mesh` (`erhe_scene_renderer_gpu_tests`) checks the
 SDF caster forms of `doc/erhe/shader_variants.md` "SDF raymarch" against a
 mesh caster for directional (also depth clamped), spot and point lights.
+The editor's implementation is `Sdf_shadow_casters`
+(`doc/editor/geometry_nodes.md` "Viewport preview"); `write_sdf_draw()`
+writes the caster's depth clamp (`Sdf_draw_values::caster_depth_clamp`).
 
 ### Shadow fit cache
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "renderers/render_frame_results.hpp"
+#include "renderers/sdf_raymarch_renderer.hpp"
 
 #include "erhe_rendergraph/rendergraph_node.hpp"
 #include "erhe_scene/camera_snapshot.hpp"
@@ -309,16 +310,19 @@ private:
     // (Light_projections::report_distance_fallbacks() compares with the
     // previous report), carried from frame result to frame result.
     std::vector<std::size_t>                                  m_distance_fallback_light_ids;
-    // The bucket path's prepared casters, one slot per frame in flight
-    // (prepare_casters()).
+    // The bucket path's prepared casters and both paths' SDF casters, one
+    // slot per frame in flight (prepare_casters()).
     class Caster_slot
     {
     public:
         uint64_t                                     frame_index{0};
         bool                                         prepared   {false};
         erhe::scene_renderer::Render_bucket_snapshot casters;
+        Sdf_shadow_caster_snapshot                   sdf_casters;
     };
     std::vector<Caster_slot>                                  m_caster_slots;
+    // The extra casters the passes draw: the frame's sdf_casters (render thread).
+    Sdf_shadow_casters                                        m_sdf_casters;
 
     // Diagnostics: log the fit view camera / projection / viewport only when
     // they change, so a run reveals which camera the shadow fit is fitted to

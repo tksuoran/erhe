@@ -3,11 +3,14 @@
 #include "renderers/sdf_raymarch_renderer.hpp"
 
 #include "erhe_item/unique_id.hpp"
+#include "erhe_property/dependency_object.hpp"
 #include "erhe_scene/node_system.hpp"
+#include "erhe_scene/transform_observer.hpp"
 
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -60,6 +63,11 @@ public:
     // The object key the sources' materials are members of the forward Material_set under; drawn
     // from the Item id counter, so it is no mesh's key.
     erhe::Unique_id<erhe::Item_base>   material_object_key;
+    // While sdf_raymarch_sources is not empty: the node's world transform, visibility and (a Mesh
+    // node) shadow cast changes bump the system's SDF shadow serial.
+    erhe::scene::Transform_observer_token sdf_transform_observer;
+    erhe::property::Observer_token        sdf_visible_observer;
+    erhe::property::Observer_token        sdf_shadow_cast_observer;
 };
 
 // The per-scene owner of the `Geometry_graph_mesh` value group's runtime state
@@ -102,6 +110,14 @@ public:
     // Material_set::update() wrote.
     void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const;
 
+    // The prepare phase (M2): clears out and adds a caster, with its world bounds, for every drawable
+    // published function of a bound node that casts shadows (visible and, a Mesh node, shadow_cast).
+    void collect_sdf_shadow_casters(const Sdf_raymarch_renderer& renderer, Sdf_shadow_caster_snapshot& out) const;
+
+    // Moves when the SDF shadow casters do: a published function set applied or released, a bound
+    // node's world transform, visibility or shadow cast. Any thread.
+    [[nodiscard]] auto get_sdf_shadow_serial() const -> std::uint64_t;
+
     // Some bound node publishes a raymarched function. Main thread.
     [[nodiscard]] auto has_sdf_raymarch_entries() const -> bool { return m_sdf_raymarch_entry_count > 0; }
 
@@ -111,7 +127,12 @@ private:
 
     // Copies the graph's published functions to the entry when their revision moved, and makes
     // their materials members of the forward Material_set under the entry's object key.
-    void apply_sdf_raymarch(const Scene_root& scene_root, const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry);
+    void apply_sdf_raymarch(const Scene_root& scene_root, const Graph_mesh& graph_mesh, erhe::scene::Node& node, Geometry_graph_mesh_entry& entry);
+
+    // Subscribes (drops) the entry's observers of the node's SDF shadow casting.
+    void observe_sdf_shadow(erhe::scene::Node& node, Geometry_graph_mesh_entry& entry);
+    static void release_sdf_shadow_observers(Geometry_graph_mesh_entry& entry);
+    void bump_sdf_shadow_serial();
 
     // Materializes the node's graph's current bake on it: creates or updates
     // the controlled mesh, ghost mesh and rigid body under the scene
@@ -133,6 +154,9 @@ private:
     std::vector<std::shared_ptr<erhe::primitive::Material>>           m_material_scratch; // apply_sdf_raymarch()
     std::unordered_map<erhe::scene::Node*, Geometry_graph_mesh_entry> m_entries;
     std::size_t                                                       m_sdf_raymarch_entry_count{0}; // entries with a published function; kept where an entry gains or loses its inputs
+    // Transform observers may run off the main thread (a load).
+    mutable std::mutex                                                m_sdf_shadow_serial_mutex;
+    std::uint64_t                                                     m_sdf_shadow_serial{1};
 };
 
 // The geometry-graph-mesh system of the scene holding `node`, or nullptr when

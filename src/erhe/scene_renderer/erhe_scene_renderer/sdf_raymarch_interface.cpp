@@ -74,6 +74,7 @@ void write_sdf_draw(const Sdf_raymarch_interface& sdf_interface, const std::span
         static_cast<float>(values.max_steps),
         largest_scale
     };
+    const glm::vec4 caster_mode{values.caster_depth_clamp ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
 
     std::byte* const data = span.data();
     std::memset(data, 0, byte_count);
@@ -86,6 +87,7 @@ void write_sdf_draw(const Sdf_raymarch_interface& sdf_interface, const std::span
     std::memcpy(data + offsets.box_max_shrink,    glm::value_ptr(box_max_shrink),          sizeof(glm::vec4));
     std::memcpy(data + offsets.depth_mode,        glm::value_ptr(depth_mode),              sizeof(glm::vec4));
     std::memcpy(data + offsets.material_slots,    values.material_slots.data(),            sizeof(values.material_slots));
+    std::memcpy(data + offsets.caster_mode,       glm::value_ptr(caster_mode),             sizeof(glm::vec4));
 }
 
 } // namespace erhe::scene_renderer

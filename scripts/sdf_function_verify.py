@@ -115,7 +115,23 @@ scene node (its materials join the forward material set). Removing the sink
 and undoing the removal reports the same eight names. The scene saved and
 loaded back keeps the material nodes' materials by name and the sink's names.
 
-Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--image <png>] [--preview-dir <dir>]
+Group shadows (--only-shadows; D13 - D15 of
+doc/plans/geometry_graph/sdf_raymarch_material_shading.md): an sdf3d_sphere
+on an sdf_raymarch bound to a node above a ground box, and a mesh sphere of
+the same size, shown one at a time under the hard shadow filter, for a
+directional, a spot and a point light (render_scene_image). 1. The ground
+pixels the SDF shadows (at most half as bright as without a caster) differ
+from the mesh sphere's in at most 2 % of the mesh shadow; the PNGs
+shadows_<light>_sdf_vs_mesh.png in --preview-dir show both side by side.
+2. On the SDF's lit side (n . l > 0.5) under 1 % of the pixels are darker
+than half the side's median. 3. Moving the bound node 0.4 in x moves the
+directional shadow's centroid by 0.4 (within 0.1). 4. With the three lights
+at once in the viewport showing the scene, nothing changing keeps every
+shadow pass (draw counts unchanged, passes cached), and the viewport
+captured with and without the shadow map cache is identical above the
+status bar (scripts/shadow_map_cache_check.py's condition).
+
+Usage: python3 scripts/sdf_function_verify.py [--editor <path>] [--only-nodes] [--only-rasterize] [--only-preview] [--only-profiles] [--only-grids] [--only-curves] [--only-responsive] [--only-materials] [--only-shadows] [--image <png>] [--preview-dir <dir>]
 Exit code 0 = every check passed.
 """
 
@@ -1602,6 +1618,369 @@ def run_responsive(editor, image_dir, cold_problems):
     check("get_async_status reports raymarch_variants 0", status.get("raymarch_variants") == 0, f"{status.get('raymarch_variants')}")
 
 
+SHADOW_GRAPH_NAME = "SDF Shadow Check"
+SHADOW_CENTER     = (0.0, 0.6, 0.0)
+SHADOW_RADIUS     = 0.35
+SHADOW_CAMERA     = {"eye": [0.4, 2.4, 2.8], "target": [0.3, 0.2, -0.2], "fov_y_degrees": 50.0, "near": 0.05, "far": 50.0}
+SHADOW_LIGHTS = (
+    # (tag, create_light arguments, direction the light shines in; None: from the position toward the sphere)
+    ("directional", {"type": "directional", "intensity": 3.0, "position": [0.0, 4.0, 0.0]}, (0.6, -1.0, -0.3)),
+    ("spot",        {"type": "spot", "intensity": 40.0, "range": 12.0, "position": [-1.2, 2.6, 0.4],
+                     "outer_spot_angle": 0.7, "inner_spot_angle": 0.5}, None),
+    ("point",       {"type": "point", "intensity": 20.0, "range": 10.0, "position": [-1.0, 1.7, 0.5]}, None),
+)
+
+
+def normalized(v):
+    length = math.sqrt(sum(c * c for c in v))
+    return tuple(c / length for c in v)
+
+
+def quat_toward(direction):
+    """The rotation [x, y, z, w] taking a light's -Z to direction."""
+    d = normalized(direction)
+    # q from (0, 0, -1) to d: axis (0, 0, -1) x d, angle acos(-d.z)
+    axis = (d[1], -d[0], 0.0)
+    dot = -d[2]
+    w = 1.0 + dot
+    q = (axis[0], axis[1], axis[2], w)
+    if w < 1.0e-6:
+        return [1.0, 0.0, 0.0, 0.0]
+    length = math.sqrt(sum(c * c for c in q))
+    return [c / length for c in q]
+
+
+def read_pfm(path):
+    """(width, height, rows of (r, g, b)) of a render_scene_image linear PFM, top row first."""
+    with open(path, "rb") as file:
+        data = file.read()
+    header = []
+    position = 0
+    while len(header) < 3:
+        end = data.index(b"\n", position)
+        header.append(data[position:end].decode("ascii").strip())
+        position = end + 1
+    width, height = (int(value) for value in header[1].split())
+    byte_order = "<" if float(header[2]) < 0.0 else ">"
+    values = struct.unpack(f"{byte_order}{width * height * 3}f", data[position:position + (width * height * 12)])
+    rows = []
+    for row in range(height):
+        base = row * width * 3
+        rows.append([(values[base + x * 3], values[base + x * 3 + 1], values[base + x * 3 + 2]) for x in range(width)])
+    rows.reverse()  # PFM rows run bottom to top
+    return width, height, rows
+
+
+def write_png(path, pixels):
+    """An 8-bit RGB PNG of rows of (r, g, b)."""
+    height = len(pixels)
+    width = len(pixels[0])
+    raw = bytearray()
+    for row in pixels:
+        raw.append(0)
+        for pixel in row:
+            raw.extend(bytes(pixel[:3]))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    with open(path, "wb") as file:
+        file.write(b"\x89PNG\r\n\x1a\n")
+        file.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        file.write(chunk(b"IDAT", zlib.compress(bytes(raw), 6)))
+        file.write(chunk(b"IEND", b""))
+
+
+def luminance(pixel):
+    return (0.2126 * pixel[0]) + (0.7152 * pixel[1]) + (0.0722 * pixel[2])
+
+
+class Shadow_scene:
+    """Ground, an SDF sphere bound to a node and a mesh sphere of the same size, shown one at a time."""
+
+    def __init__(self, editor, image_dir):
+        self.editor    = editor
+        self.image_dir = image_dir
+        self.scene     = new_scene(editor)
+        editor.call("create_graph_mesh", {"name": SHADOW_GRAPH_NAME, "scene_name": self.scene})
+        self.graph = Graph(editor)
+        raymarch = self.graph.add("sdf_raymarch")["id"]
+        sphere = self.graph.add("sdf3d_sphere")["id"]
+        self.graph.set_parameters(sphere, {"r": SHADOW_RADIUS})
+        self.graph.connect(sphere, 0, raymarch, 0)
+        editor.call("create_node", {"name": "sdf caster", "scene_name": self.scene, "position": list(SHADOW_CENTER)})
+        editor.wait_idle()
+        editor.call("set_node_graph_mesh", {"scene_name": self.scene, "node_name": "sdf caster", "graph_mesh": SHADOW_GRAPH_NAME})
+        editor.call("create_shape", {"scene_name": self.scene, "shape": "box", "name": "ground", "size": [8.0, 0.1, 8.0],
+                                     "position": [0.0, -0.05, 0.0], "motion_mode": "none"})
+        editor.call("create_shape", {"scene_name": self.scene, "shape": "uv_sphere", "name": "mesh caster", "radius": SHADOW_RADIUS,
+                                     "slice_count": 96, "stack_count": 48, "position": list(SHADOW_CENTER), "motion_mode": "none"})
+        node, _ = wait_node(editor, self.graph, raymarch, lambda n: not warnings_of(n))
+        check("shadows: sdf_raymarch shows no warning", not warnings_of(node), f"{warnings_of(node)}")
+        # The hard filter: a pixel is shadowed or lit, as Sdf_shadow.matches_mesh classifies it.
+        editor.call("set_graphics_preset", {"shadow_filter": "hard"})
+        editor.wait_idle()
+
+    def show(self, sdf, mesh):
+        for name, shown in (("sdf caster", sdf), ("mesh caster", mesh)):
+            self.editor.call("set_item_property", {"item_name": name, "scene_name": self.scene, "property": "visible",
+                                                   "value": "true" if shown else "false"})
+
+    def render(self, name, camera=SHADOW_CAMERA):
+        """The PNG pixels and the world position rows (shader_debug 36) of the scene."""
+        self.graph.get()
+        self.editor.wait_idle()
+        png_path = os.path.join(self.image_dir, f"{name}.png")
+        pfm_path = os.path.join(self.image_dir, f"{name}_world.pfm")
+        for path in (png_path, pfm_path):
+            if os.path.isfile(path):
+                os.remove(path)
+        self.editor.call("render_scene_image", {"scene": self.scene, "camera": camera, "width": 480, "height": 360,
+                                                "output": "png", "path": png_path}, timeout_s=60.0)
+        self.editor.call("render_scene_image", {"scene": self.scene, "camera": camera, "width": 480, "height": 360,
+                                                "output": "linear", "shader_debug": 36, "msaa_samples": 0, "path": pfm_path}, timeout_s=60.0)
+        ok = os.path.isfile(png_path) and os.path.isfile(pfm_path)
+        check(f"shadows: render_scene_image writes {name}.png and its world positions", ok, png_path)
+        if not ok:
+            return None, None
+        return decode_png(png_path)[2], read_pfm(pfm_path)[2]
+
+
+def ground_mask(*worlds):
+    """The pixels every world position render shows the ground top (y = 0) at."""
+    height = len(worlds[0])
+    width = len(worlds[0][0])
+    mask = set()
+    for y in range(height):
+        for x in range(width):
+            if all(abs(world[y][x][1]) < 0.005 for world in worlds):
+                mask.add((x, y))
+    return mask
+
+
+def shadowed_pixels(pixels, base, mask):
+    """The ground pixels at most half as bright as the scene without a caster, where that scene is lit."""
+    shadowed = set()
+    for (x, y) in mask:
+        lit = luminance(base[y][x])
+        if (lit > 24.0) and (luminance(pixels[y][x]) < (0.5 * lit)):
+            shadowed.add((x, y))
+    return shadowed
+
+
+def run_shadows(editor, image_dir):
+    """D13 - D15 of doc/plans/geometry_graph/sdf_raymarch_material_shading.md: the SDF casts and receives shadows."""
+    editor.call("reset_editor_state")
+    editor.wait_idle()
+    os.makedirs(image_dir, exist_ok=True)
+    s = Shadow_scene(editor, image_dir)
+    shadow_images = []
+    for tag, light_arguments, direction in SHADOW_LIGHTS:
+        light_name = f"shadow {tag}"
+        editor.call("create_light", dict(light_arguments, scene_name=s.scene, name=light_name, cast_shadow=True))
+        position = light_arguments["position"]
+        if direction is None:
+            direction = tuple(SHADOW_CENTER[i] - position[i] for i in range(3))
+        editor.call("set_node_transform", {"scene_name": s.scene, "node_name": light_name, "space": "world",
+                                           "translation": position, "rotation_xyzw": quat_toward(direction)})
+        s.show(sdf=False, mesh=False)
+        base, base_world = s.render(f"shadows_{tag}_none")
+        s.show(sdf=True, mesh=False)
+        sdf, sdf_world = s.render(f"shadows_{tag}_sdf")
+        s.show(sdf=False, mesh=True)
+        mesh, mesh_world = s.render(f"shadows_{tag}_mesh")
+        if (base is None) or (sdf is None) or (mesh is None):
+            editor.call("delete_nodes", {"scene_name": s.scene, "names": [light_name]})
+            continue
+        side_by_side = [sdf[y] + mesh[y] for y in range(len(sdf))]
+        combined = os.path.join(image_dir, f"shadows_{tag}_sdf_vs_mesh.png")
+        write_png(combined, side_by_side)
+        shadow_images.append(combined)
+
+        # 1. The 2 % rule of Sdf_shadow.matches_mesh on the ground pixels all three renders show.
+        mask = ground_mask(base_world, sdf_world, mesh_world)
+        sdf_shadow = shadowed_pixels(sdf, base, mask)
+        mesh_shadow = shadowed_pixels(mesh, base, mask)
+        differing = len(sdf_shadow ^ mesh_shadow)
+        ratio = (differing / len(mesh_shadow)) if mesh_shadow else 1.0
+        print(f"  {tag}: ground {len(mask)} px, shadow sdf {len(sdf_shadow)} px, mesh {len(mesh_shadow)} px, "
+              f"differing {differing} px = {100.0 * ratio:.2f} % of the mesh shadow")
+        check(f"shadows ({tag}): the SDF sphere's shadow matches the mesh sphere's (differing <= 2 %)",
+              (len(mesh_shadow) > 200) and (ratio <= 0.02), f"sdf={len(sdf_shadow)} mesh={len(mesh_shadow)} differing={differing}")
+
+        # 2. Self shadowing: no acne on the lit side (n . l > 0.5) of the SDF sphere.
+        lit_side = []
+        for y in range(len(sdf_world)):
+            for x in range(len(sdf_world[y])):
+                p = sdf_world[y][x]
+                offset = tuple(p[i] - SHADOW_CENTER[i] for i in range(3))
+                distance = math.sqrt(sum(c * c for c in offset))
+                if (not math.isfinite(distance)) or (abs(distance - SHADOW_RADIUS) > 0.02):
+                    continue
+                normal = tuple(c / distance for c in offset)
+                to_light = normalized(tuple(-c for c in direction)) if light_arguments["type"] == "directional" \
+                    else normalized(tuple(position[i] - p[i] for i in range(3)))
+                if sum(normal[i] * to_light[i] for i in range(3)) > 0.5:
+                    lit_side.append(luminance(sdf[y][x]))
+        lit_side.sort()
+        median = lit_side[len(lit_side) // 2] if lit_side else 0.0
+        dark = sum(1 for value in lit_side if value < 0.5 * median)
+        dark_ratio = (dark / len(lit_side)) if lit_side else 1.0
+        print(f"  {tag}: lit side {len(lit_side)} px, median luminance {median:.1f}, darker than half the median {dark} px = {100.0 * dark_ratio:.2f} %")
+        check(f"shadows ({tag}): the SDF's lit side is free of self shadowing acne (< 1 % darker than half the median)",
+              (len(lit_side) > 200) and (dark_ratio < 0.01), f"lit={len(lit_side)} dark={dark}")
+
+        # 3. Moving the bound node moves the shadow (the directional light: the shadow moves with it).
+        if tag == "directional":
+            s.show(sdf=True, mesh=False)
+            editor.call("set_node_transform", {"scene_name": s.scene, "node_name": "sdf caster", "space": "world",
+                                               "translation": [SHADOW_CENTER[0] + 0.4, SHADOW_CENTER[1], SHADOW_CENTER[2]]})
+            moved, moved_world = s.render(f"shadows_{tag}_sdf_moved")
+            editor.call("set_node_transform", {"scene_name": s.scene, "node_name": "sdf caster", "space": "world",
+                                               "translation": list(SHADOW_CENTER)})
+            if moved is not None:
+                moved_mask = ground_mask(base_world, moved_world)
+                moved_shadow = shadowed_pixels(moved, base, moved_mask)
+
+                def centroid_x(pixels_set, world):
+                    return (sum(world[y][x][0] for (x, y) in pixels_set) / len(pixels_set)) if pixels_set else float("nan")
+
+                shift = centroid_x(moved_shadow, moved_world) - centroid_x(sdf_shadow, sdf_world)
+                print(f"  {tag}: the node moved +0.4 in x, the shadow's centroid moved {shift:+.3f} in x ({len(moved_shadow)} px)")
+                check("shadows: moving the bound node moves its shadow with it (+0.4 x, within 0.1)",
+                      math.isfinite(shift) and (abs(shift - 0.4) < 0.1), f"shift={shift}")
+        editor.call("delete_nodes", {"scene_name": s.scene, "names": [light_name]})
+    for path in shadow_images:
+        print(f"  shadow image: {path}")
+
+    # 4. The kept-pass condition of scripts/shadow_map_cache_check.py in a viewport showing the scene.
+    s.show(sdf=True, mesh=False)
+    for tag, light_arguments, direction in SHADOW_LIGHTS:
+        light_name = f"kept {tag}"
+        editor.call("create_light", dict(light_arguments, scene_name=s.scene, name=light_name, cast_shadow=True))
+        position = light_arguments["position"]
+        if direction is None:
+            direction = tuple(SHADOW_CENTER[i] - position[i] for i in range(3))
+        editor.call("set_node_transform", {"scene_name": s.scene, "node_name": light_name, "space": "world",
+                                           "translation": position, "rotation_xyzw": quat_toward(direction)})
+    viewports = [viewport for viewport in editor.call("get_viewports")["viewports"] if viewport.get("scene") == s.scene]
+    check("shadows: a viewport shows the shadow scene", bool(viewports), f"{editor.call('get_viewports')}")
+    if viewports:
+        # In front of the graph window, so the viewport renders.
+        editor.call("set_window_visibility", {"title": viewports[0]["title"], "visible": True, "focus": True})
+    editor.call("set_shadow_map_cache_enabled", {"enabled": True})
+    s.graph.get()
+    editor.wait_idle()
+    editor.wait_frames(8)
+
+    def pass_state():
+        lights = editor.call("get_scene_lights", {"scene_name": s.scene}).get("lights", [])
+        return {light["name"]: (light.get("shadow_cached"), light.get("shadow_draw_count"),
+                                light.get("shadow_cube_cached_faces"), light.get("shadow_cube_face_draw_counts"))
+                for light in lights if light.get("shadow_mapped")}
+
+    before = pass_state()
+    editor.wait_frames(8)
+    after = pass_state()
+    print(f"  kept passes: before {before}")
+    print(f"               after  {after}")
+    kept = (len(after) == len(SHADOW_LIGHTS)) and all(
+        (after[name] == before.get(name)) and
+        ((state[0] == 1) or (state[2] == 0x3f))
+        for name, state in after.items()
+    )
+    check("shadows: with nothing changing every shadow pass is kept with an SDF caster in the scene (draw counts unchanged, passes cached)",
+          kept, f"before={before} after={after}")
+    # And the maps the cache kept equal the ones drawn without it.
+    with_cache = os.path.join(image_dir, "shadows_kept_cache.png")
+    without_cache = os.path.join(image_dir, "shadows_kept_no_cache.png")
+    editor.call("capture_screenshot", {"path": with_cache})
+    editor.call("set_shadow_map_cache_enabled", {"enabled": False})
+    editor.wait_frames(8)
+    editor.call("capture_screenshot", {"path": without_cache})
+    editor.call("set_shadow_map_cache_enabled", {"enabled": True})
+    differing = screenshot_difference(editor, with_cache, without_cache)
+    print(f"  kept passes: viewport captures with and without the cache differ in {differing} pixels (above the status bar)")
+    check("shadows: the viewport with the cache equals the viewport without it", differing == 0, f"{differing} pixels")
+
+
+def png_rows(path):
+    """(width, channels, unfiltered rows) of an 8-bit RGB / RGBA PNG."""
+    with open(path, "rb") as file:
+        data = file.read()
+    position = 8
+    width = height = 0
+    channels = 4
+    idat = b""
+    while position < len(data):
+        length = struct.unpack(">I", data[position:position + 4])[0]
+        kind = data[position + 4:position + 8]
+        body = data[position + 8:position + 8 + length]
+        position += 12 + length
+        if kind == b"IHDR":
+            width, height, _, color_type = struct.unpack(">IIBB", body[:10])
+            channels = 4 if color_type == 6 else 3
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"IEND":
+            break
+    raw = zlib.decompress(idat)
+    stride = width * channels
+    rows = []
+    previous = bytearray(stride)
+    offset = 0
+    for _ in range(height):
+        filter_type = raw[offset]
+        line = bytearray(raw[offset + 1:offset + 1 + stride])
+        offset += 1 + stride
+        if filter_type == 1:
+            for i in range(channels, stride):
+                line[i] = (line[i] + line[i - channels]) & 0xFF
+        elif filter_type == 2:
+            for i in range(stride):
+                line[i] = (line[i] + previous[i]) & 0xFF
+        elif filter_type == 3:
+            for i in range(stride):
+                left = line[i - channels] if i >= channels else 0
+                line[i] = (line[i] + ((left + previous[i]) >> 1)) & 0xFF
+        elif filter_type == 4:
+            for i in range(stride):
+                left = line[i - channels] if i >= channels else 0
+                up = previous[i]
+                up_left = previous[i - channels] if i >= channels else 0
+                estimate = left + up - up_left
+                pa, pb, pc = abs(estimate - left), abs(estimate - up), abs(estimate - up_left)
+                line[i] = (line[i] + (left if (pa <= pb and pa <= pc) else (up if pb <= pc else up_left))) & 0xFF
+        rows.append(bytes(line))
+        previous = line
+    return width, channels, rows
+
+
+def screenshot_difference(editor, path_a, path_b):
+    """Differing pixels of two capture_screenshot PNGs above the status bar (its frame times differ); -1 on a size mismatch."""
+    if not (os.path.isfile(path_a) and os.path.isfile(path_b)):
+        return -1
+    hosts = editor.call("get_imgui_hosts").get("hosts", [])
+    host = next((entry for entry in hosts if entry.get("default")), None)
+    windows = editor.call("get_imgui_windows").get("windows", [])
+    bar = next((entry for entry in windows if "StatusBar" in str(entry.get("name", ""))), None)
+    fraction = (float(bar["y"]) / float(host["height"])) if (host is not None) and (bar is not None) and (float(host.get("height", 0.0)) > 0.0) else 1.0
+    width_a, channels_a, rows_a = png_rows(path_a)
+    width_b, channels_b, rows_b = png_rows(path_b)
+    if (width_a != width_b) or (len(rows_a) != len(rows_b)):
+        return -1
+    differing = 0
+    for row in range(int(math.floor(len(rows_a) * fraction))):
+        line_a = rows_a[row]
+        line_b = rows_b[row]
+        if line_a == line_b:
+            continue
+        for x in range(width_a):
+            if line_a[x * channels_a:x * channels_a + 3] != line_b[x * channels_b:x * channels_b + 3]:
+                differing += 1
+    return differing
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
@@ -1613,12 +1992,13 @@ def main():
     parser.add_argument("--only-curves", action="store_true", help="run only the curves group")
     parser.add_argument("--only-responsive", action="store_true", help="run only the responsive group")
     parser.add_argument("--only-materials", action="store_true", help="run only the materials group")
+    parser.add_argument("--only-shadows", action="store_true", help="run only the shadows group")
     parser.add_argument("--preview-dir", default=tempfile.gettempdir(),
                         help="where the preview group writes its render_scene_image PNGs")
     parser.add_argument("--image", default=os.path.join(tempfile.gettempdir(), "sdf_function_verify_smooth_union.png"),
                         help="where the rasterize group writes its render_scene_image PNG")
     args = parser.parse_args()
-    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials)
+    run_all = not (args.only_nodes or args.only_rasterize or args.only_preview or args.only_profiles or args.only_grids or args.only_curves or args.only_responsive or args.only_materials or args.only_shadows)
 
     cold_problems = cold_start_problems()
     editor = Editor(args.editor)
@@ -1639,6 +2019,8 @@ def main():
             run_curves(editor)
         if run_all or args.only_materials:
             run_materials(editor)
+        if run_all or args.only_shadows:
+            run_shadows(editor, args.preview_dir)
     finally:
         editor.stop()
     failed = [label for label, ok in pav.RESULTS if not ok]

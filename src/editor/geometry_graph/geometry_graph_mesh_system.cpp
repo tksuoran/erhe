@@ -20,6 +20,7 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene_renderer/material_set.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
+#include "erhe_utility/bit_helpers.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <mutex>
@@ -185,13 +186,57 @@ void Geometry_graph_mesh_system::release(Geometry_graph_mesh_entry& entry)
         entry.sdf_raymarch_material_slots.clear();
         m_material_set.release_object_materials(static_cast<uint64_t>(entry.material_object_key.get_id()));
         --m_sdf_raymarch_entry_count;
+        release_sdf_shadow_observers(entry);
+        bump_sdf_shadow_serial();
     }
     entry.applied_sdf_raymarch_revision = 0;
+}
+
+void Geometry_graph_mesh_system::bump_sdf_shadow_serial()
+{
+    const std::lock_guard<std::mutex> lock{m_sdf_shadow_serial_mutex};
+    ++m_sdf_shadow_serial;
+}
+
+auto Geometry_graph_mesh_system::get_sdf_shadow_serial() const -> std::uint64_t
+{
+    const std::lock_guard<std::mutex> lock{m_sdf_shadow_serial_mutex};
+    return m_sdf_shadow_serial;
+}
+
+void Geometry_graph_mesh_system::observe_sdf_shadow(erhe::scene::Node& node, Geometry_graph_mesh_entry& entry)
+{
+    if (!entry.sdf_transform_observer.is_active()) {
+        entry.sdf_transform_observer = node.add_transform_observer(
+            [this](erhe::scene::Xformable&) { bump_sdf_shadow_serial(); }
+        );
+    }
+    if (!entry.sdf_visible_observer.is_active()) {
+        entry.sdf_visible_observer = node.add_observer(
+            erhe::Item_base::visible_property.get(),
+            [this](erhe::property::Dependency_object&, const erhe::property::Property_changed_args&) { bump_sdf_shadow_serial(); }
+        );
+    }
+    erhe::scene::Mesh* const mesh = dynamic_cast<erhe::scene::Mesh*>(&node);
+    if ((mesh != nullptr) && !entry.sdf_shadow_cast_observer.is_active()) {
+        entry.sdf_shadow_cast_observer = mesh->add_observer(
+            erhe::scene::Mesh::shadow_cast_property.get(),
+            [this](erhe::property::Dependency_object&, const erhe::property::Property_changed_args&) { bump_sdf_shadow_serial(); }
+        );
+    }
+}
+
+void Geometry_graph_mesh_system::release_sdf_shadow_observers(Geometry_graph_mesh_entry& entry)
+{
+    entry.sdf_transform_observer.release();
+    entry.sdf_visible_observer.release();
+    entry.sdf_shadow_cast_observer.release();
 }
 
 void Geometry_graph_mesh_system::apply_sdf_raymarch(
     const Scene_root&          scene_root,
     const Graph_mesh&          graph_mesh,
+    erhe::scene::Node&         node,
     Geometry_graph_mesh_entry& entry
 )
 {
@@ -199,6 +244,7 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(
     if (revision == entry.applied_sdf_raymarch_revision) {
         return;
     }
+    bump_sdf_shadow_serial();
     const bool had_inputs = !entry.sdf_raymarch_sources.empty();
     const std::vector<Sdf_raymarch_source>& published = graph_mesh.get_sdf_raymarch_sources();
     entry.applied_sdf_raymarch_revision = revision;
@@ -214,8 +260,10 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(
     entry.sdf_raymarch_material_slots.clear();
     if (!has_inputs) {
         m_material_set.release_object_materials(object_key);
+        release_sdf_shadow_observers(entry);
         return;
     }
+    observe_sdf_shadow(node, entry);
     // As the output node's material falls back: a null material is the default of this node's scene.
     const std::shared_ptr<Content_library>           library          = scene_root.get_content_library();
     const std::shared_ptr<erhe::primitive::Material> default_material = library ? library->get_default_material() : std::shared_ptr<erhe::primitive::Material>{};
@@ -303,6 +351,44 @@ void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_r
     }
 }
 
+void Geometry_graph_mesh_system::collect_sdf_shadow_casters(const Sdf_raymarch_renderer& renderer, Sdf_shadow_caster_snapshot& out) const
+{
+    out.casters.clear();
+    out.bounds.clear();
+    out.serial = get_sdf_shadow_serial();
+    if (m_sdf_raymarch_entry_count == 0) {
+        return;
+    }
+    for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
+        erhe::scene::Node* const node = entry.first;
+        if ((node == nullptr) || entry.second.sdf_raymarch_sources.empty() || !node->is_visible()) {
+            continue;
+        }
+        // A Mesh node casts by its shadow_cast; any other node has no such switch and casts.
+        if ((dynamic_cast<const erhe::scene::Mesh*>(node) != nullptr) && !erhe::utility::test_bit_set(node->get_flag_bits(), erhe::Item_flags::shadow_cast)) {
+            continue;
+        }
+        const glm::mat4 world_from_local = node->world_from_node();
+        for (const std::shared_ptr<const Sdf_raymarch_source>& source : entry.second.sdf_raymarch_sources) {
+            if (!renderer.is_viewport_drawable(*source)) {
+                continue;
+            }
+            const erhe::math::Aabb& box = source->input->box;
+            erhe::math::Aabb bounds{};
+            for (int corner = 0; corner < 8; ++corner) {
+                const glm::vec3 local{
+                    ((corner & 1) != 0) ? box.max.x : box.min.x,
+                    ((corner & 2) != 0) ? box.max.y : box.min.y,
+                    ((corner & 4) != 0) ? box.max.z : box.min.z
+                };
+                bounds.include(glm::vec3{world_from_local * glm::vec4{local, 1.0f}});
+            }
+            out.casters.push_back(Sdf_shadow_caster{.world_from_local = world_from_local, .source = source});
+            out.bounds.push_back(bounds);
+        }
+    }
+}
+
 void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_mesh_entry& entry)
 {
     const std::optional<Geometry_graph_mesh_data> data = read_geometry_graph_mesh(node);
@@ -315,7 +401,7 @@ void Geometry_graph_mesh_system::apply(erhe::scene::Node& node, Geometry_graph_m
         return; // not in a scene; applied on the next push once it is
     }
     Scene_root* scene_root = static_cast<Scene_root*>(item_host);
-    apply_sdf_raymarch(*scene_root, *graph_mesh, entry);
+    apply_sdf_raymarch(*scene_root, *graph_mesh, node, entry);
     const std::uint64_t revision = graph_mesh->get_baked_revision();
     if ((revision == 0) || (revision == entry.applied_revision)) {
         return; // never baked, or latest bake already applied

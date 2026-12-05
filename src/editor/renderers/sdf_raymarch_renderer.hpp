@@ -7,6 +7,7 @@
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_math/aabb.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
+#include "erhe_scene_renderer/shadow_extra_casters.hpp"
 #include "erhe_sdf/sdf_glsl_emitter.hpp"
 
 #include <glm/gtc/quaternion.hpp>
@@ -116,8 +117,46 @@ public:
     bool                                                  valid     {false};
 };
 
+// One function the shadow passes draw (Sdf_raymarch_renderer::render_shadow_casters()).
+class Sdf_shadow_caster
+{
+public:
+    glm::mat4                                  world_from_local{1.0f};
+    std::shared_ptr<const Sdf_raymarch_source> source;
+};
+
+// The SDF shadow casters of one frame, captured in the prepare phase
+// (Geometry_graph_mesh_system::collect_sdf_shadow_casters()) for the render phase.
+class Sdf_shadow_caster_snapshot
+{
+public:
+    std::vector<Sdf_shadow_caster> casters;
+    std::vector<erhe::math::Aabb>  bounds; // world bounds of the casters' boxes
+    std::uint64_t                  serial{0}; // Geometry_graph_mesh_system::get_sdf_shadow_serial()
+};
+
+class Sdf_raymarch_renderer;
+
+// The editor's extra shadow casters (doc/erhe/shadows.md "Extra shadow casters"): one frame's
+// snapshot, drawn with the renderer's caster forms. Render thread.
+class Sdf_shadow_casters : public erhe::scene_renderer::IShadow_extra_casters
+{
+public:
+    // Before Shadow_renderer::fit(); null renderer or snapshot: no casters.
+    void set_frame(Sdf_raymarch_renderer* renderer, const Sdf_shadow_caster_snapshot* snapshot);
+
+    // Implements IShadow_extra_casters
+    [[nodiscard]] auto get_serial() const -> uint64_t override;
+    void get_world_bounds(std::vector<erhe::math::Aabb>& out) const override;
+    [[nodiscard]] auto draw(const erhe::scene_renderer::Shadow_extra_caster_pass& pass) -> erhe::scene_renderer::Shadow_extra_caster_result override;
+
+private:
+    Sdf_raymarch_renderer*            m_renderer{nullptr};
+    const Sdf_shadow_caster_snapshot* m_snapshot{nullptr};
+};
+
 // Raymarches emitted SDF functions into node thumbnails and, lit by the scene as a variant of the standard
-// shader, into the viewports (doc/editor/geometry_nodes.md "Viewport preview").
+// shader, into the viewports and, by its caster forms, into the shadow maps (doc/editor/geometry_nodes.md "Viewport preview").
 class Sdf_raymarch_renderer
 {
 public:
@@ -141,8 +180,9 @@ public:
     // is cached or the input is refused; logs form, hash, milliseconds and the thread.
     void compile_thumbnail(const Sdf_raymarch_input& input);
 
-    // Any thread (the evaluation run): builds the lit program of the input for each shader key the
-    // viewport pass drew SDFs with in its latest frame that drew any, unless cached or refused.
+    // Any thread (the evaluation run): builds the lit program (or caster form) of the input for each shader
+    // key the viewport and shadow passes drew SDFs with in their latest frame that drew any, unless cached
+    // or refused.
     void compile_viewport(const Sdf_raymarch_input& input);
 
     // Main thread, outside the render phase: the status of the cached thumbnail program (pending when
@@ -166,6 +206,14 @@ public:
         const erhe::scene_renderer::Shader_key&             environment_key,
         std::span<const Sdf_raymarch_draw>                  draws
     );
+
+    // Render phase, inside a shadow pass of Shadow_renderer::draw(): draws each caster with the caster form
+    // of its program (make_sdf_raymarch_caster_key()); pending when a form is still to be built, which a
+    // task then builds as render_viewport() requests its variants.
+    [[nodiscard]] auto render_shadow_casters(
+        const erhe::scene_renderer::Shadow_extra_caster_pass& pass,
+        std::span<const Sdf_shadow_caster>                    casters
+    ) -> erhe::scene_renderer::Shadow_extra_caster_result;
 
     // Any thread: the requested lit programs and pipeline variants not built yet.
     [[nodiscard]] auto get_pending_variant_count() const -> std::size_t;
@@ -211,7 +259,18 @@ private:
         [[nodiscard]] auto is_same(const Variant_key& other) const -> bool;
     };
 
+    enum class Caster_program_state : unsigned int
+    {
+        ready,
+        pending,
+        failed
+    };
+
     void write_parameters(std::span<std::byte> span, std::size_t byte_count, const Sdf_raymarch_input& input) const;
+    [[nodiscard]] auto is_caster_key  (const erhe::scene_renderer::Shader_key& shader_key) const -> bool;
+    // Under m_cache_mutex: notes the key as drawn in frame_index and looks its program up.
+    [[nodiscard]] auto find_drawn_program(const Lit_key& key, std::uint64_t frame_index) -> const Sdf_raymarch_program*;
+    [[nodiscard]] auto request_caster_program(const std::shared_ptr<const Sdf_raymarch_input>& input, const Lit_key& key) -> Caster_program_state;
     [[nodiscard]] auto get_refusal    (const Sdf_raymarch_input& input) const -> Sdf_raymarch_status; // ready: none
     [[nodiscard]] auto build_thumbnail(const Sdf_raymarch_input& input) -> Sdf_raymarch_program;
     [[nodiscard]] auto build_lit      (const Sdf_raymarch_input& input, const erhe::scene_renderer::Shader_key& shader_key) -> Sdf_raymarch_program;
@@ -244,14 +303,17 @@ private:
     std::size_t                                             m_box_min_offset        {0};
     std::size_t                                             m_box_max_offset        {0};
     std::size_t                                             m_march_offset          {0};
+    // make_sdf_raymarch_caster_key() of map_2d and cube_face.
+    std::array<erhe::scene_renderer::Shader_key, 2>         m_caster_keys{};
     // Filled by compiles on any thread, looked up by the render phase and the main thread, all under
     // m_cache_mutex; unordered_map nodes stay put and entries are immutable, so a pointer to one stays valid.
     mutable std::mutex                                      m_cache_mutex;
     std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_thumbnail_programs; // keyed by source hash
     std::unordered_map<Lit_key, Sdf_raymarch_program, Lit_key_hash> m_lit_programs;
     // Under m_cache_mutex: the render pass formats the viewport pass met (a compile builds their unflipped
-    // variants), the shader keys it drew SDFs with in frame m_drawn_keys_frame (its latest frame that drew
-    // any; compile_viewport() prebuilds them), the variants a task builds, the variants that failed (never
+    // variants), the shader keys the viewport and shadow passes drew SDFs with in frame m_drawn_keys_frame
+    // (their latest frame that drew any; compile_viewport() prebuilds them), the variants a task builds (a
+    // caster form's request is its program alone, with a default format), the variants that failed (never
     // requested again), and the draws skipped for a variant still to come.
     std::vector<erhe::graphics::Render_pass_format>         m_viewport_formats;
     std::vector<erhe::scene_renderer::Shader_key>           m_drawn_keys;

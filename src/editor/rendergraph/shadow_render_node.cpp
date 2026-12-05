@@ -11,6 +11,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
+#include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_resolve.hpp"
 #include "renderers/render_context.hpp"
@@ -619,13 +620,23 @@ void Shadow_render_node::prepare_casters(const uint64_t frame_index, const std::
     slot.frame_index = frame_index;
     slot.prepared    = false;
 
+    // The SDF casters of both paths (doc/erhe/shadows.md "Extra shadow casters"), as the render phase draws them.
+    const std::shared_ptr<Scene_root> scene_root = m_scene_view.get_scene_root();
+    if (scene_root && (m_context.sdf_raymarch_renderer != nullptr) && scene_root->get_geometry_graph_mesh_system().has_sdf_raymarch_entries()) {
+        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{scene_root->item_host_mutex};
+        scene_root->get_geometry_graph_mesh_system().collect_sdf_shadow_casters(*m_context.sdf_raymarch_renderer, slot.sdf_casters);
+    } else {
+        slot.sdf_casters.casters.clear();
+        slot.sdf_casters.bounds.clear();
+        slot.sdf_casters.serial = 0;
+    }
+
     // The render phase takes the draw-list path with the gate on; the
     // bucket path is the one to prepare (execute_rendergraph_node()).
     const Render_settings& render_settings = *m_context.render_settings;
     if (render_settings.use_draw_lists) {
         return;
     }
-    const std::shared_ptr<Scene_root> scene_root = m_scene_view.get_scene_root();
     if (!scene_root) {
         return;
     }
@@ -945,6 +956,15 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
         ? draw_list_scene->get_material_set()
         : scene_root->get_material_set();
     const uint64_t tint_material_serial = static_cast<uint64_t>(caster_material_set.get_write_count());
+    // The SDF casters this frame's prepare phase captured (prepare_casters()).
+    erhe::scene_renderer::IShadow_extra_casters* extra_casters = nullptr;
+    if (!m_caster_slots.empty()) {
+        const Caster_slot& slot = m_caster_slots[frame_index % m_caster_slots.size()];
+        if ((slot.frame_index == frame_index) && !slot.sdf_casters.casters.empty()) {
+            m_sdf_casters.set_frame(m_context.sdf_raymarch_renderer, &slot.sdf_casters);
+            extra_casters = &m_sdf_casters;
+        }
+    }
     m_frame_passes.parameters.emplace(
         erhe::scene_renderer::Shadow_renderer::Render_parameters{
             .command_buffer        = command_buffer,
@@ -1000,7 +1020,8 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
             .fit_cache                = render_settings.shadow_fit_cache ? &m_fit_cache : nullptr,
             .exclude_unlit_casters    = exclude_unlit_casters,
             .casters                  = casters,
-            .shadow_bounds            = &root_draw_list_scene->get_shadow_bounds(frame_index, caster_filter)
+            .shadow_bounds            = &root_draw_list_scene->get_shadow_bounds(frame_index, caster_filter),
+            .extra_casters            = extra_casters
         }
     );
     // With the cache switched off the passes draw every frame without it:
@@ -1076,6 +1097,7 @@ void Shadow_render_node::post_execute_rendergraph_node()
     erhe::utility::Thread_roles::assert_render_thread();
     m_frame_passes.parameters.reset();
     m_frame_passes.scene_root.reset();
+    m_sdf_casters.set_frame(nullptr, nullptr);
 }
 
 void Shadow_render_node::execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer)

@@ -64,6 +64,7 @@ public:
     erhe::math::Depth_range      depth_range     {erhe::math::Depth_range::zero_to_one};
     bool                         reverse_depth   {true};
     std::array<std::uint32_t, 8> material_slots  {};
+    bool                         caster_depth_clamp{false}; // caster_mode x: a shadow caster pass that depth clamps
 };
 
 // Writes one sdf_draw record; span holds at least sdf_draw_block.get_size_bytes() bytes.

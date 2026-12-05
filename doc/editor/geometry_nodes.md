@@ -195,7 +195,19 @@ material set update has written the records of its slots
 still resolves its lights (`Scene_render_settings::has_lit_content`). Adding
 or retyping a light under `Light_shading::loops` compiles each drawn
 function's lit program again (about 0.5 s per program in a Debug build on
-an M4 Pro); the function is absent until it is built. On a device without worker
+an M4 Pro); the function is absent until it is built. A raymarched function casts shadows when
+its bound node is visible and, for a Mesh node, has `shadow_cast` set.
+`Shadow_render_node` snapshots the casters and their world box bounds in its
+prepare phase (`Geometry_graph_mesh_system::collect_sdf_shadow_casters()`)
+and hands them to `Shadow_renderer` as its extra casters
+(`Sdf_shadow_casters`, `doc/erhe/shadows.md` "Extra shadow casters"). The
+caster forms are cached and built like the lit programs, and a pass whose
+form is still pending is drawn again. The SDF shadow serial moves when
+published functions are applied or released and when a bound node's world
+transform, visibility or `shadow_cast` changes (observers on the entry, no
+per-frame comparison). `--only-shadows` compares the SDF sphere's shadow
+with a mesh sphere's for a directional, a spot and a point light, checks
+self shadowing on the lit side, a moved node and the kept shadow passes. On a device without worker
 contexts the draw creates the pipeline in place. The pending count is the
 `raymarch_variants` term of `get_async_status` and of
 `App_context::get_async_in_flight_count()`; the editor drains the executor
