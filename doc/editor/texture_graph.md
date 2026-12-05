@@ -101,7 +101,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `swirl`               | Transform  | `swirl.mmg`                  | Full; the rotation is written into the helper instead of calling a shared `rotate()` (globals dedup by exact string, so a shared symbol inside two globals would double-define). |
 | `spherize`            | Transform  | `spherize.mmg`               | Full, including the mask and field outputs. |
 | `magnify`             | Transform  | `magnify.mmg`                | Full. |
-| `kaleidoscope`        | Transform  | `kaleidoscope.mmg`           | "Variations" dropped (needs MM's input-variation machinery); the helper still returns the sector index. |
+| `kaleidoscope`        | Transform  | `kaleidoscope2.mmg`          | Full, including Variations. |
 | `warp`                | Transform  | `warp.mmg`                   | Full (both modes). MM's `$(name)_slope` instance helper is written inline - erhe descriptors have no instance stanza. |
 | `directional_warp`    | Transform  | `directional_warp.mmg`       | Full. |
 | `refract`             | Transform  | `refract.mmg`                | Full; instance helper inlined as for `warp`. |
@@ -235,6 +235,13 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `circle_splatter`     | Transform  | `circle_splatter.mmg`        | Full. |
 | `circle_splatter_color` | Transform  | `circle_splatter_color.mmg`  | Full. |
 | `tile2x2_variations`  | Transform  | `tile2x2_variations.mmg`     | Full. |
+| `variations_greyscale` | Variations | `variations_greyscale.mmg`   | Full. |
+| `variations_color`    | Variations | `variations_color.mmg`       | Full. |
+| `variations_rgba`     | Variations | `variations_rgba.mmg`        | Full. |
+| `variations_sdf2d`    | Variations | `variations_sdf2d.mmg`       | Full. |
+| `sdrepeat`            | SDF        | `sdrepeat.mmg`               | Full. |
+| `sdcirclerepeat`      | SDF        | `sdcirclerepeat.mmg`         | Full; reads the `sdcirclerepeat` include chunk. |
+| `custom_uv2`          | Transform  | `custom_uv2.mmg`             | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -269,7 +276,7 @@ ones still missing are the backlog, prioritized in
 | Color / tone filters         | 18     | `auto_tones`, `tonality`, `tones`, `tones_map/range/step`, `palettize`, `colormap`, `convert_colorspace`, `greyscale`, `ensure_greyscale`, `ensure_rgba`, `default_color`, `compare` | 2 | 4 | 2.0 | 14 nodes ported. Still missing: `auto_tones` (no shader_model - needs a min/max reduction over the whole image, which the composer cannot express). `tones` needed no levels widget after all: it is five color parameters. |
 | Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 6 nodes ported. `voronoi2` replaces the `voronoi` node. Deliberately not ported: `clouds_noise` / `directional_noise` / `crystal` (compound nodes, no shader_model). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
 | Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 11 nodes ported. Deliberately not ported: `splines` and `polycurve` (both driven by a Material Maker point-list parameter widget - "splines" / "polyline" - whose GLSL is generated per instance from the edited points; erhe has no such `Parameter_kind`, and adding one is a widget + parameter-codegen feature rather than a GLSL port), and `dirt` (a compound graph node, 26 sub-nodes, no `shader_model`). |
-| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | In progress: the `sdf2d` value type, 30 shapes and 11 operators (N6 - N8 of `doc/plans/texture_graph.md`); the repeat and variation nodes follow with N13. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
+| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | In progress: the `sdf2d` value type, 30 shapes and 11 operators (N6 - N8 of `doc/plans/texture_graph.md`); `sdrepeat`, `sdcirclerepeat` and `variations_sdf2d` are ported (N13). New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
 | Height / normal / AO         | 12     | `normal2height`, `normal_blend`, `normal_map2`, `normal_map_convert`, `height_to_angle`, `height_to_offset`, `occlusion`, `hbao`, `slope`, `smooth_curvature` | 3 | 4 | 1.3 | Only `normal_map` covered. Key for PBR authoring; several need buffers (exist). |
 | Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | `bricks3` and `weave2` replace `bricks` and `weave`; the uneven and skewed variants and `custom_tiles` are ported. |
 | Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | Missing. Signature MM feature for organic materials, but `tiler`/`splatter` are complex compound nodes. |

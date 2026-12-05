@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Variations (11) | `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `iterate_variations`, `layer_variations`, `layer_variations_color`, `sdrepeat`, `sdcirclerepeat`, `custom_uv2`, `kaleidoscope2` (replaces `kaleidoscope`) | variations; `sdf2d`; rule D15 (`kaleidoscope2`) | N13 |
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | N14 |
 | Compounds without a buffer (8) | `make_tileable_square`, `convert_from_rgb`, `convert_to_rgb`, `colorspace_roundtrip`, `crystal`, and the library's inline graphs Fibers, Warp 1, Warp 2 | groups | N15 |
 | Blur compounds (8) | `gaussian_blur`, `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth`, `denoiser` | groups, buffer options | N16 |
@@ -441,7 +440,6 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N13 | Variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stem `variations` (`kaleidoscope2` in `transforms`) | M | `sonnet` | T4 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
@@ -460,7 +458,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 13 | E6 | N13 | K2 |
+| 13 | E6 | - | K2 |
 | 14 | T5 | - | |
 | 15 | E7 | - | |
 | 16 | N15 | N16 | K3 |
@@ -639,11 +637,11 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E5, N1 - N12, G1 (183
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E5, N1 - N13, G1 (190
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; the stems of N5 - N12 pass
-their checks). Next: E6 (lane A) and N13 (lane B), then the lanes from
-step 14; T5 has every dependency met and can start beside
+of 651 on the Metal headless tree before N5; the stems of N5 - N13 pass
+their checks). Next: E6 (lane A, running) and the K2 review, then the
+lanes from step 14; T5 has every dependency met and can start beside
 them. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
@@ -665,7 +663,10 @@ filtering does not allow.
   two iterations read back from the GPU.
 - The nodes R1 defers: `text` (a string rasterized into a texture),
   `custom`, `pixels`, `pixels_smooth`, `controlled_variations` with the
-  controlled variation of S5.
+  controlled variation of S5. `iterate_variations`, `layer_variations` and
+  `layer_variations_color` need it too (found in N13: `_controlled_variation_`,
+  the three-argument `$in.variation(uv, seed, var)` and the `$?1` - `$?4`
+  codes), so they wait for it; the user decides whether it is ported.
 - Ports that grow as in Material Maker (R3): an input, output or parameter
   set that follows a count on the node, which lifts the fixed arity of the
   generic nodes (S6). It needs pin sets that change on a live node in the
