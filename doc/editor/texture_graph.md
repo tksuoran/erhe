@@ -209,6 +209,17 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `sdscalexy`           | SDF        | `sdscalexy.mmg`              | Full at arity 1. |
 | `sdshow`              | SDF        | `sdshow.mmg`                 | Full. |
 | `sdshow2`             | SDF        | `sdshow2.mmg`                | Full. |
+| `fill_to_position2`   | Fill       | `fill_to_position2.mmg`      | Full. |
+| `fill_to_size2`       | Fill       | `fill_to_size2.mmg`          | Full. |
+| `fill_to_color2`      | Fill       | `fill_to_color2.mmg`         | Full. |
+| `fill_to_random_grey2` | Fill       | `fill_to_random_grey2.mmg`   | Full. |
+| `fill_to_random_color3` | Fill       | `fill_to_random_color3.mmg`  | Full. |
+| `fill_to_uv2`         | Fill       | `fill_to_uv2.mmg`            | Full. |
+| `fill_to_orientation2` | Fill       | `fill_to_orientation2.mmg`   | Full. |
+| `fill_to_gradient2`   | Fill       | `fill_to_gradient2.mmg`      | Full. |
+| `fill_select`         | Fill       | `fill_select.mmg`            | Full. |
+| `fill_to_rgba`        | Fill       | `fill_to_rgba.mmg`           | Full. |
+| `rgba_to_fill`        | Fill       | `rgba_to_fill.mmg`           | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -250,7 +261,7 @@ ones still missing are the backlog, prioritized in
 | Bit packing                  | 4      | `pack_1x32_to_2x16`, `pack_2x16_to_1x32`, ... | 1 | 1 | 1.0 | Missing. Trivial ports, niche use. |
 | Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | Only `blur` covered. Mostly buffer-dependent multi-pass filters. |
 | Node groups (subgraphs)      | 1      | `graph` (engine, `gen_graph.gd`) | 4 | 3 | 0.75 | Missing; the geometry graph's Group pattern is the precedent. Payoff grows with library size. |
-| Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | Missing; needs the iterate-buffer machinery (`gen_iterate_buffer.gd`), which erhe has as the iteration zone ("Iteration"). |
+| Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | The `fill` value type and 11 consumers are ported (N9 of `doc/plans/texture_graph.md`); `fill` and `fill_from_colors`, which derive a fill from an image, iterate and follow with N20. |
 | Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | Missing; the per-node seed and reseed system covers part of the use case. |
 | Editor conveniences          | ~8     | `comment`, `remote`, `export`, `portal`, `text`, `webcam` (engine) | 2 | 1 | 0.5 | Missing; low value in erhe (PNG export and MCP scripting already cover the main uses). |
 | 3D SDF + raymarching         | 42     | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_boolean`, `sdf3d_revolution`, `raymarching`, `material_raymarching` | 5 | 2 | 0.4 | Out of scope for the texture graph (no `sdf3d` type planned); the shape and operation nodes are planned as geometry graph nodes in `doc/plans/geometry_graph/sdf3d.md`. |
