@@ -22,6 +22,11 @@ commits, never a build step.
       Launches a headless editor, reads texture_graph_list_node_types and
       prints every difference between the node erhe has and the pins and
       parameters --descriptor would write.
+  --diff <name>[,<name>...] | --diff-stem <stem>
+      Per node, a unified diff of the committed build_<name>() (generated
+      text on the left, committed on the right) or "identical", and the line
+      "diff: <n> identical, <m> differ: <names>". Only line-end whitespace
+      and comment lines are ignored. Exit code 0.
 
 Every construct the script recognizes as a porting trap is printed as a
 "finding" line and left unchanged.
@@ -29,6 +34,7 @@ Every construct the script recognizes as a porting trap is printed as a
 
 import argparse
 import ast
+import difflib
 import json
 import os
 import re
@@ -294,6 +300,11 @@ def scan_glsl(findings, node, where, text):
         findings.add(node, f"{where}: controlled variation ($?1 - $?4), left out by R7")
     if ".variation(" in text:
         findings.add(node, f"{where}: input variation ($in.variation), needs D7 of doc/plans/texture_graph.md")
+    for marker in ("@NOCODE", "@KEEPTYPE"):
+        if marker in text:
+            findings.add(node, f"{where}: {marker} marker, which the descriptor does not interpret")
+    for match in re.finditer(r"\$\w+\.(size|texture)\b", text):
+        findings.add(node, f"{where}: input suffix {match.group(0)}, which erhe does not substitute")
 
 
 def scan_collisions(findings, node, own_global, includes, erhe_globals):
@@ -323,6 +334,9 @@ class Node_model:
         if not isinstance(model, dict):
             raise RuntimeError(f"{name}.mmg has no shader_model")
         self.instance_values = data.get("parameters") or {}
+        for key in ("seed", "seed_locked"):
+            if key in data:
+                findings.add(name, f"instance '{key}' is {data[key]!r}, not written")
         self.library_entry   = material_maker.library_entry(name)
         self.model_name      = model.get("name", "")
         self.inputs          = [dict(i) for i in model.get("inputs") or []]
@@ -465,6 +479,8 @@ def parameter_records(model, findings):
             records.append(record)
             continue
         value = instance_value(model, parameter, findings)
+        if parameter.get("control") not in (None, "None"):
+            findings.add(model.name, f"parameter '{parameter['name']}': control {parameter['control']!r} is not written")
         if kind == "float":
             if isinstance(value, str):
                 findings.add(model.name, f"parameter '{parameter['name']}': the instance value is the expression {value!r}; the shader_model default is written")
@@ -513,6 +529,9 @@ def input_records(model, findings):
         value_type = item.get("type")
         if value_type not in VALUE_TYPES:
             findings.add(model.name, f"input '{item['name']}' has type '{value_type}', which erhe lacks")
+        texts = [f"{key} {item[key]!r}" for key in ("label", "shortdesc") if item.get(key)]
+        if texts:
+            findings.add(model.name, f"input '{item['name']}': {', '.join(texts)} not written")
         records.append({"name": item["name"], "type": value_type, "function": bool(item.get("function", False)),
                         "default": multiline(item.get("default", ""))})
     return records
@@ -839,6 +858,58 @@ def run_check(material_maker, names, editor_path, findings):
     return total
 
 
+# --- --diff: committed descriptors against the generator --------------------------
+
+def committed_function(name):
+    """(path, text of build_<name>() from its `auto` line to its closing brace), or (None, None)."""
+    pattern = re.compile(r"^auto build_" + re.escape(name) + r"\(\) -> Node_descriptor\n\{\n.*?^\}\n", re.M | re.S)
+    for file_name in sorted(os.listdir(DESCRIPTORS_DIR)):
+        path = os.path.join(DESCRIPTORS_DIR, file_name)
+        with open(path, encoding="ascii", errors="replace") as file:
+            match = pattern.search(file.read())
+        if match:
+            return path, match.group(0)
+    return None, None
+
+
+def stem_node_names(stem):
+    path = os.path.join(DESCRIPTORS_DIR, f"texture_nodes_{stem}.cpp")
+    if not os.path.isfile(path):
+        raise RuntimeError(f"no stem file {path}")
+    with open(path, encoding="ascii", errors="replace") as file:
+        return re.findall(r"registry\.add\(build_(\w+)\(\)", file.read())
+
+
+def normalized_lines(text):
+    return [line.rstrip() for line in text.strip("\n").split("\n")]
+
+
+def run_diff(material_maker, names, erhe_globals):
+    """Prints a unified diff per node; the generated text is the left side, the committed text the right."""
+    identical, differ = [], []
+    for name in names:
+        if not material_maker.has(name):
+            print(f"== {name}: no {name}.mmg, skipped")
+            continue
+        path, committed = committed_function(name)
+        if committed is None:
+            print(f"== {name}: no committed build_{name}() in {DESCRIPTORS_DIR}")
+            differ.append(name)
+            continue
+        model = Node_model(material_maker, name, Findings())
+        function, _, _ = emit_descriptor(model, Findings(), erhe_globals)
+        generated = normalized_lines("\n".join(l for l in function.split("\n") if not l.startswith("// ")))
+        diff = list(difflib.unified_diff(generated, normalized_lines(committed), "generated", os.path.basename(path), lineterm="", n=2))
+        if not diff:
+            print(f"== {name}: identical")
+            identical.append(name)
+        else:
+            print(f"== {name}: differs")
+            print("\n".join(diff))
+            differ.append(name)
+    print(f"diff: {len(identical)} identical, {len(differ)} differ: {', '.join(differ)}")
+
+
 # --- Main -------------------------------------------------------------------------
 
 def split_names(text):
@@ -851,14 +922,16 @@ def main():
     parser.add_argument("--descriptor", default="", help="comma-separated node names")
     parser.add_argument("--includes", default="", help="comma-separated include names, or 'library'")
     parser.add_argument("--check", default="", help="comma-separated node names erhe has")
+    parser.add_argument("--diff", default="", help="comma-separated node names: committed build_<name>() against the generator")
+    parser.add_argument("--diff-stem", default="", help="--diff for every node a stem file registers")
     parser.add_argument("--editor", default="", help="headless editor for --check")
     parser.add_argument("--out", default="", help="output file (--descriptor) or directory (--includes)")
     args = parser.parse_args()
 
     material_maker = Material_maker(args.material_maker)
     findings = Findings()
-    if not (args.descriptor or args.includes or args.check):
-        parser.error("one of --descriptor, --includes, --check is required")
+    if not (args.descriptor or args.includes or args.check or args.diff or args.diff_stem):
+        parser.error("one of --descriptor, --includes, --check, --diff, --diff-stem is required")
 
     status = 0
     if args.descriptor:
@@ -889,6 +962,9 @@ def main():
             with open(os.path.join(args.out, file_name), "w", encoding="ascii", newline="\n") as file:
                 file.write(text)
         print(f"wrote {len(ordered)} chunk(s) to {args.out}: {', '.join(ordered)}")
+    if args.diff or args.diff_stem:
+        diff_names = split_names(args.diff) + (stem_node_names(args.diff_stem) if args.diff_stem else [])
+        run_diff(material_maker, diff_names, read_erhe_globals())
     if args.check:
         if not args.editor:
             parser.error("--check needs --editor <path>")

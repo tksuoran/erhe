@@ -321,7 +321,11 @@ That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
   nodes, `remote` to D12, `buffer` to D9, `iterate_buffer` to D10) and the
   companion descriptors; `--dry-run` lists the inner node types erhe lacks.
   `--check <name>` compares the pins and parameters it would write with the
-  reply of `texture_graph_list_node_types` for a node erhe has. The output
+  reply of `texture_graph_list_node_types` for a node erhe has.
+  `--diff <name>[,...]` and `--diff-stem <stem>` print, per node, a unified
+  diff of the committed `build_<name>()` against the generated text (or
+  `identical`) and a summary line `diff: <n> identical, <m> differ:
+  <names>`; each difference is a deviation the coder reports. The output
   is a starting point the coder edits and commits; the script is not a
   build step.
 - D15 Replacement (R2). A newer version replaces the erhe node: the
@@ -599,7 +603,9 @@ Steps:
    src/editor/texture_graph/nodes/descriptors/texture_nodes_<stem>.cpp.
    Change the GLSL only where glslang rejects it or a name collides (the
    self-check names it); keep the attribution comments.
-3. Build the editor. Run
+3. Build the editor. Run scripts/mmg_convert.py --material-maker <path>
+   --check <list> --editor <headless path> and --diff <list>; every
+   difference they print is fixed or reported. Run
    scripts/texture_graph_node_verify.py --editor <path> --only-stem <stem>
    --sheet; fix until every check passes.
 4. Read logs/texture_graph_nodes/<stem>.png and each node's image under
@@ -611,8 +617,8 @@ texture_node_includes.cpp, the generator or the verify script: report it,
 do not edit it. A node you cannot finish: leave it out and report why.
 Report (at most 40 lines): files changed; per node one line "<name>:
 matches | differs: <what> | no image | left out: <why>"; every place your
-GLSL differs from the generator's output, one line each; the summary line
-of the last verify run; the coverage rows the generator printed, corrected;
+GLSL differs from the generator's output, one line each; the "diff:"
+summary line of --diff; the summary line of the last verify run; the coverage rows the generator printed, corrected;
 the proposed commit message; anything uncertain.
 ```
 

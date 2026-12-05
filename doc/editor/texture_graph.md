@@ -444,6 +444,13 @@ precedent; it is unrelated to this feature despite the name.
      between the node erhe has and what `--descriptor` would write (label,
      category, inputs, output types, each parameter's kind, label, default,
      range and enum labels, parameter order).
+   - `--diff <name>[,...]` or `--diff-stem <stem>`: per node a unified
+     diff of the committed `build_<name>()` (left: what `--descriptor`
+     writes, right: the committed function) or `identical`, then
+     `diff: <n> identical, <m> differ: <names>`. Only line-end whitespace
+     and comment lines are ignored; the exit code is 0. Material Maker's
+     doc images are node screenshots, so this diff is the machine-made list
+     of where a port deviates from its source.
 
    The script changes no GLSL; it prints a `finding <node>: ...` line for
    each trap it recognizes: an instance-block default that differs from the
@@ -454,9 +461,12 @@ precedent; it is unrelated to this feature despite the name.
    include with no chunk, a value or parameter type erhe lacks (the
    parameter is left out with a comment), `$in.variation` and `$?n`,
    `shader_model` fields with no descriptor equivalent (`custom`, `exports`,
-   `preview_shader`), the generic expansion and every non-ASCII character.
-   Ignored without a finding: `longdesc`, `shortdesc` (but as a label
-   fallback), a float's `control` and `widget`, `group_size`.
+   `preview_shader`), the generic expansion, every non-ASCII character, an
+   input's `label` and `shortdesc`, a parameter's `control`, the instance's
+   `seed` and `seed_locked`, the `@NOCODE` and `@KEEPTYPE` markers and the
+   `$in.size` / `$in.texture` suffixes. Ignored without a finding:
+   `longdesc`, `shortdesc` of parameters (but as a label fallback), a
+   float's `widget`, `group_size`.
 
 5. **Editor integration copies the geometry-graph pattern**
    (`src/editor/texture_graph/`): `Texture_payload` + `Texture_pin_key`,
