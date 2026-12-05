@@ -141,9 +141,12 @@ void Forward_renderer::prepare(const Prepare_parameters& parameters, Render_buck
     // Only SHADER_DEBUG and OVERDRAW of the environment change what
     // derive() produces beyond copying the axes; the render-phase axes are
     // applied when the snapshot is drawn (apply_render_environment()).
-    Shader_key environment_key{};
-    environment_key.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(parameters.shader_debug)); // TODO proper conversion
-    environment_key.set(Shader_int::OVERDRAW, static_cast<uint32_t>(parameters.overdraw));
+    const Shader_key environment_key = make_environment_key(
+        Color_pass_environment{
+            .shader_debug = parameters.shader_debug,
+            .overdraw     = parameters.overdraw
+        }
+    );
 
     // Leaf-function scratch (AGENTS.md: function-local thread_local buffers):
     // nothing below re-enters prepare(). The entries hold raw Mesh pointers
@@ -247,24 +250,27 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
 
     const Light_layer_partition partition = get_light_layer_partition(base);
 
-    Shader_key environment_key{};
-    set_light_partition_axes(environment_key, partition);
-    environment_key.set(Shader_int::SHADOW_FILTER,                            parameters.shadow_filter);
-    environment_key.set(Shader_int::SHADOW_BIAS,                              parameters.shadow_bias);
-    environment_key.set(Shader_int::SHADOW_TECHNIQUE,                         parameters.shadow_technique);
-    environment_key.set(Shader_int::SHADOW_DEPTH_BITS,                        parameters.shadow_depth_bits);
-    environment_key.set(Shader_int::SPECULAR_ANTI_ALIASING,                   static_cast<uint32_t>(parameters.specular_anti_aliasing));
-    environment_key.set(Shader_int::FP16_PATHS,                               parameters.fp16_paths);
     // SHADER_MULTIVIEW_COUNT: 0 for single-view (views.size() == 1),
     // N for multiview (views.size() >= 2). This matches the prewarm
     // convention (multiview_view_counts uses 0u for the single-view
     // bucket) so the runtime get() lookup hits the prewarmed entry.
-    const uint16_t shader_multiview_count = (base.views.size() >= 2) ? static_cast<uint16_t>(base.views.size()) : uint16_t{0};
-    environment_key.set(Shader_int::SHADER_MULTIVIEW_COUNT,                   shader_multiview_count);
-    environment_key.set(Shader_bool::USE_DDGI,                                m_pass_resources.get_ddgi().is_valid());
-    environment_key.set(Shader_bool::USE_LIGHTMAP,                            m_pass_resources.get_lightmap_texture() != nullptr);
-    environment_key.set(Shader_bool::FLAT_DRAW_COLOR,                         parameters.flat_draw_color);
-    environment_key.set(Shader_bool::USE_SHADOW_TINT,                         (base.light_projections != nullptr) && base.light_projections->has_shadow_tint());
+    const uint32_t shader_multiview_count = (base.views.size() >= 2) ? static_cast<uint32_t>(base.views.size()) : 0u;
+    const Shader_key environment_key = make_environment_key(
+        Color_pass_environment{
+            .light_partition        = partition,
+            .shadow_filter          = parameters.shadow_filter,
+            .shadow_bias            = parameters.shadow_bias,
+            .shadow_technique       = parameters.shadow_technique,
+            .shadow_depth_bits      = parameters.shadow_depth_bits,
+            .specular_anti_aliasing = parameters.specular_anti_aliasing,
+            .fp16_paths             = parameters.fp16_paths,
+            .multiview_count        = shader_multiview_count,
+            .ddgi_enabled           = m_pass_resources.get_ddgi().is_valid(),
+            .lightmap_enabled       = (m_pass_resources.get_lightmap_texture() != nullptr),
+            .flat_draw_color        = parameters.flat_draw_color,
+            .shadow_tint_enabled    = (base.light_projections != nullptr) && base.light_projections->has_shadow_tint()
+        }
+    );
 
     const std::size_t                           record_size = m_program_interface.primitive_interface.primitive_struct.get_size_bytes();
     const std::span<const Prepared_bucket> buckets     = snapshot.get_buckets();
@@ -536,17 +542,20 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
             // Mirrors the environment_key block in render() above so the
             // per-primitive Shader_key::derive sees the same light counts +
             // multiview width the runtime would.
-            Shader_key environment_key{};
-            set_light_partition_axes(environment_key, parameters.light_partition);
-            environment_key.set(Shader_int::SHADER_DEBUG,                             static_cast<uint32_t>(parameters.shader_debug));
-            environment_key.set(Shader_int::SHADOW_FILTER,                            parameters.shadow_filter);
-            environment_key.set(Shader_int::SHADOW_BIAS,                              parameters.shadow_bias);
-            environment_key.set(Shader_int::SHADOW_TECHNIQUE,                         parameters.shadow_technique);
-            environment_key.set(Shader_int::SHADOW_DEPTH_BITS,                        parameters.shadow_depth_bits);
-            environment_key.set(Shader_int::SPECULAR_ANTI_ALIASING,                   static_cast<uint32_t>(parameters.specular_anti_aliasing));
-            environment_key.set(Shader_int::FP16_PATHS,                               parameters.fp16_paths);
-            environment_key.set(Shader_int::SHADER_MULTIVIEW_COUNT,                   view_count);
-            environment_key.set(Shader_bool::USE_SHADOW_TINT,                         parameters.shadow_tint);
+            const Shader_key environment_key = make_environment_key(
+                Color_pass_environment{
+                    .light_partition        = parameters.light_partition,
+                    .shader_debug           = parameters.shader_debug,
+                    .shadow_filter          = parameters.shadow_filter,
+                    .shadow_bias            = parameters.shadow_bias,
+                    .shadow_technique       = parameters.shadow_technique,
+                    .shadow_depth_bits      = parameters.shadow_depth_bits,
+                    .specular_anti_aliasing = parameters.specular_anti_aliasing,
+                    .fp16_paths             = parameters.fp16_paths,
+                    .multiview_count        = view_count,
+                    .shadow_tint_enabled    = parameters.shadow_tint
+                }
+            );
 
             Render_bucket_list buckets;
             for (const auto& meshes : parameters.mesh_spans) {

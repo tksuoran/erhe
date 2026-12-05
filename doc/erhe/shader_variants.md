@@ -290,8 +290,8 @@ mesh lacks tangents, the normal-mapping path drops out.
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |
 | `ERHE_USE_VERTEX_VARYING_TEXCOORD0` | vertex format has `tex_coord,0` AND (any bound material sampler's `texgen_mode` is `uv0` or `terrain_uv` OR the circular-brushed-metal block sources one of them OR a layered material's base color slot does under `ERHE_USE_LAYER_MATERIALS`); `TEXCOORD1` / `TEXCOORD2` likewise for `uv1` / `uv2`. The `detail_blend` sampler counts under `ERHE_USE_DETAIL_BLEND_TEXTURE` only. The Terrain Checker brings it in through `apply_shader_debug_varyings()` |
 | `ERHE_USE_LIGHTMAP` | scene-level environment axis: a lightmap atlas is bound (`Scene_pass_resources::get_lightmap_texture()` non-null). With the vertex format carrying `tex_coord,2` it derives `ERHE_USE_LIGHTMAP_SAMPLING` (`erhe_standard_variant.glsl`), which compiles in `v_texcoord_2`, `v_lightmap_scale_offset` and the atlas sampling; per-primitive `lightmap_scale_offset` then decides which draws sample. Without a bound atlas no variant carries the lightmap path, and binding the first atlas compiles the lightmap variants |
-| `ERHE_FLAT_DRAW_COLOR` | environment axis of the color passes, a fragment cost measurement mode (`Color_environment::flat_draw_color`, `Forward_renderer::Draw_parameters::flat_draw_color`; the editor's graphics preset `flat_draw_color`): `standard.vert` passes the draw's primitive record index (`ERHE_PRIMITIVE_INDEX`, location 19) and `standard.frag` writes one of 16 palette colors picked by it and returns before any material, texture, light or shadow map read (an alpha-tested material draws solid). On a color variant it derives `ERHE_VARIANT_FLAT_DRAW_COLOR`, a position pass (`erhe_standard_variant.glsl`): no lit or debug varying is declared or written, the draw index is the only one. Unlike `ERHE_SHADER_DEBUG` it keeps the draw-list path (reads no pass-dependent record field), so GPU culling and occlusion stay on |
-| `ERHE_USE_SHADOW_TINT` | environment axis of the color passes: the pass's `Light_projections` carry shadow tint maps (`Light_projections::has_shadow_tint()`, `Color_environment::shadow_tint_enabled`). The receivers then multiply each shadow-mapped light by `sample_light_transmission()`, a color (doc/erhe/shadows.md "Transparent shadows") |
+| `ERHE_FLAT_DRAW_COLOR` | environment axis of the color passes, a fragment cost measurement mode (`Color_pass_environment::flat_draw_color`, `Forward_renderer::Draw_parameters::flat_draw_color`; the editor's graphics preset `flat_draw_color`): `standard.vert` passes the draw's primitive record index (`ERHE_PRIMITIVE_INDEX`, location 19) and `standard.frag` writes one of 16 palette colors picked by it and returns before any material, texture, light or shadow map read (an alpha-tested material draws solid). On a color variant it derives `ERHE_VARIANT_FLAT_DRAW_COLOR`, a position pass (`erhe_standard_variant.glsl`): no lit or debug varying is declared or written, the draw index is the only one. Unlike `ERHE_SHADER_DEBUG` it keeps the draw-list path (reads no pass-dependent record field), so GPU culling and occlusion stay on |
+| `ERHE_USE_SHADOW_TINT` | environment axis of the color passes: the pass's `Light_projections` carry shadow tint maps (`Light_projections::has_shadow_tint()`, `Color_pass_environment::shadow_tint_enabled`). The receivers then multiply each shadow-mapped light by `sample_light_transmission()`, a color (doc/erhe/shadows.md "Transparent shadows") |
 | `ERHE_VARIANT_SHADOW_TINT` | the tint caster of the shadow passes, forced by `Shadow_sub_variant::tint_*` (alone, or with `ERHE_VARIANT_SHADOW_DISTANCE` / `ERHE_VARIANT_SHADOW_CUBE` for that technique's depth-like value). Not a position pass: the material inputs run up to the color pass's discard, then the fragment writes its transmittance and depth-like value (`out_tint_color`, `out_tint_depth`) |
 | `ERHE_USE_VERTEX_VARYING_NODE_POSITION` | any bound material sampler (or the circular-brushed-metal block, or a layered material's base color slot under `ERHE_USE_LAYER_MATERIALS`) uses a `node_*` texgen mode, or `ERHE_USE_DETAIL_BLEND_NOISE` with `ERHE_DETAIL_BLEND_NOISE_SPACE` node; forwards the untransformed node-space position for `ERHE_SELECT_TEXCOORD` and the node space surface noise (`world_*` modes and the world space noise reuse `v_position`) |
 | `ERHE_USE_VERTEX_VARYING_COLOR` | vertex format has `color,0` (always pass through; gating left for later) |
@@ -489,7 +489,7 @@ fragment state (two `mat3` neighbour frames, two view vectors, two position
 offsets) and no per-light normalizes.
 
 The environment key carries the preset's mode (`Forward_renderer` and
-`Draw_list_renderer` parameters `specular_anti_aliasing`, `Color_environment`,
+`Draw_list_renderer` parameters `specular_anti_aliasing`, `Color_pass_environment`,
 `Prewarm_parameters`); `set_specular_anti_aliasing_axis()` keeps it only on
 keys whose shader calls `anisotropic_brdf()` (`BXDF_MODEL`
 `anisotropic_brdf` or `anisotropic_engine_ready` with the tangent and
@@ -531,7 +531,7 @@ compiles the fp32 chain whatever the mask, and the mask 0 variant is the
 fp32 chain operation for operation as before the axis existed.
 
 The environment key carries the preset's mask (`Forward_renderer` and
-`Draw_list_renderer` parameters `fp16_paths`, `Color_environment`,
+`Draw_list_renderer` parameters `fp16_paths`, `Color_pass_environment`,
 `Prewarm_parameters`); `set_fp16_paths_axis()` keeps it only on lit color
 keys (`BXDF_MODEL` not unlit, `SHADER_DEBUG` 0, none
 of the position-pass variant bits) and sets 0 on every other key, applied at
@@ -595,6 +595,55 @@ SPIRV-Cross MSL) executes the unrolled loop bodies in full otherwise:
 on Bistro (43 lights with 15 m range, 8 shadow-mapped) the early-out
 took the frame's GPU time from 123 to 40 ms on Metal and from 108 to
 35 ms on MoltenVK, with byte-identical images.
+
+### Environment key
+
+`Color_pass_environment` holds the values the environment axes of a color
+pass come from (light partition, shader debug, overdraw, shadow filter,
+bias, technique and depth bits, specular anti-aliasing, fp16 paths,
+multiview count, DDGI, lightmap, flat draw color, shadow tint), and
+`make_environment_key()` is the one function that turns them into the
+environment key. `Forward_renderer::prepare()` (shader debug and overdraw
+only), `Forward_renderer::render()`, `prewarm_standard_variants()` and the
+draw-list color path (`Draw_color_parameters::environment`, compared by
+the resulting key) each fill one from their own inputs. The prewarm fills
+no DDGI, lightmap or flat draw color value.
+
+### SDF raymarch
+
+`VARIANT_SDF_RAYMARCH` (`ERHE_VARIANT_SDF_RAYMARCH`) is the lit draw of a
+raymarched SDF function (doc/plans/geometry_graph/sdf_raymarch_material_shading.md).
+`make_sdf_raymarch_key(environment_key, materials)` builds its key:
+
+- `materials[0]` derived over the environment key with no vertex format,
+  for the BxDF model and the material flags; opaque.
+- The five texture axes (base color, metallic-roughness, normal,
+  occlusion, emission) are the union over the materials; an unbound slot
+  samples white. `NORMAL_TEXTURE_ENCODING` comes from the first material
+  that binds a normal texture. `IDENTITY_TEXTURE_TRANSFORM` is on only
+  when every bound sampler of every material has no transform.
+- A texgen axis of tangent or terrain UV becomes uv0; the others are
+  `materials[0]`'s.
+- The varyings: `USE_VERTEX_VARYING_NORMAL` unless unlit; tangent and
+  bitangent when not unlit and a material binds a normal texture, or the
+  model is anisotropic, or circular brushed metal is on. The texcoord
+  varyings stay off.
+- Forced off: detail blend, layers, macro variation, lightmap sampling,
+  solid wireframe, specular anti-aliasing.
+
+The variant's blocks are read-only storage blocks
+(`Sdf_raymarch_interface`, `Program_interface::sdf_raymarch_interface`)
+that take the binding points of blocks the variant does not declare;
+`make_prototype()` leaves those out when the defines carry the axis:
+
+| Block | Point (displaced block) | Stages |
+|---|---|---|
+| `sdf_draw` | 3 (primitive) | vertex, fragment |
+| `sdf_parameters` (`vec4 slots[256]`) | 8 (glyph) | fragment |
+| `sdf_buffer` (`uint words[]`) | 5 (cube instance) | vertex, fragment |
+
+`sdf_buffer` is declared only when the defines also carry
+`ERHE_SDF_RAYMARCH_BUFFER` (`Sdf_raymarch_interface::c_buffer_define`).
 
 ## Light array layout invariant
 

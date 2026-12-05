@@ -71,7 +71,7 @@ public:
         // ERHE_SPECULAR_ANTI_ALIASING variant axis of the variants that call
         // anisotropic_brdf() (set_specular_anti_aliasing_axis()).
         Specular_anti_aliasing                                 specular_anti_aliasing{Specular_anti_aliasing::normal_kernel};
-        // FLAT_DRAW_COLOR variant axis (Color_environment::flat_draw_color).
+        // FLAT_DRAW_COLOR variant axis (Color_pass_environment::flat_draw_color).
         bool                                                   flat_draw_color{false};
         // ERHE_FP16_PATHS variant axis of the lit color variants
         // (set_fp16_paths_axis(); Fp16_path bits).

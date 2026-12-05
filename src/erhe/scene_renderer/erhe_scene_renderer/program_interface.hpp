@@ -12,6 +12,7 @@
 #include "erhe_scene_renderer/material_buffer.hpp"
 #include "erhe_scene_renderer/primitive_buffer.hpp"
 #include "erhe_scene_renderer/pvs_layers.hpp"
+#include "erhe_scene_renderer/sdf_raymarch_interface.hpp"
 
 #include <memory>
 #include <string>
@@ -57,6 +58,7 @@ public:
     Program_interface(Program_interface&&)      = delete;
     void operator=   (Program_interface&&)      = delete;
 
+    // Loads <name>.vert / .frag / .comp from the shader paths only when create_info.shaders is empty.
     [[nodiscard]] auto make_prototype(erhe::graphics::Shader_stages_create_info&& create_info) -> erhe::graphics::Shader_stages_prototype;
     [[nodiscard]] auto make_prototype(erhe::graphics::Shader_stages_create_info& create_info) -> erhe::graphics::Shader_stages_prototype;
     // The defines make_prototype() appends to every program's defines.
@@ -80,6 +82,9 @@ public:
     Material_interface                                 material_interface;
     Primitive_interface                                primitive_interface;
     Pvs_layered_interface                              pvs_layered_interface;
+    // Declared by the ERHE_VARIANT_SDF_RAYMARCH programs only, in place of
+    // the primitive, glyph and cube instance blocks (buffer_binding_points.hpp).
+    Sdf_raymarch_interface                             sdf_raymarch_interface;
     // The per-pixel fragment shader invocation counts the overdraw variants
     // add to (ERHE_OVERDRAW, res/shaders/erhe_overdraw.glsl): a
     // uint per pixel of the view, row by row. Declared only in the programs

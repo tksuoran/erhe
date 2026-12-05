@@ -323,6 +323,31 @@ namespace {
         ((s.rotation == 0.0f) && (s.scale == glm::vec2{1.0f, 1.0f}) && (s.offset == glm::vec2{0.0f, 0.0f}));
 }
 
+// The material's authored normal map encoding with the channel layout of a
+// bound KTX2 normal-mode texture (two component X+Y): X in R / Y in G for a
+// two-channel GPU format (BC5), X in RGB / Y in A otherwise (RGBA8, ASTC L+A);
+// the authored handedness is kept (left handed = Direct3D Y flip).
+[[nodiscard]] auto get_normal_texture_encoding(
+    const erhe::primitive::Material_texture_sampler& normal_sampler,
+    const erhe::primitive::Normalmap_encoding        authored
+) -> erhe::primitive::Normalmap_encoding
+{
+    const erhe::graphics::Texture* normal_texture = normal_sampler.texture_reference->get_referenced_texture();
+    if ((normal_texture == nullptr) || !normal_texture->is_two_component_normal()) {
+        return authored;
+    }
+    const bool xy_in_rg = erhe::dataformat::get_component_count(normal_texture->get_pixelformat()) == 2;
+    const bool left_handed =
+        (authored == erhe::primitive::Normalmap_encoding::left_handed_three_channel) ||
+        (authored == erhe::primitive::Normalmap_encoding::left_handed_two_channel_ga) ||
+        (authored == erhe::primitive::Normalmap_encoding::left_handed_two_channel_rg);
+    return xy_in_rg
+        ? (left_handed ? erhe::primitive::Normalmap_encoding::left_handed_two_channel_rg
+                       : erhe::primitive::Normalmap_encoding::right_handed_two_channel_rg)
+        : (left_handed ? erhe::primitive::Normalmap_encoding::left_handed_two_channel_ga
+                       : erhe::primitive::Normalmap_encoding::right_handed_two_channel_ga);
+}
+
 [[nodiscard]] auto any_sampler_uses_texgen(const erhe::primitive::Material_texture_samplers& s, const erhe::primitive::Texgen_mode texgen_mode) -> bool
 {
     auto uses = [texgen_mode](const erhe::primitive::Material_texture_sampler& sampler) {
@@ -490,30 +515,8 @@ auto Shader_key::derive(
         if (sampler_is_bound(samplers.metallic_roughness)){ key.set(Shader_bool::USE_METALLIC_ROUGHNESS_TEXTURE, true); }
         if (sampler_is_bound(samplers.normal))            {
             key.set(Shader_bool::USE_NORMAL_TEXTURE, true);
-            // Start from the material's authored encoding. A KTX2
-            // normal-mode texture stores a two component X+Y map whose
-            // channel layout is a property of the texture itself (the flag
-            // travels on it, so it stays correct however the texture ends
-            // up bound): override the channel-count / layout half of the
-            // encoding from the texture - X in R / Y in G when the GPU
-            // format is two-channel (BC5), X in RGB / Y in A otherwise
-            // (RGBA8, ASTC L+A blocks) - while keeping the authored
-            // handedness (left handed = Direct3D Y flip).
-            erhe::primitive::Normalmap_encoding encoding = data.normalmap_encoding;
-            const erhe::graphics::Texture* normal_texture = samplers.normal.texture_reference->get_referenced_texture();
-            if ((normal_texture != nullptr) && normal_texture->is_two_component_normal()) {
-                const bool xy_in_rg = erhe::dataformat::get_component_count(normal_texture->get_pixelformat()) == 2;
-                const bool left_handed =
-                    (encoding == erhe::primitive::Normalmap_encoding::left_handed_three_channel) ||
-                    (encoding == erhe::primitive::Normalmap_encoding::left_handed_two_channel_ga) ||
-                    (encoding == erhe::primitive::Normalmap_encoding::left_handed_two_channel_rg);
-                encoding = xy_in_rg
-                    ? (left_handed ? erhe::primitive::Normalmap_encoding::left_handed_two_channel_rg
-                                   : erhe::primitive::Normalmap_encoding::right_handed_two_channel_rg)
-                    : (left_handed ? erhe::primitive::Normalmap_encoding::left_handed_two_channel_ga
-                                   : erhe::primitive::Normalmap_encoding::right_handed_two_channel_ga);
-            }
-            key.set(Shader_int::NORMAL_TEXTURE_ENCODING, to_uint32(encoding));
+            // The layout of a KTX2 normal-mode texture travels on the texture, so it stays correct however it is bound.
+            key.set(Shader_int::NORMAL_TEXTURE_ENCODING, to_uint32(get_normal_texture_encoding(samplers.normal, data.normalmap_encoding)));
         }
         if (sampler_is_bound(samplers.occlusion))         { key.set(Shader_bool::USE_OCCLUSION_TEXTURE,          true); }
         if (sampler_is_bound(samplers.emissive))          { key.set(Shader_bool::USE_EMISSION_TEXTURE,           true); }
@@ -911,6 +914,151 @@ auto get_shadow_depth_bits_axis(const erhe::dataformat::Format depth_format) -> 
             return 0u;
         }
     }
+}
+
+auto make_environment_key(const Color_pass_environment& environment) -> Shader_key
+{
+    Shader_key key{};
+    set_light_partition_axes(key, environment.light_partition);
+    key.set(Shader_int::SHADER_DEBUG,           static_cast<uint32_t>(environment.shader_debug));
+    key.set(Shader_int::OVERDRAW,               static_cast<uint32_t>(environment.overdraw));
+    key.set(Shader_int::SHADOW_FILTER,          environment.shadow_filter);
+    key.set(Shader_int::SHADOW_BIAS,            environment.shadow_bias);
+    key.set(Shader_int::SHADOW_TECHNIQUE,       environment.shadow_technique);
+    key.set(Shader_int::SHADOW_DEPTH_BITS,      environment.shadow_depth_bits);
+    key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(environment.specular_anti_aliasing));
+    key.set(Shader_int::FP16_PATHS,             environment.fp16_paths);
+    key.set(Shader_int::SHADER_MULTIVIEW_COUNT, environment.multiview_count);
+    key.set(Shader_bool::USE_DDGI,              environment.ddgi_enabled);
+    key.set(Shader_bool::USE_LIGHTMAP,          environment.lightmap_enabled);
+    key.set(Shader_bool::FLAT_DRAW_COLOR,       environment.flat_draw_color);
+    key.set(Shader_bool::USE_SHADOW_TINT,       environment.shadow_tint_enabled);
+    return key;
+}
+
+auto make_sdf_raymarch_key(
+    const Shader_key&                                       environment_key,
+    const std::span<const erhe::primitive::Material* const> materials
+) -> Shader_key
+{
+    using erhe::primitive::Material_texture_samplers;
+    using erhe::primitive::Texgen_mode;
+    ERHE_VERIFY(!materials.empty());
+
+    // BxDF model and material flags of materials[0]; no vertex format, so no vertex attribute axis.
+    Shader_key key = environment_key.derive(materials.front(), nullptr, Vertex_space::node, Vertex_motion::rest);
+    key.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+
+    // Opaque: no material's blending mode or alpha is read.
+    key.blending_mode = erhe::primitive::Material_blending_mode::opaque;
+    key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(erhe::primitive::Material_blending_mode::opaque));
+
+    // The texture axes are the union over the materials: the variant supplies
+    // the coordinate and the frame, and an unbound slot samples white.
+    bool use_base_color         = false;
+    bool use_metallic_roughness = false;
+    bool use_normal             = false;
+    bool use_occlusion          = false;
+    bool use_emission           = false;
+    bool identity_transform     = true;
+    const erhe::primitive::Material* normal_material = nullptr;
+    for (const erhe::primitive::Material* material : materials) {
+        if (material == nullptr) {
+            continue;
+        }
+        const Material_texture_samplers& samplers = material->get_data().texture_samplers;
+        use_base_color         = use_base_color         || sampler_is_bound(samplers.base_color);
+        use_metallic_roughness = use_metallic_roughness || sampler_is_bound(samplers.metallic_roughness);
+        use_occlusion          = use_occlusion          || sampler_is_bound(samplers.occlusion);
+        use_emission           = use_emission           || sampler_is_bound(samplers.emissive);
+        if (sampler_is_bound(samplers.normal)) {
+            use_normal = true;
+            if (normal_material == nullptr) {
+                normal_material = material;
+            }
+        }
+        identity_transform =
+            identity_transform &&
+            sampler_has_identity_transform(samplers.base_color)         &&
+            sampler_has_identity_transform(samplers.metallic_roughness) &&
+            sampler_has_identity_transform(samplers.normal)             &&
+            sampler_has_identity_transform(samplers.occlusion)          &&
+            sampler_has_identity_transform(samplers.emissive);
+    }
+    key.set(Shader_bool::USE_BASE_COLOR_TEXTURE,         use_base_color);
+    key.set(Shader_bool::USE_METALLIC_ROUGHNESS_TEXTURE, use_metallic_roughness);
+    key.set(Shader_bool::USE_NORMAL_TEXTURE,             use_normal);
+    key.set(Shader_bool::USE_OCCLUSION_TEXTURE,          use_occlusion);
+    key.set(Shader_bool::USE_EMISSION_TEXTURE,           use_emission);
+    key.set(Shader_bool::IDENTITY_TEXTURE_TRANSFORM,     identity_transform);
+    // One program decodes one normal map layout: the first material that binds a normal texture gives it.
+    key.set(
+        Shader_int::NORMAL_TEXTURE_ENCODING,
+        (normal_material != nullptr)
+            ? to_uint32(get_normal_texture_encoding(normal_material->get_data().texture_samplers.normal, normal_material->get_normalmap_encoding()))
+            : 0u
+    );
+
+    // Forced off: the features with no SDF form.
+    for (const Shader_bool axis : {
+        Shader_bool::USE_DETAIL_BLEND,
+        Shader_bool::USE_DETAIL_BLEND_TEXTURE,
+        Shader_bool::USE_DETAIL_BLEND_NOISE,
+        Shader_bool::USE_LAYER_MATERIALS,
+        Shader_bool::USE_LAYER_HEIGHT_BLEND,
+        Shader_bool::USE_LAYER_WEIGHT_STREAM,
+        Shader_bool::USE_LAYER_WETNESS,
+        Shader_bool::USE_MACRO_VARIATION,
+        Shader_bool::SOLID_WIREFRAME
+    }) {
+        key.set(axis, false);
+    }
+    key.set(Shader_int::DETAIL_BLEND_TEXGEN_MODE, 0u);
+    key.set(Shader_int::DETAIL_BLEND_NOISE_SPACE, 0u);
+    // The tangent and terrain texgen modes read varyings the variant has not; the placeholder coordinate replaces every mode.
+    for (const Shader_int axis : {
+        Shader_int::BASE_COLOR_TEXGEN_MODE,
+        Shader_int::METALLIC_ROUGHNESS_TEXGEN_MODE,
+        Shader_int::NORMAL_TEXGEN_MODE,
+        Shader_int::OCCLUSION_TEXGEN_MODE,
+        Shader_int::EMISSIVE_TEXGEN_MODE,
+        Shader_int::CIRCULAR_BRUSHED_METAL_TEXGEN_MODE
+    }) {
+        const uint32_t mode = key.get(axis);
+        if ((mode == to_uint32(Texgen_mode::tangent)) || (mode == to_uint32(Texgen_mode::terrain_uv))) {
+            key.set(axis, to_uint32(Texgen_mode::uv0));
+        }
+    }
+
+    // The surface globals the march fills: the normal on a lit model, the
+    // tangent frame where the material path reads it (as derive() decides it).
+    for (const Shader_bool axis : {
+        Shader_bool::USE_VERTEX_VARYING_NORMAL,
+        Shader_bool::USE_VERTEX_VARYING_TANGENT,
+        Shader_bool::USE_VERTEX_VARYING_BITANGENT,
+        Shader_bool::USE_VERTEX_VARYING_TEXCOORD0,
+        Shader_bool::USE_VERTEX_VARYING_TEXCOORD1,
+        Shader_bool::USE_VERTEX_VARYING_TEXCOORD2,
+        Shader_bool::USE_VERTEX_VARYING_NODE_POSITION,
+        Shader_bool::USE_VERTEX_VARYING_COLOR,
+        Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL
+    }) {
+        key.set(axis, false);
+    }
+    const uint32_t bxdf_model          = key.get(Shader_int::BXDF_MODEL);
+    const bool     is_unlit            = (bxdf_model == static_cast<uint32_t>(erhe::primitive::Bxdf_model::unlit));
+    const bool     is_anisotropic_brdf =
+        (bxdf_model == static_cast<uint32_t>(erhe::primitive::Bxdf_model::anisotropic_brdf)) ||
+        (bxdf_model == static_cast<uint32_t>(erhe::primitive::Bxdf_model::anisotropic_slope)) ||
+        (bxdf_model == static_cast<uint32_t>(erhe::primitive::Bxdf_model::anisotropic_engine_ready));
+    const bool needs_tangent_frame = !is_unlit && (use_normal || is_anisotropic_brdf || key.get(Shader_bool::USE_CIRCULAR_BRUSHED_METAL));
+    key.set(Shader_bool::USE_VERTEX_VARYING_NORMAL,    !is_unlit);
+    key.set(Shader_bool::USE_VERTEX_VARYING_TANGENT,   needs_tangent_frame);
+    key.set(Shader_bool::USE_VERTEX_VARYING_BITANGENT, needs_tangent_frame);
+
+    // The kernel takes screen derivatives of the normal, which a marched hit has not.
+    key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(Specular_anti_aliasing::off));
+    return key;
 }
 
 } // namespace erhe::scene_renderer

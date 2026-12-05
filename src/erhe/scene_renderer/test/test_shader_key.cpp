@@ -17,7 +17,10 @@
 
 #include <gtest/gtest.h>
 
+#include <initializer_list>
 #include <memory>
+#include <span>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -631,4 +634,312 @@ TEST(Shader_key_macro_variation, axis_follows_the_mode)
     EXPECT_EQ(Shader_key{}.derive(material.get(), &format, Vertex_space::node, Vertex_motion::rest), on);
     // The draw lists' identity sees it through derive() without a format.
     EXPECT_TRUE(Shader_key{}.derive(material.get(), nullptr, Vertex_space::node, Vertex_motion::rest).get(Shader_bool::USE_MACRO_VARIATION));
+}
+
+namespace {
+
+using erhe::scene_renderer::Color_pass_environment;
+using erhe::scene_renderer::Light_layer_partition;
+using erhe::scene_renderer::Light_shading;
+using erhe::scene_renderer::Overdraw_count;
+using erhe::scene_renderer::Shader_debug;
+using erhe::scene_renderer::make_environment_key;
+using erhe::scene_renderer::make_sdf_raymarch_key;
+using erhe::scene_renderer::set_light_partition_axes;
+
+[[nodiscard]] auto has_define(const Shader_key& key, const std::string_view name) -> bool
+{
+    for (const std::pair<std::string, std::string>& define : key.get_defines()) {
+        if (define.first == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] auto sdf_key(const std::initializer_list<const Material*> materials) -> Shader_key
+{
+    return make_sdf_raymarch_key(Shader_key{}, std::span<const Material* const>{materials.begin(), materials.size()});
+}
+
+} // namespace
+
+TEST(Shader_key, sdf_raymarch_axis_and_define)
+{
+    Shader_key key{};
+    EXPECT_FALSE(has_define(key, "ERHE_VARIANT_SDF_RAYMARCH"));
+    key.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+    EXPECT_TRUE(has_define(key, "ERHE_VARIANT_SDF_RAYMARCH"));
+
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
+    const Shader_key sdf = sdf_key({material.get()});
+    EXPECT_TRUE(sdf.get(Shader_bool::VARIANT_SDF_RAYMARCH));
+    EXPECT_TRUE(has_define(sdf, "ERHE_VARIANT_SDF_RAYMARCH"));
+    EXPECT_NE(sdf.get_hash(), Shader_key{}.derive(material.get(), nullptr, Vertex_space::node, Vertex_motion::rest).get_hash());
+}
+
+// The texture axes are the union over the materials, whatever materials[0] binds.
+TEST(Shader_key, sdf_raymarch_key_texture_axes_are_the_union)
+{
+    const std::shared_ptr<Material> plain    = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Material> textured = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Material> emissive = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Height_map_texture> texture = std::make_shared<Height_map_texture>("texture");
+    const erhe::primitive::Material_texture_samplers& samplers = textured->get_data().texture_samplers;
+    textured->set_slot_texture(samplers.base_color,         texture);
+    textured->set_slot_texture(samplers.metallic_roughness, texture);
+    textured->set_slot_texture(samplers.normal,             texture);
+    textured->set_slot_texture(samplers.occlusion,          texture);
+    emissive->set_slot_texture(emissive->get_data().texture_samplers.emissive, texture);
+
+    const Shader_key none = sdf_key({plain.get(), nullptr, plain.get()});
+    for (const Shader_bool axis : {Shader_bool::USE_BASE_COLOR_TEXTURE, Shader_bool::USE_METALLIC_ROUGHNESS_TEXTURE, Shader_bool::USE_NORMAL_TEXTURE, Shader_bool::USE_OCCLUSION_TEXTURE, Shader_bool::USE_EMISSION_TEXTURE}) {
+        EXPECT_FALSE(none.get(axis));
+    }
+    EXPECT_TRUE (none.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
+    EXPECT_FALSE(none.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
+
+    const Shader_key some = sdf_key({plain.get(), textured.get(), nullptr, emissive.get()});
+    EXPECT_TRUE(some.get(Shader_bool::USE_BASE_COLOR_TEXTURE));
+    EXPECT_TRUE(some.get(Shader_bool::USE_METALLIC_ROUGHNESS_TEXTURE));
+    EXPECT_TRUE(some.get(Shader_bool::USE_NORMAL_TEXTURE));
+    EXPECT_TRUE(some.get(Shader_bool::USE_OCCLUSION_TEXTURE));
+    EXPECT_TRUE(some.get(Shader_bool::USE_EMISSION_TEXTURE));
+    // A normal texture of any material brings the tangent frame the march fills.
+    EXPECT_TRUE(some.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
+    EXPECT_TRUE(some.get(Shader_bool::USE_VERTEX_VARYING_BITANGENT));
+    // The union does not depend on the order of the later materials.
+    EXPECT_EQ(some, sdf_key({plain.get(), emissive.get(), textured.get()}));
+
+    // Unlit reads no normal and no frame.
+    const std::shared_ptr<Material> unlit = make_material(Bxdf_model::unlit);
+    const Shader_key unlit_key = sdf_key({unlit.get(), textured.get()});
+    EXPECT_FALSE(unlit_key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
+    EXPECT_FALSE(unlit_key.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
+    EXPECT_TRUE (unlit_key.get(Shader_bool::USE_BASE_COLOR_TEXTURE));
+}
+
+// IDENTITY_TEXTURE_TRANSFORM holds only when every bound sampler of every material has none.
+TEST(Shader_key, sdf_raymarch_key_identity_transform)
+{
+    const std::shared_ptr<Material> plain       = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Material> identity    = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Material> transformed = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Height_map_texture> texture = std::make_shared<Height_map_texture>("texture");
+    identity->set_slot_texture(identity->get_data().texture_samplers.base_color, texture);
+    transformed->set_slot_texture(transformed->get_data().texture_samplers.occlusion, texture);
+    transformed->set_slot_uv_transform(transformed->get_data().texture_samplers.occlusion, 0.0f, glm::vec2{0.0f, 0.0f}, glm::vec2{2.0f, 2.0f});
+
+    EXPECT_TRUE (sdf_key({plain.get()}).get(Shader_bool::IDENTITY_TEXTURE_TRANSFORM));
+    EXPECT_TRUE (sdf_key({plain.get(), identity.get()}).get(Shader_bool::IDENTITY_TEXTURE_TRANSFORM));
+    EXPECT_FALSE(sdf_key({plain.get(), identity.get(), transformed.get()}).get(Shader_bool::IDENTITY_TEXTURE_TRANSFORM));
+    EXPECT_FALSE(sdf_key({transformed.get(), identity.get()}).get(Shader_bool::IDENTITY_TEXTURE_TRANSFORM));
+
+    // A transform on an unbound slot does not count.
+    const std::shared_ptr<Material> unbound_transform = make_material(Bxdf_model::isotropic_brdf);
+    unbound_transform->set_slot_uv_transform(unbound_transform->get_data().texture_samplers.normal, 1.0f, glm::vec2{0.5f, 0.0f}, glm::vec2{1.0f, 1.0f});
+    EXPECT_TRUE(sdf_key({identity.get(), unbound_transform.get()}).get(Shader_bool::IDENTITY_TEXTURE_TRANSFORM));
+}
+
+// The forced axes: opaque, no detail blend, layers, macro variation, wireframe,
+// tangent / terrain texgen, specular anti-aliasing; the BxDF model of materials[0].
+TEST(Shader_key, sdf_raymarch_key_forced_axes)
+{
+    using erhe::primitive::Texgen_mode;
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::anisotropic_brdf);
+    const std::shared_ptr<Height_map_texture> texture = std::make_shared<Height_map_texture>("texture");
+    const erhe::primitive::Material_texture_samplers& samplers = material->get_data().texture_samplers;
+    material->set_value(Material::blending_mode_property, erhe::primitive::Material_blending_mode::alpha_blend);
+    material->set_detail_blend(true);
+    material->set_detail_blend_noise_amount(0.5f);
+    material->set_detail_blend_texture(texture);
+    material->set_macro_variation(erhe::primitive::Macro_variation{.mode = erhe::primitive::Macro_variation_mode::on});
+    erhe::primitive::Layer_materials layers{};
+    layers[0] = make_material(Bxdf_model::isotropic_brdf);
+    material->set_layer_materials(layers);
+    material->set_slot_texture(samplers.base_color, texture);
+    material->set_slot_texgen_mode(samplers.base_color, Texgen_mode::tangent);
+    material->set_slot_texture(samplers.occlusion, texture);
+    material->set_slot_texgen_mode(samplers.occlusion, Texgen_mode::terrain_uv);
+    material->set_slot_texture(samplers.emissive, texture);
+    material->set_slot_texgen_mode(samplers.emissive, Texgen_mode::world_xz);
+    const std::shared_ptr<Material> other = make_material(Bxdf_model::leaf);
+
+    Shader_key environment{};
+    environment.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(Specular_anti_aliasing::normal_kernel));
+    environment.set(Shader_bool::SOLID_WIREFRAME, true);
+    environment.set(Shader_bool::USE_DDGI, true);
+    const Material* const materials[] = {material.get(), other.get()};
+    const Shader_key key = make_sdf_raymarch_key(environment, materials);
+
+    EXPECT_EQ(key.get(Shader_int::BXDF_MODEL), static_cast<uint32_t>(Bxdf_model::anisotropic_brdf));
+    EXPECT_EQ(key.get_blending_class(), erhe::primitive::Blending_class::opaque);
+    EXPECT_EQ(key.get(Shader_int::MATERIAL_BLENDING_MODE), static_cast<uint32_t>(erhe::primitive::Material_blending_mode::opaque));
+    for (const Shader_bool axis : {
+        Shader_bool::USE_DETAIL_BLEND, Shader_bool::USE_DETAIL_BLEND_TEXTURE, Shader_bool::USE_DETAIL_BLEND_NOISE,
+        Shader_bool::USE_LAYER_MATERIALS, Shader_bool::USE_LAYER_HEIGHT_BLEND, Shader_bool::USE_LAYER_WEIGHT_STREAM, Shader_bool::USE_LAYER_WETNESS,
+        Shader_bool::USE_MACRO_VARIATION, Shader_bool::SOLID_WIREFRAME,
+        Shader_bool::USE_VERTEX_VARYING_TEXCOORD0, Shader_bool::USE_VERTEX_VARYING_TEXCOORD1, Shader_bool::USE_VERTEX_VARYING_TEXCOORD2,
+        Shader_bool::USE_VERTEX_VARYING_NODE_POSITION, Shader_bool::USE_VERTEX_VARYING_COLOR, Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL,
+        Shader_bool::USE_SKINNING, Shader_bool::WORLD_SPACE_VERTICES, Shader_bool::USE_WIND
+    }) {
+        EXPECT_FALSE(key.get(axis)) << static_cast<uint32_t>(axis);
+    }
+    EXPECT_EQ(key.get(Shader_int::DETAIL_BLEND_TEXGEN_MODE), 0u);
+    EXPECT_EQ(key.get(Shader_int::DETAIL_BLEND_NOISE_SPACE), 0u);
+    EXPECT_EQ(key.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(Texgen_mode::uv0));
+    EXPECT_EQ(key.get(Shader_int::OCCLUSION_TEXGEN_MODE),  erhe::primitive::to_uint32(Texgen_mode::uv0));
+    EXPECT_EQ(key.get(Shader_int::EMISSIVE_TEXGEN_MODE),   erhe::primitive::to_uint32(Texgen_mode::world_xz));
+    // The anisotropic model reads the frame; the kernel stays off on the variant.
+    EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
+    EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
+    EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_BITANGENT));
+    EXPECT_EQ(get_specular_anti_aliasing(key), Specular_anti_aliasing::off);
+    // The environment's own axes stay.
+    EXPECT_TRUE(key.get(Shader_bool::USE_DDGI));
+}
+
+namespace {
+
+// The environment keys of the former inline sites, as they were written in
+// Forward_renderer::render(), Forward_renderer::prepare(),
+// Forward_renderer::prewarm_standard_variants() and
+// Color_environment::make_environment_key().
+class Environment_inputs
+{
+public:
+    Light_layer_partition  partition;
+    Shader_debug           shader_debug;
+    Overdraw_count         overdraw;
+    uint32_t               shadow_filter;
+    uint32_t               shadow_bias;
+    uint32_t               shadow_technique;
+    uint32_t               shadow_depth_bits;
+    Specular_anti_aliasing specular_anti_aliasing;
+    uint32_t               fp16_paths;
+    uint32_t               multiview_count;
+    bool                   ddgi;
+    bool                   lightmap;
+    bool                   flat_draw_color;
+    bool                   shadow_tint;
+};
+
+[[nodiscard]] auto former_render_key(const Environment_inputs& in) -> Shader_key
+{
+    Shader_key environment_key{};
+    set_light_partition_axes(environment_key, in.partition);
+    environment_key.set(Shader_int::SHADOW_FILTER,          in.shadow_filter);
+    environment_key.set(Shader_int::SHADOW_BIAS,            in.shadow_bias);
+    environment_key.set(Shader_int::SHADOW_TECHNIQUE,       in.shadow_technique);
+    environment_key.set(Shader_int::SHADOW_DEPTH_BITS,      in.shadow_depth_bits);
+    environment_key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(in.specular_anti_aliasing));
+    environment_key.set(Shader_int::FP16_PATHS,             in.fp16_paths);
+    environment_key.set(Shader_int::SHADER_MULTIVIEW_COUNT, in.multiview_count);
+    environment_key.set(Shader_bool::USE_DDGI,              in.ddgi);
+    environment_key.set(Shader_bool::USE_LIGHTMAP,          in.lightmap);
+    environment_key.set(Shader_bool::FLAT_DRAW_COLOR,       in.flat_draw_color);
+    environment_key.set(Shader_bool::USE_SHADOW_TINT,       in.shadow_tint);
+    return environment_key;
+}
+
+[[nodiscard]] auto former_prepare_key(const Environment_inputs& in) -> Shader_key
+{
+    Shader_key environment_key{};
+    environment_key.set(Shader_int::SHADER_DEBUG, static_cast<uint32_t>(in.shader_debug));
+    environment_key.set(Shader_int::OVERDRAW,     static_cast<uint32_t>(in.overdraw));
+    return environment_key;
+}
+
+[[nodiscard]] auto former_prewarm_key(const Environment_inputs& in) -> Shader_key
+{
+    Shader_key environment_key{};
+    set_light_partition_axes(environment_key, in.partition);
+    environment_key.set(Shader_int::SHADER_DEBUG,           static_cast<uint32_t>(in.shader_debug));
+    environment_key.set(Shader_int::SHADOW_FILTER,          in.shadow_filter);
+    environment_key.set(Shader_int::SHADOW_BIAS,            in.shadow_bias);
+    environment_key.set(Shader_int::SHADOW_TECHNIQUE,       in.shadow_technique);
+    environment_key.set(Shader_int::SHADOW_DEPTH_BITS,      in.shadow_depth_bits);
+    environment_key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(in.specular_anti_aliasing));
+    environment_key.set(Shader_int::FP16_PATHS,             in.fp16_paths);
+    environment_key.set(Shader_int::SHADER_MULTIVIEW_COUNT, in.multiview_count);
+    environment_key.set(Shader_bool::USE_SHADOW_TINT,       in.shadow_tint);
+    return environment_key;
+}
+
+[[nodiscard]] auto former_draw_list_key(const Environment_inputs& in) -> Shader_key
+{
+    Shader_key key{};
+    set_light_partition_axes(key, in.partition);
+    key.set(Shader_int::SHADER_DEBUG,           0u);
+    key.set(Shader_int::SHADOW_FILTER,          in.shadow_filter);
+    key.set(Shader_int::SHADOW_BIAS,            in.shadow_bias);
+    key.set(Shader_int::SHADOW_TECHNIQUE,       in.shadow_technique);
+    key.set(Shader_int::SHADOW_DEPTH_BITS,      in.shadow_depth_bits);
+    key.set(Shader_int::SPECULAR_ANTI_ALIASING, static_cast<uint32_t>(in.specular_anti_aliasing));
+    key.set(Shader_int::FP16_PATHS,             in.fp16_paths);
+    key.set(Shader_bool::USE_DDGI,              in.ddgi);
+    key.set(Shader_bool::USE_LIGHTMAP,          in.lightmap);
+    key.set(Shader_bool::FLAT_DRAW_COLOR,       in.flat_draw_color);
+    key.set(Shader_bool::USE_SHADOW_TINT,       in.shadow_tint);
+    return key;
+}
+
+} // namespace
+
+// make_environment_key() filled as each site now fills it equals the key the site built inline.
+TEST(Shader_key, sdf_environment_key_equals_the_former_inline_sites)
+{
+    Light_layer_partition loops{};
+    loops.per_type_shadow   [0] = 1;
+    loops.per_type_nonshadow[1] = 2;
+    loops.per_type_shadow   [2] = 3;
+    loops.per_type_nonshadow[2] = 1;
+    Light_layer_partition clustered{};
+    clustered.light_shading = Light_shading::clustered;
+
+    const Environment_inputs table[] = {
+        {Light_layer_partition{}, Shader_debug::none,          Overdraw_count::off,    0, 0, 0, 0,  Specular_anti_aliasing::off,               0u,    0, false, false, false, false},
+        {loops,                   Shader_debug::vertex_normal, Overdraw_count::shaded, 4, 1, 1, 24, Specular_anti_aliasing::normal_kernel,     0x1fu, 0, true,  false, true,  false},
+        {clustered,               Shader_debug::roughness,     Overdraw_count::cost,   6, 2, 0, 32, Specular_anti_aliasing::finite_difference, 0xffu, 2, false, true,  false, true },
+        {loops,                   Shader_debug::none,          Overdraw_count::off,    2, 0, 1, 16, Specular_anti_aliasing::off,               0x3u,  2, true,  true,  true,  true }
+    };
+    for (const Environment_inputs& in : table) {
+        // Forward_renderer::render()
+        EXPECT_EQ(
+            make_environment_key(Color_pass_environment{
+                .light_partition = in.partition, .shadow_filter = in.shadow_filter, .shadow_bias = in.shadow_bias,
+                .shadow_technique = in.shadow_technique, .shadow_depth_bits = in.shadow_depth_bits,
+                .specular_anti_aliasing = in.specular_anti_aliasing, .fp16_paths = in.fp16_paths,
+                .multiview_count = in.multiview_count, .ddgi_enabled = in.ddgi, .lightmap_enabled = in.lightmap,
+                .flat_draw_color = in.flat_draw_color, .shadow_tint_enabled = in.shadow_tint
+            }),
+            former_render_key(in)
+        );
+        // Forward_renderer::prepare()
+        EXPECT_EQ(
+            make_environment_key(Color_pass_environment{.shader_debug = in.shader_debug, .overdraw = in.overdraw}),
+            former_prepare_key(in)
+        );
+        // Forward_renderer::prewarm_standard_variants()
+        EXPECT_EQ(
+            make_environment_key(Color_pass_environment{
+                .light_partition = in.partition, .shader_debug = in.shader_debug, .shadow_filter = in.shadow_filter,
+                .shadow_bias = in.shadow_bias, .shadow_technique = in.shadow_technique, .shadow_depth_bits = in.shadow_depth_bits,
+                .specular_anti_aliasing = in.specular_anti_aliasing, .fp16_paths = in.fp16_paths,
+                .multiview_count = in.multiview_count, .shadow_tint_enabled = in.shadow_tint
+            }),
+            former_prewarm_key(in)
+        );
+        // Draw_list_renderer (the former Color_environment)
+        EXPECT_EQ(
+            make_environment_key(Color_pass_environment{
+                .light_partition = in.partition, .shadow_filter = in.shadow_filter, .shadow_bias = in.shadow_bias,
+                .shadow_technique = in.shadow_technique, .shadow_depth_bits = in.shadow_depth_bits,
+                .specular_anti_aliasing = in.specular_anti_aliasing, .fp16_paths = in.fp16_paths,
+                .ddgi_enabled = in.ddgi, .lightmap_enabled = in.lightmap,
+                .flat_draw_color = in.flat_draw_color, .shadow_tint_enabled = in.shadow_tint
+            }),
+            former_draw_list_key(in)
+        );
+    }
 }

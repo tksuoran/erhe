@@ -170,7 +170,8 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(USE_LAYER_HEIGHT_BLEND)           \
     X(USE_LAYER_WEIGHT_STREAM)          \
     X(USE_LAYER_WETNESS)                \
-    X(USE_MACRO_VARIATION)
+    X(USE_MACRO_VARIATION)              \
+    X(VARIANT_SDF_RAYMARCH)
 
 #define ERHE_SHADER_INT(X) \
     X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)     \
@@ -562,5 +563,37 @@ void apply_shader_bool_force_masks(Shader_key& key, Shader_bool_mask force_enabl
 // 16 and 24 and does not snap for 32 and 0. Callers pass the format of the
 // shadow map texture actually created, never a requested bit count.
 [[nodiscard]] auto get_shadow_depth_bits_axis(erhe::dataformat::Format depth_format) -> uint32_t;
+
+// The environment axes of a color pass, values only (doc/erhe/shader_variants.md
+// "Environment key"); each renderer fills it from its own sources.
+class Color_pass_environment
+{
+public:
+    Light_layer_partition  light_partition       {};
+    Shader_debug           shader_debug          {Shader_debug::none};
+    Overdraw_count         overdraw              {Overdraw_count::off};
+    uint32_t               shadow_filter         {0};
+    uint32_t               shadow_bias           {0};
+    uint32_t               shadow_technique      {0};
+    uint32_t               shadow_depth_bits     {0};
+    Specular_anti_aliasing specular_anti_aliasing{Specular_anti_aliasing::off};
+    uint32_t               fp16_paths            {0};
+    uint32_t               multiview_count       {0}; // 0 single view, N >= 2 multiview
+    bool                   ddgi_enabled          {false}; // USE_DDGI: the probe volume is active
+    bool                   lightmap_enabled      {false}; // USE_LIGHTMAP: a lightmap atlas is bound
+    bool                   flat_draw_color       {false}; // FLAT_DRAW_COLOR: unlit palette color per record (a measurement mode)
+    bool                   shadow_tint_enabled   {false}; // USE_SHADOW_TINT: Light_projections::has_shadow_tint()
+};
+
+// The environment key every color pass derives its draws' keys over.
+[[nodiscard]] auto make_environment_key(const Color_pass_environment& environment) -> Shader_key;
+
+// The key of a lit raymarched SDF draw (doc/erhe/shader_variants.md "SDF raymarch"):
+// materials[0] over the environment key, VARIANT_SDF_RAYMARCH, the texture axes
+// as the union over the materials. materials is not empty; an entry may be null.
+[[nodiscard]] auto make_sdf_raymarch_key(
+    const Shader_key&                                environment_key,
+    std::span<const erhe::primitive::Material* const> materials
+) -> Shader_key;
 
 } // namespace erhe::scene_renderer

@@ -56,6 +56,7 @@ Program_interface::Program_interface(
     , material_interface {graphics_device, config.max_material_count}
     , primitive_interface{graphics_device, config.max_primitive_count}
     , pvs_layered_interface{graphics_device}
+    , sdf_raymarch_interface{graphics_device}
     , overdraw_count_block{
         graphics_device,
         erhe::graphics::Shader_resource::Block_create_info{
@@ -111,16 +112,19 @@ Program_interface::Program_interface(
             // light_control: depth_to_color.frag only.
             {.binding_point = light_control_buffer_binding_point, .type = to_binding_type(light_interface.light_control_block),  .stage_flags = Stage::fragment},
             // primitive: transforms in *.vert + material index / fields in *.frag.
+            // sdf_draw of the SDF raymarch variant shares it (both stages).
             {.binding_point = primitive_buffer_binding_point,     .type = to_binding_type(primitive_interface.primitive_block),  .stage_flags = Stage::vertex | Stage::fragment},
             // camera: clip_from_world in *.vert + camera pos/exposure in *.frag.
             {.binding_point = camera_buffer_binding_point,        .type = to_binding_type(camera_interface.camera_block),        .stage_flags = Stage::vertex | Stage::fragment},
             // cube_instance/cube_control: Cube_renderer is unused/rotted; declare
             // vertex so the binding is valid (no shader reads these today).
-            {.binding_point = cube_instance_buffer_binding_point, .type = to_binding_type(cube_interface.cube_instance_block),   .stage_flags = Stage::vertex},
+            // sdf_buffer of the SDF raymarch variant shares cube_instance (fragment).
+            {.binding_point = cube_instance_buffer_binding_point, .type = to_binding_type(cube_interface.cube_instance_block),   .stage_flags = Stage::vertex | Stage::fragment},
             {.binding_point = cube_control_buffer_binding_point,  .type = to_binding_type(cube_interface.cube_control_block),    .stage_flags = Stage::vertex},
             // joint: skinning in *.vert (erhe_skinning.glsl) only.
             {.binding_point = joint_buffer_binding_point,         .type = to_binding_type(joint_interface.joint_block),          .stage_flags = Stage::vertex},
-            // glyph: grid axis-label coverage in grid.frag only.
+            // glyph: grid axis-label coverage in grid.frag only; sdf_parameters
+            // of the SDF raymarch variant shares it.
             {.binding_point = glyph_buffer_binding_point,         .type = to_binding_type(glyph_interface.glyph_block),          .stage_flags = Stage::fragment},
             // Binding 13 (buffer_binding_points.hpp) is shared: pvs_layered, the PVS
             // bake's layered buffer (standard.frag's PVS variants, bound by the bake's
@@ -391,26 +395,46 @@ auto Program_interface::make_prototype(
     create_info.add_interface_block(&light_interface.light_shadow_world_array_block);
     create_info.add_interface_block(&light_interface.light_cluster_block);
     create_info.add_interface_block(&light_interface.light_control_block);
-    create_info.add_interface_block(&camera_interface.camera_block);
-    create_info.add_interface_block(&cube_interface.cube_instance_block);
-    create_info.add_interface_block(&cube_interface.cube_control_block);
-    create_info.add_interface_block(&primitive_interface.primitive_block);
-    create_info.add_interface_block(&joint_interface.joint_block);
-    create_info.add_interface_block(&glyph_interface.glyph_block);
     // pvs_layered and overdraw_count share binding 13 (buffer_binding_points.hpp):
     // only the PVS variants declare the layered block and only the overdraw
     // variants declare the count block; every other program keeps its source
-    // and bindings as without them, and no key carries both.
+    // and bindings as without them, and no key carries both. The SDF raymarch
+    // variant declares its blocks in place of primitive, glyph and cube_instance.
     bool declares_pvs_layered    = false;
     bool declares_overdraw_count = false;
+    bool declares_sdf_raymarch   = false;
+    bool declares_sdf_buffer     = false;
     for (const std::pair<std::string, std::string>& define : create_info.defines) {
         if ((define.first == "ERHE_VARIANT_PVS_DEPTH") || (define.first == "ERHE_VARIANT_PVS_ID")) {
             declares_pvs_layered = true;
         } else if ((define.first == "ERHE_OVERDRAW") && (define.second != "0")) {
             declares_overdraw_count = true;
+        } else if (define.first == "ERHE_VARIANT_SDF_RAYMARCH") {
+            declares_sdf_raymarch = true;
+        } else if (define.first == Sdf_raymarch_interface::c_buffer_define) {
+            declares_sdf_buffer = true;
         }
     }
     ERHE_VERIFY(!(declares_pvs_layered && declares_overdraw_count));
+    ERHE_VERIFY(!declares_sdf_buffer || declares_sdf_raymarch);
+    create_info.add_interface_block(&camera_interface.camera_block);
+    if (!declares_sdf_raymarch) {
+        create_info.add_interface_block(&cube_interface.cube_instance_block);
+    }
+    create_info.add_interface_block(&cube_interface.cube_control_block);
+    if (!declares_sdf_raymarch) {
+        create_info.add_interface_block(&primitive_interface.primitive_block);
+    }
+    create_info.add_interface_block(&joint_interface.joint_block);
+    if (declares_sdf_raymarch) {
+        create_info.add_interface_block(&sdf_raymarch_interface.sdf_draw_block);
+        create_info.add_interface_block(&sdf_raymarch_interface.sdf_parameters_block);
+        if (declares_sdf_buffer) {
+            create_info.add_interface_block(&sdf_raymarch_interface.sdf_buffer_block);
+        }
+    } else {
+        create_info.add_interface_block(&glyph_interface.glyph_block);
+    }
     if (declares_pvs_layered) {
         create_info.add_interface_block(&pvs_layered_interface.pvs_layered_block);
     }
@@ -429,6 +453,10 @@ auto Program_interface::make_prototype(
         }
     };
 
+    // The caller's own stages (a string source) take the place of the files.
+    if (!create_info.shaders.empty()) {
+        return erhe::graphics::Shader_stages_prototype{graphics_device, create_info};
+    }
     for (const std::filesystem::path& shader_path : config.shader_paths) {
         const std::filesystem::path cs_path = shader_path / std::filesystem::path(create_info.name + ".comp");
         const std::filesystem::path fs_path = shader_path / std::filesystem::path(create_info.name + ".frag");

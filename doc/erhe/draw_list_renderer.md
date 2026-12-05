@@ -210,7 +210,8 @@ Requirements following from this:
   compile. Cache key for the resolved stages: (list identity x purpose
   sub-variant x view config x environment configuration).
 - R18: `Draw_list_scene` holds one **environment configuration**
-  (`Color_environment`) for the color purpose: light-count partition plus the
+  (`Draw_color_parameters::environment`, a `Color_pass_environment` compared by
+  its key, doc/erhe/shader_variants.md "Environment key") for the color purpose: light-count partition plus the
   shadow settings of the graphics preset. The shadow purpose has no environment
   configuration: its only varying input, distance technique on / off, is
   expressed as the caller-selected sub-variant of R4a. Changing the
@@ -1579,7 +1580,7 @@ Draw_list_key
 ```
 
 Environment is not in the key (R21). The resolution configuration is
-`Color_environment` (light partition plus shadow settings, R18), the view config
+`Color_pass_environment` (light partition plus shadow settings, R18), the view config
 (multiview count, R19), the color sub-variant {standard, depth_only} (the
 depth-only color sub-variant) and the shadow sub-variant {depth_only,
 depth_only_distance, cube} (R4a).

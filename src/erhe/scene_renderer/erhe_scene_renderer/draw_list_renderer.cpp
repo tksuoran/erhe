@@ -81,7 +81,7 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
     Scene_pass_resources::Pass_state pass_state = m_pass_resources.begin_pass(base, parameters.debug_joint_indices, parameters.debug_joint_colors, parameters.debug_target_joint);
 
     // Environment (R18): recomputed per pass, compared inside draw_color.
-    Color_environment environment{};
+    Color_pass_environment environment{};
     environment.light_partition   = get_light_layer_partition(base);
     environment.shadow_filter     = parameters.shadow_filter;
     environment.shadow_bias       = parameters.shadow_bias;

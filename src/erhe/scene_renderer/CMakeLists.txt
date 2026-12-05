@@ -65,6 +65,8 @@ erhe_target_sources_grouped(
     erhe_scene_renderer/pvs_layers.hpp
     erhe_scene_renderer/scene_renderer_log.cpp
     erhe_scene_renderer/scene_renderer_log.hpp
+    erhe_scene_renderer/sdf_raymarch_interface.cpp
+    erhe_scene_renderer/sdf_raymarch_interface.hpp
     erhe_scene_renderer/shader_key.cpp
     erhe_scene_renderer/shader_key.hpp
     erhe_scene_renderer/shader_variant_cache.cpp

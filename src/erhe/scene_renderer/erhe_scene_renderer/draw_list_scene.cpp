@@ -360,36 +360,6 @@ auto c_str(const Pvs_sub_variant sub_variant) -> const char*
     }
 }
 
-auto Color_environment::operator==(const Color_environment& other) const -> bool
-{
-    // Equal when the keys are: the resolutions depend on the key only, and
-    // in clustered mode the per type light counts never reach it, so a light
-    // edit that keeps the key keeps every cached resolution.
-    return make_environment_key() == other.make_environment_key();
-}
-
-auto Color_environment::make_environment_key() const -> Shader_key
-{
-    // Mirrors the environment key built in Forward_renderer::render():
-    // light counts per type, shadow axes, SHADER_DEBUG = 0 (the debug mode
-    // is a view property, Draw_color_parameters::shader_debug, applied per
-    // resolution in resolve_color_stages()).
-    Shader_key key{};
-    set_light_partition_axes(key, light_partition);
-    key.set(Shader_int::SHADER_DEBUG,                             0u);
-    key.set(Shader_int::SHADOW_FILTER,                            shadow_filter);
-    key.set(Shader_int::SHADOW_BIAS,                              shadow_bias);
-    key.set(Shader_int::SHADOW_TECHNIQUE,                         shadow_technique);
-    key.set(Shader_int::SHADOW_DEPTH_BITS,                        shadow_depth_bits);
-    key.set(Shader_int::SPECULAR_ANTI_ALIASING,                   static_cast<uint32_t>(specular_anti_aliasing));
-    key.set(Shader_int::FP16_PATHS,                               fp16_paths);
-    key.set(Shader_bool::USE_DDGI,                                ddgi_enabled);
-    key.set(Shader_bool::USE_LIGHTMAP,                            lightmap_enabled);
-    key.set(Shader_bool::FLAT_DRAW_COLOR,                         flat_draw_color);
-    key.set(Shader_bool::USE_SHADOW_TINT,                         shadow_tint_enabled);
-    return key;
-}
-
 Draw_list_scene::Draw_list_scene(const Draw_list_scene_create_info& create_info)
     : m_material_set           {create_info.material_set_create_info}
     , m_mesh_memory            {*create_info.mesh_memory}
@@ -2477,12 +2447,16 @@ auto Draw_list_scene::get_resolutions(const std::size_t draw_list_index, const D
     return resolutions;
 }
 
-void Draw_list_scene::set_color_environment(const Color_environment& environment)
+void Draw_list_scene::set_color_environment(const Color_pass_environment& environment)
 {
-    if (m_color_environment_set && (m_color_environment == environment)) {
+    // Compared by key: the resolutions depend on the key only, and in
+    // clustered mode the per type light counts never reach it, so a light
+    // edit that keeps the key keeps every cached resolution.
+    const Shader_key environment_key = make_environment_key(environment);
+    if (m_color_environment_set && (m_color_environment_key == environment_key)) {
         return;
     }
-    m_color_environment     = environment;
+    m_color_environment_key = environment_key;
     m_color_environment_set = true;
     ++m_color_environment_change_count;
     // R18/R21: only cached resolutions change - never list contents.
@@ -2546,7 +2520,7 @@ auto Draw_list_scene::resolve_color_stages(
     // primitive key never sets those axes when SHADER_DEBUG == 0), multiview
     // axis per view configuration, blending mode from the primitive key.
     Shader_key       key = draw_list.key.primitive_key;
-    const Shader_key env = m_color_environment.make_environment_key();
+    const Shader_key& env = m_color_environment_key;
     key.bool_mask |= env.bool_mask;
     for (std::size_t i = 0, end = key.int_values.size(); i < end; ++i) {
         if (env.int_values[i] != 0u) {

@@ -42,4 +42,13 @@ namespace erhe::scene_renderer {
 // (ERHE_OVERDRAW, res/shaders/erhe_overdraw.glsl).
 #define overdraw_count_buffer_binding_point 13
 
+// The blocks of VARIANT_SDF_RAYMARCH (Sdf_raymarch_interface) take the points
+// of storage blocks that variant does not declare (primitive, glyph, cube
+// instance); make_prototype() leaves those out of its programs. All three are
+// storage blocks, as the displaced ones, so each layout entry keeps its
+// binding type on every backend.
+#define sdf_draw_buffer_binding_point       3
+#define sdf_parameters_buffer_binding_point 8
+#define sdf_buffer_binding_point            5
+
 } // namespace erhe::scene_renderer

@@ -16,6 +16,11 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: `resolve_glsl_include()`; `Glsl_file_loader` resolves includes exactly as `Glsl_includer` does
   (`doc/erhe/graphics.md` "Shader includes").
 - `erhe::sdf`: `Sdf_glsl_emitter::find_library_function()`.
+- `erhe::scene_renderer`: `Shader_bool::VARIANT_SDF_RAYMARCH`; `Color_pass_environment`, `make_environment_key()`,
+  `make_sdf_raymarch_key()`; `Sdf_raymarch_interface` and `Program_interface::sdf_raymarch_interface`;
+  `sdf_draw_buffer_binding_point` (3), `sdf_parameters_buffer_binding_point` (8), `sdf_buffer_binding_point` (5);
+  `Program_interface::make_prototype()` uses the caller's `create_info.shaders` when not empty
+  (`doc/erhe/shader_variants.md` "SDF raymarch").
 - `erhe::sdf`: descriptor `sdf3d_color` (group "Material id", int parameter `id` 0..7) sets the material id of its
   input and passes distance and bounds through (`doc/erhe/sdf.md`).
 - `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a
@@ -606,6 +611,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::scene_renderer`: `Color_environment`; `Draw_color_parameters::environment` and
+  `Draw_list_scene::set_color_environment()` take `Color_pass_environment`.
 - `erhe::voxel`: `get_function_auto_box()`; the editor's `make_sdf_box_plan()` is the one auto box.
 - `erhe::terrain`: the single carried value of smudge - `update_smudge_height()`, `update_smudge_weights()`,
   `Surface_dab::smudge_weights` and the smudge role of `Brush_dab::reference_height` (replaced by the carried

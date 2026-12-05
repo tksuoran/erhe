@@ -61,44 +61,6 @@ class Primitive_buffer;
 class Pvs_gpu_database;
 class Shader_variant_cache;
 
-// Environment configuration of the color purpose (R18): the pass-derived
-// Shader_key components that are identical for every color pass of a scene in
-// a frame. Recomputed cheaply by the caller per pass and compared; a change
-// invalidates the cached color resolutions of every list.
-class Color_environment
-{
-public:
-    Light_layer_partition light_partition{};
-    uint32_t              shadow_filter    {0};
-    uint32_t              shadow_bias      {1};
-    uint32_t              shadow_technique {0};
-    uint32_t              shadow_depth_bits{0};
-    Specular_anti_aliasing specular_anti_aliasing{Specular_anti_aliasing::normal_kernel};
-    uint32_t              fp16_paths       {0};
-    // DDGI (doc/editor/ddgi.md phase 6): whether the probe volume is active
-    // this frame. Toggling it changes the shader variant of every color
-    // draw, so it belongs in the environment the cached resolutions key on.
-    bool                  ddgi_enabled     {false};
-    // Whether a lightmap atlas is bound this frame (the USE_LIGHTMAP axis):
-    // without one no draw compiles the lightmap varyings or sampling.
-    bool                  lightmap_enabled {false};
-    // The FLAT_DRAW_COLOR axis: every color draw writes an unlit palette
-    // color picked by its primitive record index (standard.frag), no
-    // texture, light or shadow map reads. A measurement mode.
-    bool                  flat_draw_color  {false};
-    // The USE_SHADOW_TINT axis: the pass's Light_projections carry shadow
-    // tint maps (Light_projections::has_shadow_tint()).
-    bool                  shadow_tint_enabled{false};
-
-    // Equal when make_environment_key() is (the cached resolutions depend on
-    // the key only).
-    [[nodiscard]] auto operator==(const Color_environment& other) const -> bool;
-    // The environment Shader_key exactly as Forward_renderer::render() builds
-    // it (light counts, shadow axes; SHADER_DEBUG 0), before the multiview
-    // axis is added per view configuration.
-    [[nodiscard]] auto make_environment_key() const -> Shader_key;
-};
-
 // Everything draw_color() needs beyond what the lists carry (R6/R7/R8/R8a).
 // Not the material set: that is this scene's own (R8a as amended), reached
 // through get_material_set() by the pass that binds it.
@@ -139,7 +101,10 @@ public:
     // disabled), which takes precedence
     // (erhe::graphics::Base_render_pipeline::get_pipeline_for()).
     Color_sub_variant                       sub_variant         {Color_sub_variant::standard};
-    Color_environment                       environment         {};
+    // The pass-derived environment axes, identical for every color pass of a
+    // scene in a frame (R18); shader_debug, overdraw and multiview_count stay
+    // at their defaults (the members above carry them per pass).
+    Color_pass_environment                  environment         {};
     // The culling view of this pass (Draw_list_scene::add_cull_view() of
     // the view frustum's inward-facing world-space planes,
     // erhe::math::extract_frustum_planes()): entries whose world AABB lies
@@ -1464,7 +1429,7 @@ private:
     auto resolve_color_stages (Draw_list_resolutions& resolutions, const Draw_list& draw_list, uint16_t multiview_count, Overdraw_count overdraw, Shader_debug shader_debug, Color_sub_variant sub_variant) -> const erhe::graphics::Reloadable_shader_stages*;
     auto resolve_shadow_stages(Draw_list_resolutions& resolutions, const Draw_list& draw_list, Shadow_sub_variant sub_variant) -> const erhe::graphics::Reloadable_shader_stages*;
     auto resolve_pvs_stages   (Draw_list_resolutions& resolutions, const Draw_list& draw_list, Pvs_sub_variant sub_variant) -> const erhe::graphics::Reloadable_shader_stages*;
-    void set_color_environment(const Color_environment& environment);
+    void set_color_environment(const Color_pass_environment& environment);
     // Where a pass's draw commands come from (draw_list_chunks()).
     enum class Draw_command_source : uint8_t
     {
@@ -1910,7 +1875,7 @@ private:
     // Render phase (render thread) state: the resolution cache, one per list
     // index, and the color environment it was resolved against.
     std::vector<Draw_list_resolutions>                               m_resolutions;
-    Color_environment                                                m_color_environment{};
+    Shader_key                                                       m_color_environment_key{};
     bool                                                             m_color_environment_set{false};
 
     // Render phase (render thread) culling state of the frame being
