@@ -524,12 +524,13 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   including a parameter-UBO case that proves a value edit needs no recompile).
   Run via ctest or the executable directly from a `build_tests*` tree, per the
   `doc/testing.md`.
-- **Headless end-to-end**: `scripts/texture_graph_smoke_test.py` against the
-  headless Vulkan editor build over the in-editor MCP server, including
-  `texture_graph_export_png` pixel assertions and `capture_screenshot` visual
-  checks. Its `NODE_SPECS` table must gain a row (pins + default parameters)
-  for every new node type, which is what keeps the "all N node types present"
-  check honest.
+- **Headless end-to-end**: `scripts/texture_graph_smoke_test.py --editor <path>`
+  launches its own headless editor (`doc/testing.md` "Verify scripts"; `--port <n>`
+  drives an editor someone else launched instead) and runs over the in-editor
+  MCP server, including `texture_graph_export_png` pixel assertions and
+  `capture_screenshot` visual checks. Its "all node types" checks compare with
+  `texture_graph_list_node_types`; `NODE_SPECS` holds the pins and default
+  parameters of the nodes it listed before the descriptor nodes and gains no row.
 - **Per-node checks**: `scripts/texture_graph_node_verify.py --editor <path>`
   launches its own headless editor (`doc/testing.md` "Verify scripts"), lists
   the node types with the MCP tool `texture_graph_list_node_types` and checks

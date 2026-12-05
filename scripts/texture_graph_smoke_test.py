@@ -15,8 +15,13 @@ creating + selecting a fresh Graph_texture asset (fresh_graph()); persistence
 is scene save/load, covered by section_graph_texture_asset. Prints a
 structured PASS/FAIL report and exits non-zero on any failure.
 
-Assumes the editor is already running with the MCP server reachable on
-127.0.0.1:<--port> (default 3743, like scripts/geometry_nodes_smoke_test.py).
+Launches its own headless editor through prepared_asset_verify.Editor
+(--editor <path>; doc/testing.md "Verify scripts") and stops it by pid. With
+--port <n> it drives an editor someone else launched instead (nothing is
+launched or stopped). Waits read editor frames (the wait_frames tool), never
+wall time. The "all node types" checks compare with
+texture_graph_list_node_types; NODE_SPECS holds only the default-parameter
+rows of the nodes listed there.
 --only <name>[,<name>...] runs the named sections (section_ prefix optional). Texture
 graph evaluation is synchronous (doc/editor/texture_graph.md decision 8), so a
 get_texture_graph after a mutation reads settled state with no async barrier.
@@ -32,11 +37,14 @@ import urllib.request
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from erhe_mcp import wait_for_save  # noqa: E402
+from erhe_mcp import McpClient, wait_for_save  # noqa: E402
+from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 
+DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.platform == "win32" else "build_ninja_linux_vulkan_headless/bin/editor"
 PORT = 3743
-LOG_PATH = pathlib.Path("logs/log.txt")
-TMP_DIR = pathlib.Path("logs/texgraph_smoke")
+LOG_PATH = pathlib.Path(REPO_ROOT) / "logs" / "log.txt"
+TMP_DIR = pathlib.Path(REPO_ROOT) / "logs" / "texgraph_smoke"
+CLIENT = None
 RESULTS = []
 
 
@@ -44,9 +52,7 @@ RESULTS = []
 
 def rpc(method, params, timeout=180):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{PORT}/mcp", data=body, headers={"Content-Type": "application/json"}
-    )
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}/mcp", data=body, headers=CLIENT.headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -66,6 +72,15 @@ def call_once(tool, args=None, timeout=180):
         return text
 
 
+def wait_frames(frames=1):
+    """Yield for editor frames; a busy server just ends the yield early."""
+    try:
+        call_once("wait_frames", {"frames": frames})
+    except RuntimeError as error:
+        if not is_busy_error(error):
+            raise
+
+
 def is_busy_error(error):
     text = str(error)
     return ("Request timed out" in text) or ("Server busy" in text)
@@ -82,7 +97,7 @@ def call(tool, args=None, timeout=180, deadline_s=300):
         except RuntimeError as error:
             if not is_busy_error(error) or (time.time() > deadline):
                 raise
-            time.sleep(2.0)
+            wait_frames(10)
 
 
 def mutate(tool, args=None, deadline_s=300):
@@ -100,7 +115,7 @@ def mutate(tool, args=None, deadline_s=300):
             except RuntimeError as poll_error:
                 if not is_busy_error(poll_error) or (time.time() > deadline):
                     raise
-                time.sleep(2.0)
+                wait_frames(10)
 
 
 def call_expect_error(tool, args=None):
@@ -239,7 +254,7 @@ def wait_for_scene(scene_name, tries=50):
         scenes = call("list_scenes").get("scenes", [])
         if any(s.get("name") == scene_name for s in scenes):
             return True
-        time.sleep(0.2)
+        wait_frames(1)
     return False
 
 
@@ -406,8 +421,16 @@ NODE_SPECS = {
 
 # ---------------------------------------------------------------- sections
 
+def listed_node_types():
+    """The node types of texture_graph_list_node_types (descriptor and bespoke)."""
+    return {t["type"] for t in call("texture_graph_list_node_types")["types"]}
+
+
 def section_every_node_type():
     S = "node-types"
+    listed = listed_node_types()
+    unlisted = sorted(set(NODE_SPECS) - listed)
+    check(S, "every NODE_SPECS row is a listed node type", not unlisted, f"unlisted={unlisted}")
     fresh_graph()
     ids = {}
     for type_name, (in_types, out_types, defaults) in NODE_SPECS.items():
@@ -417,7 +440,7 @@ def section_every_node_type():
         check(S, f"{type_name} add returns an id", node_id is not None, f"result={result}")
 
     graph = get_graph()
-    check(S, f"all {len(NODE_SPECS)} node types present in graph", len(graph["nodes"]) == len(NODE_SPECS),
+    check(S, f"all {len(NODE_SPECS)} NODE_SPECS node types present in graph", len(graph["nodes"]) == len(NODE_SPECS),
           f"count={len(graph['nodes'])}")
 
     for type_name, (in_types, out_types, defaults) in NODE_SPECS.items():
@@ -1170,7 +1193,7 @@ def section_deterministic_patterns():
     # one side of that pair cannot silently mirror buffered subtrees.
     buffered = add_node("buffer")["id"]
     connect(pattern, 0, buffered, 0)
-    time.sleep(1.0)
+    wait_frames(60)
     got_buffered = image(buffered, "orientation_buffered", size=8)
     if (got is None) or (got_buffered is None):
         check(S, "buffered y-ramp exports", False)
@@ -1296,8 +1319,8 @@ def section_add_all():
     """"Add all": one node of every palette type, grid-laid, one undo step.
 
     Same path as the canvas background context menu item. The node count is
-    asserted against NODE_SPECS, so a node type registered without a smoke-test
-    row (or vice versa) fails here rather than silently drifting. The undo /
+    asserted against texture_graph_list_node_types, so a node type missing
+    from the palette (or the list) fails here rather than silently drifting. The undo /
     redo assertions are the point of the compound operation: backing the batch
     out must take ONE undo, not one per node.
     """
@@ -1306,7 +1329,8 @@ def section_add_all():
     check(S, "graph starts empty", len(get_graph()["nodes"]) == 0)
 
     result = call("texture_graph_add_all")
-    expected = len(NODE_SPECS)
+    listed = listed_node_types()
+    expected = len(listed)
     check(S, f"add_all reports {expected} nodes added",
           isinstance(result, dict) and (result.get("added") == expected),
           f"result={result} expected={expected}")
@@ -1314,9 +1338,9 @@ def section_add_all():
           f"count={len(get_graph()['nodes'])}")
 
     types_present = {node["type"] for node in get_graph()["nodes"]}
-    missing = sorted(set(NODE_SPECS) - types_present)
-    extra   = sorted(types_present - set(NODE_SPECS))
-    check(S, "canvas node types match NODE_SPECS exactly", (not missing) and (not extra),
+    missing = sorted(listed - types_present)
+    extra   = sorted(types_present - listed)
+    check(S, "canvas node types match the node type list exactly", (not missing) and (not extra),
           f"missing={missing} extra={extra}")
 
     undo_before = undo_depth()
@@ -1676,7 +1700,7 @@ def section_new_filters():
           f"min={min(reds)} max={max(reds)} mean={sum(reds) / len(reds):.1f}")
 
 
-def export_png_retry(node_id, path, size=16, output_slot=0, tries=25, delay=0.3):
+def export_png_retry(node_id, path, size=16, output_slot=0, tries=120, frames=5):
     """Export, retrying while a sampled buffer has not produced its texture yet.
 
     A buffer renders its texture during the editor frame; the first export right
@@ -1688,7 +1712,7 @@ def export_png_retry(node_id, path, size=16, output_slot=0, tries=25, delay=0.3)
             return export_png(node_id, path, size=size, output_slot=output_slot)
         except RuntimeError as error:
             last = error
-            time.sleep(delay)
+            wait_frames(frames)
     raise last
 
 
@@ -1882,7 +1906,7 @@ def section_material_output():
         ts = texture_slots()
         if ts.get("base_color", {}).get("texture_id") is not None:
             break
-        time.sleep(0.5)
+        wait_frames(30)
 
     def has_tex(name):
         return ts.get(name, {}).get("texture_id") is not None
@@ -2068,11 +2092,11 @@ def main():
         section_graph_texture_asset,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
-    parser.add_argument("--port", type=int, default=3743)
+    parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")
+    parser.add_argument("--port", type=int, default=0, help="drive an editor someone else launched on this port; none is launched or stopped")
     parser.add_argument("--only", default="", help="comma separated section names")
     args = parser.parse_args()
-    global PORT
-    PORT = args.port
+    global PORT, CLIENT
     if args.only:
         wanted = {name if name.startswith("section_") else f"section_{name}" for name in args.only.split(",")}
         unknown = wanted - {section.__name__ for section in sections}
@@ -2080,19 +2104,32 @@ def main():
             print(f"unknown sections: {sorted(unknown)}")
             return 2
         sections = [section for section in sections if section.__name__ in wanted]
-    for section in sections:
-        print(f"\n=== {section.__name__} ===")
-        try:
-            section()
-        except Exception as error:  # keep sweeping; report the wreck
-            check(section.__name__, "section completed without exception", False, repr(error))
-
+    editor = None
+    if args.port != 0:
+        PORT = args.port
+        CLIENT = McpClient(PORT)
+    else:
+        editor = Editor(args.editor)
+        CLIENT = editor.client
+        PORT = int(CLIENT.url.rsplit(":", 1)[1].split("/")[0])
     try:
-        fresh_graph()
-        get_graph()
-        call("capture_screenshot", {"path": "logs/texgraph_smoke_final.png"})
-    except RuntimeError as error:
-        print(f"  (final screenshot skipped: {error})")
+        for section in sections:
+            print(f"\n=== {section.__name__} ===")
+            try:
+                section()
+            except Exception as error:  # keep sweeping; report the wreck
+                check(section.__name__, "section completed without exception", False, repr(error))
+
+        try:
+            fresh_graph()
+            get_graph()
+            call("capture_screenshot", {"path": "logs/texgraph_smoke_final.png"})
+        except RuntimeError as error:
+            print(f"  (final screenshot skipped: {error})")
+
+    finally:
+        if editor is not None:
+            editor.stop()
 
     print("\n===== SUMMARY =====")
     failed = [r for r in RESULTS if not r[2]]

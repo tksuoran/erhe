@@ -823,7 +823,7 @@ carrying 1,000 items.
   `brush_geometry_queue_soak.py`, `usd_wg_asset_survey.py`. Scripts that
   drive an editor someone else started also sleep on editor waits:
   `scene_roundtrip_verify.py`, `geometry_nodes_smoke_test.py`,
-  `test_editor_mcp.py`, `texture_graph_smoke_test.py`, `overdraw_verify.py`,
+  `test_editor_mcp.py`, `overdraw_verify.py`,
   `rc_texel_verify.py`, `occlusion_wall_check.py`,
   `geometry_graph_zoom_harness.py`, `physics_drag_joint_sweep.py`,
   `content_draws_verify.py`,
