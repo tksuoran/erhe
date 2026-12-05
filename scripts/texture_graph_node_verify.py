@@ -98,6 +98,20 @@ STANDARD_SOURCES = {
     "sdf2d": ("sdcircle",     "sdf2d", None),
     "fill":  ("bricks",       "fill",  None),
 }
+
+
+def weave_parameters(variant):
+    """Narrow strands, so about half the texels are strand and the other half gap."""
+    return {"width_x": 0.5, "width_y": 0.5}
+
+
+# "<node>": input value type -> standard source replacing STANDARD_SOURCES for that node's inputs.
+# Weave has sharp-edged strands; edge_detect_1 - _3 saturate on the smooth noise.
+SOURCE_OVERRIDES = {
+    "edge_detect_1": {"rgb": ("weave", "f", weave_parameters)},
+    "edge_detect_2": {"rgb": ("weave", "f", weave_parameters)},
+    "edge_detect_3": {"rgb": ("weave", "f", weave_parameters)},
+}
 # Check 0: the first channel of a standard source's 64 x 64 export.
 SOURCE_MIN_AT_MOST  = 0.1
 SOURCE_MAX_AT_LEAST = 0.9
@@ -162,7 +176,6 @@ OUTPUT_SAME_OK = {
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {
     "decompose:3":     "the alpha of the rgb standard source is 1",
-    "edge_detect_1:0": "saturates on the smooth noise source; N6 - N8 add a sharp-edged source (doc/plans/texture_graph.md)",
 }
 # "<node>:<parameter>": every value of the enum gives the same image in the connected state.
 ENUM_SAME_OK = {
@@ -411,11 +424,12 @@ class Session:
         })
         return error
 
-    def source(self, value_type, variant):
+    def source(self, value_type, variant, node_type=""):
         """(node id, output slot) of variant `variant` of the standard source of value_type, or an error text."""
-        if value_type not in STANDARD_SOURCES:
+        standard = SOURCE_OVERRIDES.get(node_type, {}).get(value_type, STANDARD_SOURCES.get(value_type))
+        if standard is None:
             return f"no standard source for type {value_type}"
-        node_type, output_type, make_parameters = STANDARD_SOURCES[value_type]
+        node_type, output_type, make_parameters = standard
         if (make_parameters is None) and (variant > 0):
             return f"standard source {node_type} has one variant, and the node has a second {value_type} input"
         key = (node_type, variant)
@@ -634,10 +648,10 @@ def run_node(session, info, results, reference, recorded, sheet_rows):
         sources = []
         variant_count = {}
         for pin in inputs:
-            source_type = STANDARD_SOURCES.get(pin["type"], (pin["type"],))[0]
+            source_type = SOURCE_OVERRIDES.get(node_type, {}).get(pin["type"], STANDARD_SOURCES.get(pin["type"], (pin["type"],)))[0]
             variant = variant_count.get(source_type, 0)
             variant_count[source_type] = variant + 1
-            sources.append(session.source(pin["type"], variant))
+            sources.append(session.source(pin["type"], variant, node_type))
         changed_outputs = set()
         for slot, pin in enumerate(inputs):
             source = sources[slot]
