@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| 2D SDF operators (11) | `sdboolean_v`, `sdsmoothboolean_v`, `sdroundedshape`, `sdannularshape`, `sdmorph`, `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `sdshow`, `sdshow2` | `sdf2d`; arity 1 | N8 |
 | Fill consumers (11) | `fill_to_position2`, `fill_to_size2`, `fill_to_color2`, `fill_to_random_grey2`, `fill_to_random_color3`, `fill_to_uv2`, `fill_to_orientation2`, `fill_to_gradient2`, `fill_select`, `fill_to_rgba`, `rgba_to_fill` | `fill` | N9 |
 | Brick variants (6) | `bricks_uneven2_2`, `bricks_uneven3_2`, `bricks_uneven4`, `skewed_bricks`, `skewed_uneven_bricks`, `custom_tiles` | `fill`; `sdf2d` and `instance` (`custom_tiles`) | N10 |
 | Newer versions with fill outputs (3, and `cairo`) | `bricks3`, `beehive2`, `voronoi2`; `cairo` generated again with its `fill` output | `fill`; rule D15 | N11 |
@@ -172,7 +171,6 @@ unit of "Units" that ports the entry.
 | Warp, morphology and Kuwahara compounds (6) | `warp_dilation3`, `multi_warp2`, `morphology3`, `classic_kuwahara`, `anisotropic_kuwahara`, `generalized_kuwahara` | groups, buffer options; N1's `pack_*`, N16's blurs | N18 |
 | Noise composites (3) | `dirt`, `directional_noise`, `clouds_noise2` (26, 53 and 63 inner nodes) | groups, buffer options, variations; N5's `fbm` bases | N19 |
 | Iterating compounds (5) | `fill2`, `fill_from_colors`, `sd_mask_to_sdf`, `auto_tones`, `symmetric_nearest_neighbor` | iteration, groups, `fill`, `sdf2d`, float buffers | N20 |
-| Engine nodes (1) | `iterate_buffer` | iteration | E3 |
 | Deferred or left out by R1 (17) | `text`, `custom`, `pixels`, `pixels_smooth`, `controlled_variations`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
 
 That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
@@ -444,14 +442,12 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
-| E3 | D10 | `nodes/texture_iterate_node.*`, the factory, `texture_graph_compose.*`, `texture_renderer.*`, the window's remove path | L | `opus` | E2 |
 | E4 | D11, D12 without the window UI: the nodes, the asset format, flattening, MCP, serialization, undo | `nodes/texture_group_node.*`, `texture_graph_compose.*`, `graph_texture_serialization.*`, the factory, `src/editor/mcp/` | L | `opus` | E3 |
-| E5 | The group UI: the file toolbar for group assets, "Expose parameter" on a node parameter, the interface and parameter list panel | `texture_graph_window.*`, `texture_graph_properties.*` | M | `opus` | E4 |
+| E5 | The group UI: the file toolbar for group assets (new: the geometry graph window has none, though D11 cites one), "Expose parameter" on a node parameter, the interface and parameter list panel | `texture_graph_window.*`, `texture_graph_properties.*` | M | `opus` | E4 |
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N8 | 2D SDF operators | stem `sdf_operators` | M | `sonnet` | T3 |
-| N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
+| N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3, N11 (the node check's `fill` source is the fill output of `bricks`) |
 | N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
 | N12, N13 | Tilers, variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stems `tilers`, `variations` (`kaleidoscope2` in `transforms`) | M each | `sonnet` | T4 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
@@ -472,10 +468,9 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 10 | E3 | N8 | |
-| 11 | E4 | N9 | |
-| 12 | E5 | N10 | |
-| 13 | E6 | N11 | |
+| 11 | E4 | N11 | |
+| 12 | E5 | N9 | |
+| 13 | E6 | N10 | |
 | 14 | T5 | N12 | |
 | 15 | E7 | N13 | K2 |
 | 16 | N15 | N16 | K3 |
@@ -654,12 +649,14 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, E2, N1 - N7, G1 (144
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E3, N1 - N8, G1 (157
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; the stems of N5 - N7 pass
-their checks). Next: E3 (lane A) and N8 (lane B), both running, then the
-lanes from step 11; T5 has every dependency met and can start beside
-them. Open points for the user, not blocking: the image node samples an sRGB
+of 651 on the Metal headless tree before N5; the stems of N5 - N8 pass
+their checks). Next: E4 (lane A) and N11 (lane B), both running, then the
+lanes from step 12; T5 has every dependency met and can start beside
+them. Open points for the user, not blocking: an iteration zone in 16-bit
+float drifts on Metal, whose float16 writes round toward zero (50
+iterations of +0.1 give 4.96; 32-bit float is exact); the image node samples an sRGB
 texture decoded to linear, as a material slot reads it, where Material
 Maker reads an image's stored values (E2); an image node whose texture
 comes back to the library (a redo, an import) while the node is not drawn
