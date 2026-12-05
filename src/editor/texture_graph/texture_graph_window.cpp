@@ -615,7 +615,8 @@ void Texture_graph_window::build_palette()
         const std::string label = descriptor->label.empty() ? descriptor->name : descriptor->label;
         category.entries.push_back(Palette_entry{.type_name = descriptor->name, .label = label});
     }
-    // The buffer node is a descriptor-less render-to-texture cut point.
+    // The image and buffer nodes are descriptor-less sampler sources.
+    find_or_add_category("Generators").entries.push_back(Palette_entry{.type_name = "image", .label = "Image"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = "buffer", .label = "Buffer"});
 
     // The sink nodes have no descriptor; list them in their own category last.

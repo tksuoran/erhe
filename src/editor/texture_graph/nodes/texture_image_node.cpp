@@ -1,0 +1,178 @@
+#include "texture_graph/nodes/texture_image_node.hpp"
+
+#include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_payload.hpp"
+#include "texture_graph/texture_renderer.hpp"
+
+#include "app_context.hpp"
+#include "app_message_bus.hpp"
+#include "app_scenes.hpp"
+#include "content_library/content_library.hpp"
+#include "scene/scene_root.hpp"
+
+#include "erhe_graphics/texture.hpp"
+#include "erhe_texgen/value_type.hpp"
+
+#include <imgui/imgui.h>
+#include <nlohmann/json.hpp>
+
+namespace editor {
+
+Texture_image_node::Texture_image_node(App_context& context)
+    : Texture_graph_node{"Image"}
+    , m_context         {context}
+{
+    make_output_pin(Texture_pin_key::rgba, "rgba");
+}
+
+auto Texture_image_node::is_sampler_source() const -> bool
+{
+    return true;
+}
+
+auto Texture_image_node::get_sampled_texture() const -> const erhe::graphics::Texture*
+{
+    return m_texture.get();
+}
+
+auto Texture_image_node::get_target_options() const -> Texture_target_options
+{
+    // Mip levels are used when the texture has them (Texture_renderer::get_sampler).
+    return Texture_target_options{
+        .format = Texture_target_format::unorm8,
+        .filter = Texture_target_filter::linear,
+        .mipmap = Texture_target_mipmap::generated
+    };
+}
+
+void Texture_image_node::resolve()
+{
+    if (m_texture || m_texture_name.empty() || (m_context.app_scenes == nullptr)) {
+        return;
+    }
+    // Only the hosting scene's library, and only while that scene is open (doc/editor/coding_rules.md).
+    erhe::Item_host* const host = get_item_host();
+    if ((host == nullptr) || !m_context.app_scenes->is_host_registered(host)) {
+        return;
+    }
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
+    const std::shared_ptr<Content_library> library = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+    if (!library) {
+        return;
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
+    for (const std::shared_ptr<erhe::graphics::Texture>& texture : library->get_all<erhe::graphics::Texture>()) {
+        // A hidden texture is a graph bake, internal to its Graph Texture.
+        if (texture->is_shown_in_ui() && (texture->get_name() == m_texture_name)) {
+            set_texture(texture);
+            return;
+        }
+    }
+}
+
+void Texture_image_node::set_texture(const std::shared_ptr<erhe::graphics::Texture>& texture)
+{
+    m_texture = texture;
+    if (!m_texture || m_subscribed || (m_context.app_message_bus == nullptr)) {
+        return;
+    }
+    // Weak, so a message dispatched while the node is being released does not reach a dead node.
+    const std::weak_ptr<erhe::graph::Node> weak_node = node_from_this();
+    m_items_removed_subscription = m_context.app_message_bus->items_removed.subscribe(
+        [weak_node](Items_removed_message& message) {
+            const std::shared_ptr<erhe::graph::Node> node = weak_node.lock();
+            if (node) {
+                static_cast<Texture_image_node*>(node.get())->on_items_removed(message);
+            }
+        }
+    );
+    m_subscribed = true;
+}
+
+void Texture_image_node::on_items_removed(Items_removed_message& message)
+{
+    if (m_texture && message.removed->lookup.contains(m_texture.get())) {
+        m_texture_name = m_texture->get_name(); // kept, so the texture resolves again when it comes back
+        m_texture.reset();
+        mark_dirty();
+    }
+}
+
+void Texture_image_node::on_removed_from_graph()
+{
+    // A removed node waits in the undo history; it must not keep the texture alive there.
+    m_texture.reset();
+    m_preview_texture.reset();
+}
+
+void Texture_image_node::evaluate(Texture_graph&)
+{
+    resolve();
+    // Without a texture the output has no producer: links from it read as unconnected.
+    Texture_payload payload{};
+    if (m_texture) {
+        payload.source_node  = this;
+        payload.output_index = 0;
+        payload.value_type   = erhe::texgen::Value_type::rgba;
+    }
+    set_output(0, payload);
+}
+
+void Texture_image_node::render_products(App_context& context, Texture_renderer& renderer)
+{
+    if (!m_texture) {
+        m_preview_texture.reset();
+        return;
+    }
+    const Texture_compose_dag dag = build_texture_compose_dag(*this, 0);
+    static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
+}
+
+void Texture_image_node::imgui()
+{
+    // Retry of a missing texture while the node is drawn: the library announces no additions.
+    if (!m_texture && !m_texture_name.empty()) {
+        resolve();
+        if (m_texture) {
+            mark_dirty();
+        }
+    }
+    const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
+    const std::shared_ptr<Content_library> library = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
+    if (!library) {
+        ImGui::TextUnformatted("(no scene)");
+        return;
+    }
+    std::shared_ptr<erhe::graphics::Texture> selected = m_texture;
+    ImGui::SetNextItemWidth(160.0f * content_scale());
+    const bool picked = library->combo<erhe::graphics::Texture>(m_context, "##texture", selected, true);
+    // The combo lists shown textures only; a dropped graph bake is refused as resolve() would.
+    if (picked && (!selected || selected->is_shown_in_ui())) {
+        m_texture_name = selected ? selected->get_name() : std::string{};
+        set_texture(selected);
+        mark_dirty();
+    }
+    if (!m_texture && !m_texture_name.empty()) {
+        ImGui::Text("(missing: %s)", m_texture_name.c_str());
+    }
+}
+
+void Texture_image_node::write_parameters(nlohmann::json& out) const
+{
+    // The name is the texture's key in the scene's library: its current name (a rename follows), or the missing one's.
+    out["texture"] = m_texture ? m_texture->get_name() : m_texture_name;
+}
+
+void Texture_image_node::read_parameters(const nlohmann::json& in)
+{
+    if (in.contains("texture") && in["texture"].is_string()) {
+        const std::string name = in["texture"].get<std::string>();
+        if (name != m_texture_name) {
+            m_texture_name = name;
+            m_texture.reset(); // resolved in the next evaluation, on the main thread
+        }
+    }
+    mark_dirty();
+}
+
+} // namespace editor

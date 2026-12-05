@@ -941,10 +941,11 @@ namespace {
 // how the Output node bakes its result.
 [[nodiscard]] auto build_texture_export_dag(Texture_graph_node& node, const std::size_t output_slot) -> Texture_compose_dag
 {
-    if (node.descriptor() != nullptr) {
+    const std::size_t input_count = node.get_input_pins().size();
+    // A node without inputs (image) samples its own output.
+    if ((node.descriptor() != nullptr) || (input_count == 0)) {
         return build_texture_compose_dag(node, output_slot);
     }
-    const std::size_t input_count = node.get_input_pins().size();
     for (std::size_t i = input_count; i-- > 0; ) {
         const Texture_input input = node.typed_input_from_links(i);
         if (input.source.source_node != nullptr) {

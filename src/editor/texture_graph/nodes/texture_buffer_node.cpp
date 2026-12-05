@@ -64,7 +64,7 @@ Texture_buffer_node::Texture_buffer_node(App_context& context, const Texture_tar
     make_output_pin(Texture_pin_key::rgba,      "rgba");
 }
 
-auto Texture_buffer_node::is_buffer() const -> bool
+auto Texture_buffer_node::is_sampler_source() const -> bool
 {
     return true;
 }

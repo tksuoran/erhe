@@ -59,8 +59,7 @@ public:
 
 // One sampler2D input to bind for a render: the GLSL binding index / identifier
 // (from the composition's Shader_code::get_samplers()) plus the texture to bind
-// there (a buffer node's rendered texture). Used by the Phase 5 buffer cut
-// point - a graph that samples buffers passes one of these per buffer.
+// there (a buffer node's render or an image node's texture), one per sampler source.
 class Texture_sample_binding
 {
 public:

@@ -107,11 +107,12 @@ public:
     }
 
     // Wires the sink's input `input_index` to the source described by `source`.
-    // A buffer source becomes a sampler-source leaf (its texture is sampled, its
-    // input subtree is not inlined); any other source is composed recursively.
+    // A sampler source (buffer, image) becomes a sampler leaf (its texture is
+    // sampled, a buffer's input subtree is not inlined); any other source is
+    // composed recursively.
     void bind_input(erhe::texgen::Compose_node& sink, std::size_t input_index, const Texture_payload& source)
     {
-        if (source.source_node->is_buffer()) {
+        if (source.source_node->is_sampler_source()) {
             erhe::texgen::Compose_node* sampler_source =
                 get_sampler_source(*source.source_node, source.output_index, source.value_type);
             sink.set_input(input_index, sampler_source, 0);
@@ -123,25 +124,25 @@ public:
         }
     }
 
-    // Sampler-source leaf for a buffer node: one sampler binding per buffer
-    // (shared across the buffer's output slots), one Compose_node per
-    // (buffer, output slot) so each slot samples with its own value type.
+    // Sampler leaf for a sampler-source node: one sampler binding per node
+    // (shared across its output slots), one Compose_node per (node, output
+    // slot) so each slot samples with its own value type.
     auto get_sampler_source(
-        Texture_graph_node&      buffer,
+        Texture_graph_node&      source,
         std::size_t              output_index,
         erhe::texgen::Value_type type
     ) -> erhe::texgen::Compose_node*
     {
         int binding;
-        const auto binding_it = m_buffer_binding.find(&buffer);
-        if (binding_it == m_buffer_binding.end()) {
+        const auto binding_it = m_source_binding.find(&source);
+        if (binding_it == m_source_binding.end()) {
             binding = m_next_binding++;
-            m_buffer_binding.emplace(&buffer, binding);
-            m_dag.sampler_sources.push_back(Texture_sampler_source{.binding = binding, .buffer_node = &buffer});
+            m_source_binding.emplace(&source, binding);
+            m_dag.sampler_sources.push_back(Texture_sampler_source{.binding = binding, .source_node = &source});
         } else {
             binding = binding_it->second;
         }
-        const std::pair<Texture_graph_node*, std::size_t> key{&buffer, output_index};
+        const std::pair<Texture_graph_node*, std::size_t> key{&source, output_index};
         const auto slot_it = m_sampler_by_slot.find(key);
         if (slot_it != m_sampler_by_slot.end()) {
             return slot_it->second;
@@ -154,7 +155,7 @@ public:
         return sampler_source;
     }
 
-    // Returns the Compose_node for a (non-buffer) node, creating it on first
+    // Returns the Compose_node for a (non-sampler-source) node, creating it on first
     // visit, or nullptr when node has no descriptor or a cycle was hit.
     auto build(Texture_graph_node& node) -> erhe::texgen::Compose_node*
     {
@@ -194,7 +195,7 @@ private:
     Texture_compose_dag&                                                m_dag;
     std::unordered_map<Texture_graph_node*, erhe::texgen::Compose_node*> m_by_node;
     std::unordered_set<Texture_graph_node*>                             m_visiting;
-    std::unordered_map<Texture_graph_node*, int>                       m_buffer_binding;   // buffer node -> sampler binding
+    std::unordered_map<Texture_graph_node*, int>                       m_source_binding;   // sampler-source node -> sampler binding
     std::map<std::pair<Texture_graph_node*, std::size_t>, erhe::texgen::Compose_node*> m_sampler_by_slot;
     int                                                                m_next_id{1};
     int                                                                m_next_binding{0};
@@ -207,11 +208,14 @@ auto build_texture_compose_dag(Texture_graph_node& sink_node, const std::size_t 
     Texture_compose_dag dag{};
     Dag_builder builder{dag};
     erhe::texgen::Compose_node* sink = nullptr;
-    if (sink_node.is_buffer()) {
-        // Rendering / exporting a buffer node itself: sample its own texture
-        // rather than re-inlining its input subtree. The buffer's own texture
-        // is produced by its render_products() each dirty pass.
-        sink = builder.get_sampler_source(sink_node, output_index, sink_node.get_output(output_index).value_type);
+    if (sink_node.is_sampler_source()) {
+        // Rendering / exporting a sampler source itself: sample its texture
+        // rather than re-inlining a buffer's input subtree. An output without a
+        // producer (an image node with no texture) composes nothing.
+        const Texture_payload& output = sink_node.get_output(output_index);
+        if (output.source_node != nullptr) {
+            sink = builder.get_sampler_source(sink_node, output_index, output.value_type);
+        }
     } else {
         sink = builder.build(sink_node);
     }

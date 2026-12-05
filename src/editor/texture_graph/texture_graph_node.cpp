@@ -205,8 +205,8 @@ auto Texture_graph_node::render_dag(
     if (fragment.find("(error:") != std::string::npos) {
         return false; // composition failed (cycle / depth) - keep the previous texture
     }
-    // Resolve each buffer cut point to its rendered texture. This only allocates
-    // when the composition samples buffers (not steady state, and only on dirty
+    // Resolve each sampler source to its texture. This only allocates
+    // when the composition samples textures (not steady state, and only on dirty
     // nodes), so it stays off the hot path.
     std::vector<Texture_sample_binding> sampler_bindings;
     make_texture_sample_bindings(dag, sampler_bindings);
@@ -231,8 +231,8 @@ void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Te
         Texture_sample_binding binding{};
         binding.binding = sampler_source.binding;
         binding.name    = std::string{"tex_"} + std::to_string(sampler_source.binding);
-        binding.texture = sampler_source.buffer_node->get_preview_texture().get();
-        binding.options = sampler_source.buffer_node->get_target_options();
+        binding.texture = sampler_source.source_node->get_sampled_texture();
+        binding.options = sampler_source.source_node->get_target_options();
         out.push_back(binding);
     }
 }
@@ -250,9 +250,14 @@ void Texture_graph_node::render_products(App_context& context, Texture_renderer&
     static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, size));
 }
 
-auto Texture_graph_node::is_buffer() const -> bool
+auto Texture_graph_node::is_sampler_source() const -> bool
 {
     return false;
+}
+
+auto Texture_graph_node::get_sampled_texture() const -> const erhe::graphics::Texture*
+{
+    return m_preview_texture.get();
 }
 
 auto Texture_graph_node::get_target_options() const -> Texture_target_options

@@ -2,6 +2,7 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/nodes/texture_image_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "texture_graph/nodes/texture_output_node.hpp"
 #include "texture_graph/nodes/texture_material_output_node.hpp"
@@ -36,6 +37,11 @@ enum class Node_defaults : unsigned int
         // A saved buffer without the format key was rendered 8-bit.
         const Texture_target_format format = (defaults == Node_defaults::saved_graph) ? Texture_target_format::unorm8 : Texture_target_format::float16;
         std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_buffer_node>(context, format);
+        node->set_factory_type_name(type_name);
+        return node;
+    }
+    if (type_name == "image") {
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_image_node>(context);
         node->set_factory_type_name(type_name);
         return node;
     }

@@ -139,10 +139,13 @@ public:
     [[nodiscard]] virtual auto descriptor() const -> const erhe::texgen::Node_descriptor*;
     virtual void configure(erhe::texgen::Compose_node& compose_node) const;
 
-    // True for a Phase 5 buffer node - an explicit render-to-texture cut point.
-    // The compose DAG walk stops at a buffer (it is sampled, not inlined); the
-    // buffer renders its own input subtree into its texture each dirty pass.
-    [[nodiscard]] virtual auto is_buffer() const -> bool;
+    // True for a node whose outputs are a texture sampled downstream rather than
+    // inlined GLSL: the buffer node (its own render of its input subtree) and the
+    // image node (a content library texture). The compose DAG walk stops there.
+    [[nodiscard]] virtual auto is_sampler_source() const -> bool;
+
+    // The texture a sampler source binds; null while it has none (a buffer that has not rendered yet).
+    [[nodiscard]] virtual auto get_sampled_texture() const -> const erhe::graphics::Texture*;
 
     // The format of a sampler source's target and the filter and mipmap of the
     // sampler that reads it downstream; the default is the preview target's.
@@ -163,11 +166,11 @@ public:
     [[nodiscard]] auto get_owning_graph_texture() const -> std::shared_ptr<Graph_texture>;
 
 protected:
-    // Composes `dag` (its sink), binds every buffer texture the composition
-    // samples (from dag.sampler_sources), and renders the result into `target`
-    // at `size`. Returns render_into's success. Shared by the base preview, the
-    // output/material bake, and the buffer node's own render, so buffer sampler
-    // binding is wired in exactly one place. A no-op (returns false, keeping the
+    // Composes `dag` (its sink), binds every sampler-source texture the
+    // composition samples (from dag.sampler_sources), and renders the result
+    // into `target` at `size`. Returns render_into's success. Shared by the
+    // base preview, the output/material bake and the buffer and image nodes'
+    // renders, so sampler binding is wired in exactly one place. A no-op (returns false, keeping the
     // previous texture) when the DAG is empty, the composition errors, or a
     // sampled buffer has not produced its texture yet.
     [[nodiscard]] auto render_dag(

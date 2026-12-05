@@ -24,15 +24,14 @@ namespace editor {
 
 class Texture_graph_node;
 
-// One buffer cut point discovered while building the DAG: a buffer node whose
-// already-rendered texture is bound at `binding` and sampled (as "tex_<binding>")
-// by the composed shader instead of the buffer's input subtree being inlined.
-// The caller resolves buffer_node's rendered texture at render time.
+// One sampler source (buffer or image node) reached while building the DAG: its
+// texture is bound at `binding` and sampled as "tex_<binding>" by the composed
+// shader. The caller resolves source_node's texture at render time.
 class Texture_sampler_source
 {
 public:
     int                 binding    {0};
-    Texture_graph_node* buffer_node{nullptr};
+    Texture_graph_node* source_node{nullptr};
 };
 
 // Result of assembling an editor texture graph subtree into an
@@ -52,9 +51,8 @@ public:
     std::vector<std::unique_ptr<erhe::texgen::Compose_node>> nodes;   // owns all compose nodes
     erhe::texgen::Compose_node*                              sink{nullptr};
     std::size_t                                             sink_output_index{0};
-    // Buffer nodes reached during the walk (one entry per buffer, deduplicated);
-    // each contributes a sampler2D binding the renderer must fill with the
-    // buffer's rendered texture.
+    // Sampler sources reached during the walk (one entry per node, deduplicated);
+    // each contributes a sampler2D binding the renderer fills with the node's texture.
     std::vector<Texture_sampler_source>                     sampler_sources;
     bool                                                   ok{false};
 };

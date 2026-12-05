@@ -29,9 +29,9 @@ ported from it carry an attribution comment). Referred to below as
 Compared against Material Maker master: 392 `.mmg` node definitions under
 `addons/material_maker/nodes/` plus ~19 engine-level node types in
 `engine/nodes/gen_*.gd` (buffer, switch, image, text, graph/group, remote,
-comment, export, iterate_buffer, ...). erhe has 82 node types: 79 descriptors
+comment, export, iterate_buffer, ...). erhe has 83 node types: 79 descriptors
 in `src/editor/texture_graph/nodes/descriptors/` plus the
-descriptor-less `output`, `material_output` and `buffer` nodes
+descriptor-less `output`, `material_output`, `buffer` and `image` nodes
 (`texture_graph_node_factory.cpp`). The 392 count includes internal companion
 sub-nodes of compound graphs (`edge_detect_1..3`, `fill_preprocess`, ...), so
 the user-visible Material Maker library is somewhat smaller than the raw file
@@ -131,6 +131,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `reroute`             | Utility    | `gen_reroute.gd` (engine)    | Pass-through wiring helper, same concept. |
 | `switch` / `switch_grayscale` / `switch_rgb` | Utility | `gen_switch.gd` (engine) | Compile-time branch select, same semantics (the unselected branch emits no code). MM's node is dynamic-arity and typed "any"; erhe pins are static and per-type, so this is a fixed 4-choice switch registered once per value type. |
 | `buffer`              | Utility    | `gen_buffer.gd` (engine)     | Explicit RTT cut point, same semantics (size, format, filter, mipmap; dirty-driven re-render). Format is a three-way choice where MM has a `f32` flag ("Buffer node"). |
+| `image`               | Generators | `gen_image.gd` (engine)      | Samples a texture of the scene's content library instead of an image file; an sRGB texture reads as linear values ("Image node"). MM's `texture` node (a texture of the 3D scene) has no counterpart. |
 | `math_v3`             | Filters    | `math_v3.mmg`                 | Full; includes `sdf3d_rotate`. |
 | `smooth_minmax`       | Filters    | `smooth_minmax.mmg`           | Full. |
 | `alter_hsv`           | Filters    | `alter_hsv.mmg`               | Full; includes `adjust_hsv`. |
@@ -194,7 +195,7 @@ ones still missing are the backlog, prioritized in
 |------------------------------|--------|----------------------|------|---------|-------|-------------|
 | Gradients                    | 5      | `gradient`, `circular_gradient`, `radial_gradient`, `spiral_gradient`, `multigradient` | 1 | 4 | 4.0 | All 5 ported as descriptors in a new "Gradients" palette category. |
 | Switch                       | 1      | `switch` (engine, `gen_switch.gd`) | 1 | 3 | 3.0 | Registered once per value type (`switch`, `switch_grayscale`, `switch_rgb`) because erhe pins are static and per-type; 4 choices each. |
-| Image / texture input        | 2      | `image`, `texture` (engine) | 2 | 5 | 2.5 | Missing. Sample an external bitmap as a graph source; the `buffer` node already proves `sampler2D`-backed expressions downstream. |
+| Image / texture input        | 2      | `image`, `texture` (engine) | 2 | 5 | 2.5 | `image` ported as a sampler source over the scene's content library textures ("Image node"); `texture` not ported. |
 | Transform / UV warps         | 25     | `translate`, `rotate`, `scale`, `shear`, `skew`, `warp`, `directional_warp`, `multi_warp`, `warp_dilation*`, `swirl`, `twist`, `spherize`, `kaleidoscope`, `mirror`, `repeat`, `custom_uv`, `distort`, `refract`, `magnify` | 2 | 5 | 2.5 | 13 of ~25 ported: rotate, scale, shear, skew, mirror, repeat, swirl, spherize, magnify, kaleidoscope, warp, directional_warp, refract. Still missing: `multi_warp` (compound node), `distort` (needs a lattice widget type), `custom_uv` (tileset + variation machinery), `twist` (sdf3d, out of scope), `warp_dilation*` (multi-pass buffers). |
 | Color / tone filters         | 18     | `auto_tones`, `tonality`, `tones`, `tones_map/range/step`, `palettize`, `colormap`, `convert_colorspace`, `greyscale`, `ensure_greyscale`, `ensure_rgba`, `default_color`, `compare` | 2 | 4 | 2.0 | 14 nodes ported. Still missing: `auto_tones` (no shader_model - needs a min/max reduction over the whole image, which the composer cannot express). `tones` needed no levels widget after all: it is five color parameters. |
 | Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 6 nodes ported. Deliberately not ported: `voronoi2` (byte-identical to `voronoi.mmg`, which the existing `voronoi` node already is - only its `fill` output differs, and that needs the Fill family's iterate-buffer machinery), `clouds_noise` / `directional_noise` / `crystal` (compound nodes, no shader_model). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
@@ -587,6 +588,36 @@ silicon GPU) is sampled nearest and gets no mip levels, since mip
 generation blits with linear filtering; a format that is not color
 renderable falls back to `unorm8`. The renderer logs a warning naming the
 substitution when it creates such a target.
+
+### Image node
+
+`Texture_image_node` (`image`) has no input, one `rgba` output and one
+parameter, `texture`: the name of a texture of the content library of the
+scene that hosts the graph. The name is the texture's key, as for the other
+by-name references of graph nodes; the node writes the texture's current
+name, so a rename carries into the next save. It composes like a buffer: a
+sampler source whose texture `make_texture_sample_bindings()` binds,
+sampled with linear filtering and with the texture's mip levels when it has
+them. It reads the values a shader sees: an sRGB texture is decoded to
+linear values, so its export is darker than the source image.
+
+The picker lists the textures shown in the UI; the hidden bake of a Graph
+Texture is not listed, since a graph shares its result through the Graph
+Texture itself. The node holds the texture under the rules of
+`doc/editor/coding_rules.md` "Scene-hosted references in editor parts": it
+resolves the name in its own scene's library only, and only while that
+scene is registered, so a scene closing takes the node and its texture out
+together; it subscribes to `App_message_bus::items_removed` and drops the
+texture when an undo takes it out of the library, keeping the name.
+
+A node whose texture is missing (no name, a name the library does not list,
+a texture removed) has an output without a producer: a link from it reads
+as unconnected (the consumer's default expression), its thumbnail is empty
+and `texture_graph_export_png` answers that the node has no composable
+output. The node resolves the name when it evaluates (a load, a parameter
+edit, an undo) and, while it is drawn, once per frame until the texture is
+found, since the content library announces no additions; a texture that
+arrives later while the node is not drawn is found at the node's next edit.
 
 ---
 

@@ -451,7 +451,8 @@ auto Texture_renderer::render_into(
     // Resolve every declared sampler to a texture before opening the render
     // pass. A buffer that has not produced its texture yet (first frame after a
     // structural edit) makes the whole draw a no-op, keeping the previous good
-    // target rather than binding an incomplete descriptor set.
+    // target rather than binding an incomplete descriptor set. An image node
+    // without a texture never reaches here: its output has no producer.
     if (compiled->has_samplers) {
         for (const int binding_point : compiled->sampler_binding_points) {
             bool found = false;
