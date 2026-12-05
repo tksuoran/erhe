@@ -120,7 +120,7 @@ namespace {
 // character positions in different template strings still decorrelate.
 // Slot layout: enum parameter code fragments (parameter index), then the
 // inline code stanza, then output expressions, then input default
-// expressions.
+// expressions, then the instance text.
 [[nodiscard]] auto rnd_offset_base_for_parameter(const Node_descriptor&, const std::size_t parameter_index) -> int
 {
     return 17 * static_cast<int>(parameter_index);
@@ -139,6 +139,11 @@ namespace {
 [[nodiscard]] auto rnd_offset_base_for_input_default(const Node_descriptor& descriptor, const std::size_t input_index) -> int
 {
     return 17 * static_cast<int>(descriptor.parameters.size() + 1 + descriptor.outputs.size() + input_index);
+}
+
+[[nodiscard]] auto rnd_offset_base_for_instance(const Node_descriptor& descriptor) -> int
+{
+    return 17 * static_cast<int>(descriptor.parameters.size() + 1 + descriptor.outputs.size() + descriptor.inputs.size());
 }
 
 // ---------------------------------------------------------------------------
@@ -397,6 +402,12 @@ private:
     Variant_context*                                        m_parent{nullptr};
 };
 
+// How replace_input() resolves a connected input reference.
+enum class Input_reference_form : unsigned int {
+    as_declared   = 0, // inline or helper call, per Input_descriptor::function
+    function_call = 1  // always a helper call (instance text is outside the entry point)
+};
+
 // Per-node substitution scope: the simple string variables ($uv, $name,
 // parameters, ...) plus the node's input names (resolved through
 // replace_input()).
@@ -406,6 +417,8 @@ public:
     const Compose_node*                node{nullptr};
     std::map<std::string, std::string> variables;
     std::map<std::string, std::size_t> inputs; // input name -> input index
+    Input_reference_form               input_reference_form{Input_reference_form::as_declared};
+    std::set<std::size_t>              instance_helper_inputs; // non-function inputs whose helper instance emitted
 };
 
 class Compose_engine
@@ -600,9 +613,13 @@ auto Compose_engine::replace_input(
         }
         return fmt::format("({})", replaced);
     }
-    if (input_def.function) {
-        // The helper function was emitted by generate_input_function();
-        // substitute a call.
+    if (input_def.function || (scope.input_reference_form == Input_reference_form::function_call)) {
+        // A function input's helper is emitted with the node's declarations;
+        // a non-function input referenced in instance gets its helper here.
+        if (!input_def.function && !scope.instance_helper_inputs.contains(input_index)) {
+            scope.instance_helper_inputs.insert(input_index);
+            generate_input_function(scope, input_index, rv, context);
+        }
         return fmt::format("o{}_input_{}{}", node.get_id(), input_def.name, parameters);
     }
     // Inline: compose the upstream subtree with uv bound to the sampling
@@ -854,6 +871,21 @@ auto Compose_engine::compose_node(
         }
         if (!descriptor.global.empty()) {
             rv.add_global(descriptor.global);
+        }
+    }
+
+    // Instance text: once per composition, after the input helper functions
+    if (generate_declarations && !descriptor.instance.empty()) {
+        scope.input_reference_form = Input_reference_form::function_call;
+        const std::string instance = replace_variables(
+            replace_rnd(descriptor.instance, rnd_offset_base_for_instance(descriptor)), scope, rv, context
+        );
+        scope.input_reference_form = Input_reference_form::as_declared;
+        if (instance.find_first_not_of(" \t\r\n") != std::string::npos) {
+            rv.append_defs(instance);
+            if (instance.back() != '\n') {
+                rv.append_defs("\n");
+            }
         }
     }
 

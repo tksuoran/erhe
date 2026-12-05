@@ -134,6 +134,7 @@ public:
     std::vector<const Global_chunk*>  includes  {}; // not owning; emitted in order before global
     std::string                       global    {}; // GLSL function library injected once (deduplicated)
     std::string                       code      {}; // inline statements run before the output expressions
+    std::string                       instance  {}; // per-node GLSL definitions; input references call helper functions
 
     // True when any template of this descriptor references $seed / $(seed)
     // or uses $rnd(...) - such nodes get a per-node seed uniform.

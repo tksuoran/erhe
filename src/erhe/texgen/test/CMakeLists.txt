@@ -6,6 +6,7 @@ add_executable(${_target}
     test_gradient_curve.cpp
     test_includes.cpp
     test_inputs.cpp
+    test_instance.cpp
     test_sampler_source.cpp
     test_substitution.cpp
     test_value_type.cpp

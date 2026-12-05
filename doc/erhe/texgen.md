@@ -28,7 +28,8 @@ the editor's node graph bridges to this library.
   outputs (type + expression template), parameters (float/color/enum/bool/
   size), `includes` (non-owning `Global_chunk*` list, `name` + `code`, emitted
   into the globals in order before the node's own `global`; the exact-text
-  de-duplication applies), `global` GLSL library, inline `code` statements.
+  de-duplication applies), `global` GLSL library, inline `code` statements,
+  `instance` GLSL definitions.
 - `Compose_node` -- lightweight non-owning DAG node: descriptor pointer,
   stable integer id (feeds `o{id}` name generation), per-instance parameter
   values, per-input bindings (upstream node + output index, null =
@@ -97,6 +98,12 @@ with no std140 array-uniform layout or per-frame array upload.
   (256): the offending re-entry yields a `/* (error: cycle) */` (or
   `max depth`) zero-literal of the expected type so composition always
   terminates and still assembles textually.
+- `instance` -- substituted once per composition with the node's variables
+  (`$name` -> `o{id}`, parameters as in `code`) and appended to the defs after
+  the node's input helper functions. A connected input referenced in it
+  always calls its helper function, which is emitted for that call when the
+  input lacks the `function` flag; `code` and the outputs still sample such
+  an input inline. `uses_seed()` reads `instance` too.
 - `$rnd(a, b)` -> `param_rnd(a, b, $seed + <offset>)` and
   `$rndi(a, b)` -> `param_rndi(a, b, $seed + <offset>)` (`$rndi(` is matched
   before `$rnd(`); the offset is `sin(position + base) * 0.5 + 0.5` of the
@@ -105,8 +112,8 @@ with no std140 array-uniform layout or per-frame array upload.
   `base` is a per-template-string offset (17 apart, like Material Maker's
   `rnd_offset`) so two template strings whose `$rnd` sits at the same
   character position still decorrelate. Rewriting is applied to output/code
-  templates, to selected enum code fragments, and to unconnected-input default
-  expressions; nested `$rnd` inside an argument is rewritten too. Any template
+  templates, to selected enum code fragments, to unconnected-input default
+  expressions and to `instance`; nested `$rnd` inside an argument is rewritten too. Any template
   referencing `$rnd(`/`$rndi(` (including inside an enum value's code) makes
   the node seeded.
 - Parsing scans right-to-left like Material Maker's `replace_variables`, so

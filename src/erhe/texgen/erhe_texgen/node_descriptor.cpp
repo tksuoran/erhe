@@ -17,7 +17,7 @@ namespace {
 
 auto Node_descriptor::uses_seed() const -> bool
 {
-    if (contains_seed_reference(code)) {
+    if (contains_seed_reference(code) || contains_seed_reference(instance)) {
         return true;
     }
     for (const Output_descriptor& output : outputs) {
