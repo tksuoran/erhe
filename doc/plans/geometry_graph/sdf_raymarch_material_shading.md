@@ -3,9 +3,13 @@
 Status: in progress
 
 Written 2026-12-05; the user ruled on O1 - O7 the same day ("Rulings").
-Built: M1, M2, M3, G1, G2, C1 and checkpoint K1. All five blocks the
-variant displaces are storage blocks, so the SDF blocks are read-only
-storage blocks too (`doc/erhe/shader_variants.md` "SDF raymarch").
+Every unit is built and committed on branch `game` (not pushed): M1
+615dc8ec4, M2 abe539e5b, G1 eb3a5a0bc, M3 436b359db, G2 43402901b, C1
+61200eef6, K1 fixes 9fa1b2e44, C2 dcb34b0e6,
+E1 5af2e812e, C3 09af08273, E2 91573ba89, K2 fixes c24c4d813. All five
+blocks the variant displaces are storage blocks, so the SDF blocks are
+read-only storage blocks too (`doc/erhe/shader_variants.md` "SDF
+raymarch"). What remains is in "State".
 
 This plan extends the "Viewport preview" paragraph of
 `doc/editor/geometry_nodes.md`, `doc/erhe/shader_variants.md`,
@@ -654,8 +658,35 @@ keeps what is left.
 
 ### State
 
-After each commit the orchestrator removes the done unit's row from
-"Units" and "Lanes" and keeps this plan's status line current.
+Remaining, in this order (2026-12-05 handoff):
+
+1. SDF self-shadow acne, worked with the user (the user's request: "we
+   look at the shadow issue together"). A close-up of an SDF sphere under
+   a shadow-mapped directional, spot and point light shows dotted
+   self-shadow darkening near the terminator; `--only-shadows` case 2
+   misses it because it tests only n.l > 0.5. An untested hypothesis
+   from an interrupted coder: the receiver error `v_position_rounding`
+   (`erhe_sdf_raymarch.glsl`) counts this hit's march tolerance only,
+   while the caster forms' hit can lie up to their own tolerance (march
+   over the box diagonal) nearer the light; its one-line change adds
+   `hit.epsilon * (1 + extent)` to the rounding, and its case 2 covers
+   n.l > 0.05 at a close-up camera. The fix is a bias term with a stated
+   bound (D15). Per-machine evidence: `memory-bank/local/sdf_material_shading/`.
+2. K3 review (Fable, medium) per "Review", over 61200eef6..head; at the
+   checkpoint build the `editor` of `build_xcode_vulkan`,
+   `build_xcode_metal4` and `build_xcode_none` (after `cmake <tree>`).
+3. X1 per "Verification", plus whether the shared layout's ninth
+   fragment-stage storage buffer (binding 5 gained the fragment stage)
+   fits the Quest's `maxPerStageDescriptorStorageBuffers`.
+4. The final pass of "Verification".
+5. Close: the documents of "Documents at integration" are written as
+   each unit landed; remove the comments and script docstrings that cite
+   this plan's decision ids (the `shadows` group's docstring cites
+   "D13 - D15"), move what stays open to the subsystem documents' future
+   work, remove this plan and its Work order item, and remove the
+   worktree `../erhe-worker-a` with its branch `local/worker-a` (clean,
+   at 91573ba89, with Debug `build_xcode_metal_headless` and
+   `build_xcode_metal` trees).
 
 ## Verification open
 

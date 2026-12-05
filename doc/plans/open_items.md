@@ -141,9 +141,9 @@ waits for the user's HDR decisions. Item 36 is ready to build.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Material shading of the raymarched SDF (graph materials, lights,
-    shadows): planned and ruled (R1 - R7), ready to build from step 1 of
-    "Lanes" (`doc/plans/geometry_graph/sdf_raymarch_material_shading.md` "Execution").
+36. Material shading of the raymarched SDF: every unit built on `game`;
+    next the SDF self-shadow acne together with the user, then K3, X1 and
+    the final pass (`doc/plans/geometry_graph/sdf_raymarch_material_shading.md` "State").
 
 ## Quest session follow-ups
 
@@ -237,6 +237,19 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
   superseded except its "Established" section.
 
 ## Editor defects found in passing
+
+- A Graph Texture (`create_graph_texture`, bound with
+  `set_material_texture_source`) as a material's base color renders flat
+  gray in `render_scene_image` on an SDF and on a mesh sphere, although
+  `get_scene_textures` lists the baked texture.
+
+- Loading the default scene logs `property 'motion_mode': object is
+  sealed` (`erhe.property.log`) during the glTF physics import.
+
+- `Forward_renderer::prewarm_standard_variants()` sets no DDGI, lightmap
+  or flat draw color axis, so its keys differ from the runtime keys when
+  DDGI or a lightmap is active (`doc/erhe/shader_variants.md` "Environment
+  key").
 
 - A USD scene save writes every library material but only the textures a
   material slot names by source file: an unused library texture is lost
