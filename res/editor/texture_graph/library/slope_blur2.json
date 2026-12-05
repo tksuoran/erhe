@@ -80,11 +80,11 @@
             "source_node": 0,
             "source_slot": 0,
             "sink_node": 4,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 4,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 3,
             "sink_slot": 0
         },
@@ -92,11 +92,11 @@
             "source_node": 3,
             "source_slot": 0,
             "sink_node": 5,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 5,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 2,
             "sink_slot": 0
         }

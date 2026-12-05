@@ -42,6 +42,8 @@ commits, never a build step.
       linked parameter whose targets all need a map states its own kind.
       --library-graph converts an inline graph of material_maker/library/base.json
       (type "graph", picked by its display name) as the asset <snake_case name>.
+      A graph node inside a compound becomes its own asset <group>_<node name>
+      with "hidden": true, which the palette leaves out.
       An inline shader, a node whose float parameter is an expression, and a
       shader .mmg the library does not name become hidden companion
       descriptors, written with their register lines for
@@ -1303,7 +1305,7 @@ class Group_converter:
 
     def convert_inline_graph(self, node):
         """A graph node of a compound (occlusion2's Fast Blur) is converted as its own asset <group>_<node name>,
-        which the node then instantiates like another compound. The library has no hidden groups, so it is listed."""
+        which the node then instantiates like another compound; the asset is hidden from the palette."""
         asset_name = f"{self.name}_{re.sub(r'[^A-Za-z0-9_]', '_', node['name'])}"
         entry = dict(node)
         entry["tree_item"] = (self.entry or {}).get("tree_item", "")
@@ -1777,11 +1779,15 @@ class Group_converter:
         self.convert_nodes()
         self.convert_links()
         self.convert_parameters()
-        return {
+        asset = {
             "version":     1,
             "label":       self.label,
             "category":    self.category,
             "stem":        self.stem,
+        }
+        if self.parent is not None:
+            asset["hidden"] = True
+        asset.update({
             "attribution": (f"Converted by scripts/mmg_convert.py from the inline graph '{self.data.get('name')}' of Material Maker {self.parent.source}.mmg "
                             if self.parent is not None else
                             f"Converted by scripts/mmg_convert.py from Material Maker {self.source}{'' if self.source in self.mm.inline else '.mmg'} ")
@@ -1789,7 +1795,8 @@ class Group_converter:
             "nodes":       self.nodes,
             "links":       self.links,
             "parameters":  self.parameters,
-        }
+        })
+        return asset
 
 
 def run_group(material_maker, names, stem, out, dry_run, library_dir, findings):

@@ -147,11 +147,11 @@
             "source_node": 0,
             "source_slot": 0,
             "sink_node": 5,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 5,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 3,
             "sink_slot": 0
         },
@@ -159,11 +159,11 @@
             "source_node": 8,
             "source_slot": 0,
             "sink_node": 6,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 6,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 4,
             "sink_slot": 0
         },
@@ -171,11 +171,11 @@
             "source_node": 9,
             "source_slot": 0,
             "sink_node": 7,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 7,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 2,
             "sink_slot": 0
         }

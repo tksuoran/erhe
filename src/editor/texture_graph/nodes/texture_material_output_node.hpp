@@ -13,7 +13,6 @@
 
 namespace erhe::graphics  { class Sampler; class Texture; }
 namespace erhe::primitive { class Material; }
-namespace erhe::texgen    { class Uniform; }
 
 namespace editor {
 
@@ -22,17 +21,18 @@ class Content_library;
 class Scene_root;
 class Texture_renderer;
 
-// One composed-and-rendered PBR channel export request produced by
-// Material_output_node::build_channel_exports(): the assembled fragment body,
-// its ordered uniform values, and the file-name suffix (e.g. "albedo",
-// "metallic_roughness"). The MCP export tool renders + writes each of these to
-// "<dir>/<base_name>_<suffix>.png".
+// One composed PBR channel of Texture_material_output_node: the assembled fragment body, its
+// uniform values, the samplers it declares with the textures bound to them, and the file-name
+// suffix (e.g. "albedo", "metallic_roughness"). The bake renders it into the channel's texture;
+// the MCP export writes it to "<dir>/<base_name>_<suffix>.png".
 class Material_channel_export
 {
 public:
-    std::string                       suffix;
-    std::string                       fragment;
-    std::vector<erhe::texgen::Uniform> uniforms;
+    std::string                                suffix;
+    std::string                                fragment;
+    std::vector<erhe::texgen::Uniform>         uniforms;
+    std::vector<erhe::texgen::Sampler_binding> sampler_decls;
+    std::vector<Texture_sample_binding>        sampler_bindings;
 };
 
 // Terminal PBR material node: its inputs are the physically-based channels
@@ -43,7 +43,8 @@ public:
 // Channel -> material slot mapping (matching how standard.frag samples, see
 // erhe::scene_renderer::Material_buffer and res/shaders/standard.frag):
 //   albedo    -> base_color.texture      (base_color scalar driven to white)
-//   normal    -> normal.texture          (normal_texture_scale = 1)
+//   normal    -> normal.texture          (normal_texture_scale = 1; converted from Material
+//                                        Maker's encoding, doc/editor/texture_graph.md "Material output")
 //   emissive  -> emissive.texture         (emissive scalar driven to white)
 //   occlusion \                          occlusion.texture (occlusion.r);
 //   roughness  } -> ONE packed ORM texture, glTF convention R = occlusion,
@@ -84,10 +85,9 @@ public:
     // never display-scaled.
     [[nodiscard]] auto uses_display_scaled_preview() const -> bool override { return false; }
 
-    // Composes every connected channel's subtree into a fragment shader + its
-    // ordered uniform values, for scripted PNG export (the ORM channels are
-    // packed into one "metallic_roughness" fragment; occlusion is also exported
-    // standalone). Pure string logic, no GPU. Empty when nothing is connected.
+    // Composes every connected channel, as the bake does, for scripted PNG export (the ORM channels
+    // are packed into one "metallic_roughness" fragment; occlusion is also exported standalone).
+    // The sampler bindings point at the buffers' current textures. Empty when nothing is connected.
     [[nodiscard]] auto build_channel_exports() const -> std::vector<Material_channel_export>;
     [[nodiscard]] auto get_base_name() const -> const std::string&;
 

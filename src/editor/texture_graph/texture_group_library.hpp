@@ -1,5 +1,7 @@
 #pragma once
 
+#include "texture_graph/nodes/texture_node_descriptors.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <string>
@@ -20,6 +22,7 @@ public:
     std::string stem;     // the reference stem of the per-node check, from the asset
     std::string path;     // relative to the working directory
     std::string key;      // the nesting guard key, "library:<name>"
+    Palette_visibility visibility{Palette_visibility::visible}; // hidden: the asset's "hidden": true (an inline graph's asset)
 };
 
 // The library, listed once; the first call (Texture_graph_window construction) lists the directory.

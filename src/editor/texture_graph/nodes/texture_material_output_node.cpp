@@ -76,60 +76,74 @@ constexpr std::size_t c_pin_emissive  = 10; // rgb, rgba
     return descriptor;
 }
 
-// Composes a single connected channel subtree into a fragment body + uniforms.
-// Returns false (and leaves fragment / uniforms untouched) when the subtree
-// does not compose (unconnected, missing descriptor, or an error marker).
-[[nodiscard]] auto compose_channel(
-    const Texture_input&                 input,
-    std::string&                         out_fragment,
-    std::vector<erhe::texgen::Uniform>&  out_uniforms
-) -> bool
+enum class Material_channel_kind : unsigned int { color = 0, normal = 1 };
+
+// The normal channel's sink: Material Maker's material.mmg conversion of its normal encoding
+// (a flat normal is (0.5, 0.5, 0.0)) to the tangent-space encoding standard.frag reads.
+[[nodiscard]] auto normal_convert_descriptor() -> const erhe::texgen::Node_descriptor&
 {
-    if (input.source.source_node == nullptr) {
-        return false;
-    }
-    const Texture_compose_dag dag = build_texture_input_dag(input);
+    static const erhe::texgen::Node_descriptor descriptor = [] {
+        erhe::texgen::Node_descriptor d{};
+        d.name  = "material_normal_convert";
+        d.label = "Normal";
+        d.inputs = {
+            erhe::texgen::Input_descriptor{.name = "normal", .type = erhe::texgen::Value_type::rgb, .default_expression = "vec3(0.5, 0.5, 0.0)"}
+        };
+        d.outputs = {
+            erhe::texgen::Output_descriptor{.type = erhe::texgen::Value_type::rgb, .expression = "$normal($uv)*vec3(-1.0, 1.0, -1.0)+vec3(1.0, 0.0, 1.0)"}
+        };
+        return d;
+    }();
+    return descriptor;
+}
+
+// Composes dag into out (fragment, uniforms, sampler declarations and the textures bound to
+// them). Returns false, leaving out untouched, when the DAG is empty or composition failed.
+[[nodiscard]] auto compose_export(const Texture_compose_dag& dag, Material_channel_export& out) -> bool
+{
     if (!dag.ok || (dag.sink == nullptr)) {
         return false;
     }
     const erhe::texgen::Composer    composer{texture_graph_compose_options()};
     const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
-    const std::string               fragment    = composer.assemble_fragment(shader_code);
+    std::string                     fragment    = composer.assemble_fragment(shader_code);
     if (fragment.find("(error:") != std::string::npos) {
         return false;
     }
-    out_fragment = fragment;
-    out_uniforms = shader_code.get_uniforms();
+    out.fragment      = std::move(fragment);
+    out.uniforms      = shader_code.get_uniforms();
+    out.sampler_decls = shader_code.get_samplers();
+    make_texture_sample_bindings(dag, out.sampler_bindings);
     return true;
+}
+
+// Composes a connected channel subtree; the normal channel goes through normal_convert_descriptor().
+[[nodiscard]] auto compose_channel(const Texture_input& input, const Material_channel_kind kind, Material_channel_export& out) -> bool
+{
+    if (input.source.source_node == nullptr) {
+        return false;
+    }
+    if (kind == Material_channel_kind::normal) {
+        const std::vector<Texture_payload> roots{input.source};
+        return compose_export(build_texture_combiner_dag(normal_convert_descriptor(), roots), out);
+    }
+    return compose_export(build_texture_input_dag(input), out);
 }
 
 // Composes the packed ORM texture (any of occlusion / roughness / metallic
 // connected). Returns false when none are connected or composition failed.
 [[nodiscard]] auto compose_orm(
-    const Texture_payload&              occlusion,
-    const Texture_payload&              roughness,
-    const Texture_payload&              metallic,
-    std::string&                        out_fragment,
-    std::vector<erhe::texgen::Uniform>& out_uniforms
+    const Texture_payload&   occlusion,
+    const Texture_payload&   roughness,
+    const Texture_payload&   metallic,
+    Material_channel_export& out
 ) -> bool
 {
     if ((occlusion.source_node == nullptr) && (roughness.source_node == nullptr) && (metallic.source_node == nullptr)) {
         return false;
     }
     const std::vector<Texture_payload> roots{occlusion, roughness, metallic};
-    const Texture_compose_dag dag = build_texture_combiner_dag(orm_combiner_descriptor(), roots);
-    if (!dag.ok || (dag.sink == nullptr)) {
-        return false;
-    }
-    const erhe::texgen::Composer    composer{texture_graph_compose_options()};
-    const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
-    const std::string               fragment    = composer.assemble_fragment(shader_code);
-    if (fragment.find("(error:") != std::string::npos) {
-        return false;
-    }
-    out_fragment = fragment;
-    out_uniforms = shader_code.get_uniforms();
-    return true;
+    return compose_export(build_texture_combiner_dag(orm_combiner_descriptor(), roots), out);
 }
 
 } // namespace
@@ -376,9 +390,8 @@ void Texture_material_output_node::render_separate_channel(
         }
     }
 
-    std::string                        fragment;
-    std::vector<erhe::texgen::Uniform> uniforms;
-    const bool connected = compose_channel(input, fragment, uniforms);
+    Material_channel_export composed{};
+    const bool connected = compose_channel(input, (channel == Separate_channel::normal) ? Material_channel_kind::normal : Material_channel_kind::color, composed);
     if (!connected) {
         // Unconnected (or failed compose): drop the baked texture and revert the
         // material slot to its scalar default.
@@ -397,9 +410,12 @@ void Texture_material_output_node::render_separate_channel(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    const bool ok = renderer.render_into(*m_context.current_command_buffer, slot.target, size, size, fragment, uniforms);
+    const bool ok = renderer.render_into(
+        *m_context.current_command_buffer, slot.target, size, size,
+        composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings
+    );
     if (!ok) {
-        return; // compile failure - keep the previous texture / assignment
+        return; // compile failure or a sampled buffer without its texture - keep the previous texture / assignment
     }
     register_texture(slot, m_base_name + " " + suffix);
 
@@ -430,9 +446,8 @@ void Texture_material_output_node::render_orm(
 )
 {
     const std::shared_ptr<erhe::primitive::Material> material = get_material();
-    std::string                        fragment;
-    std::vector<erhe::texgen::Uniform> uniforms;
-    const bool any = compose_orm(occlusion, roughness, metallic, fragment, uniforms);
+    Material_channel_export composed{};
+    const bool any = compose_orm(occlusion, roughness, metallic, composed);
     if (!any) {
         unregister_orm();
         m_orm_target.reset();
@@ -451,7 +466,10 @@ void Texture_material_output_node::render_orm(
     if (m_context.current_command_buffer == nullptr) {
         return;
     }
-    const bool ok = renderer.render_into(*m_context.current_command_buffer, m_orm_target, size, size, fragment, uniforms);
+    const bool ok = renderer.render_into(
+        *m_context.current_command_buffer, m_orm_target, size, size,
+        composed.fragment, composed.uniforms, composed.sampler_decls, composed.sampler_bindings
+    );
     if (!ok) {
         return;
     }
@@ -532,20 +550,20 @@ auto Texture_material_output_node::build_channel_exports() const -> std::vector<
     const Texture_input roughness = pick_channel(c_pin_roughness);
     const Texture_input metallic  = pick_channel(c_pin_metallic);
 
-    auto push_separate = [&exports](const char* suffix, const Texture_input& input) {
+    auto push_separate = [&exports](const char* suffix, const Texture_input& input, const Material_channel_kind kind) {
         Material_channel_export entry{};
-        if (compose_channel(input, entry.fragment, entry.uniforms)) {
+        if (compose_channel(input, kind, entry)) {
             entry.suffix = suffix;
             exports.push_back(std::move(entry));
         }
     };
-    push_separate("albedo",   albedo);
-    push_separate("normal",   normal);
-    push_separate("emissive", emissive);
-    push_separate("occlusion", occlusion);
+    push_separate("albedo",    albedo,    Material_channel_kind::color);
+    push_separate("normal",    normal,    Material_channel_kind::normal);
+    push_separate("emissive",  emissive,  Material_channel_kind::color);
+    push_separate("occlusion", occlusion, Material_channel_kind::color);
 
     Material_channel_export orm{};
-    if (compose_orm(occlusion.source, roughness.source, metallic.source, orm.fragment, orm.uniforms)) {
+    if (compose_orm(occlusion.source, roughness.source, metallic.source, orm)) {
         orm.suffix = "metallic_roughness";
         exports.push_back(std::move(orm));
     }

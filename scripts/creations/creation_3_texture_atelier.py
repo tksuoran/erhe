@@ -72,9 +72,11 @@ def bricks_normal(c):
     g = c.texture_graph("Bricks Normal")
     pattern = g.add("bricks", {"rows": 8.0, "columns": 4.0})
     normal = g.add("normal_map", {"strength": 1.0, "size": 10})
+    to_tangent = g.add("normal_map_convert", {"op": 0})  # Material Maker's normal encoding -> the normal slot's
     out = g.add("output", {"name": "Bricks Normal", "size": 1024})
     g.link(pattern, normal)       # normal_map takes the grayscale height field
-    g.link(normal, out, dst_slot=1)
+    g.link(normal, to_tangent)
+    g.link(to_tangent, out, dst_slot=1)
     return "Bricks Normal"
 
 

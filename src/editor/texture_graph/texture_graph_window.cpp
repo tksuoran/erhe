@@ -730,6 +730,9 @@ void Texture_graph_window::build_palette()
         category.entries.push_back(Palette_entry{.type_name = descriptor->name, .label = label});
     }
     for (const Texture_group_library_entry& entry : texture_group_library_entries()) {
+        if (entry.visibility == Palette_visibility::hidden) {
+            continue; // still created by its type name, as a hidden descriptor is
+        }
         find_or_add_category(entry.category.empty() ? std::string{"Other"} : entry.category).entries.push_back(
             Palette_entry{.type_name = entry.name, .label = entry.label}
         );

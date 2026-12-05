@@ -106,7 +106,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `directional_warp`    | Transform  | `directional_warp.mmg`       | Full. |
 | `refract`             | Transform  | `refract.mmg`                | Full; instance helper inlined as for `warp`. |
 | `brightness_contrast` | Filters    | `brightness_contrast.mmg`    | Full. |
-| `normal_map`          | Filters    | `normal_map.mmg`             | MM's compound graph (buffer + switch + edge detect) flattened to the edge-detect core; "Default" output format only. |
+| `normal_map`          | Filters    | `normal_map2.mmg`            | Library group (`groups_height`); writes Material Maker's normal encoding, which the material output converts ("Material output"). |
 | `gaussian_blur`       | Filters    | `gaussian_blur.mmg`          | Library group (D15 of `doc/plans/texture_graph.md` replaced the descriptor `blur`); with `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth` and `denoiser`, companions in stem `groups_blur`. |
 | `math`                | Filters    | `math.mmg`                   | Full (37 operations). MM also has `math_v3` for vec3. |
 | `invert`              | Filters    | `invert.mmg`                 | Full. |
@@ -705,6 +705,24 @@ generation blits with linear filtering; a format that is not color
 renderable falls back to `unorm8`. The renderer logs a warning naming the
 substitution when it creates such a target.
 
+### Material output
+
+`Texture_material_output_node` composes each channel the way the other
+sinks do and carries the sampler declarations and the textures bound to
+them (`make_texture_sample_bindings()`) in its `Material_channel_export`, so
+a channel with a buffer, an image node or an iteration zone behind it,
+directly or inside a group, renders the same in the bake, in the material
+binding and in `texture_graph_export_material`.
+
+The normal pin takes Material Maker's normal encoding, in which a flat
+normal is (0.5, 0.5, 0.0) (`normal_map`, `normal_blend2` and every other
+ported node). The node converts it as Material Maker's `material.mmg`
+does, `n*vec3(-1.0, 1.0, -1.0)+vec3(1.0, 0.0, 1.0)`, into the tangent-space
+encoding of the normal slot, so a flat normal bakes to (128, 128, 255). A
+graph that binds an `output` node's texture to a material's normal slot
+puts `normal_map_convert` ("From/To OpenGL", the same conversion) before
+the output.
+
 ### Image node
 
 `Texture_image_node` (`image`) has no input, one `rgba` output and one
@@ -1029,7 +1047,10 @@ Each file is the factory type `<name>`: `make_texture_graph_node()` creates
 a `Texture_group_node` and `set_library_entry()` loads the kept JSON under
 the nesting key `library:<name>`, so library groups nest in each other and
 in user assets with the guard of "Groups". The palette lists the library
-groups under their category. A library group writes no `path`; a saved
+groups under their category, except an asset with `"hidden": true` (the
+asset of a compound's inline graph), which is created by its type name, as
+a hidden companion descriptor is, and which `texture_graph_list_node_types`
+lists with `palette: hidden`. A library group writes no `path`; a saved
 graph stores the type name, so a load takes the library's current asset;
 `texture_graph_set_parameter` refuses `path`. A file that does not parse,
 or an asset that is refused at load, leaves every instance in the failed
@@ -1065,6 +1086,7 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 | a shader `.mmg` the library does not name | a hidden companion descriptor of the `.mmg`'s own name |
 | an inline `shader`, or a node whose float parameter is an expression (`"1.0+$fw"`, `"$uv.x"`) | a hidden companion descriptor `<group>_<inner name>`; the expression is substituted for the parameter in its GLSL and each `$name` of a named parameter becomes a float parameter |
 | another compound | the library group of that name |
+| an inline `graph` node (`occlusion2`'s Fast Blur) | its own asset `<group>_<node name>`, written with `"hidden": true`, instantiated like another compound |
 | `ios` | one `group_input` / `group_output` per port, `order` the port index |
 | `buffer`, `iterate_buffer` | `buffer` (mipmap off unless a version 2 buffer says otherwise: Material Maker declares `mipmap` but creates every buffer texture with one level, so its `textureLod` reads (`fast_blur`) read level 0) and an iteration zone (`size` 2^n with n clamped to 7 - 11 and a finding, since erhe has no other target size; `float16` or `float32` by `f32`) |
 | `switch` | one `switch`, `switch_grayscale` or `switch_rgb` per output by that output's producer type (input `c * outputs + o` is choice `c` of switch `o`, as `gen_switch.gd`), all set by the one `source` parameter through a linked parameter or a configuration; more than 4 choices, or an `sdf2d` / `fill` producer, is a `lacks` line |
@@ -1079,8 +1101,7 @@ Material Maker's (`gen_base.gd` `_deserialize()`: `seed_int` / 2^32,
 `seed`, `seed_value`, else from the node's position), so two noise nodes of
 one compound differ as in Material Maker; the compound's own seed, which
 Material Maker adds to an unlocked inner seed, has no erhe counterpart, so
-an instance cannot be reseeded. A missing kind (an
-inline graph, a switch of several outputs, a linked parameter whose every
+an instance cannot be reseeded. A missing kind (a switch of several outputs, a linked parameter whose every
 target needs a map and no stated kind fits them) is a `lacks` line.
 
 ---

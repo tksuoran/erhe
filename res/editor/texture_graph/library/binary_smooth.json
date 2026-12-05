@@ -38,7 +38,7 @@
         {
             "type": "fast_blur",
             "parameters": {
-                "param0": 10,
+                "param0": 1024,
                 "param1": 60,
                 "param2": 2
             },

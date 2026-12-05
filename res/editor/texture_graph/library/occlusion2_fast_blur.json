@@ -3,6 +3,7 @@
     "label": "Occlusion: Fast Blur",
     "category": "Filters",
     "stem": "groups_height",
+    "hidden": true,
     "attribution": "Converted by scripts/mmg_convert.py from the inline graph 'fast_blur' of Material Maker occlusion2.mmg (MIT license, LICENSE.md in this directory)",
     "nodes": [
         {

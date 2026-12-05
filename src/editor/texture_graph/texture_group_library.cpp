@@ -120,6 +120,9 @@ public:
                     slot.entry.label    = slot.root.value("label",    slot.entry.label);
                     slot.entry.category = slot.root.value("category", slot.entry.category);
                     slot.entry.stem     = slot.root.value("stem",     std::string{});
+                    if (slot.root.value("hidden", false)) {
+                        slot.entry.visibility = Palette_visibility::hidden;
+                    }
                 }
             }
             if (!slot.error.empty()) {

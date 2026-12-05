@@ -2010,7 +2010,7 @@ namespace {
         {"label",      entry.label},
         {"category",   entry.category},
         {"stem",       entry.stem},
-        {"palette",    "visible"},
+        {"palette",    (entry.visibility == Palette_visibility::visible) ? "visible" : "hidden"},
         {"descriptor", false},
         {"library",    true},
         {"state",      (node.get_state() == Texture_group_state::loaded) ? "loaded" : "failed"},
@@ -2080,6 +2080,17 @@ auto Mcp_server::query_texture_graph_list_node_types(const json& args) -> std::s
                     continue;
                 }
                 types.push_back(bespoke_texture_node_type_json(*node, entry.label, category.name));
+            }
+        }
+        // The hidden library groups, which the palette leaves out.
+        for (const Texture_group_library_entry& library_entry : texture_group_library_entries()) {
+            if (library_entry.visibility != Palette_visibility::hidden) {
+                continue;
+            }
+            const std::shared_ptr<Texture_graph_node> node = make_texture_graph_node(m_context, library_entry.name);
+            const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(node.get());
+            if (group != nullptr) {
+                types.push_back(library_group_type_json(*group, library_entry));
             }
         }
     }
@@ -2233,8 +2244,12 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
     json written = json::array();
     for (const Material_channel_export& channel : exports) {
         std::vector<std::uint8_t> pixels;
-        if (!renderer->render_and_read_rgba8(width, height, channel.fragment, channel.uniforms, pixels)) {
-            return make_error_content("Render / readback failed for channel '" + channel.suffix + "'");
+        if (!renderer->render_and_read_rgba8(width, height, channel.fragment, channel.uniforms, pixels, channel.sampler_decls, channel.sampler_bindings)) {
+            const std::string compile_error = renderer->get_compile_error(channel.fragment, channel.uniforms, channel.sampler_decls);
+            if (!compile_error.empty()) {
+                return make_error_content("Shader compile failed for channel '" + channel.suffix + "': " + compile_error);
+            }
+            return make_error_content("Render / readback failed for channel '" + channel.suffix + "' (a sampled buffer has not rendered yet)");
         }
         const std::filesystem::path path = std::filesystem::path{dir} / (base_name + "_" + channel.suffix + ".png");
         std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();

@@ -440,8 +440,10 @@ def build_skin_graphs(c):
         height = scallop_height(g)
         normal = g.add("normal_map", {"strength": 0.7, "size": 10})
         g.link(height, normal)
+        to_tangent = g.add("normal_map_convert", {"op": 0})  # Material Maker's normal encoding -> the normal slot's
+        g.link(normal, to_tangent)
         out = g.add("output", {"name": NORMAL_GRAPH, "size": 1024})
-        g.link(normal, out, dst_slot=1)  # rgb slot
+        g.link(to_tangent, out, dst_slot=1)  # rgb slot
 
 
 def build_fish(c):
@@ -1005,8 +1007,10 @@ def build_mandarin_skin(c, name_key, skin_key):
         height = g.add("fbm", skin["fbm"])
         normal = g.add("normal_map", {"strength": skin["normal_amount"], "size": 10})
         g.link(height, normal)
+        to_tangent = g.add("normal_map_convert", {"op": 0})  # Material Maker's normal encoding -> the normal slot's
+        g.link(normal, to_tangent)
         out = g.add("output", {"name": normal_name, "size": 1024})
-        g.link(normal, out, dst_slot=1)  # rgb slot
+        g.link(to_tangent, out, dst_slot=1)  # rgb slot
     return albedo_name, normal_name
 
 

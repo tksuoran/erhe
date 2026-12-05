@@ -2225,6 +2225,47 @@ def section_material_output():
         match = all(abs(cx[i] - expected[i]) <= 4 for i in range(3))
         check(S, "ORM packing R=occlusion G=roughness B=metallic", match, f"pixel={cx} expected~{expected}")
 
+    # --- Buffers behind channels and the normal encoding: a flat height through the normal_map
+    #     group (its inner buffer on) exports the flat tangent-space normal (128, 128, 255); the
+    #     base color samples a buffer node.
+    fresh_graph()
+    mat3 = add_node("material_output")["id"]
+    flat = add_node("uniform_greyscale")["id"]
+    set_param(flat, {"color": 0.5})
+    nmap3 = add_node("normal_map")["id"]
+    connect(flat, 0, nmap3, 0)
+    connect(nmap3, 0, mat3, 6)            # normal rgb pin
+    base = add_node("uniform")["id"]
+    set_param(base, {"color": [0.2, 0.6, 0.4, 1.0]})
+    buf = add_node("buffer")["id"]
+    connect(base, 0, buf, 2)              # buffer rgba input
+    connect(buf, 2, mat3, 0)              # buffer rgba output -> albedo rgba pin
+    set_param(mat3, {"name": "Buffer Mat", "size": 256, "assign": False})
+    export3 = None
+    last_error = None
+    for _ in range(120):
+        try:
+            export3 = call("texture_graph_export_material", {"node_id": mat3, "dir": str(TMP_DIR / "buffered"), "width": 16, "height": 16})
+            break
+        except RuntimeError as error:
+            last_error = error  # a sampled buffer renders on a frame tick
+            wait_frames(5)
+    files3 = export3.get("files", []) if isinstance(export3, dict) else []
+    check(S, "export of channels with buffers behind them succeeds", bool(files3), f"error={last_error}")
+    normal_png = next((f for f in files3 if f.endswith("_normal.png")), None)
+    albedo_png = next((f for f in files3 if f.endswith("_albedo.png")), None)
+    if normal_png:
+        w, h, ch, buf_px = decode_png(pathlib.Path(normal_png))
+        cx = pixel(w, ch, buf_px, w // 2, h // 2)
+        check(S, "flat height -> normal_map -> material normal is (128, 128, 255)",
+              all(abs(cx[i] - [128, 128, 255][i]) <= 1 for i in range(3)), f"pixel={cx}")
+    if albedo_png:
+        w, h, ch, buf_px = decode_png(pathlib.Path(albedo_png))
+        cx = pixel(w, ch, buf_px, w // 2, h // 2)
+        expected = [round(0.2 * 255), round(0.6 * 255), round(0.4 * 255)]
+        check(S, "albedo sampled through a buffer", all(abs(cx[i] - expected[i]) <= 3 for i in range(3)),
+              f"pixel={cx} expected~{expected}")
+
     fresh_graph()
     check(S, "editor alive after material output section", len(get_graph()["nodes"]) == 0)
 
