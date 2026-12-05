@@ -1,0 +1,142 @@
+{
+    "version": 1,
+    "label": "Denoiser",
+    "category": "Filters",
+    "stem": "groups_blur",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker denoiser.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -1020.449646,
+            "y": -728.330017
+        },
+        {
+            "type": "denoiser_voronoi_2",
+            "parameters": {
+                "size": 10,
+                "sigma": 3.0,
+                "ksigma": 4.0,
+                "threshold": 0.7
+            },
+            "x": -969.111145,
+            "y": -629.459534
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -948.36377,
+            "y": -449.796295
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Input",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -1474.449707,
+            "y": -621.861938
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Output",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -559.111145,
+            "y": -597.861938
+        }
+    ],
+    "links": [
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "size"
+                },
+                {
+                    "node": 0,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 2,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Sigma",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "sigma"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "kSigma",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "ksigma"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Sharpening",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "threshold"
+                }
+            ]
+        }
+    ]
+}

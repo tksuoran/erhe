@@ -140,6 +140,8 @@ CONSTANT_BY_DEFINITION = {
 
 # Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
 CONNECTED_PARAMETERS = {
+    "gaussian_blur":    ({"param0": 7, "param1": 20.0}, "at the default 2048 x 2048 grid and Sigma 4.8 texels, the blur moves an 18 x 18 export by under 2 LSB, so Direction shows nothing"),
+    "denoiser":         ({"param0": 7}, "at the default 2^10 grid the kernel radius of one or two texels moves an 18 x 18 export by under 2 LSB"),
     "fill_to_size2":    ({"formula": "Width"}, "the two cairo tile orientations have the same area, so Area is flat; Width differs"),
     "mesh":             ({"shape": "Input"}, "Shape 1 and Shape 2 draw a built-in block and do not read the input"),
     "roman_numerals":   ({"r": 0.3, "bevel": 1.0, "n": 8.0}, "bevel_map scales Bevel * Thickness, 0.005 at the defaults, under a texel; the default number 5 is one numeral, which has no spacing"),
@@ -179,6 +181,16 @@ CONNECTED_PARAMETERS = {
 
 # "<node>:<input>": linking the input alone changes no output.
 INPUT_SAME_OK = {
+    "gaussian_blur_x:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
+    "gaussian_blur_y:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
+    "gaussian_blur_x_hq:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
+    "gaussian_blur_y_hq:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
+    "directional_blur2_edge_detect_3_3_2:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
+    "slope_blur2_edge_detect_3_3_2:heightmap": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the heightmap",
+    "gaussian_blur:amount":    "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
+    "gaussian_blur_hq:amount": "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
+    "directional_blur2:amount": "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
+    "slope_blur2:heightmap":   "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the heightmap",
     "switch:in2":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch:in3":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch:in4":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
@@ -252,6 +264,13 @@ EXTREME_SAME_OK = {
 }
 # "<node>:<sweep state>": the sweep state has non-finite values, as in Material Maker.
 NONFINITE_OK = {
+    "gaussian_blur_x_hq:quality=min": "with Quality 1 the step skips the center tap, and a texel whose Amount is near 0 has a zero kernel sum, so the blur divides 0 by 0, as in Material Maker's code",
+    "gaussian_blur_y_hq:quality=min": "with Quality 1 the step skips the center tap, and a texel whose Amount is near 0 has a zero kernel sum, so the blur divides 0 by 0, as in Material Maker's code",
+    "denoiser_voronoi_2:threshold=min": "Sharpening 0 divides by the zero threshold in the smartDeNoise code, as in Material Maker",
+    "gaussian_blur_hq:param0=min":  "when the step skips the center tap, a texel whose Amount is near 0 has a zero kernel sum and the blur divides 0 by 0, as in Material Maker's gaussian_blur_x_hq code",
+    "gaussian_blur_hq:param4=min":  "when the step skips the center tap, a texel whose Amount is near 0 has a zero kernel sum and the blur divides 0 by 0, as in Material Maker's gaussian_blur_x_hq code",
+    "gaussian_blur_hq:param4=inner": "when the step skips the center tap, a texel whose Amount is near 0 has a zero kernel sum and the blur divides 0 by 0, as in Material Maker's gaussian_blur_x_hq code",
+    "denoiser:param3=min": "Sharpening 0 divides by the zero threshold in the smartDeNoise code, as in Material Maker",
     "voronoi_triangle:randomness=min": "on the regular grid of randomness 0 the normal output normalizes a zero corner, as in Material Maker",
     "pattern:mix=Pow": "pow() of the sine wave 0.5 - 0.5 cos, which rounds below 0 at its minimum, as in Material Maker",
     "tones:in_min=max": "In Black = In White divides by zero in Material Maker's adjust_levels",
@@ -264,6 +283,10 @@ NONFINITE_OK = {
     "skewed_uneven_bricks:rows=min": "Rows 0 makes the brick height 1 / 0, as in Material Maker",
     "skewed_uneven_bricks:columns=min": "Columns 0 divides by the zero column count, as in Material Maker",
     "skewed_uneven_bricks:corner=min": "Corner 0 divides by the zero corner size, as in Material Maker",
+}
+# node type: why the node cannot be checked alone (its group checks it).
+NOT_STANDALONE = {
+    "fast_blur_shader": "it reads $in.texture and $in.size, which need a buffer behind the input; the group fast_blur checks it",
 }
 # "<node>:<slot>": the output of the node alone (check 1) has non-finite values, as in Material Maker.
 DEFAULT_NONFINITE_OK = {
@@ -281,6 +304,7 @@ EXCEPTION_TABLES = {
     "INPUT_SAME_OK": INPUT_SAME_OK, "OUTPUT_SAME_OK": OUTPUT_SAME_OK, "FLAT_OK": FLAT_OK,
     "ENUM_SAME_OK": ENUM_SAME_OK, "ENUM_ALL_DISTINCT": ENUM_ALL_DISTINCT, "EXTREME_SAME_OK": EXTREME_SAME_OK,
     "NONFINITE_OK": NONFINITE_OK, "DEFAULT_NONFINITE_OK": DEFAULT_NONFINITE_OK, "RESEED_SAME_OK": RESEED_SAME_OK,
+    "NOT_STANDALONE": NOT_STANDALONE,
 }
 
 
@@ -1029,6 +1053,8 @@ def main():
             sheet_rows = [] if args.sheet else None
             stem_reference = references[stem]
             for info in (t for t in selected if t["stem"] == stem):
+                if info["type"] in NOT_STANDALONE:
+                    continue
                 node_count += 1
                 reference = stem_reference if isinstance(stem_reference, str) else stem_reference.get(info["type"])
                 run_node(session, info, results, reference, recorded, sheet_rows)

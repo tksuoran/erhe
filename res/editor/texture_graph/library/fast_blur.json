@@ -1,0 +1,179 @@
+{
+    "version": 1,
+    "label": "Fast Blur",
+    "category": "Filters",
+    "stem": "groups_blur",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker fast_blur.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "fast_blur_shader",
+            "parameters": {
+                "quality": 1.0,
+                "sigma": 100.0,
+                "strength": 1.0
+            },
+            "x": -157.0,
+            "y": 127.0
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -183.0,
+            "y": 61.5
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "input",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -602.0,
+            "y": 91.75
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Blurred",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 88.0,
+            "y": 61.75
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "High Pass",
+                "type": "rgba",
+                "order": 1
+            },
+            "x": 88.0,
+            "y": 141.75
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "Sharpened",
+                "type": "rgba",
+                "order": 2
+            },
+            "x": 88.0,
+            "y": 221.75
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -186.700012207031,
+            "y": 252.5
+        },
+        {
+            "type": "fast_blur_ensure_greyscale",
+            "parameters": {},
+            "x": -170.533325195313,
+            "y": -20.25
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 1,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "size"
+                },
+                {
+                    "node": 6,
+                    "parameter": "size"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Sigma",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "sigma"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Quality",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "quality"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Strength",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "strength"
+                }
+            ]
+        }
+    ]
+}

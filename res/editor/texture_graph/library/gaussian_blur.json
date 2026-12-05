@@ -1,0 +1,303 @@
+{
+    "version": 1,
+    "label": "Gaussian Blur",
+    "category": "Filters",
+    "stem": "groups_blur",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker gaussian_blur.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "input",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -928.666625976563,
+            "y": -188.392852783203
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "amount",
+                "type": "f",
+                "order": 1
+            },
+            "x": -928.666625976563,
+            "y": -108.39285278320301
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 304.547607421875,
+            "y": -137.392852783203
+        },
+        {
+            "type": "gaussian_blur_x",
+            "parameters": {
+                "sigma": 4.8,
+                "size": 11
+            },
+            "x": -385.993408203125,
+            "y": -334.28173828125
+        },
+        {
+            "type": "gaussian_blur_y",
+            "parameters": {
+                "sigma": 4.8,
+                "size": 11
+            },
+            "x": -384.993408203125,
+            "y": 10.71826171875
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -385.804931640625,
+            "y": -484.769348144531
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -388.304931640625,
+            "y": -151.269348144531
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 50.695068359375,
+            "y": -162.269348144531
+        },
+        {
+            "type": "switch",
+            "parameters": {
+                "source": 0
+            },
+            "x": -365.452392578125,
+            "y": -238.166656494141
+        },
+        {
+            "type": "switch",
+            "parameters": {
+                "source": 0
+            },
+            "x": -148.452392578125,
+            "y": -159.666656494141
+        }
+    ],
+    "links": [
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Grid size",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "size"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 6,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 7,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Sigma",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "sigma"
+                },
+                {
+                    "node": 4,
+                    "parameter": "sigma"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Direction",
+            "default": 0,
+            "configurations": [
+                {
+                    "label": "Both",
+                    "values": [
+                        {
+                            "node": 8,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 9,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "X",
+                    "values": [
+                        {
+                            "node": 8,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 9,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "label": "Y",
+                    "values": [
+                        {
+                            "node": 8,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 9,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "32 bits",
+            "kind": "bool",
+            "default": false,
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 6,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 7,
+                    "parameter": "format",
+                    "map": "f32_format"
+                }
+            ]
+        }
+    ]
+}

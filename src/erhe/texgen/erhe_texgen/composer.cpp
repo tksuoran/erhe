@@ -824,6 +824,19 @@ auto Compose_engine::replace_variables(
                     ++open_position;
                 }
                 suffix = tail.substr(suffix_begin, open_position - suffix_begin);
+                if ((suffix == "texture") || (suffix == "size")) {
+                    // $input.texture / $input.size: the sampler of a sampler source, no coordinates.
+                    const Compose_node* source = scope.node->get_input(input_iterator->second).source;
+                    if ((source == nullptr) || !source->is_sampler_source()) {
+                        head += fmt::format("(error: {}.{} needs an input linked to a buffer)", variable, suffix);
+                    } else {
+                        const std::string sampler_name = fmt::format("tex_{}", source->get_sampler_binding());
+                        rv.add_sampler(Sampler_binding{.name = sampler_name, .binding = source->get_sampler_binding()});
+                        head += (suffix == "texture") ? sampler_name : fmt::format("float(textureSize({}, 0).x)", sampler_name);
+                    }
+                    tail = tail.substr(open_position);
+                    continue;
+                }
                 while ((open_position < tail.length()) && is_space(tail[open_position])) {
                     ++open_position;
                 }

@@ -308,6 +308,33 @@ auto Texture_graph_node::render_dag(
     );
 }
 
+auto Texture_graph_node::render_unsourced(
+    App_context&                              context,
+    Texture_renderer&                         renderer,
+    std::shared_ptr<erhe::graphics::Texture>& target,
+    const int                                 size,
+    const Texture_target_options&             target_options
+) -> bool
+{
+    static const erhe::texgen::Node_descriptor descriptor = []() {
+        erhe::texgen::Node_descriptor d{};
+        d.name     = "unsourced";
+        d.label    = "Unsourced";
+        d.category = "Internal";
+        erhe::texgen::Output_descriptor output{};
+        output.type       = erhe::texgen::Value_type::rgba;
+        output.expression = "vec4(0.0)";
+        d.outputs.push_back(output);
+        return d;
+    }();
+    Texture_compose_dag dag{};
+    dag.nodes.push_back(std::make_unique<erhe::texgen::Compose_node>(descriptor, 0));
+    dag.sink              = dag.nodes.back().get();
+    dag.sink_output_index = 0;
+    dag.ok                = true;
+    return render_dag(context, renderer, dag, target, size, target_options);
+}
+
 void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Texture_sample_binding>& out)
 {
     out.clear();

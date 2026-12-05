@@ -130,12 +130,11 @@ void Texture_buffer_node::render_products(App_context& context, Texture_renderer
     if (m_pause && get_preview_texture()) {
         return; // paused - keep the last rendered texture
     }
-    const int input_index = connected_input_index();
-    if (input_index < 0) {
-        return; // disconnected - keep the last texture
-    }
-    const Texture_input input = typed_input_from_links(static_cast<std::size_t>(input_index));
+    const int           input_index = connected_input_index();
+    const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
     if (input.source.source_node == nullptr) {
+        // No source, directly or through an unconnected group input: transparent black (Material Maker's gen_buffer).
+        static_cast<void>(render_unsourced(context, renderer, get_preview_texture_ref(), render_target_size(), get_target_options()));
         return;
     }
     // Render the input subtree (never this buffer itself) into our own texture.

@@ -12689,7 +12689,7 @@
             "transform",
             "brightness_contrast",
             "normal_map",
-            "blur",
+            "gaussian_blur",
             "math",
             "invert",
             "quantize",

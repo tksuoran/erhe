@@ -1,0 +1,123 @@
+{
+    "version": 1,
+    "label": "Binary Smooth",
+    "category": "Filters",
+    "stem": "groups_blur",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker binary_smooth.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "binary_smooth_tones_step_3",
+            "parameters": {
+                "value": 0.5,
+                "width": 0.0,
+                "invert": false
+            },
+            "x": -411.0,
+            "y": -389.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Height",
+                "type": "f",
+                "order": 0
+            },
+            "x": -1400.0,
+            "y": -400.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "f",
+                "order": 0
+            },
+            "x": -120.0,
+            "y": -400.0
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 10,
+                "param1": 60,
+                "param2": 2
+            },
+            "x": -721.0,
+            "y": -401.0
+        },
+        {
+            "type": "binary_smooth_1843",
+            "parameters": {},
+            "x": -920.0,
+            "y": -400.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "size",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "param0"
+                }
+            ]
+        },
+        {
+            "name": "smooth",
+            "label": "Smooth",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "param1"
+                }
+            ]
+        },
+        {
+            "name": "offset",
+            "label": "Offset",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "value"
+                }
+            ]
+        },
+        {
+            "name": "bevel",
+            "label": "Bevel",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "width"
+                }
+            ]
+        }
+    ]
+}

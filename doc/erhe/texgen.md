@@ -181,7 +181,11 @@ Port of Material Maker's seed variation (`gen_shader.gd`
   (`o{id}_input_in(coord, seed, controlled)`); `$in.variation(coord, seed)` and `$in.variation(coord)` pass
   the current `_controlled_variation_` (and `_seed_variation_`) on. An input referenced this way anywhere in the
   descriptor is function-form. Unconnected, it is the default expression at
-  `coord`. Any other suffix substitutes an error marker.
+  `coord`.
+- `$in.texture` / `$in.size` (a sampler-source input only): the sampler
+  name `tex_<binding>` / `float(textureSize(tex_<binding>, 0).x)`; any other
+  source composes `(error: <in>.<suffix> needs an input linked to a buffer)`.
+  Any other suffix substitutes an error marker.
 - A buffer (sampler source) is rendered with its own entry point, so its
   texture does not vary with the variations of the node that samples it. A sampler source
   `Compose_node` must be of a slot-0 type (`f`, `rgb`, `rgba`): `sdf2d` and `fill` have no sampler form,

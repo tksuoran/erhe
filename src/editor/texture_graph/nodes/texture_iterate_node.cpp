@@ -367,7 +367,10 @@ void Texture_iterate_end_node::render_products(App_context& context, Texture_ren
     const Texture_input       init     = typed_input_from_links(c_init_input);
     const Texture_compose_dag init_dag = build_texture_input_dag(init);
     const int                 size     = render_target_size();
-    if (!render_dag(context, renderer, init_dag, m_targets[0], size, options)) {
+    const bool init_rendered = (init.source.source_node == nullptr)
+        ? render_unsourced(context, renderer, m_targets[0], size, options)
+        : render_dag(context, renderer, init_dag, m_targets[0], size, options);
+    if (!init_rendered) {
         if (begin) {
             begin->set_loop_texture(previous_loop_texture, options); // keep the previous images
         }

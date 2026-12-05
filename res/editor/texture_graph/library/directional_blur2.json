@@ -1,0 +1,148 @@
+{
+    "version": 1,
+    "label": "Directional Blur",
+    "category": "Filters",
+    "stem": "groups_blur",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker directional_blur2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -779.666625976562,
+            "y": -247.392852783203
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "amount",
+                "type": "f",
+                "order": 1
+            },
+            "x": -779.666625976562,
+            "y": -167.392852783203
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -45.452392578125,
+            "y": -195.392852783203
+        },
+        {
+            "type": "directional_blur2_edge_detect_3_3_2",
+            "parameters": {
+                "size": 9,
+                "mode": 0,
+                "sigma": 50.0,
+                "angle": 45.0
+            },
+            "x": -358.725463867188,
+            "y": -84.178955078125
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 512,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -376.152221679688,
+            "y": -248.576232910156
+        }
+    ],
+    "links": [
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Grid size",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "size"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Mode",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "mode"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Sigma",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "sigma"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Angle",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "angle"
+                }
+            ]
+        },
+        {
+            "name": "param4",
+            "label": "32 Bits",
+            "kind": "bool",
+            "default": false,
+            "targets": [
+                {
+                    "node": 4,
+                    "parameter": "format",
+                    "map": "f32_format"
+                }
+            ]
+        }
+    ]
+}

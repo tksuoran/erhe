@@ -367,7 +367,7 @@ NODE_SPECS = {
     "transform":           (["rgba", "f", "f", "f", "f", "f"], ["rgba"], {"scale_x": 1.0, "scale_y": 1.0, "mode": 0}),
     "brightness_contrast": (["rgba"],                ["rgba"], {"brightness": 0.0, "contrast": 1.0}),
     "normal_map":          (["f"],                   ["rgb"],  {"amount": 0.5, "size": 9}),
-    "blur":                (["rgba"],                ["rgba"], {"radius": 0.05}),
+    "gaussian_blur":       (["rgba", "f"],           ["rgba"], {}),
     "math":                (["f", "f"],              ["f"],    {"op": 0, "default_in1": 0.0, "default_in2": 0.0, "clamp": False}),
     "invert":              (["rgba"],                ["rgba"], {}),
     "quantize":            (["rgba"],                ["rgba"], {"steps": 4.0}),
@@ -1874,15 +1874,17 @@ def section_buffer():
     same = all(abs(c2[i] - rc[i]) <= 2 for i in range(4))
     check(S, "buffer feeding two consumers yields the same result", same, f"a={rc} b={c2}")
 
-    # A buffer whose input is disconnected must not crash export (no texture yet).
+    # A buffer with no source holds transparent black (Material Maker's gen_buffer renders its default shader).
     fresh_graph()
     lonely_buf = add_node("buffer")["id"]
     lonely_rer = add_node("reroute")["id"]
     connect(lonely_buf, 2, lonely_rer, 0)
     get_graph()
-    err = call_expect_error("texture_graph_export_png",
-                            {"node_id": lonely_rer, "path": str(TMP_DIR / "buffer_lonely.png"), "width": 8, "height": 8})
-    check(S, "export of reroute over an unfed buffer errors cleanly (no crash)", err is not None, f"err={err}")
+    lonely_png = TMP_DIR / "buffer_lonely.png"
+    result = export_png_retry(lonely_rer, lonely_png, size=8)
+    check(S, "export of reroute over an unfed buffer succeeds", isinstance(result, dict) and result.get("width") == 8, f"result={result}")
+    lw, lh, lch, lbuf = decode_png(lonely_png)
+    check(S, "an unfed buffer is transparent black", all(lbuf[i] == 0 for i in range(lw * lh * lch)), f"first={list(lbuf[:8])}")
 
 
 def write_glb_json(path, document):
@@ -2029,22 +2031,22 @@ def section_buffer_format():
 
 
 def section_blur():
-    """Phase 5 buffer-dependent filter: a Gaussian blur multiply-samples its
-    input. Fed through a buffer it becomes cheap texture taps. Proven by the
+    """Buffer-dependent filter: the library group gaussian_blur multiply-samples
+    its input. Fed through a buffer it becomes cheap texture taps. Proven by the
     blurred noise having markedly less local (neighbor) variation than the
     unblurred noise at the same resolution."""
     S = "blur"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     fresh_graph()
 
-    # perlin -> buffer -> blur ; also export the raw perlin for comparison.
+    # perlin -> buffer -> gaussian_blur (a library group) ; also export the raw perlin for comparison.
     perlin = add_node("perlin")["id"]
     buf    = add_node("buffer")["id"]
-    blur   = add_node("blur")["id"]
+    blur   = add_node("gaussian_blur")["id"]
     set_param(perlin, {"scale_x": 8.0, "scale_y": 8.0, "iterations": 4.0})
-    set_param(blur,   {"radius": 0.15})
+    set_param(blur,   {"param0": 7, "param1": 4.8})
     check(S, "perlin -> buffer connects", connect(perlin, 0, buf, 0))     # f -> f input
-    check(S, "buffer -> blur connects",   connect(buf, 2, blur, 0))       # rgba output -> blur rgba input
+    check(S, "buffer -> blur connects",   connect(buf, 2, blur, 0))       # rgba output -> group rgba input
     get_graph()
 
     size = 64

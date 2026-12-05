@@ -107,7 +107,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `refract`             | Transform  | `refract.mmg`                | Full; instance helper inlined as for `warp`. |
 | `brightness_contrast` | Filters    | `brightness_contrast.mmg`    | Full. |
 | `normal_map`          | Filters    | `normal_map.mmg`             | MM's compound graph (buffer + switch + edge detect) flattened to the edge-detect core; "Default" output format only. |
-| `blur`                | Filters    | `gaussian_blur_x/_y.mmg`     | Self-contained 2D 13x13 kernel instead of MM's separable X/Y pair around buffers; composes without a buffer (expensively). |
+| `gaussian_blur`       | Filters    | `gaussian_blur.mmg`          | Library group (D15 of `doc/plans/texture_graph.md` replaced the descriptor `blur`); with `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth` and `denoiser`, companions in stem `groups_blur`. |
 | `math`                | Filters    | `math.mmg`                   | Full (37 operations). MM also has `math_v3` for vec3. |
 | `invert`              | Filters    | `invert.mmg`                 | Full. |
 | `quantize`            | Filters    | `quantize.mmg`               | Full. |
@@ -289,7 +289,7 @@ ones still missing are the backlog, prioritized in
 | Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | `bricks3` and `weave2` replace `bricks` and `weave`; the uneven and skewed variants and `custom_tiles` are ported. |
 | Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color` and `tile2x2_variations` ported (N12 of `doc/plans/texture_graph.md`); `tile2x2` and `make_tileable` were ported before. |
 | Bit packing                  | 4      | `pack_1x32_to_2x16`, `pack_2x16_to_1x32`, ... | 1 | 1 | 1.0 | The four `pack_*` nodes ported. |
-| Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | Only `blur` covered. Mostly buffer-dependent multi-pass filters. |
+| Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | The blur compounds are library groups (N16 of `doc/plans/texture_graph.md`); the rest follow in N17, N18, N20. Mostly buffer-dependent multi-pass filters. |
 | Node groups (subgraphs)      | 1      | `graph` (engine, `gen_graph.gd`) | 4 | 3 | 0.75 | Groups with interface pins, exposed parameters and asset editing in the window ("Groups"); library groups converted from MM's compounds follow (E6 and N15 - N20 of `doc/plans/texture_graph.md`). |
 | Fill family                  | 25     | `fill`, `fill_to_color`, `fill_to_gradient`, `fill_to_position`, `fill_to_random_color`, `fill_to_size`, `fill_to_uv`, `rgba_to_fill` | 5 | 3 | 0.6 | The `fill` value type and 11 consumers are ported (N9 of `doc/plans/texture_graph.md`); `fill` and `fill_from_colors`, which derive a fill from an image, iterate and follow with N20. |
 | Variations / randomization   | 11     | `variations_*`, `randomize`, `controlled_variations`, `iterate_variations`, `layer_variations` | 4 | 2 | 0.5 | All ported: `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `custom_uv2`, `randomize`, and with the controlled variation `controlled_variations`, `iterate_variations`, `layer_variations` and `layer_variations_color` (`doc/erhe/texgen.md`). |
@@ -642,7 +642,10 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
 
 `Texture_buffer_node` renders the subtree linked to its highest-channel
 input into its own square texture; downstream compositions sample that
-texture (`tex_<binding>`) instead of inlining the subtree. Its parameters,
+texture (`tex_<binding>`) instead of inlining the subtree. With no source,
+linked directly or through an unconnected group input, it renders
+transparent black, as Material Maker's `gen_buffer.gd`; so does the
+`init` input of an iteration zone. Its parameters,
 with their saved keys:
 
 | Key | Values | New node | Saved graph without the key |

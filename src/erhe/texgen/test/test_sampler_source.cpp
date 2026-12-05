@@ -118,4 +118,37 @@ TEST(Sampler_source, function_input_over_buffer_declares_one_binding)
         << shader_code.get_defs();
 }
 
+// $in.texture and $in.size name the sampler of an input linked to a buffer; any other source is an error.
+TEST(Sampler_source, texture_and_size_suffixes)
+{
+    Node_descriptor descriptor{};
+    descriptor.name = "texture_reader";
+    Input_descriptor input{};
+    input.name               = "in";
+    input.type               = Value_type::rgba;
+    input.default_expression = "vec4(0.0)";
+    input.function           = true;
+    descriptor.inputs.push_back(input);
+    Output_descriptor output{};
+    output.type       = Value_type::rgba;
+    output.expression = "textureLod($in.texture, $uv, 0.0) / ($in.size / 2.0)";
+    descriptor.outputs.push_back(output);
+
+    const Compose_node buffer{30, 4, Value_type::rgba};
+    Compose_node       reader{descriptor, 31};
+    reader.set_input(reader.get_input_index("in"), &buffer, 0);
+    const Composer    composer{};
+    const Shader_code shader_code = composer.compose(reader, 0);
+    const std::string expression  = shader_code.get_code() + shader_code.get_defs();
+    EXPECT_NE(expression.find("textureLod(tex_4,"), std::string::npos) << expression;
+    EXPECT_NE(expression.find("float(textureSize(tex_4, 0).x) / 2.0"), std::string::npos) << expression;
+    ASSERT_EQ(shader_code.get_samplers().size(), 1u);
+    EXPECT_EQ(shader_code.get_samplers()[0].name, "tex_4");
+
+    Compose_node unlinked{descriptor, 32};
+    const Shader_code error_code = composer.compose(unlinked, 0);
+    EXPECT_NE((error_code.get_code() + error_code.get_defs()).find("(error: in.texture needs an input linked to a buffer)"), std::string::npos)
+        << error_code.get_code();
+}
+
 } // namespace erhe::texgen::test

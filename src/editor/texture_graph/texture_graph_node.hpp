@@ -212,6 +212,16 @@ protected:
         const Texture_target_options&             target_options = {}
     ) -> bool;
 
+    // Renders transparent black into `target`: what a target holds when its input has no source
+    // (Material Maker's default generated shader).
+    [[nodiscard]] auto render_unsourced(
+        App_context&                              context,
+        Texture_renderer&                         renderer,
+        std::shared_ptr<erhe::graphics::Texture>& target,
+        int                                       size,
+        const Texture_target_options&             target_options = {}
+    ) -> bool;
+
     // Creates one input pin per descriptor input and one output pin per
     // descriptor output, keyed by each endpoint's Value_type. Keeps the editor
     // node's pins in lockstep with the descriptor.

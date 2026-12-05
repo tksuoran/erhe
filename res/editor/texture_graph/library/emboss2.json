@@ -1,0 +1,132 @@
+{
+    "version": 1,
+    "label": "Emboss",
+    "category": "Filters",
+    "stem": "groups_blur",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker emboss2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "emboss2_598",
+            "parameters": {
+                "size": 9,
+                "angle": 0.0,
+                "amount": 5.0,
+                "width": 1.0
+            },
+            "x": -72.5796051025391,
+            "y": -454.73828125
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": -461.57958984375,
+            "y": -574.119140625
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": 187.506225585938,
+            "y": -557.119140625
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 512,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -82.6366882324219,
+            "y": -637.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "size"
+                },
+                {
+                    "node": 3,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Angle",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "angle"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Amount",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "amount"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Width",
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "width"
+                }
+            ]
+        },
+        {
+            "name": "param4",
+            "label": "32 Bits",
+            "kind": "bool",
+            "default": false,
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "format",
+                    "map": "f32_format"
+                }
+            ]
+        }
+    ]
+}
