@@ -86,18 +86,21 @@ recompile), erhe bakes the literals into the function body. Any value edit
 therefore recomposes the source and recompiles - but the on-disk SPIR-V cache
 de-duplicates unchanged sources, and this keeps the codegen pure string logic
 with no std140 array-uniform layout or per-frame array upload.
-- Built-ins: `$uv` (current coordinate expression), `$seed` (per-node float
-  uniform `p_o{id}_seed`), `$name` -> `o{id}`, `$name_uv` -> variant-unique
+- Built-ins: `$uv` (current coordinate expression), `$seed` (the per-node
+  float uniform plus the seed variation, `(p_o{id}_seed +
+  fract(_seed_variation_))`, see "Variations"), `$name` -> `o{id}`, `$name_uv` -> variant-unique
   `o{id}_{variant}` (only defined inside nodes with a `code` stanza),
   `$time` -> `elapsed_time`, `$node_id` -> the raw id.
 - `$input_name(expr)` -- samples the input at `expr`: inline form composes
   the upstream subtree with `$uv` rebound to `(expr)` (one redundant
   parenthesis level is collapsed); function form (input has `function` flag)
-  emits `o{id}_input_{name}(vec2 uv)` into defs once and substitutes a call.
+  emits `o{id}_input_{name}(vec2 uv, float _seed_variation_)` into defs once
+  and substitutes a call.
   Unconnected inputs use the default expression with `$uv` rebound, wrapped in
   parentheses (unless already a single parenthesized group) so its precedence
   matches the connected path's atomic local; defaults are authored in the
-  input's own type (no conversion). Type mismatches on connected inputs insert
+  input's own type (no conversion). A function-form call is
+  `o{id}_input_{name}((expr), _seed_variation_)`. Type mismatches on connected inputs insert
   the `Value_type` conversion expression.
   Cycles in the graph (self-binding or longer loops, inline or function-form)
   and pathologically deep chains are broken by an active-path guard / depth cap
@@ -130,6 +133,32 @@ with no std140 array-uniform layout or per-frame array upload.
   Unknown variables substitute an `(error: name not found)` marker instead
   of throwing.
 
+## Variations
+
+Port of Material Maker's seed variation (`gen_shader.gd`
+`find_instance_functions`, `fix_instance_functions`, `replace_input`); the
+controlled variation (`$?1` - `$?4`) is not supported.
+- `_seed_variation_` is a float in scope wherever composed code runs: the
+  entry point declares `float _seed_variation_ = 0.0;` first, and every input
+  helper and every `instance` function takes it as its last parameter.
+- `$seed` adds `fract(_seed_variation_)` to the seed uniform, so `$rnd` and
+  everything else seeded follows the variation of the call it runs in.
+- Every function an `instance` stanza defines whose name contains `$name` or
+  `$(name)` gets `float _seed_variation_` appended to its parameters; every
+  call of it in `instance`, `code`, the outputs and the enum values gets the
+  `_seed_variation_` argument (a call followed by `{` is the definition).
+- `$in.variation(coord, seed)` calls input `in`'s helper with that seed
+  (`o{id}_input_in(coord, seed)`); `$in.variation(coord)` passes the current
+  `_seed_variation_` on. An input referenced this way anywhere in the
+  descriptor is function-form. Unconnected, it is the default expression at
+  `coord`. Any other suffix substitutes an error marker.
+- A buffer (sampler source) is rendered with its own entry point, so its
+  texture does not vary with the seed variation of the node that samples it.
+- Deviations from Material Maker: empty parameter and argument lists get the
+  seed without a leading comma; calls nested in the arguments of an instance
+  function call are rewritten too; a definition's parameter list is matched
+  without parentheses, across lines.
+
 ## Composition model
 - Every node output is evaluated into a local
   `o{id}_{output_index}_{variant}_{typekey}` declared in the inline code;
@@ -146,7 +175,8 @@ with no std140 array-uniform layout or per-frame array upload.
   always/never), de-duplicated globals, uniform declarations (plain
   `uniform float name = value;` by default; `Uniform_declaration_mode::none`
   when the caller declares a UBO block and sets the accessor prefix), defs,
-  then `void main() { vec2 uv = <uv_source_expression>; <code>;
+  then `void main() { float _seed_variation_ = 0.0; vec2 uv =
+  <uv_source_expression>; <code>;
   <output_variable> = <vec4 expr>; }`. Grayscale sinks wrap as
   `vec4(vec3(v), 1.0)`, rgb as `vec4(v, 1.0)`. An `sdf2d` or `fill` sink
   calls `texgen_preview_sdf2d(v)` / `texgen_preview_fill(v)`, emitted after

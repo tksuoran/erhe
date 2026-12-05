@@ -82,9 +82,9 @@ CONNECTED_SAME_OK = {
 }
 
 # Seeded nodes whose seed does not reach the image.
-RESEED_SAME_OK = {
-    "kaleidoscope",  # the seed feeds only the variation value (.z), which no output reads yet
-}
+# kaleidoscope: the seed feeds only the variation of its input, and the
+# unconnected default ignores the variation.
+RESEED_SAME_OK = {"kaleidoscope"}
 
 
 class Results:

@@ -121,8 +121,8 @@ TEST(Variants, identical_globals_from_two_nodes_are_emitted_once)
     EXPECT_NE(shader_code.get_globals()[0].find("float test_noise"), std::string::npos);
 
     // Both nodes still contribute their own seed uniforms and output locals
-    EXPECT_EQ(count_occurrences(shader_code.get_code(), "test_noise((uv), p_o1_seed)"), 1u);
-    EXPECT_EQ(count_occurrences(shader_code.get_code(), "test_noise((uv), p_o2_seed)"), 1u);
+    EXPECT_EQ(count_occurrences(shader_code.get_code(), "test_noise((uv), (p_o1_seed + fract(_seed_variation_)))"), 1u);
+    EXPECT_EQ(count_occurrences(shader_code.get_code(), "test_noise((uv), (p_o2_seed + fract(_seed_variation_)))"), 1u);
 }
 
 TEST(Variants, distinct_nodes_get_distinct_id_based_names)
@@ -227,7 +227,7 @@ TEST(Variants, shared_upstream_across_function_and_inline_inputs_dedups_declarat
     EXPECT_EQ(seed_uniform_count, 1u);
 
     // A's input helper function defined exactly once.
-    EXPECT_EQ(count_occurrences(shader_code.get_defs(), "float o2_input_source(vec2 uv) {"), 1u);
+    EXPECT_EQ(count_occurrences(shader_code.get_defs(), "float o2_input_source(vec2 uv, float _seed_variation_) {"), 1u);
 }
 
 } // namespace erhe::texgen::test

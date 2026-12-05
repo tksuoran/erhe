@@ -11,6 +11,7 @@ add_executable(${_target}
     test_substitution.cpp
     test_value_type.cpp
     test_variants.cpp
+    test_variation.cpp
 )
 
 target_link_libraries(${_target}

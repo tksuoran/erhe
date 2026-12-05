@@ -74,7 +74,7 @@ enum class Input_form : unsigned int {
 }
 
 constexpr const char* c_value_helper =
-    "float o2_input_in(vec2 uv) {\n"
+    "float o2_input_in(vec2 uv, float _seed_variation_) {\n"
     "float o1_0_0_f = p_o1_value;\n"
     "    return o1_0_0_f;\n"
     "}\n";
@@ -98,8 +98,8 @@ TEST(Instance, name_and_parameters_substitute)
     const Compose_node node{descriptor, 3};
     const Composer     composer{};
     const Shader_code  shader_code = composer.compose(node, 0);
-    EXPECT_EQ(shader_code.get_defs(), "float o3_k() { return p_o3_scale; }\nfloat o3;\n");
-    EXPECT_EQ(shader_code.get_code(), "float o3_0_0_f = o3_k();\n");
+    EXPECT_EQ(shader_code.get_defs(), "float o3_k(float _seed_variation_) { return p_o3_scale; }\nfloat o3;\n");
+    EXPECT_EQ(shader_code.get_code(), "float o3_0_0_f = o3_k(_seed_variation_);\n");
 }
 
 TEST(Instance, non_function_input_gets_helper_emitted_and_called)
@@ -115,9 +115,9 @@ TEST(Instance, non_function_input_gets_helper_emitted_and_called)
     EXPECT_EQ(
         shader_code.get_defs(),
         std::string{c_value_helper} +
-        "float o2_sample(vec2 p) {\n    return o2_input_in(p) * p_o2_scale;\n}\n"
+        "float o2_sample(vec2 p, float _seed_variation_) {\n    return o2_input_in((p), _seed_variation_) * p_o2_scale;\n}\n"
     );
-    EXPECT_EQ(shader_code.get_code(), "float o2_0_0_f = o2_sample(uv);\n");
+    EXPECT_EQ(shader_code.get_code(), "float o2_0_0_f = o2_sample(uv, _seed_variation_);\n");
 }
 
 TEST(Instance, function_input_helper_precedes_instance)
@@ -133,7 +133,7 @@ TEST(Instance, function_input_helper_precedes_instance)
     EXPECT_EQ(
         shader_code.get_defs(),
         std::string{c_value_helper} +
-        "float o2_sample(vec2 p) {\n    return o2_input_in(p) * p_o2_scale;\n}\n"
+        "float o2_sample(vec2 p, float _seed_variation_) {\n    return o2_input_in((p), _seed_variation_) * p_o2_scale;\n}\n"
     );
 }
 
@@ -143,7 +143,7 @@ TEST(Instance, unconnected_input_uses_default_expression)
     const Compose_node    sampler{instance_descriptor, 2};
     const Composer        composer{};
     const Shader_code     shader_code = composer.compose(sampler, 0);
-    EXPECT_EQ(shader_code.get_defs(), "float o2_sample(vec2 p) {\n    return (0.25) * p_o2_scale;\n}\n");
+    EXPECT_EQ(shader_code.get_defs(), "float o2_sample(vec2 p, float _seed_variation_) {\n    return (0.25) * p_o2_scale;\n}\n");
 }
 
 TEST(Instance, input_sampled_in_code_and_instance)
@@ -163,7 +163,7 @@ TEST(Instance, input_sampled_in_code_and_instance)
         EXPECT_EQ(
             shader_code.get_defs(),
             std::string{c_value_helper} +
-            "float o2_sample(vec2 p) {\n    return o2_input_in(p) * p_o2_scale;\n}\n"
+            "float o2_sample(vec2 p, float _seed_variation_) {\n    return o2_input_in((p), _seed_variation_) * p_o2_scale;\n}\n"
         );
         if (input_form == Input_form::inline_input) {
             // code keeps sampling the inline input inline
@@ -171,13 +171,13 @@ TEST(Instance, input_sampled_in_code_and_instance)
                 shader_code.get_code(),
                 "float o1_0_0_f = p_o1_value;\n"
                 "float o2_0_direct = o1_0_0_f;\n"
-                "float o2_0_1_f = o2_0_direct + o2_sample(uv);\n"
+                "float o2_0_1_f = o2_0_direct + o2_sample(uv, _seed_variation_);\n"
             );
         } else {
             EXPECT_EQ(
                 shader_code.get_code(),
-                "float o2_0_direct = o2_input_in(uv);\n"
-                "float o2_0_1_f = o2_0_direct + o2_sample(uv);\n"
+                "float o2_0_direct = o2_input_in((uv), _seed_variation_);\n"
+                "float o2_0_1_f = o2_0_direct + o2_sample(uv, _seed_variation_);\n"
             );
         }
         ASSERT_EQ(shader_code.get_uniforms().size(), 2u);
@@ -195,14 +195,14 @@ TEST(Instance, two_instances_of_one_descriptor)
     const Shader_code shader_code = composer.compose(second, 0);
     EXPECT_EQ(
         shader_code.get_defs(),
-        "float o2_sample(vec2 p) {\n    return (0.25) * p_o2_scale;\n}\n"
-        "float o3_input_in(vec2 uv) {\n"
-        "float o2_0_0_f = o2_sample(uv);\n"
+        "float o2_sample(vec2 p, float _seed_variation_) {\n    return (0.25) * p_o2_scale;\n}\n"
+        "float o3_input_in(vec2 uv, float _seed_variation_) {\n"
+        "float o2_0_0_f = o2_sample(uv, _seed_variation_);\n"
         "    return o2_0_0_f;\n"
         "}\n"
-        "float o3_sample(vec2 p) {\n    return o3_input_in(p) * p_o3_scale;\n}\n"
+        "float o3_sample(vec2 p, float _seed_variation_) {\n    return o3_input_in((p), _seed_variation_) * p_o3_scale;\n}\n"
     );
-    EXPECT_EQ(shader_code.get_code(), "float o3_0_0_f = o3_sample(uv);\n");
+    EXPECT_EQ(shader_code.get_code(), "float o3_0_0_f = o3_sample(uv, _seed_variation_);\n");
 }
 
 TEST(Instance, emitted_once_per_composition)
@@ -219,9 +219,9 @@ TEST(Instance, emitted_once_per_composition)
     const Composer    composer{};
     const Shader_code shader_code = composer.compose(two_tap, 0);
     const std::string& defs = shader_code.get_defs();
-    EXPECT_EQ(count_occurrences(defs, "float o2_sample(vec2 p)"), 1u);
-    EXPECT_EQ(count_occurrences(defs, "float o2_input_in(vec2 uv)"), 1u);
-    EXPECT_LT(defs.find("float o2_input_in(vec2 uv)"), defs.find("float o2_sample(vec2 p)"));
+    EXPECT_EQ(count_occurrences(defs, "float o2_sample(vec2 p, float _seed_variation_)"), 1u);
+    EXPECT_EQ(count_occurrences(defs, "float o2_input_in(vec2 uv, float _seed_variation_)"), 1u);
+    EXPECT_LT(defs.find("float o2_input_in(vec2 uv, float _seed_variation_)"), defs.find("float o2_sample(vec2 p, float _seed_variation_)"));
     EXPECT_EQ(count_occurrences(shader_code.get_code(), "o2_sample("), 2u);
 }
 
@@ -239,7 +239,7 @@ TEST(Instance, seed_only_in_instance_is_used)
     const Compose_node node{descriptor, 5};
     const Composer     composer{};
     const Shader_code  shader_code = composer.compose(node, 0);
-    EXPECT_EQ(shader_code.get_defs(), "float o5_seed() { return p_o5_seed; }\n");
+    EXPECT_EQ(shader_code.get_defs(), "float o5_seed(float _seed_variation_) { return (p_o5_seed + fract(_seed_variation_)); }\n");
     ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
     EXPECT_EQ(shader_code.get_uniforms()[0].name, "p_o5_seed");
 }

@@ -25,6 +25,7 @@ TEST(Assembly, golden_constant_color_byte_exact)
         fragment,
         "uniform vec4 p_o1_color = vec4(1.000000000, 1.000000000, 1.000000000, 1.000000000);\n"
         "void main() {\n"
+        "float _seed_variation_ = 0.0;\n"
         "vec2 uv = v_texcoord;\n"
         "vec4 o1_0_0_rgba = p_o1_color;\n"
         "out_color = o1_0_0_rgba;\n"
@@ -84,7 +85,7 @@ TEST(Assembly, golden_noise_includes_common_library_and_global)
     // Node global, seed uniform, composed expression
     EXPECT_NE(fragment.find("float test_noise(vec2 uv, float seed) {"), std::string::npos);
     EXPECT_NE(fragment.find("uniform float p_o1_seed = 0.500000000;"),  std::string::npos);
-    EXPECT_NE(fragment.find("float o1_0_0_f = test_noise(uv, p_o1_seed);"), std::string::npos);
+    EXPECT_NE(fragment.find("float o1_0_0_f = test_noise(uv, (p_o1_seed + fract(_seed_variation_)));"), std::string::npos);
     // Grayscale sink is wrapped to vec4 for the output assignment
     EXPECT_NE(fragment.find("out_color = vec4(vec3(o1_0_0_f), 1.0);"), std::string::npos);
     // Library precedes the node global which precedes main

@@ -236,7 +236,7 @@ TEST(Substitution, seed_builtin_creates_per_node_seed_uniform)
     node.set_seed(0.25f);
     const Composer composer{};
     const Shader_code shader_code = composer.compose(node, 0);
-    EXPECT_EQ(shader_code.get_code(), "float o7_0_0_f = p_o7_seed;\n");
+    EXPECT_EQ(shader_code.get_code(), "float o7_0_0_f = (p_o7_seed + fract(_seed_variation_));\n");
     ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
     EXPECT_EQ(shader_code.get_uniforms()[0].name, "p_o7_seed");
     EXPECT_EQ(shader_code.get_uniforms()[0].kind, Uniform_kind::float_uniform);
@@ -258,7 +258,7 @@ TEST(Substitution, rnd_rewrites_to_param_rnd_with_seed_offset)
     const Compose_node node{descriptor, 1};
     const Composer composer{};
     const Shader_code shader_code = composer.compose(node, 0);
-    EXPECT_NE(shader_code.get_code().find("param_rnd(0.0, 1.0, p_o1_seed + "), std::string::npos);
+    EXPECT_NE(shader_code.get_code().find("param_rnd(0.0, 1.0, (p_o1_seed + fract(_seed_variation_)) + "), std::string::npos);
     // $rnd usage implies seed usage -> seed uniform registered
     ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
     EXPECT_EQ(shader_code.get_uniforms()[0].name, "p_o1_seed");
@@ -275,7 +275,7 @@ TEST(Substitution, rnd_positional_offsets_differ_per_occurrence)
     const Shader_code shader_code = composer.compose(node, 0);
     const std::string& code = shader_code.get_code();
 
-    const std::string pattern{"param_rnd(0.0, 1.0, p_o1_seed + "};
+    const std::string pattern{"param_rnd(0.0, 1.0, (p_o1_seed + fract(_seed_variation_)) + "};
     const std::size_t first = code.find(pattern);
     ASSERT_NE(first, std::string::npos);
     const std::size_t second = code.find(pattern, first + pattern.length());
@@ -294,7 +294,7 @@ TEST(Substitution, rndi_rewrites_to_param_rndi_with_seed_offset)
     const Compose_node node{descriptor, 1};
     const Composer composer{};
     const Shader_code shader_code = composer.compose(node, 0);
-    EXPECT_NE(shader_code.get_code().find("param_rndi(0.0, 4.0, p_o1_seed + "), std::string::npos);
+    EXPECT_NE(shader_code.get_code().find("param_rndi(0.0, 4.0, (p_o1_seed + fract(_seed_variation_)) + "), std::string::npos);
     // $rndi usage implies seed usage -> seed uniform registered
     ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
     EXPECT_EQ(shader_code.get_uniforms()[0].name, "p_o1_seed");
@@ -371,7 +371,7 @@ TEST(Substitution, code_and_two_outputs_get_three_distinct_rnd_offsets)
     const std::string& code = shader_code.get_code();
 
     // Collect all three "$seed + <offset>" values.
-    const std::string pattern{"param_rnd(0.0, 1.0, p_o1_seed + "};
+    const std::string pattern{"param_rnd(0.0, 1.0, (p_o1_seed + fract(_seed_variation_)) + "};
     std::vector<std::string> offsets;
     std::size_t position = 0;
     while (true) {
@@ -426,7 +426,7 @@ TEST(Substitution, uniform_accessor_prefix_applies_to_seed_and_rnd_expansion)
     const Shader_code shader_code = composer.compose(node, 0);
     const std::string& code = shader_code.get_code();
 
-    EXPECT_NE(code.find("params.p_o7_seed + param_rnd(0.0, 1.0, params.p_o7_seed + "), std::string::npos);
+    EXPECT_NE(code.find("(params.p_o7_seed + fract(_seed_variation_)) + param_rnd(0.0, 1.0, (params.p_o7_seed + fract(_seed_variation_)) + "), std::string::npos);
     // The registered uniform name stays unprefixed (it is the UBO member name).
     ASSERT_EQ(shader_code.get_uniforms().size(), 1u);
     EXPECT_EQ(shader_code.get_uniforms()[0].name, "p_o7_seed");

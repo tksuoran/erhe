@@ -9,7 +9,9 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <regex>
 #include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -56,6 +58,15 @@ namespace {
         }
     }
     return std::string::npos;
+}
+
+// True when the whole string is one parenthesized group ("(...)").
+[[nodiscard]] auto is_fully_parenthesized(const std::string& text) -> bool
+{
+    return
+        (text.length() >= 2) &&
+        (text.front() == '(') &&
+        (find_matching_parenthesis(text, 0) == (text.length() - 1));
 }
 
 // Rewrites every "$rnd(a, b)" occurrence into
@@ -144,6 +155,165 @@ namespace {
 [[nodiscard]] auto rnd_offset_base_for_instance(const Node_descriptor& descriptor) -> int
 {
     return 17 * static_cast<int>(descriptor.parameters.size() + 1 + descriptor.outputs.size() + descriptor.inputs.size());
+}
+
+[[nodiscard]] auto is_blank(const std::string_view text) -> bool
+{
+    for (const char c : text) {
+        if (!is_space(c)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] auto trim(const std::string_view text) -> std::string
+{
+    std::size_t begin = 0;
+    std::size_t end   = text.length();
+    while ((begin < end) && is_space(text[begin])) {
+        ++begin;
+    }
+    while ((end > begin) && is_space(text[end - 1])) {
+        --end;
+    }
+    return std::string{text.substr(begin, end - begin)};
+}
+
+// Port of Material Maker's split_parameters (gen_base.gd): "(a, f(b, c))" ->
+// {"a", "f(b, c)"}, splitting at the commas outside () and [].
+[[nodiscard]] auto split_parameters(const std::string& parenthesized) -> std::vector<std::string>
+{
+    std::vector<std::string> parameters{};
+    if (!is_fully_parenthesized(parenthesized)) {
+        return parameters;
+    }
+    int         level = 0;
+    std::size_t start = 1;
+    for (std::size_t i = 1, end = parenthesized.length() - 1; i < end; ++i) {
+        const char c = parenthesized[i];
+        if ((c == '(') || (c == '[')) {
+            ++level;
+        } else if ((c == ')') || (c == ']')) {
+            --level;
+        } else if ((c == ',') && (level == 0)) {
+            parameters.push_back(trim(std::string_view{parenthesized}.substr(start, i - start)));
+            start = i + 1;
+        }
+    }
+    parameters.push_back(trim(std::string_view{parenthesized}.substr(start, parenthesized.length() - 1 - start)));
+    return parameters;
+}
+
+class Instance_functions
+{
+public:
+    std::string              code;
+    std::vector<std::string> functions; // names as written, e.g. "$(name)_sample"
+};
+
+// Port of Material Maker's find_instance_functions (gen_shader.gd): every
+// function defined in instance text whose name contains $name or $(name)
+// gets "float _seed_variation_" as its last parameter.
+[[nodiscard]] auto find_instance_functions(const std::string& instance) -> Instance_functions
+{
+    static const std::regex definition{R"((\w+)\s+(\w*\$(?:\(name\)\w*|name))\s*\(([^()]*)\)\s*\{)"};
+    Instance_functions rv{};
+    std::size_t copied = 0;
+    for (std::sregex_iterator i{instance.begin(), instance.end(), definition}, end{}; i != end; ++i) {
+        const std::smatch& match = *i;
+        if (match.str(1) == "return") {
+            continue;
+        }
+        rv.functions.push_back(match.str(2));
+        const std::string parameters = match.str(3);
+        rv.code += instance.substr(copied, static_cast<std::size_t>(match.position(0)) - copied);
+        rv.code += fmt::format(
+            "{} {}({}{}float _seed_variation_) {{",
+            match.str(1), match.str(2), parameters, is_blank(parameters) ? "" : ", "
+        );
+        copied = static_cast<std::size_t>(match.position(0) + match.length(0));
+    }
+    rv.code += instance.substr(copied);
+    return rv;
+}
+
+// Port of Material Maker's fix_instance_functions (gen_shader.gd): every call
+// of an instance function gets "_seed_variation_" as its last argument. A
+// call followed by '{' is the (already rewritten) definition and is skipped.
+[[nodiscard]] auto fix_instance_functions(const std::string& text, const std::vector<std::string>& functions) -> std::string
+{
+    std::string code = text;
+    for (const std::string& function : functions) {
+        std::size_t location = 0;
+        while (true) {
+            location = code.find(function, location);
+            if (location == std::string::npos) {
+                break;
+            }
+            std::size_t p = location + function.length();
+            if ((location > 0) && is_word_letter(code[location - 1])) {
+                location = p;
+                continue;
+            }
+            while ((p < code.length()) && is_space(code[p])) {
+                ++p;
+            }
+            if ((p >= code.length()) || (code[p] != '(')) {
+                location = p;
+                continue;
+            }
+            const std::size_t close_position = find_matching_parenthesis(code, p);
+            if (close_position == std::string::npos) {
+                break;
+            }
+            std::size_t next = close_position + 1;
+            while ((next < code.length()) && is_space(code[next])) {
+                ++next;
+            }
+            if ((next >= code.length()) || (code[next] != '{')) {
+                const bool no_arguments = is_blank(std::string_view{code}.substr(p + 1, close_position - p - 1));
+                code.insert(close_position, no_arguments ? "_seed_variation_" : ", _seed_variation_");
+            }
+            location = p + 1; // calls nested in the arguments are fixed too
+        }
+    }
+    return code;
+}
+
+// True when text references input input_name as "$input_name.variation(".
+[[nodiscard]] auto references_variation(const std::string& text, const std::string& input_name) -> bool
+{
+    const std::string reference = "$" + input_name;
+    std::size_t position = 0;
+    while (true) {
+        position = text.find(reference, position);
+        if (position == std::string::npos) {
+            return false;
+        }
+        std::size_t p = position + reference.length();
+        position = p;
+        if ((p < text.length()) && is_word_letter(text[p])) {
+            continue;
+        }
+        while ((p < text.length()) && is_space(text[p])) {
+            ++p;
+        }
+        if ((p >= text.length()) || (text[p] != '.')) {
+            continue;
+        }
+        ++p;
+        while ((p < text.length()) && is_space(text[p])) {
+            ++p;
+        }
+        constexpr std::string_view suffix{"variation"};
+        if (
+            (text.compare(p, suffix.length(), suffix) == 0) &&
+            (((p + suffix.length()) >= text.length()) || !is_word_letter(text[p + suffix.length()]))
+        ) {
+            return true;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -317,15 +487,6 @@ namespace {
     return shader;
 }
 
-// True when the whole string is one parenthesized group ("(...)").
-[[nodiscard]] auto is_fully_parenthesized(const std::string& text) -> bool
-{
-    return
-        (text.length() >= 2) &&
-        (text.front() == '(') &&
-        (find_matching_parenthesis(text, 0) == (text.length() - 1));
-}
-
 // Zero-ish literal of a value type, used as the error expression when
 // composition must bail out (cycles, excessive depth): the marker rides in a
 // comment so the shader still assembles textually.
@@ -410,6 +571,20 @@ enum class Input_reference_form : unsigned int {
     function_call = 1  // always a helper call (instance text is outside the entry point)
 };
 
+// Whether an input is sampled inline or through its helper function.
+enum class Input_form : unsigned int {
+    inline_form   = 0,
+    function_form = 1 // Input_descriptor::function, or referenced as $input.variation(...)
+};
+
+// What compose_node derives from a descriptor's templates, once per composition.
+class Descriptor_analysis
+{
+public:
+    std::vector<std::string> instance_functions; // as written in instance, e.g. "$(name)_sample"
+    std::vector<Input_form>  input_forms;        // per input
+};
+
 // Per-node substitution scope: the simple string variables ($uv, $name,
 // parameters, ...) plus the node's input names (resolved through
 // replace_input()).
@@ -417,6 +592,7 @@ class Node_scope
 {
 public:
     const Compose_node*                node{nullptr};
+    const Descriptor_analysis*         analysis{nullptr};
     std::map<std::string, std::string> variables;
     std::map<std::string, std::size_t> inputs; // input name -> input index
     Input_reference_form               input_reference_form{Input_reference_form::as_declared};
@@ -449,6 +625,7 @@ private:
     [[nodiscard]] auto replace_input(
         Node_scope&        scope,
         std::size_t        input_index,
+        const std::string& suffix,
         const std::string& parameters,
         Shader_code&       rv,
         Variant_context&   context
@@ -477,7 +654,17 @@ private:
     // cycles / excessive recursion depth without crashing).
     [[nodiscard]] auto make_error_code(const char* marker, Value_type type) -> Shader_code;
 
+    [[nodiscard]] auto get_analysis(const Node_descriptor& descriptor) -> const Descriptor_analysis&;
+
+    // Applies replace_rnd, then appends _seed_variation_ to the calls of the instance functions.
+    [[nodiscard]] auto prepare_template(
+        const std::string&         text,
+        int                        rnd_offset_base,
+        const Descriptor_analysis& analysis
+    ) const -> std::string;
+
     const Compose_options&        m_options;
+    std::map<const Node_descriptor*, Descriptor_analysis> m_analyses;
     std::set<const Compose_node*> m_active;         // nodes on the current recursion path
     int                           m_depth{0};       // current recursion depth
     static constexpr int          s_max_depth{256}; // hard cap for pathologically deep acyclic chains
@@ -502,6 +689,48 @@ auto Compose_engine::make_error_code(const char* const marker, const Value_type 
     Shader_code rv{};
     rv.set_output(fmt::format("/* (error: {}) */ {}", marker, zero_literal(type)), type);
     return rv;
+}
+
+auto Compose_engine::get_analysis(const Node_descriptor& descriptor) -> const Descriptor_analysis&
+{
+    const auto found = m_analyses.find(&descriptor);
+    if (found != m_analyses.end()) {
+        return found->second;
+    }
+    Descriptor_analysis analysis{};
+    if (!descriptor.instance.empty()) {
+        analysis.instance_functions = find_instance_functions(descriptor.instance).functions;
+    }
+    analysis.input_forms.reserve(descriptor.inputs.size());
+    for (const Input_descriptor& input : descriptor.inputs) {
+        bool variation = references_variation(descriptor.code, input.name) || references_variation(descriptor.instance, input.name);
+        for (const Output_descriptor& output : descriptor.outputs) {
+            variation = variation || references_variation(output.expression, input.name);
+        }
+        for (const Input_descriptor& other : descriptor.inputs) {
+            variation = variation || references_variation(other.default_expression, input.name);
+        }
+        for (const Parameter_descriptor& parameter : descriptor.parameters) {
+            for (const Enum_value& enum_value : parameter.enum_values) {
+                variation = variation || references_variation(enum_value.code, input.name);
+            }
+        }
+        analysis.input_forms.push_back((input.function || variation) ? Input_form::function_form : Input_form::inline_form);
+    }
+    return m_analyses.emplace(&descriptor, std::move(analysis)).first->second;
+}
+
+auto Compose_engine::prepare_template(
+    const std::string&         text,
+    const int                  rnd_offset_base,
+    const Descriptor_analysis& analysis
+) const -> std::string
+{
+    const std::string replaced = replace_rnd(text, rnd_offset_base);
+    if (analysis.instance_functions.empty()) {
+        return replaced;
+    }
+    return fix_instance_functions(replaced, analysis.instance_functions);
 }
 
 auto Compose_engine::replace_variables(
@@ -541,10 +770,25 @@ auto Compose_engine::replace_variables(
 
         const auto input_iterator = scope.inputs.find(variable);
         if (input_iterator != scope.inputs.end()) {
-            // $input_name(coordinate_expression)
+            // $input_name(coordinate_expression) or $input_name.suffix(...)
             std::size_t open_position = 0;
             while ((open_position < tail.length()) && is_space(tail[open_position])) {
                 ++open_position;
+            }
+            std::string suffix{};
+            if ((open_position < tail.length()) && (tail[open_position] == '.')) {
+                ++open_position;
+                while ((open_position < tail.length()) && is_space(tail[open_position])) {
+                    ++open_position;
+                }
+                const std::size_t suffix_begin = open_position;
+                while ((open_position < tail.length()) && is_word_letter(tail[open_position])) {
+                    ++open_position;
+                }
+                suffix = tail.substr(suffix_begin, open_position - suffix_begin);
+                while ((open_position < tail.length()) && is_space(tail[open_position])) {
+                    ++open_position;
+                }
             }
             if ((open_position >= tail.length()) || (tail[open_position] != '(')) {
                 head += fmt::format("(error: input {} used without coordinates)", variable);
@@ -567,7 +811,7 @@ auto Compose_engine::replace_variables(
                 parameters = parameters.substr(1, parameters.length() - 2);
             }
             tail = tail.substr(close_position + 1);
-            head += replace_input(scope, input_iterator->second, parameters, rv, context);
+            head += replace_input(scope, input_iterator->second, suffix, parameters, rv, context);
             continue;
         }
         const auto variable_iterator = scope.variables.find(variable);
@@ -583,6 +827,7 @@ auto Compose_engine::replace_variables(
 auto Compose_engine::replace_input(
     Node_scope&        scope,
     const std::size_t  input_index,
+    const std::string& suffix,
     const std::string& parameters,
     Shader_code&       rv,
     Variant_context&   context
@@ -592,6 +837,25 @@ auto Compose_engine::replace_input(
     const Node_descriptor&  descriptor = node.get_descriptor();
     const Input_descriptor& input_def  = descriptor.inputs[input_index];
     const Input_binding&    binding    = node.get_input(input_index);
+
+    // $input.variation(coordinate[, seed]): the helper call with that seed
+    // variation; without the seed argument the current one passes on.
+    const bool  is_variation = (suffix == "variation");
+    std::string coordinate   = parameters;
+    std::string variation_call_arguments{};
+    if (is_variation) {
+        const std::vector<std::string> arguments = split_parameters(parameters);
+        if (arguments.empty() || (arguments.size() > 2)) {
+            return fmt::format("(error: {}.variation takes a coordinate and a seed)", input_def.name);
+        }
+        coordinate = fmt::format("({})", arguments[0]);
+        variation_call_arguments = fmt::format(
+            "{}, {}", arguments[0], (arguments.size() == 2) ? arguments[1] : std::string{"_seed_variation_"}
+        );
+    } else if (!suffix.empty()) {
+        return fmt::format("(error: unknown suffix {} for input {})", suffix, input_def.name);
+    }
+
     if (binding.source == nullptr) {
         // Unconnected: use the default expression with $uv rebound to the
         // sampling coordinates. $rnd/$rndi in the default is rewritten first
@@ -599,7 +863,7 @@ auto Compose_engine::replace_input(
         // scope.variables["seed"]). Default expressions are authored in the
         // input's own type, so no type conversion is applied.
         const std::string old_uv = scope.variables["uv"];
-        scope.variables["uv"] = parameters;
+        scope.variables["uv"] = coordinate;
         const std::string replaced = replace_variables(
             replace_rnd(input_def.default_expression, rnd_offset_base_for_input_default(descriptor, input_index)),
             scope,
@@ -615,14 +879,18 @@ auto Compose_engine::replace_input(
         }
         return fmt::format("({})", replaced);
     }
-    if (input_def.function || (scope.input_reference_form == Input_reference_form::function_call)) {
-        // A function input's helper is emitted with the node's declarations;
-        // a non-function input referenced in instance gets its helper here.
-        if (!input_def.function && !scope.instance_helper_inputs.contains(input_index)) {
+    const bool is_function_form = (scope.analysis->input_forms[input_index] == Input_form::function_form);
+    if (is_function_form || (scope.input_reference_form == Input_reference_form::function_call)) {
+        // A function-form input's helper is emitted with the node's
+        // declarations; an inline input referenced in instance gets its helper here.
+        if (!is_function_form && !scope.instance_helper_inputs.contains(input_index)) {
             scope.instance_helper_inputs.insert(input_index);
             generate_input_function(scope, input_index, rv, context);
         }
-        return fmt::format("o{}_input_{}{}", node.get_id(), input_def.name, parameters);
+        if (is_variation) {
+            return fmt::format("o{}_input_{}({})", node.get_id(), input_def.name, variation_call_arguments);
+        }
+        return fmt::format("o{}_input_{}({}, _seed_variation_)", node.get_id(), input_def.name, parameters);
     }
     // Inline: compose the upstream subtree with uv bound to the sampling
     // coordinates and merge its accumulated pieces.
@@ -664,7 +932,7 @@ void Compose_engine::generate_input_function(
     );
     rv.append_defs(
         fmt::format(
-            "{} o{}_input_{}(vec2 uv) {{\n{}    return {};\n}}\n",
+            "{} o{}_input_{}(vec2 uv, float _seed_variation_) {{\n{}    return {};\n}}\n",
             glsl_type_name(input_def.type),
             node.get_id(),
             input_def.name,
@@ -761,21 +1029,24 @@ auto Compose_engine::compose_node(
     const bool generate_declarations = !context.has_variant(&node);
     const std::string genname = fmt::format("o{}", node.get_id());
 
+    const Descriptor_analysis& analysis = get_analysis(descriptor);
     Node_scope scope{};
-    scope.node = &node;
+    scope.node     = &node;
+    scope.analysis = &analysis;
     scope.variables["uv"]      = uv;
     scope.variables["time"]    = "elapsed_time";
     scope.variables["name"]    = genname;
     scope.variables["node_id"] = std::to_string(node.get_id());
     if (descriptor.uses_seed()) {
         const std::string seed_uniform_name = fmt::format("p_{}_seed", genname);
-        scope.variables["seed"] = register_uniform(
+        const std::string seed_uniform      = register_uniform(
             rv,
             seed_uniform_name,
             Uniform_kind::float_uniform,
             {node.get_seed(), 0.0f, 0.0f, 0.0f},
             generate_declarations
         );
+        scope.variables["seed"] = fmt::format("({} + fract(_seed_variation_))", seed_uniform);
     }
 
     // Parameters
@@ -813,9 +1084,10 @@ auto Compose_engine::compose_node(
                     // Apply $rnd/$rndi rewriting to the selected enum code
                     // fragment so a $rnd living only inside an enum value works
                     // (its $seed then resolves through scope.variables["seed"]).
-                    code_fragment = replace_rnd(
+                    code_fragment = prepare_template(
                         parameter.enum_values[enum_index].code,
-                        rnd_offset_base_for_parameter(descriptor, i)
+                        rnd_offset_base_for_parameter(descriptor, i),
+                        analysis
                     );
                 }
                 scope.variables[parameter.name] = code_fragment;
@@ -858,7 +1130,7 @@ auto Compose_engine::compose_node(
     // and register input names for $input_name(coord) resolution.
     for (std::size_t i = 0, end = descriptor.inputs.size(); i < end; ++i) {
         const Input_descriptor& input_def = descriptor.inputs[i];
-        if (generate_declarations && input_def.function) {
+        if (generate_declarations && (analysis.input_forms[i] == Input_form::function_form)) {
             generate_input_function(scope, i, rv, context);
         }
         scope.inputs[input_def.name] = i;
@@ -879,8 +1151,10 @@ auto Compose_engine::compose_node(
     // Instance text: once per composition, after the input helper functions
     if (generate_declarations && !descriptor.instance.empty()) {
         scope.input_reference_form = Input_reference_form::function_call;
+        const Instance_functions instance_functions =
+            find_instance_functions(replace_rnd(descriptor.instance, rnd_offset_base_for_instance(descriptor)));
         const std::string instance = replace_variables(
-            replace_rnd(descriptor.instance, rnd_offset_base_for_instance(descriptor)), scope, rv, context
+            fix_instance_functions(instance_functions.code, analysis.instance_functions), scope, rv, context
         );
         scope.input_reference_form = Input_reference_form::as_declared;
         if (instance.find_first_not_of(" \t\r\n") != std::string::npos) {
@@ -898,7 +1172,7 @@ auto Compose_engine::compose_node(
         scope.variables["name_uv"] = fmt::format("{}_{}", genname, code_variant.index);
         if (code_variant.is_new) {
             const std::string code = replace_variables(
-                replace_rnd(descriptor.code, rnd_offset_base_for_code(descriptor)), scope, rv, context
+                prepare_template(descriptor.code, rnd_offset_base_for_code(descriptor), analysis), scope, rv, context
             );
             if (!code.empty()) {
                 rv.append_code(code);
@@ -919,7 +1193,10 @@ auto Compose_engine::compose_node(
     );
     if (output_variant.is_new) {
         const std::string expression = replace_variables(
-            replace_rnd(output.expression, rnd_offset_base_for_output(descriptor, output_index)), scope, rv, context
+            prepare_template(output.expression, rnd_offset_base_for_output(descriptor, output_index), analysis),
+            scope,
+            rv,
+            context
         );
         rv.append_code(fmt::format("{} {} = {};\n", glsl_type_name(output.type), output_variable, expression));
     }
@@ -987,6 +1264,7 @@ auto Composer::assemble_fragment(const Shader_code& shader_code) const -> std::s
         body += preview_function;
     }
     body += fmt::format("void {}() {{\n", m_options.function_name);
+    body += "float _seed_variation_ = 0.0;\n";
     body += fmt::format("vec2 uv = {};\n", m_options.uv_source_expression);
     body += shader_code.get_code();
     const std::string result_expression = to_preview(shader_code.get_output_expression(), shader_code.get_output_type());

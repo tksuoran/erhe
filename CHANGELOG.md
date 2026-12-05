@@ -728,6 +728,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::texgen`: composed shaders carry Material Maker's seed variation: input helpers and `instance` functions
+  take `float _seed_variation_`, `$seed` is `(p_o<id>_seed + fract(_seed_variation_))`, the entry point declares
+  `_seed_variation_ = 0.0`, and `$input.variation(coord, seed)` calls the input's helper with that seed
+  (`doc/erhe/texgen.md` "Variations").
 - `erhe::graphics`: `Glsl_file_loader` no longer expands `#include <...>`; such lines are left to the compiler.
 - OpenVDB pin `tksuoran/openvdb` tag `erhe-2026-12-04`: upstream master plus a `PNanoVDB.h` fix that lets it compile
   as GLSL.
