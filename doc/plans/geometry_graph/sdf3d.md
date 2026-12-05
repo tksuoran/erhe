@@ -442,7 +442,7 @@ or `erhe::voxel` adds its `CHANGELOG.md` line.
 7. **Profiles.** D6 and the "From profiles" row.
 8. **Grids as functions.** D8 (built, 8a); the grid leaf in the preview
    shader (8b, built) is `doc/plans/geometry_graph/nanovdb_preview.md`.
-9. **Material ids.** `sdf3d_color` and D9.
+9. **Material ids.** D9 (`sdf3d_color` is built: `doc/erhe/sdf.md`).
 
 The documents change with the code: phase 1 creates the `erhe_sdf` document
 in `doc/erhe/` (with its `doc/README.md` index line and dependency-graph
@@ -555,7 +555,6 @@ After each commit the orchestrator removes the done unit's row from
   exists; the two expression trees share the bulk-evaluation shape.
 - `sdf3d` in the texture graph: an `erhe::texgen` value type whose
   expression calls the emitted `sdf_map`, from the same descriptor table.
-- Scene lights and shadows on the viewport preview.
 - Volume loss at `narrow_band_width` 1: an inexact function (even a twist
   of 0 deg) rasterizes to 0.76 - 0.84 of its volume, likely
   `levelSetRebuild` at half-width 1; to be measured and fixed or the
