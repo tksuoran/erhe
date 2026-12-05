@@ -1,0 +1,409 @@
+{
+    "version": 1,
+    "label": "Warp Dilation",
+    "category": "Transform",
+    "stem": "groups_warp",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker warp_dilation3.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port1",
+                "type": "f",
+                "order": 0
+            },
+            "x": -1127.189453125,
+            "y": -144.69123840332
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 1
+            },
+            "x": -1127.189453125,
+            "y": -64.69123840332
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": -70.923583984375,
+            "y": -122.69123840332
+        },
+        {
+            "type": "warp_dilation2_nobuf",
+            "parameters": {
+                "a": 0.0,
+                "angle": 0.0,
+                "d": 0.5,
+                "s": 10
+            },
+            "x": -432.389465332031,
+            "y": -209.200408935547
+        },
+        {
+            "type": "uniform_greyscale",
+            "parameters": {
+                "color": 0.0
+            },
+            "x": -988.973327636719,
+            "y": -258.096252441406
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -749.063903808594,
+            "y": -95.5907516479492
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -750.609008789062,
+            "y": 121.139213562012
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -427.30908203125,
+            "y": -28.3607864379883
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 1
+            },
+            "x": -689.180053710938,
+            "y": -345.012420654297
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 1
+            },
+            "x": -689.180053710938,
+            "y": -265.012420654297
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 1
+            },
+            "x": -689.180053710938,
+            "y": -185.012420654297
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 1
+            },
+            "x": -689.180053710938,
+            "y": -105.01242065429699
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 1
+            },
+            "x": -382.224670410156,
+            "y": 157.620254516602
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 1
+            },
+            "x": -382.224670410156,
+            "y": 237.620254516602
+        }
+    ],
+    "links": [
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 12,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "angle",
+            "label": "Angle",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "angle"
+                }
+            ]
+        },
+        {
+            "name": "s",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "s"
+                },
+                {
+                    "node": 7,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 6,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "d",
+            "label": "Distance",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "d"
+                }
+            ]
+        },
+        {
+            "name": "a",
+            "label": "Attenuation",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "a"
+                }
+            ]
+        },
+        {
+            "name": "param0",
+            "label": "Buffer",
+            "default": 1,
+            "configurations": [
+                {
+                    "label": "False",
+                    "values": [
+                        {
+                            "node": 8,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 9,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 10,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 11,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 12,
+                            "parameter": "source",
+                            "value": 0
+                        },
+                        {
+                            "node": 13,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "True",
+                    "values": [
+                        {
+                            "node": 8,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 9,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 10,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 11,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 12,
+                            "parameter": "source",
+                            "value": 1
+                        },
+                        {
+                            "node": 13,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "32 Bits",
+            "kind": "bool",
+            "default": false,
+            "targets": [
+                {
+                    "node": 7,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 6,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 5,
+                    "parameter": "format",
+                    "map": "f32_format"
+                }
+            ]
+        }
+    ]
+}

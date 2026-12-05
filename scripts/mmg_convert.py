@@ -734,7 +734,12 @@ def emit_descriptor(model, findings, erhe_globals):
         out.append(f"    d.includes = {{{references}}};")
     for record in inputs:
         value_type = VALUE_TYPES.get(record["type"], f"/* {record['type']} */ rgba")
-        default = cpp_string(record["default"], findings, name, f"input '{record['name']}'")
+        default_text = record["default"]
+        if (record["type"] == "rgb") and re.fullmatch(r"vec4\(\s*[-+0-9.eE]+\s*\)", default_text.strip()):
+            # A vec4 default of an rgb input does not compile in the vec3 position of the node's code.
+            default_text = "vec3" + default_text.strip()[4:]
+            findings.add(name, f"input '{record['name']}': rgb default {record['default']} written as {default_text}")
+        default = cpp_string(default_text, findings, name, f"input '{record['name']}'")
         function = ", true" if record["function"] else ""
         out.append(f"    add_input(d, {cpp_string(record['name'])}, Value_type::{value_type}, {default}{function});")
     for record in parameters:
@@ -1353,28 +1358,30 @@ class Group_converter:
             self.param_map[(node["name"], key)] = (end, key, {"kind": "target_" + key})
 
     def convert_switch(self, node):
+        """gen_switch.gd: input c * outputs + o feeds output o when source is c. One erhe switch per output, all sharing the source parameter."""
         parameters = node.get("parameters") or {}
         outputs = int(parameters.get("outputs", 2))
         choices = int(parameters.get("choices", 2))
-        if (outputs != 1) or (choices > 4):
-            self.lack("switch", f"switch {node['name']} with {outputs} outputs and {choices} choices (erhe's switch: 1 output, 4 choices)")
+        if choices > 4:
+            self.lack("switch", f"switch {node['name']} with {choices} choices (erhe's switch: 4 choices)")
             return
-        producer_type = None
-        for connection in self.data.get("connections", []):
-            if connection["to"] == node["name"]:
-                producer_type = self.out_types.get((connection["from"], connection["from_port"]))
-                if producer_type:
-                    break
-        erhe_type = {"f": "switch_grayscale", "rgb": "switch_rgb"}.get(producer_type, "switch")
-        if producer_type in ("sdf2d", "fill"):
-            self.lack("switch", f"switch {node['name']} of type {producer_type}")
-            return
-        index = self.add_node(erhe_type, {"source": int(parameters.get("source", 0))}, node)
-        for port in range(choices):
-            self.in_map[(node["name"], port)] = (index, port)
-        self.out_map[(node["name"], 0)] = (index, 0)
-        self.out_types[(node["name"], 0)] = producer_type or "rgba"
-        self.param_map[(node["name"], "source")] = (index, "source", {"kind": "enum"})
+        for output in range(outputs):
+            producer_type = None
+            for connection in self.data.get("connections", []):
+                if (connection["to"] == node["name"]) and ((int(connection["to_port"]) % outputs) == output):
+                    producer_type = self.out_types.get((connection["from"], connection["from_port"]))
+                    if producer_type:
+                        break
+            if producer_type in ("sdf2d", "fill"):
+                self.lack("switch", f"switch {node['name']} of type {producer_type}")
+                continue
+            erhe_type = {"f": "switch_grayscale", "rgb": "switch_rgb"}.get(producer_type, "switch")
+            index = self.add_node(erhe_type, {"source": int(parameters.get("source", 0))}, node, output)
+            for choice in range(choices):
+                self.in_map[(node["name"], (choice * outputs) + output)] = (index, choice)
+            self.out_map[(node["name"], output)] = (index, 0)
+            self.out_types[(node["name"], output)] = producer_type or "rgba"
+            self.param_map.setdefault((node["name"], "source"), []).append((index, "source", {"kind": "enum"}))
 
     def erhe_type_of(self, mm_type):
         """(erhe type, Inner_map or None, reason when erhe lacks it)."""
@@ -1604,7 +1611,8 @@ class Group_converter:
         mapped = self.param_map.get((node, widget))
         if mapped is None:
             self.findings.add(self.name, f"{where}: the target {node}.{widget} has no erhe parameter, dropped")
-        return mapped
+            return []
+        return mapped if isinstance(mapped, list) else [mapped]
 
     def size_exponent(self, value, where):
         """A size exponent within the target sizes: erhe has no target outside 2^7 - 2^11, so the value is clamped."""
@@ -1639,9 +1647,7 @@ class Group_converter:
                 if widget["type"] == "linked_control":
                     resolved = []
                     for linked in widget.get("linked_widgets") or []:
-                        mapped = self.target(linked["node"], linked["widget"], where)
-                        if mapped is not None:
-                            resolved.append(mapped)
+                        resolved.extend(self.target(linked["node"], linked["widget"], where))
                     # The targets that take the value as it is come first: the first gives the kind and range.
                     plain = [m for m in resolved if (m[2] or {}).get("kind") not in MAP_OF_KIND]
                     to_map = [m for m in resolved if (m[2] or {}).get("kind") in MAP_OF_KIND]
@@ -1680,12 +1686,9 @@ class Group_converter:
                     for configuration_label, entries in (widget.get("configurations") or {}).items():
                         values = []
                         for entry in entries:
-                            mapped = self.target(entry["node"], entry["widget"], where)
-                            if mapped is None:
-                                continue
-                            index, parameter, record = mapped
-                            values.append({"node": index, "parameter": parameter,
-                                           "value": self.target_value(record, entry["value"], where)})
+                            for index, parameter, record in self.target(entry["node"], entry["widget"], where):
+                                values.append({"node": index, "parameter": parameter,
+                                               "value": self.target_value(record, entry["value"], where)})
                         configurations.append({"label": configuration_label, "values": values})
                     if configurations:
                         self.parameters.append({"name": name, "label": label, "default": int(value or 0),
@@ -1700,8 +1703,8 @@ class Group_converter:
                         for key, inner_value in (inner.get("parameters") or {}).items():
                             if isinstance(inner_value, str) and (inner_value.strip() == f"${name}"):
                                 mapped = self.param_map.get((inner["name"], key))
-                                if mapped is not None:
-                                    targets.append({"node": mapped[0], "parameter": mapped[1]})
+                                for entry in ([] if mapped is None else (mapped if isinstance(mapped, list) else [mapped])):
+                                    targets.append({"node": entry[0], "parameter": entry[1]})
                     if targets:
                         self.parameters.append({"name": name, "label": label, "targets": targets})
                 else:

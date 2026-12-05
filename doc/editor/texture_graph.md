@@ -1067,7 +1067,7 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 | another compound | the library group of that name |
 | `ios` | one `group_input` / `group_output` per port, `order` the port index |
 | `buffer`, `iterate_buffer` | `buffer` (mipmap off unless a version 2 buffer says otherwise: Material Maker declares `mipmap` but creates every buffer texture with one level, so its `textureLod` reads (`fast_blur`) read level 0) and an iteration zone (`size` 2^n with n clamped to 7 - 11 and a finding, since erhe has no other target size; `float16` or `float32` by `f32`) |
-| `switch` with one output | `switch`, `switch_grayscale` or `switch_rgb` by its producer's type |
+| `switch` | one `switch`, `switch_grayscale` or `switch_rgb` per output by that output's producer type (input `c * outputs + o` is choice `c` of switch `o`, as `gen_switch.gd`), all set by the one `source` parameter through a linked parameter or a configuration; more than 4 choices, or an `sdf2d` / `fill` producer, is a `lacks` line |
 | `remote` | the asset's `parameters`: `linked_control` and `named_parameter` as linked parameters, `config_control` as a configuration; a linked target that holds a size in pixels or a format takes the map `pow2` or `f32_format`, after the targets without a map |
 
 A linked parameter whose targets are all buffer sizes holds pixels and

@@ -1,0 +1,167 @@
+{
+    "version": 1,
+    "label": "Generalized Kuwahara",
+    "category": "Filters",
+    "stem": "groups_warp",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker generalized_kuwahara.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -400.0,
+            "y": 40.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -1080.0,
+            "y": 40.0
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -900.0,
+            "y": 160.0
+        },
+        {
+            "type": "generalized_kuwahara_shader_1",
+            "parameters": {
+                "s": 10,
+                "size": 6.0
+            },
+            "x": -660.0,
+            "y": 40.0
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -413.416748046875,
+            "y": 181.083343505859
+        },
+        {
+            "type": "switch_rgb",
+            "parameters": {
+                "source": 1
+            },
+            "x": -640.0,
+            "y": 140.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "resolution",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "s"
+                },
+                {
+                    "node": 2,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "size",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "size"
+                }
+            ]
+        },
+        {
+            "name": "buffer",
+            "label": "Buffer",
+            "default": 1,
+            "configurations": [
+                {
+                    "label": "False",
+                    "values": [
+                        {
+                            "node": 5,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "True",
+                    "values": [
+                        {
+                            "node": 5,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

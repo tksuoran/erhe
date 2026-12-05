@@ -132,6 +132,7 @@ SOURCE_EDGE_FRACTION = 0.1
 # Nodes that are one constant by definition. Any other node may render a
 # constant alone only when every input's default expression is constant.
 CONSTANT_BY_DEFINITION = {
+    "anisotropic_kuwahara__3": "a single value",
     "uniform":           "a single color",
     "uniform_greyscale": "a single value",
     "colorspace_roundtrip": "white defaults survive the round trip",
@@ -142,6 +143,8 @@ CONSTANT_BY_DEFINITION = {
 # Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
 CONNECTED_PARAMETERS = {
     "gaussian_blur":    ({"param0": 7, "param1": 20.0}, "at the default 2048 x 2048 grid and Sigma 4.8 texels, the blur moves an 18 x 18 export by under 2 LSB, so Direction shows nothing"),
+    "anisotropic_kuwahara": ({"resolution": 7}, "at the default 2^9 grid the filter radius is a few texels, which moves an 18 x 18 export by under 2 LSB"),
+    "multi_warp2":      ({"param0": 7}, "at the default 2^9 grid the height map differs by under a step from one texel to the next, so the warp moves an 18 x 18 export by under 2 LSB, so Intensity shows nothing"),
     "denoiser":         ({"param0": 7}, "at the default 2^10 grid the kernel radius of one or two texels moves an 18 x 18 export by under 2 LSB"),
     "fill_to_size2":    ({"formula": "Width"}, "the two cairo tile orientations have the same area, so Area is flat; Width differs"),
     "mesh":             ({"shape": "Input"}, "Shape 1 and Shape 2 draw a built-in block and do not read the input"),
@@ -182,6 +185,11 @@ CONNECTED_PARAMETERS = {
 
 # "<node>:<input>": linking the input alone changes no output.
 INPUT_SAME_OK = {
+    "warp_dilation2_nobuf:hm": "the in input is unconnected, 0, and a dilation of 0 is 0 whatever the height map",
+    "multi_warp2_edge_detect_3_3_3:heightmap": "the in input is unconnected, a constant, and a warp of a constant is that constant whatever the heightmap",
+    "morphology3_shape_3:inx": "the output reads in2 at the best uv, and in2 is unconnected, a constant",
+    "morphology3_shape_3:iny": "the output reads in2 at the best uv, and in2 is unconnected, a constant",
+    "anisotropic_kuwahara_shader_1:b": "the in input is unconnected, black, and a Kuwahara filter of a constant is that constant whatever the tensor",
     "gaussian_blur_x:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
     "gaussian_blur_y:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
     "gaussian_blur_x_hq:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
@@ -192,6 +200,8 @@ INPUT_SAME_OK = {
     "gaussian_blur_hq:amount": "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
     "directional_blur2:amount": "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
     "slope_blur2:heightmap":   "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the heightmap",
+    "multi_warp2:heightmap": "the in input is unconnected, a constant, and a warp of a constant is that constant whatever the heightmap",
+    "warp_dilation3:port0":  "port1 (the image) is unconnected, black, and a dilation of black is black whatever the height map port0",
     "switch:in2":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch:in3":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch:in4":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
@@ -237,6 +247,7 @@ OUTPUT_SAME_OK = {
 }
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {
+    "anisotropic_kuwahara_shader_2:0": "the structure tensor holds squared gradients of the smooth standard source, std 0.002",
     "decompose:3":     "the alpha of the rgb standard source is 1",
     "colorspace_roundtrip:4": "the source alpha, as decompose:3",
 }
@@ -255,6 +266,7 @@ ENUM_ALL_DISTINCT = {
 }
 # "<node>:<parameter>": the parameter's extremes and inner value give the image of the connected state.
 EXTREME_SAME_OK = {
+    "anisotropic_kuwahara:uniformity": "the standard source is smooth noise, whose structure tensor the blur (sigma 0 to 50 texels at the 128 grid) moves by at most 1 LSB in the export",
     "fill_to_color2:edgecolor":        "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_grey2:edgecolor":  "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_color3:edgecolor": "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",

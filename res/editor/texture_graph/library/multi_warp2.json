@@ -1,0 +1,176 @@
+{
+    "version": 1,
+    "label": "Multi Warp",
+    "category": "Transform",
+    "stem": "groups_warp",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker multi_warp2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -872.666625976562,
+            "y": -243.392852783203
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "heightmap",
+                "type": "f",
+                "order": 1
+            },
+            "x": -872.666625976562,
+            "y": -163.392852783203
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -45.452392578125,
+            "y": -195.392852783203
+        },
+        {
+            "type": "multi_warp2_edge_detect_3_3_3",
+            "parameters": {
+                "size": 10,
+                "intensity": 4.0,
+                "quality": 15.0,
+                "mode": 0
+            },
+            "x": -358.368896484375,
+            "y": 3.1737060546875
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -411.345550537109,
+            "y": -177.885635375977
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": true,
+                "pause": false
+            },
+            "x": -114.245552062988,
+            "y": -6.38561820983887
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Grid size",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "size"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Intensity",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "intensity"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Quality",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "quality"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Mode",
+            "targets": [
+                {
+                    "node": 3,
+                    "parameter": "mode"
+                }
+            ]
+        },
+        {
+            "name": "param4",
+            "label": "32 Bits",
+            "kind": "bool",
+            "default": false,
+            "targets": [
+                {
+                    "node": 4,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 5,
+                    "parameter": "format",
+                    "map": "f32_format"
+                }
+            ]
+        }
+    ]
+}

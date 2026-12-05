@@ -1,0 +1,144 @@
+{
+    "version": 1,
+    "label": "Classic Kuwahara",
+    "category": "Filters",
+    "stem": "groups_warp",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker classic_kuwahara.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -379.663818,
+            "y": 17.047363
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -981.910156,
+            "y": 31.047363
+        },
+        {
+            "type": "classic_kuwahara_shader_1",
+            "parameters": {
+                "s": 10,
+                "size": 6.0
+            },
+            "x": -599.996094,
+            "y": 16.618835
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -878.496094,
+            "y": 140.618835
+        },
+        {
+            "type": "switch_rgb",
+            "parameters": {
+                "source": 0
+            },
+            "x": -621.5,
+            "y": 133.297363
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "resolution",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "s"
+                },
+                {
+                    "node": 3,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "size",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "size"
+                }
+            ]
+        },
+        {
+            "name": "buffer",
+            "label": "Buffer",
+            "default": 0,
+            "configurations": [
+                {
+                    "label": "False",
+                    "values": [
+                        {
+                            "node": 4,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "True",
+                    "values": [
+                        {
+                            "node": 4,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

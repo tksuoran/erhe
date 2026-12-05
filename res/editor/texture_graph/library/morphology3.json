@@ -1,0 +1,331 @@
+{
+    "version": 1,
+    "label": "Morphology",
+    "category": "Transform",
+    "stem": "groups_warp",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker morphology3.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -800.0,
+            "y": 60.0
+        },
+        {
+            "type": "invert",
+            "parameters": {},
+            "x": -460.0,
+            "y": 60.0
+        },
+        {
+            "type": "morphology3_shape_2",
+            "parameters": {
+                "s": 10,
+                "d": 0.05
+            },
+            "x": -99.0,
+            "y": -45.0
+        },
+        {
+            "type": "morphology3_shape_3",
+            "parameters": {
+                "s": 10,
+                "d": 0.05
+            },
+            "x": 37.0,
+            "y": 280.0
+        },
+        {
+            "type": "pack_2x32_to_4x16",
+            "parameters": {},
+            "x": -86.8777465820312,
+            "y": 39.6255493164062
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -86.0,
+            "y": 98.0
+        },
+        {
+            "type": "pack_4x16_to_2x32",
+            "parameters": {},
+            "x": -87.8777465820312,
+            "y": 212.625549316406
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "Input",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -1221.203125,
+            "y": 65.2154541015625
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 427.0,
+            "y": 80.5834579467773
+        },
+        {
+            "type": "pack_2x32_to_4x16",
+            "parameters": {},
+            "x": 178.439910888672,
+            "y": 43.8627777099609
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 179.317657470703,
+            "y": 102.237228393555
+        },
+        {
+            "type": "pack_4x16_to_2x32",
+            "parameters": {},
+            "x": 178.439910888672,
+            "y": 215.862777709961
+        },
+        {
+            "type": "morphology3_shape_4",
+            "parameters": {
+                "s": 10,
+                "d": 0.05
+            },
+            "x": 166.317657470703,
+            "y": -40.7627716064453
+        },
+        {
+            "type": "switch",
+            "parameters": {
+                "source": 0
+            },
+            "x": -300.0,
+            "y": -40.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 12,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 1
+        }
+    ],
+    "parameters": [
+        {
+            "name": "operation",
+            "label": "Operation",
+            "default": 0,
+            "configurations": [
+                {
+                    "label": "Dilation",
+                    "values": [
+                        {
+                            "node": 13,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "Erosion",
+                    "values": [
+                        {
+                            "node": 13,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "resolution",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "s"
+                },
+                {
+                    "node": 3,
+                    "parameter": "s"
+                },
+                {
+                    "node": 12,
+                    "parameter": "s"
+                },
+                {
+                    "node": 0,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 10,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "distance",
+            "label": "Distance",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "d"
+                },
+                {
+                    "node": 3,
+                    "parameter": "d"
+                },
+                {
+                    "node": 12,
+                    "parameter": "d"
+                }
+            ]
+        },
+        {
+            "name": "f32",
+            "label": "32 Bits",
+            "kind": "bool",
+            "default": false,
+            "targets": [
+                {
+                    "node": 0,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 5,
+                    "parameter": "format",
+                    "map": "f32_format"
+                },
+                {
+                    "node": 10,
+                    "parameter": "format",
+                    "map": "f32_format"
+                }
+            ]
+        }
+    ]
+}

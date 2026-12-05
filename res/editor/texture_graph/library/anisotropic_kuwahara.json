@@ -1,0 +1,188 @@
+{
+    "version": 1,
+    "label": "Anisotropic Kuwahara",
+    "category": "Filters",
+    "stem": "groups_warp",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker anisotropic_kuwahara.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "anisotropic_kuwahara_shader_2",
+            "parameters": {
+                "s": 9
+            },
+            "x": -600.0,
+            "y": -160.0
+        },
+        {
+            "type": "anisotropic_kuwahara_shader_1",
+            "parameters": {
+                "s": 9,
+                "size": 6.0,
+                "sharpness": 1.0,
+                "eccentricity": 1.0
+            },
+            "x": -360.0,
+            "y": -200.0
+        },
+        {
+            "type": "anisotropic_kuwahara__3",
+            "parameters": {
+                "val": 4.0
+            },
+            "x": -800.0,
+            "y": -40.0
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -720.0,
+            "y": -280.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "unnamed",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": 11.1868200302124,
+            "y": -83.8302764892578
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 512,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -120.0,
+            "y": -200.0
+        },
+        {
+            "type": "gaussian_blur",
+            "parameters": {
+                "param0": 9,
+                "param1": 1.0,
+                "param2": 0.0,
+                "param3": false
+            },
+            "x": -640.0,
+            "y": -40.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 1
+        }
+    ],
+    "parameters": [
+        {
+            "name": "resolution",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "s"
+                },
+                {
+                    "node": 0,
+                    "parameter": "s"
+                },
+                {
+                    "node": 6,
+                    "parameter": "param0"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "size",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "size"
+                }
+            ]
+        },
+        {
+            "name": "uniformity",
+            "label": "Uniformity",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "val"
+                }
+            ]
+        },
+        {
+            "name": "sharpness",
+            "label": "Sharpness",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "sharpness"
+                }
+            ]
+        },
+        {
+            "name": "eccentricity",
+            "label": "Eccentricity",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "eccentricity"
+                }
+            ]
+        }
+    ]
+}
