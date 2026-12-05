@@ -160,10 +160,15 @@ revision moves. Publication happens only when a run finishes. Per frame, the "SD
 (`Sdf_raymarch_composition_pass`, after the opaque and alpha-tested fills)
 collects the visible bound nodes' inputs with their world transforms in the
 prepare phase (skipped when nothing is published), and
-`Sdf_raymarch_renderer::render_viewport()`
-(`res/editor/shaders/sdf_raymarch_viewport.{vert,frag}`) writes the parameter
-and view blocks of each published function to the ring buffers and draws its
-box, 36 vertices, once per function per view; a node transform with a zero
+`Sdf_raymarch_renderer::render_viewport()` draws each published function
+as the `VARIANT_SDF_RAYMARCH` variant of `standard.{vert,frag}` (the emitted
+source, then `#include "standard.frag"`; `doc/erhe/shader_variants.md` "SDF
+raymarch"), lit inside a `Scene_pass_resources` pass with the fill passes'
+environment (`get_color_pass_preset_axes()`, the view's light projections,
+DDGI and lightmap) and the scene's forward material set: it writes the
+`sdf_parameters` and `sdf_draw` records (`write_sdf_draw()`) to ring buffers
+bound after the pass prologue and draws the box, 36 vertices, once per
+function per view; a node transform with a zero
 scale is skipped. The draw rasterizes the box's back faces, with depth clamp
 where the device has it (`Device_info::use_depth_clamp`), so a box past the
 far plane still draws. The fragment marches the ray in the node's local space
@@ -171,16 +176,26 @@ from the box entry point or the near plane, whichever is farther, so the near
 plane cuts the shape, with the cut facing the camera; it discards a miss and
 writes the hit depth through the view's clip transform and depth range, so the
 shape and the scene meshes occlude each other. A multiview (headset) view does
-not draw it. The viewport form is a pipeline per render pass format and
-front face flip, and no thread of the render phase creates one: the
-renderer keeps, under its cache mutex, the formats its viewport pass met,
-and `compile_viewport()` creates the unflipped pipeline of each of them
-before it inserts the entry. A draw looks its pipeline up
+not draw it. A lit program is keyed by (source hash, `Shader_key`): the
+prepare phase computes the draw's material key
+(`make_sdf_raymarch_key()` over the materials) and the render phase adds
+the view's environment axes. A program's pipeline is one per render pass
+format and front face flip, and no thread of the render phase creates one:
+the renderer keeps, under its cache mutex, the formats its viewport pass
+met and the keys its latest SDF frame drew, and `compile_viewport()`
+prebuilds a new source for each of those keys and formats before it
+inserts the entry. A draw looks its pipeline up
 (`Base_render_pipeline::find_pipeline_for()`); on a miss it skips the draw,
-adds the format to the list and, unless the key (source hash, format, flip)
-is already pending, adds the key to the pending list and spawns a task on the
+adds the format to the list and, unless the key (source hash, shader key,
+format, flip) is already pending, adds the key to the pending list and spawns a task on the
 foreground executor that creates the pipeline and removes the key; a failed
-pipeline is recorded and never requested again. On a device without worker
+pipeline is recorded and never requested again. A draw waits until the frame's
+material set update has written the records of its slots
+(`Material_slot::recorded_serial`). A scene that holds only SDF functions
+still resolves its lights (`Scene_render_settings::has_lit_content`). Adding
+or retyping a light under `Light_shading::loops` compiles each drawn
+function's lit program again (about 0.5 s per program in a Debug build on
+an M4 Pro); the function is absent until it is built. On a device without worker
 contexts the draw creates the pipeline in place. The pending count is the
 `raymarch_variants` term of `get_async_status` and of
 `App_context::get_async_in_flight_count()`; the editor drains the executor

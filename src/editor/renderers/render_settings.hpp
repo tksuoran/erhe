@@ -147,10 +147,11 @@ public:
     // Scene::get_ambient_light()
     glm::vec3                    ambient_light     {0.0f, 0.0f, 0.0f};
     // The scene has lights in its light layer (else the shadow node lights
-    // the view with its headlight) / meshes in its content layer (else the
-    // shadow node has nothing to do).
+    // the view with its headlight) / meshes in its content layer or raymarched
+    // SDF functions (else the shadow node, which also resolves the lights the
+    // color passes shade with, has nothing to do).
     bool                         has_lights        {false};
-    bool                         has_content_meshes{false};
+    bool                         has_lit_content   {false};
     // The scene's last directional light as the toward-sun direction of the
     // sky (Sky_renderer::resolve_sun_direction); none without one.
     bool                         has_sun_light     {false};

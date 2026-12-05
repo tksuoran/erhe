@@ -21,6 +21,8 @@
 #include "erhe_scene_renderer/content_wide_line_renderer.hpp"
 #include "erhe_scene_renderer/draw_list_scene.hpp"
 #include "erhe_scene_renderer/forward_renderer.hpp"
+#include "erhe_scene_renderer/light_buffer.hpp"
+#include "erhe_scene_renderer/scene_pass_resources.hpp"
 #include "erhe_scene_renderer/joint_buffer.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
@@ -152,7 +154,55 @@ public:
         if ((prepared.result != Composition_pass_result::submitted) || (renderer == nullptr)) {
             return;
         }
-        renderer->render_viewport(context, prepared.sdf_raymarch_draws);
+        // The lit variant has no view index: a multiview (headset) pass is left out.
+        if ((context.encoder == nullptr) || (context.render_pass == nullptr) || (context.views.size() != 1) || !context.scene_root) {
+            return;
+        }
+        Scene_root&                     scene_root  = *context.scene_root.get();
+        const uint64_t                  frame_index = context.app_context.graphics_device->get_frame_index();
+        const Scene_render_settings&    settings    = scene_root.get_render_settings(frame_index);
+        const erhe::scene_renderer::Light_projections* light_projections = context.scene_view.get_light_projections();
+        const float exposure = (!data.ignore_exposure && (context.camera_snapshot != nullptr)) ? context.camera_snapshot->get_exposure() : 1.0f;
+
+        // The fill passes' environment (one preset read, get_color_pass_preset_axes()), with the axes the
+        // lit SDF key forces off left off: specular anti-aliasing, flat draw color, overdraw.
+        const Color_pass_preset_axes preset_axes = get_color_pass_preset_axes(context);
+        erhe::scene_renderer::Scene_pass_resources& pass_resources = context.app_context.forward_renderer->get_pass_resources();
+        const erhe::scene_renderer::Shader_key environment_key = erhe::scene_renderer::make_environment_key(
+            erhe::scene_renderer::Color_pass_environment{
+                .light_partition     = (light_projections != nullptr) ? light_projections->light_partition : erhe::scene_renderer::Light_layer_partition{},
+                .shader_debug        = context.shader_debug,
+                .shadow_filter       = preset_axes.shadow_filter,
+                .shadow_bias         = preset_axes.shadow_bias,
+                .shadow_technique    = preset_axes.shadow_technique,
+                .shadow_depth_bits   = preset_axes.shadow_depth_bits,
+                .fp16_paths          = preset_axes.fp16_paths,
+                .ddgi_enabled        = pass_resources.get_ddgi().is_valid(),
+                .lightmap_enabled    = (pass_resources.get_lightmap_texture() != nullptr),
+                .shadow_tint_enabled = (light_projections != nullptr) && light_projections->has_shadow_tint()
+            }
+        );
+        renderer->render_viewport(
+            erhe::scene_renderer::Base_render_parameters{
+                .render_encoder           = *context.encoder,
+                .render_pass              = context.render_pass,
+                .viewport                 = context.viewport,
+                .views                    = context.views,
+                .exposure                 = exposure,
+                .ambient_light            = settings.ambient_light,
+                .light_projections        = light_projections,
+                .shadow_debug_light_index = context.shadow_debug_light_index,
+                // The forward set, whose slots the draws carry, whichever path the fill passes take.
+                .material_source          = &scene_root.get_material_set(),
+                .reverse_depth            = context.scene_view.get_reverse_depth(),
+                .depth_range              = context.scene_view.get_depth_range(),
+                .conventions              = context.scene_view.get_conventions(),
+                .wind_parameters          = settings.wind_parameters,
+                .debug_label              = get_name()
+            },
+            environment_key,
+            prepared.sdf_raymarch_draws
+        );
     }
 };
 

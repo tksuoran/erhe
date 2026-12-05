@@ -152,6 +152,24 @@ auto get_pass_primitive_settings(const Composition_pass_data& data, const Render
     return erhe::scene_renderer::Primitive_interface_settings{.hovered_flag_bits = editor::Editor_item_flags::hovered, .active_item_flag_bits = editor::Editor_item_flags::active_item};
 }
 
+auto get_color_pass_preset_axes(const Render_context& context) -> Color_pass_preset_axes
+{
+    const Graphics_preset_entry& preset = context.app_context.render_settings->graphics_preset;
+    // ERHE_SHADOW_DEPTH_BITS follows the format of the shadow map this
+    // view's shadow node actually created (the preset's requested bit
+    // count may resolve to another format, e.g. 24 -> D32_SFLOAT).
+    const erhe::graphics::Texture* const shadow_texture = context.scene_view.get_shadow_texture();
+    return Color_pass_preset_axes{
+        .shadow_filter          = static_cast<uint32_t>(preset.shadow_filter),
+        .shadow_bias            = static_cast<uint32_t>(preset.shadow_bias),
+        .shadow_technique       = static_cast<uint32_t>(preset.shadow_technique),
+        .shadow_depth_bits      = (shadow_texture != nullptr) ? erhe::scene_renderer::get_shadow_depth_bits_axis(shadow_texture->get_pixelformat()) : 0u,
+        .specular_anti_aliasing = static_cast<erhe::scene_renderer::Specular_anti_aliasing>(preset.specular_anti_aliasing),
+        .flat_draw_color        = preset.flat_draw_color,
+        .fp16_paths             = static_cast<uint32_t>(preset.shader_fp16_paths)
+    };
+}
+
 auto c_str(const Composition_pass_result result) -> const char*
 {
     switch (result) {
@@ -634,13 +652,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
         ? std::span<const glm::vec4>{render_state->debug_joint_colors}
         : std::span<const glm::vec4>{app_rendering.debug_joint_colors};
 
-    // ERHE_SHADOW_DEPTH_BITS follows the format of the shadow map this
-    // view's shadow node actually created (the preset's requested bit
-    // count may resolve to another format, e.g. 24 -> D32_SFLOAT).
-    const erhe::graphics::Texture* const shadow_texture = context.scene_view.get_shadow_texture();
-    const uint32_t shadow_depth_bits = (shadow_texture != nullptr)
-        ? erhe::scene_renderer::get_shadow_depth_bits_axis(shadow_texture->get_pixelformat())
-        : 0u;
+    const Color_pass_preset_axes preset_axes = get_color_pass_preset_axes(context);
 
     // A counting pass draws with the overdraw variants, whose count buffer
     // the view's render phase bound into the context.
@@ -685,13 +697,13 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                 .blending              = blending,
                 .primitive_settings    = prepared.primitive_settings,
                 .filter                = get_view_filter(data.filter, context.mesh_form),
-                .shadow_filter         = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shadow_filter),
-                .shadow_bias           = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shadow_bias),
-                .shadow_technique      = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shadow_technique),
-                .shadow_depth_bits     = shadow_depth_bits,
-                .specular_anti_aliasing = static_cast<erhe::scene_renderer::Specular_anti_aliasing>(context.app_context.render_settings->graphics_preset.specular_anti_aliasing),
-                .flat_draw_color       = context.app_context.render_settings->graphics_preset.flat_draw_color,
-                .fp16_paths            = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shader_fp16_paths),
+                .shadow_filter         = preset_axes.shadow_filter,
+                .shadow_bias           = preset_axes.shadow_bias,
+                .shadow_technique      = preset_axes.shadow_technique,
+                .shadow_depth_bits     = preset_axes.shadow_depth_bits,
+                .specular_anti_aliasing = preset_axes.specular_anti_aliasing,
+                .flat_draw_color       = preset_axes.flat_draw_color,
+                .fp16_paths            = preset_axes.fp16_paths,
                 .debug_joint_indices   = debug_joint_indices,
                 .debug_joint_colors    = debug_joint_colors,
                 .debug_target_joint    = debug_target_joint.get(),
@@ -766,13 +778,13 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                 .debug_label       = get_name(),
             },
             .base_render_pipelines  = data.base_render_pipelines,
-            .shadow_filter          = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shadow_filter),
-            .shadow_bias            = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shadow_bias),
-            .shadow_technique       = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shadow_technique),
-            .shadow_depth_bits      = shadow_depth_bits,
-            .specular_anti_aliasing = static_cast<erhe::scene_renderer::Specular_anti_aliasing>(context.app_context.render_settings->graphics_preset.specular_anti_aliasing),
-            .flat_draw_color        = context.app_context.render_settings->graphics_preset.flat_draw_color,
-            .fp16_paths             = static_cast<uint32_t>(context.app_context.render_settings->graphics_preset.shader_fp16_paths),
+            .shadow_filter          = preset_axes.shadow_filter,
+            .shadow_bias            = preset_axes.shadow_bias,
+            .shadow_technique       = preset_axes.shadow_technique,
+            .shadow_depth_bits      = preset_axes.shadow_depth_bits,
+            .specular_anti_aliasing = preset_axes.specular_anti_aliasing,
+            .flat_draw_color        = preset_axes.flat_draw_color,
+            .fp16_paths             = preset_axes.fp16_paths,
             .debug_joint_indices    = debug_joint_indices,
             .debug_joint_colors     = debug_joint_colors,
             .debug_target_joint     = debug_target_joint.get(),

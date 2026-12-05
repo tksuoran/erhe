@@ -28,6 +28,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::scene_renderer`: `make_sdf_raymarch_caster_key()`; `Sdf_draw_offsets::caster_mode`
   (`sdf_draw.caster_mode`); `Shadow_extra_caster_pass::clip_from_world` is set for cube faces
   (`doc/erhe/shader_variants.md` "SDF raymarch").
+- `erhe::scene_renderer`: `Sdf_draw_values` and `write_sdf_draw()` fill one `sdf_draw` record
+  (`doc/erhe/shader_variants.md` "SDF raymarch").
 - `erhe::sdf`: descriptor `sdf3d_color` (group "Material id", int parameter `id` 0..7) sets the material id of its
   input and passes distance and bounds through (`doc/erhe/sdf.md`).
 - `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a

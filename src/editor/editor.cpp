@@ -3628,7 +3628,13 @@ public:
                     *m_program_interface.get(),
                     xr_view_count
                 );
-                m_sdf_raymarch_renderer = std::make_unique<Sdf_raymarch_renderer>(*m_graphics_device.get(), *m_mesh_memory.get(), *m_foreground_executor.get());
+                m_sdf_raymarch_renderer = std::make_unique<Sdf_raymarch_renderer>(
+                    *m_graphics_device.get(),
+                    *m_mesh_memory.get(),
+                    *m_program_interface.get(),
+                    *m_scene_pass_resources.get(),
+                    *m_foreground_executor.get()
+                );
                 m_ray_trace_renderer = std::make_unique<Ray_trace_renderer>(
                     *m_graphics_device.get(),
                     *m_app_context.current_command_buffer,

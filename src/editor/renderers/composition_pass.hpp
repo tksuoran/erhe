@@ -21,7 +21,9 @@
 
 namespace erhe::graphics { class Shader_stages; }
 
+#include <array>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -185,13 +187,33 @@ enum class Composition_pass_result : unsigned int {
 class Sdf_raymarch_draw
 {
 public:
-    glm::mat4                   world_from_local{1.0f};
-    Sdf_raymarch_source         source;
-    const Sdf_raymarch_program* program{nullptr};
-    // Forward Material_set slots and materials by id, the default material in place of a null one.
-    std::array<uint32_t, sdf_raymarch_material_count>                         material_slots{};
-    std::array<const erhe::primitive::Material*, sdf_raymarch_material_count> materials{};
+    glm::mat4                                         world_from_local{1.0f};
+    // The entry's source; shared, as the mesh system may replace it while the render phase draws.
+    std::shared_ptr<const Sdf_raymarch_source>        source;
+    // Forward Material_set slots by id, the default material in place of a null one.
+    std::array<uint32_t, sdf_raymarch_material_count> material_slots{};
+    // make_sdf_raymarch_key() of the materials over an empty environment, taken in the prepare
+    // phase; the render phase adds the view's environment axes.
+    erhe::scene_renderer::Shader_key                  material_key{};
 };
+
+// The graphics preset axes of a view's content color passes, read once for the fill passes and the
+// SDF raymarch pass, so both draw with one environment (doc/erhe/shader_variants.md "Environment key").
+class Color_pass_preset_axes
+{
+public:
+    uint32_t                                     shadow_filter         {0};
+    uint32_t                                     shadow_bias           {0};
+    uint32_t                                     shadow_technique      {0};
+    uint32_t                                     shadow_depth_bits     {0};
+    erhe::scene_renderer::Specular_anti_aliasing specular_anti_aliasing{erhe::scene_renderer::Specular_anti_aliasing::off};
+    bool                                         flat_draw_color       {false};
+    uint32_t                                     fp16_paths            {0};
+};
+
+// Render phase: the preset axes of the view's color passes; the depth bits are those of the shadow map
+// the view's shadow node created.
+[[nodiscard]] auto get_color_pass_preset_axes(const Render_context& context) -> Color_pass_preset_axes;
 
 enum class Composition_prepare_scope : unsigned int {
     full = 0,

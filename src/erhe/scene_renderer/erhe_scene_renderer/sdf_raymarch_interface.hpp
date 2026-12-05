@@ -1,8 +1,14 @@
 #pragma once
 
 #include "erhe_graphics/shader_resource.hpp"
+#include "erhe_math/coordinate_conventions.hpp"
 
+#include <glm/glm.hpp>
+
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <span>
 
 namespace erhe::graphics { class Device; }
 
@@ -42,5 +48,25 @@ public:
     erhe::graphics::Shader_resource sdf_buffer_block;     // uint words[]
     Sdf_draw_offsets                sdf_draw_offsets;
 };
+
+// The inputs of one sdf_draw record; write_sdf_draw() derives the inverse, normal and camera transforms.
+class Sdf_draw_values
+{
+public:
+    glm::mat4                    clip_from_world {1.0f};
+    glm::mat4                    world_from_local{1.0f};
+    glm::vec4                    camera_world    {0.0f, 0.0f, 0.0f, 1.0f}; // w 1: the position; w 0: the direction toward an orthographic camera
+    glm::vec3                    box_min         {-1.0f};
+    glm::vec3                    box_max         { 1.0f};
+    float                        step_scale      {1.0f};
+    float                        box_shrink      {0.0f};
+    int                          max_steps       {96};
+    erhe::math::Depth_range      depth_range     {erhe::math::Depth_range::zero_to_one};
+    bool                         reverse_depth   {true};
+    std::array<std::uint32_t, 8> material_slots  {};
+};
+
+// Writes one sdf_draw record; span holds at least sdf_draw_block.get_size_bytes() bytes.
+void write_sdf_draw(const Sdf_raymarch_interface& sdf_interface, std::span<std::byte> span, const Sdf_draw_values& values);
 
 } // namespace erhe::scene_renderer

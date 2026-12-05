@@ -735,7 +735,7 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
     // The scene's render settings and light set as the prepare phase of
     // this frame copied them (one copy per frame in flight).
     const Scene_render_settings& scene_render_settings = scene_root->get_render_settings(frame_index);
-    if (!scene_render_settings.has_content_meshes) {
+    if (!scene_render_settings.has_lit_content) {
         return;
     }
 

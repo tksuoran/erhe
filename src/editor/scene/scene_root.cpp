@@ -3284,7 +3284,7 @@ void Scene_root::capture_render_settings(const Editor_settings_config& editor_se
         out.trace_camera.capture(*cameras.front());
     }
     out.ambient_light      = scene.get_ambient_light();
-    out.has_content_meshes = !m_layers.content()->meshes.empty();
+    out.has_lit_content    = !m_layers.content()->meshes.empty() || m_geometry_graph_mesh_system->has_sdf_raymarch_entries();
 
     // The sky's sun direction from the last directional light (erhe stores
     // a directional light's direction as world_from_node * +Z, the

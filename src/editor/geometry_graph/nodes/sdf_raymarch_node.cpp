@@ -8,6 +8,7 @@
 
 #include "erhe_primitive/enums.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_sdf/sdf_function.hpp"
 
 #include <fmt/format.h>
@@ -216,6 +217,35 @@ auto Sdf_raymarch_node::find_mixed_bxdf_index() const -> std::optional<std::size
     return {};
 }
 
+auto Sdf_raymarch_node::get_mixed_normal_encoding_warning() const -> std::optional<std::string>
+{
+    std::optional<std::size_t> first_index{};
+    uint32_t                   first_encoding{0};
+    for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+        const erhe::primitive::Material* material = m_published.materials[i].get();
+        if ((material == nullptr) || !material->get_data().texture_samplers.normal.texture_reference) {
+            continue;
+        }
+        // The encoding make_sdf_raymarch_key() takes for this material alone.
+        const erhe::primitive::Material* const single[] = { material };
+        const uint32_t encoding = erhe::scene_renderer::make_sdf_raymarch_key(erhe::scene_renderer::Shader_key{}, single)
+            .get(erhe::scene_renderer::Shader_int::NORMAL_TEXTURE_ENCODING);
+        if (!first_index.has_value()) {
+            first_index    = i;
+            first_encoding = encoding;
+            continue;
+        }
+        if (encoding != first_encoding) {
+            const erhe::primitive::Material& first = *m_published.materials[first_index.value()];
+            return fmt::format(
+                "Material {} '{}' normal texture decodes with the layout of material {} '{}'",
+                i, material->get_name(), first_index.value(), first.get_name()
+            );
+        }
+    }
+    return {};
+}
+
 auto Sdf_raymarch_node::get_material_names() const -> std::vector<std::string>
 {
     std::vector<std::string> names;
@@ -275,6 +305,10 @@ void Sdf_raymarch_node::imgui()
             reference->get_name().c_str(), erhe::primitive::c_str(reference->get_bxdf_model())
         );
     }
+    const std::optional<std::string> normal_warning = get_mixed_normal_encoding_warning();
+    if (normal_warning.has_value()) {
+        ImGui::TextColored(c_warning_color, "%s", normal_warning.value().c_str());
+    }
 }
 
 auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
@@ -302,6 +336,10 @@ auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
             mixed_index.value(), mixed.get_name(), erhe::primitive::c_str(mixed.get_bxdf_model()),
             reference->get_name(), erhe::primitive::c_str(reference->get_bxdf_model())
         ));
+    }
+    std::optional<std::string> normal_warning = get_mixed_normal_encoding_warning();
+    if (normal_warning.has_value()) {
+        warnings.push_back(std::move(normal_warning.value()));
     }
     return warnings;
 }

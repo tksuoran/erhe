@@ -51,8 +51,9 @@ public:
     std::uint64_t                      applied_revision{0};
     // The functions the graph's sdf_raymarch nodes publish, drawn at the node by the
     // viewport pass, and the Graph_mesh::get_sdf_raymarch_revision() they are of. A null
-    // material of a source is replaced by the scene's default material.
-    std::vector<Sdf_raymarch_source>   sdf_raymarch_sources;
+    // material of a source is replaced by the scene's default material. Shared with the
+    // draws of a frame the render phase still records while a revision change replaces them.
+    std::vector<std::shared_ptr<const Sdf_raymarch_source>> sdf_raymarch_sources;
     std::uint64_t                      applied_sdf_raymarch_revision{0};
     // Parallel to sdf_raymarch_sources: the forward Material_set slot of each material.
     std::vector<std::array<std::uint32_t, sdf_raymarch_material_count>> sdf_raymarch_material_slots;
@@ -97,10 +98,17 @@ public:
     void apply_for_graph(const std::shared_ptr<Graph_mesh>& graph_mesh);
 
     // The composition prepare (M2, under item_host_mutex): clears out and adds a draw for every
-    // published function of a visible bound node whose viewport program is compiled.
+    // drawable published function of a visible bound node whose material records the frame's
+    // Material_set::update() wrote.
     void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const;
 
+    // Some bound node publishes a raymarched function. Main thread.
+    [[nodiscard]] auto has_sdf_raymarch_entries() const -> bool { return m_sdf_raymarch_entry_count > 0; }
+
 private:
+    // Every slot is reserved or holds a material whose record the material set's last update() wrote.
+    [[nodiscard]] auto are_records_written(const std::array<std::uint32_t, sdf_raymarch_material_count>& slots) const -> bool;
+
     // Copies the graph's published functions to the entry when their revision moved, and makes
     // their materials members of the forward Material_set under the entry's object key.
     void apply_sdf_raymarch(const Scene_root& scene_root, const Graph_mesh& graph_mesh, Geometry_graph_mesh_entry& entry);

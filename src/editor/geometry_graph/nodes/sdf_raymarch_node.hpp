@@ -76,8 +76,8 @@ public:
     static const erhe::property::Property<glm::vec3> center_property;
     static const erhe::property::Property<glm::vec3> size_property;
 
-    // Main thread, when the run finishes: adopts what the shadow evaluated (plan and input), looks up the
-    // viewport program the run built, gives the input its buffer (none without a renderer) and publishes
+    // Main thread, when the run finishes: adopts what the shadow evaluated (plan and input), asks the
+    // renderer for the input's status (a failed lit program the run built), gives the input its buffer (none without a renderer) and publishes
     // both to the owning Graph_mesh; nothing when the shadow did not evaluate.
     void take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer);
 
@@ -90,9 +90,12 @@ private:
     void publish();
     // The published material of the id, the hosting scene's default material for a null one.
     [[nodiscard]] auto get_effective_material(std::size_t index) const -> std::shared_ptr<erhe::primitive::Material>;
-    // The first id whose material's BxDF model differs from that of id 0, which shades every id (O7 of
-    // doc/plans/geometry_graph/sdf_raymarch_material_shading.md).
+    // The first id whose material's BxDF model differs from that of id 0, which shades every id
+    // (doc/editor/geometry_nodes.md "Materials of the raymarched function").
     [[nodiscard]] auto find_mixed_bxdf_index() const -> std::optional<std::size_t>;
+    // The warning for two ids whose normal textures decode differently: one program decodes the layout of
+    // the first material that binds a normal texture; none when they agree.
+    [[nodiscard]] auto get_mixed_normal_encoding_warning() const -> std::optional<std::string>;
 
     float                                     m_voxel_size{0.05f};
     bool                                      m_auto_box  {true};
