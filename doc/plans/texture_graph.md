@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Patterns and transforms (9) | `sixteen_segment`, `mesh`, `weave_random`, `diagonal_weave`, `translate`, `circle_map`, `inverse_circle_map`, `tile2x2`, `trimsheet` | `instance` (`mesh`); arity 1 | N3 |
 | Newer versions, patterns (5) | `japanese_glyphs2`, `seven_segment2`, `roman_numerals3`, `scratches2`, `weave2` | rule D15 | N4 |
 | Newer versions, noise and filters (5) | `noise2`, `wavelet_noise2`, `fbm4` (replaces `fbm`), `blend2` (replaces `blend`), `transform2` (replaces `transform`) | rule D15 | N5 |
 | 2D SDF shapes (30) | `sdcircle`, `sdbox`, `sdline2`, `sdrhombus`, `sdarc`, `sdngon`, `sdarrow`, `sdellipse`, `sdtunnel`, `sdstairs`, `sdkite`, `sdcross`, `sdcutdisk`, `sdegg`, `sdequilateraltriangle` (N6); `sdheart`, `sdhexagram`, `sdisoscelestriangle`, `sdmoon`, `sdparallelogram`, `sdpie`, `sdroundedbox`, `sdroundedcross`, `sdroundedx`, `sdstar`, `sdstar5`, `sdtrapezoid`, `sdtriangle`, `sdunevencapsule`, `sdvesica` (N7) | `sdf2d` | N6, N7 |
@@ -433,7 +432,6 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N3 | "Inventory" rows of the same names | stem `patterns_more` | M each | `sonnet` | H4, T2 |
 | N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2 |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3; once `sdcircle` exists, D20 gains a sharp-edged standard source for `edge_detect_1` - `_3` (they saturate on perlin) and their connected references are re-recorded |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
@@ -457,8 +455,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 4 | - | - | |
-| 5 | N2 | N3 | K1 |
+| 5 | - | - | K1 |
 | 6 | - | N4 | |
 | 7 | - | N5 | |
 | 8 | E1 | N6 | |
