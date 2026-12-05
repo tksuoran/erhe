@@ -461,7 +461,6 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| E7 | D17, and N14's point-list nodes (folded in by the orchestrator: E7's check needs one node of each kind) | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/`, stem `point_lists` | L | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | N16 before N17 and N18; inside a unit `fast_blur` before `binary_smooth`, `smooth_curvature` and `clouds_noise2`, `dilate` before `bevel`, `gaussian_blur` before `anisotropic_kuwahara` (shared companions) |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16 |
@@ -480,7 +479,6 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 15 | E7 | | |
 | 16 | N15 | N16 | K3 |
 | 17 | N17 | N18 | |
 | 18 | | N19 | |
@@ -658,7 +656,7 @@ status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
 Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
-E6a, M1, N1 - N13, N21, G1 (198 node types; the stems of N5 - N13 and N21
+E6a, E7 with N14, M1, N1 - N13, N21, G1 (202 node types; the stems of N5 - N13 and N21
 pass their checks on the Metal headless tree). E6 reads each library file
 once when the library is listed, since the palette needs its label, where
 D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
@@ -667,8 +665,12 @@ as they are, and `crystal` and `clouds_noise2` since M1; `binary_smooth`,
 `bevel` needs `dilate`, `anisotropic_kuwahara` needs `gaussian_blur`;
 `occlusion2` holds an inline graph and `warp_dilation3` switches with four
 and two outputs, which the converter does not convert (N17, N18 take them
-out and report, or the converter grows them). In progress: E7 with N14
-(lane A) and N16 (lane B, ahead of step 16). Open points for the user, not blocking: leaving a group asset open in
+out and report, or the converter grows them). In progress: N15 (lane A)
+and N16 (lane B). N16 found that a buffer fed by an unconnected group
+input never rendered; it takes the fix (an unsourced buffer renders
+transparent black, as Material Maker's `get_default_generated_shader()`)
+and `$in.texture` / `$in.size` in the composer for `fast_blur` and
+`occlusion2`. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50
