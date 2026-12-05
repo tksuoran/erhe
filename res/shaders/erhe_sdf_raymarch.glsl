@@ -33,8 +33,8 @@
 // The box point standard.vert emits; the ray through the fragment passes it.
 layout(location = 0) in vec3 erhe_sdf_v_local;
 
-// The surface globals standard.frag reads in place of its varyings (D2 of
-// doc/plans/geometry_graph/sdf_raymarch_material_shading.md); erhe_sdf_raymarch_surface() writes them.
+// The surface globals standard.frag reads in place of its varyings (doc/erhe/shader_variants.md "SDF raymarch");
+// erhe_sdf_raymarch_surface() writes them.
 vec4  v_position;
 vec3  v_view_relative_position;
 #if !defined(ERHE_SHADOW_NORMAL_OFFSET)
@@ -54,13 +54,13 @@ const vec3 v_T_scale_only        = vec3(1.0, 0.0, 0.0);
 const vec3 v_B_scale_only        = vec3(0.0, 0.0, 1.0);
 const vec3 v_position_scale_only = vec3(0.0);
 
-// Ray differentials of the texture coordinate over one pixel in x and y (D18).
+// Ray differentials of the texture coordinate over one pixel in x and y.
 vec2  erhe_sdf_texcoord_dx;
 vec2  erhe_sdf_texcoord_dy;
 // get_receiver_geometric_normal() of the hit: the unit SDF normal and its error bound in radians.
 vec4  erhe_sdf_receiver_plane;
 
-// The placeholder texture coordinate (D18): the two local coordinates other than axis. The only place that knows the
+// The placeholder texture coordinate: the two local coordinates other than axis. The only place that knows the
 // mapping.
 vec2 erhe_sdf_raymarch_texcoord(vec3 local_position, int axis)
 {
@@ -205,7 +205,7 @@ void erhe_sdf_raymarch_surface()
 #endif
     v_N = world_n;
 
-    // The texture coordinate, its frame and its ray differentials (D18).
+    // The texture coordinate, its frame and its ray differentials.
     int  axis     = erhe_sdf_dominant_axis(local_n);
     vec2 texcoord = erhe_sdf_raymarch_texcoord(p, axis);
     v_texcoord_0  = texcoord;
@@ -222,7 +222,7 @@ void erhe_sdf_raymarch_surface()
     erhe_sdf_texcoord_dx = erhe_sdf_neighbor_texcoord(hit_ndc + vec3(pixel_ndc.x, 0.0, 0.0), p, local_n, rd, camera_local, axis) - texcoord;
     erhe_sdf_texcoord_dy = erhe_sdf_neighbor_texcoord(hit_ndc + vec3(0.0, pixel_ndc.y, 0.0), p, local_n, rd, camera_local, axis) - texcoord;
 
-    // The receiver plane (D3): each tap carries at most tap_error, so each component of n at most twice that; a near
+    // The receiver plane: each tap carries at most tap_error, so each component of n at most twice that; a near
     // cap is the exact near plane, and a zero gradient leaves the plane undetermined, as a zero cross product does.
     float tap_error = 8.0 * erhe_fp32_unit_roundoff * (length(p) + extent);
     erhe_sdf_receiver_plane = near_cut

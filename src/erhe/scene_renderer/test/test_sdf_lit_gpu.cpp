@@ -1,8 +1,8 @@
 // The lit raymarched SDF, VARIANT_SDF_RAYMARCH of standard.vert / standard.frag (doc/erhe/shader_variants.md "SDF
-// raymarch", doc/plans/geometry_graph/sdf_raymarch_material_shading.md "Checks"): the lit variant of every
-// descriptor's test function compiles (D16), the marched surface shades as a mesh of the same shape and material does,
+// raymarch", doc/erhe/shader_variants.md): the lit variant of every
+// descriptor's test function compiles, the marched surface shades as a mesh of the same shape and material does,
 // receives a mesh's shadow, selects its material by id and fetches its textures with the placeholder coordinate and
-// its ray differentials (D18).
+// its ray differentials.
 
 #include "gpu_test_fixture.hpp"
 #include "gpu_test_results.hpp"
@@ -60,7 +60,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -103,7 +105,7 @@ public:
     glm::vec3 corners[4]; // counter-clockwise seen from outside
 };
 
-// The placeholder coordinate of D18 (erhe_sdf_raymarch_texcoord()): the two coordinates other than the face axis.
+// The placeholder coordinate (erhe_sdf_raymarch_texcoord()): the two coordinates other than the face axis.
 [[nodiscard]] auto placeholder_texcoord(const glm::vec3& p, const glm::vec3& normal) -> glm::vec2
 {
     if (normal.x != 0.0f) {
@@ -136,6 +138,43 @@ public:
     }
     return descriptor->make(erhe::sdf::make_sdf_test_inputs(*descriptor, nullptr), values);
 }
+
+// A sphere whose radius is read from sdf_buffer, the cheapest function with buffer data.
+class Buffer_sphere_function : public erhe::sdf::Sdf_function
+{
+public:
+    explicit Buffer_sphere_function(const float radius)
+        : m_data{erhe::sdf::make_sdf_glsl_buffer_data(std::vector<std::uint32_t>{std::bit_cast<std::uint32_t>(radius), 0u, 0u, 0u})}
+        , m_radius{radius}
+    {
+    }
+
+    void evaluate(std::span<const glm::vec3> positions, std::span<float> distances, std::span<float> ids, erhe::sdf::Sdf_scratch&) const override
+    {
+        for (std::size_t i = 0; i < positions.size(); ++i) {
+            distances[i] = glm::length(positions[i]) - m_radius;
+        }
+        std::fill(ids.begin(), ids.end(), 0.0f);
+    }
+    void get_lipschitz(std::span<const glm::vec3>, std::span<const float>, std::span<float> bounds, erhe::sdf::Sdf_scratch&) const override
+    {
+        std::fill(bounds.begin(), bounds.end(), 1.0f);
+    }
+    auto get_bounds() const -> erhe::math::Aabb override { return erhe::math::Aabb{.min = glm::vec3{-m_radius}, .max = glm::vec3{m_radius}}; }
+    auto is_exact  () const -> bool override { return true; }
+    void emit_glsl(erhe::sdf::Sdf_glsl_emitter& emitter) const override
+    {
+        const std::string byte_offset = emitter.add_buffer_data(m_data);
+        emitter.set_body(
+            "    float radius = uintBitsToFloat(sdf_buffer.words[uint(" + byte_offset + ") >> 2]);\n"
+            "    return vec2(length(p) - radius, 0.0);\n"
+        );
+    }
+
+private:
+    std::shared_ptr<const erhe::sdf::Sdf_glsl_buffer_data> m_data;
+    float                                                  m_radius;
+};
 
 } // anonymous namespace
 
@@ -541,7 +580,7 @@ protected:
         return make_mesh("sphere", soup, material, false);
     }
 
-    // An axis aligned box with the placeholder texture coordinate of D18 on each face.
+    // An axis aligned box with the placeholder texture coordinate on each face.
     [[nodiscard]] auto make_box_mesh(const glm::vec3& a, const glm::vec3& b, const std::shared_ptr<Material>& material, const bool cast_shadow) -> std::shared_ptr<erhe::scene::Mesh>
     {
         const std::array<Box_face, 6> faces{
@@ -599,7 +638,7 @@ protected:
         return result;
     }
 
-    // D1: the fragment stage is the emitted source, then standard.frag.
+    // The fragment stage is the emitted source, then standard.frag.
     [[nodiscard]] auto build_sdf_prototype(const erhe::sdf::Sdf_glsl_program& program, const Shader_key& key) -> erhe::graphics::Shader_stages_prototype
     {
         std::vector<std::pair<std::string, std::string>> defines = key.get_defines();
@@ -621,7 +660,7 @@ protected:
         return erhe::graphics::build_shader_stages(m_program_interface->make_prototype(std::move(create_info)));
     }
 
-    // The environment key the mesh draws of the test passes have (one function, D7).
+    // The environment key the mesh draws of the test passes have (one function).
     [[nodiscard]] auto get_environment_key() const -> Shader_key
     {
         return make_environment_key(
@@ -720,13 +759,30 @@ protected:
             std::memcpy(span.data(), parameter_slots.data(), parameter_bytes);
             parameter_buffer->unmap();
         }
-        EXPECT_TRUE(program.buffer_entries.empty()) << "the test functions carry no buffer data";
         keep_alive.push_back(draw_buffer);
         keep_alive.push_back(parameter_buffer);
+        std::shared_ptr<erhe::graphics::Buffer> data_buffer{};
+        std::size_t                             data_bytes = 0;
+        if (!program.buffer_entries.empty()) {
+            EXPECT_FALSE(program.over_buffer_capacity);
+            data_bytes = program.buffer_word_count * sizeof(std::uint32_t);
+            std::vector<std::uint32_t> words(program.buffer_word_count, 0u);
+            for (const erhe::sdf::Sdf_glsl_buffer_entry& entry : program.buffer_entries) {
+                std::copy(entry.data->words.begin(), entry.data->words.end(), words.begin() + static_cast<std::ptrdiff_t>(entry.word_offset));
+            }
+            data_buffer = make_host_buffer(data_bytes, erhe::graphics::Buffer_usage::storage, "sdf lit test sdf_buffer");
+            const std::span<std::byte> span = data_buffer->map_bytes(0, data_bytes);
+            std::memcpy(span.data(), words.data(), data_bytes);
+            data_buffer->unmap();
+            keep_alive.push_back(data_buffer);
+        }
 
         Scene_pass_resources::Pass_state pass_state = m_pass_resources->begin_pass(base, glm::uvec4{0xffffffffu, 0u, 0u, 0u}, {}, nullptr);
         encoder.set_buffer(sdf_interface.sdf_draw_block.get_binding_target(),       draw_buffer.get(),      0, draw_bytes,      sdf_draw_buffer_binding_point);
         encoder.set_buffer(sdf_interface.sdf_parameters_block.get_binding_target(), parameter_buffer.get(), 0, parameter_bytes, sdf_parameters_buffer_binding_point);
+        if (data_buffer) {
+            encoder.set_buffer(sdf_interface.sdf_buffer_block.get_binding_target(), data_buffer.get(), 0, data_bytes, sdf_buffer_binding_point);
+        }
         const Vertex_input_entry& empty_vertex_input = m_mesh_memory->get_empty_vertex_input();
         const bool front_face_flip = glm::determinant(linear) < 0.0f;
         erhe::graphics::Render_pipeline* pipeline = m_sdf_pipeline->get_pipeline_for(
@@ -915,7 +971,7 @@ protected:
     erhe::dataformat::Format                                              m_shadow_map_format{erhe::dataformat::Format::format_undefined};
 };
 
-// D16: the lit variant of every descriptor's test function compiles and links, with the light, shadow and texture
+// The lit variant of every descriptor's test function compiles and links, with the light, shadow and texture
 // paths of the variant in the key.
 TEST_F(Sdf_lit, compiles)
 {
@@ -1170,7 +1226,47 @@ TEST_F(Sdf_lit, material_by_id)
     EXPECT_NE(red_x_min, blue_x_max);
 }
 
-// D18: the placeholder coordinate and its ray differentials against a mesh box with the same coordinates; a material
+// A function with buffer data: the program compiles with ERHE_SDF_RAYMARCH_BUFFER, sdf_buffer is bound at point 5 and
+// the draw covers the same pixels as the parameter-slot sphere of the same radius.
+TEST_F(Sdf_lit, buffer_data)
+{
+    constexpr float radius = 0.5f;
+    erhe::primitive::Material_create_info create_info{.name = "sdf lit buffer data"};
+    create_info.values.bxdf_model = erhe::primitive::Bxdf_model::unlit;
+    const std::shared_ptr<Material> material = make_material(create_info);
+    set_lights({}, Light_count_limits::uniform(0, 0));
+
+    Sdf_lit_draw buffer_draw{};
+    buffer_draw.function     = std::make_shared<Buffer_sphere_function>(radius);
+    buffer_draw.box_min      = glm::vec3{-0.6f};
+    buffer_draw.box_max      = glm::vec3{ 0.6f};
+    buffer_draw.materials[0] = material.get();
+    {
+        erhe::sdf::Sdf_glsl_emitter emitter{};
+        const erhe::sdf::Sdf_glsl_program program = emitter.emit(*buffer_draw.function);
+        ASSERT_EQ(program.buffer_entries.size(), std::size_t{1});
+    }
+    Sdf_lit_draw parameter_draw = buffer_draw;
+    parameter_draw.function     = make_function("sdf3d_sphere", {{"r", radius}});
+
+    const Lit_image buffer_image    = render({}, std::span<const Sdf_lit_draw>{&buffer_draw, 1});
+    const Lit_image parameter_image = render({}, std::span<const Sdf_lit_draw>{&parameter_draw, 1});
+    std::size_t buffer_covered    = 0;
+    std::size_t parameter_covered = 0;
+    std::size_t different         = 0;
+    for (int y = 0; y < c_view_size; ++y) {
+        for (int x = 0; x < c_view_size; ++x) {
+            buffer_covered    += buffer_image   .covered(x, y) ? 1u : 0u;
+            parameter_covered += parameter_image.covered(x, y) ? 1u : 0u;
+            different         += (buffer_image.covered(x, y) != parameter_image.covered(x, y)) ? 1u : 0u;
+        }
+    }
+    get_log()->info("Sdf_lit.buffer_data: buffer sphere covers {} pixels, parameter sphere {}, {} differ", buffer_covered, parameter_covered, different);
+    EXPECT_GT(buffer_covered, std::size_t{1000});
+    EXPECT_EQ(different, std::size_t{0});
+}
+
+// The placeholder coordinate and its ray differentials against a mesh box with the same coordinates; a material
 // without the texture beside a textured one; a material without a normal map beside one with a normal map.
 TEST_F(Sdf_lit, textured)
 {

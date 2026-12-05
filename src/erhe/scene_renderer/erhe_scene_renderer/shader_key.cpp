@@ -944,10 +944,16 @@ auto make_sdf_raymarch_key(
     using erhe::primitive::Material_texture_samplers;
     using erhe::primitive::Texgen_mode;
     ERHE_VERIFY(!materials.empty());
+    // The SDF pass draws single-view contexts only.
+    ERHE_VERIFY(environment_key.get(Shader_int::SHADER_MULTIVIEW_COUNT) == 0u);
 
     // BxDF model and material flags of materials[0]; no vertex format, so no vertex attribute axis.
     Shader_key key = environment_key.derive(materials.front(), nullptr, Vertex_space::node, Vertex_motion::rest);
     key.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
+
+    // Measurement modes: an SDF draw shades lit and is not counted by the overdraw count.
+    key.set(Shader_bool::FLAT_DRAW_COLOR, false);
+    key.set(Shader_int::OVERDRAW, static_cast<uint32_t>(Overdraw_count::off));
 
     // Opaque: no material's blending mode or alpha is read.
     key.blending_mode = erhe::primitive::Material_blending_mode::opaque;
@@ -1015,7 +1021,7 @@ auto make_sdf_raymarch_key(
     }
     key.set(Shader_int::DETAIL_BLEND_TEXGEN_MODE, 0u);
     key.set(Shader_int::DETAIL_BLEND_NOISE_SPACE, 0u);
-    // The tangent and terrain texgen modes read varyings the variant has not; the placeholder coordinate replaces every mode.
+    // ERHE_SELECT_TEXCOORD ignores the mode under the variant: every axis is uv0 so the programs are shared.
     for (const Shader_int axis : {
         Shader_int::BASE_COLOR_TEXGEN_MODE,
         Shader_int::METALLIC_ROUGHNESS_TEXGEN_MODE,
@@ -1024,10 +1030,7 @@ auto make_sdf_raymarch_key(
         Shader_int::EMISSIVE_TEXGEN_MODE,
         Shader_int::CIRCULAR_BRUSHED_METAL_TEXGEN_MODE
     }) {
-        const uint32_t mode = key.get(axis);
-        if ((mode == to_uint32(Texgen_mode::tangent)) || (mode == to_uint32(Texgen_mode::terrain_uv))) {
-            key.set(axis, to_uint32(Texgen_mode::uv0));
-        }
+        key.set(axis, to_uint32(Texgen_mode::uv0));
     }
 
     // The surface globals the march fills: the normal on a lit model, the

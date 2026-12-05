@@ -789,7 +789,7 @@ TEST(Shader_key, sdf_raymarch_key_forced_axes)
     EXPECT_EQ(key.get(Shader_int::DETAIL_BLEND_NOISE_SPACE), 0u);
     EXPECT_EQ(key.get(Shader_int::BASE_COLOR_TEXGEN_MODE), erhe::primitive::to_uint32(Texgen_mode::uv0));
     EXPECT_EQ(key.get(Shader_int::OCCLUSION_TEXGEN_MODE),  erhe::primitive::to_uint32(Texgen_mode::uv0));
-    EXPECT_EQ(key.get(Shader_int::EMISSIVE_TEXGEN_MODE),   erhe::primitive::to_uint32(Texgen_mode::world_xz));
+    EXPECT_EQ(key.get(Shader_int::EMISSIVE_TEXGEN_MODE),   erhe::primitive::to_uint32(Texgen_mode::uv0));
     // The anisotropic model reads the frame; the kernel stays off on the variant.
     EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_NORMAL));
     EXPECT_TRUE(key.get(Shader_bool::USE_VERTEX_VARYING_TANGENT));
@@ -797,6 +797,44 @@ TEST(Shader_key, sdf_raymarch_key_forced_axes)
     EXPECT_EQ(get_specular_anti_aliasing(key), Specular_anti_aliasing::off);
     // The environment's own axes stay.
     EXPECT_TRUE(key.get(Shader_bool::USE_DDGI));
+}
+
+// Materials differing only in texgen mode share a program.
+TEST(Shader_key, sdf_raymarch_key_texgen_modes_share_a_program)
+{
+    using erhe::primitive::Texgen_mode;
+    const std::shared_ptr<Height_map_texture> texture = std::make_shared<Height_map_texture>("texture");
+    const std::shared_ptr<Material> a = make_material(Bxdf_model::isotropic_brdf);
+    const std::shared_ptr<Material> b = make_material(Bxdf_model::isotropic_brdf);
+    a->set_slot_texture(a->get_data().texture_samplers.base_color, texture);
+    b->set_slot_texture(b->get_data().texture_samplers.base_color, texture);
+    a->set_slot_texgen_mode(a->get_data().texture_samplers.base_color, Texgen_mode::world_xz);
+    b->set_slot_texgen_mode(b->get_data().texture_samplers.base_color, Texgen_mode::world_xy);
+    EXPECT_EQ(sdf_key({a.get()}).get_hash(), sdf_key({b.get()}).get_hash());
+}
+
+// A flat draw color or overdraw environment gives a lit key the variant compiles.
+TEST(Shader_key, sdf_raymarch_key_clears_measurement_modes)
+{
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
+    Shader_key environment{};
+    environment.set(Shader_bool::FLAT_DRAW_COLOR, true);
+    environment.set(Shader_int::OVERDRAW, static_cast<uint32_t>(Overdraw_count::cost));
+    const Material* const materials[] = {material.get()};
+    const Shader_key key = make_sdf_raymarch_key(environment, materials);
+    EXPECT_FALSE(key.get(Shader_bool::FLAT_DRAW_COLOR));
+    EXPECT_EQ(key.get(Shader_int::OVERDRAW), static_cast<uint32_t>(Overdraw_count::off));
+    EXPECT_EQ(key.get_hash(), sdf_key({material.get()}).get_hash());
+}
+
+// The SDF pass draws single-view contexts only.
+TEST(Shader_key, sdf_raymarch_key_rejects_multiview)
+{
+    const std::shared_ptr<Material> material = make_material(Bxdf_model::isotropic_brdf);
+    Shader_key environment{};
+    environment.set(Shader_int::SHADER_MULTIVIEW_COUNT, 2u);
+    const Material* const materials[] = {material.get()};
+    EXPECT_DEATH((void)make_sdf_raymarch_key(environment, materials), "");
 }
 
 namespace {

@@ -622,8 +622,13 @@ raymarched SDF function (doc/plans/geometry_graph/sdf_raymarch_material_shading.
   samples white. `NORMAL_TEXTURE_ENCODING` comes from the first material
   that binds a normal texture. `IDENTITY_TEXTURE_TRANSFORM` is on only
   when every bound sampler of every material has no transform.
-- A texgen axis of tangent or terrain UV becomes uv0; the others are
-  `materials[0]`'s.
+- Every texgen axis is uv0 (`ERHE_SELECT_TEXCOORD` ignores the mode
+  under the variant), so materials differing only in texgen mode share a
+  program.
+- The environment's `FLAT_DRAW_COLOR` and `OVERDRAW` are cleared (an SDF
+  draw shades lit in those measurement modes and is not counted by the
+  overdraw count); a nonzero `SHADER_MULTIVIEW_COUNT` fails
+  `ERHE_VERIFY`, since the SDF pass draws single-view contexts only.
 - The varyings: `USE_VERTEX_VARYING_NORMAL` unless unlit; tangent and
   bitangent when not unlit and a material binds a normal texture, or the
   model is anisotropic, or circular brushed metal is on. The texcoord

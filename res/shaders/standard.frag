@@ -292,7 +292,7 @@ const float erhe_terrain_uv_scale = 1.0;
     v_texcoord_0)
 #endif
 #if defined(ERHE_VARIANT_SDF_RAYMARCH)
-// The placeholder coordinate (D18) for every texgen mode.
+// The placeholder coordinate for every texgen mode.
 #  undef ERHE_SELECT_TEXCOORD
 #  define ERHE_SELECT_TEXCOORD(mode) v_texcoord_0
 #endif
@@ -512,7 +512,7 @@ float terrain_checker_wave(float x, float w)
 }
 
 #  if defined(ERHE_VARIANT_SDF_RAYMARCH)
-// fwidth(p) from the ray differentials (D18), set before the call.
+// fwidth(p) from the ray differentials, set before the call.
 vec2 erhe_sdf_checker_width = vec2(0.0);
 #  endif
 
@@ -770,7 +770,7 @@ void main()
     // sampler of the material has rotation 0, scale 1, offset 0) the
     // transform fields are not read and the texcoord is used as is.
 #if defined(ERHE_VARIANT_SDF_RAYMARCH)
-    // A marched hit has no screen derivatives: the ray differentials of the texcoord (D18).
+    // A marched hit has no screen derivatives: the ray differentials of the texcoord.
 #  if defined(ERHE_IDENTITY_TEXTURE_TRANSFORM)
 #    define ERHE_SAMPLE_MATERIAL_TEXTURE(HANDLE, TEXCOORD, ROTATION_SCALE, OFFSET) sample_texture_grad((HANDLE), (TEXCOORD), vec4(1.0, 0.0, 0.0, 1.0), vec2(0.0), erhe_sdf_texcoord_dx, erhe_sdf_texcoord_dy)
 #  else
@@ -1081,7 +1081,7 @@ void main()
 
 #  ifdef ERHE_USE_NORMAL_TEXTURE
 #    if defined(ERHE_VARIANT_SDF_RAYMARCH)
-    // A material of the draw that binds no normal map keeps the marched normal (D18).
+    // A material of the draw that binds no normal map keeps the marched normal.
     if (material.normal_texture.x != max_u32)
 #    endif
     {
@@ -1685,7 +1685,7 @@ void main()
         out_color.rgb = srgb_to_linear(vec3(0.5) + 0.5 * N);
 #  elif ERHE_SHADER_DEBUG == 3 // normal_texture
 #    if defined(ERHE_VARIANT_SDF_RAYMARCH)
-        // The stored texels, fetched with the ray differentials (D18).
+        // The stored texels, fetched with the ray differentials.
         out_color.rgb = srgb_to_linear(ERHE_SAMPLE_MATERIAL_TEXTURE(material.normal_texture, ERHE_SELECT_TEXCOORD(ERHE_NORMAL_TEXGEN_MODE), vec4(material.normal_rotation_scale), vec2(material.normal_offset)).rgb);
 #    else
 #    ifdef ERHE_USE_NORMAL_TEXTURE
