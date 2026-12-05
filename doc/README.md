@@ -565,7 +565,7 @@ flowchart TD
 - [plans/terrain_materials.md](plans/terrain_materials.md) (in progress): Terrain: surface materials beyond the palette (tint and wetness painting, macro variation, layer normal maps, dual scaling, detiling, steep slope projection, displacement; what each needs and costs, a proposed order, questions for the user)
 - [plans/terrain_resample.md](plans/terrain_resample.md) (in progress): Terrain: changing the resolution of a terrain (Upsample and Downsample operations: sample spacing and region size change by a factor of two, extent kept; choices, requirements, build order)
 - [plans/terrain_implementation.md](plans/terrain_implementation.md) (in progress): Terrain: build order of the minimum viable product (six steps with their gates, the user test)
-- [plans/texture_graph.md](plans/texture_graph.md) (proposed): Texture graph backlog
+- [plans/texture_graph.md](plans/texture_graph.md) (proposed): Texture graph: the remaining Material Maker features (inventory, units, orchestration harness)
 - [plans/texture_memory.md](plans/texture_memory.md) (proposed): Per-scene texture memory cost
 - [plans/timeline_editor.md](plans/timeline_editor.md) (in progress): Animation window remaining work: dope sheet, tangent handles, interpolation editing
 - [plans/worker_executors.md](plans/worker_executors.md) (in progress): Worker executors: a foreground and a lowered-priority background Taskflow executor; built on desktop, the Quest measurement remains
