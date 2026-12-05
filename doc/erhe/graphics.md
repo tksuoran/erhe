@@ -867,6 +867,16 @@ reports to that device go into the capture (`get_errors()`) instead of the
 callback, and the prototype or pipeline reports itself invalid as usual.
 Captures nest; each covers the thread that constructed it only.
 
+On every backend a failure of a program shows up while it is built: the
+prototype (compile and link), the `Shader_stages` (on Vulkan,
+`vkCreateShaderModule()`) or the `Render_pipeline` (the pipeline state object,
+created by its constructor). Binding a `Render_pipeline` with
+`set_render_pipeline()` creates nothing, so a capture around the build covers
+the program. `set_render_pipeline_state()` instead creates its pipeline at the
+first draw that uses it (Vulkan, Metal, Metal 4) and reports a failure there,
+on the drawing thread; a program whose failure is a result builds a
+`Render_pipeline`.
+
 ## Shader program observer
 
 `Device::set_shader_program_observer()` installs one function called for

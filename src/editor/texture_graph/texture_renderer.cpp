@@ -277,7 +277,8 @@ auto Texture_renderer::get_compiled(
         },
         .bind_group_layout = &layout
     };
-    // A composed source may fail to compile; that is a result for the caller, not a fatal shader error.
+    // A composed program may fail to compile, link or create its pipeline; that is a result for the
+    // caller, not a fatal shader error. Every backend creates the pipeline here, not at draw time.
     const erhe::graphics::Shader_error_capture error_capture{m_device};
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, shader_create_info);
     if (!prototype.is_valid()) {
@@ -289,6 +290,12 @@ auto Texture_renderer::get_compiled(
         return &inserted.first->second;
     }
     compiled.shader_stages = std::make_unique<erhe::graphics::Shader_stages>(m_device, std::move(prototype));
+    if (!compiled.shader_stages->is_valid()) {
+        compiled.error = error_capture.get_errors();
+        log_graph_editor->warn("Texture graph: shader stages are not valid; keeping previous texture:\n{}", compiled.error);
+        const auto inserted = m_cache.emplace(hash, std::move(compiled));
+        return &inserted.first->second;
+    }
 
     // Pipeline format compatibility, set to exactly match the render pass built
     // in render_into() (single sampled color attachment, no depth). Size is not

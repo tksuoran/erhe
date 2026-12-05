@@ -1139,9 +1139,10 @@ def section_deterministic_patterns():
     S = "patterns"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
 
-    def image(node_id, name, output_slot=0, size=64):
+    def image(node_id, name, output_slot=0, size=64, retry=False):
         path = TMP_DIR / f"pattern_{name}_{output_slot}.png"
-        result = export_png(node_id, path, size=size, output_slot=output_slot)
+        export = export_png_retry if retry else export_png
+        result = export(node_id, path, size=size, output_slot=output_slot)
         if not (isinstance(result, dict) and result.get("width") == size):
             return None
         w, h, ch, buf = decode_png(path)
@@ -1206,8 +1207,7 @@ def section_deterministic_patterns():
     # one side of that pair cannot silently mirror buffered subtrees.
     buffered = add_node("buffer")["id"]
     connect(pattern, 0, buffered, 0)
-    wait_frames(60)
-    got_buffered = image(buffered, "orientation_buffered", size=8)
+    got_buffered = image(buffered, "orientation_buffered", size=8, retry=True)
     if (got is None) or (got_buffered is None):
         check(S, "buffered y-ramp exports", False)
     else:
@@ -1729,6 +1729,33 @@ def export_png_retry(node_id, path, size=16, output_slot=0, tries=120, frames=5)
     raise last
 
 
+def section_nonfinite_mask():
+    """Positive and negative control of export_png's count_nonfinite mask.
+
+    The node verify script requires nonfinite_texels == 0 for every node; this
+    shows the mask sees a NaN when there is one. A/B and sqrt(A) read their
+    operands from uniforms, so the compiler cannot fold the NaN away."""
+    S = "nonfinite"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    fresh_graph()
+    math_node = add_node("math")["id"]
+
+    def count(name, parameters):
+        set_param(math_node, parameters)
+        result = call("texture_graph_export_png", {
+            "node_id": math_node, "path": str(TMP_DIR / f"nonfinite_{name}.png"),
+            "width": 16, "height": 16, "output_slot": 0, "count_nonfinite": True})
+        return result.get("nonfinite_texels") if isinstance(result, dict) else None
+
+    texels = 16 * 16
+    got = count("zero_div_zero", {"op": 3, "default_in1": 0.0, "default_in2": 0.0, "clamp": False})
+    check(S, "0/0 is NaN in every texel", got == texels, f"nonfinite_texels={got}")
+    got = count("sqrt_negative", {"op": 17, "default_in1": -1.0, "default_in2": 0.0, "clamp": False})
+    check(S, "sqrt(-1) is NaN in every texel", got == texels, f"nonfinite_texels={got}")
+    got = count("finite", {"op": 3, "default_in1": 0.5, "default_in2": 0.25, "clamp": False})
+    check(S, "0.5/0.25 is finite in every texel", got == 0, f"nonfinite_texels={got}")
+
+
 def local_row_variation(w, h, ch, buf, channel=0):
     """Sum of absolute horizontal neighbor differences on one channel - a proxy
     for local high-frequency content (blur lowers it)."""
@@ -2089,6 +2116,7 @@ def main():
         section_implicit_conversions,
         section_undo_redo,
         section_render_export,
+        section_nonfinite_mask,
         section_gradient_curve,
         section_multi_output_decompose,
         section_new_filters,

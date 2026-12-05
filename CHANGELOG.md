@@ -733,6 +733,9 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `_seed_variation_ = 0.0`, and `$input.variation(coord, seed)` calls the input's helper with that seed
   (`doc/erhe/texgen.md` "Variations").
 - `erhe::graphics`: `Glsl_file_loader` no longer expands `#include <...>`; such lines are left to the compiler.
+- `erhe::graphics`: Vulkan reports a failed `vkCreateGraphicsPipelines()` of a `Render_pipeline` and a failed
+  `vkCreateShaderModule()` through `Device::shader_error()` (was: the device message callback, or a log line only);
+  a `Shader_stages` with a failed module is invalid (`doc/erhe/graphics.md` "Shader errors").
 - OpenVDB pin `tksuoran/openvdb` tag `erhe-2026-12-04`: upstream master plus a `PNanoVDB.h` fix that lets it compile
   as GLSL.
 - `erhe::sdf`: `Sdf_function::get_clamp_distance()` is the trusted band, which every tree node forwards from its

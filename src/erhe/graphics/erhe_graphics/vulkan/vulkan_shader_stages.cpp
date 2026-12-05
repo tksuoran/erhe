@@ -51,10 +51,12 @@ auto create_shader_module(
     VkShaderModule shader_module = VK_NULL_HANDLE;
     VkResult result = vkCreateShaderModule(vulkan_device, &create_info, nullptr, &shader_module);
     if (result != VK_SUCCESS) {
-        log_program->error(
+        const std::string error_msg = fmt::format(
             "vkCreateShaderModule() failed for {} stage of '{}' with {}",
             stage_name, shader_name, static_cast<int32_t>(result)
         );
+        log_program->error("{}", error_msg);
+        device.shader_error(error_msg, "");
         return VK_NULL_HANDLE;
     }
 
@@ -199,6 +201,16 @@ void Shader_stages_impl::reload(Shader_stages_prototype&& prototype)
         m_name,
         "compute"
     );
+
+    // A stage with SPIR-V but no module failed in create_shader_module(), which reported it.
+    const bool module_failed =
+        (!proto_impl.get_spirv_binary(Shader_type::vertex_shader  ).empty() && (m_vertex_module   == VK_NULL_HANDLE)) ||
+        (!proto_impl.get_spirv_binary(Shader_type::fragment_shader).empty() && (m_fragment_module == VK_NULL_HANDLE)) ||
+        (!proto_impl.get_spirv_binary(Shader_type::compute_shader ).empty() && (m_compute_module  == VK_NULL_HANDLE));
+    if (module_failed) {
+        invalidate();
+        return;
+    }
 
     if ((m_vertex_module == VK_NULL_HANDLE) && (m_compute_module == VK_NULL_HANDLE)) {
         log_program->error("No vertex or compute shader module for: {}", m_name);

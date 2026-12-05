@@ -5,6 +5,7 @@
 #include "erhe_graphics/vulkan/vulkan_shader_stages.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/enums.hpp"
+#include "erhe_graphics/graphics_log.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/state/vertex_input_state.hpp"
 #include "erhe_verify/verify.hpp"
@@ -307,7 +308,10 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
         &m_vk_pipeline
     );
     if (result != VK_SUCCESS) {
-        device.device_message(Message_severity::error,fmt::format("vkCreateGraphicsPipelines() failed with {} for '{}'", static_cast<int32_t>(result), shader_stages->name()));
+        // A pipeline the driver rejects is a program error, reported like a failed compile.
+        const std::string error_msg = fmt::format("vkCreateGraphicsPipelines() failed with {} for '{}'", static_cast<int32_t>(result), shader_stages->name());
+        log_program->error("{}", error_msg);
+        device.shader_error(error_msg, "");
         m_vk_pipeline = VK_NULL_HANDLE;
         return;
     }
