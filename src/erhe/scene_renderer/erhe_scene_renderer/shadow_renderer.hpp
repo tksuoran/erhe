@@ -19,6 +19,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/primitive_buffer.hpp"
 #include "erhe_scene_renderer/render_bucket_snapshot.hpp"
+#include "erhe_scene_renderer/shadow_extra_casters.hpp"
 
 #include <array>
 #include <cstddef>
@@ -141,7 +142,8 @@ public:
 // did not change in any frame since it was drawn
 // (Draw_list_scene::get_lod_column_change(), checked every frame;
 // doc/plans/lod_gpu_selection.md section 4). Any
-// change of the configuration forgets every pass. The draw-list path only.
+// change of the configuration (the extra casters' serial included) forgets
+// every pass. The draw-list path only.
 // Owned by the caller next to the textures; clear() when they are
 // reallocated. Render thread.
 class Shadow_map_cache
@@ -151,6 +153,7 @@ public:
 
 private:
     friend class Shadow_renderer;
+    friend class Shadow_map_cache_test;
 
     class Configuration
     {
@@ -180,6 +183,9 @@ private:
         uint64_t                            scene_instance      {0};
         // Render_parameters::caster_filter: other casters, other maps.
         erhe::Item_filter                   caster_filter       {shadow_caster_filter};
+        // Render_parameters::extra_casters and its get_serial() (0 without).
+        const IShadow_extra_casters*        extra_casters       {nullptr};
+        uint64_t                            extra_casters_serial{0};
     };
     // The levels of detail a pass drew: the template range (its view had
     // no LOD column), or its column's selected levels.
@@ -211,6 +217,12 @@ private:
         wind_casters
     };
     static void forget_wind_casters(std::vector<Pass>& passes);
+    // Whether the pass's extra casters drew all they hold.
+    enum class Pass_extra_casters : uint8_t
+    {
+        complete,
+        pending
+    };
 
     // Forgets the passes a configuration, content or wind change reaches (doc/erhe/shadows.md "Shadow map cache").
     void begin_frame(
@@ -253,7 +265,9 @@ private:
         const Cull_view_tests& view,
         Lod_column_change      lod_change,
         uint64_t               frame_index,
-        Pass_wind              pass_wind
+        Pass_wind              pass_wind,
+        // pending: stored as not kept, so the pass is drawn again.
+        Pass_extra_casters     pass_extra_casters
     );
     static void count_drawn(std::vector<uint32_t>& draw_counts, std::size_t index);
 
@@ -464,6 +478,10 @@ public:
         // get_shadow_bounds of the frame). When null they come from
         // draw_list_scene when it is set, else from mesh_spans.
         const Shadow_bounds*                                               shadow_bounds{nullptr};
+        // Casters outside the shadow lists (doc/erhe/shadows.md "Extra shadow
+        // casters"): fit() adds their bounds to the casters, draw() draws them
+        // in the depth technique's 2D layers and cube faces. Null: none.
+        IShadow_extra_casters*                                             extra_casters{nullptr};
     };
 
     // The inputs of preparing the bucket path's casters.
@@ -622,6 +640,11 @@ private:
     // Per-render() caster vertex rounding inputs (Caster_vertex_extent, one
     // per caster mesh), gathered with the bounds above.
     std::vector<Caster_vertex_extent>             m_caster_vertex_extents;
+    // fit()'s extra caster bounds (Render_parameters::extra_casters), read by
+    // the draw() after it, and the fit's caster / receiver bounds with them.
+    std::vector<erhe::math::Aabb>                 m_extra_caster_world_aabbs;
+    std::vector<erhe::math::Aabb>                 m_fit_caster_world_aabbs;
+    std::vector<erhe::math::Aabb>                 m_fit_receiver_world_aabbs;
     // render()'s culling views (empty: the bucket path adds none).
     Cull_views                                    m_immediate_cull_views;
     bool                                          m_index_count_clamp_refusal_logged{false};

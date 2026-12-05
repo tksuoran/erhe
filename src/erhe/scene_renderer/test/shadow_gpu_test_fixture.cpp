@@ -603,14 +603,15 @@ void Shadow_gpu_test::render_shadow_map(const Shadow_map_settings& settings)
                     .reverse_depth         = reverse_depth,
                     .depth_range           = conventions.native_depth_range,
                     .conventions           = conventions,
-                    .fit_settings          = nullptr,
+                    .fit_settings          = settings.fit_settings,
                     .depth_bias_constant   = settings.depth_bias_constant,
                     .depth_bias_slope      = settings.depth_bias_slope,
                     .cull_mode             = settings.cull_mode,
                     .distance_texture      = m_distance_map,
                     .use_distance          = use_distance,
                     .tint_texture          = m_tint_map,
-                    .tint_depth_texture    = m_tint_depth_map
+                    .tint_depth_texture    = m_tint_depth_map,
+                    .extra_casters         = settings.extra_casters
                 }
             );
             static_cast<void>(rendered);

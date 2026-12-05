@@ -348,14 +348,15 @@ void Shadow_map_cache::keep(std::vector<Pass>& passes, const std::size_t index, 
 }
 
 void Shadow_map_cache::store(
-    std::vector<Pass>&      passes,
-    const std::size_t       index,
-    const std::size_t       light_id,
-    const glm::mat4&        clip_from_world,
-    const Cull_view_tests&  view,
-    const Lod_column_change lod_change,
-    const uint64_t          frame_index,
-    const Pass_wind         pass_wind
+    std::vector<Pass>&       passes,
+    const std::size_t        index,
+    const std::size_t        light_id,
+    const glm::mat4&         clip_from_world,
+    const Cull_view_tests&   view,
+    const Lod_column_change  lod_change,
+    const uint64_t           frame_index,
+    const Pass_wind          pass_wind,
+    const Pass_extra_casters pass_extra_casters
 )
 {
     if (!m_usable) {
@@ -370,7 +371,7 @@ void Shadow_map_cache::store(
         .view            = view,
         .levels          = (lod_change == Lod_column_change::none) ? Pass_levels::template_range : Pass_levels::selected,
         .lod_frame_index = frame_index,
-        .valid           = true,
+        .valid           = (pass_extra_casters == Pass_extra_casters::complete),
         .wind_casters    = (pass_wind == Pass_wind::wind_casters)
     };
 }
@@ -799,6 +800,20 @@ enum class Tint_pass_map : uint8_t
     return draw_point_cubes ? (parameters.point_cube_render_passes->size() / 6) : std::size_t{0};
 }
 
+// Whether a box reaches the sphere: a point light's faces draw nothing outside
+// its range sphere (the culling views' sphere test).
+[[nodiscard]] auto reaches_range_sphere(const std::vector<erhe::math::Aabb>& boxes, const glm::vec3& center, const float radius) -> bool
+{
+    for (const erhe::math::Aabb& box : boxes) {
+        const glm::vec3 nearest = glm::clamp(center, box.min, box.max);
+        const glm::vec3 offset  = nearest - center;
+        if (glm::dot(offset, offset) <= (radius * radius)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] auto find_cube(const Shadow_renderer::Render_parameters& parameters, const std::size_t cube_count, const std::size_t light_slot) -> const erhe::scene::Light_projection_transforms*
 {
     const erhe::scene::Light_snapshot& light = parameters.light_set.get_lights()[light_slot];
@@ -925,6 +940,25 @@ void Shadow_renderer::fit(const Render_parameters& parameters, Cull_views& cull_
         caster_world_aabbs    = m_caster_world_aabbs;
         receiver_world_aabbs  = m_receiver_world_aabbs;
         caster_vertex_extents = m_caster_vertex_extents;
+    }
+
+    // The extra casters join the casters (and, as every caster, the
+    // receivers); they add no vertex extents, so the extents identity holds.
+    m_extra_caster_world_aabbs.clear();
+    if (parameters.extra_casters != nullptr) {
+        parameters.extra_casters->get_world_bounds(m_extra_caster_world_aabbs);
+    }
+    if (!m_extra_caster_world_aabbs.empty()) {
+        m_fit_caster_world_aabbs.clear();
+        m_fit_caster_world_aabbs.insert(m_fit_caster_world_aabbs.end(), caster_world_aabbs.begin(), caster_world_aabbs.end());
+        m_fit_caster_world_aabbs.insert(m_fit_caster_world_aabbs.end(), m_extra_caster_world_aabbs.begin(), m_extra_caster_world_aabbs.end());
+        caster_world_aabbs = m_fit_caster_world_aabbs;
+        if (gather_receivers) {
+            m_fit_receiver_world_aabbs.clear();
+            m_fit_receiver_world_aabbs.insert(m_fit_receiver_world_aabbs.end(), receiver_world_aabbs.begin(), receiver_world_aabbs.end());
+            m_fit_receiver_world_aabbs.insert(m_fit_receiver_world_aabbs.end(), m_extra_caster_world_aabbs.begin(), m_extra_caster_world_aabbs.end());
+            receiver_world_aabbs = m_fit_receiver_world_aabbs;
+        }
     }
 
     // Light count limits: how many lights of each type are shadow-mapped this
@@ -1267,7 +1301,9 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                 .light_camera_viewport = parameters.light_camera_viewport,
                 .point_shadow_viewport = parameters.point_shadow_viewport,
                 .scene_instance        = content.scene_instance,
-                .caster_filter         = shadow_filter
+                .caster_filter         = shadow_filter,
+                .extra_casters         = parameters.extra_casters,
+                .extra_casters_serial  = (parameters.extra_casters != nullptr) ? parameters.extra_casters->get_serial() : uint64_t{0}
             },
             parameters.draw_list_layers,
             content,
@@ -1343,16 +1379,18 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
         // clamp_to_edge (doc/erhe/shadows.md "Empty border and receiver
         // coverage").
         const int border_texels = parameters.shadow_map_footprint.get_border_texels();
+        erhe::math::Viewport pass_scissor = parameters.light_camera_viewport;
         if (
             (parameters.light_camera_viewport.width  > (2 * border_texels)) &&
             (parameters.light_camera_viewport.height > (2 * border_texels))
         ) {
-            encoder.set_scissor_rect(
-                parameters.light_camera_viewport.x + border_texels,
-                parameters.light_camera_viewport.y + border_texels,
-                parameters.light_camera_viewport.width  - (2 * border_texels),
-                parameters.light_camera_viewport.height - (2 * border_texels)
-            );
+            pass_scissor = erhe::math::Viewport{
+                .x      = parameters.light_camera_viewport.x + border_texels,
+                .y      = parameters.light_camera_viewport.y + border_texels,
+                .width  = parameters.light_camera_viewport.width  - (2 * border_texels),
+                .height = parameters.light_camera_viewport.height - (2 * border_texels)
+            };
+            encoder.set_scissor_rect(pass_scissor.x, pass_scissor.y, pass_scissor.width, pass_scissor.height);
         }
 
         // For directional lights the light "camera" must be the FITTED pose
@@ -1496,10 +1534,36 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             }
         }
 
+        // The extra casters, after the pass's own; the distance technique's
+        // layers get none (their programs write depth only).
+        Shadow_map_cache::Pass_extra_casters pass_extra_casters = Shadow_map_cache::Pass_extra_casters::complete;
+        if ((parameters.extra_casters != nullptr) && !parameters.use_distance) {
+            const Shadow_extra_caster_result extra_result = parameters.extra_casters->draw(
+                Shadow_extra_caster_pass{
+                    .encoder                 = encoder,
+                    .render_pass             = parameters.render_passes[shadow_index].get(),
+                    .viewport                = parameters.light_camera_viewport,
+                    .scissor                 = pass_scissor,
+                    .map                     = Shadow_extra_caster_map::map_2d,
+                    .light_type              = light.get_light_type(),
+                    .clip_from_world         = clip_from_world,
+                    .reverse_depth           = parameters.reverse_depth,
+                    .depth_range             = parameters.depth_range,
+                    .conventions             = parameters.conventions,
+                    .depth_clamp             = use_depth_clamp && (light.get_light_type() == erhe::scene::Light_type::directional),
+                    .color_blend             = color_blend,
+                    .color_blend_attachments = tint_blend.occluder
+                }
+            );
+            if (extra_result == Shadow_extra_caster_result::pending) {
+                pass_extra_casters = Shadow_map_cache::Pass_extra_casters::pending;
+            }
+        }
+
         control_range.release();
         camera_range.release();
         if (map_cache != nullptr) {
-            map_cache->store(map_cache->m_passes_2d, shadow_index, light.get_id(), clip_from_world, pass_view, lod_change, frame_index, pass_wind);
+            map_cache->store(map_cache->m_passes_2d, shadow_index, light.get_id(), clip_from_world, pass_view, lod_change, frame_index, pass_wind, pass_extra_casters);
             Shadow_map_cache::count_drawn(map_cache->m_draw_counts_2d, shadow_index);
         }
     }
@@ -1552,7 +1616,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             // camera and control blocks, record and command writes) is
             // skipped.
             uint8_t skipped_faces = 0;
-            if (parameters.draw_list_scene != nullptr) {
+            if ((parameters.draw_list_scene != nullptr) && !reaches_range_sphere(m_extra_caster_world_aabbs, light_pos, parameters.light_set.get_lights()[light_slot].get_range())) {
                 for (std::size_t face = 0; face < 6; ++face) {
                     if (!parameters.draw_list_scene->has_cull_view_survivors(frame_index, cull_views.views_cube[(point_shadow_index * 6) + face])) {
                         skipped_faces |= static_cast<uint8_t>(1u << face);
@@ -1569,6 +1633,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
 
             for (int face = 0; face < 6; ++face) {
                 const std::size_t pass_index = (point_shadow_index * 6) + static_cast<std::size_t>(face);
+                Shadow_map_cache::Pass_extra_casters face_extra_casters = Shadow_map_cache::Pass_extra_casters::complete;
                 const Cull_view_tests face_view = (map_cache != nullptr)
                     ? parameters.draw_list_scene->get_cull_view_tests(frame_index, cull_views.views_cube[pass_index])
                     : Cull_view_tests{};
@@ -1734,6 +1799,31 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                         }
                     }
 
+                    // The extra casters, after the face's own.
+                    if (parameters.extra_casters != nullptr) {
+                        const Shadow_extra_caster_result extra_result = parameters.extra_casters->draw(
+                            Shadow_extra_caster_pass{
+                                .encoder                 = encoder,
+                                .render_pass             = cube_passes[pass_index].get(),
+                                .viewport                = parameters.point_shadow_viewport,
+                                .scissor                 = parameters.point_shadow_viewport,
+                                .map                     = Shadow_extra_caster_map::cube_face,
+                                .light_type              = erhe::scene::Light_type::point,
+                                .light_position          = light_pos,
+                                .face                    = face,
+                                .range                   = parameters.light_set.get_lights()[light_slot].get_range(),
+                                .reverse_depth           = parameters.reverse_depth,
+                                .depth_range             = parameters.depth_range,
+                                .conventions             = cube_conventions,
+                                .color_blend             = &erhe::graphics::Color_blend_state::color_blend_disabled,
+                                .color_blend_attachments = tint_blend.occluder
+                            }
+                        );
+                        if (extra_result == Shadow_extra_caster_result::pending) {
+                            face_extra_casters = Shadow_map_cache::Pass_extra_casters::pending;
+                        }
+                    }
+
                     control_range.release();
                     camera_range.release();
                     return face_statistics;
@@ -1762,7 +1852,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                 }
                 if (map_cache != nullptr) {
                     const Shadow_map_cache::Pass_wind face_wind = pass_statistics.wind_casters ? Shadow_map_cache::Pass_wind::wind_casters : Shadow_map_cache::Pass_wind::rest;
-                    map_cache->store(map_cache->m_cube_faces, pass_index, cube_light_id, cube_key, face_view, lod_change, frame_index, face_wind);
+                    map_cache->store(map_cache->m_cube_faces, pass_index, cube_light_id, cube_key, face_view, lod_change, frame_index, face_wind, face_extra_casters);
                     Shadow_map_cache::count_drawn(map_cache->m_draw_counts_cube, pass_index);
                 }
             }

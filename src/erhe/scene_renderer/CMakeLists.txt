@@ -73,6 +73,8 @@ erhe_target_sources_grouped(
     erhe_scene_renderer/shader_variant_cache.hpp
     erhe_scene_renderer/shadow_caster_class.cpp
     erhe_scene_renderer/shadow_caster_class.hpp
+    erhe_scene_renderer/shadow_extra_casters.cpp
+    erhe_scene_renderer/shadow_extra_casters.hpp
     erhe_scene_renderer/shadow_renderer.cpp
     erhe_scene_renderer/shadow_renderer.hpp
     erhe_scene_renderer/texel_renderer.cpp

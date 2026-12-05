@@ -21,6 +21,10 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `sdf_draw_buffer_binding_point` (3), `sdf_parameters_buffer_binding_point` (8), `sdf_buffer_binding_point` (5);
   `Program_interface::make_prototype()` uses the caller's `create_info.shaders` when not empty
   (`doc/erhe/shader_variants.md` "SDF raymarch").
+- `erhe::scene_renderer`: `IShadow_extra_casters`, `Shadow_extra_caster_pass`, `Shadow_extra_caster_map`,
+  `Shadow_extra_caster_result` and `Shadow_renderer::Render_parameters::extra_casters`: shadow casters outside the
+  shadow draw lists, fitted to and drawn into the depth technique's 2D layers and point cube faces
+  (`doc/erhe/shadows.md` "Extra shadow casters").
 - `erhe::sdf`: descriptor `sdf3d_color` (group "Material id", int parameter `id` 0..7) sets the material id of its
   input and passes distance and bounds through (`doc/erhe/sdf.md`).
 - `erhe::voxel`: `Grid_function` has a GLSL form (a NanoVDB grid leaf through `erhe_pnanovdb.glsl`), a

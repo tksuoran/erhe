@@ -354,7 +354,8 @@ layer or a cube face, the pass's clear included - when
   mode, the technique, depth clamp, the depth convention, the empty border,
   both viewports, the draw-list layer selection and the draw-list scene
   (`Draw_list_content_changes::scene_instance`, unique per process: content
-  serials of different scenes are unrelated) and the caster filter;
+  serials of different scenes are unrelated), the caster filter, and the
+  extra casters with their `get_serial()` ("Extra shadow casters");
 - the pass's light id and matrix equal its own: `clip_from_world` for a 2D
   layer, the cube projection translated by the light position for a face;
 - the pass's culling view (`Cull_view_tests`: the planes of a 2D pass, the
@@ -513,6 +514,28 @@ or a vertex drag on it redraws only the faces of the light beside it.
 Measured on Bistro (Release Metal, M4 Pro, 4 point and 4 spot shadow
 lights, static scene): GPU span 6.4 -> 4.3 ms, render-thread `execute`
 2.1 -> 0.8 ms per frame.
+
+### Extra shadow casters
+
+`Shadow_renderer::Render_parameters::extra_casters` (`IShadow_extra_casters`,
+`shadow_extra_casters.hpp`) names casters outside the shadow draw lists,
+such as the editor's raymarched SDF functions. `fit()` adds their
+`get_world_bounds()` to the caster bounds of either path and, when
+receivers are gathered, to the receivers (every caster is a receiver).
+They add no `Caster_vertex_extent`, so the extents identity and the shadow
+fit cache are unchanged. `draw()` calls their `draw()` with a
+`Shadow_extra_caster_pass` (encoder, render pass, viewport and scissor, map
+kind, light type, `clip_from_world` or the cube light position, face and
+range, depth and cube conventions, depth clamp, occluder blend) inside
+every depth technique 2D layer and every cube face, after the pass's own
+casters, tint casters included; distance technique layers draw none. A
+draw-list cube face with no surviving entry is skipped only when no extra
+bound reaches the light's range sphere. The pass's binds stay in place;
+the caster binds its own pipeline from the pass's render pass and
+occluder blend. A pass whose extra casters answer `pending` is stored as
+not kept (also replacing an older kept entry of that pass), so it is
+drawn again next frame. An extra caster behind a tint caster does not
+stop that tint caster's write into the tint map.
 
 ### Shadow fit cache
 

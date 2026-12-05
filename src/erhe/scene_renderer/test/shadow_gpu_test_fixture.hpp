@@ -124,6 +124,10 @@ public:
     // The pass also draws the shadow tint maps (doc/erhe/shadows.md
     // "Transparent shadows"), and the receiver passes read them.
     bool                     tint               {false};
+    // Null: the stable fit.
+    const erhe::scene::Shadow_frustum_fit_settings* fit_settings{nullptr};
+    // Render_parameters::extra_casters.
+    IShadow_extra_casters*   extra_casters      {nullptr};
 };
 
 // Per-k failure counts of one Shadow_tie render.
@@ -200,6 +204,11 @@ protected:
     // light-space depth, which the distance technique does not compare: with
     // the distance technique every k band evaluates the same head-on tie.
     [[nodiscard]] auto render_tie(const Shadow_filter_case& filter_case) -> Shadow_tie_result;
+
+    [[nodiscard]] auto get_program_interface() -> Program_interface& { return *m_program_interface; }
+    [[nodiscard]] auto get_mesh_memory      () -> Mesh_memory&       { return *m_mesh_memory; }
+    [[nodiscard]] auto get_light_projections() const -> const Light_projections& { return m_light_projections; }
+    [[nodiscard]] auto get_world_from_station() const -> const glm::mat4& { return m_world_from_station; }
 
 private:
     [[nodiscard]] auto make_box_mesh(const char* name, const glm::vec3& min_corner, const glm::vec3& max_corner, const std::shared_ptr<erhe::primitive::Material>& material) -> std::shared_ptr<erhe::scene::Mesh>;
