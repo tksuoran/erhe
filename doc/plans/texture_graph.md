@@ -463,11 +463,10 @@ above; generated descriptor text and group assets are not counted.
 |---|---|---|---|---|---|
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
-| K2a | K2's fixes: refusal tests of cross-slot links in `texture_graph_smoke_test.py` (sdf2d -> f, fill -> rgb, f -> sdf2d, and a load of a file holding one); load paths name the refusal ("incompatible pin types", not "refused (cycle?)": `graph_serialization.hpp`, `usd.cpp`); USD save and load name a link's source pin by index, not by the type-derived pin name two outputs share (`usd.cpp` ~1344, ~1759) | `scripts/texture_graph_smoke_test.py`, `src/editor/graph_editor/graph_serialization.hpp`, `src/editor/parsers/usd.cpp` | S | `sonnet` | - |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
-| E6a | D12's per-target map (R11): the asset format, the group node's write, MCP and the panel show it; `mmg_convert.py --group` writes it for the size and 32-bit links; the converter maps `crystal`'s inner `voronoi.mmg` onto erhe's `voronoi` (`voronoi2`) | `nodes/texture_group_node.*`, `texture_graph_window.cpp` (the panel), `scripts/mmg_convert.py` | M | `opus` | - |
-| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6a; N16 before N17 and N18; inside a unit `fast_blur` before `binary_smooth`, `smooth_curvature` and `clouds_noise2`, `dilate` before `bevel`, `gaussian_blur` before `anisotropic_kuwahara` (shared companions) |
-| N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
+| M1 | `math` replaced by D15 with the whole `math.mmg` (erhe's has 18 of Material Maker's 37 operations, in another order; `crystal` and `clouds_noise2` use op 19, `sqrt(1-A^2)`); `NODE_SPECS`, smoke sections and every committed user of `math` (scripts, creations, `res/`, the converter's enum table) follow | stem `filters` | M | `sonnet` | - |
+| N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | M1 (N15's `crystal`); N16 before N17 and N18; inside a unit `fast_blur` before `binary_smooth`, `smooth_curvature` and `clouds_noise2`, `dilate` before `bevel`, `gaussian_blur` before `anisotropic_kuwahara` (shared companions) |
+| N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, M1 |
 | N20 | Iterating compounds | assets; companion stem `groups_iterate` | M | `opus` | E6, E3, N9 |
 
 `sonnet` units are the ones this plan specifies down to the interface or
@@ -483,8 +482,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 14 | E6a | K2a | |
-| 15 | E7 | - | |
+| 15 | E7 | M1 | |
 | 16 | N15 | N16 | K3 |
 | 17 | N17 | N18 | |
 | 18 | N14 | N19 | |
@@ -661,15 +659,19 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2, E1 - E6, N1 -
-N13, N21, G1 (198 node types; the stems of N5 - N13 and N21 pass their
-checks on the Metal headless tree). E6 reads each library file once when
-the library is listed, since the palette needs its label, where D13 says
-at first use; its dry runs list what N15 - N20 meet besides R11:
+Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
+E6a, N1 - N13, N21, G1 (198 node types; the stems of N5 - N13 and N21
+pass their checks on the Metal headless tree). E6 reads each library file
+once when the library is listed, since the palette needs its label, where
+D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
+as they are; `crystal` and `clouds_noise2` wait for M1; `binary_smooth`,
+`smooth_curvature`, `clouds_noise2` need `fast_blur` converted first,
+`bevel` needs `dilate`, `anisotropic_kuwahara` needs `gaussian_blur`;
 `occlusion2` holds an inline graph and `warp_dilation3` switches with four
-and two outputs, which the converter does not convert (each unit reports
-or leaves them out). Next: E6a (lane A) and K2a (lane B), then the lanes
-from step 15. Open points for the user, not blocking: leaving a group asset open in
+and two outputs, which the converter does not convert (N17, N18 take them
+out and report, or the converter grows them). Next: E7 (lane A) and M1
+(lane B), then the lanes from step 16; both worktrees are idle at the
+`game` head (reset them before use). Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50
@@ -695,6 +697,9 @@ filtering does not allow.
   generic nodes (S6). It needs pin sets that change on a live node in the
   node class, the undo operations and the serialization.
 - "Group selected nodes" as one undoable step in the window.
+- A library group's own seed: Material Maker adds the compound's seed to
+  every unlocked inner seed, so reseeding an instance varies it; erhe's
+  converter writes the inner seeds (E6a) and a group node has no seed.
 - Uniform-array gradient and curve control points. `erhe::texgen` bakes the
   control points into the emitted helper as GLSL constants, so a value edit
   recomposes and recompiles (the DECISION of `doc/erhe/texgen.md`).
