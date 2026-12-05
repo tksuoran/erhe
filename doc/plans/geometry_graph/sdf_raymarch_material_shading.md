@@ -699,13 +699,18 @@ keeps what is left.
 
 K3 fixes 21311de20 and P1 19935954a are built; the user hovered and
 picked the SDF in the windowed editor on 2026-12-05 ("Hover and picking
-works fine"). Remaining, in this order:
+works fine"). X1 passed on 2026-12-05: KosmicKrisp with validation on
+(GPU tests 10/10 and 38/38, the `lit`, `shadows` and `pick` groups 72/72,
+validation warnings only: best-practice barrier and present-mode notes and
+unconsumed shader outputs, no errors) and Metal 4 (the same counts). The
+standard layout's fragment stage declares nine storage buffers (eight
+before binding 5 gained the stage); the Quest's
+`maxPerStageDescriptorStorageBuffers` is not recorded, so the device check
+is in `doc/plans/open_items.md` "Quest session follow-ups". Remaining, in
+this order:
 
-1. X1 per "Verification", plus whether the shared layout's ninth
-   fragment-stage storage buffer (binding 5 gained the fragment stage)
-   fits the Quest's `maxPerStageDescriptorStorageBuffers`.
-2. The final pass of "Verification".
-3. Close: the documents of "Documents at integration" are written as
+1. The final pass of "Verification".
+2. Close: the documents of "Documents at integration" are written as
    each unit landed; remove the comments and script docstrings that cite
    this plan's decision ids (the `shadows` group's docstring cites
    "D13 - D15"), move what stays open to the subsystem documents' future

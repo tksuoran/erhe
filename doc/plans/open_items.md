@@ -146,6 +146,11 @@ waits for the user's HDR decisions. Item 36 is ready to build.
 
 ## Quest session follow-ups
 
+- Storage buffers per fragment stage: the standard layout's fragment stage
+  declares nine storage buffers since the SDF raymarch variant gave binding
+  5 the fragment stage (`doc/erhe/shader_variants.md` "SDF raymarch"). Log
+  `maxPerStageDescriptorStorageBuffers` at device init on the Quest and
+  confirm it is at least nine.
 - Worker executors: the acceptance runs of `doc/plans/worker_executors.md`
   W8 on the Quest (needs the headset and the executors built), to set the
   device's background thread count default.
