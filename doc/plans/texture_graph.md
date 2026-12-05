@@ -26,7 +26,7 @@ with the note of R3.
   `comment_line`, `export`, `autoexport`, `debug`, `portal`, `webcam` and
   Easy SDF (`sdf`, an embedded shape editor). Deferred to "Later", ported
   on a later request: `text`, `custom` (a node whose GLSL the user types),
-  `pixels`, `pixels_smooth`, `controlled_variations`.
+  `pixels`, `pixels_smooth`.
 - R2 Newer versions of nodes erhe already has (S3): "no need for any
   backwards compatibility". The newer version replaces the erhe node (D15);
   graphs saved with the replaced node are not migrated.
@@ -47,8 +47,10 @@ with the note of R3.
 - R7 Variations (S5) follow Material Maker's uniform model for the seed
   variation (D7). Every composed source changes once, so the byte-exact
   goldens of `erhe_texgen_tests` are regenerated and the SPIR-V cache
-  refills. The controlled variation (`$?1` - `$?4`, used by
-  `controlled_variations` alone) is left out.
+  refills. The controlled variation (`$?1` - `$?4`, D7a) is ported too:
+  the user ruled "Include controlled variation" on 2026-12-05, after N13
+  found that `iterate_variations`, `layer_variations` and
+  `layer_variations_color` need it besides `controlled_variations`.
 - R8 Buffer precision (S9): the buffer node gets a format parameter (D9); a
   new buffer defaults to 16-bit float as in Material Maker, a saved buffer
   without the key reads as 8-bit, and the output nodes keep their bake
@@ -159,6 +161,7 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
+| Controlled variations (4) | `controlled_variations`, `iterate_variations`, `layer_variations`, `layer_variations_color` | controlled variation (D7a) | N21 |
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | N14 |
 | Compounds without a buffer (8) | `make_tileable_square`, `convert_from_rgb`, `convert_to_rgb`, `colorspace_roundtrip`, `crystal`, and the library's inline graphs Fibers, Warp 1, Warp 2 | groups | N15 |
 | Blur compounds (8) | `gaussian_blur`, `gaussian_blur_hq`, `fast_blur`, `directional_blur2`, `slope_blur2`, `emboss2`, `binary_smooth`, `denoiser` | groups, buffer options | N16 |
@@ -166,9 +169,9 @@ unit of "Units" that ports the entry.
 | Warp, morphology and Kuwahara compounds (6) | `warp_dilation3`, `multi_warp2`, `morphology3`, `classic_kuwahara`, `anisotropic_kuwahara`, `generalized_kuwahara` | groups, buffer options; N1's `pack_*`, N16's blurs | N18 |
 | Noise composites (3) | `dirt`, `directional_noise`, `clouds_noise2` (26, 53 and 63 inner nodes) | groups, buffer options, variations; N5's `fbm` bases | N19 |
 | Iterating compounds (5) | `fill2`, `fill_from_colors`, `sd_mask_to_sdf`, `auto_tones`, `symmetric_nearest_neighbor` | iteration, groups, `fill`, `sdf2d`, float buffers | N20 |
-| Deferred or left out by R1 (17) | `text`, `custom`, `pixels`, `pixels_smooth`, `controlled_variations`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
+| Deferred or left out by R1 (16) | `text`, `custom`, `pixels`, `pixels_smooth`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
 
-That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
+That is 171 entries to port: 169 in the 21 node units and 2 engine nodes.
 
 ## Decisions
 
@@ -241,6 +244,15 @@ That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
   `o{id}_input_in(coord, seed)`; a plain function-form reference passes
   `_seed_variation_` on. The goldens of `erhe_texgen_tests` are regenerated
   in this unit.
+- D7a Controlled variation (R7). Every emitted input helper and every
+  function of an `instance` stanza also takes `vec4 _controlled_variation_`
+  after `_seed_variation_`, and every call passes it on, as
+  `gen_shader.gd` does (lines 108, 112, 414, 496, 618 - 623); the entry
+  point declares `vec4 _controlled_variation_ = vec4(0.0);`. `$?1` - `$?4`
+  substitute `_controlled_variation_.x` - `.w`. `$in.variation(coord, seed,
+  controlled)` calls the input's helper with both; the two-argument form
+  passes `_controlled_variation_` on. The goldens of `erhe_texgen_tests`
+  are regenerated again.
 - D8 Point-list parameters. `Parameter_kind` gains `polygon_parameter`
   (`Parameter_descriptor::polygon_closed` tells polygon from polyline),
   `splines_parameter` and `lattice_parameter`, with the default points on
@@ -440,6 +452,8 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
+| T6 | D7a | `composer.cpp`, `compose_node.*`, `test_variation.cpp` (goldens) | M | `sonnet` | T5 |
+| N21 | Controlled variations | stem `variations` (existing file) | M | `sonnet` | T6 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
@@ -458,9 +472,9 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 13 | E6 | - | K2 |
-| 14 | T5 | - | |
-| 15 | E7 | - | |
+| 13 | E6 | T5 | K2 |
+| 14 | - | T6 | |
+| 15 | E7 | N21 | |
 | 16 | N15 | N16 | K3 |
 | 17 | N17 | N18 | |
 | 18 | N14 | N19 | |
@@ -640,8 +654,9 @@ in one commit, before the units it gates.
 Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E5, N1 - N13, G1 (190
 node types; the per-node check passes 447 of 447 and the smoke test 651
 of 651 on the Metal headless tree before N5; the stems of N5 - N13 pass
-their checks). Next: E6 (lane A, running) and the K2 review, then the
-lanes from step 14; T5 has every dependency met and can start beside
+their checks). Next: E6 (lane A), T5 (lane B) and the K2 review, all running; then
+T6 and N21 port the controlled variation (D7a), then the lanes from
+step 15; T5 has every dependency met and can start beside
 them. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
@@ -662,11 +677,7 @@ filtering does not allow.
 - `autostop` of an iteration zone (S8): it needs the largest difference of
   two iterations read back from the GPU.
 - The nodes R1 defers: `text` (a string rasterized into a texture),
-  `custom`, `pixels`, `pixels_smooth`, `controlled_variations` with the
-  controlled variation of S5. `iterate_variations`, `layer_variations` and
-  `layer_variations_color` need it too (found in N13: `_controlled_variation_`,
-  the three-argument `$in.variation(uv, seed, var)` and the `$?1` - `$?4`
-  codes), so they wait for it; the user decides whether it is ported.
+  `custom`, `pixels`, `pixels_smooth`.
 - Ports that grow as in Material Maker (R3): an input, output or parameter
   set that follows a count on the node, which lifts the fixed arity of the
   generic nodes (S6). It needs pin sets that change on a live node in the
