@@ -1348,6 +1348,41 @@ void insert_usd_node_graph_parameter(
     return nullptr;
 }
 
+// The name output pin `index` of `pins` is written under. Output pins of a
+// texture node are named by type, so a node with two `fill` outputs would
+// write one property for both; a name that repeats gets its pin index
+// appended, which makes every output property of a node unique.
+[[nodiscard]] auto usd_output_pin_name(
+    const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
+    const std::size_t                                                index
+) -> std::string
+{
+    const std::string name = erhe::usd::sanitize_usd_identifier(pins[index].get_name());
+    for (std::size_t other = 0; other < pins.size(); ++other) {
+        if ((other != index) && (erhe::usd::sanitize_usd_identifier(pins[other].get_name()) == name)) {
+            return fmt::format("{}_{}", name, index);
+        }
+    }
+    return name;
+}
+
+// The output pin a record's source pin name belongs to: the pin whose written
+// name (usd_output_pin_name) it is. A file written before the index suffix
+// names a repeated pin by its plain name, which takes the first pin of that
+// name.
+[[nodiscard]] auto find_usd_graph_output_pin(
+    etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins,
+    const std::string&                                         name
+) -> erhe::graph::Pin*
+{
+    for (std::size_t index = 0; index < pins.size(); ++index) {
+        if (usd_output_pin_name(pins, index) == name) {
+            return &pins[index];
+        }
+    }
+    return find_usd_graph_pin(pins, name);
+}
+
 // The parameter of `node` a record's parameter name belongs to: the node's
 // own key whose USD identifier spelling the file carried. A name no key
 // matches is taken as it stands, which is what a node whose keys changed
@@ -1447,7 +1482,7 @@ void rebuild_usd_graph_asset(
                 );
                 continue;
             }
-            erhe::graph::Pin* const source_pin = find_usd_graph_pin(source->second->get_output_pins(), pin_record.source_pin);
+            erhe::graph::Pin* const source_pin = find_usd_graph_output_pin(source->second->get_output_pins(), pin_record.source_pin);
             erhe::graph::Pin* const sink_pin   = find_usd_graph_pin(sink->second->get_input_pins(), pin_record.name);
             if ((source_pin == nullptr) || (sink_pin == nullptr)) {
                 log_parsers->warn(
@@ -1456,9 +1491,16 @@ void rebuild_usd_graph_asset(
                 );
                 continue;
             }
+            if (!asset->graph().are_keys_compatible(source_pin->get_key(), sink_pin->get_key())) {
+                log_parsers->warn(
+                    "USD node graph '{}': the link '{}.{}' -> '{}.{}' was refused (incompatible pin types)",
+                    record.stage_path, pin_record.source_node, pin_record.source_pin, node_record.name, pin_record.name
+                );
+                continue;
+            }
             if (asset->graph().connect(source_pin, sink_pin) == nullptr) {
                 log_parsers->warn(
-                    "USD node graph '{}': the link '{}.{}' -> '{}.{}' was refused (a cycle?)",
+                    "USD node graph '{}': the link '{}.{}' -> '{}.{}' was refused (it would create a cycle)",
                     record.stage_path, pin_record.source_node, pin_record.source_pin, node_record.name, pin_record.name
                 );
             }
@@ -1756,7 +1798,10 @@ template <typename AssetT, typename NodeT, typename PinTypeFn>
                 continue;
             }
             out_pin.source_node = i->second;
-            out_pin.source_pin  = erhe::usd::sanitize_usd_identifier(source->get_name());
+            const erhe::graph::Node* const owner = source->get_owner_node();
+            const auto& source_pins = owner->get_output_pins();
+            const std::size_t source_index = static_cast<std::size_t>(source - source_pins.data());
+            out_pin.source_pin  = usd_output_pin_name(source_pins, source_index);
             return;
         }
     };
@@ -1798,10 +1843,11 @@ template <typename AssetT, typename NodeT, typename PinTypeFn>
             pin_source(pin, pin_record);
             node_record.inputs.push_back(std::move(pin_record));
         }
-        for (const erhe::graph::Pin& pin : node->get_output_pins()) {
+        for (std::size_t index = 0, end = node->get_output_pins().size(); index < end; ++index) {
+            const erhe::graph::Pin& pin = node->get_output_pins()[index];
             node_record.outputs.push_back(
                 erhe::usd::Usd_node_graph_pin{
-                    .name       = erhe::usd::sanitize_usd_identifier(pin.get_name()),
+                    .name       = usd_output_pin_name(node->get_output_pins(), index),
                     .value_type = pin_type(pin.get_key(), fmt::format("{}.{}", node_record.name, pin.get_name()))
                 }
             );

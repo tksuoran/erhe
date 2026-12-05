@@ -694,6 +694,63 @@ def section_connect_rules():
     check(S, "rejected connects add no undo entries", undo_depth() == depth_before,
           f"before={depth_before} after={undo_depth()}")
 
+    # Cross-slot links: a type that does not convert (sdf2d, fill) to a
+    # different slot kind is refused by Graph::connect (is_link_compatible).
+    fresh_graph()
+    circle  = add_node("sdcircle")["id"]       # out sdf2d
+    bricks  = add_node("bricks")["id"]         # out f, fill, fill
+    colorize = add_node("colorize")["id"]      # in f
+    translate = add_node("sdtranslate")["id"]  # in sdf2d
+    perlin  = add_node("perlin")["id"]         # out f
+    output  = add_node("output")["id"]         # in f/rgb/rgba
+    links_before = len(get_graph()["links"])
+    depth_before = undo_depth()
+    err = connect_expect_error(circle, 0, colorize, 0)    # sdf2d -> f
+    check(S, "sdf2d -> f rejected", err is not None, f"err={err}")
+    err = connect_expect_error(bricks, 1, output, 1)      # fill -> rgb
+    check(S, "fill -> rgb rejected", err is not None, f"err={err}")
+    err = connect_expect_error(perlin, 0, translate, 0)   # f -> sdf2d
+    check(S, "f -> sdf2d rejected", err is not None, f"err={err}")
+    check(S, "cross-slot rejects create no links and no undo entries",
+          (len(get_graph()["links"]) == links_before) and (undo_depth() == depth_before),
+          f"links={len(get_graph()['links'])} depth={undo_depth()}")
+
+    # A saved file holding a cross-slot link: the link is refused at load.
+    fresh_graph()
+    perlin  = add_node("perlin")["id"]
+    colorize = add_node("colorize")["id"]
+    output  = add_node("output")["id"]
+    circle  = add_node("sdcircle")["id"]
+    connect(perlin, 0, colorize, 0)
+    connect(colorize, 0, output, 2)
+    scene_name = _get_scene_name()
+    graph_name = get_graph().get("graph_texture_name")
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    saved_path = TMP_DIR / "cross_slot_saved.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(saved_path)}))
+    document = read_glb_json(saved_path)
+    graphs = document.get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_textures", [])
+    saved_graph = next((g for g in graphs if g.get("name") == graph_name), {}).get("graph", {})
+    types = [n.get("type") for n in saved_graph.get("nodes", [])]
+    if ("sdcircle" in types) and ("output" in types):
+        saved_graph.setdefault("links", []).append({
+            "source_node": types.index("sdcircle"), "source_slot": 0,
+            "sink_node": types.index("output"), "sink_slot": 0})
+        bad_path = TMP_DIR / "cross_slot_bad.glb"
+        bad_path.write_bytes(saved_path.read_bytes())
+        write_glb_json(bad_path, document)
+        mutate("load_scene", {"path": str(bad_path)})
+        check(S, "a file holding a cross-slot link loads", wait_for_scene("cross_slot_bad"))
+        loaded = call("get_graph_textures", {"scene_name": "cross_slot_bad"})["graph_textures"]
+        # The glTF graph load validates every link before it builds anything, so
+        # one incompatible link leaves the asset empty (read_graph_asset_json).
+        check(S, "the cross-slot file's graph is refused whole",
+              any(g["name"] == graph_name for g in loaded) and all(g.get("node_count") == 0 for g in loaded if g["name"] == graph_name),
+              f"loaded={loaded}")
+        check(S, "the loaded scene closes", close_scene_and_wait("cross_slot_bad"))
+    else:
+        check(S, "saved graph holds the nodes", False, f"types={types}")
+
 
 def export_center(node_id, name):
     """Exports node_id at 16x16 and returns its center pixel as 0..255 ints."""
@@ -2255,6 +2312,49 @@ def section_graph_texture_asset():
     check(S, "loaded scene closes", close_scene_and_wait("asset_roundtrip"))
 
 
+def section_usd_output_pin_names():
+    """A link from the second or third output of a node that repeats a pin name
+    (weave: f, f, f) survives a USD save / load: the file names the source pin
+    by its index (outputs:f_2), and the reload lands the link on that output."""
+    global _scene_name_cache
+    S = "usd-pin-names"
+    # A USD save needs a USD-backed scene: open a small usda and put the graph in it.
+    source = pathlib.Path(REPO_ROOT) / "src" / "erhe" / "usd" / "test" / "data" / "cube.usda"
+    mutate("load_scene", {"path": str(source)})
+    scene_name = source.stem
+    if not wait_for_scene(scene_name):
+        check(S, "cube.usda opens", False, str(source))
+        return
+    previous_scene = _scene_name_cache
+    _scene_name_cache = scene_name
+    fresh_graph()
+    weave = add_node("weave")["id"]
+    colorize = add_node("colorize")["id"]
+    output = add_node("output")["id"]
+    connect(weave, 2, colorize, 0)
+    connect(colorize, 0, output, 2)
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    first = TMP_DIR / "usd_pin_names.usda"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(first)}))
+    check(S, "save wrote the usda", first.is_file(), str(first))
+    if not first.is_file():
+        _scene_name_cache = previous_scene
+        return
+    text = first.read_text(encoding="utf-8")
+    check(S, "the weave outputs are written by index", all(f"outputs:f_{i}" in text for i in (0, 1, 2)), "no outputs:f_<i>")
+    check(S, "the link names output 2", ".outputs:f_2>" in text, "no .outputs:f_2> connection")
+    mutate("load_scene", {"path": str(first)})
+    check(S, "the usda loads", wait_for_scene(first.stem))
+    second = TMP_DIR / "usd_pin_names_2.usda"
+    wait_for_save(call, mutate("save_scene", {"scene_name": first.stem, "path": str(second)}))
+    again = second.read_text(encoding="utf-8") if second.is_file() else ""
+    check(S, "the reloaded link is still on output 2",
+          (text.count(".outputs:f_2>") == 1) and (again.count(".outputs:f_2>") == 1) and (again.count(".outputs:f_0>") == 0),
+          "resaved file lost the f_2 connection")
+    _scene_name_cache = previous_scene
+    check(S, "the scenes close", close_scene_and_wait(first.stem) and close_scene_and_wait(scene_name))
+
+
 def main():
     sections = [
         section_every_node_type,
@@ -2281,6 +2381,7 @@ def main():
         section_output_node,
         section_material_output,
         section_graph_texture_asset,
+        section_usd_output_pin_names,
     ]
     parser = argparse.ArgumentParser(description="Texture graph smoke test")
     parser.add_argument("--editor", default=DEFAULT_EDITOR, help="headless editor to launch (default as texture_graph_node_verify.py)")

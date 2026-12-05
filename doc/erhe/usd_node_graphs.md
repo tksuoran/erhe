@@ -100,6 +100,14 @@ def Material "Iron" {
   is `color4f`, `sdf2d` is `float`, `fill` is `float4`. An input pin with a link is the attribute with a
   `.connect` to the source node's output; an input pin without one is
   the attribute with no value, so the pin exists in the file.
+- An output pin of a texture node is named by its type, so a node can
+  have several of one name (`bricks`: `f`, `fill`, `fill`; `weave`: `f`,
+  `f`, `f`). A name that repeats within a node's outputs is written
+  with the pin's index appended (`outputs:fill_1`, `outputs:fill_2`),
+  and a connection names its source pin the same way, so a link
+  reloads onto the output it left. A name that is unique stays plain. A
+  file written before the index rule names a repeated pin by its plain
+  name, which the reader takes as the first pin of that name.
 - The graph's result: the `output` sink node's input source is also the
   `NodeGraph`'s interface `outputs:<pin>` connection, so the graph has a
   value a material can name (R2). The `material_output` and `buffer`

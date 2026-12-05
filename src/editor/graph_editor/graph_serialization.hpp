@@ -183,7 +183,7 @@ auto read_graph_asset_json(
             return false;
         }
         if (!asset.graph().are_keys_compatible(source->get_output_pins().at(source_slot).get_key(), sink->get_input_pins().at(sink_slot).get_key())) {
-            log_graph_editor->warn("{} load: link pin keys are not compatible", log_label);
+            log_graph_editor->warn("{} load: link {} -> {} refused (incompatible pin types)", log_label, source_node, sink_node);
             return false;
         }
     }
@@ -220,7 +220,7 @@ auto read_graph_asset_json(
         NodeT* sink   = new_nodes[static_cast<std::size_t>(sink_node)].get();
         erhe::graph::Link* link = graph.connect(&source->get_output_pins().at(source_slot), &sink->get_input_pins().at(sink_slot));
         if (link == nullptr) {
-            log_graph_editor->warn("{} load: link {} refused (cycle?)", log_label, link_index);
+            log_graph_editor->warn("{} load: link {} refused (it would create a cycle; pin types were checked above)", log_label, link_index);
         } else {
             // Wire routing back into the model; every window canvas syncs
             // from it. A malformed array is dropped with a warning (the
