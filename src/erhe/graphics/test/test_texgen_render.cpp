@@ -173,6 +173,19 @@ constexpr const char* c_fragment_varying = "layout(location = 0) in vec2 v_uv;\n
     return descriptor;
 }
 
+// Inline generator of any value type (no free uniform).
+[[nodiscard]] auto make_inline_typed_descriptor(const erhe::texgen::Value_type type, const char* expression) -> erhe::texgen::Node_descriptor
+{
+    erhe::texgen::Node_descriptor descriptor{};
+    descriptor.name  = "inline_typed";
+    descriptor.label = "Inline Typed";
+    erhe::texgen::Output_descriptor output{};
+    output.type       = type;
+    output.expression = expression;
+    descriptor.outputs.push_back(output);
+    return descriptor;
+}
+
 // UV gradient generator: rgb output built from the sampling coordinates.
 [[nodiscard]] auto make_uv_gradient_descriptor() -> erhe::texgen::Node_descriptor
 {
@@ -437,6 +450,52 @@ TEST_F(Texgen_render_test, grayscale_sink_wrap)
 
     const std::vector<uint8_t> pixels = render_fragment(fragment, 8, 8);
     expect_uniform_color(pixels, 8, 8, 128, 128, 128, 255, 2);
+}
+
+// sdf2d sink at d = -2 pi / 256 (cos(256 d) = 1, inside): the Material Maker
+// preview gives red * (1 - d * d) = 0.9994 -> 255. A small |d| keeps cos() exact under fast math.
+TEST_F(Texgen_render_test, sdf2d_sink_preview_inside)
+{
+    const erhe::texgen::Node_descriptor descriptor = make_inline_typed_descriptor(erhe::texgen::Value_type::sdf2d, "(-6.28318531 / 256.0)");
+    const erhe::texgen::Compose_node    node{descriptor, 1};
+    const std::string fragment = assemble(node);
+
+    const std::vector<uint8_t> pixels = render_fragment(fragment, 8, 8);
+    expect_uniform_color(pixels, 8, 8, 255, 0, 0, 255, 3);
+}
+
+// sdf2d sink at d = 1.0: the (1 - d * d) falloff makes it black.
+TEST_F(Texgen_render_test, sdf2d_sink_preview_far)
+{
+    const erhe::texgen::Node_descriptor descriptor = make_inline_typed_descriptor(erhe::texgen::Value_type::sdf2d, "1.0");
+    const erhe::texgen::Compose_node    node{descriptor, 1};
+    const std::string fragment = assemble(node);
+
+    const std::vector<uint8_t> pixels = render_fragment(fragment, 8, 8);
+    expect_uniform_color(pixels, 8, 8, 0, 0, 0, 255, 2);
+}
+
+// fill sink vec4(0.5, 0.25, 0, 0): 0.1 + 0.9 * fract(vec3(1728.3825, 1630.78, 0))
+// = (0.444, 0.802, 0.1) -> (113, 205, 26).
+TEST_F(Texgen_render_test, fill_sink_preview)
+{
+    const erhe::texgen::Node_descriptor descriptor = make_inline_typed_descriptor(erhe::texgen::Value_type::fill, "vec4(0.5, 0.25, 0.0, 0.0)");
+    const erhe::texgen::Compose_node    node{descriptor, 1};
+    const std::string fragment = assemble(node);
+
+    const std::vector<uint8_t> pixels = render_fragment(fragment, 8, 8);
+    expect_uniform_color(pixels, 8, 8, 113, 205, 26, 255, 3);
+}
+
+// An all-zero fill (no cell) previews black: sign(0) = 0.
+TEST_F(Texgen_render_test, fill_sink_preview_empty)
+{
+    const erhe::texgen::Node_descriptor descriptor = make_inline_typed_descriptor(erhe::texgen::Value_type::fill, "vec4(0.0)");
+    const erhe::texgen::Compose_node    node{descriptor, 1};
+    const std::string fragment = assemble(node);
+
+    const std::vector<uint8_t> pixels = render_fragment(fragment, 8, 8);
+    expect_uniform_color(pixels, 8, 8, 0, 0, 0, 255, 2);
 }
 
 // f -> rgba conversion at a connected input: grayscale 0.5 into a rgba

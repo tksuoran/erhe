@@ -97,7 +97,7 @@ def Material "Iron" {
   both, and the USDA quoting and escaping stays inside `erhe::usd`.
 - A pin is an `inputs:<pin>` / `outputs:<pin>` attribute typed from the
   pin's value type: `grayscale` is `float`, `rgb` is `color3f`, `rgba`
-  is `color4f`. An input pin with a link is the attribute with a
+  is `color4f`, `sdf2d` is `float`, `fill` is `float4`. An input pin with a link is the attribute with a
   `.connect` to the source node's output; an input pin without one is
   the attribute with no value, so the pin exists in the file.
 - The graph's result: the `output` sink node's input source is also the

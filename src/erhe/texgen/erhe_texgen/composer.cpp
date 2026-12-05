@@ -335,6 +335,8 @@ namespace {
         case Value_type::grayscale: return "0.0";
         case Value_type::rgb:       return "vec3(0.0)";
         case Value_type::rgba:      return "vec4(0.0)";
+        case Value_type::sdf2d:     return "0.0";
+        case Value_type::fill:      return "vec4(0.0)";
         default:                    return "0.0";
     }
 }
@@ -980,14 +982,14 @@ auto Composer::assemble_fragment(const Shader_code& shader_code) const -> std::s
         }
     }
     body += shader_code.get_defs();
+    const char* const preview_function = preview_function_glsl(shader_code.get_output_type());
+    if (preview_function != nullptr) {
+        body += preview_function;
+    }
     body += fmt::format("void {}() {{\n", m_options.function_name);
     body += fmt::format("vec2 uv = {};\n", m_options.uv_source_expression);
     body += shader_code.get_code();
-    const std::string result_expression = convert(
-        shader_code.get_output_expression(),
-        shader_code.get_output_type(),
-        Value_type::rgba
-    );
+    const std::string result_expression = to_preview(shader_code.get_output_expression(), shader_code.get_output_type());
     body += fmt::format("{} = {};\n", m_options.output_variable_name, result_expression);
     body += "}\n";
 

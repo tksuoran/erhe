@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::texgen`: `Value_type::sdf2d` and `Value_type::fill`; `value_type_slot()`, `is_link_compatible()`,
+  `preview_function_glsl()` and `to_preview()`; `assemble_fragment()` writes an `sdf2d` / `fill` sink through its preview.
 - `erhe::texgen`: `Node_descriptor::instance` (per-node GLSL definitions emitted once per composition after the input helpers).
 - `erhe::texgen`: `Global_chunk` and `Node_descriptor::includes` (shared GLSL chunks emitted before the node's `global`).
 - `erhe::graphics`: `Render_pass_format` and `make_render_pass_format()`; `Front_face_flip`;

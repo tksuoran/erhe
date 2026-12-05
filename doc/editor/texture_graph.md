@@ -399,8 +399,8 @@ precedent; it is unrelated to this feature despite the name.
 6. **Unified expression payloads.** There are no separate scalar payload
    types: a float constant node outputs type `f` with expression `0.5`; a
    color constant outputs `rgba`. Any of `f`/`rgb`/`rgba` links to any other
-   ("Pin types and conversions" below). Types today: `f`, `rgb`, `rgba`; an
-   `sdf2d` type would arrive with the SDF nodes.
+   ("Pin types and conversions" below). Types: `f`, `rgb`, `rgba`, `sdf2d`,
+   `fill`.
 
 7. **Parameters as uniforms.** Float/color parameters become entries in one
    std140 UBO per composed shader (respecting the project's explicit
@@ -417,11 +417,23 @@ precedent; it is unrelated to this feature despite the name.
 
 ### Pin types and conversions
 
-A pin's key is its value type (`Texture_pin_key`). `Texture_graph` overrides
-`erhe::graph::Graph::are_keys_compatible()` so any `f` / `rgb` / `rgba`
-output links to any `f` / `rgb` / `rgba` input; the node editor's link drag,
-`Texture_graph_window::connect()` (UI drop and MCP `texture_graph_connect`)
-and scene load all ask that one predicate. The graph shows only the link: no
+A pin's key is its value type (`Texture_pin_key`, the type plus one; pin
+keys are not saved, a scene stores link slots). `Texture_graph` overrides
+`erhe::graph::Graph::are_keys_compatible()` with
+`erhe::texgen::is_link_compatible()`: a link needs equal Material Maker
+slots, so any `f` / `rgb` / `rgba` output links to any `f` / `rgb` / `rgba`
+input, `sdf2d` links only to `sdf2d` and `fill` only to `fill`. The node
+editor's link drag, `Texture_graph_window::connect()` (UI drop and MCP
+`texture_graph_connect`), `erhe::graph::Graph::connect()` and scene load all
+ask that one predicate. A pin is filled with its type's color from
+io_types.mmt: `f` #8D8D8D, `rgb` #33A3C7, `rgba` #335DC7, `sdf2d` #E8A31D,
+`fill` #2DB76C.
+
+The inputs of the `output`, `material_output` and `buffer` nodes are slot 0
+types; an `sdf2d` or `fill` value reaches an image through a node that
+converts it (`sdshow`, the `fill_to_*` nodes). A node preview or a PNG export
+of an `sdf2d` or `fill` output shows Material Maker's preview of the value
+(`doc/erhe/texgen.md` "Composition model"). The graph shows only the link: no
 conversion node appears in the node editor, the MCP node listing or the
 saved file.
 

@@ -8,19 +8,21 @@ namespace editor {
 
 class Texture_graph_node;
 
-// Pin keys used by the texture graph. erhe::graph::Graph::connect() rejects
-// links between pins whose keys differ, so giving each Value_type its own key
-// makes connections type safe (grayscale pins only connect to grayscale pins,
-// and so on). This mirrors Material Maker's slot classes; the f / rgb / rgba
-// conversions between them are applied later at composition time
-// (erhe::texgen::convert), not by the pin-key check.
+// Pin keys of the texture graph, one per erhe::texgen::Value_type (key = type + 1).
+// Texture_graph::are_keys_compatible() accepts a link when the two types share
+// a Material Maker slot (erhe::texgen::is_link_compatible); the conversions
+// inside slot 0 are applied at composition time (erhe::texgen::convert).
 class Texture_pin_key
 {
 public:
     static constexpr std::size_t grayscale = 1; // erhe::texgen::Value_type::grayscale
     static constexpr std::size_t rgb       = 2; // erhe::texgen::Value_type::rgb
     static constexpr std::size_t rgba      = 3; // erhe::texgen::Value_type::rgba
+    static constexpr std::size_t sdf2d     = 4; // erhe::texgen::Value_type::sdf2d
+    static constexpr std::size_t fill      = 5; // erhe::texgen::Value_type::fill
 };
+
+[[nodiscard]] auto is_value_pin_key(std::size_t key) -> bool;
 
 // Maps a texgen Value_type to its Texture_pin_key.
 [[nodiscard]] auto value_type_to_pin_key(erhe::texgen::Value_type type) -> std::size_t;

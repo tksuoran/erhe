@@ -36,10 +36,10 @@ auto Texture_graph::is_evaluation_needed() const -> bool
 
 auto Texture_graph::are_keys_compatible(const std::size_t source_key, const std::size_t sink_key) const -> bool
 {
-    const auto is_value_key = [](const std::size_t key) -> bool {
-        return (key == Texture_pin_key::grayscale) || (key == Texture_pin_key::rgb) || (key == Texture_pin_key::rgba);
-    };
-    return (source_key == sink_key) || (is_value_key(source_key) && is_value_key(sink_key));
+    if (is_value_pin_key(source_key) && is_value_pin_key(sink_key)) {
+        return erhe::texgen::is_link_compatible(pin_key_to_value_type(source_key), pin_key_to_value_type(sink_key));
+    }
+    return source_key == sink_key;
 }
 
 void Texture_graph::evaluate_if_dirty()

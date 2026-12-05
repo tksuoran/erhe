@@ -14,11 +14,14 @@ GPU validation of the composed shaders lives in `src/erhe/graphics/test/`, and
 the editor's node graph bridges to this library.
 
 ## Key Types
-- `Value_type` -- MVP value types flowing between nodes: `grayscale` (GLSL
-  float, Material Maker "f"), `rgb` (vec3), `rgba` (vec4). Conversion
-  expression templates between all pairs (from Material Maker's
-  io_types.mmt, except that -> `grayscale` takes the red channel);
-  `convert(expression, from, to)` wraps an expression.
+- `Value_type` -- value types flowing between nodes, each with Material
+  Maker's slot (io_types.mmt): `grayscale` (GLSL float, Material Maker "f"),
+  `rgb` (vec3) and `rgba` (vec4) in slot 0, `sdf2d` (float) in slot 1,
+  `fill` (vec4) in slot 5. `value_type_slot(type)` returns the slot and
+  `is_link_compatible(from, to)` is slot equality; `Compose_node::set_input`
+  verifies it. Conversion expression templates exist between the slot 0
+  pairs only (from io_types.mmt, except that -> `grayscale` takes the red
+  channel); `convert(expression, from, to)` wraps an expression.
 - `Shader_code` -- accumulated composition result: globals (de-duplicated by
   exact content), uniforms (de-duplicated by name, registration order),
   defs (emitted input helper functions), inline code, and the output
@@ -49,6 +52,9 @@ the editor's node graph bridges to this library.
 - `Compose_node::set_float/set_color/set_enum_index/set_bool/set_size_exponent/set_seed`,
   `set_input/clear_input`
 - `convert(expression, from, to) -> std::string`
+- `value_type_slot(type) -> int`, `is_link_compatible(from, to) -> bool`
+- `to_preview(expression, type) -> std::string`, `preview_function_glsl(type)`
+  -- the vec4 a sink writes for a value of `type`
 
 ## Substitution grammar (in descriptor template strings)
 - `$param` / `$(param)` -- float/color parameters become uniform references
@@ -142,7 +148,12 @@ with no std140 array-uniform layout or per-frame array upload.
   when the caller declares a UBO block and sets the accessor prefix), defs,
   then `void main() { vec2 uv = <uv_source_expression>; <code>;
   <output_variable> = <vec4 expr>; }`. Grayscale sinks wrap as
-  `vec4(vec3(v), 1.0)`, rgb as `vec4(v, 1.0)`. Function name, output
+  `vec4(vec3(v), 1.0)`, rgb as `vec4(v, 1.0)`. An `sdf2d` or `fill` sink
+  calls `texgen_preview_sdf2d(v)` / `texgen_preview_fill(v)`, emitted after
+  the defs: ports of Material Maker's `preview_sdf2d.gdshader` (distance
+  bands, red inside, blue outside, the `preview_size` term fixed at 256) and
+  `preview_fill.gdshader` (a hash color per fill cell, black where the fill
+  is zero). Function name, output
   variable and uv source are options (defaults: `main`, `out_color`,
   `v_texcoord`).
 

@@ -1,4 +1,5 @@
 #include "erhe_texgen/compose_node.hpp"
+#include "erhe_texgen/value_type.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -77,6 +78,12 @@ void Compose_node::set_input(const std::size_t input_index, const Compose_node* 
         (source == nullptr) ||
         (source->is_sampler_source() ? (output_index == 0) : (output_index < source->get_descriptor().outputs.size()))
     );
+    if (source != nullptr) {
+        const Value_type source_type = source->is_sampler_source()
+            ? source->get_sampler_type()
+            : source->get_descriptor().outputs[output_index].type;
+        ERHE_VERIFY(is_link_compatible(source_type, get_descriptor().inputs[input_index].type));
+    }
     m_inputs[input_index].source       = source;
     m_inputs[input_index].output_index = output_index;
 }

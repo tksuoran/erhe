@@ -883,6 +883,8 @@ namespace {
         case Texture_pin_key::grayscale: return "f";
         case Texture_pin_key::rgb:       return "rgb";
         case Texture_pin_key::rgba:      return "rgba";
+        case Texture_pin_key::sdf2d:     return "sdf2d";
+        case Texture_pin_key::fill:      return "fill";
         default:                         return "unknown";
     }
 }

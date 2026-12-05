@@ -1131,6 +1131,8 @@ constexpr Usd_save_slot c_usd_save_slots[] = {
         case Texture_pin_key::grayscale: return "float";
         case Texture_pin_key::rgb:       return "color3f";
         case Texture_pin_key::rgba:      return "color4f";
+        case Texture_pin_key::sdf2d:     return "float";
+        case Texture_pin_key::fill:      return "float4";
         default: break;
     }
     log_parsers->warn(
