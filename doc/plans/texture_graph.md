@@ -424,7 +424,6 @@ above; generated descriptor text and group assets are not counted.
 | H2 | D19, D20 | `src/editor/mcp/`, `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_reference/` (recorded for the 79 nodes) | L | `opus` | H1 |
 | H3 | D21 | `scripts/texture_graph_smoke_test.py` | M | `sonnet` | H2 |
 | H4 | D14 `--descriptor`, `--includes`, `--check`; D2's chunks and the ported nodes moved onto them | `scripts/mmg_convert.py`, `texture_node_includes.cpp`, the existing stems | L | `opus` | H2, T1 |
-| T3 | D6 | `value_type.*`, `composer.cpp`, `test_value_type.cpp`, `test_texgen_render.cpp`; editor `texture_payload.*`, `texture_graph.cpp`, the pin colors | M | `opus` | T2 |
 | T4 | D7 | `composer.cpp`, the texgen tests and goldens | L | `opus` | T3 |
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
 | E1 | D9 | `texture_buffer_node.*`, `texture_renderer.*` | M | `opus` | - |
@@ -463,7 +462,7 @@ at most two coders at once):
 | 3 | H4 | - | |
 | 4 | H3 | N1 | |
 | 5 | N2 | N3 | K1 |
-| 6 | T3 | N4 | |
+| 6 | - | N4 | |
 | 7 | T4 | N5 | |
 | 8 | E1 | N6 | |
 | 9 | E2 | N7 | |
@@ -497,7 +496,6 @@ generator reads the source.
 | Unit | Model | Question |
 |---|---|---|
 | H2 | `sonnet` | What `texture_graph_export_png` does when the composed shader fails to compile, and the calls `scripts/sdf_function_verify.py` makes on `prepared_asset_verify.Editor` to launch, wait and stop |
-| T3 | `haiku` | Every use of `Value_type::`, `value_type_count` and `Texture_pin_key` outside `src/erhe/texgen/erhe_texgen/` |
 | E2 | `sonnet` | Which editor node or part holds a content library texture by the scene-hosted reference rule, and how the buffer node hands its texture to `Texture_renderer` as a sampler |
 | E4 | `sonnet` | The geometry graph's group: classes and files, the asset load and private subgraph, the depth guard, how the file toolbar edits a group asset |
 | E8 | `sonnet` | The pending-program model of `Sdf_raymarch_renderer`: the functions, the lists and their guards, the hand-off to the main thread, how `get_async_status` counts it |
@@ -531,7 +529,6 @@ generator reads the source.
 | H3 | Every section of `texture_graph_smoke_test.py`, once; `scripts/check_doc_links.py` |
 | H4 | `mmg_convert.py --check` for `perlin`, `warp`, `tones`, `beehive`; the generated `math_v3` and `pixelize` pass D20 in a scratch stem (removed again); D20 over the 79 nodes without `--record` (the moved nodes render as recorded); the self-check reports no collision |
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
-| T3 | `erhe_texgen_tests --gtest_filter='Value_type.*'`; the `Texgen_render_test.*` cases it adds; `texture_graph_smoke_test.py --only connect_rules,implicit_conversions` |
 | T4 | `erhe_texgen_tests` in full (every golden changes); `Texgen_render_test.*`; D20 `--only-stem transforms,filters` |
 | N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names |
 | E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
