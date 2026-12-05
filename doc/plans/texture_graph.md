@@ -3,7 +3,8 @@
 Status: in progress
 
 Written 2026-12-05. The user ruled on its decisions the same day (R1 -
-R10). Nothing of this plan is built; the first unit is H1.
+R11). Every unit is built; K4's fixes (K4a, K4b) and the final pass
+remain.
 
 This plan extends `doc/editor/texture_graph.md` (the texture graph as it
 is; its node-coverage tables stay the single record of what is ported and
@@ -455,6 +456,8 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
+| K4a | K4 findings 3, 9, 12, 14, 15, 18: a superseded program key (a point drag) stops spawning jobs per frame; the zone skips re-rendering its interior; consumers of `iterate_begin` across a group boundary re-render; an export defers while a sampled buffer's render is pending; a lattice larger than 8 x 8 is refused; `get_async_status` and "Program compilation" name `texture_programs` and E8a's waits | `texture_renderer.*`, `texture_iterate_node.*`, `texture_group_node.*`, `texture_descriptor_node.cpp`, `mcp_server_graphs.cpp`, `config/editor/mcp_tools.json`, `doc/editor/texture_graph.md` | M | `opus` | - |
+| K4b | K4 finding 2: two workers building the first pipelines of one format each create a `VkRenderPass` (`vulkan_device.cpp` 656 - 822); re-check under the lock and destroy the loser | `src/erhe/graphics/erhe_graphics/vulkan/vulkan_device.cpp` | S | `opus` | - |
 
 `sonnet` units are the ones this plan specifies down to the interface or
 that the generator carries. When one stops on something the plan did not
@@ -469,7 +472,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 18 | | | K4, final pass |
+| 18 | K4a | K4b | final pass |
 
 The files of the two units of a step do not overlap: lane A holds the
 scripts, `src/erhe/texgen/` and the editor mechanisms, one unit after the
@@ -690,8 +693,15 @@ status column. E8 compiles on worker tasks; a cold Metal compile is about 0.2 s,
 the main-loop check while `clouds_noise2` compiles shows little on this
 Mac (38 frame replies, longest gap 27 ms, while `anisotropic_kuwahara`
 compiled). The smoke test's USD section needs a USD build (the scratch
-tree `build_xcode_metal_headless_usd` in worker B is stale). In
-progress: K4. Open points for the user, not blocking: leaving a group asset open in
+tree `build_xcode_metal_headless_usd` in worker B is stale). K4
+found nothing blocking; its notes: a failed pipeline of one format marks
+the whole program invalid; `take_finished_programs()` runs only while the
+command buffer records; one `begin_frame()` per graph is safe (deferred
+buffer destruction) but redundant; a drag upstream of a 50 x 2048 zone
+re-runs all iterations each frame (decision 8); the lattice resize
+resamples at every drag step; D16 (path) and D13 (first use) differ from
+the code, which `doc/editor/texture_graph.md` describes. In progress: K4a
+(lane A) and K4b (lane B). Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50

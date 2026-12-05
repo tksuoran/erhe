@@ -142,7 +142,7 @@ waits for the user's HDR decisions.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. Texture graph, the remaining Material Maker features: harness, K1, K2,
-    E1 - E7, K3, M1, K3, N1 - N21, E8 and G1 built; resume at K4, then the final pass
+    E1 - E7, K3, M1, K3, N1 - N21, E8 and G1 built; resume at K4a, K4b, then the final pass
     (`doc/plans/texture_graph.md` "Execution" > "State").
 
 ## MoltenVK retirement
