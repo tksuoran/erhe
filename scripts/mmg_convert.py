@@ -28,6 +28,12 @@ commits, never a build step.
       "diff: <n> identical, <m> differ: <names>". Only line-end whitespace
       and comment lines are ignored. Exit code 0.
 
+A newer .mmg name (REPLACEMENTS: japanese_glyphs2, bricks3, ...) stands for the
+erhe node it replaces, whose factory name has no version suffix: --descriptor
+writes build_<erhe name>() and the register line under that name, --check and
+--diff compare against it, and --diff-stem diffs a replaced node against its
+newer .mmg.
+
 Every construct the script recognizes as a porting trap is printed as a
 "finding" line and left unchanged.
 """
@@ -70,6 +76,23 @@ CATEGORIES = [
     ("Miscellaneous/Variations", "Variations"),
     ("Miscellaneous",            "Utility"),
 ]
+
+# Newer Material Maker node -> the erhe factory name it replaces (D15 of
+# doc/plans/texture_graph.md): erhe registers the newer .mmg's descriptor under
+# the unversioned name. Every replacement of S3, ported or not yet.
+REPLACEMENTS = {
+    "japanese_glyphs2": "japanese_glyphs", "seven_segment2": "seven_segment",
+    "roman_numerals3": "roman_numerals", "scratches2": "scratches", "weave2": "weave",
+    "noise2": "noise", "wavelet_noise2": "wavelet_noise", "fbm4": "fbm", "blend2": "blend",
+    "transform2": "transform", "kaleidoscope2": "kaleidoscope", "bricks3": "bricks",
+    "beehive2": "beehive", "voronoi2": "voronoi",
+}
+REPLACED_BY = {erhe: mmg for mmg, erhe in REPLACEMENTS.items()}
+
+
+def erhe_name_of(mmg_name):
+    return REPLACEMENTS.get(mmg_name, mmg_name)
+
 
 # Library sections whose nodes the texture graph ports (R1 of doc/plans/texture_graph.md).
 LIBRARY_SKIP_SECTIONS = ("3D", "Workflow")
@@ -327,6 +350,7 @@ class Node_model:
 
     def __init__(self, material_maker, name, findings):
         self.name = name
+        self.erhe_name = erhe_name_of(name)
         data = material_maker.load(name)
         if data.get("type") not in (None, "shader"):
             raise RuntimeError(f"{name}.mmg is of type '{data.get('type')}', not a shader node")
@@ -425,7 +449,7 @@ class Node_model:
             return self.model_name
         if self.library_entry and self.library_entry.get("display_name"):
             return self.library_entry["display_name"]
-        return self.name.replace("_", " ").title()
+        return self.erhe_name.replace("_", " ").title()
 
     def category(self):
         tree_item = self.library_entry.get("tree_item", "") if self.library_entry else ""
@@ -603,6 +627,7 @@ def cpp_float(value):
 
 def emit_descriptor(model, findings, erhe_globals):
     name = model.name
+    erhe_name = model.erhe_name
     inputs = input_records(model, findings)
     outputs = output_records(model, findings)
     parameters = parameter_records(model, findings)
@@ -621,10 +646,10 @@ def emit_descriptor(model, findings, erhe_globals):
 
     out = []
     out.append(f"// {model.label()} - ported from Material Maker {name}.mmg (MIT).")
-    out.append(f"auto build_{name}() -> Node_descriptor")
+    out.append(f"auto build_{erhe_name}() -> Node_descriptor")
     out.append("{")
     out.append("    Node_descriptor d{};")
-    out.append(f"    d.name     = {cpp_string(name)};")
+    out.append(f"    d.name     = {cpp_string(erhe_name)};")
     out.append(f"    d.label    = {cpp_string(model.label(), findings, name, 'label')};")
     out.append(f"    d.category = {cpp_string(model.category())};")
     if model.includes:
@@ -697,8 +722,8 @@ def emit_descriptor(model, findings, erhe_globals):
         out.append(f"    add_output(d, Value_type::{value_type}, {expression});{comment}")
     out.append("    return d;")
     out.append("}")
-    register = f"registry.add(build_{name}(), Palette_visibility::visible, \"<stem>\");"
-    row = f"| `{name}` | {model.category()} | `{name}.mmg` | Full. |"
+    register = f"registry.add(build_{erhe_name}(), Palette_visibility::visible, \"<stem>\");"
+    row = f"| `{erhe_name}` | {model.category()} | `{name}.mmg` | Full. |"
     return "\n".join(out), register, row
 
 
@@ -845,12 +870,15 @@ def run_check(material_maker, names, editor_path, findings):
         editor.stop()
     total = 0
     for name in names:
-        if name not in types:
-            print(f"check {name}: erhe has no node type {name}")
+        erhe_name = erhe_name_of(name)
+        if erhe_name not in types:
+            print(f"check {name}: erhe has no node type {erhe_name}")
             total += 1
             continue
         model = Node_model(material_maker, name, findings)
-        differences = check_node(model, types[name], findings)
+        if erhe_name != name:
+            print(f"check {name}: against erhe node {erhe_name}")
+        differences = check_node(model, types[erhe_name], findings)
         for line in differences:
             print(f"check {name}: {line}")
         print(f"check {name}: {len(differences)} difference(s)")
@@ -884,6 +912,11 @@ def normalized_lines(text):
     return [line.rstrip() for line in text.strip("\n").split("\n")]
 
 
+def stem_mmg_names(material_maker, stem):
+    """The stem's erhe nodes as .mmg names: a node a newer .mmg replaces is diffed against that .mmg."""
+    return [(REPLACED_BY[n] if (n in REPLACED_BY) and material_maker.has(REPLACED_BY[n]) else n) for n in stem_node_names(stem)]
+
+
 def run_diff(material_maker, names, erhe_globals):
     """Prints a unified diff per node; the generated text is the left side, the committed text the right."""
     identical, differ = [], []
@@ -891,9 +924,10 @@ def run_diff(material_maker, names, erhe_globals):
         if not material_maker.has(name):
             print(f"== {name}: no {name}.mmg, skipped")
             continue
-        path, committed = committed_function(name)
+        erhe_name = erhe_name_of(name)
+        path, committed = committed_function(erhe_name)
         if committed is None:
-            print(f"== {name}: no committed build_{name}() in {DESCRIPTORS_DIR}")
+            print(f"== {name}: no committed build_{erhe_name}() in {DESCRIPTORS_DIR}")
             differ.append(name)
             continue
         model = Node_model(material_maker, name, Findings())
@@ -963,7 +997,7 @@ def main():
                 file.write(text)
         print(f"wrote {len(ordered)} chunk(s) to {args.out}: {', '.join(ordered)}")
     if args.diff or args.diff_stem:
-        diff_names = split_names(args.diff) + (stem_node_names(args.diff_stem) if args.diff_stem else [])
+        diff_names = split_names(args.diff) + (stem_mmg_names(material_maker, args.diff_stem) if args.diff_stem else [])
         run_diff(material_maker, diff_names, read_erhe_globals())
     if args.check:
         if not args.editor:
