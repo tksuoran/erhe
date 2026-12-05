@@ -75,6 +75,8 @@ CONSTANT_OK = {
     "math_v3", "smooth_minmax", "set_alpha", "color_conversion", "normal_map_convert", "pixelize",
     "color_pick", "normal_blend2", "randomize", "pack_1x32_to_2x16", "pack_2x16_to_1x32",
     "pack_2x32_to_4x16", "pack_4x16_to_2x32",
+    "edge_detect", "edge_detect_1", "edge_detect_2", "edge_detect_3", "sharpen", "make_tileable",
+    "supersample", "normal2height_simple", "height_to_angle", "height_to_offset", "crop",
 }
 
 # Nodes whose outputs stay the same with every input linked to its standard source.
@@ -82,6 +84,7 @@ CONNECTED_SAME_OK = {
     "compare",         # both inputs get the same source, and the node measures their difference
     "roman_numerals",  # bevel_map scales Bevel, whose default is 0
     "seven_segment",   # bevel_map scales Bevel, whose default is 0
+    "edge_detect",     # the standard perlin source stays under the 0.4 threshold; unit H5 revisits
 }
 
 # Seeded nodes whose seed does not reach the image.

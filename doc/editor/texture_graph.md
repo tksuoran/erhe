@@ -145,6 +145,17 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `pack_2x16_to_1x32`   | Utility    | `pack_2x16_to_1x32.mmg`       | Full. |
 | `pack_2x32_to_4x16`   | Utility    | `pack_2x32_to_4x16.mmg`       | Full. |
 | `pack_4x16_to_2x32`   | Utility    | `pack_4x16_to_2x32.mmg`       | Full. |
+| `edge_detect`         | Filters    | `edge_detect.mmg`            | Full. |
+| `edge_detect_1`       | Filters    | `edge_detect_1.mmg`          | Full. |
+| `edge_detect_2`       | Filters    | `edge_detect_2.mmg`          | Full. |
+| `edge_detect_3`       | Filters    | `edge_detect_3.mmg`          | Full. |
+| `sharpen`             | Filters    | `sharpen.mmg`                | Full. |
+| `make_tileable`       | Filters    | `make_tileable.mmg`          | Full. |
+| `supersample`         | Filters    | `supersample.mmg`            | Full. |
+| `normal2height_simple`| Filters    | `normal2height_simple.mmg`   | Full. |
+| `height_to_angle`     | Transform  | `height_to_angle.mmg`        | Full. |
+| `height_to_offset`    | Transform  | `height_to_offset.mmg`       | Full. |
+| `crop`                | Transform  | `crop.mmg`                   | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
