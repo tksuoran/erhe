@@ -217,6 +217,35 @@ TEST(Sdf_glsl_emit, parameter_edit_keeps_source_and_hash)
     EXPECT_NE(program_before.parameter_slots, program_after.parameter_slots);
 }
 
+TEST(Sdf_glsl_emit, sdf3d_color_id_is_the_parameter)
+{
+    const Function_ptr box     = make("sdf3d_box", {}, {});
+    const Function_ptr colored = make("sdf3d_color", {box}, {{"id", enum_value(5)}});
+    erhe::sdf::Sdf_scratch scratch;
+    for (const glm::vec3 p : {glm::vec3{0.0f}, glm::vec3{0.9f, 0.2f, -0.3f}, glm::vec3{0.0f, 1.0f, 0.0f}}) {
+        const glm::vec2 child_value   = box->evaluate_point(p, scratch);
+        const glm::vec2 colored_value = colored->evaluate_point(p, scratch);
+        EXPECT_FLOAT_EQ(colored_value.x, child_value.x);
+        EXPECT_FLOAT_EQ(colored_value.y, 5.0f);
+    }
+    const erhe::math::Aabb child_bounds   = box->get_bounds();
+    const erhe::math::Aabb colored_bounds = colored->get_bounds();
+    EXPECT_EQ(colored_bounds.min, child_bounds.min);
+    EXPECT_EQ(colored_bounds.max, child_bounds.max);
+    EXPECT_EQ(colored->is_exact(), box->is_exact());
+}
+
+TEST(Sdf_glsl_emit, sdf3d_color_id_edit_keeps_source_and_hash)
+{
+    const Function_ptr before = make("sdf3d_color", {make("sdf3d_box", {}, {})}, {{"id", enum_value(1)}});
+    const Function_ptr after  = make("sdf3d_color", {make("sdf3d_box", {}, {})}, {{"id", enum_value(6)}});
+    const Sdf_glsl_program program_before = emit(*before);
+    const Sdf_glsl_program program_after  = emit(*after);
+    EXPECT_EQ(program_before.source,      program_after.source);
+    EXPECT_EQ(program_before.source_hash, program_after.source_hash);
+    EXPECT_NE(program_before.parameter_slots, program_after.parameter_slots);
+}
+
 TEST(Sdf_glsl_emit, enum_and_topology_edit_change_hash)
 {
     const Function_ptr box    = make("sdf3d_box", {}, {});

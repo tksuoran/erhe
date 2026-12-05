@@ -78,7 +78,7 @@ doc/plans/geometry_graph/sdf3d.md.
 |---|---|
 | `sdf_exemplars.cpp` | `sdf3d_sphere`, `sdf3d_box`, `sdf3d_torus`, `sdf3d_boolean`, `sdf3d_smoothboolean`, `sdf3d_translate`, `sdf3d_rotate`, `sdf3d_scale`, `twist` |
 | `sdf_primitives.cpp` | `sdf3d_capsule`, `sdf3d_cylinder`, `sdf3d_ellipsoid`, `sdf3d_plane`, `sdf3d_cone`, `sdf3d_cone2`, `sdf3d_octahedron`, `sdf3d_box_frame`, `sdf3d_cut_sphere`, `sdf3d_hex_prism`, `sdf3d_link`, `sdf3d_pyramid`, `sdf3d_solid_angle`, `sdf3d_angle` |
-| `sdf_operations.cpp` | `sdf3d_morph`, `sdf3d_scale_xyz`, `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_bend` |
+| `sdf_operations.cpp` | `sdf3d_morph`, `sdf3d_scale_xyz`, `sdf3d_elongation`, `sdf3d_rounded`, `sdf3d_color`, `sdf3d_bend` |
 | `sdf_repeat.cpp` | `sdf3d_repeat`, `sdf3d_circle_repeat`, `sdf3d_fbm` |
 | `sdf_profiles.cpp` | `sdf2d_circle`, `sdf2d_box`, `sdf2d_ngon`, `sdf3d_revolution`, `sdf3d_extrusion` |
 | `sdf_from_curve.cpp` | `sdf2d_from_curve` |
@@ -112,6 +112,7 @@ value bounds the distance and is not the distance itself:
 - `sdf3d_scale_xyz`: non-uniform scale s * (sx, sy, sz), each factor at least 0.001; distance times the smallest factor; inexact.
 - `sdf3d_elongation`: p - clamp(p, -abs(v), abs(v)); bounds grown per axis by abs(v); inexact.
 - `sdf3d_rounded`: distance minus r; takes a 2D or a 3D function; bounds grown by r; keeps the child's exactness.
+- `sdf3d_color`: sets the material id (int parameter id, 0..7, group "Material id") and passes the child's distance, bounds, exactness and Lipschitz bound through; the id is a parameter slot, so an edit keeps the GLSL source hash; takes a 2D or a 3D function.
 - `sdf3d_bend`: rotates xy about z by r * x; inexact.
 - `sdf3d_repeat`: tiles the child in xy cells of 1/rx by 1/ry, z passes through, each cell rotated by hashed random angles scaled by r; seed; unbounded, inexact.
 - `sdf3d_circle_repeat`: c copies around the z axis; bounds are the child box revolved around z; inexact.
@@ -171,6 +172,7 @@ its band from its children's:
 | `sdf3d_boolean` | the smaller of the children's (`clamp_distance_min()`) |
 | `sdf3d_smoothboolean` | the smaller of the children's minus `5 k / 4`: the blend lies up to `k / 4` from the minimum and reads the other operand up to `k` above it |
 | `sdf3d_rounded` | the child's minus `abs(r)` (`clamp_distance_shrunk()`) |
+| `sdf3d_color` | the child's |
 | `sdf3d_fbm` | add: the child's minus `2 abs(scaling) + smoothness / 2`, the most an octave sum lowers the value; subtract: 0, the carved interior reads the plateau |
 | `sdf3d_morph` | the child's at amount 0 or 1; otherwise 0 when a child is clamped: a mix of a plateau and any other value can be anywhere |
 

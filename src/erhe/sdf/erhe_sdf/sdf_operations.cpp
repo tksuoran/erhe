@@ -350,6 +350,63 @@ private:
     std::shared_ptr<const Sdf_function> m_child;
 };
 
+class Sdf_color : public Sdf_function
+{
+public:
+    Sdf_color(const int id, std::shared_ptr<const Sdf_function> child)
+        : m_id{id}, m_child{std::move(child)}
+    {
+    }
+
+    void evaluate(
+        const std::span<const glm::vec3> positions,
+        const std::span<float>           distances,
+        const std::span<float>           ids,
+        Sdf_scratch&                     scratch
+    ) const override
+    {
+        m_child->evaluate(positions, distances, ids, scratch);
+        for (float& id : ids) {
+            id = static_cast<float>(m_id);
+        }
+    }
+    void get_lipschitz(
+        const std::span<const glm::vec3> centers,
+        const std::span<const float>     radii,
+        const std::span<float>           bounds,
+        Sdf_scratch&                     scratch
+    ) const override
+    {
+        m_child->get_lipschitz(centers, radii, bounds, scratch);
+    }
+    auto get_bounds() const -> erhe::math::Aabb override
+    {
+        return m_child->get_bounds();
+    }
+    auto is_exact() const -> bool override
+    {
+        return m_child->is_exact();
+    }
+    auto get_clamp_distance() const -> float override
+    {
+        return m_child->get_clamp_distance();
+    }
+    auto get_dimension() const -> int override
+    {
+        return m_child->get_dimension();
+    }
+    void emit_glsl(Sdf_glsl_emitter& emitter) const override
+    {
+        const std::string child = emitter.emit_child(*m_child);
+        const std::string id    = emitter.add_int_parameter(m_id);
+        emitter.set_body("    vec2 v = " + child + "(p);\n    return vec2(v.x, float(" + id + "));\n");
+    }
+
+private:
+    int                                 m_id;
+    std::shared_ptr<const Sdf_function> m_child;
+};
+
 class Sdf_bend : public Sdf_function
 {
 public:
@@ -468,6 +525,10 @@ auto make_elongation(const Inputs inputs, const Sdf_parameter_values& parameters
 auto make_rounded(const Inputs inputs, const Sdf_parameter_values& parameters) -> std::shared_ptr<const Sdf_function>
 {
     return std::make_shared<Sdf_rounded>(parameters.get_float("r"), get_sdf_input(inputs, 0));
+}
+auto make_color(const Inputs inputs, const Sdf_parameter_values& parameters) -> std::shared_ptr<const Sdf_function>
+{
+    return std::make_shared<Sdf_color>(parameters.get_int("id"), get_sdf_input(inputs, 0));
 }
 auto make_bend(const Inputs inputs, const Sdf_parameter_values& parameters) -> std::shared_ptr<const Sdf_function>
 {
@@ -678,6 +739,45 @@ void register_sdf_operations(std::vector<Sdf_function_descriptor>& table)
                     {.position = {0.35f, 0.0f, 0.2f}, .distance = -0.2f, .id = 1.0f}
                 },
                 .input_dimension = Sdf_accepted_dimension::two
+            }
+        }
+    });
+    // The id is a parameter slot; distance, bounds and exactness are the child's.
+    table.push_back(Sdf_function_descriptor{
+        .name       = "sdf3d_color",
+        .label      = "Color",
+        .group      = "Material id",
+        .inputs     = {single_input("in", "", Sdf_accepted_dimension::any)},
+        .parameters = {
+            make_int_parameter("id", "Material id", 0, 0, 7)
+        },
+        .make        = &make_color,
+        .sample_sets = {
+            Sdf_sample_set{
+                .parameters = {{"id", Sdf_parameter_value{.int_value = 5}}}, // box3d(p, h)
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.2f, .id = 5.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.1f, .id = 5.0f},
+                    {.position = {0.2f, 0.1f, 0.05f}, .distance = -0.15f, .id = 5.0f},
+                    {.position = {0.9f, 0.2f, -0.3f}, .distance = 0.509901951f, .id = 5.0f},
+                    {.position = {0.0f, 1.0f, 0.0f}, .distance = 0.7f, .id = 5.0f},
+                    {.position = {0.0f, 0.0f, 1.0f}, .distance = 0.8f, .id = 5.0f},
+                    {.position = {-0.6f, 0.4f, 0.1f}, .distance = 0.223606798f, .id = 5.0f},
+                    {.position = {0.4f, 0.3f, 0.2f}, .distance = 0.0f, .id = 5.0f}
+                }
+            },
+            Sdf_sample_set{
+                .parameters = {{"id", Sdf_parameter_value{.int_value = 7}}},
+                .points = {
+                    {.position = {0.0f, 0.0f, 0.0f}, .distance = -0.2f, .id = 7.0f},
+                    {.position = {0.5f, 0.0f, 0.0f}, .distance = 0.1f, .id = 7.0f},
+                    {.position = {0.2f, 0.1f, 0.05f}, .distance = -0.15f, .id = 7.0f},
+                    {.position = {0.9f, 0.2f, -0.3f}, .distance = 0.509901951f, .id = 7.0f},
+                    {.position = {0.0f, 1.0f, 0.0f}, .distance = 0.7f, .id = 7.0f},
+                    {.position = {0.0f, 0.0f, 1.0f}, .distance = 0.8f, .id = 7.0f},
+                    {.position = {-0.6f, 0.4f, 0.1f}, .distance = 0.223606798f, .id = 7.0f},
+                    {.position = {0.4f, 0.3f, 0.2f}, .distance = 0.0f, .id = 7.0f}
+                }
             }
         }
     });
