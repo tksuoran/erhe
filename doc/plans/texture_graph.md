@@ -420,7 +420,6 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| H3 | D21 | `scripts/texture_graph_smoke_test.py` | M | `sonnet` | H2 |
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
 | E1 | D9 | `texture_buffer_node.*`, `texture_renderer.*` | M | `opus` | - |
 | E2 | D16 | `nodes/texture_image_node.*`, the factory, `texture_renderer.*` | M | `opus` | E1 |
@@ -454,7 +453,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 4 | H3 | - | |
+| 4 | - | - | |
 | 5 | N2 | N3 | K1 |
 | 6 | - | N4 | |
 | 7 | - | N5 | |
@@ -518,7 +517,6 @@ generator reads the source.
 
 | When | What runs |
 |---|---|
-| H3 | Every section of `texture_graph_smoke_test.py`, once; `scripts/check_doc_links.py` |
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
 | N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names; a node whose every input defaults to a constant joins `CONSTANT_OK` in `texture_graph_node_verify.py` (`math_v3` and `pixelize` in N1), the only edit a node unit makes to that script |
 | E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
