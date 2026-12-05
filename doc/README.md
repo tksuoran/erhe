@@ -482,6 +482,7 @@ flowchart TD
 - [plans/geometry_graph/sdf3d.md](plans/geometry_graph/sdf3d.md) (proposed): Analytic 3D SDF nodes in the geometry graph: the Material Maker sdf3d family as function trees (new erhe::sdf library), rasterized into OpenVDB grids on the CPU and raymarched on the GPU for preview; with its execution run-book
 - [plans/geometry_graph/openvdb_sdf.md](plans/geometry_graph/openvdb_sdf.md) (in progress): OpenVDB SDF support in the geometry graph: node gaps, known debt, build traps
 - [plans/geometry_graph/nanovdb_preview.md](plans/geometry_graph/nanovdb_preview.md) (proposed): Raymarched preview of voxel grids: OpenVDB log sink, NanoVDB conversion, PNanoVDB in shaders, the grid leaf in the SDF raymarch preview; with its execution run-book
+- [plans/geometry_graph/sdf_raymarch_material_shading.md](plans/geometry_graph/sdf_raymarch_material_shading.md) (proposed): Material shading of the raymarched SDF: materials from geometry graph nodes, scene lights, received and cast shadows, as a variant of the standard shader; with its execution run-book
 - [plans/gl_worker_contexts.md](plans/gl_worker_contexts.md) (proposed): GL worker contexts: outstanding work
 - [plans/gltf.md](plans/gltf.md) (in progress): glTF: outstanding work
 - [plans/gltf_fast_load.md](plans/gltf_fast_load.md) (in progress): glTF fast load: prepared mesh data in ERHE_* extensions
