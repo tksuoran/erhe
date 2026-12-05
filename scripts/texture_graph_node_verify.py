@@ -116,6 +116,9 @@ SOURCE_OVERRIDES = {
     "edge_detect_1": {"rgb": ("weave", "f", weave_parameters)},
     "edge_detect_2": {"rgb": ("weave", "f", weave_parameters)},
     "edge_detect_3": {"rgb": ("weave", "f", weave_parameters)},
+    # Every brick of the bricks fill has one size and one orientation; the cairo tiles of two orientations differ.
+    "fill_to_size2":        {"fill": ("cairo", "fill", None)},
+    "fill_to_orientation2": {"fill": ("cairo", "fill", None)},
 }
 # Check 0: the first channel of a standard source's 64 x 64 export.
 SOURCE_MIN_AT_MOST  = 0.1
@@ -135,6 +138,7 @@ CONSTANT_BY_DEFINITION = {
 
 # Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
 CONNECTED_PARAMETERS = {
+    "fill_to_size2":    ({"formula": "Width"}, "the two cairo tile orientations have the same area, so Area is flat; Width differs"),
     "mesh":             ({"shape": "Input"}, "Shape 1 and Shape 2 draw a built-in block and do not read the input"),
     "roman_numerals":   ({"r": 0.3, "bevel": 1.0, "n": 8.0}, "bevel_map scales Bevel * Thickness, 0.005 at the defaults, under a texel; the default number 5 is one numeral, which has no spacing"),
     "seven_segment":    ({"bevel": 0.1, "digits": 3.0}, "bevel_map scales Bevel (default 0); one digit has no spacing"),
@@ -170,6 +174,7 @@ INPUT_SAME_OK = {
     "switch_rgb:in3":       "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "switch_rgb:in4":       "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
     "normal_blend2:a1":     "b and l1 default to the same flat normal, so the opacity has nothing to blend",
+    "fill_to_color2:map":   "the edge color shows while in is unconnected (an empty fill), so map is not read",
     "warp:strength_map":    "it scales the slope of d, which is flat while d is unconnected",
 }
 # "<node>:<slot>": no input linked alone changes the output.
@@ -195,6 +200,9 @@ ENUM_ALL_DISTINCT = {
 }
 # "<node>:<parameter>": the parameter's extremes and inner value give the image of the connected state.
 EXTREME_SAME_OK = {
+    "fill_to_color2:edgecolor":        "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
+    "fill_to_random_grey2:edgecolor":  "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
+    "fill_to_random_color3:edgecolor": "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
 }
 # "<node>:<sweep state>": the sweep state has non-finite values, as in Material Maker.
 NONFINITE_OK = {
@@ -204,6 +212,10 @@ NONFINITE_OK = {
     "tones:in_max=min": "In White = In Black divides by zero in Material Maker's adjust_levels",
     "tones:in_mid=min": "In Mid = In Black divides by zero in Material Maker's adjust_levels",
     "tones:in_mid=max": "In Mid = In White divides by zero in Material Maker's adjust_levels",
+}
+# "<node>:<slot>": the output of the node alone (check 1) has non-finite values, as in Material Maker.
+DEFAULT_NONFINITE_OK = {
+    "fill_to_uv2:0": "the default fill vec4(0.0) has zero size, and stretch divides by it, as in Material Maker",
 }
 # Seeded nodes whose seed does not reach the image in the connected state.
 RESEED_SAME_OK = {
@@ -215,7 +227,7 @@ EXCEPTION_TABLES = {
     "CONSTANT_BY_DEFINITION": CONSTANT_BY_DEFINITION, "CONNECTED_PARAMETERS": CONNECTED_PARAMETERS,
     "INPUT_SAME_OK": INPUT_SAME_OK, "OUTPUT_SAME_OK": OUTPUT_SAME_OK, "FLAT_OK": FLAT_OK,
     "ENUM_SAME_OK": ENUM_SAME_OK, "ENUM_ALL_DISTINCT": ENUM_ALL_DISTINCT, "EXTREME_SAME_OK": EXTREME_SAME_OK,
-    "NONFINITE_OK": NONFINITE_OK, "RESEED_SAME_OK": RESEED_SAME_OK,
+    "NONFINITE_OK": NONFINITE_OK, "DEFAULT_NONFINITE_OK": DEFAULT_NONFINITE_OK, "RESEED_SAME_OK": RESEED_SAME_OK,
 }
 
 
@@ -391,7 +403,7 @@ class Session:
         os.remove(path)
         return width, height, rows, reply
 
-    def export_all(self, node_id, output_count, size, label, failures, nonfinite_ok=False):
+    def export_all(self, node_id, output_count, size, label, failures, nonfinite_ok=False, nonfinite_slots=()):
         """{slot: (width, height, rows)} of the outputs that export; a failure per error, and per non-finite
         output unless nonfinite_ok. self.nonfinite tells whether some output had a non-finite value."""
         images = {}
@@ -405,8 +417,10 @@ class Session:
             images[slot] = (width, height, rows)
             if reply.get("nonfinite_texels", 0) != 0:
                 self.nonfinite = True
-                if not nonfinite_ok:
+                if not (nonfinite_ok or (slot in nonfinite_slots)):
                     failures.append(f"{label}output {slot}: {reply['nonfinite_texels']} non-finite texels")
+            elif slot in nonfinite_slots:
+                failures.append(f"{label}output {slot}: every value is finite, but it is in DEFAULT_NONFINITE_OK")
         return images
 
     def export_sheet(self, node_id, output_count):
@@ -618,7 +632,8 @@ def run_node(session, info, results, reference, recorded, sheet_rows):
 
     # 1. default
     failures = []
-    default_images = session.export_all(node_id, len(outputs), CHECK_SIZE, "", failures)
+    default_nonfinite = {slot for slot in range(len(outputs)) if f"{node_type}:{slot}" in DEFAULT_NONFINITE_OK}
+    default_images = session.export_all(node_id, len(outputs), CHECK_SIZE, "", failures, nonfinite_slots=default_nonfinite)
     for slot, (_, _, rows) in default_images.items():
         if is_constant(rows) and not constant_allowed(info):
             failures.append(f"output {slot}: constant image {list(rows[0][0:4])}, and an input default reads $uv")
