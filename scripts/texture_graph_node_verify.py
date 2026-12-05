@@ -197,6 +197,15 @@ INPUT_SAME_OK = {
     "directional_blur2_edge_detect_3_3_2:amount": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the amount",
     "slope_blur2_edge_detect_3_3_2:heightmap": "the in input is unconnected, a constant, and a blur of a constant is that constant whatever the heightmap",
     "gaussian_blur:amount":    "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
+    "directional_noise_tiler_2:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "directional_noise_tiler_5:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "clouds_noise2_tiler_2:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "clouds_noise2_tiler:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "clouds_noise2_tiler_5:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "clouds_noise2_tiler_3:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "dirt_tiler_5:mask": "the in input is unconnected, 0, so every tile adds 0 whatever the mask; the mask reaches only the instance map, where it drops a tile below 0.01, which the standard source does not do at this node's tile centers",
+    "dirt_math_2:in2": "the compound sets the operation sin(A*B) and in1 is unconnected, 0, so the output is sin(0) = 0 whatever B, as in Material Maker",
+    "dirt_math_3:in2": "the compound sets the operation sin(A*B) and in1 is unconnected, 0, so the output is sin(0) = 0 whatever B, as in Material Maker",
     "gaussian_blur_hq:amount": "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
     "directional_blur2:amount": "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the amount",
     "slope_blur2:heightmap":   "the input is unconnected, so the buffer holds transparent black, as in Material Maker, and a blur of black is black whatever the heightmap",
@@ -266,6 +275,8 @@ ENUM_ALL_DISTINCT = {
 }
 # "<node>:<parameter>": the parameter's extremes and inner value give the image of the connected state.
 EXTREME_SAME_OK = {
+    "directional_noise_fbm2_2:persistence": "the compound sets Iterations 1, and fbm2's one octave divided by its own weight does not depend on persistence",
+    "directional_noise_fbm2_3:persistence": "the compound sets Iterations 1, and fbm2's one octave divided by its own weight does not depend on persistence",
     "anisotropic_kuwahara:uniformity": "the standard source is smooth noise, whose structure tensor the blur (sigma 0 to 50 texels at the 128 grid) moves by at most 1 LSB in the export",
     "fill_to_color2:edgecolor":        "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",
     "fill_to_random_grey2:edgecolor":  "the edge color shows only where the fill has zero size; no fill output has such a region (the corner fill of bricks is corner x corner everywhere)",

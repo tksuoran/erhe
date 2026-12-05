@@ -1123,7 +1123,8 @@ class Erhe_types:
     def __init__(self, library_dir):
         self.source_mmg = {}
         self.names = set(BESPOKE_TYPES)
-        attribution = re.compile(r"ported from Material Maker (\w+)\.mmg[^\n]*\n(?:\[\[[^\n]*\n)?auto build_(\w+)\(")
+        # "<x>.mmg node <inner>" names a compound's companion, not a port of <x>.mmg.
+        attribution = re.compile(r"ported from Material Maker (\w+)\.mmg(?! node )[^\n]*\n(?:\[\[[^\n]*\n)?auto build_(\w+)\(")
         for file_name in sorted(os.listdir(DESCRIPTORS_DIR)):
             with open(os.path.join(DESCRIPTORS_DIR, file_name), encoding="utf-8") as file:
                 source = file.read()

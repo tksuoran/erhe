@@ -1,0 +1,1282 @@
+{
+    "version": 1,
+    "label": "Clouds",
+    "category": "Generators",
+    "stem": "groups_noise",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker clouds_noise2.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 1
+            },
+            "x": -900.0,
+            "y": 380.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -898.5,
+            "y": 220.5
+        },
+        {
+            "type": "clouds_noise2_tiler_2",
+            "parameters": {
+                "overlap": 2.0,
+                "inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.2,
+                "value": 0.52,
+                "variations": false,
+                "n_scale": 1.0,
+                "seed": 0.4462490000296384
+            },
+            "x": -1200.0,
+            "y": 600.0
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -900.0,
+            "y": 1260.0
+        },
+        {
+            "type": "clouds_noise2_tiler",
+            "parameters": {
+                "overlap": 2.0,
+                "inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.2,
+                "value": 0.76,
+                "variations": false,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1200.0,
+            "y": 200.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.5,
+                "op": 1
+            },
+            "x": -580.5,
+            "y": 972.5
+        },
+        {
+            "type": "clouds_noise2_tiler_5",
+            "parameters": {
+                "overlap": 2.0,
+                "inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.2,
+                "value": 0.52,
+                "variations": false,
+                "n_scale": 1.0,
+                "seed": 0.23121399991214275
+            },
+            "x": -1200.0,
+            "y": 1640.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -900.0,
+            "y": 1620.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -600.0,
+            "y": 1260.0
+        },
+        {
+            "type": "clouds_noise2_tiler_3",
+            "parameters": {
+                "overlap": 2.0,
+                "inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.0,
+                "value": 1.0,
+                "variations": false,
+                "n_scale": 1.0,
+                "seed": 0.3038999999407679
+            },
+            "x": -1200.0,
+            "y": -200.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": 1.0,
+                "contrast": 1.63
+            },
+            "x": -600.0,
+            "y": 2800.0
+        },
+        {
+            "type": "invert",
+            "parameters": {},
+            "x": -600.0,
+            "y": 2900.0
+        },
+        {
+            "type": "invert",
+            "parameters": {},
+            "x": -600.0,
+            "y": 3140.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.5,
+                "op": 1
+            },
+            "x": -900.0,
+            "y": 2800.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.87,
+                "op": 2
+            },
+            "x": -320.0,
+            "y": 980.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -340.0,
+            "y": 1240.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": -0.42,
+                "contrast": 0.07
+            },
+            "x": -600.0,
+            "y": 1440.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.5,
+                "op": 1
+            },
+            "x": -900.0,
+            "y": 2140.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 2
+            },
+            "x": -900.0,
+            "y": 2400.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": 1.0,
+                "contrast": 2.0
+            },
+            "x": -600.0,
+            "y": 2140.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 2
+            },
+            "x": -900.0,
+            "y": 3040.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 19
+            },
+            "x": -600.0,
+            "y": 2980.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": -0.32,
+                "contrast": 0.53
+            },
+            "x": -600.0,
+            "y": 3220.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 19
+            },
+            "x": -600.0,
+            "y": 2400.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": -0.39,
+                "contrast": 1.74
+            },
+            "x": -300.0,
+            "y": 2140.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": 0.34,
+                "contrast": 0.09
+            },
+            "x": -600.0,
+            "y": 400.0
+        },
+        {
+            "type": "clouds_noise2_tiler_4",
+            "parameters": {
+                "overlap": 2.0,
+                "inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.2,
+                "value": 0.52,
+                "variations": false,
+                "n_scale": 1.0,
+                "seed": 0.4462490000296384
+            },
+            "x": -1200.0,
+            "y": 1260.0
+        },
+        {
+            "type": "shape",
+            "parameters": {
+                "edge": 1.0,
+                "radius": 1.0,
+                "shape": 1,
+                "sides": 4.0
+            },
+            "x": -1704.0,
+            "y": -72.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 1
+            },
+            "x": -200.0,
+            "y": 2800.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 1
+            },
+            "x": -280.0,
+            "y": 580.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -600.0,
+            "y": 540.0
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -900.0,
+            "y": 560.0
+        },
+        {
+            "type": "transform",
+            "parameters": {
+                "mode": 1,
+                "rotate": 45.0,
+                "scale_x": 0.353,
+                "scale_y": 0.353,
+                "translate_x": 0.0,
+                "translate_y": 0.0
+            },
+            "x": -888.0,
+            "y": 696.0
+        },
+        {
+            "type": "transform",
+            "parameters": {
+                "mode": 1,
+                "rotate": 45.0,
+                "scale_x": 0.353,
+                "scale_y": 0.353,
+                "translate_x": 0.0,
+                "translate_y": 0.0
+            },
+            "x": -900.0,
+            "y": 1360.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.5,
+                "op": 1
+            },
+            "x": -200.0,
+            "y": 3400.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.06,
+                "op": 2
+            },
+            "x": -200.0,
+            "y": 3560.0
+        },
+        {
+            "type": "noise_white",
+            "parameters": {
+                "size": 11,
+                "seed": 0.0
+            },
+            "x": -500.0,
+            "y": 3400.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.5,
+                "op": 1
+            },
+            "x": -900.0,
+            "y": 3400.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 2.81,
+                "op": 2
+            },
+            "x": -900.0,
+            "y": 3560.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -900.0,
+            "y": 3720.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.5,
+                "op": 0
+            },
+            "x": -900.0,
+            "y": 3900.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 2.0,
+                "op": 2
+            },
+            "x": -900.0,
+            "y": 4060.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -900.0,
+            "y": 4220.0
+        },
+        {
+            "type": "tones",
+            "parameters": {
+                "in_max": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "in_mid": [
+                    0.65625,
+                    0.65625,
+                    0.65625,
+                    0.5
+                ],
+                "in_min": [
+                    0.3125,
+                    0.3125,
+                    0.3125,
+                    0.0
+                ],
+                "out_max": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "out_min": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            },
+            "x": -200.0,
+            "y": 2960.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -200.0,
+            "y": 3720.0
+        },
+        {
+            "type": "brightness_contrast",
+            "parameters": {
+                "brightness": -0.67,
+                "contrast": 0.29
+            },
+            "x": -600.0,
+            "y": 3600.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 20
+            },
+            "x": -600.0,
+            "y": 3760.0
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": 400.0,
+            "y": 600.0
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "f",
+                "order": 0
+            },
+            "x": 800.0,
+            "y": 600.0
+        },
+        {
+            "type": "fast_blur",
+            "parameters": {
+                "param0": 2048,
+                "param1": 8.0,
+                "param2": 1.0,
+                "param3": 1.0
+            },
+            "x": -600.0,
+            "y": 3920.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 1
+            },
+            "x": -600.0,
+            "y": 4060.0
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -600.0,
+            "y": 4220.0
+        },
+        {
+            "type": "clouds_noise2_fbm4",
+            "parameters": {
+                "noise": 1,
+                "folds": 0.0,
+                "iterations": 2.0,
+                "persistence": 0.5,
+                "lacunarity": 2.0,
+                "offset": 0.0,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -864.0,
+            "y": 1008.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_2",
+            "parameters": {
+                "noise": 11,
+                "folds": 0.0,
+                "iterations": 7.0,
+                "persistence": 0.69,
+                "lacunarity": 2.0,
+                "offset": 0.0,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1152.0,
+            "y": 2136.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_3",
+            "parameters": {
+                "noise": 1,
+                "folds": 0.0,
+                "iterations": 5.0,
+                "persistence": 0.64,
+                "lacunarity": 2.0,
+                "offset": 0.0,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1152.0,
+            "y": 2424.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_4",
+            "parameters": {
+                "noise": 11,
+                "folds": 1.0,
+                "iterations": 5.0,
+                "persistence": 0.5,
+                "lacunarity": 2.0,
+                "offset": 0.01,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1200.0,
+            "y": 2760.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_5",
+            "parameters": {
+                "noise": 1,
+                "folds": 0.0,
+                "iterations": 5.0,
+                "persistence": 0.5,
+                "lacunarity": 2.0,
+                "offset": 0.01,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1200.0,
+            "y": 3024.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_6",
+            "parameters": {
+                "noise": 11,
+                "folds": 0.0,
+                "iterations": 5.0,
+                "persistence": 0.7,
+                "lacunarity": 2.0,
+                "offset": 0.0,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1200.0,
+            "y": 3384.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_7",
+            "parameters": {
+                "noise": 11,
+                "folds": 0.0,
+                "iterations": 5.0,
+                "persistence": 0.7,
+                "lacunarity": 2.0,
+                "offset": 0.0,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1200.0,
+            "y": 3624.0
+        },
+        {
+            "type": "clouds_noise2_fbm4_8",
+            "parameters": {
+                "noise": 11,
+                "folds": 0.0,
+                "iterations": 5.0,
+                "persistence": 0.64,
+                "lacunarity": 2.0,
+                "offset": 0.0,
+                "n_scale": 1.0,
+                "seed": 0.0
+            },
+            "x": -1200.0,
+            "y": 3888.0
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 0
+            },
+            "x": 100.0,
+            "y": 600.0
+        }
+    ],
+    "links": [
+        {
+            "source_node": 27,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 27,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 32,
+            "source_slot": 0,
+            "sink_node": 30,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 30,
+            "source_slot": 0,
+            "sink_node": 25,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 27,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 31,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 31,
+            "source_slot": 0,
+            "sink_node": 32,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 31,
+            "source_slot": 0,
+            "sink_node": 30,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 33,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 33,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 15,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 15,
+            "source_slot": 0,
+            "sink_node": 16,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 14,
+            "source_slot": 0,
+            "sink_node": 15,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 25,
+            "source_slot": 0,
+            "sink_node": 29,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 16,
+            "source_slot": 0,
+            "sink_node": 29,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 26,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 29,
+            "source_slot": 0,
+            "sink_node": 60,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 24,
+            "source_slot": 0,
+            "sink_node": 28,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 28,
+            "source_slot": 0,
+            "sink_node": 43,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 22,
+            "source_slot": 0,
+            "sink_node": 28,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 20,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 0,
+            "sink_node": 18,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 23,
+            "source_slot": 0,
+            "sink_node": 24,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 18,
+            "source_slot": 0,
+            "sink_node": 19,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 19,
+            "source_slot": 0,
+            "sink_node": 23,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 43,
+            "source_slot": 0,
+            "sink_node": 60,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 21,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 21,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 20,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 12,
+            "source_slot": 0,
+            "sink_node": 22,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 27,
+            "source_slot": 0,
+            "sink_node": 26,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 27,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 36,
+            "source_slot": 0,
+            "sink_node": 34,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 34,
+            "source_slot": 0,
+            "sink_node": 35,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 35,
+            "source_slot": 0,
+            "sink_node": 44,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 37,
+            "source_slot": 0,
+            "sink_node": 38,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 38,
+            "source_slot": 0,
+            "sink_node": 39,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 40,
+            "source_slot": 0,
+            "sink_node": 41,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 41,
+            "source_slot": 0,
+            "sink_node": 42,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 39,
+            "source_slot": 0,
+            "sink_node": 42,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 42,
+            "source_slot": 0,
+            "sink_node": 45,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 45,
+            "source_slot": 0,
+            "sink_node": 46,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 44,
+            "source_slot": 0,
+            "sink_node": 60,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 60,
+            "source_slot": 0,
+            "sink_node": 47,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 47,
+            "source_slot": 0,
+            "sink_node": 48,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 46,
+            "source_slot": 0,
+            "sink_node": 49,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 46,
+            "source_slot": 0,
+            "sink_node": 50,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 49,
+            "source_slot": 0,
+            "sink_node": 50,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 46,
+            "source_slot": 0,
+            "sink_node": 51,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 50,
+            "source_slot": 0,
+            "sink_node": 51,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 51,
+            "source_slot": 0,
+            "sink_node": 44,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 52,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 53,
+            "source_slot": 0,
+            "sink_node": 17,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 54,
+            "source_slot": 0,
+            "sink_node": 18,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 55,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 56,
+            "source_slot": 0,
+            "sink_node": 20,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 57,
+            "source_slot": 0,
+            "sink_node": 37,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 58,
+            "source_slot": 0,
+            "sink_node": 39,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 59,
+            "source_slot": 0,
+            "sink_node": 40,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param1",
+            "label": "Type",
+            "default": 0,
+            "configurations": [
+                {
+                    "label": "Clouds 1",
+                    "values": [
+                        {
+                            "node": 60,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "Clouds 2",
+                    "values": [
+                        {
+                            "node": 60,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "label": "Clouds 3",
+                    "values": [
+                        {
+                            "node": 60,
+                            "parameter": "source",
+                            "value": 2
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "n_scale",
+            "label": "Scale",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 4,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 6,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 9,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 26,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 52,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 53,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 54,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 55,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 56,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 57,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 58,
+                    "parameter": "n_scale"
+                },
+                {
+                    "node": 59,
+                    "parameter": "n_scale"
+                }
+            ]
+        },
+        {
+            "name": "param0",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 36,
+                    "parameter": "size"
+                },
+                {
+                    "node": 49,
+                    "parameter": "param0",
+                    "map": "pow2"
+                },
+                {
+                    "node": 31,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 47,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 3,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        }
+    ]
+}

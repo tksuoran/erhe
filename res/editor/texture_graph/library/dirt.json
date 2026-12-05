@@ -1,0 +1,565 @@
+{
+    "version": 1,
+    "label": "Dirt",
+    "category": "Generators",
+    "stem": "groups_noise",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker dirt.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "dirt_math_2",
+            "parameters": {
+                "op": 17,
+                "default_in1": 0.0,
+                "clamp": false
+            },
+            "x": -1417.5,
+            "y": -8.5
+        },
+        {
+            "type": "shape",
+            "parameters": {
+                "edge": 0.32,
+                "radius": 1.0,
+                "shape": 0,
+                "sides": 6.0
+            },
+            "x": -1629.5,
+            "y": 4.5
+        },
+        {
+            "type": "dirt_fbm2",
+            "parameters": {
+                "noise": 1,
+                "folds": 0.0,
+                "iterations": 2.0,
+                "persistence": 0.5,
+                "offset": 0.0,
+                "d_scale": 1.0,
+                "seed": 0.3030179999768734
+            },
+            "x": -1072.5,
+            "y": -246.5
+        },
+        {
+            "type": "colorize",
+            "parameters": {
+                "gradient": {
+                    "interpolation": 1,
+                    "stops": [
+                        {
+                            "pos": 0.0,
+                            "color": [
+                                0.34375,
+                                0.34375,
+                                0.34375,
+                                1.0
+                            ]
+                        },
+                        {
+                            "pos": 1.0,
+                            "color": [
+                                0.800781,
+                                0.800781,
+                                0.800781,
+                                1.0
+                            ]
+                        }
+                    ]
+                }
+            },
+            "x": -732.5,
+            "y": -222.5
+        },
+        {
+            "type": "dirt_tiler",
+            "parameters": {
+                "overlap": 2.0,
+                "select_inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 0.0,
+                "scale": 0.7,
+                "value": 0.86,
+                "variations": false,
+                "d_scale": 1.0,
+                "seed": 0.008811000036075711
+            },
+            "x": -1069.5,
+            "y": 8.5
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.48,
+                "op": 2
+            },
+            "x": -747.5,
+            "y": -2.5
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "f",
+                "order": 0
+            },
+            "x": 184.5,
+            "y": 516.642822
+        },
+        {
+            "type": "shape",
+            "parameters": {
+                "edge": 1.0,
+                "radius": 1.0,
+                "shape": 0,
+                "sides": 6.0
+            },
+            "x": -1505.75708,
+            "y": 610.095276
+        },
+        {
+            "type": "dirt_math_3",
+            "parameters": {
+                "op": 17,
+                "default_in1": 0.0,
+                "clamp": false
+            },
+            "x": -1565.75708,
+            "y": 1001.095215
+        },
+        {
+            "type": "dirt_tiler_2",
+            "parameters": {
+                "overlap": 2.0,
+                "select_inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 0.0,
+                "scale": 0.7,
+                "value": 0.86,
+                "variations": false,
+                "d_scale": 1.0,
+                "seed": 0.7047870000824332
+            },
+            "x": -1148.00708,
+            "y": 570.928589
+        },
+        {
+            "type": "dirt_tiler_3",
+            "parameters": {
+                "overlap": 2.0,
+                "select_inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 0.0,
+                "scale": 0.7,
+                "value": 0.86,
+                "variations": false,
+                "d_scale": 1.0,
+                "seed": 0.008811000036075711
+            },
+            "x": -1168.25708,
+            "y": 978.428589
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -839.75708,
+            "y": 757.428589
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.41,
+                "op": 2
+            },
+            "x": -822.75708,
+            "y": 976.428589
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 2048,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -99.24292,
+            "y": 682.355774
+        },
+        {
+            "type": "dirt_tiler_5",
+            "parameters": {
+                "tx": 128.0,
+                "ty": 128.0,
+                "overlap": 2.0,
+                "select_inputs": 0,
+                "scale_x": 0.004,
+                "scale_y": 0.024,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.53,
+                "value": 0.86,
+                "variations": false,
+                "seed": 0.2215309999883175
+            },
+            "x": -1162.04834,
+            "y": 2428.061279
+        },
+        {
+            "type": "shape",
+            "parameters": {
+                "edge": 1.0,
+                "radius": 0.6,
+                "shape": 1,
+                "sides": 4.0
+            },
+            "x": -1698.54834,
+            "y": 2330.061279
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.24,
+                "op": 2
+            },
+            "x": -873.54834,
+            "y": 2374.061279
+        },
+        {
+            "type": "rotate",
+            "parameters": {
+                "cx": 0.0,
+                "cy": 0.0,
+                "rotate": 45.0
+            },
+            "x": -1442.54834,
+            "y": 2496.061279
+        },
+        {
+            "type": "dirt_tiler_4",
+            "parameters": {
+                "overlap": 2.0,
+                "select_inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 0.0,
+                "scale": 0.7,
+                "value": 0.86,
+                "variations": false,
+                "d_scale": 1.0,
+                "seed": 0.7047870000824332
+            },
+            "x": -1162.04834,
+            "y": 1532.061279
+        },
+        {
+            "type": "dirt_tiler_6",
+            "parameters": {
+                "overlap": 2.0,
+                "select_inputs": 0,
+                "fixed_offset": 0.0,
+                "offset": 1.0,
+                "rotate": 180.0,
+                "scale": 0.7,
+                "value": 0.86,
+                "variations": false,
+                "d_scale": 1.0,
+                "seed": 0.008811000036075711
+            },
+            "x": -1151.04834,
+            "y": 1959.061279
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 0
+            },
+            "x": -824.54834,
+            "y": 1597.061279
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.32,
+                "op": 2
+            },
+            "x": -583.54834,
+            "y": 1784.061279
+        },
+        {
+            "type": "math",
+            "parameters": {
+                "clamp": false,
+                "default_in1": 0.0,
+                "default_in2": 0.0,
+                "op": 1
+            },
+            "x": -825.54834,
+            "y": 1802.061279
+        },
+        {
+            "type": "switch_grayscale",
+            "parameters": {
+                "source": 0
+            },
+            "x": -97.75708,
+            "y": 507.428589
+        }
+    ],
+    "links": [
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 12,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 23,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 12,
+            "source_slot": 0,
+            "sink_node": 23,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 23,
+            "source_slot": 0,
+            "sink_node": 13,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 13,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 14,
+            "source_slot": 0,
+            "sink_node": 16,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 15,
+            "source_slot": 0,
+            "sink_node": 17,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 17,
+            "source_slot": 0,
+            "sink_node": 14,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 0,
+            "sink_node": 18,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 15,
+            "source_slot": 0,
+            "sink_node": 19,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 18,
+            "source_slot": 0,
+            "sink_node": 20,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 19,
+            "source_slot": 0,
+            "sink_node": 20,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 20,
+            "source_slot": 0,
+            "sink_node": 22,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 16,
+            "source_slot": 0,
+            "sink_node": 22,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 22,
+            "source_slot": 0,
+            "sink_node": 21,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 21,
+            "source_slot": 0,
+            "sink_node": 23,
+            "sink_slot": 2
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Type",
+            "default": 0,
+            "configurations": [
+                {
+                    "label": "Dirt 1",
+                    "values": [
+                        {
+                            "node": 23,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "Dirt 2",
+                    "values": [
+                        {
+                            "node": 23,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "label": "Dirt 3",
+                    "values": [
+                        {
+                            "node": 23,
+                            "parameter": "source",
+                            "value": 2
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "d_scale",
+            "label": "Scale",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "d_scale"
+                },
+                {
+                    "node": 4,
+                    "parameter": "d_scale"
+                },
+                {
+                    "node": 9,
+                    "parameter": "d_scale"
+                },
+                {
+                    "node": 10,
+                    "parameter": "d_scale"
+                },
+                {
+                    "node": 18,
+                    "parameter": "d_scale"
+                },
+                {
+                    "node": 19,
+                    "parameter": "d_scale"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 13,
+                    "parameter": "size"
+                }
+            ]
+        }
+    ]
+}
