@@ -453,6 +453,7 @@ above; generated descriptor text and group assets are not counted.
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
 | T6 | D7a | `composer.cpp`, `compose_node.*`, `test_variation.cpp` (goldens) | M | `sonnet` | - |
 | N21 | Controlled variations | stem `variations` (existing file) | M | `sonnet` | T6 |
+| K2a | K2's fixes: refusal tests of cross-slot links in `texture_graph_smoke_test.py` (sdf2d -> f, fill -> rgb, f -> sdf2d, and a load of a file holding one); load paths name the refusal ("incompatible pin types", not "refused (cycle?)": `graph_serialization.hpp`, `usd.cpp`); USD save and load name a link's source pin by index, not by the type-derived pin name two outputs share (`usd.cpp` ~1344, ~1759) | `scripts/texture_graph_smoke_test.py`, `src/editor/graph_editor/graph_serialization.hpp`, `src/editor/parsers/usd.cpp` | S | `sonnet` | - |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16, N5, T4 |
@@ -472,7 +473,7 @@ at most two coders at once):
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
 | 13 | E6 | - | K2 |
-| 14 | - | T6 | |
+| 14 | K2a | T6 | |
 | 15 | E7 | N21 | |
 | 16 | N15 | N16 | K3 |
 | 17 | N17 | N18 | |
@@ -653,7 +654,9 @@ in one commit, before the units it gates.
 Built: H1 - H5, T1 - T5, K1 with its fixes K1a - K1c, E1 - E5, N1 - N13, G1 (190
 node types; the per-node check passes 447 of 447 and the smoke test 651
 of 651 on the Metal headless tree before N5; the stems of N5 - N13 pass
-their checks). Next: E6 (lane A), T6 (lane B) and the K2 review, all running; then
+their checks). K2 passed with four should-fix findings: T6 takes the variation test
+gaps and a sampler-source type guard, K2a the rest. Next: E6 (lane A)
+and T6 (lane B), both running; then
 N21 port the controlled variation (D7a), then the lanes from
 step 15; T5 has every dependency met and can start beside
 them. Open points for the user, not blocking: leaving a group asset open in
