@@ -138,7 +138,7 @@ TEST(Inputs, function_form_emits_helper_once_and_substitutes_calls)
     const Shader_code shader_code = composer.compose(blur, 0);
 
     // Helper declared exactly once in defs, wrapping the upstream subtree
-    EXPECT_EQ(count_occurrences(shader_code.get_defs(), "float o2_input_source(vec2 uv, float _seed_variation_) {"), 1u);
+    EXPECT_EQ(count_occurrences(shader_code.get_defs(), "float o2_input_source(vec2 uv, float _seed_variation_, vec4 _controlled_variation_) {"), 1u);
     EXPECT_NE(shader_code.get_defs().find("float o1_0_0_f = p_o1_value;"), std::string::npos);
     EXPECT_NE(shader_code.get_defs().find("return o1_0_0_f;"), std::string::npos);
 
@@ -146,7 +146,7 @@ TEST(Inputs, function_form_emits_helper_once_and_substitutes_calls)
     // the inline code section
     EXPECT_EQ(
         shader_code.get_code(),
-        "float o2_0_0_f = 0.5 * (o2_input_source((uv), _seed_variation_) + o2_input_source((uv + vec2(0.01, 0.0)), _seed_variation_));\n"
+        "float o2_0_0_f = 0.5 * (o2_input_source((uv), _seed_variation_, _controlled_variation_) + o2_input_source((uv + vec2(0.01, 0.0)), _seed_variation_, _controlled_variation_));\n"
     );
 
     // Upstream uniform still registered

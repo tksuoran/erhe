@@ -112,7 +112,7 @@ TEST(Sampler_source, function_input_over_buffer_declares_one_binding)
     EXPECT_EQ(shader_code.get_samplers()[0].binding, 5);
 
     // The buffer is sampled inside the generated input helper function body.
-    EXPECT_NE(shader_code.get_defs().find("o21_input_source(vec2 uv, float _seed_variation_)"), std::string::npos)
+    EXPECT_NE(shader_code.get_defs().find("o21_input_source(vec2 uv, float _seed_variation_, vec4 _controlled_variation_)"), std::string::npos)
         << shader_code.get_defs();
     EXPECT_NE(shader_code.get_defs().find("texture(tex_5, (uv))"), std::string::npos)
         << shader_code.get_defs();

@@ -25,7 +25,7 @@ TEST(Assembly, golden_constant_color_byte_exact)
         fragment,
         "uniform vec4 p_o1_color = vec4(1.000000000, 1.000000000, 1.000000000, 1.000000000);\n"
         "void main() {\n"
-        "float _seed_variation_ = 0.0;\n"
+        "float _seed_variation_ = 0.0;\nvec4 _controlled_variation_ = vec4(0.0);\n"
         "vec2 uv = v_texcoord;\n"
         "vec4 o1_0_0_rgba = p_o1_color;\n"
         "out_color = o1_0_0_rgba;\n"

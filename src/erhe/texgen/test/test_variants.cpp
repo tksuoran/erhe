@@ -227,7 +227,7 @@ TEST(Variants, shared_upstream_across_function_and_inline_inputs_dedups_declarat
     EXPECT_EQ(seed_uniform_count, 1u);
 
     // A's input helper function defined exactly once.
-    EXPECT_EQ(count_occurrences(shader_code.get_defs(), "float o2_input_source(vec2 uv, float _seed_variation_) {"), 1u);
+    EXPECT_EQ(count_occurrences(shader_code.get_defs(), "float o2_input_source(vec2 uv, float _seed_variation_, vec4 _controlled_variation_) {"), 1u);
 }
 
 } // namespace erhe::texgen::test

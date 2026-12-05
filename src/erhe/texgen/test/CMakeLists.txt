@@ -14,6 +14,8 @@ add_executable(${_target}
     test_value_type.cpp
     test_variants.cpp
     test_variation.cpp
+    test_variation_nodes_glsl.hpp
+    test_variation_nodes.cpp
 )
 
 target_link_libraries(${_target}

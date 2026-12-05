@@ -95,13 +95,13 @@ with no std140 array-uniform layout or per-frame array upload.
 - `$input_name(expr)` -- samples the input at `expr`: inline form composes
   the upstream subtree with `$uv` rebound to `(expr)` (one redundant
   parenthesis level is collapsed); function form (input has `function` flag)
-  emits `o{id}_input_{name}(vec2 uv, float _seed_variation_)` into defs once
+  emits `o{id}_input_{name}(vec2 uv, float _seed_variation_, vec4 _controlled_variation_)` into defs once
   and substitutes a call.
   Unconnected inputs use the default expression with `$uv` rebound, wrapped in
   parentheses (unless already a single parenthesized group) so its precedence
   matches the connected path's atomic local; defaults are authored in the
   input's own type (no conversion). A function-form call is
-  `o{id}_input_{name}((expr), _seed_variation_)`. Type mismatches on connected inputs insert
+  `o{id}_input_{name}((expr), _seed_variation_, _controlled_variation_)`. Type mismatches on connected inputs insert
   the `Value_type` conversion expression.
   Cycles in the graph (self-binding or longer loops, inline or function-form)
   and pathologically deep chains are broken by an active-path guard / depth cap
@@ -163,24 +163,29 @@ globals and `$name` resolves to the array name, so the GLSL of Material Maker's 
 ## Variations
 
 Port of Material Maker's seed variation (`gen_shader.gd`
-`find_instance_functions`, `fix_instance_functions`, `replace_input`); the
-controlled variation (`$?1` - `$?4`) is not supported.
+`find_instance_functions`, `fix_instance_functions`, `replace_input`) and of the controlled variation, a `vec4` that travels the same way.
 - `_seed_variation_` is a float in scope wherever composed code runs: the
   entry point declares `float _seed_variation_ = 0.0;` first, and every input
   helper and every `instance` function takes it as its last parameter.
+- `_controlled_variation_` is a `vec4` that follows `_seed_variation_` everywhere: the entry point
+  declares `vec4 _controlled_variation_ = vec4(0.0);` after it, every input helper and `instance`
+  function takes it after `_seed_variation_`, and every call passes it on. `$?1` - `$?4` substitute
+  `_controlled_variation_.x` - `.w`; the text may also name `_controlled_variation_` directly.
 - `$seed` adds `fract(_seed_variation_)` to the seed uniform, so `$rnd` and
   everything else seeded follows the variation of the call it runs in.
 - Every function an `instance` stanza defines whose name contains `$name` or
-  `$(name)` gets `float _seed_variation_` appended to its parameters; every
-  call of it in `instance`, `code`, the outputs and the enum values gets the
-  `_seed_variation_` argument (a call followed by `{` is the definition).
-- `$in.variation(coord, seed)` calls input `in`'s helper with that seed
-  (`o{id}_input_in(coord, seed)`); `$in.variation(coord)` passes the current
-  `_seed_variation_` on. An input referenced this way anywhere in the
+  `$(name)` gets `float _seed_variation_, vec4 _controlled_variation_` appended to its parameters; every
+  call of it in `instance`, `code`, the outputs and the enum values gets both
+  arguments (a call followed by `{` is the definition).
+- `$in.variation(coord, seed, controlled)` calls input `in`'s helper with both
+  (`o{id}_input_in(coord, seed, controlled)`); `$in.variation(coord, seed)` and `$in.variation(coord)` pass
+  the current `_controlled_variation_` (and `_seed_variation_`) on. An input referenced this way anywhere in the
   descriptor is function-form. Unconnected, it is the default expression at
   `coord`. Any other suffix substitutes an error marker.
 - A buffer (sampler source) is rendered with its own entry point, so its
-  texture does not vary with the seed variation of the node that samples it.
+  texture does not vary with the variations of the node that samples it. A sampler source
+  `Compose_node` must be of a slot-0 type (`f`, `rgb`, `rgba`): `sdf2d` and `fill` have no sampler form,
+  and the constructor refuses them.
 - Deviations from Material Maker: empty parameter and argument lists get the
   seed without a leading comma; calls nested in the arguments of an instance
   function call are rewritten too; a definition's parameter list is matched
@@ -202,7 +207,7 @@ controlled variation (`$?1` - `$?4`) is not supported.
   always/never), de-duplicated globals, uniform declarations (plain
   `uniform float name = value;` by default; `Uniform_declaration_mode::none`
   when the caller declares a UBO block and sets the accessor prefix), defs,
-  then `void main() { float _seed_variation_ = 0.0; vec2 uv =
+  then `void main() { float _seed_variation_ = 0.0; vec4 _controlled_variation_ = vec4(0.0); vec2 uv =
   <uv_source_expression>; <code>;
   <output_variable> = <vec4 expr>; }`. Grayscale sinks wrap as
   `vec4(vec3(v), 1.0)`, rgb as `vec4(v, 1.0)`. An `sdf2d` or `fill` sink

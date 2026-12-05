@@ -80,6 +80,7 @@ Compose_node::Compose_node(const int id, const int sampler_binding, const Value_
     , m_sampler_binding   {sampler_binding}
     , m_sampler_type      {type}
 {
+    ERHE_VERIFY(value_type_slot(type) == 0); // sdf2d / fill have no sampler form (convert() cannot reach them)
 }
 
 auto Compose_node::is_sampler_source() const -> bool

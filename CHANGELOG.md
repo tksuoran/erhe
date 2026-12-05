@@ -9,6 +9,8 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::texgen`: the controlled variation: helpers and instance functions take `vec4 _controlled_variation_`; `$?1` - `$?4`; `$in.variation(coord, seed, controlled)`.
+  The sampler-source `Compose_node` constructor refuses an `sdf2d` or `fill` type.
 - `erhe::texgen`: `Parameter_kind::polygon_parameter`, `splines_parameter` and `lattice_parameter`; `Point_2d`, `Spline_point`;
   `Compose_node::set_polygon()`, `set_splines()` and `set_lattice()`; the point lists on `Parameter_descriptor` and `Parameter_value`.
 - `erhe::texgen`: `Value_type::sdf2d` and `Value_type::fill`; `value_type_slot()`, `is_link_compatible()`,

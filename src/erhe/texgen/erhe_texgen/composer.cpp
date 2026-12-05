@@ -215,7 +215,7 @@ public:
 
 // Port of Material Maker's find_instance_functions (gen_shader.gd): every
 // function defined in instance text whose name contains $name or $(name)
-// gets "float _seed_variation_" as its last parameter.
+// gets "float _seed_variation_, vec4 _controlled_variation_" as its last parameters.
 [[nodiscard]] auto find_instance_functions(const std::string& instance) -> Instance_functions
 {
     static const std::regex definition{R"((\w+)\s+(\w*\$(?:\(name\)\w*|name))\s*\(([^()]*)\)\s*\{)"};
@@ -230,7 +230,7 @@ public:
         const std::string parameters = match.str(3);
         rv.code += instance.substr(copied, static_cast<std::size_t>(match.position(0)) - copied);
         rv.code += fmt::format(
-            "{} {}({}{}float _seed_variation_) {{",
+            "{} {}({}{}float _seed_variation_, vec4 _controlled_variation_) {{",
             match.str(1), match.str(2), parameters, is_blank(parameters) ? "" : ", "
         );
         copied = static_cast<std::size_t>(match.position(0) + match.length(0));
@@ -240,7 +240,7 @@ public:
 }
 
 // Port of Material Maker's fix_instance_functions (gen_shader.gd): every call
-// of an instance function gets "_seed_variation_" as its last argument. A
+// of an instance function gets "_seed_variation_, _controlled_variation_" as its last arguments. A
 // call followed by '{' is the (already rewritten) definition and is skipped.
 [[nodiscard]] auto fix_instance_functions(const std::string& text, const std::vector<std::string>& functions) -> std::string
 {
@@ -274,7 +274,7 @@ public:
             }
             if ((next >= code.length()) || (code[next] != '{')) {
                 const bool no_arguments = is_blank(std::string_view{code}.substr(p + 1, close_position - p - 1));
-                code.insert(close_position, no_arguments ? "_seed_variation_" : ", _seed_variation_");
+                code.insert(close_position, no_arguments ? "_seed_variation_, _controlled_variation_" : ", _seed_variation_, _controlled_variation_");
             }
             location = p + 1; // calls nested in the arguments are fixed too
         }
@@ -691,7 +691,7 @@ private:
 
     [[nodiscard]] auto get_analysis(const Node_descriptor& descriptor) -> const Descriptor_analysis&;
 
-    // Applies replace_rnd, then appends _seed_variation_ to the calls of the instance functions.
+    // Applies replace_rnd, then appends the variation arguments to the calls of the instance functions.
     [[nodiscard]] auto prepare_template(
         const std::string&         text,
         int                        rnd_offset_base,
@@ -784,7 +784,10 @@ auto Compose_engine::replace_variables(
         }
         std::size_t variable_end{0};
         std::string variable{};
-        if (((dollar_position + 1) < head.length()) && (head[dollar_position + 1] == '(')) {
+        if (((dollar_position + 2) < head.length()) && (head[dollar_position + 1] == '?') && (head[dollar_position + 2] >= '1') && (head[dollar_position + 2] <= '4')) {
+            variable_end = dollar_position + 3;
+            variable     = head.substr(dollar_position + 1, 2);
+        } else if (((dollar_position + 1) < head.length()) && (head[dollar_position + 1] == '(')) {
             const std::size_t close_position = find_matching_parenthesis(head, dollar_position + 1);
             if (close_position == std::string::npos) {
                 variable_end = head.length();
@@ -873,19 +876,21 @@ auto Compose_engine::replace_input(
     const Input_descriptor& input_def  = descriptor.inputs[input_index];
     const Input_binding&    binding    = node.get_input(input_index);
 
-    // $input.variation(coordinate[, seed]): the helper call with that seed
-    // variation; without the seed argument the current one passes on.
+    // $input.variation(coordinate[, seed[, controlled]]): the helper call with that
+    // seed and controlled variation; an omitted one passes the current one on.
     const bool  is_variation = (suffix == "variation");
     std::string coordinate   = parameters;
     std::string variation_call_arguments{};
     if (is_variation) {
         const std::vector<std::string> arguments = split_parameters(parameters);
-        if (arguments.empty() || (arguments.size() > 2)) {
-            return fmt::format("(error: {}.variation takes a coordinate and a seed)", input_def.name);
+        if (arguments.empty() || (arguments.size() > 3)) {
+            return fmt::format("(error: {}.variation takes a coordinate, a seed and a controlled variation)", input_def.name);
         }
         coordinate = fmt::format("({})", arguments[0]);
         variation_call_arguments = fmt::format(
-            "{}, {}", arguments[0], (arguments.size() == 2) ? arguments[1] : std::string{"_seed_variation_"}
+            "{}, {}, {}", arguments[0],
+            (arguments.size() >= 2) ? arguments[1] : std::string{"_seed_variation_"},
+            (arguments.size() == 3) ? arguments[2] : std::string{"_controlled_variation_"}
         );
     } else if (!suffix.empty()) {
         return fmt::format("(error: unknown suffix {} for input {})", suffix, input_def.name);
@@ -925,7 +930,7 @@ auto Compose_engine::replace_input(
         if (is_variation) {
             return fmt::format("o{}_input_{}({})", node.get_id(), input_def.name, variation_call_arguments);
         }
-        return fmt::format("o{}_input_{}({}, _seed_variation_)", node.get_id(), input_def.name, parameters);
+        return fmt::format("o{}_input_{}({}, _seed_variation_, _controlled_variation_)", node.get_id(), input_def.name, parameters);
     }
     // Inline: compose the upstream subtree with uv bound to the sampling
     // coordinates and merge its accumulated pieces.
@@ -967,7 +972,7 @@ void Compose_engine::generate_input_function(
     );
     rv.append_defs(
         fmt::format(
-            "{} o{}_input_{}(vec2 uv, float _seed_variation_) {{\n{}    return {};\n}}\n",
+            "{} o{}_input_{}(vec2 uv, float _seed_variation_, vec4 _controlled_variation_) {{\n{}    return {};\n}}\n",
             glsl_type_name(input_def.type),
             node.get_id(),
             input_def.name,
@@ -1072,6 +1077,10 @@ auto Compose_engine::compose_node(
     scope.variables["time"]    = "elapsed_time";
     scope.variables["name"]    = genname;
     scope.variables["node_id"] = std::to_string(node.get_id());
+    scope.variables["?1"]      = "_controlled_variation_.x";
+    scope.variables["?2"]      = "_controlled_variation_.y";
+    scope.variables["?3"]      = "_controlled_variation_.z";
+    scope.variables["?4"]      = "_controlled_variation_.w";
     if (descriptor.uses_seed()) {
         const std::string seed_uniform_name = fmt::format("p_{}_seed", genname);
         const std::string seed_uniform      = register_uniform(
@@ -1324,7 +1333,7 @@ auto Composer::assemble_fragment(const Shader_code& shader_code) const -> std::s
         body += preview_function;
     }
     body += fmt::format("void {}() {{\n", m_options.function_name);
-    body += "float _seed_variation_ = 0.0;\n";
+    body += "float _seed_variation_ = 0.0;\nvec4 _controlled_variation_ = vec4(0.0);\n";
     body += fmt::format("vec2 uv = {};\n", m_options.uv_source_expression);
     body += shader_code.get_code();
     const std::string result_expression = to_preview(shader_code.get_output_expression(), shader_code.get_output_type());
