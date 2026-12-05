@@ -1,0 +1,183 @@
+{
+    "version": 1,
+    "label": "Fibers",
+    "category": "Patterns",
+    "stem": "groups_plain",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker fibers (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "transform",
+            "parameters": {
+                "mode": 1,
+                "rotate": 30.125,
+                "scale_x": 0.5,
+                "scale_y": 1.0,
+                "translate_x": 0.975,
+                "translate_y": 0.0
+            },
+            "x": -422.795074,
+            "y": 104.5
+        },
+        {
+            "type": "colorize",
+            "parameters": {
+                "gradient": {
+                    "interpolation": 1,
+                    "stops": [
+                        {
+                            "pos": 0.0,
+                            "color": [
+                                0.4375,
+                                0.4375,
+                                0.4375,
+                                1.0
+                            ]
+                        },
+                        {
+                            "pos": 1.0,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0,
+                                1.0
+                            ]
+                        }
+                    ]
+                }
+            },
+            "x": -396.795074,
+            "y": 44.5
+        },
+        {
+            "type": "bricks",
+            "parameters": {
+                "bevel": 0.1,
+                "columns": 4.0,
+                "corner": 0.0,
+                "mortar": 0.1,
+                "pattern": 0,
+                "repeat": 1.0,
+                "round": 0.0,
+                "row_offset": 0.5,
+                "rows": 1.0
+            },
+            "x": -674.752563,
+            "y": 17.5
+        },
+        {
+            "type": "fill_to_random_color3",
+            "parameters": {
+                "seed": -61325.0
+            },
+            "x": -674.752563,
+            "y": 97.5
+        },
+        {
+            "type": "pattern",
+            "parameters": {
+                "mix": 0,
+                "x_scale": 4.0,
+                "x_wave": 0,
+                "y_scale": 4.0,
+                "y_wave": 4
+            },
+            "x": -435.795074,
+            "y": -53.5
+        },
+        {
+            "type": "blend",
+            "parameters": {
+                "amount1": 1.0,
+                "blend_type1": 2
+            },
+            "x": -142.795074,
+            "y": 11.5
+        },
+        {
+            "type": "pattern",
+            "parameters": {
+                "mix": 0,
+                "x_scale": 4.0,
+                "x_wave": 0,
+                "y_scale": 4.0,
+                "y_wave": 4
+            },
+            "x": -435.795074,
+            "y": -154.5
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": 157.204926,
+            "y": -38.07143
+        }
+    ],
+    "links": [
+        {
+            "source_node": 2,
+            "source_slot": 1,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0.0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0.0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 1.0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Repeat",
+            "targets": [
+                {
+                    "node": 6,
+                    "parameter": "x_scale"
+                },
+                {
+                    "node": 2,
+                    "parameter": "columns"
+                },
+                {
+                    "node": 4,
+                    "parameter": "x_scale"
+                }
+            ]
+        }
+    ]
+}

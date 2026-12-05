@@ -1055,9 +1055,21 @@ BESPOKE_TYPES = ("output", "material_output", "buffer", "image", "group", "group
                  "iterate_begin", "iterate_end")
 
 
+class Inserted_output:
+    """An old output that erhe has as a chain: the newer node's slot, then an inserted node of erhe_type
+    (its input and output slots), whose output stands for the old output."""
+
+    def __init__(self, slot, erhe_type, input_slot=0, output_slot=0):
+        self.slot        = slot
+        self.erhe_type   = erhe_type
+        self.input_slot  = input_slot
+        self.output_slot = output_slot
+
+
 class Inner_map:
     """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames.
-    outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails."""
+    outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails.
+    A dict value is a slot, or an Inserted_output: the slot feeds an inserted node whose output is the old port."""
 
     def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None, values=None):
         self.erhe_type  = erhe_type
@@ -1081,8 +1093,8 @@ INNER_TYPES = {
     # transform.mmg: bool repeat; transform2.mmg: enum mode Clamp, Repeat, Extend. The code is the same (fract or clamp).
     "transform": Inner_map("transform", parameters={"repeat": "mode"}, values={"repeat": {False: 0, True: 1}}),
     # bricks.mmg outputs: x, random color, y, z, brick uv, corner uv, f. bricks3.mmg: x, brick fill, corner fill.
-    # Only x is the same node output; the random color is a fill_to_random_color of the fill and is not mapped.
-    "bricks": Inner_map("bricks", outputs={0: 0}),
+    # x is the same node output; the random color is a fill_to_random_color3 of the fill (bricks3's own workflow).
+    "bricks": Inner_map("bricks", outputs={0: 0, 1: Inserted_output(1, "fill_to_random_color3")}),
 }
 
 # Conversions of a linked parameter's value per target (D12, R11); the names and the exponent range mirror
@@ -1456,6 +1468,16 @@ class Group_converter:
             if slot is None:
                 if any((c["from"] == name) and (c["from_port"] == port) for c in self.data.get("connections", [])):
                     self.lack(mm_type, f"node {name}: output {port} of {mm_type}.mmg has no counterpart on erhe's {erhe_type}")
+                continue
+            if isinstance(slot, Inserted_output):
+                chain = len(self.nodes)
+                chain_parameters = {}
+                chain_model = self.model_of(self.erhe.source_mmg.get(slot.erhe_type) or slot.erhe_type)
+                self.write_seed(node, chain_model, chain_parameters)
+                self.add_node(slot.erhe_type, chain_parameters, node, offset=1)
+                self.links.append({"source_node": index, "source_slot": slot.slot, "sink_node": chain, "sink_slot": slot.input_slot})
+                self.out_map[(name, port)] = (chain, slot.output_slot)
+                self.out_types[(name, port)] = mm_outputs[port].get("type") if port < len(mm_outputs) else None
                 continue
             self.out_map[(name, port)] = (index, slot)
             if slot < len(mm_outputs):

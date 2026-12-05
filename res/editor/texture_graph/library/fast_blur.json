@@ -21,7 +21,7 @@
                 "size": 2048,
                 "format": "float16",
                 "filter": "linear",
-                "mipmap": true,
+                "mipmap": false,
                 "pause": false
             },
             "x": -183.0,
