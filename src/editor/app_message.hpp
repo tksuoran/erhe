@@ -201,6 +201,14 @@ class Graph_mesh_binding_changed_message
 {
 };
 
+// A lit program, caster form or pipeline variant a raymarched SDF draw requested failed to build
+// (doc/editor/geometry_nodes.md "Viewport preview"). Queued: the build runs on a worker.
+class Sdf_raymarch_draw_failed_message
+{
+public:
+    std::uint64_t source_hash{0};
+};
+
 // Published when a scene_root is first created and registered -- by the
 // scene.create startup command, or by loading a scene file. Global editor tools
 // that must live inside a scene (Hud, Hotbar, the OpenXR Headset_view) build

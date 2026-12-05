@@ -7,6 +7,8 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -57,6 +59,8 @@ public:
 // sdf_raymarch: a sink that publishes its input function and box to the owning
 // Graph_mesh, raymarched in the viewports at every scene node the graph controls
 // (doc/editor/geometry_nodes.md "Viewport preview"). Built in every configuration.
+class App_scenes;
+
 class Sdf_raymarch_node : public Geometry_graph_node
 {
 public:
@@ -68,6 +72,7 @@ public:
     void read_parameters (const nlohmann::json& in) override;
     [[nodiscard]] auto get_warnings() const -> std::vector<std::string> override;
     void on_removed_from_graph() override;
+    void capture_evaluation_state(const Geometry_graph_node& live) override;
 
     [[nodiscard]] static auto property_owner_type() -> erhe::property::Owner_type;
     [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
@@ -81,6 +86,10 @@ public:
     // both to the owning Graph_mesh; nothing when the shadow did not evaluate.
     void take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer);
 
+    // Main thread (Sdf_raymarch_draw_failed_message): a draw of the published input failed to build its
+    // program or pipeline variant; a ready status becomes compile_failed until the next publish.
+    void on_draw_failed(std::uint64_t source_hash);
+
     // Main thread: the name of the material each id shades with, the hosting scene's default
     // material for a null one ("" when there is none); get_geometry_graph reports them.
     [[nodiscard]] auto get_material_names() const -> std::vector<std::string>;
@@ -90,12 +99,14 @@ private:
     void publish();
     // The published material of the id, the hosting scene's default material for a null one.
     [[nodiscard]] auto get_effective_material(std::size_t index) const -> std::shared_ptr<erhe::primitive::Material>;
+    // Remakes the mixed-model warnings when a material's change serial moved since they were made.
+    void update_material_warnings() const;
     // The first id whose material's BxDF model differs from that of id 0, which shades every id
     // (doc/editor/geometry_nodes.md "Materials of the raymarched function").
-    [[nodiscard]] auto find_mixed_bxdf_index() const -> std::optional<std::size_t>;
-    // The warning for two ids whose normal textures decode differently: one program decodes the layout of
-    // the first material that binds a normal texture; none when they agree.
-    [[nodiscard]] auto get_mixed_normal_encoding_warning() const -> std::optional<std::string>;
+    [[nodiscard]] auto make_mixed_bxdf_warning() const -> std::optional<std::string>;
+    // Two ids whose normal textures decode differently: one program decodes the layout of the first
+    // material that binds a normal texture; none when they agree.
+    [[nodiscard]] auto make_mixed_normal_encoding_warning() const -> std::optional<std::string>;
 
     float                                     m_voxel_size{0.05f};
     bool                                      m_auto_box  {true};
@@ -105,6 +116,19 @@ private:
     Sdf_raymarch_source                       m_published;
     bool                                      m_evaluated {false};
     Sdf_raymarch_status                       m_status    {Sdf_raymarch_status::pending};
+    // Shadow side: the source hash the live node published (its draws' keys are prebuilt), and
+    // whether a lit program the run built for one of those keys failed.
+    std::uint64_t                             m_drawn_source_hash{0};
+    bool                                      m_lit_failed{false};
+    // By id, resolved at take_evaluated(): the published material, the scene's default for a null one.
+    std::array<std::shared_ptr<erhe::primitive::Material>, sdf_raymarch_material_count> m_effective_materials;
+    // The mixed-model warnings and the change serials of m_effective_materials they were made at.
+    mutable std::array<std::uint64_t, sdf_raymarch_material_count> m_warning_serials{};
+    mutable std::optional<std::string>        m_mixed_bxdf_warning;
+    mutable std::optional<std::string>        m_mixed_normal_warning;
 };
+
+// Main thread: on_draw_failed() of every sdf_raymarch node of the scenes' geometry graphs.
+void report_sdf_raymarch_draw_failure(App_scenes& app_scenes, std::uint64_t source_hash);
 
 }

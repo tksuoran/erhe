@@ -141,8 +141,12 @@ and a blue material: both colors cover pixels. 3. A base color edit of a linked
 material changes the image and adds no evaluation run (the editor.graph_editor
 trace lines "evaluating node"). 4. Adding a light changes the image once
 nothing is pending. 5. A mesh box between a shadow casting light and the SDF
-darkens pixels of the SDF. 6. An undone parameter edit gives the first image
-again. 7. A grid tree (sdf_function_from_grid, OpenVDB builds) draws lit. 8. A
+darkens pixels of the SDF. In 4 and 5 the SDF covers, after the change, within
+2 % of the pixels it covered before (a coverage render, shader_debug 37), so
+a vanished function does not pass. 6. An undone parameter edit gives the first
+image again, bit for bit: each render_scene_image is a fresh one-frame chain
+with no temporal effect, and the undo restores the source the cached program
+was built for. 7. A grid tree (sdf_function_from_grid, OpenVDB builds) draws lit. 8. A
 material with a base color texture (a glTF's uniform color PNG) shows
 the texture on the SDF: the image differs from the one without it, its mean
 color lies within 8 / 255 of the texture's, and binding adds no evaluation run.
@@ -1530,11 +1534,12 @@ LIT_CAMERA        = {"eye": [0.0, 0.4, 2.2], "target": [0.0, 0.0, 0.0], "fov_y_d
 LIT_SIZE          = (320, 240)
 LIT_COVERAGE_MODE = 37
 LIT_TOLERANCE     = 8.0 / 255.0
+LIT_COVERAGE_BAND = 0.02 # the SDF's covered pixels after a light or caster change, relative to before
 EVALUATING_LINE   = "Geometry_graph: evaluating node"
 LIT_POINT_LIGHT   = {"type": "point", "position": [1.5, 2.0, 2.0], "intensity": 20.0, "cast_shadow": False}
 
 
-def read_pfm(path):
+def read_pfm_values(path):
     """(width, height, flat tuple of RGB floats) of a render_scene_image linear render."""
     with open(path, "rb") as file:
         data = file.read()
@@ -1612,11 +1617,11 @@ class Lit_scene:
 
     def covered(self, name):
         """The covered pixels of a linear debug render (NaN is the background)."""
-        width, height, values = read_pfm(self.render(name, "linear", LIT_COVERAGE_MODE))
+        width, height, values = read_pfm_values(self.render(name, "linear", LIT_COVERAGE_MODE))
         return {(i % width, i // width) for i in range(width * height) if not math.isnan(values[i * 3])}
 
     def linear(self, name):
-        return read_pfm(self.render(name, "linear"))[2]
+        return read_pfm_values(self.render(name, "linear"))[2]
 
 
 def png_difference(first, second, threshold=0):
@@ -1637,6 +1642,14 @@ def png_difference(first, second, threshold=0):
 def evaluation_runs(offset):
     """The node evaluations (editor.graph_editor trace lines) the editor logged after the marker."""
     return log_text_after(offset).count(EVALUATING_LINE)
+
+
+def check_sdf_coverage(label, before, after):
+    """The SDF still covers the image after a change: its covered pixel count stays within the band."""
+    band = max(1, int(len(before) * LIT_COVERAGE_BAND))
+    print(f"  {label}: the SDF covers {len(before)} pixels before, {len(after)} after")
+    check(f"{label}: the SDF covers the image after the change (covered pixels within 2 % of before)",
+          (len(before) > 500) and (abs(len(after) - len(before)) <= band), f"before={len(before)} after={len(after)}")
 
 
 def lit_sphere_scene(editor, image_dir, name, shadow=False, light=True):
@@ -1741,12 +1754,15 @@ def lit_case_3_and_4_and_6(editor, image_dir):
     editor.wait_idle()
     # 4. A light added with nothing pending changes the image.
     before = scene.pixels("before_light.png")
+    before_covered = scene.covered("before_light_coverage.pfm")
     scene.light(type="spot", position=[-1.5, 1.0, 2.0], intensity=10.0, cast_shadow=False)
     scene.settle()
     after = scene.pixels("after_light.png")
+    after_covered = scene.covered("after_light_coverage.pfm")
     mean, count = png_difference(before, after)
     print(f"  lit 4: adding a light changes {count} pixels, mean difference {mean:.2f} / 255")
     check("lit 4: adding a light changes the image", (mean > 0.5) and (count > 200), f"mean={mean:.2f}/255 pixels={count}")
+    check_sdf_coverage("lit 4", before_covered, after_covered)
     # 6. An undone parameter edit gives the first image again.
     offset = log_offset()
     scene.graph.set_parameters(sphere, {"r": 0.3})
@@ -1760,6 +1776,7 @@ def lit_case_3_and_4_and_6(editor, image_dir):
     undone_mean, undone_count = png_difference(after, undone)
     print(f"  lit 6: the r edit changes {edit_count} pixels (mean {edit_mean:.2f}); after undo {undone_count} pixels differ (mean {undone_mean:.4f})")
     check("lit 6: the parameter edit changes the image", edit_count > 500, f"{edit_count} pixels")
+    # Exact: a fresh one-frame capture with no temporal effect, the same source and so the same cached program.
     check("lit 6: the undone edit gives the first image again", undone_count == 0, f"{undone_count} pixels differ, mean {undone_mean:.4f}/255")
 
 
@@ -1768,11 +1785,13 @@ def lit_case_5(editor, image_dir):
     editor.call("create_material", {"scene_name": scene.scene, "name": "lit case 5 box", "base_color": [0.5, 0.5, 0.5]})
     editor.wait_idle()
     free = scene.pixels("no_box.png")
+    free_covered = scene.covered("no_box_coverage.pfm")
     # On the line from the sphere to the light, outside the camera's view, so the box casts and is not seen.
     editor.call("create_shape", {"scene_name": scene.scene, "shape": "box", "name": "lit case 5 caster", "size": [0.5, 0.5, 0.5],
                                  "position": [1.0, 1.35, 1.35], "motion_mode": "none", "material_name": "lit case 5 box"})
     scene.settle()
     shadowed = scene.pixels("box.png")
+    shadowed_covered = scene.covered("box_coverage.pfm")
     darker = 0
     brighter = 0
     for row_a, row_b in zip(free, shadowed):
@@ -1784,6 +1803,7 @@ def lit_case_5(editor, image_dir):
                 brighter += 1
     print(f"  lit 5: the box darkens {darker} pixels and brightens {brighter}")
     check("lit 5: a mesh box between the light and the SDF shadows it", (darker > 200) and (brighter < (darker // 10)), f"darker={darker} brighter={brighter}")
+    check_sdf_coverage("lit 5", free_covered, shadowed_covered)
 
 
 def lit_case_7(editor, image_dir):

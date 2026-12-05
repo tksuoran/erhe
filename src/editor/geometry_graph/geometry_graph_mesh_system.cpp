@@ -27,6 +27,34 @@
 
 namespace editor {
 
+namespace {
+
+void make_material_key(const Sdf_raymarch_source& source, Sdf_raymarch_material_key& out)
+{
+    std::array<const erhe::primitive::Material*, sdf_raymarch_material_count> materials{};
+    for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+        materials[i]   = source.materials[i].get();
+        out.serials[i] = (materials[i] != nullptr) ? materials[i]->get_change_serial() : 0u;
+    }
+    out.key = erhe::scene_renderer::make_sdf_raymarch_key(
+        erhe::scene_renderer::Shader_key{},
+        std::span<const erhe::primitive::Material* const>{materials}
+    );
+}
+
+[[nodiscard]] auto is_material_key_current(const Sdf_raymarch_source& source, const Sdf_raymarch_material_key& material_key) -> bool
+{
+    for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+        const erhe::primitive::Material* const material = source.materials[i].get();
+        if (((material != nullptr) ? material->get_change_serial() : 0u) != material_key.serials[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // anonymous namespace
+
 Geometry_graph_mesh_system::Geometry_graph_mesh_system(
     App_message_bus* const              app_message_bus,
     erhe::scene_renderer::Material_set& material_set
@@ -184,6 +212,7 @@ void Geometry_graph_mesh_system::release(Geometry_graph_mesh_entry& entry)
     if (!entry.sdf_raymarch_sources.empty()) {
         entry.sdf_raymarch_sources.clear();
         entry.sdf_raymarch_material_slots.clear();
+        entry.sdf_raymarch_material_keys.clear();
         m_material_set.release_object_materials(static_cast<uint64_t>(entry.material_object_key.get_id()));
         --m_sdf_raymarch_entry_count;
         release_sdf_shadow_observers(entry);
@@ -258,6 +287,7 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(
     const uint64_t object_key = static_cast<uint64_t>(entry.material_object_key.get_id());
     entry.sdf_raymarch_sources.clear();
     entry.sdf_raymarch_material_slots.clear();
+    entry.sdf_raymarch_material_keys.clear();
     if (!has_inputs) {
         m_material_set.release_object_materials(object_key);
         release_sdf_shadow_observers(entry);
@@ -295,6 +325,7 @@ void Geometry_graph_mesh_system::apply_sdf_raymarch(
             ERHE_VERIFY(slot.has_value()); // a member since the sync above
             slots[i] = slot.value();
         }
+        make_material_key(*source, entry.sdf_raymarch_material_keys.emplace_back());
     }
     m_material_scratch.clear();
 }
@@ -313,13 +344,13 @@ auto Geometry_graph_mesh_system::are_records_written(const std::array<std::uint3
     return true;
 }
 
-void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const
+void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out)
 {
     out.clear();
     if (m_sdf_raymarch_entry_count == 0) {
         return;
     }
-    for (const std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
+    for (std::pair<erhe::scene::Node* const, Geometry_graph_mesh_entry>& entry : m_entries) {
         if ((entry.first == nullptr) || entry.second.sdf_raymarch_sources.empty() || !entry.first->is_visible()) {
             continue;
         }
@@ -328,23 +359,22 @@ void Geometry_graph_mesh_system::collect_sdf_raymarch_draws(const Sdf_raymarch_r
         for (std::size_t source_index = 0, end = sources.size(); source_index < end; ++source_index) {
             const std::shared_ptr<const Sdf_raymarch_source>&             source = sources[source_index];
             const std::array<std::uint32_t, sdf_raymarch_material_count>& slots  = entry.second.sdf_raymarch_material_slots[source_index];
+            // are_records_written() reads one slot entry per material, no scan.
             if (!renderer.is_viewport_drawable(*source) || !are_records_written(slots)) {
                 continue;
             }
-            // The material axes on the main thread, which edits the materials; the render phase adds the view's.
-            std::array<const erhe::primitive::Material*, sdf_raymarch_material_count> materials{};
-            for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
-                materials[i] = source->materials[i].get();
+            // A texture rebake and Material assignment move the change serial with no observer call, so the
+            // serials are compared here (8 integer compares); the key is made again only when one moved.
+            Sdf_raymarch_material_key& material_key = entry.second.sdf_raymarch_material_keys[source_index];
+            if (!is_material_key_current(*source, material_key)) {
+                make_material_key(*source, material_key);
             }
             out.push_back(
                 Sdf_raymarch_draw{
                     .world_from_local = world_from_local,
                     .source           = source,
                     .material_slots   = slots,
-                    .material_key     = erhe::scene_renderer::make_sdf_raymarch_key(
-                        erhe::scene_renderer::Shader_key{},
-                        std::span<const erhe::primitive::Material* const>{materials}
-                    )
+                    .material_key     = material_key.key
                 }
             );
         }

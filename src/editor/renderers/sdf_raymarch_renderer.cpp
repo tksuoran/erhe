@@ -1,4 +1,5 @@
 #include "renderers/sdf_raymarch_renderer.hpp"
+#include "app_message_bus.hpp"
 #include "editor_log.hpp"
 
 #include "renderers/composition_pass.hpp"
@@ -29,6 +30,7 @@
 #include "erhe_sdf/sdf_function.hpp"
 #include "erhe_task/task.hpp"
 #include "erhe_utility/thread_roles.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -159,6 +161,13 @@ constexpr int c_cap_max_steps  = 768;
     const erhe::scene_renderer::Shader_key& environment_key
 ) -> erhe::scene_renderer::Shader_key
 {
+    using erhe::scene_renderer::Shader_bool;
+    using erhe::scene_renderer::Shader_int;
+    // The axes make_sdf_raymarch_key() forces off; the OR below would turn them back on.
+    ERHE_VERIFY(environment_key.get(Shader_int::SPECULAR_ANTI_ALIASING) == 0u);
+    ERHE_VERIFY(environment_key.get(Shader_int::OVERDRAW)               == 0u);
+    ERHE_VERIFY(environment_key.get(Shader_int::SHADER_MULTIVIEW_COUNT) == 0u);
+    ERHE_VERIFY(!environment_key.get(Shader_bool::FLAT_DRAW_COLOR));
     erhe::scene_renderer::Shader_key key = material_key;
     key.bool_mask |= environment_key.bool_mask;
     for (std::size_t i = 0, end = key.int_values.size(); i < end; ++i) {
@@ -228,13 +237,15 @@ Sdf_raymarch_renderer::Sdf_raymarch_renderer(
     erhe::scene_renderer::Mesh_memory&          mesh_memory,
     erhe::scene_renderer::Program_interface&    program_interface,
     erhe::scene_renderer::Scene_pass_resources& pass_resources,
-    tf::Executor&                               executor
+    tf::Executor&                               executor,
+    App_message_bus&                            app_message_bus
 )
     : m_device           {device}
     , m_mesh_memory      {mesh_memory}
     , m_program_interface{program_interface}
     , m_pass_resources   {pass_resources}
     , m_executor         {executor}
+    , m_app_message_bus  {app_message_bus}
     , m_parameters_block{
         device,
         erhe::graphics::Shader_resource::Block_create_info{
@@ -349,21 +360,27 @@ void Sdf_raymarch_renderer::compile_thumbnail(const Sdf_raymarch_input& input)
     );
 }
 
-void Sdf_raymarch_renderer::compile_viewport(const Sdf_raymarch_input& input)
+auto Sdf_raymarch_renderer::compile_viewport(const Sdf_raymarch_input& input, const std::uint64_t drawn_source_hash) -> bool
 {
     ERHE_PROFILE_FUNCTION();
 
     if (get_refusal(input) != Sdf_raymarch_status::ready) {
-        return;
+        return true;
     }
     std::vector<erhe::scene_renderer::Shader_key> shader_keys;
     {
         const std::lock_guard<std::mutex> lock{m_cache_mutex};
-        shader_keys = m_drawn_keys;
+        for (const Drawn_key& drawn_key : m_drawn_keys) {
+            if (drawn_key.source_hash == drawn_source_hash) {
+                shader_keys.push_back(drawn_key.shader_key);
+            }
+        }
     }
+    bool all_valid = true;
     for (const erhe::scene_renderer::Shader_key& shader_key : shader_keys) {
-        static_cast<void>(compile_lit(input, shader_key));
+        all_valid = compile_lit(input, shader_key)->valid && all_valid;
     }
+    return all_valid;
 }
 
 auto Sdf_raymarch_renderer::compile_lit(const Sdf_raymarch_input& input, const erhe::scene_renderer::Shader_key& shader_key) -> const Sdf_raymarch_program*
@@ -558,19 +575,29 @@ auto Sdf_raymarch_renderer::resolve_draw(
     const std::shared_ptr<const Sdf_raymarch_input>& input,
     const Variant_key&                               key,
     const std::uint64_t                              frame_index
-) -> erhe::graphics::Render_pipeline*
+) -> Resolved_draw
 {
     const Sdf_raymarch_program* const program = find_drawn_program(key.program, frame_index);
     if ((program != nullptr) && !program->valid) {
-        return nullptr; // failed to build; never requested again
+        return Resolved_draw{.pipeline = nullptr, .failed = true}; // never requested again
     }
     if (program != nullptr) {
         erhe::graphics::Render_pipeline* const pipeline = find_variant(*program, key.format, key.front_face_flip);
         if (pipeline != nullptr) {
-            return pipeline;
+            return Resolved_draw{.pipeline = pipeline, .failed = false};
         }
     }
     return request_variant(input, key);
+}
+
+void Sdf_raymarch_renderer::report_draw_failure(const std::uint64_t source_hash)
+{
+    m_app_message_bus.sdf_raymarch_draw_failed.queue_message(Sdf_raymarch_draw_failed_message{.source_hash = source_hash});
+}
+
+void Sdf_raymarch_renderer::set_failed_draw_sink(std::vector<std::uint64_t>* const sink)
+{
+    m_failed_draw_sink = sink;
 }
 
 auto Sdf_raymarch_renderer::find_drawn_program(const Lit_key& key, const std::uint64_t frame_index) -> const Sdf_raymarch_program*
@@ -581,8 +608,9 @@ auto Sdf_raymarch_renderer::find_drawn_program(const Lit_key& key, const std::ui
         m_drawn_keys.clear();
         m_drawn_keys_frame = frame_index;
     }
-    if (std::find(m_drawn_keys.begin(), m_drawn_keys.end(), key.shader_key) == m_drawn_keys.end()) {
-        m_drawn_keys.push_back(key.shader_key);
+    const Drawn_key drawn_key{.source_hash = key.source_hash, .shader_key = key.shader_key};
+    if (std::find(m_drawn_keys.begin(), m_drawn_keys.end(), drawn_key) == m_drawn_keys.end()) {
+        m_drawn_keys.push_back(drawn_key);
     }
     const std::unordered_map<Lit_key, Sdf_raymarch_program, Lit_key_hash>::const_iterator it = m_lit_programs.find(key);
     return (it != m_lit_programs.end()) ? &it->second : nullptr;
@@ -601,7 +629,11 @@ auto Sdf_raymarch_renderer::request_caster_program(
     if (!m_device.supports_worker_contexts()) {
         // No worker to hand it to (OpenGL without a window): built in place.
         const Sdf_raymarch_program* const program = compile_lit(*input, key.shader_key);
-        return program->valid ? Caster_program_state::ready : Caster_program_state::failed;
+        if (!program->valid) {
+            report_draw_failure(key.source_hash);
+            return Caster_program_state::failed;
+        }
+        return Caster_program_state::ready;
     }
     const Variant_key variant_key{.program = key, .format = {}, .front_face_flip = erhe::graphics::Front_face_flip::disabled};
     {
@@ -617,7 +649,7 @@ auto Sdf_raymarch_renderer::request_caster_program(
     return Caster_program_state::pending;
 }
 
-auto Sdf_raymarch_renderer::request_variant(const std::shared_ptr<const Sdf_raymarch_input>& input, const Variant_key& key) -> erhe::graphics::Render_pipeline*
+auto Sdf_raymarch_renderer::request_variant(const std::shared_ptr<const Sdf_raymarch_input>& input, const Variant_key& key) -> Resolved_draw
 {
     {
         const std::lock_guard<std::mutex> lock{m_cache_mutex};
@@ -629,12 +661,12 @@ auto Sdf_raymarch_renderer::request_variant(const std::shared_ptr<const Sdf_raym
             m_viewport_formats.push_back(key.format);
         }
         if (std::any_of(m_failed_variants.begin(), m_failed_variants.end(), [&key](const Variant_key& entry) -> bool { return entry.is_same(key); })) {
-            return nullptr;
+            return Resolved_draw{.pipeline = nullptr, .failed = true};
         }
         if (m_device.supports_worker_contexts()) {
             ++m_skipped_draw_count;
             if (std::any_of(m_pending_variants.begin(), m_pending_variants.end(), [&key](const Variant_key& entry) -> bool { return entry.is_same(key); })) {
-                return nullptr;
+                return Resolved_draw{};
             }
             m_pending_variants.push_back(key);
         }
@@ -645,14 +677,17 @@ auto Sdf_raymarch_renderer::request_variant(const std::shared_ptr<const Sdf_raym
         erhe::graphics::Render_pipeline* const pipeline = program->valid ? create_variant(*program, key.format, key.front_face_flip) : nullptr;
         if (pipeline == nullptr) {
             log_graph_editor->warn("Sdf_raymarch_renderer: lit pipeline variant is not valid (source hash {:016x})", key.program.source_hash);
-            const std::lock_guard<std::mutex> lock{m_cache_mutex};
-            m_failed_variants.push_back(key);
+            {
+                const std::lock_guard<std::mutex> lock{m_cache_mutex};
+                m_failed_variants.push_back(key);
+            }
+            report_draw_failure(key.program.source_hash);
         }
-        return pipeline;
+        return Resolved_draw{.pipeline = pipeline, .failed = (pipeline == nullptr)};
     }
     // The executor is drained at shutdown before the renderer and its program entries are destroyed.
     erhe::task::spawn(m_executor, [this, input, key]() { build_variant(*input, key); });
-    return nullptr;
+    return Resolved_draw{};
 }
 
 void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_input& input, const Variant_key& key)
@@ -675,15 +710,20 @@ void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_input& input, const
         std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count(),
         failed ? ", failed" : ""
     );
-    const std::lock_guard<std::mutex> lock{m_cache_mutex};
-    std::erase_if(
-        m_pending_variants,
-        [&key](const Variant_key& entry) -> bool {
-            return entry.is_same(key);
+    {
+        const std::lock_guard<std::mutex> lock{m_cache_mutex};
+        std::erase_if(
+            m_pending_variants,
+            [&key](const Variant_key& entry) -> bool {
+                return entry.is_same(key);
+            }
+        );
+        if (failed) {
+            m_failed_variants.push_back(key);
         }
-    );
+    }
     if (failed) {
-        m_failed_variants.push_back(key);
+        report_draw_failure(key.program.source_hash);
     }
 }
 
@@ -734,14 +774,6 @@ auto Sdf_raymarch_renderer::prepare_viewport(Sdf_raymarch_source& source) -> Sdf
     const Sdf_raymarch_status refusal = get_refusal(input);
     if (refusal != Sdf_raymarch_status::ready) {
         return refusal;
-    }
-    {
-        const std::lock_guard<std::mutex> lock{m_cache_mutex};
-        for (const std::pair<const Lit_key, Sdf_raymarch_program>& entry : m_lit_programs) {
-            if ((entry.first.source_hash == input.program.source_hash) && !entry.second.valid) {
-                return Sdf_raymarch_status::compile_failed;
-            }
-        }
     }
     find_or_upload_buffer(input, source.buffer);
     return Sdf_raymarch_status::ready;
@@ -995,10 +1027,16 @@ void Sdf_raymarch_renderer::render_viewport(
             .format          = format,
             .front_face_flip = (determinant < 0.0f) ? erhe::graphics::Front_face_flip::enabled : erhe::graphics::Front_face_flip::disabled
         };
-        erhe::graphics::Render_pipeline* const pipeline = resolve_draw(draw.source->input, key, frame_index);
-        if (pipeline == nullptr) {
+        const Resolved_draw resolved = resolve_draw(draw.source->input, key, frame_index);
+        if (resolved.failed && (m_failed_draw_sink != nullptr)) {
+            if (std::find(m_failed_draw_sink->begin(), m_failed_draw_sink->end(), key.program.source_hash) == m_failed_draw_sink->end()) {
+                m_failed_draw_sink->push_back(key.program.source_hash);
+            }
+        }
+        if (resolved.pipeline == nullptr) {
             continue;
         }
+        erhe::graphics::Render_pipeline* const pipeline = resolved.pipeline;
 
         // The pass prologue once, at the first draw; the SDF blocks then take the glyph, primitive and cube instance points.
         if (!pass_state.has_value()) {

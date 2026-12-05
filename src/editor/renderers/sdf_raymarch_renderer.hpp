@@ -41,6 +41,7 @@ namespace tf { class Executor; }
 
 namespace editor {
 
+class App_message_bus;
 class Render_context;
 class Sdf_raymarch_draw;
 
@@ -161,13 +162,15 @@ class Sdf_raymarch_renderer
 {
 public:
     // executor builds the lit programs and pipeline variants a draw requests; pass_resources is the
-    // prologue of the scene's color passes, which the viewport pass shares.
+    // prologue of the scene's color passes, which the viewport pass shares; app_message_bus takes
+    // Sdf_raymarch_draw_failed_message.
     Sdf_raymarch_renderer(
         erhe::graphics::Device&                     device,
         erhe::scene_renderer::Mesh_memory&          mesh_memory,
         erhe::scene_renderer::Program_interface&    program_interface,
         erhe::scene_renderer::Scene_pass_resources& pass_resources,
-        tf::Executor&                               executor
+        tf::Executor&                               executor,
+        App_message_bus&                            app_message_bus
     );
     ~Sdf_raymarch_renderer() noexcept;
 
@@ -181,17 +184,17 @@ public:
     void compile_thumbnail(const Sdf_raymarch_input& input);
 
     // Any thread (the evaluation run): builds the lit program (or caster form) of the input for each shader
-    // key the viewport and shadow passes drew SDFs with in their latest frame that drew any, unless cached
-    // or refused.
-    void compile_viewport(const Sdf_raymarch_input& input);
+    // key the viewport and shadow passes drew the source drawn_source_hash with in their latest frame that
+    // drew any SDF, unless cached or refused; false when one of those programs failed.
+    [[nodiscard]] auto compile_viewport(const Sdf_raymarch_input& input, std::uint64_t drawn_source_hash) -> bool;
 
     // Main thread, outside the render phase: the status of the cached thumbnail program (pending when
     // there is none) and, when it is valid and reads one, gives the source its buffer, uploaded unless a
     // live one has its buffer_key.
     [[nodiscard]] auto prepare(Sdf_raymarch_source& source) -> Sdf_raymarch_status;
 
-    // Main thread, when a run publishes the input: the refusal, compile_failed when a lit program the run
-    // built for it failed, else ready with the buffer given as prepare() gives it.
+    // Main thread, when a run publishes the input: the refusal, else ready with the buffer given as
+    // prepare() gives it.
     [[nodiscard]] auto prepare_viewport(Sdf_raymarch_source& source) -> Sdf_raymarch_status;
 
     // Main thread (the composition prepare): the input is not refused and holds the buffer its program reads.
@@ -200,7 +203,8 @@ public:
     // Render phase, single-view pass: draws each function's box into the open render pass with the lit
     // program of its key (the draw's material key with environment_key's axes), inside a pass of the
     // scene pass resources begun with base. A draw whose program or pipeline variant does not exist yet
-    // is skipped and requested from a task.
+    // is skipped and requested from a task; a draw whose program or variant failed is skipped and its
+    // source hash added to the failed draw sink, when one is set.
     void render_viewport(
         const erhe::scene_renderer::Base_render_parameters& base,
         const erhe::scene_renderer::Shader_key&             environment_key,
@@ -220,6 +224,10 @@ public:
 
     // Render phase: counts the draws render_viewport() skipped for a program or variant still to be built.
     [[nodiscard]] auto get_skipped_draw_count() const -> std::uint64_t;
+
+    // Render phase: render_viewport() adds the source hash of each draw it skips for a failed program or
+    // variant to sink, once per hash, until it is set to null (render_scene_image's view).
+    void set_failed_draw_sink(std::vector<std::uint64_t>* sink);
 
     // Renders a thumbnail into level 0 of target (format_8_vec4_unorm) and rebuilds its mipmaps;
     // false when the program is not prepared and valid.
@@ -247,6 +255,24 @@ private:
     {
     public:
         [[nodiscard]] auto operator()(const Lit_key& key) const noexcept -> std::size_t;
+    };
+
+    // A shader key the viewport or shadow passes drew a source with.
+    class Drawn_key
+    {
+    public:
+        std::uint64_t                    source_hash{0};
+        erhe::scene_renderer::Shader_key shader_key{};
+
+        [[nodiscard]] auto operator==(const Drawn_key& other) const -> bool = default;
+    };
+
+    // A draw's pipeline, or why it has none.
+    class Resolved_draw
+    {
+    public:
+        erhe::graphics::Render_pipeline* pipeline{nullptr};
+        bool                             failed  {false}; // the program or the variant failed to build
     };
 
     class Variant_key
@@ -279,8 +305,10 @@ private:
     void find_or_upload_buffer        (const Sdf_raymarch_input& input, std::shared_ptr<const Sdf_raymarch_buffer>& buffer);
     [[nodiscard]] auto find_variant   (const Sdf_raymarch_program& program, const erhe::graphics::Render_pass_format& format, erhe::graphics::Front_face_flip front_face_flip) -> erhe::graphics::Render_pipeline*;
     [[nodiscard]] auto create_variant (const Sdf_raymarch_program& program, const erhe::graphics::Render_pass_format& format, erhe::graphics::Front_face_flip front_face_flip) -> erhe::graphics::Render_pipeline*;
-    [[nodiscard]] auto resolve_draw   (const std::shared_ptr<const Sdf_raymarch_input>& input, const Variant_key& key, std::uint64_t frame_index) -> erhe::graphics::Render_pipeline*;
-    [[nodiscard]] auto request_variant(const std::shared_ptr<const Sdf_raymarch_input>& input, const Variant_key& key) -> erhe::graphics::Render_pipeline*;
+    [[nodiscard]] auto resolve_draw   (const std::shared_ptr<const Sdf_raymarch_input>& input, const Variant_key& key, std::uint64_t frame_index) -> Resolved_draw;
+    [[nodiscard]] auto request_variant(const std::shared_ptr<const Sdf_raymarch_input>& input, const Variant_key& key) -> Resolved_draw;
+    // Any thread: a build a draw requested failed; the node that publishes the source shows it.
+    void report_draw_failure(std::uint64_t source_hash);
     void build_variant                (const Sdf_raymarch_input& input, const Variant_key& key);
 
     erhe::graphics::Device&                                 m_device;
@@ -288,6 +316,7 @@ private:
     erhe::scene_renderer::Program_interface&                m_program_interface;
     erhe::scene_renderer::Scene_pass_resources&             m_pass_resources;
     tf::Executor&                                           m_executor;
+    App_message_bus&                                        m_app_message_bus;
     std::string                                             m_fragment_text; // sdf_raymarch.frag, appended to the emitted source
     erhe::graphics::Shader_resource                         m_parameters_block;
     erhe::graphics::Shader_resource                         m_view_block;
@@ -311,16 +340,17 @@ private:
     std::unordered_map<std::uint64_t, Sdf_raymarch_program> m_thumbnail_programs; // keyed by source hash
     std::unordered_map<Lit_key, Sdf_raymarch_program, Lit_key_hash> m_lit_programs;
     // Under m_cache_mutex: the render pass formats the viewport pass met (a compile builds their unflipped
-    // variants), the shader keys the viewport and shadow passes drew SDFs with in frame m_drawn_keys_frame
-    // (their latest frame that drew any; compile_viewport() prebuilds them), the variants a task builds (a
+    // variants), the keys the viewport and shadow passes drew SDFs with in frame m_drawn_keys_frame
+    // (their latest frame that drew any; compile_viewport() prebuilds a source's), the variants a task builds (a
     // caster form's request is its program alone, with a default format), the variants that failed (never
     // requested again), and the draws skipped for a variant still to come.
     std::vector<erhe::graphics::Render_pass_format>         m_viewport_formats;
-    std::vector<erhe::scene_renderer::Shader_key>           m_drawn_keys;
+    std::vector<Drawn_key>                                  m_drawn_keys;
     std::uint64_t                                           m_drawn_keys_frame{0};
     std::vector<Variant_key>                                m_pending_variants;
     std::vector<Variant_key>                                m_failed_variants;
     std::uint64_t                                           m_skipped_draw_count{0};
+    std::vector<std::uint64_t>*                             m_failed_draw_sink{nullptr}; // render thread only
     // Keyed by buffer_key; main thread only. An entry expires with its last holder; expired ones are
     // pruned when a key is added.
     std::unordered_map<std::uint64_t, std::weak_ptr<const Sdf_raymarch_buffer>> m_buffers;

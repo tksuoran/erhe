@@ -28,6 +28,7 @@ void App_message_bus::update()
     kit_piece_connectors_changed.update();
     pvs_state_changed.update();
     graph_mesh_binding_changed.update();
+    sdf_raymarch_draw_failed.update();
 }
 
 }

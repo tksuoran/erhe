@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 
+#include "app_scenes.hpp"
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
@@ -10,6 +11,7 @@
 #include "erhe_primitive/material.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_sdf/sdf_function.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace editor {
 
@@ -32,7 +35,6 @@ const ImVec4 c_warning_color{1.0f, 0.5f, 0.2f, 1.0f};
 constexpr const char* c_wrong_dimension_text = "Input function needs a 3D function";
 constexpr const char* c_unbounded_text       = "Unbounded function, using the box";
 constexpr const char* c_too_small_text       = "Box smaller than the narrow band";
-constexpr const char* c_mixed_bxdf_imgui     = "Material %zu '%s' (%s) shades with the BxDF model of material 0 '%s' (%s)";
 constexpr std::size_t c_first_material_slot  = 1; // input slot of `material 0`, after the function pin
 
 } // anonymous namespace
@@ -163,8 +165,15 @@ void Sdf_raymarch_node::evaluate(Geometry_graph& graph)
     m_published = Sdf_raymarch_source{.input = make_sdf_raymarch_input(*function, plan.box, plan.band), .materials = materials};
     Sdf_raymarch_renderer* const renderer = graph.get_sdf_raymarch_renderer();
     if (renderer != nullptr) {
-        renderer->compile_viewport(*m_published.input);
+        m_lit_failed = !renderer->compile_viewport(*m_published.input, m_drawn_source_hash);
     }
+}
+
+void Sdf_raymarch_node::capture_evaluation_state(const Geometry_graph_node& live)
+{
+    const Sdf_raymarch_node* const live_node = dynamic_cast<const Sdf_raymarch_node*>(&live);
+    ERHE_VERIFY(live_node != nullptr);
+    m_drawn_source_hash = live_node->m_published.input ? live_node->m_published.input->program.source_hash : 0u;
 }
 
 void Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_renderer* renderer)
@@ -178,8 +187,40 @@ void Sdf_raymarch_node::take_evaluated(Sdf_raymarch_node& from, Sdf_raymarch_ren
     m_status    = Sdf_raymarch_status::pending;
     if (m_published.input && (renderer != nullptr)) {
         m_status = renderer->prepare_viewport(m_published);
+        if ((m_status == Sdf_raymarch_status::ready) && from.m_lit_failed) {
+            m_status = Sdf_raymarch_status::compile_failed;
+        }
     }
+    for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+        m_effective_materials[i] = get_effective_material(i);
+    }
+    m_warning_serials.fill(std::numeric_limits<std::uint64_t>::max()); // the next update remakes the warnings
     publish();
+}
+
+void Sdf_raymarch_node::on_draw_failed(const std::uint64_t source_hash)
+{
+    if (m_published.input && (m_published.input->program.source_hash == source_hash) && (m_status == Sdf_raymarch_status::ready)) {
+        m_status = Sdf_raymarch_status::compile_failed;
+    }
+}
+
+void report_sdf_raymarch_draw_failure(App_scenes& app_scenes, const std::uint64_t source_hash)
+{
+    for (const std::shared_ptr<Scene_root>& scene_root : app_scenes.get_scene_roots()) {
+        const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
+        if (!content_library) {
+            continue;
+        }
+        for (const std::shared_ptr<Graph_mesh>& graph_mesh : content_library->get_all<Graph_mesh>()) {
+            for (const std::shared_ptr<Geometry_graph_node>& node : graph_mesh->nodes()) {
+                Sdf_raymarch_node* const raymarch_node = dynamic_cast<Sdf_raymarch_node*>(node.get());
+                if (raymarch_node != nullptr) {
+                    raymarch_node->on_draw_failed(source_hash);
+                }
+            }
+        }
+    }
 }
 
 void Sdf_raymarch_node::publish()
@@ -201,23 +242,46 @@ auto Sdf_raymarch_node::get_effective_material(const std::size_t index) const ->
     return library ? library->get_default_material() : std::shared_ptr<erhe::primitive::Material>{};
 }
 
-auto Sdf_raymarch_node::find_mixed_bxdf_index() const -> std::optional<std::size_t>
+void Sdf_raymarch_node::update_material_warnings() const
 {
-    const std::shared_ptr<erhe::primitive::Material> reference = get_effective_material(0);
-    if (!reference) {
+    // A texture rebake and Material assignment move the change serial with no observer call, so the
+    // serials are compared here (8 integer compares); the warnings are made again only when one moved.
+    bool current = true;
+    for (std::size_t i = 0; i < sdf_raymarch_material_count; ++i) {
+        const std::uint64_t serial = m_effective_materials[i] ? m_effective_materials[i]->get_change_serial() : 0u;
+        if (serial != m_warning_serials[i]) {
+            m_warning_serials[i] = serial;
+            current = false;
+        }
+    }
+    if (current) {
+        return;
+    }
+    m_mixed_bxdf_warning   = make_mixed_bxdf_warning();
+    m_mixed_normal_warning = make_mixed_normal_encoding_warning();
+}
+
+auto Sdf_raymarch_node::make_mixed_bxdf_warning() const -> std::optional<std::string>
+{
+    const erhe::primitive::Material* const reference = m_effective_materials[0].get();
+    if (reference == nullptr) {
         return {};
     }
     const erhe::primitive::Bxdf_model reference_model = reference->get_bxdf_model();
     for (std::size_t i = 1; i < sdf_raymarch_material_count; ++i) {
-        const erhe::primitive::Material* material = m_published.materials[i] ? m_published.materials[i].get() : reference.get();
+        const erhe::primitive::Material* const material = m_effective_materials[i] ? m_effective_materials[i].get() : reference;
         if (material->get_bxdf_model() != reference_model) {
-            return i;
+            return fmt::format(
+                "Material {} '{}' ({}) shades with the BxDF model of material 0 '{}' ({})",
+                i, material->get_name(), erhe::primitive::c_str(material->get_bxdf_model()),
+                reference->get_name(), erhe::primitive::c_str(reference_model)
+            );
         }
     }
     return {};
 }
 
-auto Sdf_raymarch_node::get_mixed_normal_encoding_warning() const -> std::optional<std::string>
+auto Sdf_raymarch_node::make_mixed_normal_encoding_warning() const -> std::optional<std::string>
 {
     std::optional<std::size_t> first_index{};
     uint32_t                   first_encoding{0};
@@ -262,6 +326,8 @@ void Sdf_raymarch_node::on_removed_from_graph()
     Geometry_graph_node::on_removed_from_graph();
     // Re-insertion (undo) marks the node dirty, which publishes again.
     m_published = Sdf_raymarch_source{};
+    m_effective_materials = {};
+    m_warning_serials.fill(std::numeric_limits<std::uint64_t>::max());
     publish();
     const std::shared_ptr<Graph_mesh> owning_graph_mesh = get_owning_graph_mesh();
     if (owning_graph_mesh) {
@@ -295,19 +361,12 @@ void Sdf_raymarch_node::imgui()
     if (m_published.input && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
         ImGui::TextColored(c_warning_color, "%s", get_sdf_raymarch_status_text(m_status, *m_published.input));
     }
-    const std::optional<std::size_t> mixed_index = find_mixed_bxdf_index();
-    if (mixed_index.has_value()) {
-        const erhe::primitive::Material&                 mixed     = *m_published.materials[mixed_index.value()];
-        const std::shared_ptr<erhe::primitive::Material> reference = get_effective_material(0);
-        ImGui::TextColored(
-            c_warning_color, c_mixed_bxdf_imgui,
-            mixed_index.value(), mixed.get_name().c_str(), erhe::primitive::c_str(mixed.get_bxdf_model()),
-            reference->get_name().c_str(), erhe::primitive::c_str(reference->get_bxdf_model())
-        );
+    update_material_warnings();
+    if (m_mixed_bxdf_warning.has_value()) {
+        ImGui::TextColored(c_warning_color, "%s", m_mixed_bxdf_warning.value().c_str());
     }
-    const std::optional<std::string> normal_warning = get_mixed_normal_encoding_warning();
-    if (normal_warning.has_value()) {
-        ImGui::TextColored(c_warning_color, "%s", normal_warning.value().c_str());
+    if (m_mixed_normal_warning.has_value()) {
+        ImGui::TextColored(c_warning_color, "%s", m_mixed_normal_warning.value().c_str());
     }
 }
 
@@ -327,19 +386,12 @@ auto Sdf_raymarch_node::get_warnings() const -> std::vector<std::string>
     if (m_published.input && (m_status != Sdf_raymarch_status::ready) && (m_status != Sdf_raymarch_status::pending)) {
         warnings.emplace_back(get_sdf_raymarch_status_text(m_status, *m_published.input));
     }
-    const std::optional<std::size_t> mixed_index = find_mixed_bxdf_index();
-    if (mixed_index.has_value()) {
-        const erhe::primitive::Material&                 mixed     = *m_published.materials[mixed_index.value()];
-        const std::shared_ptr<erhe::primitive::Material> reference = get_effective_material(0);
-        warnings.push_back(fmt::format(
-            "Material {} '{}' ({}) shades with the BxDF model of material 0 '{}' ({})",
-            mixed_index.value(), mixed.get_name(), erhe::primitive::c_str(mixed.get_bxdf_model()),
-            reference->get_name(), erhe::primitive::c_str(reference->get_bxdf_model())
-        ));
+    update_material_warnings();
+    if (m_mixed_bxdf_warning.has_value()) {
+        warnings.push_back(m_mixed_bxdf_warning.value());
     }
-    std::optional<std::string> normal_warning = get_mixed_normal_encoding_warning();
-    if (normal_warning.has_value()) {
-        warnings.push_back(std::move(normal_warning.value()));
+    if (m_mixed_normal_warning.has_value()) {
+        warnings.push_back(m_mixed_normal_warning.value());
     }
     return warnings;
 }

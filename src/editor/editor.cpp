@@ -101,6 +101,7 @@
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/sdf_function_node.hpp"
+#include "geometry_graph/nodes/sdf_raymarch_node.hpp"
 #include "graph/graph_window.hpp"
 #include "graph_editor/graph_editor_palette_window.hpp"
 #include "graph/node_properties.hpp"
@@ -3633,7 +3634,8 @@ public:
                     *m_mesh_memory.get(),
                     *m_program_interface.get(),
                     *m_scene_pass_resources.get(),
-                    *m_foreground_executor.get()
+                    *m_foreground_executor.get(),
+                    *m_app_message_bus.get()
                 );
                 m_ray_trace_renderer = std::make_unique<Ray_trace_renderer>(
                     *m_graphics_device.get(),
@@ -4404,6 +4406,13 @@ public:
         m_items_removed_subscription = m_app_message_bus->items_removed.subscribe(
             [this](Items_removed_message& message) {
                 on_items_removed(message);
+            }
+        );
+        m_sdf_raymarch_draw_failed_subscription = m_app_message_bus->sdf_raymarch_draw_failed.subscribe(
+            [this](Sdf_raymarch_draw_failed_message& message) {
+                if (m_app_scenes) {
+                    report_sdf_raymarch_draw_failure(*m_app_scenes.get(), message.source_hash);
+                }
             }
         );
 
@@ -6034,6 +6043,7 @@ public:
     // is created or loaded. m_tools_attached_to_scene makes that happen exactly once.
     erhe::message_bus::Subscription<Scene_created_message> m_scene_created_subscription;
     erhe::message_bus::Subscription<Close_scene_message>   m_close_scene_subscription;
+    erhe::message_bus::Subscription<Sdf_raymarch_draw_failed_message> m_sdf_raymarch_draw_failed_subscription;
     erhe::message_bus::Subscription<Items_removed_message>   m_items_removed_subscription;
 
     // Scene-close leak watchdog state (see on_close_scene /

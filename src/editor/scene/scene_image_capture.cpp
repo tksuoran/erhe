@@ -442,6 +442,10 @@ void Scene_image_view::execute_rendergraph_node(erhe::graphics::Command_buffer& 
     }
 
     const std::uint64_t skipped_draw_count = (sdf_raymarch_renderer != nullptr) ? sdf_raymarch_renderer->get_skipped_draw_count() : 0u;
+    m_failed_sdf_draws.clear();
+    if (sdf_raymarch_renderer != nullptr) {
+        sdf_raymarch_renderer->set_failed_draw_sink(&m_failed_sdf_draws);
+    }
     if (m_forward_pass_timer != nullptr) {
         m_forward_pass_timer->begin(command_buffer);
     }
@@ -457,6 +461,9 @@ void Scene_image_view::execute_rendergraph_node(erhe::graphics::Command_buffer& 
         if (drive_wide_lines) {
             wide_line_renderer->end_frame();
         }
+    }
+    if (sdf_raymarch_renderer != nullptr) {
+        sdf_raymarch_renderer->set_failed_draw_sink(nullptr);
     }
     if (m_forward_pass_timer != nullptr) {
         m_forward_pass_timer->end(command_buffer);
@@ -592,6 +599,7 @@ void Scene_image_readback_node::execute_rendergraph_node(erhe::graphics::Command
     m_record.shadow_debug_light_index = m_view.get_shadow_debug_light_index();
     m_record.shadow_lights.assign(m_view.get_shadow_lights().begin(), m_view.get_shadow_lights().end());
     m_record.shadow_maps              = m_view.get_shadow_maps();
+    m_record.failed_sdf_draws.assign(m_view.get_failed_sdf_draws().begin(), m_view.get_failed_sdf_draws().end());
     m_record.frame                    = m_context.graphics_device->get_frame_index();
     m_record.state                    = Scene_image_capture_state::in_flight;
 }
@@ -776,6 +784,7 @@ auto Scene_image_capture::poll() -> Scene_image_capture_state
             m_shadow_debug_light_index = record.shadow_debug_light_index;
             m_shadow_lights            = record.shadow_lights;
             m_shadow_maps              = record.shadow_maps;
+            m_failed_sdf_draws         = record.failed_sdf_draws;
             m_rendered_frame           = record.frame;
         }
     );

@@ -1965,6 +1965,12 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         if (!lod_selection.is_null()) {
             result["lod_selection"] = std::move(lod_selection);
         }
+        // The raymarched functions the image lacks: their lit program or pipeline variant failed to build.
+        json failed_sdf_draws = json::array();
+        for (const std::uint64_t source_hash : m_scene_image_capture->get_failed_sdf_draws()) {
+            failed_sdf_draws.push_back(fmt::format("{:016x}", source_hash));
+        }
+        result["failed_sdf_draws"] = std::move(failed_sdf_draws);
         result["shadow_maps"]   = make_scene_image_shadow_maps_json(m_scene_image_capture->get_shadow_maps());
         result["shadow_lights"] = make_scene_image_shadow_lights_json(m_scene_image_capture->get_shadow_lights(), m_scene_image_capture->get_shadow_maps());
         if (path.has_parent_path()) {

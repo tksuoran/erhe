@@ -679,3 +679,5 @@ After each commit the orchestrator removes the done unit's row from
 - Extra-caster changes that forget only the passes their bounds reach
   (D13 forgets every pass).
 - SDF draws shaded clustered in every light mode (O5).
+- Lit program cache eviction (entries are never evicted; each topology
+  edit times each drawn key adds one).

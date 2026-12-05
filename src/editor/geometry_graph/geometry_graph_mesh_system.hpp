@@ -33,6 +33,14 @@ class Sdf_raymarch_renderer;
 // The mesh is ADOPTED when the node already holds one (a graph dropped onto an
 // existing mesh node) and created otherwise; the ghost mesh is always created
 // and owned here. The bake dictates the primitives of both from then on.
+// The make_sdf_raymarch_key() of one published source's materials and the change serials it was made at.
+class Sdf_raymarch_material_key
+{
+public:
+    erhe::scene_renderer::Shader_key                       key{};
+    std::array<std::uint64_t, sdf_raymarch_material_count> serials{};
+};
+
 class Geometry_graph_mesh_entry
 {
 public:
@@ -60,6 +68,8 @@ public:
     std::uint64_t                      applied_sdf_raymarch_revision{0};
     // Parallel to sdf_raymarch_sources: the forward Material_set slot of each material.
     std::vector<std::array<std::uint32_t, sdf_raymarch_material_count>> sdf_raymarch_material_slots;
+    // Parallel to sdf_raymarch_sources: made at apply, made again when a material's change serial moves.
+    std::vector<Sdf_raymarch_material_key> sdf_raymarch_material_keys;
     // The object key the sources' materials are members of the forward Material_set under; drawn
     // from the Item id counter, so it is no mesh's key.
     erhe::Unique_id<erhe::Item_base>   material_object_key;
@@ -107,8 +117,8 @@ public:
 
     // The composition prepare (M2, under item_host_mutex): clears out and adds a draw for every
     // drawable published function of a visible bound node whose material records the frame's
-    // Material_set::update() wrote.
-    void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out) const;
+    // Material_set::update() wrote; remakes a material key whose materials changed.
+    void collect_sdf_raymarch_draws(const Sdf_raymarch_renderer& renderer, std::vector<Sdf_raymarch_draw>& out);
 
     // The prepare phase (M2): clears out and adds a caster, with its world bounds, for every drawable
     // published function of a bound node that casts shadows (visible and, a Mesh node, shadow_cast).

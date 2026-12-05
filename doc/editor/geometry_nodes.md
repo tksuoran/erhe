@@ -169,7 +169,15 @@ DDGI and lightmap) and the scene's forward material set: it writes the
 `sdf_parameters` and `sdf_draw` records (`write_sdf_draw()`) to ring buffers
 bound after the pass prologue and draws the box, 36 vertices, once per
 function per view; a node transform with a zero
-scale is skipped. The draw rasterizes the box's back faces, with depth clamp
+scale is skipped. Three differences from the fill passes are deliberate. It
+binds the forward material set also when the fill passes draw through draw
+lists, since its draws carry forward set slots. It reads the views from
+`context.views` and the reverse depth, depth range and conventions from the
+scene view, the values `get_color_view_parameters()` packs for draw-list
+culling, which the SDF pass does not do. It takes the shader debug mode from
+`context.shader_debug`, not `prepared.shader_debug`, which only the
+draw-list path sets; the pass has no shader debug override, so the two
+agree. The draw rasterizes the box's back faces, with depth clamp
 where the device has it (`Device_info::use_depth_clamp`), so a box past the
 far plane still draws. The fragment marches the ray in the node's local space
 from the box entry point or the near plane, whichever is farther, so the near
@@ -177,13 +185,16 @@ plane cuts the shape, with the cut facing the camera; it discards a miss and
 writes the hit depth through the view's clip transform and depth range, so the
 shape and the scene meshes occlude each other. A multiview (headset) view does
 not draw it. A lit program is keyed by (source hash, `Shader_key`): the
-prepare phase computes the draw's material key
-(`make_sdf_raymarch_key()` over the materials) and the render phase adds
-the view's environment axes. A program's pipeline is one per render pass
+draw's material key (`make_sdf_raymarch_key()` over the materials) is
+made when the mesh system applies the sources and made again in the
+prepare phase when a material's change serial moved (a texture rebake and
+`Material` assignment move only the serial), and the render phase adds the
+view's environment axes, which hold no axis the material key forces off. A program's pipeline is one per render pass
 format and front face flip, and no thread of the render phase creates one:
 the renderer keeps, under its cache mutex, the formats its viewport pass
-met and the keys its latest SDF frame drew, and `compile_viewport()`
-prebuilds a new source for each of those keys and formats before it
+met and the (source hash, key) pairs its latest SDF frame drew, and
+`compile_viewport()` prebuilds a node's new source for each key the
+node's previous source was drawn with, in each of those formats, before it
 inserts the entry. A draw looks its pipeline up
 (`Base_render_pipeline::find_pipeline_for()`); on a miss it skips the draw,
 adds the format to the list and, unless the key (source hash, shader key,
@@ -191,7 +202,15 @@ format, flip) is already pending, adds the key to the pending list and spawns a 
 foreground executor that creates the pipeline and removes the key; a failed
 pipeline is recorded and never requested again. A draw waits until the frame's
 material set update has written the records of its slots
-(`Material_slot::recorded_serial`). A scene that holds only SDF functions
+(`Material_slot::recorded_serial`, one read per slot); a draw is held
+back only in a frame whose material set update ran before its sources were
+applied, and draws from the next frame on. A failure shows as the node's
+"Preview shader failed to compile" warning: at publish when a program the
+run prebuilt for a key the node drew failed, and later when a program,
+caster form or variant a draw requested fails (the task queues
+`Sdf_raymarch_draw_failed_message` and the node with that source hash turns
+from ready to failed until its next publish). A failure of a key the node no
+longer draws does not count. A scene that holds only SDF functions
 still resolves its lights (`Scene_render_settings::has_lit_content`). Adding
 or retyping a light under `Light_shading::loops` compiles each drawn
 function's lit program again (about 0.5 s per program in a Debug build on
@@ -213,7 +232,10 @@ contexts the draw creates the pipeline in place. The pending count is the
 `App_context::get_async_in_flight_count()`; the editor drains the executor
 at shutdown before the renderer goes. A `render_scene_image` view whose
 render skipped a draw this way renders again once nothing is pending, so the
-image holds the function; the deferred request counts a variant being built
+image holds the function; a draw skipped for a failed program or variant is
+listed by source hash in the reply's `failed_sdf_draws`, and a source the
+renderer refuses (no GLSL form, over capacity) is not drawn and shows as the
+node's warning; the deferred request counts a variant being built
 as progress, so a cold build longer than the MCP request timeout does not
 expire it. Its LOD capture is requested again for each
 frame it prepares while it waits, so the capture is the kept frame's. Each task logs the source hash, the flip and the
@@ -478,7 +500,8 @@ the voxel cap, undo / redo of a box edit and renders a smooth union.
 sphere against the mesh sphere (mean linear difference at most 8 / 255), two
 `sdf3d_color` materials, a base color edit and a texture binding that add no
 evaluation run (counted from the `editor.graph_editor` trace), an added
-light, a mesh box's shadow, an undone edit, a lit grid tree, and a glTF base
+light and a mesh box's shadow (each keeping the SDF's covered pixel count
+within 2 %), an undone edit (bit-identical), a lit grid tree, and a glTF base
 color texture whose mean linear color matches the texture within 8 / 255.
 
 ---

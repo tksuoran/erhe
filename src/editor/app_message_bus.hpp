@@ -58,6 +58,7 @@ public:
     erhe::message_bus::Message_bus<Scene_lighting_changed_message, queue> scene_lighting_changed;
     erhe::message_bus::Message_bus<Pvs_state_changed_message,      queue> pvs_state_changed;
     erhe::message_bus::Message_bus<Graph_mesh_binding_changed_message, queue> graph_mesh_binding_changed;
+    erhe::message_bus::Message_bus<Sdf_raymarch_draw_failed_message, queue> sdf_raymarch_draw_failed;
 };
 
 }

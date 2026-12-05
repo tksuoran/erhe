@@ -173,6 +173,9 @@ public:
     // Render phase: a render of the view skipped a raymarch draw whose pipeline variant a worker builds;
     // the view renders again once none is pending (doc/editor/geometry_nodes.md "Viewport preview").
     [[nodiscard]] auto is_waiting_for_raymarch_variants() const -> bool { return m_waiting_for_raymarch_variants; }
+    // Render phase, after the view rendered: the source hashes of the raymarch draws its render skipped
+    // for a failed program or pipeline variant (the image lacks those functions).
+    [[nodiscard]] auto get_failed_sdf_draws() const -> std::span<const std::uint64_t> { return m_failed_sdf_draws; }
 
     // Render phase, after the view rendered in the same frame: light slot
     // (Light_projection_transforms::index) the render resolved the shadow
@@ -224,6 +227,7 @@ private:
     std::optional<uint32_t>               m_shadow_debug_light_index;
     std::vector<Scene_image_shadow_light> m_shadow_lights;
     Scene_image_shadow_maps               m_shadow_maps;
+    std::vector<std::uint64_t>            m_failed_sdf_draws;
     bool                                  m_has_rendered{false};
     bool                                  m_waiting_for_raymarch_variants{false};
     // The prepared composition, one slot per frame in flight.
@@ -275,6 +279,7 @@ public:
     std::optional<uint32_t>                 shadow_debug_light_index;
     std::vector<Scene_image_shadow_light>   shadow_lights;
     Scene_image_shadow_maps                 shadow_maps;
+    std::vector<std::uint64_t>              failed_sdf_draws;
 };
 
 // Final node of a capture chain: records the texture-to-buffer copy of the
@@ -403,6 +408,8 @@ public:
     [[nodiscard]] auto get_shadow_debug_light_index() const -> std::optional<uint32_t>;
     [[nodiscard]] auto get_shadow_lights() const -> std::span<const Scene_image_shadow_light>;
     [[nodiscard]] auto get_shadow_maps  () const -> const Scene_image_shadow_maps&;
+    // The source hashes of the raymarch draws the image lacks: their program or pipeline variant failed.
+    [[nodiscard]] auto get_failed_sdf_draws() const -> std::span<const std::uint64_t> { return m_failed_sdf_draws; }
     // Output overdraw: the counts of the rendered frame (valid when it
     // counted), with the pixels.
     [[nodiscard]] auto get_overdraw_statistics() const -> const erhe::scene_renderer::Overdraw_statistics& { return m_overdraw_statistics; }
@@ -451,6 +458,7 @@ private:
     std::optional<uint32_t>                    m_shadow_debug_light_index;
     std::vector<Scene_image_shadow_light>      m_shadow_lights;
     Scene_image_shadow_maps                    m_shadow_maps;
+    std::vector<std::uint64_t>                 m_failed_sdf_draws;
     uint64_t                                   m_rendered_frame{0};
 };
 
