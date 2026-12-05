@@ -131,6 +131,20 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `reroute`             | Utility    | `gen_reroute.gd` (engine)    | Pass-through wiring helper, same concept. |
 | `switch` / `switch_grayscale` / `switch_rgb` | Utility | `gen_switch.gd` (engine) | Compile-time branch select, same semantics (the unselected branch emits no code). MM's node is dynamic-arity and typed "any"; erhe pins are static and per-type, so this is a fixed 4-choice switch registered once per value type. |
 | `buffer`              | Utility    | `gen_buffer.gd` (engine)     | Explicit RTT cut point, same semantics (size + format, dirty-driven re-render). |
+| `math_v3`             | Filters    | `math_v3.mmg`                 | Full; includes `sdf3d_rotate`. |
+| `smooth_minmax`       | Filters    | `smooth_minmax.mmg`           | Full. |
+| `alter_hsv`           | Filters    | `alter_hsv.mmg`               | Full; includes `adjust_hsv`. |
+| `set_alpha`           | Filters    | `set_alpha.mmg`               | Full; the default sample of `a` reads `$in($uv)` (MM writes `uv`). |
+| `color_conversion`    | Filters    | `color_conversion.mmg`        | Full. |
+| `normal_map_convert`  | Filters    | `normal_map_convert.mmg`      | Full. |
+| `pixelize`            | Filters    | `pixelize.mmg`                | Full. |
+| `color_pick`          | Filters    | `color_pick.mmg`              | Full at arity 1. |
+| `normal_blend2`       | Filters    | `normal_blend2.mmg`           | Full at arity 1. |
+| `randomize`           | Utility    | `randomize.mmg`               | Full. |
+| `pack_1x32_to_2x16`   | Utility    | `pack_1x32_to_2x16.mmg`       | Full; the four pack nodes share the `pack_1x32_to_2x16` include. |
+| `pack_2x16_to_1x32`   | Utility    | `pack_2x16_to_1x32.mmg`       | Full. |
+| `pack_2x32_to_4x16`   | Utility    | `pack_2x32_to_4x16.mmg`       | Full. |
+| `pack_4x16_to_2x32`   | Utility    | `pack_4x16_to_2x32.mmg`       | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 

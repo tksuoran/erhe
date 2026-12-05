@@ -72,6 +72,9 @@ CONSTANT_OK = {
     "brightness_contrast", "normal_map", "math", "invert", "shear", "tones_map", "tones_step",
     "convert_colorspace", "default_color", "compare", "combine", "decompose", "swap_channels",
     "switch", "switch_grayscale", "switch_rgb",
+    "math_v3", "smooth_minmax", "set_alpha", "color_conversion", "normal_map_convert", "pixelize",
+    "color_pick", "normal_blend2", "randomize", "pack_1x32_to_2x16", "pack_2x16_to_1x32",
+    "pack_2x32_to_4x16", "pack_4x16_to_2x32",
 }
 
 # Nodes whose outputs stay the same with every input linked to its standard source.
