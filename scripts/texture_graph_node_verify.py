@@ -270,6 +270,7 @@ FLAT_OK = {
 }
 # "<node>:<parameter>": every value of the enum gives the same image in the connected state.
 ENUM_SAME_OK = {
+    "generalized_kuwahara:buffer": "the buffer only caches the input at full resolution, so sampling it or the input directly gives the same image",
     "normal_map:buffer": "the buffer holds the input sampled at its own resolution, which the 18 x 18 export of a smooth source cannot tell from the input itself",
     "smooth_curvature2:param4": "the buffer holds the input sampled at its own resolution, which the 18 x 18 export of a smooth source cannot tell from the input itself",
     "controlled_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
@@ -287,7 +288,6 @@ ENUM_ALL_DISTINCT = {
 EXTREME_SAME_OK = {
     "directional_noise_fbm2_2:persistence": "the compound sets Iterations 1, and fbm2's one octave divided by its own weight does not depend on persistence",
     "directional_noise_fbm2_3:persistence": "the compound sets Iterations 1, and fbm2's one octave divided by its own weight does not depend on persistence",
-    "anisotropic_kuwahara:uniformity": "the standard source is smooth noise, whose structure tensor the blur (sigma 0 to 50 texels at the 128 grid) moves by at most 1 LSB in the export",
     "normal2height_normal2height_base:scale": "scale multiplies the nm term, which the symmetric kernel cancels to under 2 LSB at 18 x 18",
     "slope_dilate_pass_1:p": "steps divides by max(1.0, p) and p is at most 1, so p changes nothing",
     "slope_dilate_pass_2:p": "steps divides by max(1.0, p) and p is at most 1, so p changes nothing",

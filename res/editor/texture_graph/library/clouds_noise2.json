@@ -805,25 +805,25 @@
         },
         {
             "source_node": 31,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 32,
             "sink_slot": 0
         },
         {
             "source_node": 31,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 30,
             "sink_slot": 0
         },
         {
             "source_node": 3,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 33,
             "sink_slot": 0
         },
         {
             "source_node": 3,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 8,
             "sink_slot": 0
         },
@@ -1063,7 +1063,7 @@
         },
         {
             "source_node": 47,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 48,
             "sink_slot": 0
         },
@@ -1257,11 +1257,6 @@
                     "parameter": "size"
                 },
                 {
-                    "node": 49,
-                    "parameter": "param0",
-                    "map": "pow2"
-                },
-                {
                     "node": 31,
                     "parameter": "size",
                     "map": "pow2"
@@ -1274,6 +1269,11 @@
                 {
                     "node": 3,
                     "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 49,
+                    "parameter": "param0",
                     "map": "pow2"
                 }
             ]

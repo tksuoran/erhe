@@ -69,7 +69,7 @@
             "parameters": {
                 "param0": 9,
                 "param1": 1.0,
-                "param2": 0.0,
+                "param2": 0,
                 "param3": false
             },
             "x": -640.0,
@@ -81,11 +81,11 @@
             "source_node": 1,
             "source_slot": 0,
             "sink_node": 5,
-            "sink_slot": 0
+            "sink_slot": 1
         },
         {
             "source_node": 5,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 4,
             "sink_slot": 0
         },

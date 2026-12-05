@@ -220,7 +220,7 @@
         },
         {
             "source_node": 5,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 10,
             "sink_slot": 1
         },
@@ -232,13 +232,13 @@
         },
         {
             "source_node": 6,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 11,
             "sink_slot": 1
         },
         {
             "source_node": 7,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 13,
             "sink_slot": 1
         },

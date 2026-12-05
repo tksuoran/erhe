@@ -130,13 +130,13 @@
     "links": [
         {
             "source_node": 0,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 1,
             "sink_slot": 0
         },
         {
             "source_node": 0,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 13,
             "sink_slot": 0
         },
@@ -162,7 +162,7 @@
             "source_node": 7,
             "source_slot": 0,
             "sink_node": 0,
-            "sink_slot": 0
+            "sink_slot": 1
         },
         {
             "source_node": 2,
@@ -172,7 +172,7 @@
         },
         {
             "source_node": 5,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 6,
             "sink_slot": 0
         },
@@ -180,7 +180,7 @@
             "source_node": 4,
             "source_slot": 0,
             "sink_node": 5,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 6,
@@ -196,7 +196,7 @@
         },
         {
             "source_node": 10,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 11,
             "sink_slot": 0
         },
@@ -204,7 +204,7 @@
             "source_node": 9,
             "source_slot": 0,
             "sink_node": 10,
-            "sink_slot": 0
+            "sink_slot": 2
         },
         {
             "source_node": 13,
@@ -214,7 +214,7 @@
         },
         {
             "source_node": 0,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 3,
             "sink_slot": 2
         },

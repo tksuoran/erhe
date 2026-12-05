@@ -412,7 +412,7 @@
         },
         {
             "source_node": 13,
-            "source_slot": 0,
+            "source_slot": 2,
             "sink_node": 6,
             "sink_slot": 0
         },
