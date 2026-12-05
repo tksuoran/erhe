@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Sampling filters (11) | `edge_detect`, `edge_detect_1`, `edge_detect_2`, `edge_detect_3`, `sharpen`, `make_tileable`, `supersample`, `normal2height_simple`, `height_to_angle`, `height_to_offset`, `crop` | `instance` | N2 |
 | Patterns and transforms (9) | `sixteen_segment`, `mesh`, `weave_random`, `diagonal_weave`, `translate`, `circle_map`, `inverse_circle_map`, `tile2x2`, `trimsheet` | `instance` (`mesh`); arity 1 | N3 |
 | Newer versions, patterns (5) | `japanese_glyphs2`, `seven_segment2`, `roman_numerals3`, `scratches2`, `weave2` | rule D15 | N4 |
 | Newer versions, noise and filters (5) | `noise2`, `wavelet_noise2`, `fbm4` (replaces `fbm`), `blend2` (replaces `blend`), `transform2` (replaces `transform`) | rule D15 | N5 |
@@ -429,7 +428,8 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N2, N3 | "Inventory" rows of the same names | stems `filters_sampling`, `patterns_more` | M each | `sonnet` | H4, T2 |
+| H5 | D20 strengthened: the sheet and the reference also cover the connected state (check 2 images), and the standard sources give filters something to act on; `edge_detect` leaves `CONNECTED_SAME_OK` or the reason is shown | `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_reference/` (re-recorded) | M | `opus` | N2 |
+| N3 | "Inventory" rows of the same names | stem `patterns_more` | M each | `sonnet` | H4, T2 |
 | N4, N5 | Replacements by D15 | stems `patterns`, `generators` and `filters` (existing files) | M each | `sonnet` | H4, T2 |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3 |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
