@@ -3,8 +3,7 @@
 Status: in progress
 
 Written 2026-12-05. The user ruled on its decisions the same day (R1 -
-R11). Every unit is built; K4's fixes (K4a, K4b) and the final pass
-remain.
+R11). Every unit and both K4 fixes are built; the final pass remains.
 
 This plan extends `doc/editor/texture_graph.md` (the texture graph as it
 is; its node-coverage tables stay the single record of what is ported and
@@ -456,8 +455,6 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| K4a | K4 findings 3, 9, 12, 14, 15, 18: a superseded program key (a point drag) stops spawning jobs per frame; the zone skips re-rendering its interior; consumers of `iterate_begin` across a group boundary re-render; an export defers while a sampled buffer's render is pending; a lattice larger than 8 x 8 is refused; `get_async_status` and "Program compilation" name `texture_programs` and E8a's waits | `texture_renderer.*`, `texture_iterate_node.*`, `texture_group_node.*`, `texture_descriptor_node.cpp`, `mcp_server_graphs.cpp`, `config/editor/mcp_tools.json`, `doc/editor/texture_graph.md` | M | `opus` | - |
-| K4b | K4 finding 2: two workers building the first pipelines of one format each create a `VkRenderPass` (`vulkan_device.cpp` 656 - 822); re-check under the lock and destroy the loser | `src/erhe/graphics/erhe_graphics/vulkan/vulkan_device.cpp` | S | `opus` | - |
 
 `sonnet` units are the ones this plan specifies down to the interface or
 that the generator carries. When one stops on something the plan did not
@@ -472,7 +469,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 18 | K4a | K4b | final pass |
+| 18 | | | final pass |
 
 The files of the two units of a step do not overlap: lane A holds the
 scripts, `src/erhe/texgen/` and the editor mechanisms, one unit after the
@@ -644,7 +641,7 @@ status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
 Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
-E6a, E7 with N14, E8 with E8a, K3 with K3a and K3b, M1, N1 - N13, N15 - N20 with N15a and N17a, N21, G1 (202 node types; the stems of N5 - N13 and N21
+E6a, E7 with N14, E8 with E8a, K3 with K3a and K3b, K4 with K4a and K4b, M1, N1 - N13, N15 - N20 with N15a and N17a, N21, G1 (202 node types; the stems of N5 - N13 and N21
 pass their checks on the Metal headless tree). E6 reads each library file
 once when the library is listed, since the palette needs its label, where
 D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
@@ -700,8 +697,19 @@ command buffer records; one `begin_frame()` per graph is safe (deferred
 buffer destruction) but redundant; a drag upstream of a 50 x 2048 zone
 re-runs all iterations each frame (decision 8); the lattice resize
 resamples at every drag step; D16 (path) and D13 (first use) differ from
-the code, which `doc/editor/texture_graph.md` describes. In progress: K4a
-(lane A) and K4b (lane B). Open points for the user, not blocking: leaving a group asset open in
+the code, which `doc/editor/texture_graph.md` describes. K4a gives each target
+one compile job at a time (a requester is the address of the target
+variable, compared only); a dropped deferred job wakes every waiting node
+for one frame. At `game` 53827f26a, Metal headless Debug: D20 over all
+nodes 332 nodes, 1349 / 1349; `texture_graph_smoke_test.py` 701 / 702,
+the one failure `usd-pin-names` (the headless tree has no USD). Next:
+the final pass of "Verification", on every backend tree of the machine,
+with a USD build for the smoke test's USD section; the windowed trees
+(`build_xcode_metal`, `build_xcode_vulkan`, `build_xcode_metal4`) need
+a configure first, since source files were added. The user's windowed
+look at the point-list widgets (E7: drag, double-click add / remove,
+lattice size) and at a lit `normal_map` (N17a: handedness of Material
+Maker's convention) is still open. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50

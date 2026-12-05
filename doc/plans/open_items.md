@@ -141,8 +141,8 @@ waits for the user's HDR decisions.
 35. Analytic 3D SDF nodes in the geometry graph, with the raymarched
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
-36. Texture graph, the remaining Material Maker features: harness, K1, K2,
-    E1 - E7, K3, M1, K3, N1 - N21, E8 and G1 built; resume at K4a, K4b, then the final pass
+36. Texture graph, the remaining Material Maker features: every unit and
+    the K1 - K4 reviews are built; resume at the final pass
     (`doc/plans/texture_graph.md` "Execution" > "State").
 
 ## MoltenVK retirement
@@ -257,6 +257,11 @@ Plans: `doc/plans/prepared_assets_design.md` (D8 per-step "Open" notes),
 
 ## Editor defects found in passing
 
+- `Device_impl::create_graphics_pipeline` (Vulkan, `vulkan_device.cpp`
+  595 - 617) stores `m_pipeline_map[hash]` without a re-check, so two
+  threads recording encoders at once would leak a `VkPipeline`; the
+  compatible render pass had the same pattern (fixed by the texture graph
+  K4b).
 - Loading a glTF scene with materials logs "property 'motion_mode': object
   is sealed" errors (five in a full `texture_graph_smoke_test.py` run, the
   first right after "Processing 18 materials" of `cross_slot_bad.glb`);
