@@ -226,7 +226,7 @@ published functions are applied or released and when a bound node's world
 transform, visibility or `shadow_cast` changes (observers on the entry, no
 per-frame comparison). `--only-shadows` compares the SDF sphere's shadow
 with a mesh sphere's for a directional, a spot and a point light, checks
-self shadowing on the lit side, a moved node and the kept shadow passes. On a device without worker
+self shadowing close up where the sphere faces the light (n . l > 0.1), a moved node and the kept shadow passes. On a device without worker
 contexts the draw creates the pipeline in place. The pending count is the
 `raymarch_variants` term of `get_async_status` and of
 `App_context::get_async_in_flight_count()`; the editor drains the executor

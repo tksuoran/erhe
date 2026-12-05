@@ -674,7 +674,11 @@ radial distance of the plane through the hit (the SDF normal's) on the
 texel centre ray, or the hit's own distance when that is farther
 (`doc/erhe/point_light_shadows.md` "Stored distance"). `sdf_draw.caster_mode.x`
 is 1 when the pass depth clamps, and the march then does not clip at the
-near plane. The distance and tint forms are `#error`: the SDF casts only
+near plane. A caster hit stops up to its march tolerance nearer the light
+than the surface, at most `epsilon * (1 + extent)` (the march box
+diagonal), which the mesh caster bound (`shadow_params.x`) does not
+carry; the surface's position rounding adds it to its own hit tolerance,
+so the receiver bias covers the SDF shadowing itself. The distance and tint forms are `#error`: the SDF casts only
 into the depth technique's maps. The `Sdf_lit.*` GPU tests (`erhe_scene_renderer_gpu_tests`)
 compare the variant with a mesh: shading, shadow receiving, material by
 id, textures, and a compile of every SDF descriptor's function.

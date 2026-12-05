@@ -142,8 +142,7 @@ waits for the user's HDR decisions. Item 36 is ready to build.
     preview: phases 1 - 8 built (8b is `doc/plans/geometry_graph/nanovdb_preview.md`);
     phase 9 (material ids) is future work (`doc/plans/geometry_graph/sdf3d.md` "Execution").
 36. Material shading of the raymarched SDF: every unit built on `game`;
-    next the SDF self-shadow acne together with the user, then K3, X1 and
-    the final pass (`doc/plans/geometry_graph/sdf_raymarch_material_shading.md` "State").
+    next K3, X1 and the final pass (`doc/plans/geometry_graph/sdf_raymarch_material_shading.md` "State").
 
 ## Quest session follow-ups
 

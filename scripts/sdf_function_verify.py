@@ -123,8 +123,9 @@ directional, a spot and a point light (render_scene_image). 1. The ground
 pixels the SDF shadows (at most half as bright as without a caster) differ
 from the mesh sphere's in at most 2 % of the mesh shadow; the PNGs
 shadows_<light>_sdf_vs_mesh.png in --preview-dir show both side by side.
-2. On the SDF's lit side (n . l > 0.5) under 1 % of the pixels are darker
-than half the side's median. 3. Moving the bound node 0.4 in x moves the
+2. Seen close up, under 0.1 % of the SDF pixels that face the light
+(n . l > 0.1, twice the receiver plane's grazing limit) have a shadow
+visibility (shader_debug 30 of that light) below 0.5. 3. Moving the bound node 0.4 in x moves the
 directional shadow's centroid by 0.4 (within 0.1). 4. With the three lights
 at once in the viewport showing the scene, nothing changing keeps every
 shadow pass (draw counts unchanged, passes cached), and the viewport
@@ -2178,6 +2179,51 @@ def shadowed_pixels(pixels, base, mask):
     return shadowed
 
 
+# Twice the receiver plane's grazing limit (doc/erhe/shadows.md "Receiver depth gradient"): a convex surface is lit there.
+SHADOW_FACING_COS   = 0.1
+SHADOW_CLOSE_CAMERA = {"eye": [0.15, 0.8, 1.15], "target": [0.0, 0.6, 0.0], "fov_y_degrees": 45.0, "near": 0.05, "far": 50.0}
+
+
+def self_shadow_acne(s, tag, light_name, light_arguments, position, direction):
+    """The close-up SDF pixels facing the light, and those the light's shadow visibility (shader_debug 30) marks shadowed."""
+    paths = {name: os.path.join(s.image_dir, f"shadows_{tag}_close_{name}") for name in ("lit.png", "world.pfm", "visibility.pfm")}
+    for path in paths.values():
+        if os.path.isfile(path):
+            os.remove(path)
+    common = {"scene": s.scene, "camera": SHADOW_CLOSE_CAMERA, "width": 640, "height": 640}
+    s.graph.get()
+    s.editor.wait_idle()
+    s.editor.call("render_scene_image", dict(common, output="png", path=paths["lit.png"]), timeout_s=60.0)
+    s.editor.call("render_scene_image", dict(common, output="linear", shader_debug=36, msaa_samples=0, color_format="rgba32f",
+                                             path=paths["world.pfm"]), timeout_s=60.0)
+    s.editor.call("render_scene_image", dict(common, output="linear", shader_debug=30, msaa_samples=0, shadow_debug_light=light_name,
+                                             path=paths["visibility.pfm"]), timeout_s=60.0)
+    ok = all(os.path.isfile(path) for path in paths.values())
+    check(f"shadows ({tag}): render_scene_image writes the close-up lit, world position and visibility images", ok, paths["lit.png"])
+    if not ok:
+        return [], []
+    world = read_pfm(paths["world.pfm"])[2]
+    visibility = read_pfm(paths["visibility.pfm"])[2]
+    facing = []
+    dark = []
+    for y in range(len(world)):
+        for x in range(len(world[y])):
+            p = world[y][x]
+            offset = tuple(p[i] - SHADOW_CENTER[i] for i in range(3))
+            distance = math.sqrt(sum(c * c for c in offset))
+            if (not math.isfinite(distance)) or (abs(distance - SHADOW_RADIUS) > 0.01):
+                continue
+            normal = tuple(c / distance for c in offset)
+            to_light = normalized(tuple(-c for c in direction)) if light_arguments["type"] == "directional" \
+                else normalized(tuple(position[i] - p[i] for i in range(3)))
+            if sum(normal[i] * to_light[i] for i in range(3)) <= SHADOW_FACING_COS:
+                continue
+            facing.append((x, y))
+            if visibility[y][x][0] < 0.5:
+                dark.append((x, y))
+    return facing, dark
+
+
 def run_shadows(editor, image_dir):
     """D13 - D15 of doc/plans/geometry_graph/sdf_raymarch_material_shading.md: the SDF casts and receives shadows."""
     editor.call("reset_editor_state")
@@ -2218,27 +2264,14 @@ def run_shadows(editor, image_dir):
         check(f"shadows ({tag}): the SDF sphere's shadow matches the mesh sphere's (differing <= 2 %)",
               (len(mesh_shadow) > 200) and (ratio <= 0.02), f"sdf={len(sdf_shadow)} mesh={len(mesh_shadow)} differing={differing}")
 
-        # 2. Self shadowing: no acne on the lit side (n . l > 0.5) of the SDF sphere.
-        lit_side = []
-        for y in range(len(sdf_world)):
-            for x in range(len(sdf_world[y])):
-                p = sdf_world[y][x]
-                offset = tuple(p[i] - SHADOW_CENTER[i] for i in range(3))
-                distance = math.sqrt(sum(c * c for c in offset))
-                if (not math.isfinite(distance)) or (abs(distance - SHADOW_RADIUS) > 0.02):
-                    continue
-                normal = tuple(c / distance for c in offset)
-                to_light = normalized(tuple(-c for c in direction)) if light_arguments["type"] == "directional" \
-                    else normalized(tuple(position[i] - p[i] for i in range(3)))
-                if sum(normal[i] * to_light[i] for i in range(3)) > 0.5:
-                    lit_side.append(luminance(sdf[y][x]))
-        lit_side.sort()
-        median = lit_side[len(lit_side) // 2] if lit_side else 0.0
-        dark = sum(1 for value in lit_side if value < 0.5 * median)
-        dark_ratio = (dark / len(lit_side)) if lit_side else 1.0
-        print(f"  {tag}: lit side {len(lit_side)} px, median luminance {median:.1f}, darker than half the median {dark} px = {100.0 * dark_ratio:.2f} %")
-        check(f"shadows ({tag}): the SDF's lit side is free of self shadowing acne (< 1 % darker than half the median)",
-              (len(lit_side) > 200) and (dark_ratio < 0.01), f"lit={len(lit_side)} dark={dark}")
+        # 2. Self shadowing: no acne where the SDF sphere faces the light, seen close up.
+        s.show(sdf=True, mesh=False)
+        facing, dark = self_shadow_acne(s, tag, light_name, light_arguments, position, direction)
+        dark_ratio = (len(dark) / len(facing)) if facing else 1.0
+        print(f"  {tag}: close up, facing the light (n . l > {SHADOW_FACING_COS}) {len(facing)} px, "
+              f"visibility < 0.5 {len(dark)} px = {100.0 * dark_ratio:.3f} %")
+        check(f"shadows ({tag}): the SDF is free of self shadowing acne where it faces the light (< 0.1 % shadowed)",
+              (len(facing) > 2000) and (dark_ratio < 0.001), f"facing={len(facing)} shadowed={len(dark)}")
 
         # 3. Moving the bound node moves the shadow (the directional light: the shadow moves with it).
         if tag == "directional":

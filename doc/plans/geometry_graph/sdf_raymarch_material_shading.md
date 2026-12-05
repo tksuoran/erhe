@@ -208,7 +208,7 @@ orthographic camera):
 |---|---|
 | `v_view_relative_position` | the hit relative to the camera position, computed from the ray, not by subtracting world positions |
 | `v_position` | the world hit, `vec4(.., 1)` |
-| `v_position_rounding` | the hit tolerance of the march in world units (`epsilon * (1 + t)` times the node's largest scale), which the shadow bias reads as the receiver's position error |
+| `v_position_rounding` | the hit tolerance of the march plus the caster forms' at the box diagonal, in world units (`epsilon * ((1 + t) + (1 + extent))` times the node's largest scale), which the shadow bias reads as the receiver's position error |
 | `v_N` | the unit world normal: the local gradient through the node's normal matrix; `-rd` on a near plane cap, as today |
 | `v_T`, `v_B` | the world directions of the texture coordinate's u and v axes, made orthonormal to `v_N` (D18), so a normal map turns with its texture |
 | `v_texcoord_0`, `v_texcoord_1` | the placeholder coordinate of D18 |
@@ -501,8 +501,9 @@ the texture adds no evaluation run.
 
 `shadows`: 1. the SDF sphere above a ground plane darkens ground pixels
 for a directional, a spot and a point light, each against the same scene
-with a mesh sphere (the 2 % rule). 2. Self shadowing: on the lit side of
-the sphere, pixels darker than half the lit side's median are under 1 %.
+with a mesh sphere (the 2 % rule). 2. Self shadowing: seen close up,
+under 0.1 % of the sphere's pixels facing the light (n . l > 0.1) have a
+shadow visibility (shader_debug 30) below 0.5.
 3. Moving the bound node moves the shadow. 4. With nothing changing,
 `scripts/shadow_map_cache_check.py`'s kept-pass condition holds with an
 SDF caster in the scene.
@@ -660,26 +661,14 @@ keeps what is left.
 
 Remaining, in this order (2026-12-05 handoff):
 
-1. SDF self-shadow acne, worked with the user (the user's request: "we
-   look at the shadow issue together"). A close-up of an SDF sphere under
-   a shadow-mapped directional, spot and point light shows dotted
-   self-shadow darkening near the terminator; `--only-shadows` case 2
-   misses it because it tests only n.l > 0.5. An untested hypothesis
-   from an interrupted coder: the receiver error `v_position_rounding`
-   (`erhe_sdf_raymarch.glsl`) counts this hit's march tolerance only,
-   while the caster forms' hit can lie up to their own tolerance (march
-   over the box diagonal) nearer the light; its one-line change adds
-   `hit.epsilon * (1 + extent)` to the rounding, and its case 2 covers
-   n.l > 0.05 at a close-up camera. The fix is a bias term with a stated
-   bound (D15). Per-machine evidence: `memory-bank/local/sdf_material_shading/`.
-2. K3 review (Fable, medium) per "Review", over 61200eef6..head; at the
+1. K3 review (Fable, medium) per "Review", over 61200eef6..head; at the
    checkpoint build the `editor` of `build_xcode_vulkan`,
    `build_xcode_metal4` and `build_xcode_none` (after `cmake <tree>`).
-3. X1 per "Verification", plus whether the shared layout's ninth
+2. X1 per "Verification", plus whether the shared layout's ninth
    fragment-stage storage buffer (binding 5 gained the fragment stage)
    fits the Quest's `maxPerStageDescriptorStorageBuffers`.
-4. The final pass of "Verification".
-5. Close: the documents of "Documents at integration" are written as
+3. The final pass of "Verification".
+4. Close: the documents of "Documents at integration" are written as
    each unit landed; remove the comments and script docstrings that cite
    this plan's decision ids (the `shadows` group's docstring cites
    "D13 - D15"), move what stays open to the subsystem documents' future

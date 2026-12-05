@@ -294,7 +294,9 @@ void erhe_sdf_raymarch_surface()
     }
     v_position = sdf_draw.world_from_local * vec4(p, 1.0);
 #if !defined(ERHE_SHADOW_NORMAL_OFFSET)
-    v_position_rounding = hit.epsilon * (1.0 + t) * sdf_draw.depth_mode.w;
+    // This hit's march tolerance plus the caster forms' at their longest march, the box diagonal; the caster hit may
+    // lie that much nearer the light (doc/erhe/shader_variants.md "SDF raymarch").
+    v_position_rounding = hit.epsilon * ((1.0 + t) + (1.0 + extent)) * sdf_draw.depth_mode.w;
 #endif
     v_N = world_n;
 
