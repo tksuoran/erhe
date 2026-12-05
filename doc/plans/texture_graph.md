@@ -423,7 +423,6 @@ above; generated descriptor text and group assets are not counted.
 |---|---|---|---|---|---|
 | H3 | D21 | `scripts/texture_graph_smoke_test.py` | M | `sonnet` | H2 |
 | H4 | D14 `--descriptor`, `--includes`, `--check`; D2's chunks and the ported nodes moved onto them | `scripts/mmg_convert.py`, `texture_node_includes.cpp`, the existing stems | L | `opus` | H2, T1 |
-| T4 | D7 | `composer.cpp`, the texgen tests and goldens | L | `opus` | T3 |
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
 | E1 | D9 | `texture_buffer_node.*`, `texture_renderer.*` | M | `opus` | - |
 | E2 | D16 | `nodes/texture_image_node.*`, the factory, `texture_renderer.*` | M | `opus` | E1 |
@@ -461,7 +460,7 @@ at most two coders at once):
 | 4 | H3 | N1 | |
 | 5 | N2 | N3 | K1 |
 | 6 | - | N4 | |
-| 7 | T4 | N5 | |
+| 7 | - | N5 | |
 | 8 | E1 | N6 | |
 | 9 | E2 | N7 | |
 | 10 | E3 | N8 | |
@@ -525,7 +524,6 @@ generator reads the source.
 | H3 | Every section of `texture_graph_smoke_test.py`, once; `scripts/check_doc_links.py` |
 | H4 | `mmg_convert.py --check` for `perlin`, `warp`, `tones`, `beehive`; the generated `math_v3` and `pixelize` pass D20 in a scratch stem (removed again); D20 over the 79 nodes without `--record` (the moved nodes render as recorded); the self-check reports no collision |
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
-| T4 | `erhe_texgen_tests` in full (every golden changes); `Texgen_render_test.*`; D20 `--only-stem transforms,filters`; `kaleidoscope` leaves `RESEED_SAME_OK` of `texture_graph_node_verify.py` (its seed reaches an output through D7) |
 | N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names |
 | E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
 | E2 | A scene texture read through `image` and exported: the center pixels equal the source's; save and load of the scene keeps the reference |
