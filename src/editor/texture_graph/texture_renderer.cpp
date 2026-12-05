@@ -13,12 +13,16 @@
 #include "erhe_graphics/render_pass.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/sampler.hpp"
+#include "erhe_graphics/scoped_worker_context.hpp"
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/texture.hpp"
 
 #include "erhe_texgen/shader_code.hpp"
 #include "erhe_math/math_util.hpp"
+#include "erhe_task/task.hpp"
+#include "erhe_utility/thread_roles.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
@@ -26,7 +30,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
+#include <thread>
 #include <functional>
 #include <span>
 
@@ -124,9 +130,10 @@ auto to_dataformat(const Texture_target_format format) -> erhe::dataformat::Form
     }
 }
 
-Texture_renderer::Texture_renderer(erhe::graphics::Device& device)
+Texture_renderer::Texture_renderer(erhe::graphics::Device& device, tf::Executor* const executor)
     : m_device       {device}
     , m_vertex_source{make_vertex_source(device)}
+    , m_executor     {executor}
 {
     m_empty_layout = std::make_unique<erhe::graphics::Bind_group_layout>(
         device,
@@ -182,7 +189,16 @@ Texture_renderer::Texture_renderer(erhe::graphics::Device& device)
     }
 }
 
-Texture_renderer::~Texture_renderer() noexcept = default;
+Texture_renderer::~Texture_renderer() noexcept
+{
+    std::unique_lock<std::mutex> lock{m_job_mutex};
+    m_job_done.wait(
+        lock,
+        [this]() -> bool {
+            return std::all_of(m_jobs.begin(), m_jobs.end(), [](const std::unique_ptr<Compile_job>& job) -> bool { return job->done; });
+        }
+    );
+}
 
 auto Texture_renderer::color_format() -> erhe::dataformat::Format
 {
@@ -251,23 +267,33 @@ auto Texture_renderer::get_sampler(const Texture_sample_binding& binding) const 
     return *m_samplers[sampler_index(filter, mipmap)];
 }
 
-auto Texture_renderer::get_compiled(
+auto combine_program_states(const Texture_program_state lhs, const Texture_program_state rhs) -> Texture_program_state
+{
+    if ((lhs == Texture_program_state::pending) || (rhs == Texture_program_state::pending)) {
+        return Texture_program_state::pending;
+    }
+    if ((lhs == Texture_program_state::failed) || (rhs == Texture_program_state::failed)) {
+        return Texture_program_state::failed;
+    }
+    return Texture_program_state::ready;
+}
+
+auto Texture_renderer::make_stages_job(
+    const std::size_t                                 key,
+    const Texture_target_format                       format,
     const std::string&                                fragment_body,
     const std::vector<erhe::texgen::Uniform>&         uniforms,
     const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
-) -> Compiled*
+) -> std::unique_ptr<Compile_job>
 {
-    const std::size_t hash = program_key(fragment_body, uniforms, sampler_decls);
-    const auto it = m_cache.find(hash);
-    if (it != m_cache.end()) {
-        return &it->second;
-    }
-
-    Compiled compiled{};
+    std::unique_ptr<Compile_job> job = std::make_unique<Compile_job>();
+    job->key             = key;
+    job->format          = format;
+    job->fragment_source = std::string{c_fragment_varying} + fragment_body;
+    job->stages          = std::make_unique<Compiled>();
+    Compiled& compiled = *job->stages;
     compiled.has_ubo      = !uniforms.empty();
     compiled.has_samplers = !sampler_decls.empty();
-
-    const std::string full_fragment_source = std::string{c_fragment_varying} + fragment_body;
 
     // Pick / build the bind group layout. When the composition samples buffers,
     // build a dedicated layout (UBO at binding 0, if any, plus one
@@ -309,16 +335,14 @@ auto Texture_renderer::get_compiled(
             }
         );
     }
-    const erhe::graphics::Bind_group_layout& layout =
-        compiled.has_samplers ? *compiled.sampler_layout
-                              : (compiled.has_ubo ? *m_ubo_layout : *m_empty_layout);
+    compiled.layout =
+        compiled.has_samplers ? compiled.sampler_layout.get()
+                              : (compiled.has_ubo ? m_ubo_layout.get() : m_empty_layout.get());
 
     // Build the std140 UBO block "params" from the ordered uniform list (only
     // when the composition actually has uniforms).
-    std::unique_ptr<erhe::graphics::Shader_resource> ubo_block;
-    std::vector<const erhe::graphics::Shader_resource*> interface_blocks;
     if (compiled.has_ubo) {
-        ubo_block = std::make_unique<erhe::graphics::Shader_resource>(
+        job->ubo_block = std::make_unique<erhe::graphics::Shader_resource>(
             m_device,
             erhe::graphics::Shader_resource::Block_create_info{
                 .name          = "params",
@@ -329,14 +353,41 @@ auto Texture_renderer::get_compiled(
         for (const erhe::texgen::Uniform& uniform : uniforms) {
             erhe::graphics::Shader_resource* member =
                 (uniform.kind == erhe::texgen::Uniform_kind::vec4_uniform)
-                    ? ubo_block->add_vec4 (uniform.name)
-                    : ubo_block->add_float(uniform.name);
+                    ? job->ubo_block->add_vec4 (uniform.name)
+                    : job->ubo_block->add_float(uniform.name);
             compiled.member_offsets.push_back(member->get_offset_in_parent());
         }
-        compiled.ubo_bytes = ubo_block->get_size_bytes(erhe::graphics::Shader_resource::Layout::std140);
-        interface_blocks.push_back(ubo_block.get());
+        compiled.ubo_bytes = job->ubo_block->get_size_bytes(erhe::graphics::Shader_resource::Layout::std140);
     }
+    return job;
+}
 
+void Texture_renderer::build(Compile_job& job) const
+{
+    const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
+    if (job.stages) {
+        build_stages(job);
+    } else {
+        build_pipeline(job, *job.installed);
+    }
+    const std::chrono::steady_clock::time_point end_time = std::chrono::steady_clock::now();
+    const bool on_main_thread = (std::this_thread::get_id() == erhe::utility::Thread_roles::get_main_thread());
+    log_graph_editor->debug(
+        "Texture graph: built {} {:016x} in {} ms on {}",
+        job.stages ? "program" : "pipeline",
+        job.key,
+        std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count(),
+        on_main_thread ? "the main thread" : "a worker thread"
+    );
+}
+
+void Texture_renderer::build_stages(Compile_job& job) const
+{
+    Compiled& compiled = *job.stages;
+    std::vector<const erhe::graphics::Shader_resource*> interface_blocks;
+    if (job.ubo_block) {
+        interface_blocks.push_back(job.ubo_block.get());
+    }
     erhe::graphics::Shader_stages_create_info shader_create_info{
         .name             = "texture_graph_fragment",
         .interface_blocks = interface_blocks,
@@ -344,43 +395,36 @@ auto Texture_renderer::get_compiled(
         .no_vertex_input  = true,
         .shaders = {
             { erhe::graphics::Shader_type::vertex_shader,   std::string_view{m_vertex_source} },
-            { erhe::graphics::Shader_type::fragment_shader, std::string_view{full_fragment_source} }
+            { erhe::graphics::Shader_type::fragment_shader, std::string_view{job.fragment_source} }
         },
-        .bind_group_layout = &layout
+        .bind_group_layout = compiled.layout
     };
     // A composed program may fail to compile, link or create its pipeline; that is a result for the
     // caller, not a fatal shader error. Every backend creates the pipeline here, not at draw time.
     const erhe::graphics::Shader_error_capture error_capture{m_device};
     erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(m_device, shader_create_info);
     if (!prototype.is_valid()) {
+        // Cached as a failure (valid == false), so the same bad source is not compiled again.
         compiled.error = error_capture.get_errors();
         log_graph_editor->warn("Texture graph: fragment shader failed to compile/link; keeping previous texture:\n{}", compiled.error);
-        // Cache the failure (valid == false) so the same bad source is not
-        // recompiled every frame until the composition text changes.
-        const std::pair<std::unordered_map<std::size_t, Texture_renderer::Compiled>::iterator, bool> inserted = m_cache.emplace(hash, std::move(compiled));
-        return &inserted.first->second;
+        return;
     }
     compiled.shader_stages = std::make_unique<erhe::graphics::Shader_stages>(m_device, std::move(prototype));
     if (!compiled.shader_stages->is_valid()) {
         compiled.error = error_capture.get_errors();
         log_graph_editor->warn("Texture graph: shader stages are not valid; keeping previous texture:\n{}", compiled.error);
-        const std::pair<std::unordered_map<std::size_t, Texture_renderer::Compiled>::iterator, bool> inserted = m_cache.emplace(hash, std::move(compiled));
-        return &inserted.first->second;
+        return;
     }
-
-    compiled.layout = &layout;
-    compiled.valid  = true;
-    const std::pair<std::unordered_map<std::size_t, Texture_renderer::Compiled>::iterator, bool> inserted = m_cache.emplace(hash, std::move(compiled));
-    return &inserted.first->second;
+    compiled.valid = true;
+    build_pipeline(job, compiled);
+    if (!job.pipeline) {
+        compiled.valid = false;
+        compiled.error = job.pipeline_error;
+    }
 }
 
-auto Texture_renderer::get_pipeline(Compiled& compiled, const Texture_target_format format) -> const erhe::graphics::Render_pipeline*
+void Texture_renderer::build_pipeline(Compile_job& job, const Compiled& compiled) const
 {
-    std::unique_ptr<erhe::graphics::Render_pipeline>& pipeline = compiled.pipelines[format_index(format)];
-    if (pipeline) {
-        return pipeline.get();
-    }
-
     // Matches the render pass of render_into(): one sampled color attachment, no depth.
     // Size is not part of the format hash, so one pipeline serves all target sizes.
     erhe::graphics::Render_pipeline_create_info pipeline_create_info;
@@ -394,19 +438,213 @@ auto Texture_renderer::get_pipeline(Compiled& compiled, const Texture_target_for
     pipeline_create_info.shader_stages                          = compiled.shader_stages.get();
     pipeline_create_info.vertex_input                           = nullptr;
     pipeline_create_info.color_attachment_count                 = 1;
-    pipeline_create_info.color_attachment_formats[0]            = to_dataformat(format);
+    pipeline_create_info.color_attachment_formats[0]            = to_dataformat(job.format);
     pipeline_create_info.sample_count                           = 1;
 
     // Every backend creates the pipeline here, not at draw time.
     const erhe::graphics::Shader_error_capture error_capture{m_device};
-    pipeline = std::make_unique<erhe::graphics::Render_pipeline>(m_device, pipeline_create_info);
+    std::unique_ptr<erhe::graphics::Render_pipeline> pipeline = std::make_unique<erhe::graphics::Render_pipeline>(m_device, pipeline_create_info);
     if (!pipeline->is_valid()) {
-        compiled.valid = false;
-        compiled.error = error_capture.get_errors();
-        log_graph_editor->warn("Texture graph: render pipeline is not valid; keeping previous texture:\n{}", compiled.error);
-        return nullptr;
+        job.pipeline_error = error_capture.get_errors();
+        log_graph_editor->warn("Texture graph: render pipeline is not valid; keeping previous texture:\n{}", job.pipeline_error);
+        return;
     }
-    return pipeline.get();
+    job.pipeline = std::move(pipeline);
+}
+
+void Texture_renderer::spawn(std::unique_ptr<Compile_job>&& job)
+{
+    Compile_job* const job_pointer = job.get();
+    {
+        const std::lock_guard<std::mutex> lock{m_job_mutex};
+        m_jobs.push_back(std::move(job));
+    }
+    // The destructor waits for every job, so the task's this and job outlive it.
+    erhe::task::spawn(
+        *m_executor,
+        [this, job_pointer]() {
+            {
+                const erhe::graphics::Scoped_worker_context worker_context{m_device};
+                build(*job_pointer);
+            }
+            const std::lock_guard<std::mutex> lock{m_job_mutex};
+            job_pointer->done = true;
+            m_job_done.notify_all();
+        }
+    );
+}
+
+void Texture_renderer::install(Compile_job& job)
+{
+    if (job.stages) {
+        Compiled& compiled = *job.stages;
+        if (job.pipeline) {
+            compiled.pipelines[format_index(job.format)] = std::move(job.pipeline);
+        }
+        static_cast<void>(m_cache.try_emplace(job.key, std::move(compiled)));
+        return;
+    }
+    const std::unordered_map<std::size_t, Compiled>::iterator it = m_cache.find(job.key);
+    ERHE_VERIFY(it != m_cache.end());
+    if (job.pipeline) {
+        it->second.pipelines[format_index(job.format)] = std::move(job.pipeline);
+    } else {
+        it->second.valid = false;
+        it->second.error = job.pipeline_error;
+    }
+}
+
+auto Texture_renderer::take_finished_programs() -> std::uint64_t
+{
+    // m_jobs changes on the main thread only, so this read needs no lock.
+    if (m_jobs.empty()) {
+        return m_program_generation;
+    }
+    m_finished_scratch.clear();
+    {
+        const std::lock_guard<std::mutex> lock{m_job_mutex};
+        for (std::unique_ptr<Compile_job>& job : m_jobs) {
+            if (job->done) {
+                m_finished_scratch.push_back(std::move(job));
+            }
+        }
+        std::erase_if(m_jobs, [](const std::unique_ptr<Compile_job>& job) -> bool { return !job; });
+    }
+    if (m_finished_scratch.empty()) {
+        return m_program_generation;
+    }
+    for (std::unique_ptr<Compile_job>& job : m_finished_scratch) {
+        install(*job);
+    }
+    m_finished_scratch.clear();
+    ++m_program_generation;
+    return m_program_generation;
+}
+
+auto Texture_renderer::get_pending_program_count() const -> std::size_t
+{
+    const std::lock_guard<std::mutex> lock{m_job_mutex};
+    return m_jobs.size();
+}
+
+auto Texture_renderer::get_deferred_render_count() const -> std::uint64_t
+{
+    return m_deferred_render_count;
+}
+
+void Texture_renderer::note_deferred_render()
+{
+    ++m_deferred_render_count;
+}
+
+auto Texture_renderer::has_job(const std::size_t key) const -> bool
+{
+    for (const std::unique_ptr<Compile_job>& job : m_jobs) {
+        if (job->key == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+auto Texture_renderer::has_pipeline_job(const std::size_t key, const Texture_target_format format) const -> bool
+{
+    for (const std::unique_ptr<Compile_job>& job : m_jobs) {
+        if ((job->key == key) && (job->format == format)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Texture_renderer::wait_for_jobs(const std::size_t key)
+{
+    {
+        std::unique_lock<std::mutex> lock{m_job_mutex};
+        m_job_done.wait(
+            lock,
+            [this, key]() -> bool {
+                for (const std::unique_ptr<Compile_job>& job : m_jobs) {
+                    if ((job->key == key) && !job->done) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        );
+    }
+    static_cast<void>(take_finished_programs());
+}
+
+auto Texture_renderer::request_compiled(
+    const std::string&                                fragment_body,
+    const std::vector<erhe::texgen::Uniform>&         uniforms,
+    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
+    const Texture_target_format                       format,
+    const Compile_site                                site,
+    Compiled*&                                        out_compiled
+) -> Texture_program_state
+{
+    out_compiled = nullptr;
+    const std::size_t key = program_key(fragment_body, uniforms, sampler_decls);
+    const bool use_task = (site == Compile_site::task) && (m_executor != nullptr) && m_device.supports_worker_contexts();
+    const std::unordered_map<std::size_t, Compiled>::iterator it = m_cache.find(key);
+    if (it != m_cache.end()) {
+        Compiled& compiled = it->second;
+        if (!compiled.valid) {
+            return Texture_program_state::failed;
+        }
+        out_compiled = &compiled;
+        if (compiled.pipelines[format_index(format)]) {
+            return Texture_program_state::ready;
+        }
+        if (has_pipeline_job(key, format)) {
+            ++m_deferred_render_count;
+            return Texture_program_state::pending;
+        }
+        std::unique_ptr<Compile_job> job = std::make_unique<Compile_job>();
+        job->key       = key;
+        job->format    = format;
+        job->installed = &compiled;
+        if (use_task) {
+            spawn(std::move(job));
+            ++m_deferred_render_count;
+            return Texture_program_state::pending;
+        }
+        build(*job);
+        install(*job);
+        return compiled.valid ? Texture_program_state::ready : Texture_program_state::failed;
+    }
+    if (has_job(key)) {
+        // A stages job of another format is still running; this format's pipeline follows it.
+        ++m_deferred_render_count;
+        return Texture_program_state::pending;
+    }
+    std::unique_ptr<Compile_job> job = make_stages_job(key, format, fragment_body, uniforms, sampler_decls);
+    if (use_task) {
+        spawn(std::move(job));
+        ++m_deferred_render_count;
+        return Texture_program_state::pending;
+    }
+    build(*job);
+    install(*job);
+    Compiled& compiled = m_cache.at(key);
+    if (!compiled.valid) {
+        return Texture_program_state::failed;
+    }
+    out_compiled = &compiled;
+    return Texture_program_state::ready;
+}
+
+auto Texture_renderer::request_program(
+    const std::string&                                fragment_body,
+    const std::vector<erhe::texgen::Uniform>&         uniforms,
+    const std::vector<erhe::texgen::Sampler_binding>& sampler_decls,
+    const Texture_target_options&                     target_options
+) -> Texture_program_state
+{
+    Compiled* compiled = nullptr;
+    return request_compiled(fragment_body, uniforms, sampler_decls, resolve_target_options(target_options).format, Compile_site::task, compiled);
 }
 
 auto Texture_renderer::get_compile_error(
@@ -438,15 +676,13 @@ auto Texture_renderer::render_into(
         return false; // window hidden / no swapchain image this frame
     }
 
-    Compiled* compiled = get_compiled(fragment_body, uniforms, sampler_decls);
-    if ((compiled == nullptr) || !compiled->valid) {
-        return false; // compile failure - keep previous texture
-    }
     const Texture_target_options options = resolve_target_options(target_options);
-    const erhe::graphics::Render_pipeline* pipeline = get_pipeline(*compiled, options.format);
-    if (pipeline == nullptr) {
-        return false;
+    Compiled* compiled = nullptr;
+    const Texture_program_state state = request_compiled(fragment_body, uniforms, sampler_decls, options.format, Compile_site::task, compiled);
+    if (state != Texture_program_state::ready) {
+        return false; // compile failure or pending - keep previous texture
     }
+    const erhe::graphics::Render_pipeline* pipeline = compiled->pipelines[format_index(options.format)].get();
 
     // Resolve every declared sampler to a texture before opening the render
     // pass. A buffer that has not produced its texture yet (first frame after a
@@ -586,6 +822,21 @@ auto Texture_renderer::render_and_read_rgba8(
     const std::vector<Texture_sample_binding>&        sampler_bindings
 ) -> bool
 {
+    // Never an image of another program: wait for a pending one, compile an absent one in place.
+    {
+        const std::size_t key = program_key(fragment_body, uniforms, sampler_decls);
+        if (has_job(key)) {
+            wait_for_jobs(key);
+        }
+        Compiled* compiled = nullptr;
+        const Texture_program_state state = request_compiled(
+            fragment_body, uniforms, sampler_decls, Texture_target_format::unorm8, Compile_site::in_place, compiled
+        );
+        if (state != Texture_program_state::ready) {
+            return false;
+        }
+    }
+
     const int         clamped_width  = std::max(1, width);
     const int         clamped_height = std::max(1, height);
     const std::size_t bytes_per_row  = static_cast<std::size_t>(clamped_width) * 4u;

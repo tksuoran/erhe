@@ -2147,6 +2147,14 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     if (renderer == nullptr) {
         return make_error_content("Texture renderer not available");
     }
+    // A sampled texture whose program is pending is the previous program's image: answer once it renders.
+    if (texture_dag_waits_for_program(dag)) {
+        if (renderer->get_pending_program_count() != 0) {
+            mark_current_request_progress(); // a compile running is progress
+        }
+        m_defer_current_request = true;
+        return {};
+    }
 
     std::vector<Texture_sample_binding> sampler_bindings;
     make_texture_sample_bindings(dag, sampler_bindings); // the buffers' rendered textures, as the editor binds them

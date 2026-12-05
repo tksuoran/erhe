@@ -10,6 +10,7 @@
 #include "tools/selection_tool.hpp"
 #include "operations/operation_stack.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
+#include "texture_graph/texture_graph_window.hpp"
 #include "scene/scene_commit_queue.hpp"
 #include "scene/scene_root.hpp"
 
@@ -130,7 +131,8 @@ auto App_context::get_async_in_flight_count() const -> std::size_t
         ((scene_commit_queue != nullptr) ? scene_commit_queue->get_pending_count() : 0u) +
         ((asset_manager      != nullptr) ? asset_manager->get_load_task_count()    : 0u) +
         ((level_kits         != nullptr) ? level_kits->get_pending_refresh_count() : 0u) +
-        ((sdf_raymarch_renderer != nullptr) ? sdf_raymarch_renderer->get_pending_variant_count() : 0u);
+        ((sdf_raymarch_renderer != nullptr) ? sdf_raymarch_renderer->get_pending_variant_count() : 0u) +
+        ((texture_graph_window  != nullptr) ? texture_graph_window->get_pending_program_count()  : 0u);
 }
 
 auto App_context::get_results_frame_index() const -> std::optional<uint64_t>

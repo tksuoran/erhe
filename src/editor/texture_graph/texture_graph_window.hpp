@@ -12,6 +12,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -39,6 +41,12 @@ namespace editor {
 class App_context;
 class Graph_texture;
 class Texture_graph_node;
+
+enum class Texture_program_wake : unsigned int
+{
+    none          = 0,
+    waiting_nodes = 1 // a program arrived: the nodes waiting for one render again
+};
 
 // What a save did to one group node that uses the saved asset.
 class Texture_group_reload_result
@@ -132,6 +140,9 @@ public:
     // during construction). Returns nullptr only when no graphics device exists.
     // Used by the in-editor MCP server's texture_graph_export_png tool.
     [[nodiscard]] auto get_renderer() -> Texture_renderer*;
+
+    // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
+    [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
 
     // Shows the window, brings it to the front of its dock tab and sets the
     // node-editor zoom immediately (no animation). Drives the
@@ -243,7 +254,7 @@ private:
     // state (no dirty nodes -> no work). update() runs this for the current graph
     // and every Graph_texture in every scene's content library, so a graph a
     // material samples stays baked even when it is not the selected one.
-    void evaluate_and_render(Graph_texture& graph_texture);
+    void evaluate_and_render(Graph_texture& graph_texture, Texture_program_wake wake);
 
     // Resolves the weak_ptr target into m_graph_texture (locks it, or null
     // when unset / expired). Resets the spawn grid when the resolved target
@@ -264,6 +275,7 @@ private:
     // on every access. Null when the target is unset / expired (empty state).
     std::shared_ptr<Graph_texture>                   m_graph_texture;
     std::unique_ptr<Texture_renderer>                m_renderer;
+    std::uint64_t                                    m_woken_program_generation{0};
     std::unique_ptr<ax::NodeEditor::EditorContext>   m_node_editor;
     // One-shot "bring this window to the front of its dock tab" request, set by
     // set_node_editor_zoom() so a headless zoom capture actually shows the graph.

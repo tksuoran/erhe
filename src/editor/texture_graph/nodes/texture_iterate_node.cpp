@@ -94,6 +94,15 @@ void Texture_iterate_begin_node::on_removed_from_graph()
     mark_dirty();
 }
 
+auto Texture_iterate_begin_node::is_waiting_for_program() const -> bool
+{
+    if (Texture_graph_node::is_waiting_for_program()) {
+        return true;
+    }
+    const std::shared_ptr<Texture_graph_node> end = m_end.lock();
+    return end && end->is_waiting_for_program();
+}
+
 auto Texture_iterate_begin_node::is_sampler_source() const -> bool
 {
     return true;
@@ -351,9 +360,42 @@ void Texture_iterate_end_node::request_begin_consumer_previews(Texture_iterate_b
     }
 }
 
+void Texture_iterate_end_node::collect_zone_interior(Texture_iterate_begin_node* const begin, const Texture_input& loop)
+{
+    m_interior.clear();
+    m_visited.clear();
+    m_depends_on_begin.clear();
+    if ((begin != nullptr) && (loop.source.source_node != nullptr)) {
+        static_cast<void>(collect_interior(*loop.source.source_node, *begin));
+    }
+}
+
+auto Texture_iterate_end_node::request_programs(Texture_renderer& renderer) -> Texture_program_state
+{
+    const std::shared_ptr<Texture_iterate_begin_node> begin = m_begin_in_graph ? m_begin.lock() : nullptr;
+    const Texture_target_options options = get_target_options();
+    const Texture_input init = typed_input_from_links(c_init_input);
+    Texture_program_state state = (init.source.source_node == nullptr)
+        ? request_unsourced_program(renderer, options)
+        : request_dag_program(renderer, build_texture_input_dag(init), options);
+    const Texture_input loop = typed_input_from_links(c_loop_input);
+    if (loop.source.source_node != nullptr) {
+        state = combine_program_states(state, request_dag_program(renderer, build_texture_input_dag(loop), options));
+    }
+    collect_zone_interior(begin.get(), loop);
+    for (Texture_graph_node* node : m_interior) {
+        state = combine_program_states(state, node->request_programs(renderer));
+    }
+    return state;
+}
+
 void Texture_iterate_end_node::render_products(App_context& context, Texture_renderer& renderer)
 {
     if (context.current_command_buffer == nullptr) {
+        return;
+    }
+    // Every iteration renders with ready programs, or none does (the previous images stay).
+    if (request_programs(renderer) == Texture_program_state::pending) {
         return;
     }
     const std::shared_ptr<Texture_iterate_begin_node> begin = m_begin_in_graph ? m_begin.lock() : nullptr;
@@ -387,12 +429,7 @@ void Texture_iterate_end_node::render_products(App_context& context, Texture_ren
         const erhe::texgen::Shader_code shader_code = composer.compose(*loop_dag.sink, loop_dag.sink_output_index);
         const std::string               fragment    = composer.assemble_fragment(shader_code);
         if (fragment.find("(error:") == std::string::npos) {
-            m_interior.clear();
-            m_visited.clear();
-            m_depends_on_begin.clear();
-            if (begin && (loop.source.source_node != nullptr)) {
-                static_cast<void>(collect_interior(*loop.source.source_node, *begin));
-            }
+            collect_zone_interior(begin.get(), loop);
             for (int i = 1; i <= m_iterations; ++i) {
                 const int iteration_size = m_shrink ? std::max(1, size >> i) : size;
                 if (begin) {

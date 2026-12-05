@@ -596,7 +596,8 @@ precedent; it is unrelated to this feature despite the name.
    `mark_dirty()`; evaluation walks topo order recomposing only dirty
    subtrees. Each node caches its composed `Shader_code`. Preview rendering
    and output baking are recorded during the editor frame (the window's
-   render hook), never blocking on GPU readback.
+   render hook), never blocking on GPU readback. Programs compile off the
+   main thread ("Program compilation").
 
 ### Pin types and conversions
 
@@ -1103,6 +1104,49 @@ one compound differ as in Material Maker; the compound's own seed, which
 Material Maker adds to an unlocked inner seed, has no erhe counterpart, so
 an instance cannot be reseeded. A missing kind (a switch of several outputs, a linked parameter whose every
 target needs a map and no stated kind fits them) is a `lacks` line.
+
+### Program compilation
+
+`Texture_renderer` (`texture_graph/texture_renderer.{hpp,cpp}`) keeps one
+program per composition (its stages and one pipeline per target format) in
+a cache the main thread alone reads and writes. A render or
+`request_program()` that finds no program makes a compile job on the main
+thread (the bind group layout, the `params` block and the source) and spawns
+a task on the foreground executor, which builds the stages and the pipeline
+of the requested format under an `erhe::graphics::Scoped_worker_context`
+(a pipeline of another format of a built program is a job of its own). The
+task reads its job and the renderer's members that do not change after
+construction (device, vertex source, fragment outputs, shared layouts) and,
+for a pipeline job, the installed program's stages; it writes its job's
+results and, last, the job's done flag under the renderer's job mutex. The
+renderer's destructor waits for every job, so a window closed or a scene
+closed while a task runs frees nothing the task reads; a job whose node was
+removed is installed like any other. Without an executor, and on a device
+without worker contexts (OpenGL without a window), the compile runs in
+place. A failed compile is cached as before and logs its message once.
+
+The render returns false while the program is pending, and the target keeps
+the previous image. `Texture_graph_window::update()` takes the finished
+jobs once per frame (`take_finished_programs()`, the hand-off; a check of an
+empty list when none runs); when a program arrived, every node of the walked
+graphs that waits for one is asked to render again, before that frame's
+render pass. The window marks a node waiting when its render found a program
+pending (`Texture_renderer::get_deferred_render_count()` changed across
+`render_products()`); a node waiting renders on no other request than a
+wake, `mark_dirty()` or `request_preview_render()`, and a node whose
+composition samples a waiting texture (a buffer, a zone, a group's inner
+buffer) waits too, so it is not drawn from an image of the previous
+program. An iteration zone requests the programs of its init, loop and
+interior targets first and renders none of its iterations while any is
+pending; a group does the same for its inner targets and its preview.
+
+`render_and_read_rgba8()` (the export tools) waits for a pending job of its
+program and compiles an absent one in place, so a readback never shows
+another program's image; `texture_graph_export_png` answers on a later frame
+while a texture it samples waits for a program. `get_async_status` reports
+the jobs not yet taken as `texture_programs`, a term of `idle`
+(`App_context::get_async_in_flight_count()`), so a script's idle wait covers
+the compiles.
 
 ---
 

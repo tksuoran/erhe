@@ -101,6 +101,15 @@ public:
     // Re-renders the products once without re-evaluating (a sampled texture changed, the composition did not).
     void request_preview_render();
 
+    // The window marks a node whose render found a program pending; the mark holds
+    // off its re-render until a program arrives or the node is marked dirty.
+    void mark_program_wait();
+    // Whether this node's texture, or its enclosing group's, waits for a program.
+    [[nodiscard]] virtual auto is_waiting_for_program() const -> bool;
+    // The programs a render of this node as a group's or zone's inner target needs,
+    // requested; ready for a node that renders none there.
+    [[nodiscard]] virtual auto request_programs(Texture_renderer& renderer) -> Texture_program_state;
+
     // Index of the output slot shown as this node's preview thumbnail, or a
     // negative value when the node has no previewable output (e.g. the output
     // node, which renders its own baked result instead). Default: output 0 when
@@ -211,6 +220,16 @@ protected:
         const Texture_target_options&             target_options = {}
     ) -> bool;
 
+    // The program of dag for a target with target_options, requested; pending also while
+    // a texture it samples waits for a program.
+    [[nodiscard]] auto request_dag_program(
+        Texture_renderer&             renderer,
+        const Texture_compose_dag&    dag,
+        const Texture_target_options& target_options = {}
+    ) -> Texture_program_state;
+    // The program of render_unsourced(), requested.
+    [[nodiscard]] auto request_unsourced_program(Texture_renderer& renderer, const Texture_target_options& target_options = {}) -> Texture_program_state;
+
     // Renders transparent black into `target`: what a target holds when its input has no source
     // (Material Maker's default generated shader).
     [[nodiscard]] auto render_unsourced(
@@ -249,6 +268,7 @@ protected:
     std::weak_ptr<Graph_texture>             m_owning_graph_texture;
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
+    bool                                     m_program_wait{false};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
     Texture_graph_node*                      m_enclosing_group{nullptr};
     std::string                              m_link_error;
@@ -259,5 +279,8 @@ private:
 
 // Resolves each sampler source of dag to its rendered texture and sampler options (clears out first).
 void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Texture_sample_binding>& out);
+
+// Whether a texture dag samples waits for a program.
+[[nodiscard]] auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool;
 
 } // namespace editor

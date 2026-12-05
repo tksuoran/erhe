@@ -129,6 +129,20 @@ void Texture_buffer_node::render_products(App_context& context, Texture_renderer
     static_cast<void>(render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size(), get_target_options()));
 }
 
+auto Texture_buffer_node::request_programs(Texture_renderer& renderer) -> Texture_program_state
+{
+    if (m_pause && get_preview_texture()) {
+        return Texture_program_state::ready; // renders nothing
+    }
+    const int           input_index = connected_input_index();
+    const Texture_input input       = (input_index >= 0) ? typed_input_from_links(static_cast<std::size_t>(input_index)) : Texture_input{};
+    if (input.source.source_node == nullptr) {
+        return request_unsourced_program(renderer, get_target_options());
+    }
+    const Texture_compose_dag dag = build_texture_input_dag(input);
+    return request_dag_program(renderer, dag, get_target_options());
+}
+
 void Texture_buffer_node::imgui()
 {
     ImGui::TextUnformatted("Resolution");

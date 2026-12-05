@@ -235,6 +235,7 @@ void Texture_graph_node::mark_dirty()
 {
     Graph_editor_node::mark_dirty();
     m_preview_needs_render = true;
+    m_program_wait         = false;
     if (m_enclosing_group != nullptr) {
         m_enclosing_group->on_inner_change();
     }
@@ -253,9 +254,38 @@ void Texture_graph_node::clear_preview_needs_render()
 void Texture_graph_node::request_preview_render()
 {
     m_preview_needs_render = true;
+    m_program_wait         = false;
     if (m_enclosing_group != nullptr) {
         m_enclosing_group->request_preview_render();
     }
+}
+
+void Texture_graph_node::mark_program_wait()
+{
+    m_program_wait = true;
+}
+
+auto Texture_graph_node::is_waiting_for_program() const -> bool
+{
+    if (m_program_wait) {
+        return true;
+    }
+    return (m_enclosing_group != nullptr) && m_enclosing_group->is_waiting_for_program();
+}
+
+auto Texture_graph_node::request_programs(Texture_renderer&) -> Texture_program_state
+{
+    return Texture_program_state::ready;
+}
+
+auto texture_dag_waits_for_program(const Texture_compose_dag& dag) -> bool
+{
+    for (const Texture_sampler_source& sampler_source : dag.sampler_sources) {
+        if ((sampler_source.source_node != nullptr) && sampler_source.source_node->is_waiting_for_program()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto Texture_graph_node::preview_output_index() const -> int
@@ -297,6 +327,9 @@ auto Texture_graph_node::preview_render_pending() const -> bool
     if (m_preview_needs_render) {
         return true;
     }
+    if (m_program_wait) {
+        return false; // the window wakes the node when a program arrives
+    }
     if (!uses_display_scaled_preview() || !m_preview_texture) {
         return false;
     }
@@ -321,6 +354,12 @@ auto Texture_graph_node::render_dag(
     if (fragment.find("(error:") != std::string::npos) {
         return false; // composition failed (cycle / depth) - keep the previous texture
     }
+    if (texture_dag_waits_for_program(dag)) {
+        // Starts the compile; the render follows the sampled texture's.
+        static_cast<void>(renderer.request_program(fragment, shader_code.get_uniforms(), shader_code.get_samplers(), target_options));
+        renderer.note_deferred_render();
+        return false;
+    }
     // Resolve each sampler source to its texture. This only allocates
     // when the composition samples textures (not steady state, and only on dirty
     // nodes), so it stays off the hot path.
@@ -339,13 +378,9 @@ auto Texture_graph_node::render_dag(
     );
 }
 
-auto Texture_graph_node::render_unsourced(
-    App_context&                              context,
-    Texture_renderer&                         renderer,
-    std::shared_ptr<erhe::graphics::Texture>& target,
-    const int                                 size,
-    const Texture_target_options&             target_options
-) -> bool
+namespace {
+
+[[nodiscard]] auto unsourced_descriptor() -> const erhe::texgen::Node_descriptor&
 {
     static const erhe::texgen::Node_descriptor descriptor = []() {
         erhe::texgen::Node_descriptor d{};
@@ -358,12 +393,60 @@ auto Texture_graph_node::render_unsourced(
         d.outputs.push_back(output);
         return d;
     }();
+    return descriptor;
+}
+
+[[nodiscard]] auto make_unsourced_dag() -> Texture_compose_dag
+{
     Texture_compose_dag dag{};
-    dag.nodes.push_back(std::make_unique<erhe::texgen::Compose_node>(descriptor, 0));
+    dag.nodes.push_back(std::make_unique<erhe::texgen::Compose_node>(unsourced_descriptor(), 0));
     dag.sink              = dag.nodes.back().get();
     dag.sink_output_index = 0;
     dag.ok                = true;
+    return dag;
+}
+
+} // anonymous namespace
+
+auto Texture_graph_node::render_unsourced(
+    App_context&                              context,
+    Texture_renderer&                         renderer,
+    std::shared_ptr<erhe::graphics::Texture>& target,
+    const int                                 size,
+    const Texture_target_options&             target_options
+) -> bool
+{
+    const Texture_compose_dag dag = make_unsourced_dag();
     return render_dag(context, renderer, dag, target, size, target_options);
+}
+
+auto Texture_graph_node::request_unsourced_program(Texture_renderer& renderer, const Texture_target_options& target_options) -> Texture_program_state
+{
+    const Texture_compose_dag dag = make_unsourced_dag();
+    return request_dag_program(renderer, dag, target_options);
+}
+
+auto Texture_graph_node::request_dag_program(
+    Texture_renderer&             renderer,
+    const Texture_compose_dag&    dag,
+    const Texture_target_options& target_options
+) -> Texture_program_state
+{
+    if (!dag.ok || (dag.sink == nullptr)) {
+        return Texture_program_state::failed; // render_dag() renders nothing
+    }
+    const erhe::texgen::Composer    composer{texture_graph_compose_options()};
+    const erhe::texgen::Shader_code shader_code = composer.compose(*dag.sink, dag.sink_output_index);
+    const std::string               fragment    = composer.assemble_fragment(shader_code);
+    if (fragment.find("(error:") != std::string::npos) {
+        return Texture_program_state::failed;
+    }
+    const Texture_program_state state = renderer.request_program(fragment, shader_code.get_uniforms(), shader_code.get_samplers(), target_options);
+    if ((state == Texture_program_state::ready) && texture_dag_waits_for_program(dag)) {
+        renderer.note_deferred_render();
+        return Texture_program_state::pending;
+    }
+    return state;
 }
 
 void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Texture_sample_binding>& out)

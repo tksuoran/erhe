@@ -173,11 +173,20 @@ void Texture_graph_window::update()
 
     // The graphics device does not exist during construction (the part ctor
     // must not touch App_context), so create the render helper on first use.
-    if (!m_renderer && (m_app_context.graphics_device != nullptr)) {
-        m_renderer = std::make_unique<Texture_renderer>(*m_app_context.graphics_device);
-    }
+    static_cast<void>(get_renderer());
 
     resolve_target();
+
+    // The hand-off of finished compile tasks: a new generation wakes the nodes waiting for a program.
+    Texture_program_wake wake = Texture_program_wake::none;
+    erhe::graphics::Command_buffer* command_buffer = m_app_context.current_command_buffer;
+    if (m_renderer && (command_buffer != nullptr) && command_buffer->is_recording()) {
+        const std::uint64_t generation = m_renderer->take_finished_programs();
+        if (generation != m_woken_program_generation) {
+            m_woken_program_generation = generation;
+            wake = Texture_program_wake::waiting_nodes;
+        }
+    }
 
     // Evaluate + bake every Graph_texture asset in every scene, so a material
     // sampling a non-selected graph still sees a baked texture (notably right
@@ -189,16 +198,21 @@ void Texture_graph_window::update()
                 continue;
             }
             for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
-                evaluate_and_render(*graph_texture);
+                evaluate_and_render(*graph_texture, wake);
             }
         }
     }
     if (m_group_document) {
-        evaluate_and_render(*m_group_document->graph);
+        evaluate_and_render(*m_group_document->graph, wake);
     }
 }
 
-void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture)
+auto Texture_graph_window::get_pending_program_count() const -> std::size_t
+{
+    return m_renderer ? m_renderer->get_pending_program_count() : 0u;
+}
+
+void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture, const Texture_program_wake wake)
 {
     graph_texture.graph().evaluate_if_dirty();
 
@@ -208,6 +222,16 @@ void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture)
     erhe::graphics::Command_buffer* command_buffer = m_app_context.current_command_buffer;
     if ((command_buffer == nullptr) || !command_buffer->is_recording()) {
         return; // window hidden / no swapchain image this frame
+    }
+
+    // Before the render pass, so no node reads a waiting mark of a node woken later in the order.
+    if (wake == Texture_program_wake::waiting_nodes) {
+        for (erhe::graph::Node* graph_node : graph_texture.graph().get_nodes()) {
+            Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
+            if ((node != nullptr) && node->is_waiting_for_program()) {
+                node->request_preview_render();
+            }
+        }
     }
 
     m_renderer->begin_frame();
@@ -221,7 +245,11 @@ void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture)
         // Cleared first: a render that requests another one (a group's inner zone) keeps the request for the next frame.
         if ((node != nullptr) && node->preview_render_pending()) {
             node->clear_preview_needs_render();
+            const std::uint64_t deferred_before = m_renderer->get_deferred_render_count();
             node->render_products(m_app_context, *m_renderer);
+            if (m_renderer->get_deferred_render_count() != deferred_before) {
+                node->mark_program_wait();
+            }
         }
     }
 }
@@ -612,7 +640,7 @@ auto Texture_graph_window::get_renderer() -> Texture_renderer*
     // Mirror update()'s lazy creation so an MCP export issued before the first
     // frame's update() still has a renderer.
     if (!m_renderer && (m_app_context.graphics_device != nullptr)) {
-        m_renderer = std::make_unique<Texture_renderer>(*m_app_context.graphics_device);
+        m_renderer = std::make_unique<Texture_renderer>(*m_app_context.graphics_device, m_app_context.foreground_executor);
     }
     return m_renderer.get();
 }

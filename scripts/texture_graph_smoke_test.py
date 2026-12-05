@@ -2161,15 +2161,17 @@ def section_material_output():
           p.get("name") == "Smoke PBR Mat" and p.get("size") == 256 and p.get("assign") is True and p.get("material") == target_material,
           f"params={p}")
 
-    # render_products bakes + assigns on a frame tick; poll for base_color.
+    # render_products bakes + assigns on a frame tick once every channel's program is built
+    # (compiles run off the main thread; get_async_status counts them as texture_programs).
     def texture_slots():
         d = call("get_material_details", {"scene_name": scene_name, "material_name": target_material})
         return d.get("texture_samplers", {}) if isinstance(d, dict) else {}
     deadline = time.time() + 20
     ts = {}
     while time.time() < deadline:
-        ts = texture_slots()
-        if ts.get("base_color", {}).get("texture_id") is not None:
+        compiling = call("get_async_status").get("texture_programs", 0)
+        ts = texture_slots()  # after the status: a program taken in between has rendered by now
+        if (ts.get("base_color", {}).get("texture_id") is not None) and (compiling == 0):
             break
         wait_frames(30)
 

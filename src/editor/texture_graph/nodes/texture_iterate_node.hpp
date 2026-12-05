@@ -32,6 +32,8 @@ public:
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     void on_removed_from_graph() override;
+    // Also while the zone's iterate_end waits: the begin's image is the end's.
+    [[nodiscard]] auto is_waiting_for_program     () const -> bool override;
     [[nodiscard]] auto is_sampler_source          () const -> bool override;
     [[nodiscard]] auto get_target_options         () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index       () const -> int override;
@@ -66,6 +68,8 @@ public:
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     void on_removed_from_graph() override;
+    // Init, loop and every interior target's program.
+    [[nodiscard]] auto request_programs           (Texture_renderer& renderer) -> Texture_program_state override;
     [[nodiscard]] auto is_sampler_source          () const -> bool override;
     [[nodiscard]] auto get_target_options         () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index       () const -> int override;
@@ -82,6 +86,8 @@ private:
     auto collect_interior(Texture_graph_node& node, Texture_iterate_begin_node& begin) -> bool;
     // Previews downstream of the begin node re-render with the final images.
     void request_begin_consumer_previews(Texture_iterate_begin_node& begin);
+    // Fills m_interior for the zone's loop input.
+    void collect_zone_interior(Texture_iterate_begin_node* begin, const Texture_input& loop);
 
     std::weak_ptr<Texture_iterate_begin_node>             m_begin;
     bool                                                  m_begin_in_graph{false};

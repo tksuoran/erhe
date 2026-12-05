@@ -1114,21 +1114,53 @@ void Texture_group_node::render_inner_targets(App_context& context, Texture_rend
     }
 }
 
+auto Texture_group_node::request_inner_programs(Texture_renderer& renderer) -> Texture_program_state
+{
+    Texture_program_state state = Texture_program_state::ready;
+    if (!m_subgraph) {
+        return state;
+    }
+    // The nodes render_inner_targets() renders; every request is made, so their compiles run together.
+    for (erhe::graph::Node* graph_node : m_subgraph->graph().get_nodes()) {
+        Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
+        if ((node == nullptr) || !node->preview_render_pending()) {
+            continue;
+        }
+        if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
+            state = combine_program_states(state, inner_group->request_inner_programs(renderer));
+        } else if (node->is_sampler_source()) {
+            state = combine_program_states(state, node->request_programs(renderer));
+        }
+    }
+    return state;
+}
+
 void Texture_group_node::render_products(App_context& context, Texture_renderer& renderer)
 {
-    render_inner_targets(context, renderer);
-    if (get_output_pins().empty()) {
+    const bool has_output = !get_output_pins().empty();
+    const Texture_input input{
+        .source = has_output ? get_linked_output(0) : Texture_payload{},
+        .type   = has_output ? pin_key_to_value_type(get_output_pins().at(0).get_key()) : erhe::texgen::Value_type::rgba
+    };
+    const Texture_compose_dag dag = (input.source.source_node != nullptr) ? build_texture_input_dag(input) : Texture_compose_dag{};
+
+    // All inner targets and the preview render with ready programs, or none does (the previous images stay).
+    Texture_program_state state = request_inner_programs(renderer);
+    if (input.source.source_node != nullptr) {
+        state = combine_program_states(state, request_dag_program(renderer, dag));
+    }
+    if (state == Texture_program_state::pending) {
         return;
     }
-    const Texture_input input{
-        .source = get_linked_output(0),
-        .type   = pin_key_to_value_type(get_output_pins().at(0).get_key())
-    };
+
+    render_inner_targets(context, renderer);
+    if (!has_output) {
+        return;
+    }
     if (input.source.source_node == nullptr) {
         m_preview_texture.reset();
         return;
     }
-    const Texture_compose_dag dag = build_texture_input_dag(input);
     static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
 }
 

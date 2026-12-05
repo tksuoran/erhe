@@ -239,6 +239,8 @@ public:
 
     // Renders the subgraph's buffers and iteration zones that need it, a nested group's before later ones.
     void render_inner_targets(App_context& context, Texture_renderer& renderer);
+    // Requests the programs render_inner_targets() needs.
+    [[nodiscard]] auto request_inner_programs(Texture_renderer& renderer) -> Texture_program_state;
 
     [[nodiscard]] auto get_state     () const -> Texture_group_state;
     [[nodiscard]] auto get_error     () const -> const std::string&;
