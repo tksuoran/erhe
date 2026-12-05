@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| Brick variants (6) | `bricks_uneven2_2`, `bricks_uneven3_2`, `bricks_uneven4`, `skewed_bricks`, `skewed_uneven_bricks`, `custom_tiles` | `fill`; `sdf2d` and `instance` (`custom_tiles`) | N10 |
 | Tilers and splatters (9) | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color`, `tile2x2_variations` | variations, `instance`, `includes` | N12 |
 | Variations (11) | `variations_greyscale`, `variations_color`, `variations_rgba`, `variations_sdf2d`, `iterate_variations`, `layer_variations`, `layer_variations_color`, `sdrepeat`, `sdcirclerepeat`, `custom_uv2`, `kaleidoscope2` (replaces `kaleidoscope`) | variations; `sdf2d`; rule D15 (`kaleidoscope2`) | N13 |
 | Point-list nodes (4) | `sdpolygon`, `polycurve`, `splines`, `distort` | point-list parameters and their widgets | N14 |
@@ -440,12 +439,10 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
-| E4 | D11, D12 without the window UI: the nodes, the asset format, flattening, MCP, serialization, undo | `nodes/texture_group_node.*`, `texture_graph_compose.*`, `graph_texture_serialization.*`, the factory, `src/editor/mcp/` | L | `opus` | E3 |
 | E5 | The group UI: the file toolbar for group assets (new: the geometry graph window has none, though D11 cites one), "Expose parameter" on a node parameter, the interface and parameter list panel | `texture_graph_window.*`, `texture_graph_properties.*` | M | `opus` | E4 |
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N10 | Brick variants | stem `bricks_more` | M | `sonnet` | T3 |
 | N12, N13 | Tilers, variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stems `tilers`, `variations` (`kaleidoscope2` in `transforms`) | M each | `sonnet` | T4 |
 | N14 | Point-list nodes | stem `point_lists` | S | `sonnet` | E7 |
 | N15 - N18 | Compounds as library groups | one asset per node; companion stems `groups_plain`, `groups_blur`, `groups_height`, `groups_warp`; N16 and N17 also remove `blur` and `normal_map` from stem `filters` (D15) | M each | `sonnet` | E6, E1; N16 before N17 and N18 |
@@ -465,11 +462,10 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 11 | E4 | N10 | |
-| 12 | E5 | - | |
-| 13 | E6 | - | |
-| 14 | T5 | N12 | |
-| 15 | E7 | N13 | K2 |
+| 12 | E5 | N12 | |
+| 13 | E6 | N13 | K2 |
+| 14 | T5 | - | |
+| 15 | E7 | - | |
 | 16 | N15 | N16 | K3 |
 | 17 | N17 | N18 | |
 | 18 | N14 | N19 | |
@@ -646,11 +642,11 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E3, N1 - N9, N11, G1 (168
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1 - E4, N1 - N11, G1 (174
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; the stems of N5 - N9 and N11
-pass their checks). Next: E4 (lane A) and N10 (lane B), both running,
-then the lanes from step 12; T5 has every dependency met and can start beside
+of 651 on the Metal headless tree before N5; the stems of N5 - N11 pass
+their checks). Next: E5 (lane A, running) and N12 (lane B), then the
+lanes from step 13; T5 has every dependency met and can start beside
 them. Open points for the user, not blocking: an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50
 iterations of +0.1 give 4.96; 32-bit float is exact); the image node samples an sRGB

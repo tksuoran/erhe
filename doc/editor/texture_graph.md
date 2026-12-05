@@ -220,6 +220,12 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `fill_select`         | Fill       | `fill_select.mmg`            | Full. |
 | `fill_to_rgba`        | Fill       | `fill_to_rgba.mmg`           | Full. |
 | `rgba_to_fill`        | Fill       | `rgba_to_fill.mmg`           | Full. |
+| `bricks_uneven2_2`    | Patterns   | `bricks_uneven2_2.mmg`       | Full: mortar, bevel and round maps; brick and corner `fill` outputs. |
+| `bricks_uneven3_2`    | Patterns   | `bricks_uneven3_2.mmg`       | Full: mortar, bevel and round maps; brick and corner `fill` outputs. |
+| `bricks_uneven4`      | Patterns   | `bricks_uneven4.mmg`         | Full: mortar, bevel and round maps; brick and corner `fill` outputs. |
+| `skewed_bricks`       | Patterns   | `skewed_bricks.mmg`          | Full; reads the `skewed_bricks` include chunk. |
+| `skewed_uneven_bricks` | Patterns   | `skewed_uneven_bricks.mmg`   | Full; reads the `skewed_bricks` include chunk. |
+| `custom_tiles`        | Patterns   | `custom_tiles.mmg`           | Full: an `sdf2d` shape input with an `instance` stanza; pattern and `fill` outputs. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -256,7 +262,7 @@ ones still missing are the backlog, prioritized in
 | Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 11 nodes ported. Deliberately not ported: `splines` and `polycurve` (both driven by a Material Maker point-list parameter widget - "splines" / "polyline" - whose GLSL is generated per instance from the edited points; erhe has no such `Parameter_kind`, and adding one is a widget + parameter-codegen feature rather than a GLSL port), and `dirt` (a compound graph node, 26 sub-nodes, no `shader_model`). |
 | 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | In progress: the `sdf2d` value type, 30 shapes and 11 operators (N6 - N8 of `doc/plans/texture_graph.md`); the repeat and variation nodes follow with N13. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
 | Height / normal / AO         | 12     | `normal2height`, `normal_blend`, `normal_map2`, `normal_map_convert`, `height_to_angle`, `height_to_offset`, `occlusion`, `hbao`, `slope`, `smooth_curvature` | 3 | 4 | 1.3 | Only `normal_map` covered. Key for PBR authoring; several need buffers (exist). |
-| Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | `bricks3` and `weave2` replace `bricks` and `weave`; the uneven and skewed variants follow with N10 of `doc/plans/texture_graph.md`. |
+| Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | `bricks3` and `weave2` replace `bricks` and `weave`; the uneven and skewed variants and `custom_tiles` are ported. |
 | Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | Missing. Signature MM feature for organic materials, but `tiler`/`splatter` are complex compound nodes. |
 | Bit packing                  | 4      | `pack_1x32_to_2x16`, `pack_2x16_to_1x32`, ... | 1 | 1 | 1.0 | Missing. Trivial ports, niche use. |
 | Image-processing filters     | 30     | `sharpen`, `emboss`, `edge_detect`, `dilate`, `morphology`, `denoiser`, `*_kuwahara`, `symmetric_nearest_neighbor`, `pixelize`, `supersample`, `fast_blur`, `directional_blur`, `slope_blur`, `bevel` | 4 | 3 | 0.75 | Only `blur` covered. Mostly buffer-dependent multi-pass filters. |
