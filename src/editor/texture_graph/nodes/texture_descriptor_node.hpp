@@ -8,6 +8,7 @@
 
 namespace erhe::texgen {
     class Node_descriptor;
+    class Parameter_descriptor;
 }
 
 namespace editor {
@@ -16,6 +17,13 @@ namespace editor {
 // id; no C++ RNG, per the environment's determinism rule). Shared by the
 // per-node Reseed button and the window's graph-level "Reseed all".
 [[nodiscard]] auto texture_graph_next_reseed_value(std::size_t node_id) -> float;
+
+// The canvas-safe widget of one descriptor parameter; returns whether the value changed.
+auto texture_parameter_widget(
+    const erhe::texgen::Parameter_descriptor& parameter,
+    erhe::texgen::Parameter_value&            value,
+    float                                     content_scale
+) -> bool;
 
 // Generic texture graph node driven entirely by an erhe::texgen::Node_descriptor.
 //

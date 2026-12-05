@@ -1,0 +1,217 @@
+#pragma once
+
+#include "texture_graph/texture_graph_node.hpp"
+
+#include "erhe_texgen/node_descriptor.hpp"
+#include "erhe_texgen/value_type.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace editor {
+
+class App_context;
+class Graph_texture;
+class Texture_group_node;
+
+// Factory type names (doc/editor/texture_graph.md "Groups").
+inline constexpr std::string_view texture_group_type       {"group"};
+inline constexpr std::string_view texture_group_input_type {"group_input"};
+inline constexpr std::string_view texture_group_output_type{"group_output"};
+
+// Nesting limit of group assets; a deeper chain is refused at load.
+inline constexpr std::size_t texture_group_max_depth = 8;
+
+enum class Texture_group_direction : unsigned int
+{
+    input  = 0,
+    output = 1
+};
+
+// group_input / group_output: one pin of a group's interface, with a name, a value type and an order.
+class Texture_group_interface_node : public Texture_graph_node
+{
+public:
+    explicit Texture_group_interface_node(Texture_group_direction direction);
+
+    // Implements Texture_graph_node
+    void imgui           () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters   (const nlohmann::json& in) const -> std::string override;
+    [[nodiscard]] auto descriptor          () const -> const erhe::texgen::Node_descriptor* override;
+    [[nodiscard]] auto preview_output_index() const -> int override;
+
+    [[nodiscard]] auto get_interface_name() const -> const std::string&;
+    [[nodiscard]] auto get_value_type    () const -> erhe::texgen::Value_type;
+    [[nodiscard]] auto get_order         () const -> int;
+
+protected:
+    void rebuild_pin();
+
+    Texture_group_direction  m_direction;
+    std::string              m_interface_name;
+    std::string              m_name_edit;
+    erhe::texgen::Value_type m_value_type{erhe::texgen::Value_type::rgba};
+    int                      m_order     {0};
+    Texture_payload          m_self_payload{}; // this node as the producer of its type
+};
+
+// The value entering a group: what is linked to the group node's input pin.
+class Texture_group_input_node : public Texture_group_interface_node
+{
+public:
+    Texture_group_input_node();
+
+    // Implements Texture_graph_node
+    void evaluate(Texture_graph& graph) override;
+    [[nodiscard]] auto get_linked_output  (std::size_t i) const -> Texture_payload override;
+    [[nodiscard]] auto compose_input_count() const -> std::size_t override;
+    [[nodiscard]] auto compose_input      (std::size_t i) const -> Texture_payload override;
+
+    // Set by the group whose subgraph holds this node; null when the asset is edited on its own.
+    void set_group(const Texture_group_node* group, std::size_t input_index);
+
+private:
+    const Texture_group_node* m_group      {nullptr};
+    std::size_t               m_input_index{0};
+};
+
+// The value leaving a group: what is linked to its input.
+class Texture_group_output_node : public Texture_group_interface_node
+{
+public:
+    Texture_group_output_node();
+
+    // Implements Texture_graph_node
+    void evaluate(Texture_graph& graph) override;
+
+    // The payload the group node forwards from this output.
+    [[nodiscard]] auto resolve() const -> Texture_payload;
+};
+
+// One pin of a group node: the name and value type of an interface node.
+class Texture_group_pin_spec
+{
+public:
+    std::string              name{};
+    erhe::texgen::Value_type type{erhe::texgen::Value_type::rgba};
+};
+
+class Texture_group_parameter_target
+{
+public:
+    std::size_t node{0};      // index into the asset's nodes
+    std::string parameter{};
+};
+
+class Texture_group_configuration_value
+{
+public:
+    std::size_t    node{0};
+    std::string    parameter{};
+    nlohmann::json value{};
+};
+
+class Texture_group_configuration
+{
+public:
+    std::string                                    label{};
+    std::vector<Texture_group_configuration_value> values{};
+};
+
+enum class Texture_group_parameter_kind : unsigned int
+{
+    linked        = 0,
+    configuration = 1
+};
+
+// One exposed parameter of a group asset (D12 of doc/plans/texture_graph.md).
+class Texture_group_parameter
+{
+public:
+    std::string                                         name{};
+    std::string                                         label{};
+    Texture_group_parameter_kind                        kind{Texture_group_parameter_kind::linked};
+    std::vector<Texture_group_parameter_target>         targets{};
+    std::vector<Texture_group_configuration>            configurations{};
+    std::vector<std::string>                            configuration_labels{};
+    nlohmann::json                                      value{};
+    // The first target's descriptor parameter, relabeled; empty when that target has no descriptor.
+    std::optional<erhe::texgen::Parameter_descriptor>   widget{};
+    std::size_t                                         widget_parameter_index{0};
+};
+
+enum class Texture_group_state : unsigned int
+{
+    empty  = 0, // no asset path
+    loaded = 1,
+    failed = 2
+};
+
+// Reads a group asset file; returns false with the reason in out_error.
+[[nodiscard]] auto read_texture_group_asset_file(const std::filesystem::path& path, nlohmann::json& out_root, std::string& out_error) -> bool;
+
+// A node group: a group asset loaded into a private subgraph, whose interface nodes are this node's pins.
+class Texture_group_node : public Texture_graph_node
+{
+public:
+    explicit Texture_group_node(App_context& context);
+    ~Texture_group_node() noexcept override;
+
+    // Implements Texture_graph_node
+    void evaluate             (Texture_graph& graph) override;
+    void imgui                () override;
+    void render_products      (App_context& context, Texture_renderer& renderer) override;
+    void write_parameters     (nlohmann::json& out) const override;
+    void read_parameters      (const nlohmann::json& in) override;
+    void mark_dirty           () override;
+    void on_inner_change      () override;
+    void on_removed_from_graph() override;
+    void set_item_host        (erhe::Item_host* item_host) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+    [[nodiscard]] auto get_linked_output(std::size_t i) const -> Texture_payload override;
+    [[nodiscard]] auto forwards_outputs () const -> bool override;
+    [[nodiscard]] auto exports_input    () const -> bool override;
+
+    // Loads a group asset from its JSON; asset_key names it in the nesting guard and the log.
+    void load_asset(const nlohmann::json& root, const std::string& asset_key, const nlohmann::json& saved_interface);
+
+    // Renders the subgraph's buffers and iteration zones that need it, a nested group's before later ones.
+    void render_inner_targets(App_context& context, Texture_renderer& renderer);
+
+    [[nodiscard]] auto get_state     () const -> Texture_group_state;
+    [[nodiscard]] auto get_error     () const -> const std::string&;
+    [[nodiscard]] auto get_path      () const -> const std::string&;
+    [[nodiscard]] auto get_asset_key () const -> const std::string&;
+    [[nodiscard]] auto get_parameters() const -> const std::vector<Texture_group_parameter>&;
+    [[nodiscard]] auto get_subgraph  () const -> const std::shared_ptr<Graph_texture>&;
+
+private:
+    void load_path         (const nlohmann::json& saved_interface);
+    void fail              (std::string&& error, const nlohmann::json& saved_interface);
+    void release_subgraph  ();
+    void set_interface_pins(const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs);
+    void set_parameter_value(Texture_group_parameter& parameter, const nlohmann::json& value);
+    [[nodiscard]] auto parameter_value_refusal(const Texture_group_parameter& parameter, const nlohmann::json& value) const -> std::string;
+
+    App_context&                            m_context;
+    std::string                             m_path;
+    std::string                             m_path_edit;
+    std::string                             m_asset_key;
+    std::string                             m_error;
+    Texture_group_state                     m_state{Texture_group_state::empty};
+    std::shared_ptr<Graph_texture>          m_subgraph;
+    std::vector<Texture_group_input_node*>  m_input_nodes;
+    std::vector<Texture_group_output_node*> m_output_nodes;
+    std::vector<Texture_group_parameter>    m_parameters;
+    bool                                    m_inputs_dirty{true};
+};
+
+} // namespace editor

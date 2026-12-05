@@ -9,6 +9,7 @@
 #include "texture_graph/texture_graph_operations.hpp"
 #include "texture_graph/texture_renderer.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
@@ -193,9 +194,10 @@ void Texture_graph_window::evaluate_and_render(Graph_texture& graph_texture)
         Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
         // preview_render_pending: composition changed, or (display-scaled
         // thumbnails) the on-canvas display size outgrew the texture (zoom).
+        // Cleared first: a render that requests another one (a group's inner zone) keeps the request for the next frame.
         if ((node != nullptr) && node->preview_render_pending()) {
-            node->render_products(m_app_context, *m_renderer);
             node->clear_preview_needs_render();
+            node->render_products(m_app_context, *m_renderer);
         }
     }
 }
@@ -398,6 +400,11 @@ auto Texture_graph_window::set_node_parameters(const std::shared_ptr<Texture_gra
 {
     if (!node) {
         out_refusal = "no node";
+        return Operation_outcome::refused;
+    }
+    const std::string refusal = node->refuse_parameters(parameters);
+    if (!refusal.empty()) {
+        out_refusal = refusal;
         return Operation_outcome::refused;
     }
     std::string before_parameters = node->dump_parameters();
@@ -702,6 +709,11 @@ void Texture_graph_window::build_palette()
     find_or_add_category("Generators").entries.push_back(Palette_entry{.type_name = "image", .label = "Image"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = "buffer", .label = "Buffer"});
     find_or_add_category("Utility").entries.push_back(Palette_entry{.type_name = std::string{texture_iterate_palette_type}, .label = "Iterate"});
+
+    // Node groups (doc/editor/texture_graph.md "Groups").
+    find_or_add_category("Group").entries.push_back(Palette_entry{.type_name = std::string{texture_group_type},        .label = "Group"});
+    find_or_add_category("Group").entries.push_back(Palette_entry{.type_name = std::string{texture_group_input_type},  .label = "Group Input"});
+    find_or_add_category("Group").entries.push_back(Palette_entry{.type_name = std::string{texture_group_output_type}, .label = "Group Output"});
 
     // The sink nodes have no descriptor; list them in their own category last.
     find_or_add_category("Output").entries.push_back(Palette_entry{.type_name = "output",          .label = "Output"});

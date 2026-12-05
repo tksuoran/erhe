@@ -33,11 +33,7 @@ Texture_compose_dag::~Texture_compose_dag() noexcept = default;
 Texture_compose_dag::Texture_compose_dag(Texture_compose_dag&&) noexcept = default;
 auto Texture_compose_dag::operator=(Texture_compose_dag&&) noexcept -> Texture_compose_dag& = default;
 
-namespace {
-
-// Identity node with one input of `type`: the composer converts the linked
-// source to `type` at that input. Never registered in the factory or palette.
-[[nodiscard]] auto conversion_descriptor(const erhe::texgen::Value_type type) -> const erhe::texgen::Node_descriptor&
+auto texture_conversion_descriptor(const erhe::texgen::Value_type type) -> const erhe::texgen::Node_descriptor&
 {
     static const std::array<erhe::texgen::Node_descriptor, erhe::texgen::value_type_count> descriptors = [] {
         std::array<erhe::texgen::Node_descriptor, erhe::texgen::value_type_count> result{};
@@ -59,6 +55,8 @@ namespace {
     }();
     return descriptors[static_cast<std::size_t>(type)];
 }
+
+namespace {
 
 // Depth-first builder mapping each editor node to one Compose_node, shared when
 // reached through multiple paths (a DAG, not a tree). The visiting set breaks
@@ -99,7 +97,7 @@ public:
     auto build_conversion(const Texture_input& input) -> erhe::texgen::Compose_node*
     {
         std::unique_ptr<erhe::texgen::Compose_node> owned =
-            std::make_unique<erhe::texgen::Compose_node>(conversion_descriptor(input.type), m_next_id++);
+            std::make_unique<erhe::texgen::Compose_node>(texture_conversion_descriptor(input.type), m_next_id++);
         erhe::texgen::Compose_node* conversion = owned.get();
         m_dag.nodes.push_back(std::move(owned));
         bind_input(*conversion, 0, input.source);
@@ -172,15 +170,19 @@ public:
         }
         m_visiting.insert(&node);
 
-        std::unique_ptr<erhe::texgen::Compose_node> owned = std::make_unique<erhe::texgen::Compose_node>(*descriptor, m_next_id++);
+        // A node inside a group keeps the id its group gave it, so its uniform names are the same in every composition.
+        const int fixed_id = node.get_compose_id();
+        const int id       = (fixed_id != 0) ? fixed_id : m_next_id++;
+        std::unique_ptr<erhe::texgen::Compose_node> owned = std::make_unique<erhe::texgen::Compose_node>(*descriptor, id);
         erhe::texgen::Compose_node* compose_node = owned.get();
         m_dag.nodes.push_back(std::move(owned));
         m_by_node.emplace(&node, compose_node);
 
         node.configure(*compose_node);
 
-        for (std::size_t input_index = 0, end = descriptor->inputs.size(); input_index < end; ++input_index) {
-            const Texture_payload source = node.input_from_links(input_index);
+        const std::size_t input_count = std::min(descriptor->inputs.size(), node.compose_input_count());
+        for (std::size_t input_index = 0; input_index < input_count; ++input_index) {
+            const Texture_payload source = node.compose_input(input_index);
             if (source.source_node == nullptr) {
                 continue; // unconnected - descriptor default expression is used
             }
@@ -205,6 +207,17 @@ private:
 
 auto build_texture_compose_dag(Texture_graph_node& sink_node, const std::size_t output_index) -> Texture_compose_dag
 {
+    if (sink_node.forwards_outputs()) {
+        if (output_index >= sink_node.get_output_pins().size()) {
+            return Texture_compose_dag{};
+        }
+        return build_texture_input_dag(
+            Texture_input{
+                .source = sink_node.get_linked_output(output_index),
+                .type   = pin_key_to_value_type(sink_node.get_output_pins().at(output_index).get_key())
+            }
+        );
+    }
     Texture_compose_dag dag{};
     Dag_builder builder{dag};
     erhe::texgen::Compose_node* sink = nullptr;

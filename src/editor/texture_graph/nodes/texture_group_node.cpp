@@ -1,0 +1,919 @@
+#include "texture_graph/nodes/texture_group_node.hpp"
+#include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/graph_texture.hpp"
+#include "texture_graph/graph_texture_serialization.hpp"
+#include "texture_graph/texture_graph_compose.hpp"
+#include "texture_graph/texture_payload.hpp"
+#include "texture_graph/texture_renderer.hpp"
+
+#include "graph_editor/graph_editor_widgets.hpp"
+#include "app_context.hpp"
+#include "editor_log.hpp"
+
+#include "erhe_graph/pin.hpp"
+
+#include <fmt/format.h>
+#include <imgui/imgui.h>
+#include <imgui/misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+
+namespace editor {
+
+namespace {
+
+[[nodiscard]] auto value_type_from_name(const std::string& name, erhe::texgen::Value_type& out_type) -> bool
+{
+    for (std::size_t i = 0; i < erhe::texgen::value_type_count; ++i) {
+        const erhe::texgen::Value_type type = static_cast<erhe::texgen::Value_type>(i);
+        if (name == erhe::texgen::value_type_name(type)) {
+            out_type = type;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Compose ids of nodes inside groups start above any id a composition walk allocates.
+constexpr int c_first_group_compose_id = 1 << 20;
+
+[[nodiscard]] auto allocate_group_compose_id() -> int
+{
+    static std::mutex mutex;
+    static int        next_id = c_first_group_compose_id;
+    const std::lock_guard<std::mutex> lock{mutex};
+    return next_id++;
+}
+
+// Asset keys of the group assets being loaded on this thread, outermost first.
+thread_local std::vector<std::string> t_loading_assets;
+
+class Loading_asset_scope
+{
+public:
+    explicit Loading_asset_scope(const std::string& key) { t_loading_assets.push_back(key); }
+    ~Loading_asset_scope() noexcept { t_loading_assets.pop_back(); }
+    Loading_asset_scope(const Loading_asset_scope&) = delete;
+    void operator=(const Loading_asset_scope&) = delete;
+};
+
+[[nodiscard]] auto loading_chain(const std::string& last) -> std::string
+{
+    std::string chain;
+    for (const std::string& key : t_loading_assets) {
+        chain += key;
+        chain += " -> ";
+    }
+    chain += last;
+    return chain;
+}
+
+[[nodiscard]] auto parse_pin_specs(const nlohmann::json& array, std::vector<Texture_group_pin_spec>& out) -> bool
+{
+    out.clear();
+    if (!array.is_array()) {
+        return false;
+    }
+    for (const nlohmann::json& entry : array) {
+        if (!entry.is_object()) {
+            return false;
+        }
+        Texture_group_pin_spec spec{};
+        spec.name = entry.value("name", std::string{});
+        if (!value_type_from_name(entry.value("type", std::string{}), spec.type)) {
+            return false;
+        }
+        out.push_back(std::move(spec));
+    }
+    return out.size() <= erhe::graph::max_pin_count;
+}
+
+[[nodiscard]] auto pins_match(const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins, const std::vector<Texture_group_pin_spec>& specs) -> bool
+{
+    if (pins.size() != specs.size()) {
+        return false;
+    }
+    for (std::size_t i = 0, end = specs.size(); i < end; ++i) {
+        if ((pins[i].get_key() != value_type_to_pin_key(specs[i].type)) || (pins[i].get_name() != specs[i].name)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether value can replace current: the same JSON kind (numbers interchange), arrays of the same length.
+[[nodiscard]] auto same_json_kind(const nlohmann::json& current, const nlohmann::json& value) -> bool
+{
+    if (current.is_number()) {
+        return value.is_number();
+    }
+    if (current.is_array()) {
+        return value.is_array() && (value.size() == current.size());
+    }
+    return current.type() == value.type();
+}
+
+[[nodiscard]] auto pin_specs_json(const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins) -> nlohmann::json
+{
+    nlohmann::json array = nlohmann::json::array();
+    for (const erhe::graph::Pin& pin : pins) {
+        array.push_back(
+            nlohmann::json{
+                {"name", std::string{pin.get_name()}},
+                {"type", erhe::texgen::value_type_name(pin_key_to_value_type(pin.get_key()))}
+            }
+        );
+    }
+    return array;
+}
+
+class Interface_entry
+{
+public:
+    int                           order{0};
+    Texture_group_interface_node* node {nullptr};
+};
+
+} // namespace
+
+auto read_texture_group_asset_file(const std::filesystem::path& path, nlohmann::json& out_root, std::string& out_error) -> bool
+{
+    std::ifstream stream{path};
+    if (!stream) {
+        out_error = fmt::format("cannot open '{}'", path.string());
+        return false;
+    }
+    std::stringstream buffer;
+    buffer << stream.rdbuf();
+    out_root = nlohmann::json::parse(buffer.str(), nullptr, false);
+    if (out_root.is_discarded() || !out_root.is_object()) {
+        out_error = fmt::format("'{}' is not a JSON object", path.string());
+        return false;
+    }
+    return true;
+}
+
+// Texture_group_interface_node
+
+Texture_group_interface_node::Texture_group_interface_node(const Texture_group_direction direction)
+    : Texture_graph_node{(direction == Texture_group_direction::input) ? "Group Input" : "Group Output"}
+    , m_direction       {direction}
+    , m_interface_name  {(direction == Texture_group_direction::input) ? "in" : "out"}
+    , m_name_edit       {m_interface_name}
+{
+    rebuild_pin();
+}
+
+void Texture_group_interface_node::rebuild_pin()
+{
+    clear_pins();
+    const std::size_t key = value_type_to_pin_key(m_value_type);
+    if (m_direction == Texture_group_direction::input) {
+        make_output_pin(key, erhe::texgen::value_type_name(m_value_type));
+    } else {
+        make_input_pin(key, erhe::texgen::value_type_name(m_value_type));
+    }
+    m_self_payload = Texture_payload{.source_node = this, .output_index = 0, .value_type = m_value_type};
+    if (m_direction == Texture_group_direction::input) {
+        set_output(0, m_self_payload);
+    }
+}
+
+void Texture_group_interface_node::imgui()
+{
+    ImGui::TextUnformatted("Name");
+    ImGui::SetNextItemWidth(140.0f * content_scale());
+    ImGui::InputText("##name", &m_name_edit);
+    if (ImGui::IsItemDeactivatedAfterEdit() && (m_name_edit != m_interface_name)) {
+        m_interface_name = m_name_edit;
+        mark_dirty();
+    }
+    if (has_links()) {
+        ImGui::Text("Type: %s", erhe::texgen::value_type_name(m_value_type));
+    } else {
+        static constexpr const char* c_type_names[] = {"f", "rgb", "rgba", "sdf2d", "fill"};
+        static_assert(std::size(c_type_names) == erhe::texgen::value_type_count);
+        int type_index = static_cast<int>(m_value_type);
+        ImGui::TextUnformatted("Type");
+        if (imgui_enum_combo("type", type_index, c_type_names, static_cast<int>(erhe::texgen::value_type_count), content_scale())) {
+            m_value_type = static_cast<erhe::texgen::Value_type>(type_index);
+            rebuild_pin();
+            mark_dirty();
+        }
+    }
+    ImGui::TextUnformatted("Order");
+    ImGui::SetNextItemWidth(140.0f * content_scale());
+    if (ImGui::DragInt("##order", &m_order, 0.1f)) {
+        mark_dirty();
+    }
+}
+
+void Texture_group_interface_node::write_parameters(nlohmann::json& out) const
+{
+    out["name"]  = m_interface_name;
+    out["type"]  = erhe::texgen::value_type_name(m_value_type);
+    out["order"] = m_order;
+}
+
+void Texture_group_interface_node::read_parameters(const nlohmann::json& in)
+{
+    if (in.contains("name") && in["name"].is_string()) {
+        m_interface_name = in["name"].get<std::string>();
+        m_name_edit      = m_interface_name;
+    }
+    if (in.contains("type") && in["type"].is_string()) {
+        erhe::texgen::Value_type type{};
+        if (value_type_from_name(in["type"].get<std::string>(), type) && (type != m_value_type)) {
+            m_value_type = type;
+            rebuild_pin();
+        }
+    }
+    if (in.contains("order") && in["order"].is_number_integer()) {
+        m_order = in["order"].get<int>();
+    }
+    mark_dirty();
+}
+
+auto Texture_group_interface_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    if (!in.contains("type")) {
+        return {};
+    }
+    erhe::texgen::Value_type type{};
+    if (!in["type"].is_string() || !value_type_from_name(in["type"].get<std::string>(), type)) {
+        return "'type' must be one of f, rgb, rgba, sdf2d, fill";
+    }
+    if ((type != m_value_type) && has_links()) {
+        return "the type of a linked interface node cannot change; disconnect it first";
+    }
+    return {};
+}
+
+auto Texture_group_interface_node::descriptor() const -> const erhe::texgen::Node_descriptor*
+{
+    // An interface node composes as an identity of its type, converting what crosses the group boundary.
+    return &texture_conversion_descriptor(m_value_type);
+}
+
+auto Texture_group_interface_node::preview_output_index() const -> int
+{
+    return -1;
+}
+
+auto Texture_group_interface_node::get_interface_name() const -> const std::string&
+{
+    return m_interface_name;
+}
+
+auto Texture_group_interface_node::get_value_type() const -> erhe::texgen::Value_type
+{
+    return m_value_type;
+}
+
+auto Texture_group_interface_node::get_order() const -> int
+{
+    return m_order;
+}
+
+// Texture_group_input_node
+
+Texture_group_input_node::Texture_group_input_node()
+    : Texture_group_interface_node{Texture_group_direction::input}
+{
+}
+
+void Texture_group_input_node::evaluate(Texture_graph&)
+{
+    // The value is resolved through the group at each link read (get_linked_output()).
+}
+
+auto Texture_group_input_node::get_linked_output(const std::size_t) const -> Texture_payload
+{
+    if (m_group == nullptr) {
+        return {};
+    }
+    const Texture_payload outer = m_group->input_from_links(m_input_index);
+    if (outer.source_node == nullptr) {
+        return {};
+    }
+    // The outer value passes through as is, unless the interface type converts it.
+    return (outer.value_type == m_value_type) ? outer : m_self_payload;
+}
+
+auto Texture_group_input_node::compose_input_count() const -> std::size_t
+{
+    return (m_group != nullptr) ? 1 : 0;
+}
+
+auto Texture_group_input_node::compose_input(const std::size_t) const -> Texture_payload
+{
+    return (m_group != nullptr) ? m_group->input_from_links(m_input_index) : Texture_payload{};
+}
+
+void Texture_group_input_node::set_group(const Texture_group_node* group, const std::size_t input_index)
+{
+    m_group       = group;
+    m_input_index = input_index;
+}
+
+// Texture_group_output_node
+
+Texture_group_output_node::Texture_group_output_node()
+    : Texture_group_interface_node{Texture_group_direction::output}
+{
+}
+
+void Texture_group_output_node::evaluate(Texture_graph&)
+{
+    pull_inputs();
+}
+
+auto Texture_group_output_node::resolve() const -> Texture_payload
+{
+    const Texture_payload inner = input_from_links(0);
+    if (inner.source_node == nullptr) {
+        return {};
+    }
+    return (inner.value_type == m_value_type) ? inner : m_self_payload;
+}
+
+// Texture_group_node
+
+Texture_group_node::Texture_group_node(App_context& context)
+    : Texture_graph_node{"Group"}
+    , m_context         {context}
+{
+}
+
+Texture_group_node::~Texture_group_node() noexcept
+{
+    release_subgraph();
+}
+
+void Texture_group_node::release_subgraph()
+{
+    if (m_subgraph) {
+        for (const std::shared_ptr<Texture_graph_node>& node : m_subgraph->nodes()) {
+            node->set_enclosing_group(nullptr);
+        }
+    }
+    for (Texture_group_input_node* input_node : m_input_nodes) {
+        input_node->set_group(nullptr, 0);
+    }
+    m_subgraph.reset();
+    m_input_nodes.clear();
+    m_output_nodes.clear();
+    m_parameters.clear();
+}
+
+void Texture_group_node::set_interface_pins(const std::vector<Texture_group_pin_spec>& inputs, const std::vector<Texture_group_pin_spec>& outputs)
+{
+    clear_pins();
+    for (const Texture_group_pin_spec& spec : inputs) {
+        make_input_pin(value_type_to_pin_key(spec.type), spec.name);
+    }
+    for (const Texture_group_pin_spec& spec : outputs) {
+        make_output_pin(value_type_to_pin_key(spec.type), spec.name);
+    }
+}
+
+void Texture_group_node::fail(std::string&& error, const nlohmann::json& saved_interface)
+{
+    release_subgraph();
+    m_state = Texture_group_state::failed;
+    m_error = std::move(error);
+    log_graph_editor->warn("Texture group: asset '{}' refused: {}", m_path, m_error);
+    if (has_links()) {
+        return; // the linked pins stay; the group forwards nothing
+    }
+    // The pins the saved graph links to, so the graph loads with the group in its failed state.
+    std::vector<Texture_group_pin_spec> inputs;
+    std::vector<Texture_group_pin_spec> outputs;
+    if (
+        !saved_interface.is_object() ||
+        !parse_pin_specs(saved_interface.value("inputs",  nlohmann::json::array()), inputs) ||
+        !parse_pin_specs(saved_interface.value("outputs", nlohmann::json::array()), outputs)
+    ) {
+        inputs.clear();
+        outputs.clear();
+    }
+    set_interface_pins(inputs, outputs);
+}
+
+void Texture_group_node::load_path(const nlohmann::json& saved_interface)
+{
+    m_path_edit = m_path;
+    if (m_path.empty()) {
+        release_subgraph();
+        m_state = Texture_group_state::empty;
+        m_error.clear();
+        m_asset_key.clear();
+        if (!has_links()) {
+            set_interface_pins({}, {});
+        }
+        return;
+    }
+    const std::filesystem::path path{m_path};
+    nlohmann::json root;
+    std::string    error;
+    if (!read_texture_group_asset_file(path, root, error)) {
+        m_asset_key = m_path;
+        fail(std::move(error), saved_interface);
+        return;
+    }
+    std::error_code error_code;
+    const std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error_code);
+    load_asset(root, error_code ? m_path : canonical.string(), saved_interface);
+}
+
+void Texture_group_node::load_asset(const nlohmann::json& root, const std::string& asset_key, const nlohmann::json& saved_interface)
+{
+    m_asset_key = asset_key;
+    if (std::find(t_loading_assets.begin(), t_loading_assets.end(), asset_key) != t_loading_assets.end()) {
+        fail(fmt::format("the group asset contains itself ({})", loading_chain(asset_key)), saved_interface);
+        return;
+    }
+    if (t_loading_assets.size() >= texture_group_max_depth) {
+        fail(fmt::format("group assets nest deeper than {} ({})", texture_group_max_depth, loading_chain(asset_key)), saved_interface);
+        return;
+    }
+
+    std::shared_ptr<Graph_texture> subgraph = std::make_shared<Graph_texture>(fmt::format("Group {}", asset_key));
+    {
+        const Loading_asset_scope scope{asset_key};
+        if (!read_graph_texture_graph(*subgraph, root, m_context)) {
+            fail("the asset is not a valid texture graph (the log names the error)", saved_interface);
+            return;
+        }
+    }
+    const std::vector<std::shared_ptr<Texture_graph_node>>& nodes = subgraph->nodes();
+
+    std::vector<Interface_entry> input_entries;
+    std::vector<Interface_entry> output_entries;
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
+        if (const Texture_group_node* inner_group = dynamic_cast<const Texture_group_node*>(node.get()); inner_group != nullptr) {
+            if (inner_group->get_state() == Texture_group_state::failed) {
+                fail(fmt::format("its group '{}' failed: {}", inner_group->get_path(), inner_group->get_error()), saved_interface);
+                return;
+            }
+        }
+        if (Texture_group_interface_node* interface_node = dynamic_cast<Texture_group_interface_node*>(node.get()); interface_node != nullptr) {
+            std::vector<Interface_entry>& entries = (dynamic_cast<Texture_group_input_node*>(interface_node) != nullptr) ? input_entries : output_entries;
+            entries.push_back(Interface_entry{.order = interface_node->get_order(), .node = interface_node});
+        }
+    }
+    // Pins follow the interface nodes' order, then their order in the asset.
+    const auto by_order = [](const Interface_entry& lhs, const Interface_entry& rhs) { return lhs.order < rhs.order; };
+    std::stable_sort(input_entries.begin(),  input_entries.end(),  by_order);
+    std::stable_sort(output_entries.begin(), output_entries.end(), by_order);
+    if ((input_entries.size() > erhe::graph::max_pin_count) || (output_entries.size() > erhe::graph::max_pin_count)) {
+        fail(fmt::format("more than {} group inputs or outputs", erhe::graph::max_pin_count), saved_interface);
+        return;
+    }
+    std::vector<Texture_group_pin_spec> input_specs;
+    std::vector<Texture_group_pin_spec> output_specs;
+    for (const Interface_entry& entry : input_entries) {
+        input_specs.push_back(Texture_group_pin_spec{.name = entry.node->get_interface_name(), .type = entry.node->get_value_type()});
+    }
+    for (const Interface_entry& entry : output_entries) {
+        output_specs.push_back(Texture_group_pin_spec{.name = entry.node->get_interface_name(), .type = entry.node->get_value_type()});
+    }
+    const bool same_pins = pins_match(get_input_pins(), input_specs) && pins_match(get_output_pins(), output_specs);
+    if (!same_pins && has_links()) {
+        fail("the asset's interface differs from the linked pins; disconnect them first", saved_interface);
+        return;
+    }
+
+    // Exposed parameters (D12): {name, label, targets} or {name, label, configurations, default}.
+    std::vector<Texture_group_parameter> parameters;
+    const nlohmann::json parameters_json = root.value("parameters", nlohmann::json::array());
+    if (!parameters_json.is_array()) {
+        fail("'parameters' is not an array", saved_interface);
+        return;
+    }
+    const auto node_parameter_error = [&nodes](const nlohmann::json& reference, std::size_t& out_node, std::string& out_parameter) -> std::string {
+        if (!reference.is_object() || !reference.contains("node") || !reference["node"].is_number_integer() || (reference["node"].get<std::int64_t>() < 0) || !reference.contains("parameter") || !reference["parameter"].is_string()) {
+            return "a target needs 'node' (an index) and 'parameter'";
+        }
+        out_node      = reference["node"].get<std::size_t>();
+        out_parameter = reference["parameter"].get<std::string>();
+        if (out_node >= nodes.size()) {
+            return fmt::format("node index {} is out of range", out_node);
+        }
+        nlohmann::json node_parameters = nlohmann::json::object();
+        nodes[out_node]->write_parameters(node_parameters);
+        if (!node_parameters.contains(out_parameter)) {
+            return fmt::format("node {} ({}) has no parameter '{}'", out_node, nodes[out_node]->get_factory_type_name(), out_parameter);
+        }
+        return {};
+    };
+    for (const nlohmann::json& parameter_json : parameters_json) {
+        Texture_group_parameter parameter{};
+        parameter.name  = parameter_json.value("name", std::string{});
+        parameter.label = parameter_json.value("label", parameter.name);
+        if (parameter.name.empty() || (parameter.name == "path") || (parameter.name == "interface")) {
+            fail(fmt::format("parameter name '{}' is empty or reserved", parameter.name), saved_interface);
+            return;
+        }
+        for (const Texture_group_parameter& other : parameters) {
+            if (other.name == parameter.name) {
+                fail(fmt::format("parameter '{}' is listed twice", parameter.name), saved_interface);
+                return;
+            }
+        }
+        if (parameter_json.contains("targets")) {
+            parameter.kind = Texture_group_parameter_kind::linked;
+            const nlohmann::json& targets = parameter_json["targets"];
+            if (!targets.is_array() || targets.empty()) {
+                fail(fmt::format("parameter '{}' has no targets", parameter.name), saved_interface);
+                return;
+            }
+            for (const nlohmann::json& target_json : targets) {
+                Texture_group_parameter_target target{};
+                const std::string error = node_parameter_error(target_json, target.node, target.parameter);
+                if (!error.empty()) {
+                    fail(fmt::format("parameter '{}': {}", parameter.name, error), saved_interface);
+                    return;
+                }
+                parameter.targets.push_back(std::move(target));
+            }
+        } else if (parameter_json.contains("configurations")) {
+            parameter.kind = Texture_group_parameter_kind::configuration;
+            const nlohmann::json& configurations = parameter_json["configurations"];
+            if (!configurations.is_array() || configurations.empty()) {
+                fail(fmt::format("parameter '{}' has no configurations", parameter.name), saved_interface);
+                return;
+            }
+            for (const nlohmann::json& configuration_json : configurations) {
+                Texture_group_configuration configuration{};
+                configuration.label = configuration_json.value("label", std::string{});
+                for (const nlohmann::json& value_json : configuration_json.value("values", nlohmann::json::array())) {
+                    Texture_group_configuration_value value{};
+                    const std::string error = node_parameter_error(value_json, value.node, value.parameter);
+                    if (!error.empty() || !value_json.contains("value")) {
+                        fail(fmt::format("parameter '{}': {}", parameter.name, error.empty() ? std::string{"a configuration value needs 'value'"} : error), saved_interface);
+                        return;
+                    }
+                    value.value = value_json["value"];
+                    configuration.values.push_back(std::move(value));
+                }
+                parameter.configuration_labels.push_back(configuration.label);
+                parameter.configurations.push_back(std::move(configuration));
+            }
+            const int default_index = parameter_json.value("default", 0);
+            if ((default_index < 0) || (static_cast<std::size_t>(default_index) >= parameter.configurations.size())) {
+                fail(fmt::format("parameter '{}': default {} is out of range", parameter.name, default_index), saved_interface);
+                return;
+            }
+            parameter.value = default_index;
+        } else {
+            fail(fmt::format("parameter '{}' has neither 'targets' nor 'configurations'", parameter.name), saved_interface);
+            return;
+        }
+        parameters.push_back(std::move(parameter));
+    }
+
+    // The asset is valid: it replaces the current subgraph.
+    release_subgraph();
+    m_subgraph = std::move(subgraph);
+    m_subgraph->set_item_host(get_item_host());
+    for (const std::shared_ptr<Texture_graph_node>& node : nodes) {
+        node->set_enclosing_group(this);
+        node->set_compose_id(allocate_group_compose_id());
+    }
+    for (std::size_t i = 0, end = input_entries.size(); i < end; ++i) {
+        Texture_group_input_node* input_node = static_cast<Texture_group_input_node*>(input_entries[i].node);
+        input_node->set_group(this, i);
+        m_input_nodes.push_back(input_node);
+    }
+    for (const Interface_entry& entry : output_entries) {
+        m_output_nodes.push_back(static_cast<Texture_group_output_node*>(entry.node));
+    }
+    if (!same_pins) {
+        set_interface_pins(input_specs, output_specs);
+    }
+    m_parameters = std::move(parameters);
+    for (Texture_group_parameter& parameter : m_parameters) {
+        if (parameter.kind == Texture_group_parameter_kind::linked) {
+            const Texture_group_parameter_target& first = parameter.targets.front();
+            Texture_graph_node& first_node = *m_subgraph->nodes()[first.node];
+            nlohmann::json first_parameters = nlohmann::json::object();
+            first_node.write_parameters(first_parameters);
+            const nlohmann::json default_value = first_parameters[first.parameter];
+            const erhe::texgen::Node_descriptor* descriptor = first_node.descriptor();
+            if ((dynamic_cast<Texture_descriptor_node*>(&first_node) != nullptr) && (descriptor != nullptr)) {
+                for (std::size_t i = 0, end = descriptor->parameters.size(); i < end; ++i) {
+                    if (descriptor->parameters[i].name == first.parameter) {
+                        parameter.widget = descriptor->parameters[i];
+                        parameter.widget->label = parameter.label;
+                        parameter.widget_parameter_index = i;
+                        break;
+                    }
+                }
+            }
+            set_parameter_value(parameter, default_value);
+        } else {
+            const nlohmann::json default_value = parameter.value;
+            set_parameter_value(parameter, default_value);
+        }
+    }
+    m_state = Texture_group_state::loaded;
+    m_error.clear();
+    log_graph_editor->info(
+        "Texture group: loaded '{}' ({} nodes, {} inputs, {} outputs, {} parameters)",
+        asset_key, m_subgraph->nodes().size(), m_input_nodes.size(), m_output_nodes.size(), m_parameters.size()
+    );
+}
+
+void Texture_group_node::set_parameter_value(Texture_group_parameter& parameter, const nlohmann::json& value)
+{
+    // The edit reaches every target at once; the targets mark the group dirty.
+    if (parameter.kind == Texture_group_parameter_kind::linked) {
+        parameter.value = value;
+        for (const Texture_group_parameter_target& target : parameter.targets) {
+            nlohmann::json in = nlohmann::json::object();
+            in[target.parameter] = value;
+            m_subgraph->nodes()[target.node]->read_parameters(in);
+        }
+        return;
+    }
+    const std::size_t index = value.get<std::size_t>();
+    parameter.value = index;
+    for (const Texture_group_configuration_value& entry : parameter.configurations[index].values) {
+        nlohmann::json in = nlohmann::json::object();
+        in[entry.parameter] = entry.value;
+        m_subgraph->nodes()[entry.node]->read_parameters(in);
+    }
+}
+
+auto Texture_group_node::parameter_value_refusal(const Texture_group_parameter& parameter, const nlohmann::json& value) const -> std::string
+{
+    if (parameter.kind == Texture_group_parameter_kind::configuration) {
+        if (!value.is_number_integer() || (value.get<std::int64_t>() < 0) || (value.get<std::size_t>() >= parameter.configurations.size())) {
+            return fmt::format("'{}' takes a configuration index below {}", parameter.name, parameter.configurations.size());
+        }
+        return {};
+    }
+    if (!same_json_kind(parameter.value, value)) {
+        return fmt::format("'{}' takes a value like {}", parameter.name, parameter.value.dump());
+    }
+    return {};
+}
+
+void Texture_group_node::read_parameters(const nlohmann::json& in)
+{
+    if (in.contains("path") && in["path"].is_string()) {
+        const std::string path = in["path"].get<std::string>();
+        // A failed asset is read again when its path is set again.
+        if ((path != m_path) || (m_state == Texture_group_state::failed)) {
+            m_path = path;
+            load_path(in.value("interface", nlohmann::json{}));
+            mark_dirty();
+        }
+    }
+    for (Texture_group_parameter& parameter : m_parameters) {
+        if (!in.contains(parameter.name)) {
+            continue;
+        }
+        const nlohmann::json& value = in[parameter.name];
+        const std::string refusal = parameter_value_refusal(parameter, value);
+        if (!refusal.empty()) {
+            log_graph_editor->warn("Texture group '{}': {}", m_path, refusal);
+            continue;
+        }
+        set_parameter_value(parameter, value);
+    }
+    Texture_graph_node::mark_dirty();
+}
+
+auto Texture_group_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    if (in.contains("path")) {
+        if (!in["path"].is_string()) {
+            return "'path' must be a string";
+        }
+        if ((in["path"].get<std::string>() != m_path) && has_links()) {
+            return "the asset of a linked group cannot change; disconnect its pins first";
+        }
+        return {}; // the parameters of another asset are read after it loads
+    }
+    for (const Texture_group_parameter& parameter : m_parameters) {
+        if (in.contains(parameter.name)) {
+            std::string refusal = parameter_value_refusal(parameter, in[parameter.name]);
+            if (!refusal.empty()) {
+                return refusal;
+            }
+        }
+    }
+    return {};
+}
+
+void Texture_group_node::write_parameters(nlohmann::json& out) const
+{
+    out["path"]      = m_path;
+    out["interface"] = nlohmann::json{
+        {"inputs",  pin_specs_json(get_input_pins())},
+        {"outputs", pin_specs_json(get_output_pins())}
+    };
+    for (const Texture_group_parameter& parameter : m_parameters) {
+        out[parameter.name] = parameter.value;
+    }
+}
+
+void Texture_group_node::mark_dirty()
+{
+    // Any change from outside the subgraph may change what enters it.
+    m_inputs_dirty = true;
+    Texture_graph_node::mark_dirty();
+}
+
+void Texture_group_node::on_inner_change()
+{
+    Texture_graph_node::mark_dirty();
+}
+
+void Texture_group_node::evaluate(Texture_graph&)
+{
+    pull_inputs();
+    if (!m_subgraph) {
+        return;
+    }
+    if (m_inputs_dirty) {
+        for (Texture_group_input_node* input_node : m_input_nodes) {
+            input_node->mark_dirty();
+        }
+        m_inputs_dirty = false;
+    }
+    m_subgraph->graph().evaluate_if_dirty();
+}
+
+auto Texture_group_node::get_linked_output(const std::size_t i) const -> Texture_payload
+{
+    return (i < m_output_nodes.size()) ? m_output_nodes[i]->resolve() : Texture_payload{};
+}
+
+auto Texture_group_node::forwards_outputs() const -> bool
+{
+    return true;
+}
+
+auto Texture_group_node::exports_input() const -> bool
+{
+    return false;
+}
+
+void Texture_group_node::render_inner_targets(App_context& context, Texture_renderer& renderer)
+{
+    if (!m_subgraph) {
+        return;
+    }
+    // Topological order (the subgraph is sorted by its evaluation): sampled targets render before their consumers.
+    for (erhe::graph::Node* graph_node : m_subgraph->graph().get_nodes()) {
+        Texture_graph_node* node = dynamic_cast<Texture_graph_node*>(graph_node);
+        if ((node == nullptr) || !node->preview_render_pending()) {
+            continue;
+        }
+        node->clear_preview_needs_render();
+        if (Texture_group_node* inner_group = dynamic_cast<Texture_group_node*>(node); inner_group != nullptr) {
+            inner_group->render_inner_targets(context, renderer);
+        } else if (node->is_sampler_source()) {
+            node->render_products(context, renderer);
+        }
+    }
+}
+
+void Texture_group_node::render_products(App_context& context, Texture_renderer& renderer)
+{
+    render_inner_targets(context, renderer);
+    if (get_output_pins().empty()) {
+        return;
+    }
+    const Texture_input input{
+        .source = get_linked_output(0),
+        .type   = pin_key_to_value_type(get_output_pins().at(0).get_key())
+    };
+    if (input.source.source_node == nullptr) {
+        m_preview_texture.reset();
+        return;
+    }
+    const Texture_compose_dag dag = build_texture_input_dag(input);
+    static_cast<void>(render_dag(context, renderer, dag, m_preview_texture, get_preview_desired_texture_size()));
+}
+
+void Texture_group_node::on_removed_from_graph()
+{
+    // The subgraph stays (an undo re-inserts this node with its pins); its side effects are released.
+    if (!m_subgraph) {
+        return;
+    }
+    for (const std::shared_ptr<Texture_graph_node>& node : m_subgraph->nodes()) {
+        node->on_removed_from_graph();
+    }
+    m_subgraph->graph().mark_dirty();
+}
+
+void Texture_group_node::set_item_host(erhe::Item_host* item_host)
+{
+    Texture_graph_node::set_item_host(item_host);
+    if (m_subgraph) {
+        m_subgraph->set_item_host(item_host);
+    }
+}
+
+void Texture_group_node::imgui()
+{
+    ImGui::TextUnformatted("Asset");
+    if (has_links()) {
+        ImGui::TextUnformatted(m_path.c_str());
+    } else {
+        ImGui::SetNextItemWidth(160.0f * content_scale());
+        ImGui::InputText("##path", &m_path_edit);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            m_path = m_path_edit;
+            load_path(nlohmann::json{});
+            mark_dirty();
+        }
+    }
+    switch (m_state) {
+        case Texture_group_state::empty:  ImGui::TextUnformatted("(no asset)"); break;
+        case Texture_group_state::loaded: ImGui::Text("Nodes: %zu", m_subgraph->nodes().size()); break;
+        case Texture_group_state::failed: ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.3f, 1.0f}, "Failed: %s", m_error.c_str()); break;
+        default: break;
+    }
+    for (std::size_t i = 0, end = m_parameters.size(); i < end; ++i) {
+        Texture_group_parameter& parameter = m_parameters[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (parameter.kind == Texture_group_parameter_kind::configuration) {
+            int index = parameter.value.get<int>();
+            if (imgui_enum_combo(parameter.label.c_str(), index, parameter.configuration_labels, content_scale())) {
+                set_parameter_value(parameter, nlohmann::json(index));
+            }
+        } else if (parameter.widget.has_value()) {
+            const Texture_group_parameter_target& first = parameter.targets.front();
+            Texture_descriptor_node* target = static_cast<Texture_descriptor_node*>(m_subgraph->nodes()[first.node].get());
+            if (texture_parameter_widget(parameter.widget.value(), target->parameter_value(parameter.widget_parameter_index), content_scale())) {
+                nlohmann::json target_parameters = nlohmann::json::object();
+                target->write_parameters(target_parameters);
+                set_parameter_value(parameter, target_parameters[first.parameter]);
+            }
+        } else if (parameter.value.is_boolean()) {
+            bool value = parameter.value.get<bool>();
+            if (ImGui::Checkbox(parameter.label.c_str(), &value)) {
+                set_parameter_value(parameter, nlohmann::json(value));
+            }
+        } else if (parameter.value.is_number_integer()) {
+            ImGui::TextUnformatted(parameter.label.c_str());
+            int value = parameter.value.get<int>();
+            ImGui::SetNextItemWidth(140.0f * content_scale());
+            if (ImGui::DragInt("##int", &value)) {
+                set_parameter_value(parameter, nlohmann::json(value));
+            }
+        } else if (parameter.value.is_number()) {
+            ImGui::TextUnformatted(parameter.label.c_str());
+            float value = parameter.value.get<float>();
+            ImGui::SetNextItemWidth(140.0f * content_scale());
+            if (ImGui::DragFloat("##float", &value, 0.01f)) {
+                set_parameter_value(parameter, nlohmann::json(value));
+            }
+        } else {
+            ImGui::Text("%s (set over MCP)", parameter.label.c_str());
+        }
+        ImGui::PopID();
+    }
+}
+
+auto Texture_group_node::get_state() const -> Texture_group_state
+{
+    return m_state;
+}
+
+auto Texture_group_node::get_error() const -> const std::string&
+{
+    return m_error;
+}
+
+auto Texture_group_node::get_path() const -> const std::string&
+{
+    return m_path;
+}
+
+auto Texture_group_node::get_asset_key() const -> const std::string&
+{
+    return m_asset_key;
+}
+
+auto Texture_group_node::get_parameters() const -> const std::vector<Texture_group_parameter>&
+{
+    return m_parameters;
+}
+
+auto Texture_group_node::get_subgraph() const -> const std::shared_ptr<Graph_texture>&
+{
+    return m_subgraph;
+}
+
+} // namespace editor

@@ -78,76 +78,87 @@ void Texture_descriptor_node::evaluate(Texture_graph&)
     }
 }
 
+auto texture_parameter_widget(
+    const erhe::texgen::Parameter_descriptor& parameter,
+    erhe::texgen::Parameter_value&            value,
+    const float                               content_scale
+) -> bool
+{
+    bool changed = false;
+    const char* label = parameter.label.empty() ? parameter.name.c_str() : parameter.label.c_str();
+    switch (parameter.kind) {
+        case erhe::texgen::Parameter_kind::float_parameter: {
+            ImGui::TextUnformatted(label);
+            ImGui::SetNextItemWidth(140.0f * content_scale);
+            if (ImGui::DragFloat("##float", &value.float_value, parameter.step, parameter.min_value, parameter.max_value)) {
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::color_parameter: {
+            ImGui::TextUnformatted(label);
+            // A swatch that opens a real color picker. The picker is a
+            // popup, illegal between BeginNode / EndNode, so the widget
+            // defers it (see graph_editor_widgets.hpp).
+            if (imgui_color_edit("##color", value.color_value.data(), content_scale)) {
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::enum_parameter: {
+            std::vector<const char*> names;
+            names.reserve(parameter.enum_values.size());
+            for (const erhe::texgen::Enum_value& enum_value : parameter.enum_values) {
+                names.push_back(enum_value.label.c_str());
+            }
+            int index = static_cast<int>(value.enum_index);
+            if (imgui_enum_combo(label, index, names.data(), static_cast<int>(names.size()), content_scale)) {
+                value.enum_index = static_cast<std::size_t>(index);
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::bool_parameter: {
+            if (ImGui::Checkbox(label, &value.bool_value)) {
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::size_parameter: {
+            ImGui::TextUnformatted(label);
+            ImGui::SetNextItemWidth(140.0f * content_scale);
+            if (ImGui::DragInt("##size", &value.size_exponent, 0.1f, parameter.min_size_exponent, parameter.max_size_exponent)) {
+                changed = true;
+            }
+            ImGui::SameLine();
+            ImGui::Text("= %d", 1 << value.size_exponent);
+            break;
+        }
+        case erhe::texgen::Parameter_kind::gradient_parameter: {
+            ImGui::TextUnformatted(label);
+            if (texture_gradient_editor("##gradient", value.gradient_stops, value.gradient_interpolation, content_scale)) {
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::curve_parameter: {
+            ImGui::TextUnformatted(label);
+            if (texture_curve_editor("##curve", value.curve_points, content_scale)) {
+                changed = true;
+            }
+            break;
+        }
+        default: break;
+    }
+    return changed;
+}
+
 void Texture_descriptor_node::imgui()
 {
     for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
-        const erhe::texgen::Parameter_descriptor& parameter = m_descriptor.parameters[i];
-        erhe::texgen::Parameter_value&            value     = m_parameter_values[i];
         ImGui::PushID(static_cast<int>(i));
-        const char* label = parameter.label.empty() ? parameter.name.c_str() : parameter.label.c_str();
-        switch (parameter.kind) {
-            case erhe::texgen::Parameter_kind::float_parameter: {
-                ImGui::TextUnformatted(label);
-                ImGui::SetNextItemWidth(140.0f * content_scale());
-                if (ImGui::DragFloat("##float", &value.float_value, parameter.step, parameter.min_value, parameter.max_value)) {
-                    mark_dirty();
-                }
-                break;
-            }
-            case erhe::texgen::Parameter_kind::color_parameter: {
-                ImGui::TextUnformatted(label);
-                // A swatch that opens a real color picker. The picker is a
-                // popup, illegal between BeginNode / EndNode, so the widget
-                // defers it (see graph_editor_widgets.hpp).
-                if (imgui_color_edit("##color", value.color_value.data(), content_scale())) {
-                    mark_dirty();
-                }
-                break;
-            }
-            case erhe::texgen::Parameter_kind::enum_parameter: {
-                std::vector<const char*> names;
-                names.reserve(parameter.enum_values.size());
-                for (const erhe::texgen::Enum_value& enum_value : parameter.enum_values) {
-                    names.push_back(enum_value.label.c_str());
-                }
-                int index = static_cast<int>(value.enum_index);
-                if (imgui_enum_combo(label, index, names.data(), static_cast<int>(names.size()), content_scale())) {
-                    value.enum_index = static_cast<std::size_t>(index);
-                    mark_dirty();
-                }
-                break;
-            }
-            case erhe::texgen::Parameter_kind::bool_parameter: {
-                if (ImGui::Checkbox(label, &value.bool_value)) {
-                    mark_dirty();
-                }
-                break;
-            }
-            case erhe::texgen::Parameter_kind::size_parameter: {
-                ImGui::TextUnformatted(label);
-                ImGui::SetNextItemWidth(140.0f * content_scale());
-                if (ImGui::DragInt("##size", &value.size_exponent, 0.1f, parameter.min_size_exponent, parameter.max_size_exponent)) {
-                    mark_dirty();
-                }
-                ImGui::SameLine();
-                ImGui::Text("= %d", 1 << value.size_exponent);
-                break;
-            }
-            case erhe::texgen::Parameter_kind::gradient_parameter: {
-                ImGui::TextUnformatted(label);
-                if (texture_gradient_editor("##gradient", value.gradient_stops, value.gradient_interpolation, content_scale())) {
-                    mark_dirty();
-                }
-                break;
-            }
-            case erhe::texgen::Parameter_kind::curve_parameter: {
-                ImGui::TextUnformatted(label);
-                if (texture_curve_editor("##curve", value.curve_points, content_scale())) {
-                    mark_dirty();
-                }
-                break;
-            }
-            default: break;
+        if (texture_parameter_widget(m_descriptor.parameters[i], m_parameter_values[i], content_scale())) {
+            mark_dirty();
         }
         ImGui::PopID();
     }

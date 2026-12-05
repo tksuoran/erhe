@@ -19,6 +19,7 @@
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
@@ -73,10 +74,83 @@ auto Texture_graph_node::input_from_links(const std::size_t i) const -> Texture_
         Texture_graph_node* source_texture_graph_node = dynamic_cast<Texture_graph_node*>(source_node);
         if (source_texture_graph_node != nullptr) {
             // MVP inputs take a single link; the last connected source wins.
-            result = source_texture_graph_node->get_output(slot);
+            result = source_texture_graph_node->get_linked_output(slot);
         }
     }
     return result;
+}
+
+auto Texture_graph_node::get_linked_output(const std::size_t i) const -> Texture_payload
+{
+    return get_output(i);
+}
+
+auto Texture_graph_node::compose_input_count() const -> std::size_t
+{
+    return get_input_pins().size();
+}
+
+auto Texture_graph_node::compose_input(const std::size_t i) const -> Texture_payload
+{
+    return input_from_links(i);
+}
+
+auto Texture_graph_node::forwards_outputs() const -> bool
+{
+    return false;
+}
+
+auto Texture_graph_node::get_compose_id() const -> int
+{
+    return m_compose_id;
+}
+
+void Texture_graph_node::set_compose_id(const int id)
+{
+    m_compose_id = id;
+}
+
+void Texture_graph_node::set_enclosing_group(Texture_graph_node* const group)
+{
+    m_enclosing_group = group;
+}
+
+auto Texture_graph_node::get_enclosing_group() const -> Texture_graph_node*
+{
+    return m_enclosing_group;
+}
+
+void Texture_graph_node::on_inner_change()
+{
+}
+
+auto Texture_graph_node::refuse_parameters(const nlohmann::json&) const -> std::string
+{
+    return {};
+}
+
+void Texture_graph_node::clear_pins()
+{
+    ERHE_VERIFY(!has_links());
+    m_input_pins.clear();
+    m_output_pins.clear();
+    m_input_payloads.clear();
+    m_output_payloads.clear();
+}
+
+auto Texture_graph_node::has_links() const -> bool
+{
+    for (const erhe::graph::Pin& pin : get_input_pins()) {
+        if (!pin.get_links().empty()) {
+            return true;
+        }
+    }
+    for (const erhe::graph::Pin& pin : get_output_pins()) {
+        if (!pin.get_links().empty()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 auto Texture_graph_node::typed_input_from_links(const std::size_t i) const -> Texture_input
@@ -130,6 +204,9 @@ void Texture_graph_node::mark_dirty()
 {
     Graph_editor_node::mark_dirty();
     m_preview_needs_render = true;
+    if (m_enclosing_group != nullptr) {
+        m_enclosing_group->on_inner_change();
+    }
 }
 
 auto Texture_graph_node::preview_needs_render() const -> bool
@@ -145,6 +222,9 @@ void Texture_graph_node::clear_preview_needs_render()
 void Texture_graph_node::request_preview_render()
 {
     m_preview_needs_render = true;
+    if (m_enclosing_group != nullptr) {
+        m_enclosing_group->request_preview_render();
+    }
 }
 
 auto Texture_graph_node::preview_output_index() const -> int

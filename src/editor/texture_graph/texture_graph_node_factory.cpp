@@ -2,6 +2,7 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/nodes/texture_buffer_node.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
+#include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_image_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
@@ -48,6 +49,21 @@ enum class Node_defaults : unsigned int
     }
     if (type_name == texture_iterate_end_type) {
         std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_iterate_end_node>();
+        node->set_factory_type_name(type_name);
+        return node;
+    }
+    if (type_name == texture_group_type) {
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_group_node>(context);
+        node->set_factory_type_name(type_name);
+        return node;
+    }
+    if (type_name == texture_group_input_type) {
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_group_input_node>();
+        node->set_factory_type_name(type_name);
+        return node;
+    }
+    if (type_name == texture_group_output_type) {
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_group_output_node>();
         node->set_factory_type_name(type_name);
         return node;
     }

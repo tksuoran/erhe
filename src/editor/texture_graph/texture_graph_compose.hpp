@@ -24,6 +24,10 @@ namespace editor {
 
 class Texture_graph_node;
 
+// Identity node with one input of `type`: the composer converts the linked
+// source to `type` at that input. Never registered in the factory or palette.
+[[nodiscard]] auto texture_conversion_descriptor(erhe::texgen::Value_type type) -> const erhe::texgen::Node_descriptor&;
+
 // One sampler source (buffer or image node) reached while building the DAG: its
 // texture is bound at `binding` and sampled as "tex_<binding>" by the composed
 // shader. The caller resolves source_node's texture at render time.
@@ -57,7 +61,8 @@ public:
     bool                                                   ok{false};
 };
 
-// Walks the editor texture graph upstream from sink_node's output slot,
+// Walks the editor texture graph upstream from sink_node's output slot (a
+// group's slot composes what the group forwards there),
 // creating one erhe::texgen::Compose_node per reachable descriptor-driven
 // editor node (stable small int ids), calling each node's configure() to push
 // its live parameter values, and wiring set_input for connected inputs.

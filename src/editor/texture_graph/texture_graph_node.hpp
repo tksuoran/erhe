@@ -54,6 +54,30 @@ public:
     // later node needs fan-in it accumulates here.
     [[nodiscard]] auto input_from_links(std::size_t i) const -> Texture_payload;
 
+    // The payload a link from output slot i carries; a group and its input node resolve it through the group's boundary.
+    [[nodiscard]] virtual auto get_linked_output(std::size_t i) const -> Texture_payload;
+
+    // The upstream sources a composition and an iteration zone walk: the linked inputs, or across a group boundary.
+    [[nodiscard]] virtual auto compose_input_count() const -> std::size_t;
+    [[nodiscard]] virtual auto compose_input(std::size_t i) const -> Texture_payload;
+
+    // True for a node whose outputs are the outputs of other nodes (a group): composing it composes them.
+    [[nodiscard]] virtual auto forwards_outputs() const -> bool;
+
+    // The Compose_node id of a node inside a group, fixed when the group's subgraph is made; 0 when the walk allocates one.
+    [[nodiscard]] auto get_compose_id() const -> int;
+    void set_compose_id(int id);
+
+    // The group whose subgraph holds this node; mark_dirty() reports to it.
+    void set_enclosing_group(Texture_graph_node* group);
+    [[nodiscard]] auto get_enclosing_group() const -> Texture_graph_node*;
+
+    // A change inside this node's subgraph (groups only).
+    virtual void on_inner_change();
+
+    // Why applying these parameters would break the node's links, or empty when they can be applied.
+    [[nodiscard]] virtual auto refuse_parameters(const nlohmann::json& in) const -> std::string;
+
     // input_from_links(i) together with the value type of input pin slot i.
     [[nodiscard]] auto typed_input_from_links(std::size_t i) const -> Texture_input;
 
@@ -193,6 +217,12 @@ protected:
     // node's pins in lockstep with the descriptor.
     void build_pins_from_descriptor(const erhe::texgen::Node_descriptor& descriptor);
 
+    // Removes every pin and payload slot; the pins must have no links.
+    void clear_pins();
+
+    // Whether any input or output pin has a link.
+    [[nodiscard]] auto has_links() const -> bool;
+
     // Implements Graph_editor_node
     [[nodiscard]] auto pin_key_color(std::size_t key) const -> ImU32 override;
     void commit_parameter_operation(App_context& context, std::string&& before_parameters, std::string&& after_parameters) override;
@@ -205,6 +235,8 @@ protected:
     std::shared_ptr<erhe::graphics::Texture> m_preview_texture;
     bool                                     m_preview_needs_render{true};
     float                                    m_preview_display_size{96.0f}; // screen px, zoom-scaled
+    Texture_graph_node*                      m_enclosing_group{nullptr};
+    int                                      m_compose_id{0};
 
 private:
     void draw_preview(App_context& context);

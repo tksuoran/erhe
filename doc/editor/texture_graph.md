@@ -731,6 +731,96 @@ has no image. `texture_graph_export_png` of the end exports its result, and
 the node listing reports the size of a sampler source's texture as
 `sampled_texture`.
 
+### Groups
+
+A group is a texture graph saved as a group asset and used as one node.
+`nodes/texture_group_node.{hpp,cpp}` holds the three node types (palette
+category "Group"):
+
+- `group_input` and `group_output` (`Texture_group_input_node`,
+  `Texture_group_output_node`) are the interface: one pin each, with the
+  parameters `name`, `type` (`f`, `rgb`, `rgba`, `sdf2d`, `fill`) and `order`
+  (an integer, 0 for a new node). The type of a linked interface node does
+  not change (`texture_graph_set_parameter` refuses it).
+- `group` (`Texture_group_node`) references a group asset by its `path`,
+  loads it into a private subgraph (a `Graph_texture` of its own, read by
+  `read_graph_texture_graph()`) and has one input pin per `group_input` and
+  one output pin per `group_output`, named and typed by them, ordered by
+  `order` and then by the node's place in the asset.
+
+**The asset format** is the graph JSON of a Graph Texture (version 1,
+`nodes` and `links`, links by node index) with an optional `parameters`
+array, the group's exposed parameters (replacing Material Maker's
+`remote`):
+
+| Entry | Keys |
+|---|---|
+| linked parameter | `name`, `label`, `targets`: `[{node, parameter}]` |
+| configuration | `name`, `label`, `default` (an index, 0 when absent), `configurations`: `[{label, values: [{node, parameter, value}]}]` |
+
+`node` is an index into `nodes`, `parameter` a key of that node's
+parameters. A linked parameter takes its value, and its widget (kind, range,
+enum labels) when the first target is a descriptor node, from its first
+target; its value is written to every target when the asset loads and at
+each edit. A configuration is an enum of the configuration labels; its
+value writes the configuration's values to their targets, at load and at
+each edit. Parameters apply in their order in the array.
+
+**The group node's parameters** are `path`, `interface` (the
+`{inputs, outputs}` pin names and types, written so a graph whose asset
+fails to load keeps its pins and links) and one key per exposed parameter.
+They take the usual paths: the node's widgets, the properties window,
+`texture_graph_set_parameter`, serialization and the parameter undo
+operation. A value of the wrong kind (a configuration index out of range, a
+string for a number) is refused. The `path` of a group whose pins are
+linked does not change; setting the `path` of a failed group again reads
+the asset again. A relative path is relative to the working directory.
+`load_asset()` takes the asset's JSON and a key naming it, so an asset
+that does not come from a file loads through it too.
+
+**Loading.** The asset is read when the `path` is set (a graph load, a
+paste, an edit, an undo), since the pins exist before the links. The
+asset is refused, with the reason logged once and shown on the node and in
+the node's `group` entry of the MCP node listing (`state`: `empty`,
+`loaded`, `failed`; `error`; `asset`; `node_count`; `parameters`), when it
+is not a valid graph, when it contains itself directly or through nested
+groups (the key of every asset being loaded is on a per-thread stack), when
+groups nest deeper than `texture_group_max_depth` (8), when a group inside
+it fails, when it has more than 16 inputs or outputs, when an exposed
+parameter names a node or parameter the asset lacks, and when its interface
+differs from pins that are linked. A failed group has no subgraph and
+forwards nothing.
+
+**Composition.** A group has no GLSL of its own; its outputs are the
+outputs of its inner nodes. `get_linked_output()` resolves a link from a
+group's output through its `group_output` to the inner producer, and a link
+from a `group_input` through the group node to the outer producer, at each
+read, so no payload holds a pointer into a subgraph that was replaced. An
+interface node whose type differs from the value crossing it composes as
+the identity of its type (`texture_conversion_descriptor()`), which converts
+the value. The composition therefore flattens the group:
+`build_texture_compose_dag()` creates a `Compose_node` per inner node as for
+any node, and `compose_input()` carries the walk (and the interior walk of
+an iteration zone) across the boundary. Each inner node gets its compose id
+when the subgraph is made, from a counter that starts at `1 << 20`, above
+the ids a composition allocates, so its uniform names and the SPIR-V cache
+key stay the same in every composition and two instances of an asset never
+share a name.
+
+**Dirty propagation.** An inner node marks its group dirty at the change
+(`on_inner_change()`), and that group its own enclosing group. A change from
+outside (a link, an upstream node) marks the group's `group_input` nodes
+dirty when the group evaluates, so the inner nodes that read them evaluate
+and render again; the group evaluates its subgraph in its own
+`evaluate()`. The group's `render_products()` renders the inner buffers,
+iteration zones and nested groups that need it, in the subgraph's
+topological order, before its own preview of output 0; a nested group
+renders no preview. The window clears a node's render request before its
+render, so a request made during the render (an inner zone's consumers)
+stays for the next frame. Removing a group from the graph keeps its
+subgraph (an undo re-inserts the node with its pins) and releases the inner
+nodes' side effects.
+
 ---
 
 ## Verification Strategy

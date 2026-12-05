@@ -28,6 +28,7 @@
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "texture_graph/texture_renderer.hpp"
@@ -992,6 +993,37 @@ namespace {
         {"outputs",    outputs},
         {"composable", composable}
     };
+    // A group's asset state and its exposed parameters (doc/editor/texture_graph.md "Groups").
+    if (const Texture_group_node* group = dynamic_cast<const Texture_group_node*>(&node); group != nullptr) {
+        static constexpr const char* c_state_names[] = {"empty", "loaded", "failed"};
+        json group_parameters = json::array();
+        for (const Texture_group_parameter& parameter : group->get_parameters()) {
+            json entry{
+                {"name",  parameter.name},
+                {"label", parameter.label},
+                {"value", parameter.value}
+            };
+            if (parameter.kind == Texture_group_parameter_kind::linked) {
+                entry["kind"] = "linked";
+                json targets = json::array();
+                for (const Texture_group_parameter_target& target : parameter.targets) {
+                    targets.push_back({{"node", target.node}, {"parameter", target.parameter}});
+                }
+                entry["targets"] = targets;
+            } else {
+                entry["kind"]           = "configuration";
+                entry["configurations"] = parameter.configuration_labels;
+            }
+            group_parameters.push_back(entry);
+        }
+        result["group"] = json{
+            {"state",      c_state_names[static_cast<std::size_t>(group->get_state())]},
+            {"error",      group->get_error()},
+            {"asset",      group->get_asset_key()},
+            {"node_count", group->get_subgraph() ? group->get_subgraph()->nodes().size() : std::size_t{0}},
+            {"parameters", group_parameters}
+        };
+    }
     // The texture a sampler source (buffer, image, iteration zone) binds downstream.
     const erhe::graphics::Texture* sampled_texture = node.is_sampler_source() ? node.get_sampled_texture() : nullptr;
     if (sampled_texture != nullptr) {

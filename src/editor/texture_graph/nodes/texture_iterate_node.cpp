@@ -310,12 +310,11 @@ auto Texture_iterate_end_node::collect_interior(Texture_graph_node& node, Textur
         return m_depends_on_begin.contains(&node);
     }
     bool depends = false;
-    for (erhe::graph::Pin& pin : node.get_input_pins()) {
-        for (erhe::graph::Link* link : pin.get_links()) {
-            Texture_graph_node* source = dynamic_cast<Texture_graph_node*>(link->get_source()->get_owner_node());
-            if ((source != nullptr) && collect_interior(*source, begin)) {
-                depends = true;
-            }
+    // The compose inputs cross group boundaries, so a buffer inside a group on the loop path is found.
+    for (std::size_t i = 0, end = node.compose_input_count(); i < end; ++i) {
+        Texture_graph_node* source = node.compose_input(i).source_node;
+        if ((source != nullptr) && collect_interior(*source, begin)) {
+            depends = true;
         }
     }
     if (depends) {
