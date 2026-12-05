@@ -1,6 +1,6 @@
 # Texture graph: the remaining Material Maker features
 
-Status: in progress (H1 done)
+Status: in progress
 
 Written 2026-12-05. The user ruled on its decisions the same day (R1 -
 R10). Nothing of this plan is built; the first unit is H1.
