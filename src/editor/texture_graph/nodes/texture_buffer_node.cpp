@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <string>
 
 namespace editor {
 
@@ -23,10 +24,30 @@ constexpr const char* c_size_names [] = { "128", "256", "512", "1024", "2048" };
 constexpr int         c_size_values[] = {  128,   256,   512,   1024,   2048  };
 constexpr int         c_size_count   = 5;
 
+// Indexed by Texture_target_format / Texture_target_filter; the keys are the saved values.
+constexpr const char* c_format_labels[] = { "8-bit unorm", "16-bit float", "32-bit float" };
+constexpr const char* c_format_keys  [] = { "unorm8", "float16", "float32" };
+constexpr int         c_format_count    = 3;
+constexpr const char* c_filter_labels[] = { "Nearest", "Linear" };
+constexpr const char* c_filter_keys  [] = { "nearest", "linear" };
+constexpr int         c_filter_count    = 2;
+
+// Index of key in keys, or -1.
+[[nodiscard]] auto find_key(const std::string& key, const char* const* keys, const int count) -> int
+{
+    for (int i = 0; i < count; ++i) {
+        if (key == keys[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 } // namespace
 
-Texture_buffer_node::Texture_buffer_node(App_context& context)
+Texture_buffer_node::Texture_buffer_node(App_context& context, const Texture_target_format format)
     : Texture_graph_node{"Buffer"}
+    , m_format          {format}
 {
     // context is unused during construction (the part-ctor rule forbids reading
     // App_context here); render_products() receives it as an argument instead.
@@ -46,6 +67,15 @@ Texture_buffer_node::Texture_buffer_node(App_context& context)
 auto Texture_buffer_node::is_buffer() const -> bool
 {
     return true;
+}
+
+auto Texture_buffer_node::get_target_options() const -> Texture_target_options
+{
+    return Texture_target_options{
+        .format = m_format,
+        .filter = m_filter,
+        .mipmap = m_mipmap
+    };
 }
 
 auto Texture_buffer_node::preview_output_index() const -> int
@@ -110,13 +140,30 @@ void Texture_buffer_node::render_products(App_context& context, Texture_renderer
     }
     // Render the input subtree (never this buffer itself) into our own texture.
     const Texture_compose_dag dag = build_texture_input_dag(input);
-    static_cast<void>(render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size()));
+    static_cast<void>(render_dag(context, renderer, dag, get_preview_texture_ref(), render_target_size(), get_target_options()));
 }
 
 void Texture_buffer_node::imgui()
 {
     ImGui::TextUnformatted("Resolution");
     if (imgui_enum_combo("size", m_size_index, c_size_names, c_size_count, content_scale())) {
+        mark_dirty();
+    }
+    ImGui::TextUnformatted("Format");
+    int format_index = static_cast<int>(m_format);
+    if (imgui_enum_combo("format", format_index, c_format_labels, c_format_count, content_scale())) {
+        m_format = static_cast<Texture_target_format>(format_index);
+        mark_dirty();
+    }
+    ImGui::TextUnformatted("Filter");
+    int filter_index = static_cast<int>(m_filter);
+    if (imgui_enum_combo("filter", filter_index, c_filter_labels, c_filter_count, content_scale())) {
+        m_filter = static_cast<Texture_target_filter>(filter_index);
+        mark_dirty();
+    }
+    bool mipmap = (m_mipmap == Texture_target_mipmap::generated);
+    if (ImGui::Checkbox("Mipmap", &mipmap)) {
+        m_mipmap = mipmap ? Texture_target_mipmap::generated : Texture_target_mipmap::none;
         mark_dirty();
     }
     if (ImGui::Checkbox("Pause", &m_pause)) {
@@ -126,8 +173,11 @@ void Texture_buffer_node::imgui()
 
 void Texture_buffer_node::write_parameters(nlohmann::json& out) const
 {
-    out["size"]  = render_target_size();
-    out["pause"] = m_pause;
+    out["size"]   = render_target_size();
+    out["pause"]  = m_pause;
+    out["format"] = c_format_keys[static_cast<int>(m_format)];
+    out["filter"] = c_filter_keys[static_cast<int>(m_filter)];
+    out["mipmap"] = (m_mipmap == Texture_target_mipmap::generated);
 }
 
 void Texture_buffer_node::read_parameters(const nlohmann::json& in)
@@ -142,6 +192,22 @@ void Texture_buffer_node::read_parameters(const nlohmann::json& in)
         }
     }
     m_pause = in.value("pause", m_pause);
+    // An absent or unknown key keeps the current value (partial updates of texture_graph_set_parameter).
+    if (in.contains("format") && in["format"].is_string()) {
+        const int index = find_key(in["format"].get<std::string>(), c_format_keys, c_format_count);
+        if (index >= 0) {
+            m_format = static_cast<Texture_target_format>(index);
+        }
+    }
+    if (in.contains("filter") && in["filter"].is_string()) {
+        const int index = find_key(in["filter"].get<std::string>(), c_filter_keys, c_filter_count);
+        if (index >= 0) {
+            m_filter = static_cast<Texture_target_filter>(index);
+        }
+    }
+    if (in.contains("mipmap") && in["mipmap"].is_boolean()) {
+        m_mipmap = in["mipmap"].get<bool>() ? Texture_target_mipmap::generated : Texture_target_mipmap::none;
+    }
     mark_dirty();
 }
 

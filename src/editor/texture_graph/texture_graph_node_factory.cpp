@@ -10,7 +10,15 @@
 
 namespace editor {
 
-auto make_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
+namespace {
+
+enum class Node_defaults : unsigned int
+{
+    new_node    = 0,
+    saved_graph = 1
+};
+
+[[nodiscard]] auto make_node(App_context& context, const std::string& type_name, const Node_defaults defaults) -> std::shared_ptr<Texture_graph_node>
 {
     // The output nodes are bespoke sinks (no descriptor of their own); every
     // other node type is a descriptor-driven Texture_descriptor_node.
@@ -25,7 +33,9 @@ auto make_texture_graph_node(App_context& context, const std::string& type_name)
         return node;
     }
     if (type_name == "buffer") {
-        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_buffer_node>(context);
+        // A saved buffer without the format key was rendered 8-bit.
+        const Texture_target_format format = (defaults == Node_defaults::saved_graph) ? Texture_target_format::unorm8 : Texture_target_format::float16;
+        std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_buffer_node>(context, format);
         node->set_factory_type_name(type_name);
         return node;
     }
@@ -37,6 +47,18 @@ auto make_texture_graph_node(App_context& context, const std::string& type_name)
     std::shared_ptr<Texture_graph_node> node = std::make_shared<Texture_descriptor_node>(*descriptor);
     node->set_factory_type_name(type_name); // used by graph serialization to recreate the node
     return node;
+}
+
+} // namespace
+
+auto make_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
+{
+    return make_node(context, type_name, Node_defaults::new_node);
+}
+
+auto make_saved_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>
+{
+    return make_node(context, type_name, Node_defaults::saved_graph);
 }
 
 } // namespace editor

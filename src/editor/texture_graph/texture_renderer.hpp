@@ -25,6 +25,38 @@ namespace erhe::graphics {
 }
 namespace editor {
 
+// Options of a render target and of the sampler that reads it downstream
+// (the buffer node's format, filter and mipmap; doc/editor/texture_graph.md "Buffer node").
+enum class Texture_target_format : unsigned int
+{
+    unorm8  = 0,
+    float16 = 1,
+    float32 = 2
+};
+static constexpr std::size_t texture_target_format_count = 3;
+
+enum class Texture_target_filter : unsigned int
+{
+    nearest = 0,
+    linear  = 1
+};
+
+enum class Texture_target_mipmap : unsigned int
+{
+    none      = 0,
+    generated = 1
+};
+
+class Texture_target_options
+{
+public:
+    Texture_target_format format{Texture_target_format::unorm8};
+    Texture_target_filter filter{Texture_target_filter::linear};
+    Texture_target_mipmap mipmap{Texture_target_mipmap::none};
+};
+
+[[nodiscard]] auto to_dataformat(Texture_target_format format) -> erhe::dataformat::Format;
+
 // One sampler2D input to bind for a render: the GLSL binding index / identifier
 // (from the composition's Shader_code::get_samplers()) plus the texture to bind
 // there (a buffer node's rendered texture). Used by the Phase 5 buffer cut
@@ -35,6 +67,7 @@ public:
     int                            binding{0};        // sampler namespace index, matches "tex_<binding>"
     std::string                    name   {};         // GLSL identifier "tex_<binding>"
     const erhe::graphics::Texture* texture{nullptr};  // bound at draw time
+    Texture_target_options         options{};         // filter and mipmap select the sampler
 };
 
 // Shared render-to-texture helper for the texture graph.
@@ -71,11 +104,11 @@ public:
     // Call once per frame before any render_into() calls.
     void begin_frame();
 
-    // Renders the assembled fragment body into target (creating / resizing it
-    // to width x height when needed), leaving it in shader_read_only layout so
-    // ImGui / materials can sample it immediately. Returns true on success;
-    // on shader compile failure it returns false and leaves target unchanged
-    // (the caller keeps the previous good texture).
+    // Renders the assembled fragment body into target (re-creating it when its
+    // size, format or mip chain differs from width x height and target_options),
+    // generates its mip levels when target_options asks for them, and leaves it
+    // in shader_read_only layout. Returns false on shader compile failure,
+    // leaving target unchanged (the caller keeps the previous good texture).
     [[nodiscard]] auto render_into(
         erhe::graphics::Command_buffer&                   command_buffer,
         std::shared_ptr<erhe::graphics::Texture>&         target,
@@ -84,7 +117,8 @@ public:
         const std::string&                                fragment_body,
         const std::vector<erhe::texgen::Uniform>&         uniforms,
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {},
-        const std::vector<Texture_sample_binding>&        sampler_bindings = {}
+        const std::vector<Texture_sample_binding>&        sampler_bindings = {},
+        const Texture_target_options&                     target_options = {}
     ) -> bool;
 
     // Renders the assembled fragment into a width x height texture and reads it
@@ -114,23 +148,29 @@ public:
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls = {}
     ) const -> std::string;
 
-    // Color format of textures produced by this helper (linear rgba8).
+    // Format of the exported pixels and of preview and bake targets (linear rgba8).
     [[nodiscard]] static auto color_format() -> erhe::dataformat::Format;
 
+    // The options a target gets on this device: a format without linear
+    // filtering is sampled nearest and gets no mip levels.
+    [[nodiscard]] auto resolve_target_options(const Texture_target_options& options) const -> Texture_target_options;
+
 private:
-    // One compiled composition: shader stages, the format-matched pipeline and
+    // One compiled composition: shader stages, the format-matched pipelines and
     // the std140 UBO layout. A cache entry whose shader_stages is null marks a
     // known compile failure so the same bad source is not retried every frame.
     class Compiled
     {
     public:
         std::unique_ptr<erhe::graphics::Shader_stages>    shader_stages;
-        std::unique_ptr<erhe::graphics::Render_pipeline>  pipeline;
+        // One pipeline per target format, created when a target of that format is first rendered.
+        std::array<std::unique_ptr<erhe::graphics::Render_pipeline>, texture_target_format_count> pipelines;
         // Per-composition layout, built only when the composition samples
         // buffers (UBO at binding 0 + one combined_image_sampler per buffer).
         // Null when the composition has no samplers - the shared m_ubo_layout /
         // m_empty_layout is used instead.
         std::unique_ptr<erhe::graphics::Bind_group_layout> sampler_layout;
+        const erhe::graphics::Bind_group_layout*          layout{nullptr}; // sampler_layout or a shared layout
         std::vector<std::size_t>                          member_offsets; // parallel to the uniform list
         std::vector<int>                                  sampler_binding_points; // parallel to sampler_decls
         std::size_t                                       ubo_bytes{0};
@@ -144,8 +184,10 @@ private:
         const std::string&                                fragment_body,
         const std::vector<erhe::texgen::Uniform>&         uniforms,
         const std::vector<erhe::texgen::Sampler_binding>& sampler_decls
-    ) -> const Compiled*;
-    [[nodiscard]] auto make_target (int width, int height) -> std::shared_ptr<erhe::graphics::Texture>;
+    ) -> Compiled*;
+    [[nodiscard]] auto get_pipeline(Compiled& compiled, Texture_target_format format) -> const erhe::graphics::Render_pipeline*;
+    [[nodiscard]] auto make_target (int width, int height, const Texture_target_options& options) -> std::shared_ptr<erhe::graphics::Texture>;
+    [[nodiscard]] auto get_sampler (const Texture_sample_binding& binding) const -> const erhe::graphics::Sampler&;
 
     static constexpr std::size_t s_frame_ring = 4; // safely more than frames in flight
 
@@ -156,7 +198,10 @@ private:
     std::unique_ptr<erhe::graphics::Bind_group_layout>              m_empty_layout;
     std::unique_ptr<erhe::graphics::Bind_group_layout>              m_ubo_layout;
     std::unique_ptr<erhe::graphics::Fragment_outputs>              m_fragment_outputs;
-    std::unique_ptr<erhe::graphics::Sampler>                        m_sampler;
+    // Indexed by (filter * 2) + mipmap.
+    std::array<std::unique_ptr<erhe::graphics::Sampler>, 4>        m_samplers;
+    std::array<bool, texture_target_format_count>                   m_format_filterable{};
+    std::array<bool, texture_target_format_count>                   m_format_renderable{};
     std::unordered_map<std::size_t, Compiled>                       m_cache;
     std::array<std::vector<std::shared_ptr<erhe::graphics::Buffer>>, s_frame_ring> m_ubo_ring;
     std::size_t                                                     m_current_slot{0};

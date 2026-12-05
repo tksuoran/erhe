@@ -130,7 +130,7 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `ensure_rgba`         | Channels   | `ensure_rgba.mmg`            | Re-purposed likewise as the f -> rgba bridge. |
 | `reroute`             | Utility    | `gen_reroute.gd` (engine)    | Pass-through wiring helper, same concept. |
 | `switch` / `switch_grayscale` / `switch_rgb` | Utility | `gen_switch.gd` (engine) | Compile-time branch select, same semantics (the unselected branch emits no code). MM's node is dynamic-arity and typed "any"; erhe pins are static and per-type, so this is a fixed 4-choice switch registered once per value type. |
-| `buffer`              | Utility    | `gen_buffer.gd` (engine)     | Explicit RTT cut point, same semantics (size + format, dirty-driven re-render). |
+| `buffer`              | Utility    | `gen_buffer.gd` (engine)     | Explicit RTT cut point, same semantics (size, format, filter, mipmap; dirty-driven re-render). Format is a three-way choice where MM has a `f32` flag ("Buffer node"). |
 | `math_v3`             | Filters    | `math_v3.mmg`                 | Full; includes `sdf3d_rotate`. |
 | `smooth_minmax`       | Filters    | `smooth_minmax.mmg`           | Full. |
 | `alter_hsv`           | Filters    | `alter_hsv.mmg`               | Full; includes `adjust_hsv`. |
@@ -541,6 +541,52 @@ the input pin's, the DAG sink is a hidden identity Compose_node with one
 input of the pin's type (`implicit_convert_<type>`), never registered in the
 factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
 (average) nodes remain for a mix of the channels.
+
+### Buffer node
+
+`Texture_buffer_node` renders the subtree linked to its highest-channel
+input into its own square texture; downstream compositions sample that
+texture (`tex_<binding>`) instead of inlining the subtree. Its parameters,
+with their saved keys:
+
+| Key | Values | New node | Saved graph without the key |
+|---|---|---|---|
+| `size`   | 128, 256, 512, 1024, 2048 | 512 | 512 |
+| `format` | `unorm8`, `float16`, `float32` (RGBA 8-bit unorm, 16-bit float, 32-bit float) | `float16` | `unorm8` |
+| `filter` | `nearest`, `linear` | `linear` | `linear` |
+| `mipmap` | `true`, `false` | `false` | `false` |
+| `pause`  | `true`, `false` | `false` | `false` |
+
+A float buffer carries values outside [0, 1] and more than 8 bits of
+precision from one subtree to the next; an 8-bit buffer clamps. Graph load
+creates nodes with `make_saved_texture_graph_node()`, which gives a buffer
+the `unorm8` format a file without the key was rendered with; the palette
+and `texture_graph_add_node` use `make_texture_graph_node()`, with the
+new-node values. An absent key in `texture_graph_set_parameter` keeps the
+current value. The output and material output nodes bake 8-bit
+(`Texture_renderer::color_format()`), and `texture_graph_export_png` writes
+8-bit pixels.
+
+`Texture_buffer_node::get_target_options()` hands the options to
+`Texture_renderer::render_into()`, which re-creates the target when its
+size, format or mip chain differs; a parameter edit marks the buffer dirty,
+so the target is re-created once, on the frame the buffer re-renders. The
+replaced target is released at once; the backend frees its memory when the
+frames that used it complete. With `mipmap` the renderer generates the mip
+levels after the render (`Blit_command_encoder::generate_mipmaps()`).
+`make_texture_sample_bindings()` carries each buffer's options into the
+compositions that sample it, and the renderer picks one of four samplers
+(nearest or linear, with or without mip levels; a linear filter with mips
+is trilinear).
+
+The renderer reads `Device::get_format_properties()` once per format. A
+format that is not linearly filterable on the device (32-bit float on
+Vulkan devices without `VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT`;
+Metal reports it through `supports32BitFloatFiltering`, true on every Apple
+silicon GPU) is sampled nearest and gets no mip levels, since mip
+generation blits with linear filtering; a format that is not color
+renderable falls back to `unorm8`. The renderer logs a warning naming the
+substitution when it creates such a target.
 
 ---
 

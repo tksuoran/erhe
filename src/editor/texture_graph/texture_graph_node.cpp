@@ -192,7 +192,8 @@ auto Texture_graph_node::render_dag(
     Texture_renderer&                         renderer,
     const Texture_compose_dag&                dag,
     std::shared_ptr<erhe::graphics::Texture>& target,
-    const int                                 size
+    const int                                 size,
+    const Texture_target_options&             target_options
 ) -> bool
 {
     if (!dag.ok || (dag.sink == nullptr) || (context.current_command_buffer == nullptr)) {
@@ -208,14 +209,7 @@ auto Texture_graph_node::render_dag(
     // when the composition samples buffers (not steady state, and only on dirty
     // nodes), so it stays off the hot path.
     std::vector<Texture_sample_binding> sampler_bindings;
-    sampler_bindings.reserve(dag.sampler_sources.size());
-    for (const Texture_sampler_source& sampler_source : dag.sampler_sources) {
-        Texture_sample_binding binding{};
-        binding.binding = sampler_source.binding;
-        binding.name    = std::string{"tex_"} + std::to_string(sampler_source.binding);
-        binding.texture = sampler_source.buffer_node->get_preview_texture().get();
-        sampler_bindings.push_back(binding);
-    }
+    make_texture_sample_bindings(dag, sampler_bindings);
     return renderer.render_into(
         *context.current_command_buffer,
         target,
@@ -224,8 +218,23 @@ auto Texture_graph_node::render_dag(
         fragment,
         shader_code.get_uniforms(),
         shader_code.get_samplers(),
-        sampler_bindings
+        sampler_bindings,
+        target_options
     );
+}
+
+void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Texture_sample_binding>& out)
+{
+    out.clear();
+    out.reserve(dag.sampler_sources.size());
+    for (const Texture_sampler_source& sampler_source : dag.sampler_sources) {
+        Texture_sample_binding binding{};
+        binding.binding = sampler_source.binding;
+        binding.name    = std::string{"tex_"} + std::to_string(sampler_source.binding);
+        binding.texture = sampler_source.buffer_node->get_preview_texture().get();
+        binding.options = sampler_source.buffer_node->get_target_options();
+        out.push_back(binding);
+    }
 }
 
 void Texture_graph_node::render_products(App_context& context, Texture_renderer& renderer)
@@ -244,6 +253,11 @@ void Texture_graph_node::render_products(App_context& context, Texture_renderer&
 auto Texture_graph_node::is_buffer() const -> bool
 {
     return false;
+}
+
+auto Texture_graph_node::get_target_options() const -> Texture_target_options
+{
+    return Texture_target_options{};
 }
 
 void Texture_graph_node::evaluate(Texture_graph&)

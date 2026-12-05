@@ -19,4 +19,8 @@ class Texture_graph_node;
 // name; the factory type name is set on the created node.
 [[nodiscard]] auto make_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
 
+// Same, with the values a node of a saved graph has for parameters the file
+// does not carry (a graph saved before the parameter existed); used by graph load.
+[[nodiscard]] auto make_saved_texture_graph_node(App_context& context, const std::string& type_name) -> std::shared_ptr<Texture_graph_node>;
+
 } // namespace editor

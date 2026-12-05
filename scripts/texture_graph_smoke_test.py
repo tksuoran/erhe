@@ -424,7 +424,7 @@ NODE_SPECS = {
     "scratches":           ([],                      ["f"],    {"length": 0.25, "width": 0.5, "layers": 4.0, "waviness": 0.5, "randomness": 0.5}),
     "profile":             (["f"],                   ["f"],    {"style": 0, "gradient": "GRADIENT", "width": 0.05}),
     "japanese_glyphs":     (["f"],                   ["f"],    {"sys": 0, "char": 1.0, "scale": 1.0, "rad": 0.025, "gs": 1.0, "bevel": 0.01}),
-    "buffer":              (["f", "rgb", "rgba"],    ["f", "rgb", "rgba"], {"size": 512, "pause": False}),
+    "buffer":              (["f", "rgb", "rgba"],    ["f", "rgb", "rgba"], {"size": 512, "pause": False, "format": "float16", "filter": "linear", "mipmap": False}),
     "output":              (["f", "rgb", "rgba"],    [],       {"name": "Texture Graph", "size": 1024, "assign": False}),
     "material_output":     (["rgba", "rgb", "f", "rgba", "f", "rgba", "rgb", "rgba", "f", "rgba", "rgb", "rgba"],
                             [],       {"name": "Material", "size": 1024, "assign": True}),
@@ -1823,6 +1823,149 @@ def section_buffer():
     check(S, "export of reroute over an unfed buffer errors cleanly (no crash)", err is not None, f"err={err}")
 
 
+def write_glb_json(path, document):
+    """Replace the JSON chunk of a .glb file, keeping its other chunks."""
+    blob = pathlib.Path(path).read_bytes()
+    text = json.dumps(document).encode("utf-8")
+    text += b" " * ((4 - (len(text) % 4)) % 4)
+    chunks = []
+    offset = 12
+    while offset + 8 <= len(blob):
+        chunk_length = int.from_bytes(blob[offset:offset + 4], "little")
+        chunk_type   = blob[offset + 4:offset + 8]
+        data = text if chunk_type == b"JSON" else blob[offset + 8:offset + 8 + chunk_length]
+        chunks.append(len(data).to_bytes(4, "little") + chunk_type + data)
+        offset += 8 + chunk_length
+    body = b"".join(chunks)
+    header = blob[0:8] + (12 + len(body)).to_bytes(4, "little")
+    pathlib.Path(path).write_bytes(header + body)
+
+
+def saved_buffer_parameters(document, graph_name):
+    """Parameters of every buffer node of the named graph texture in a saved scene."""
+    graphs = document.get("extensions", {}).get("ERHE_node_graphs", {}).get("graph_textures", [])
+    graph = next((g for g in graphs if g.get("name") == graph_name), {})
+    return [n.get("parameters", {}) for n in graph.get("graph", {}).get("nodes", []) if n.get("type") == "buffer"]
+
+
+def section_buffer_format():
+    """Buffer options (format, filter, mipmap). perlin -> math (A*4) -> buffer ->
+    math (A*0.25) exports the perlin back from a float buffer and at most 0.25
+    from an 8-bit one, which clamps at 1. A +2048 / -2048 pair tells 16-bit from
+    32-bit float: a half float has no fraction left at 2048. Nearest filtering
+    shows as pixel pairs of a 2x magnification; mipmaps lower the aliasing of a
+    16x minification. A saved buffer without the format key loads as 8-bit."""
+    S = "buffer-format"
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    fresh_graph()
+    graph_name = get_graph().get("graph_texture_name")
+
+    perlin = add_node("perlin")["id"]
+    up     = add_node("math")["id"]
+    buf    = add_node("buffer")["id"]
+    down   = add_node("math")["id"]
+    set_param(perlin, {"scale_x": 6.0, "scale_y": 6.0, "iterations": 3.0})
+    check(S, "perlin -> math connects",  connect(perlin, 0, up, 0))
+    check(S, "math -> buffer connects",  connect(up, 0, buf, 0))
+    check(S, "buffer -> math connects",  connect(buf, 0, down, 0))
+    params = params_of(buf)
+    check(S, "a new buffer is 16-bit float, linear, no mipmaps",
+          (params.get("format") == "float16") and (params.get("filter") == "linear") and (params.get("mipmap") is False),
+          f"params={params}")
+
+    def chain(up_op, up_b, down_op, down_b):
+        set_param(up,   {"op": up_op,   "default_in2": up_b,   "clamp": False})
+        set_param(down, {"op": down_op, "default_in2": down_b, "clamp": False})
+
+    def reds_of(node_id, name, size=32):
+        wait_frames(3)  # the edited buffer re-renders in the next editor frame
+        path = TMP_DIR / f"buffer_format_{name}.png"
+        export_png_retry(node_id, path, size=size)
+        w, h, ch, data = decode_png(path)
+        return [data[i * ch] for i in range(w * h)], w, h, ch, data
+
+    def mean_abs_diff(a, b):
+        return sum(abs(x - y) for x, y in zip(a, b)) / max(1, len(a))
+
+    direct, _, _, _, _ = reds_of(perlin, "direct")
+    check(S, "the perlin reaches above 0.5", max(direct) > 128, f"max={max(direct)}")
+
+    chain(2, 4.0, 2, 0.25)  # A*4 then A*0.25
+    for fmt in ["unorm8", "float16", "float32"]:
+        set_param(buf, {"format": fmt})
+        reds, _, _, _, _ = reds_of(down, f"scale_{fmt}")
+        if fmt == "unorm8":
+            check(S, "an 8-bit buffer clamps 4*perlin at 1 (output <= 0.25)", max(reds) <= 66, f"max={max(reds)}")
+        else:
+            diff = mean_abs_diff(reds, direct)
+            check(S, f"a {fmt} buffer keeps 4*perlin (output == perlin)", (diff <= 3.0) and (max(reds) > 128),
+                  f"mean_abs_diff={diff:.2f} max={max(reds)}")
+
+    chain(0, 2048.0, 1, 2048.0)  # A+2048 then A-2048
+    for fmt in ["float16", "float32"]:
+        set_param(buf, {"format": fmt})
+        reds, _, _, _, _ = reds_of(down, f"offset_{fmt}")
+        if fmt == "float16":
+            check(S, "a 16-bit float buffer loses perlin+2048 to the half float step", max(reds) <= 2, f"max={max(reds)}")
+        else:
+            diff = mean_abs_diff(reds, direct)
+            check(S, "a 32-bit float buffer keeps perlin+2048", diff <= 3.0, f"mean_abs_diff={diff:.2f}")
+
+    # Undo / redo of a buffer option, as of any node parameter.
+    undo()
+    check(S, "undo restores the previous format", params_of(buf).get("format") == "float16", f"params={params_of(buf)}")
+    redo()
+    check(S, "redo applies the format again", params_of(buf).get("format") == "float32", f"params={params_of(buf)}")
+
+    # Filter: a 128 buffer exported at 256 - nearest repeats each texel in a pixel pair.
+    chain(2, 1.0, 2, 1.0)
+    set_param(buf, {"size": 128})
+    def pair_equal_fraction(name):
+        _, w, h, ch, data = reds_of(down, name, size=256)
+        pairs = [(data[(y * w + 2 * k) * ch], data[(y * w + 2 * k + 1) * ch]) for y in range(h) for k in range(w // 2)]
+        return sum(1 for a, b in pairs if a == b) / len(pairs)
+    linear_equal = pair_equal_fraction("filter_linear")
+    set_param(buf, {"filter": "nearest"})
+    nearest_equal = pair_equal_fraction("filter_nearest")
+    check(S, "nearest filtering repeats each texel in a 2x magnification",
+          (nearest_equal >= 0.98) and (linear_equal < 0.8), f"nearest={nearest_equal:.3f} linear={linear_equal:.3f}")
+
+    # Mipmap: a 512 buffer of fine noise exported at 32 aliases without mip levels.
+    set_param(buf, {"size": 512, "filter": "linear"})
+    set_param(perlin, {"scale_x": 96.0, "scale_y": 96.0, "iterations": 3.0})
+    _, w, h, ch, data = reds_of(down, "mipmap_off")
+    without_mips = local_row_variation(w, h, ch, data)
+    set_param(buf, {"mipmap": True})
+    _, w, h, ch, data = reds_of(down, "mipmap_on")
+    with_mips = local_row_variation(w, h, ch, data)
+    check(S, "mipmaps lower the aliasing of a 16x minification", with_mips < (without_mips * 0.6),
+          f"with={with_mips} without={without_mips}")
+
+    # Save, drop the format key (a buffer saved before it existed), load: 8-bit.
+    scene_name = _get_scene_name()
+    saved_path = TMP_DIR / "buffer_format_saved.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(saved_path)}))
+    document = read_glb_json(saved_path)
+    saved = saved_buffer_parameters(document, graph_name)
+    check(S, "the scene file stores the buffer options",
+          (len(saved) == 1) and (saved[0].get("format") == "float32") and (saved[0].get("filter") == "linear") and (saved[0].get("mipmap") is True),
+          f"saved={saved}")
+    for params in saved:
+        params.pop("format", None)
+    legacy_path = TMP_DIR / "buffer_format_legacy.glb"
+    legacy_path.write_bytes(saved_path.read_bytes())
+    write_glb_json(legacy_path, document)
+    mutate("load_scene", {"path": str(legacy_path)})
+    check(S, "the scene without the format key loads", wait_for_scene("buffer_format_legacy"))
+    resaved_path = TMP_DIR / "buffer_format_resaved.glb"
+    wait_for_save(call, mutate("save_scene", {"scene_name": "buffer_format_legacy", "path": str(resaved_path)}))
+    resaved = saved_buffer_parameters(read_glb_json(resaved_path), graph_name)
+    check(S, "a saved buffer without the format key reads as 8-bit",
+          (len(resaved) == 1) and (resaved[0].get("format") == "unorm8") and (resaved[0].get("mipmap") is True),
+          f"resaved={resaved}")
+    check(S, "the loaded scene closes", close_scene_and_wait("buffer_format_legacy"))
+
+
 def section_blur():
     """Phase 5 buffer-dependent filter: a Gaussian blur multiply-samples its
     input. Fed through a buffer it becomes cheap texture taps. Proven by the
@@ -2127,6 +2270,7 @@ def main():
         section_transform,
         section_switch,
         section_buffer,
+        section_buffer_format,
         section_blur,
         section_reseed,
         section_output_node,

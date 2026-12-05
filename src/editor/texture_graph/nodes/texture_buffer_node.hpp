@@ -17,7 +17,7 @@ class App_context;
 // It carries three typed input pins (f / rgb / rgba) and three matching output
 // pins so any value type can pass through (pin keys are per-type). The
 // highest-channel connected input is rendered; each output slot samples the one
-// rendered rgba8 texture, converted to that slot's value type at compose time
+// rendered rgba texture (format, filter and mipmap are parameters), converted to that slot's value type at compose time
 // (the compose DAG walk stops here - build_texture_compose_dag emits a
 // sampler-source Compose_node for this node instead of recursing into its
 // input).
@@ -29,7 +29,8 @@ class App_context;
 class Texture_buffer_node : public Texture_graph_node
 {
 public:
-    explicit Texture_buffer_node(App_context& context);
+    // format is the new-node default, or the one a saved graph without the key reads as.
+    Texture_buffer_node(App_context& context, Texture_target_format format);
 
     // Implements Texture_graph_node
     void evaluate           (Texture_graph& graph) override;
@@ -38,6 +39,7 @@ public:
     void write_parameters   (nlohmann::json& out) const override;
     void read_parameters    (const nlohmann::json& in) override;
     [[nodiscard]] auto is_buffer            () const -> bool  override;
+    [[nodiscard]] auto get_target_options   () const -> Texture_target_options override;
     [[nodiscard]] auto preview_output_index () const -> int   override;
     [[nodiscard]] auto render_target_size   () const -> int   override;
     // The buffer's texture is sampled by downstream compositions at its
@@ -49,8 +51,11 @@ private:
     // channel count (rgba > rgb > f); -1 when nothing is connected.
     [[nodiscard]] auto connected_input_index() const -> int;
 
-    int  m_size_index{2};    // 0:128 1:256 2:512 3:1024 4:2048
-    bool m_pause     {false};
+    int                   m_size_index{2};    // 0:128 1:256 2:512 3:1024 4:2048
+    bool                  m_pause     {false};
+    Texture_target_format m_format    {Texture_target_format::float16};
+    Texture_target_filter m_filter    {Texture_target_filter::linear};
+    Texture_target_mipmap m_mipmap    {Texture_target_mipmap::none};
 };
 
 } // namespace editor

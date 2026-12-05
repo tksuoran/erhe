@@ -1,6 +1,7 @@
 #pragma once
 
 #include "texture_graph/texture_payload.hpp"
+#include "texture_graph/texture_renderer.hpp"
 #include "graph_editor/graph_editor_node.hpp"
 
 #include <nlohmann/json_fwd.hpp>
@@ -25,7 +26,6 @@ class App_context;
 class Graph_texture;
 class Texture_compose_dag;
 class Texture_graph;
-class Texture_renderer;
 
 // Base class for all texture graph nodes.
 //
@@ -144,6 +144,10 @@ public:
     // buffer renders its own input subtree into its texture each dirty pass.
     [[nodiscard]] virtual auto is_buffer() const -> bool;
 
+    // The format of a sampler source's target and the filter and mipmap of the
+    // sampler that reads it downstream; the default is the preview target's.
+    [[nodiscard]] virtual auto get_target_options() const -> Texture_target_options;
+
     // Called when the node leaves the graph (deletion, undo of add, graph
     // clear / load). Side effects outside the graph (e.g. a sink node's
     // preview / output textures) must be released here rather than in the
@@ -171,7 +175,8 @@ protected:
         Texture_renderer&                         renderer,
         const Texture_compose_dag&                dag,
         std::shared_ptr<erhe::graphics::Texture>& target,
-        int                                       size
+        int                                       size,
+        const Texture_target_options&             target_options = {}
     ) -> bool;
 
     // Creates one input pin per descriptor input and one output pin per
@@ -195,5 +200,8 @@ protected:
 private:
     void draw_preview(App_context& context);
 };
+
+// Resolves each sampler source of dag to its rendered texture and sampler options (clears out first).
+void make_texture_sample_bindings(const Texture_compose_dag& dag, std::vector<Texture_sample_binding>& out);
 
 } // namespace editor
