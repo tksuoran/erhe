@@ -453,8 +453,7 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| G1 | `mmg_convert.py --check` and `--diff` follow a replacement: a newer `.mmg` name maps to the erhe factory name it replaces (N4 diffed its five nodes by hand) | `scripts/mmg_convert.py` | S | `sonnet` | - |
-| N5 | Replacements by D15 | stems `generators` and `filters` (existing files) | M | `sonnet` | H4, T2, K1a, K1b, G1 |
+| N5 | Replacements by D15 | stems `generators` and `filters` (existing files) | M | `sonnet` | H4, T2, K1a, K1b |
 | N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3; once `sdcircle` exists, D20 gains a sharp-edged standard source for `edge_detect_1` - `_3` (they saturate on perlin) and their connected references are re-recorded |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
 | N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
@@ -663,11 +662,11 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, N1 - N4 (113
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, N1 - N4, G1 (113
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree). Next: G1 and N5 (N5 needs G1), then
-the lanes from step 7; T5 and E2 have every dependency met and can start
-beside them. Open points for the user, not blocking: a new buffer
+of 651 on the Metal headless tree). Next: N5 (lane B) and E2 (lane A), then
+the lanes from step 8; T5 has every dependency met and can start beside
+them. Open points for the user, not blocking: a new buffer
 defaults to mipmap off where Material Maker defaults it on (E1 kept off
 so existing graphs sample as before); the buffer node's own preview is
 drawn with linear filtering, which a device without 32-bit float
