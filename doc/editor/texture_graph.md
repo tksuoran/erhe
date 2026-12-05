@@ -156,6 +156,15 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `height_to_angle`     | Transform  | `height_to_angle.mmg`        | Full. |
 | `height_to_offset`    | Transform  | `height_to_offset.mmg`       | Full. |
 | `crop`                | Transform  | `crop.mmg`                   | Full. |
+| `sixteen_segment`     | Generators | `sixteen_segment.mmg`        | Full; integer `clamp` bounds written as floats. |
+| `mesh`                | Patterns   | `mesh.mmg`                   | Full. Default Shape 1 as in the instance block (shader_model says Input). |
+| `weave_random`        | Patterns   | `weave_random.mmg`           | Full. |
+| `diagonal_weave`      | Patterns   | `diagonal_weave.mmg`         | Full. |
+| `translate`           | Transform  | `translate.mmg`              | Full. |
+| `circle_map`          | Transform  | `circle_map.mmg`             | Full. |
+| `inverse_circle_map`  | Transform  | `inverse_circle_map.mmg`     | Full; Godot's built-in `TAU` written as a literal. |
+| `tile2x2`             | Transform  | `tile2x2.mmg`                | Full. |
+| `trimsheet`           | Transform  | `trimsheet.mmg`              | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 

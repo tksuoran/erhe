@@ -96,6 +96,7 @@ CONSTANT_OK = {
     "pack_2x32_to_4x16", "pack_4x16_to_2x32",
     "edge_detect", "edge_detect_1", "edge_detect_2", "edge_detect_3", "sharpen", "make_tileable",
     "supersample", "normal2height_simple", "height_to_angle", "height_to_offset", "crop",
+    "tile2x2",
 }
 
 # Nodes whose outputs stay the same with every input linked to its standard source.
@@ -103,6 +104,8 @@ CONNECTED_SAME_OK = {
     "compare",         # both inputs get the same source, and the node measures their difference
     "roman_numerals",  # bevel_map scales Bevel, whose default is 0
     "seven_segment",   # bevel_map scales Bevel, whose default is 0
+    "sixteen_segment", # bevel_map scales Bevel, whose default is 0
+    "mesh",            # the default Shape 1 (instance block) does not read the input
 }
 
 # Seeded nodes whose seed does not reach the image.
