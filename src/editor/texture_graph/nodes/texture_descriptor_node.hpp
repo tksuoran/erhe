@@ -25,6 +25,11 @@ auto texture_parameter_widget(
     float                                     content_scale
 ) -> bool;
 
+// JSON of the point-list parameters (doc/editor/texture_graph.md "Point-list parameters").
+[[nodiscard]] auto texture_points_json (const std::vector<erhe::texgen::Point_2d>& points) -> nlohmann::json;
+[[nodiscard]] auto texture_splines_json(const std::vector<erhe::texgen::Spline_point>& points) -> nlohmann::json;
+[[nodiscard]] auto texture_lattice_json(int size_x, int size_y, const std::vector<erhe::texgen::Point_2d>& points) -> nlohmann::json;
+
 // Generic texture graph node driven entirely by an erhe::texgen::Node_descriptor.
 //
 // Decision 4 in doc/editor/texture_graph.md: "Nodes are data - one generic node
@@ -55,6 +60,11 @@ public:
     void configure(erhe::texgen::Compose_node& compose_node) const override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+    // Node Properties: the widgets of the parameters that are no properties (gradient, curve, point lists).
+    [[nodiscard]] auto has_unregistered_parameters() const -> bool override;
+    void unregistered_parameters_imgui(App_context& context) override;
 
     // True when this node's descriptor uses a per-node seed (a Reseed button is
     // shown and the graph-level "Reseed all" targets it).

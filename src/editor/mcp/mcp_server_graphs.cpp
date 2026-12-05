@@ -29,6 +29,7 @@
 #include "texture_graph/texture_graph_node.hpp"
 #include "texture_graph/texture_graph_window.hpp"
 #include "texture_graph/texture_group_library.hpp"
+#include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/texture_payload.hpp"
@@ -1787,9 +1788,9 @@ auto Mcp_server::action_texture_graph_disconnect(const json& args) -> std::strin
 namespace {
 
 // Returns an empty string when 'width' and 'height' are valid, else the reason.
-[[nodiscard]] auto texture_parameter_kind_name(const erhe::texgen::Parameter_kind kind) -> const char*
+[[nodiscard]] auto texture_parameter_kind_name(const erhe::texgen::Parameter_descriptor& parameter) -> const char*
 {
-    switch (kind) {
+    switch (parameter.kind) {
         case erhe::texgen::Parameter_kind::float_parameter:    return "float";
         case erhe::texgen::Parameter_kind::color_parameter:    return "color";
         case erhe::texgen::Parameter_kind::enum_parameter:     return "enum";
@@ -1797,6 +1798,9 @@ namespace {
         case erhe::texgen::Parameter_kind::size_parameter:     return "size";
         case erhe::texgen::Parameter_kind::gradient_parameter: return "gradient";
         case erhe::texgen::Parameter_kind::curve_parameter:    return "curve";
+        case erhe::texgen::Parameter_kind::polygon_parameter:  return parameter.polygon_closed ? "polygon" : "polyline";
+        case erhe::texgen::Parameter_kind::splines_parameter:  return "splines";
+        case erhe::texgen::Parameter_kind::lattice_parameter:  return "lattice";
         default:                                               return "unknown";
     }
 }
@@ -1806,7 +1810,7 @@ namespace {
     json j{
         {"name",  parameter.name},
         {"label", parameter.label},
-        {"kind",  texture_parameter_kind_name(parameter.kind)}
+        {"kind",  texture_parameter_kind_name(parameter)}
     };
     switch (parameter.kind) {
         case erhe::texgen::Parameter_kind::float_parameter: {
@@ -1856,6 +1860,19 @@ namespace {
                 points.push_back({{"x", point.x}, {"y", point.y}, {"l", point.left_slope}, {"r", point.right_slope}});
             }
             j["default"] = points;
+            break;
+        }
+        // The descriptor's own defaults, as --check of scripts/mmg_convert.py compares them.
+        case erhe::texgen::Parameter_kind::polygon_parameter: {
+            j["default"] = texture_points_json(parameter.default_polygon_points);
+            break;
+        }
+        case erhe::texgen::Parameter_kind::splines_parameter: {
+            j["default"] = texture_splines_json(parameter.default_splines_points);
+            break;
+        }
+        case erhe::texgen::Parameter_kind::lattice_parameter: {
+            j["default"] = texture_lattice_json(parameter.default_lattice_size_x, parameter.default_lattice_size_y, parameter.default_lattice_points);
             break;
         }
         default: {

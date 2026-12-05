@@ -82,7 +82,9 @@ VALUE_TYPES = {"f": "grayscale", "rgb": "rgb", "rgba": "rgba", "sdf2d": "sdf2d",
 PARAMETER_KINDS = {
     "float": "float", "color": "color", "enum": "enum", "boolean": "bool",
     "size": "size", "gradient": "gradient", "curve": "curve",
+    "polygon": "polygon", "polyline": "polyline", "splines": "splines", "lattice": "lattice",
 }
+POINT_LIST_KINDS = ("polygon", "polyline", "splines", "lattice")
 
 # Library section (base.json tree_item) -> erhe palette category; the longest prefix wins.
 CATEGORIES = [
@@ -524,6 +526,21 @@ def format_value(value):
     return json.dumps(value) if not isinstance(value, float) else repr(value)
 
 
+def point_list_value(kind, value):
+    """A .mmg polygon, polyline, splines or lattice value in the JSON form of Texture_descriptor_node::write_parameters()."""
+    value = value if isinstance(value, dict) else {}
+    if kind in ("polygon", "polyline"):
+        return [{"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))} for p in value.get("points", [])]
+    if kind == "splines":
+        # types/splines.gd deserialize(): 16 floats per bezier, a trailing partial bezier is dropped.
+        values = [float(v) for v in value.get("values", [])]
+        count = 16 * (len(values) // 16)
+        return [{"x": values[i], "y": values[i + 1], "width": values[i + 2], "offset": values[i + 3]} for i in range(0, count, 4)]
+    size = value.get("size", {})
+    return {"size": [int(size.get("x", 1)), int(size.get("y", 1))],
+            "points": [{"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))} for p in value.get("points", [])]}
+
+
 def parameter_records(model, findings):
     """The parameters as texture_graph_list_node_types reports them, plus what the C++ needs."""
     records = []
@@ -575,6 +592,12 @@ def parameter_records(model, findings):
                 for p in value.get("points", [])
             ]
             record["default"] = [{"x": p[0], "y": p[1], "l": p[2], "r": p[3]} for p in record["points"]]
+        elif kind in POINT_LIST_KINDS:
+            if not isinstance(value, dict):
+                value = parameter.get("default", {})
+            if (kind == "splines") and value.get("point_groups"):
+                findings.add(model.name, f"parameter '{parameter['name']}': point_groups (linked spline points) are not written")
+            record["default"] = point_list_value(kind, value)
         records.append(record)
     return records
 
@@ -748,6 +771,31 @@ def emit_descriptor(model, findings, erhe_globals):
                 out.append(f"            Curve_point{{.x = {cpp_float(x)}, .y = {cpp_float(y)}, "
                            f".left_slope = {cpp_float(ls)}, .right_slope = {cpp_float(rs)}}}{comma}")
             out.append("        }")
+            out.append("    );")
+        elif kind in POINT_LIST_KINDS:
+            default = record["default"]
+            if kind == "lattice":
+                helper = "add_lattice"
+                head = f"        d, {pname}, {label}, {default['size'][0]}, {default['size'][1]},"
+                items = [f"Point_2d{{.x = {cpp_float(p['x'])}, .y = {cpp_float(p['y'])}}}" for p in default["points"]]
+            elif kind == "splines":
+                helper = "add_splines"
+                head = f"        d, {pname}, {label},"
+                items = [f"Spline_point{{.x = {cpp_float(p['x'])}, .y = {cpp_float(p['y'])}, "
+                         f".width = {cpp_float(p['width'])}, .offset = {cpp_float(p['offset'])}}}" for p in default]
+            else:
+                helper = "add_polygon" if kind == "polygon" else "add_polyline"
+                head = f"        d, {pname}, {label},"
+                items = [f"Point_2d{{.x = {cpp_float(p['x'])}, .y = {cpp_float(p['y'])}}}" for p in default]
+            out.append(f"    {helper}(")
+            out.append(head)
+            if not items:
+                out.append("        {}")
+            else:
+                out.append("        {")
+                for i, item in enumerate(items):
+                    out.append(f"            {item}{',' if i < len(items) - 1 else ''}")
+                out.append("        }")
             out.append("    );")
     for field, text in (("global", model.global_text), ("instance", model.instance), ("code", model.code)):
         if text.strip():
@@ -1099,6 +1147,8 @@ def convert_value(record, value, findings, where):
         value = value if isinstance(value, dict) else {}
         return [{"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0)), "l": float(p.get("ls", 0.0)), "r": float(p.get("rs", 0.0))}
                 for p in value.get("points", [])]
+    if kind in POINT_LIST_KINDS:
+        return point_list_value(kind, value)
     if record is None:
         findings.add(where, f"value {format_value(value)} of a parameter whose kind the script does not know, written as is")
     return value

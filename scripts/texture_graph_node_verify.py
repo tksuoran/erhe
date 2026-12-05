@@ -171,6 +171,9 @@ CONNECTED_PARAMETERS = {
     "circle_splatter_color": ({"variations": True}, "the seed reaches the image only through the input variation at Rnd Rotate, Rnd Scale and Rnd Opacity 0"),
     "crop":             ({"x1": -0.25, "x2": 0.25, "keep_aspect": True}, "the full default rectangle samples only inside, so the edge modes and the preview are unseen"),
     "kaleidoscope":     ({"variations": True}, "the seed reaches the image only through the input variation (the sector index)"),
+    "splines":          ({"splines": [{"x": 0.2, "y": 0.5, "width": 0.1, "offset": 0.0}, {"x": 0.4, "y": 0.2, "width": 0.1, "offset": 0.0},
+                                      {"x": 0.6, "y": 0.8, "width": 0.1, "offset": 0.0}, {"x": 0.8, "y": 0.5, "width": 0.1, "offset": 1.0}]},
+                         "the default splines are empty, which draws nothing whatever the inputs; one bezier shows the edge and the fill"),
     "custom_uv2":       ({"inputs": "4", "sx": 0.5, "sy": 0.5}, "with one input the tile offset floor(rand * 1) is 0, so the seed does not reach the image, and Clamp, Repeat and Extend agree inside the unit square; a scale under 1 leaves it"),
 }
 

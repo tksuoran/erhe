@@ -246,6 +246,10 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `iterate_variations`  | Variations | `iterate_variations.mmg`     | Full. |
 | `layer_variations`    | Variations | `layer_variations.mmg`       | Full. |
 | `layer_variations_color` | Variations | `layer_variations_color.mmg` | Full. |
+| `sdpolygon`           | SDF        | `sdpolygon.mmg`              | Full; polygon widget ("Point-list parameters"). |
+| `polycurve`           | Generators | `polycurve.mmg`              | Full; polyline widget. |
+| `splines`             | Generators | `splines.mmg`                | Full; splines widget without Material Maker's linked points (`point_groups`). |
+| `distort`             | Transform  | `distort.mmg`                | Full; lattice widget. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -276,11 +280,11 @@ ones still missing are the backlog, prioritized in
 | Gradients                    | 5      | `gradient`, `circular_gradient`, `radial_gradient`, `spiral_gradient`, `multigradient` | 1 | 4 | 4.0 | All 5 ported as descriptors in a new "Gradients" palette category. |
 | Switch                       | 1      | `switch` (engine, `gen_switch.gd`) | 1 | 3 | 3.0 | Registered once per value type (`switch`, `switch_grayscale`, `switch_rgb`) because erhe pins are static and per-type; 4 choices each. |
 | Image / texture input        | 2      | `image`, `texture` (engine) | 2 | 5 | 2.5 | `image` ported as a sampler source over the scene's content library textures ("Image node"); `texture` not ported. |
-| Transform / UV warps         | 25     | `translate`, `rotate`, `scale`, `shear`, `skew`, `warp`, `directional_warp`, `multi_warp`, `warp_dilation*`, `swirl`, `twist`, `spherize`, `kaleidoscope`, `mirror`, `repeat`, `custom_uv`, `distort`, `refract`, `magnify` | 2 | 5 | 2.5 | 15 of ~25 ported: rotate, scale, shear, skew, mirror, repeat, swirl, spherize, magnify, kaleidoscope (`kaleidoscope2`), warp, directional_warp, refract, transform (`transform2`), custom_uv (`custom_uv2`). Still missing: `multi_warp` (compound node), `distort` (needs a lattice widget type), `twist` (sdf3d, out of scope), `warp_dilation*` (multi-pass buffers). |
+| Transform / UV warps         | 25     | `translate`, `rotate`, `scale`, `shear`, `skew`, `warp`, `directional_warp`, `multi_warp`, `warp_dilation*`, `swirl`, `twist`, `spherize`, `kaleidoscope`, `mirror`, `repeat`, `custom_uv`, `distort`, `refract`, `magnify` | 2 | 5 | 2.5 | 16 of ~25 ported: rotate, scale, shear, skew, mirror, repeat, swirl, spherize, magnify, kaleidoscope (`kaleidoscope2`), warp, directional_warp, refract, transform (`transform2`), custom_uv (`custom_uv2`). `distort` is ported with the point-list nodes. Still missing: `multi_warp` (compound node), `twist` (sdf3d, out of scope), `warp_dilation*` (multi-pass buffers). |
 | Color / tone filters         | 18     | `auto_tones`, `tonality`, `tones`, `tones_map/range/step`, `palettize`, `colormap`, `convert_colorspace`, `greyscale`, `ensure_greyscale`, `ensure_rgba`, `default_color`, `compare` | 2 | 4 | 2.0 | 14 nodes ported. Still missing: `auto_tones` (no shader_model - needs a min/max reduction over the whole image, which the composer cannot express). `tones` needed no levels widget after all: it is five color parameters. |
 | Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 6 nodes ported. `voronoi2` replaces the `voronoi` node. Deliberately not ported: `clouds_noise` / `directional_noise` / `crystal` (compound nodes, no shader_model). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
-| Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 11 nodes ported. Deliberately not ported: `splines` and `polycurve` (both driven by a Material Maker point-list parameter widget - "splines" / "polyline" - whose GLSL is generated per instance from the edited points; erhe has no such `Parameter_kind`, and adding one is a widget + parameter-codegen feature rather than a GLSL port), and `dirt` (a compound graph node, 26 sub-nodes, no `shader_model`). |
-| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | The `sdf2d` value type, 30 shapes, 11 operators, `sdrepeat`, `sdcirclerepeat` and `variations_sdf2d` ported (N6 - N8, N13 of `doc/plans/texture_graph.md`); `sdpolygon` follows with the point-list nodes (N14). New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
+| Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 13 nodes ported, `splines` and `polycurve` with the point-list parameters ("Point-list parameters"). Not ported yet: `dirt` (a compound graph node, 26 sub-nodes, no `shader_model`). |
+| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | The `sdf2d` value type, 30 shapes, 11 operators, `sdrepeat`, `sdcirclerepeat` and `variations_sdf2d` ported (N6 - N8, N13 of `doc/plans/texture_graph.md`); `sdpolygon` is ported with the point-list parameters. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
 | Height / normal / AO         | 12     | `normal2height`, `normal_blend`, `normal_map2`, `normal_map_convert`, `height_to_angle`, `height_to_offset`, `occlusion`, `hbao`, `slope`, `smooth_curvature` | 3 | 4 | 1.3 | Only `normal_map` covered. Key for PBR authoring; several need buffers (exist). |
 | Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | `bricks3` and `weave2` replace `bricks` and `weave`; the uneven and skewed variants and `custom_tiles` are ported. |
 | Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | `tiler`, `tiler_color`, `tiler_advanced`, `tiler_advanced_color`, `splatter`, `splatter_color`, `circle_splatter`, `circle_splatter_color` and `tile2x2_variations` ported (N12 of `doc/plans/texture_graph.md`); `tile2x2` and `make_tileable` were ported before. |
@@ -488,7 +492,8 @@ precedent; it is unrelated to this feature despite the name.
 
    **Node descriptor sources.** `nodes/texture_node_builder.hpp` holds the
    builder helpers (`add_input`, `add_output`, `add_float`, `add_color`,
-   `add_enum`, `add_bool`, `add_size`, `add_gradient`, `add_curve`) and
+   `add_enum`, `add_bool`, `add_size`, `add_gradient`, `add_curve`,
+   `add_polygon`, `add_polyline`, `add_splines`, `add_lattice`) and
    `Texture_node_registry`. Each family is one file
    `nodes/descriptors/texture_nodes_<stem>.cpp` defining
    `register_texture_nodes_<stem>(Texture_node_registry&)`, which calls
@@ -554,7 +559,7 @@ precedent; it is unrelated to this feature despite the name.
    `shader_model` fields with no descriptor equivalent (`custom`, `exports`,
    `preview_shader`), the generic expansion, every non-ASCII character, an
    input's `label` and `shortdesc`, a parameter's `control`, the instance's
-   `seed` and `seed_locked`, the `@NOCODE` and `@KEEPTYPE` markers and the
+   `seed` and `seed_locked`, a splines value's `point_groups`, the `@NOCODE` and `@KEEPTYPE` markers and the
    `$in.size` / `$in.texture` suffixes. Ignored without a finding:
    `longdesc`, `shortdesc` of parameters (but as a label fallback), a
    float's `widget`, `group_size`.
@@ -711,6 +716,45 @@ output. The node resolves the name when it evaluates (a load, a parameter
 edit, an undo) and, while it is drawn, once per frame until the texture is
 found, since the content library announces no additions; a texture that
 arrives later while the node is not drawn is found at the node's next edit.
+
+### Point-list parameters
+
+The polygon, polyline, splines and lattice parameters of `erhe::texgen`
+(`doc/erhe/texgen.md` "Point-list parameter codegen") are used by
+`sdpolygon`, `polycurve`, `splines` and `distort`. Each kind has a widget in
+`texture_graph_widgets.cpp`, drawn on the canvas node and, with the gradient
+and curve widgets, in the "Extra" row of the Node Properties window, since
+these kinds are no registered properties. The widget is a square of uv
+space, y down as in the image; a point is dragged to move it, and an edit
+reaches the node in the frame it happens, as one undoable parameter
+operation per gesture.
+
+- Polygon and polyline: a double-click on empty space inserts a point on
+  the nearest edge (Material Maker's `add_point`), a double-click on a point
+  removes it while more than three remain.
+- Splines: a double-click on empty space adds a straight bezier of four
+  points across the click, a double-click on a point removes its bezier;
+  the selected point's width and offset are edited below the box. Material
+  Maker's linked points (`point_groups`) are not ported: each bezier moves
+  on its own.
+- Lattice: grid points move; the size steppers (1 - 8 per axis) resample
+  the grid as Material Maker's `resize()`.
+
+In the node's parameters, `texture_graph_set_parameter` and
+`texture_graph_list_node_types` (whose `kind` is `polygon`, `polyline`,
+`splines` or `lattice`) the values are JSON:
+
+- polygon, polyline: `[{"x": f, "y": f}, ...]`, three points or more;
+- splines: `[{"x": f, "y": f, "width": f, "offset": f}, ...]`, four points
+  per bezier, possibly empty;
+- lattice: `{"size": [x, y], "points": [{"x": f, "y": f}, ...]}` with
+  `(x + 1) * (y + 1)` points, row major.
+
+`Texture_descriptor_node::refuse_parameters()` refuses a value of another
+shape, and nothing changes; a graph file's malformed list leaves the
+parameter at its current points and logs a warning. `texture_graph_list_node_types` reports the
+descriptor's own default; a node starts from the `Compose_node`
+normalization of it (an empty polygon is Material Maker's triangle).
 
 ### Iteration
 

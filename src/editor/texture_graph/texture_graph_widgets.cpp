@@ -18,6 +18,8 @@ namespace editor {
 using erhe::texgen::Gradient_stop;
 using erhe::texgen::Gradient_interpolation;
 using erhe::texgen::Curve_point;
+using erhe::texgen::Point_2d;
+using erhe::texgen::Spline_point;
 
 namespace {
 
@@ -112,6 +114,193 @@ void recompute_curve_slopes(std::vector<Curve_point>& points)
         points[i].left_slope  = slope;
         points[i].right_slope = slope;
     }
+}
+
+// A square of uv space on screen, y down as row 0 of the image is uv.y = 0.
+class Point_box
+{
+public:
+    ImVec2 origin{};
+    float  size  {1.0f};
+
+    [[nodiscard]] auto to_screen(const float x, const float y) const -> ImVec2
+    {
+        return ImVec2{origin.x + (x * size), origin.y + (y * size)};
+    }
+    [[nodiscard]] auto to_uv(const ImVec2 screen) const -> ImVec2
+    {
+        return ImVec2{(screen.x - origin.x) / size, (screen.y - origin.y) / size};
+    }
+};
+
+constexpr ImU32 c_point_color     = IM_COL32(230, 230, 230, 255);
+constexpr ImU32 c_selected_color  = IM_COL32(255, 220,   0, 255);
+constexpr ImU32 c_line_color      = IM_COL32(120, 205, 255, 255);
+constexpr ImU32 c_handle_color    = IM_COL32(150, 150, 150, 255);
+
+// Draws the background and quarter grid and places the box's hit area.
+[[nodiscard]] auto begin_point_box(const float scale) -> Point_box
+{
+    ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    const Point_box box{.origin = ImGui::GetCursorScreenPos(), .size = 150.0f * scale};
+    const ImVec2 p1{box.origin.x + box.size, box.origin.y + box.size};
+    draw_list->AddRectFilled(box.origin, p1, IM_COL32(24, 24, 24, 255));
+    for (int i = 1; i < 4; ++i) {
+        const float offset = box.size * static_cast<float>(i) / 4.0f;
+        draw_list->AddLine(ImVec2{box.origin.x + offset, box.origin.y}, ImVec2{box.origin.x + offset, p1.y}, IM_COL32(50, 50, 50, 255));
+        draw_list->AddLine(ImVec2{box.origin.x, box.origin.y + offset}, ImVec2{p1.x, box.origin.y + offset}, IM_COL32(50, 50, 50, 255));
+    }
+    draw_list->AddRect(box.origin, p1, IM_COL32(200, 200, 200, 255));
+    ImGui::InvisibleButton("##box", ImVec2{box.size, box.size});
+    return box;
+}
+
+[[nodiscard]] auto point_xy(const Point_2d& point) -> ImVec2
+{
+    return ImVec2{point.x, point.y};
+}
+
+[[nodiscard]] auto point_xy(const Spline_point& point) -> ImVec2
+{
+    return ImVec2{point.x, point.y};
+}
+
+// Index of the point nearest the mouse within the pick radius, -1 when none.
+template <typename Point>
+[[nodiscard]] auto pick_point(const std::vector<Point>& points, const Point_box& box, const float scale) -> int
+{
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    int   nearest       = -1;
+    float best_distance = 8.0f * scale;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const ImVec2 xy       = point_xy(points[i]);
+        const ImVec2 screen   = box.to_screen(xy.x, xy.y);
+        const float  distance = std::sqrt(((screen.x - mouse.x) * (screen.x - mouse.x)) + ((screen.y - mouse.y) * (screen.y - mouse.y)));
+        if (distance < best_distance) {
+            best_distance = distance;
+            nearest       = static_cast<int>(i);
+        }
+    }
+    return nearest;
+}
+
+// Drag of one point on the box's hit area (the last item): grabs the picked
+// point on activation, keeping its offset to the mouse, and follows the mouse
+// while the item is active. Returns true when the point moved.
+template <typename Point>
+[[nodiscard]] auto drag_point(
+    std::vector<Point>& points,
+    const Point_box&    box,
+    const bool          double_clicked,
+    int&                selected,
+    const float         scale
+) -> bool
+{
+    ImGuiStorage* storage    = ImGui::GetStateStorage();
+    const ImGuiID drag_key   = ImGui::GetID("##drag");
+    const ImGuiID offset_x   = ImGui::GetID("##drag_dx");
+    const ImGuiID offset_y   = ImGui::GetID("##drag_dy");
+    const bool    box_active = ImGui::IsItemActive();
+    if (ImGui::IsItemActivated()) {
+        const int picked = double_clicked ? -1 : pick_point(points, box, scale);
+        storage->SetInt(drag_key, picked);
+        if (picked >= 0) {
+            const ImVec2 mouse_uv = box.to_uv(ImGui::GetIO().MousePos);
+            const ImVec2 xy       = point_xy(points[static_cast<std::size_t>(picked)]);
+            storage->SetFloat(offset_x, xy.x - mouse_uv.x);
+            storage->SetFloat(offset_y, xy.y - mouse_uv.y);
+            selected = picked;
+        }
+    }
+    bool changed = false;
+    const int dragging = storage->GetInt(drag_key, -1);
+    if (box_active && (dragging >= 0) && (dragging < static_cast<int>(points.size()))) {
+        const ImVec2 mouse_uv = box.to_uv(ImGui::GetIO().MousePos);
+        const float  x        = clamp01(mouse_uv.x + storage->GetFloat(offset_x, 0.0f));
+        const float  y        = clamp01(mouse_uv.y + storage->GetFloat(offset_y, 0.0f));
+        Point& point = points[static_cast<std::size_t>(dragging)];
+        if ((point.x != x) || (point.y != y)) {
+            point.x = x;
+            point.y = y;
+            changed = true;
+        }
+        selected = dragging;
+    }
+    if (!box_active) {
+        storage->SetInt(drag_key, -1);
+    }
+    return changed;
+}
+
+[[nodiscard]] auto distance_to_segment(const ImVec2 p, const ImVec2 a, const ImVec2 b) -> float
+{
+    const ImVec2 ab{b.x - a.x, b.y - a.y};
+    const float  length_squared = (ab.x * ab.x) + (ab.y * ab.y);
+    const float  t = (length_squared > 0.0f) ? clamp01((((p.x - a.x) * ab.x) + ((p.y - a.y) * ab.y)) / length_squared) : 0.0f;
+    const ImVec2 closest{a.x + (t * ab.x), a.y + (t * ab.y)};
+    return std::sqrt(((p.x - closest.x) * (p.x - closest.x)) + ((p.y - closest.y) * (p.y - closest.y)));
+}
+
+// types/polygon.gd add_point(): the point goes onto the nearest edge.
+void insert_polygon_point(std::vector<Point_2d>& points, const Point_2d point, const Polygon_shape shape)
+{
+    const std::size_t count = points.size();
+    if (count < 3) {
+        points.push_back(point);
+        return;
+    }
+    const ImVec2 p        = point_xy(point);
+    float        best     = distance_to_segment(p, point_xy(points.front()), point_xy(points.back()));
+    std::size_t  insert_at = 0;
+    for (std::size_t i = 0; (i + 1) < count; ++i) {
+        const float distance = distance_to_segment(p, point_xy(points[i]), point_xy(points[i + 1]));
+        if (distance < best) {
+            best      = distance;
+            insert_at = i + 1;
+        }
+    }
+    if ((shape == Polygon_shape::open) && (insert_at == 0)) {
+        const float to_first = std::hypot(points.front().x - point.x, points.front().y - point.y);
+        const float to_last  = std::hypot(points.back().x  - point.x, points.back().y  - point.y);
+        if (to_first > to_last) {
+            insert_at = count;
+        }
+    }
+    points.insert(points.begin() + static_cast<std::ptrdiff_t>(insert_at), point);
+}
+
+[[nodiscard]] auto bezier_point(const Spline_point* p, const float t) -> ImVec2
+{
+    const float u  = 1.0f - t;
+    const float w0 = u * u * u;
+    const float w1 = 3.0f * u * u * t;
+    const float w2 = 3.0f * u * t * t;
+    const float w3 = t * t * t;
+    return ImVec2{
+        (w0 * p[0].x) + (w1 * p[1].x) + (w2 * p[2].x) + (w3 * p[3].x),
+        (w0 * p[0].y) + (w1 * p[1].y) + (w2 * p[2].y) + (w3 * p[3].y)
+    };
+}
+
+// types/lattice.gd interpolate_point(): bilinear in the cell of (u, v).
+[[nodiscard]] auto lattice_point_at(const float u, const float v, const int size_x, const int size_y, const std::vector<Point_2d>& points) -> Point_2d
+{
+    const float fu = u * static_cast<float>(size_x);
+    const float fv = v * static_cast<float>(size_y);
+    const int   ix = std::clamp(static_cast<int>(std::floor(fu)), 0, size_x - 1);
+    const int   iy = std::clamp(static_cast<int>(std::floor(fv)), 0, size_y - 1);
+    const float tx = fu - static_cast<float>(ix);
+    const float ty = fv - static_cast<float>(iy);
+    const auto at = [&](const int x, const int y) -> const Point_2d& {
+        return points[static_cast<std::size_t>(x + ((size_x + 1) * y))];
+    };
+    const Point_2d& p00 = at(ix,     iy);
+    const Point_2d& p01 = at(ix,     iy + 1);
+    const Point_2d& p10 = at(ix + 1, iy);
+    const Point_2d& p11 = at(ix + 1, iy + 1);
+    const Point_2d p0{p00.x + ((p01.x - p00.x) * ty), p00.y + ((p01.y - p00.y) * ty)};
+    const Point_2d p1{p10.x + ((p11.x - p10.x) * ty), p10.y + ((p11.y - p10.y) * ty)};
+    return Point_2d{p0.x + ((p1.x - p0.x) * tx), p0.y + ((p1.y - p0.y) * tx)};
 }
 
 } // anonymous namespace
@@ -373,6 +562,211 @@ auto texture_curve_editor(
             (is_selected ? 4.5f : 3.5f) * scale,
             is_selected ? IM_COL32(255, 220, 0, 255) : IM_COL32(230, 230, 230, 255)
         );
+    }
+
+    storage->SetInt(sel_key, selected);
+    ImGui::PopID();
+    return changed;
+}
+
+auto texture_polygon_editor(
+    const char*            id,
+    std::vector<Point_2d>& points,
+    const Polygon_shape    shape,
+    const float            scale
+) -> bool
+{
+    bool changed = false;
+    ImGui::PushID(id);
+    ImDrawList*   draw_list = ImGui::GetWindowDrawList();
+    ImGuiStorage* storage   = ImGui::GetStateStorage();
+    const ImGuiID sel_key   = ImGui::GetID("##sel");
+    int selected = storage->GetInt(sel_key, -1);
+
+    const Point_box box = begin_point_box(scale);
+    const bool double_clicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    if (double_clicked) {
+        const int picked = pick_point(points, box, scale);
+        if (picked >= 0) {
+            if (points.size() > 3) {
+                points.erase(points.begin() + picked);
+                changed = true;
+            }
+            selected = -1;
+        } else {
+            const ImVec2 uv = box.to_uv(ImGui::GetIO().MousePos);
+            insert_polygon_point(points, Point_2d{clamp01(uv.x), clamp01(uv.y)}, shape);
+            changed = true;
+        }
+    }
+    if (drag_point(points, box, double_clicked, selected, scale)) {
+        changed = true;
+    }
+
+    const std::size_t count      = points.size();
+    const std::size_t edge_count = (shape == Polygon_shape::closed) ? count : ((count > 0) ? (count - 1) : 0);
+    for (std::size_t i = 0; (count > 1) && (i < edge_count); ++i) {
+        const Point_2d& a = points[i];
+        const Point_2d& b = points[(i + 1) % count];
+        draw_list->AddLine(box.to_screen(a.x, a.y), box.to_screen(b.x, b.y), c_line_color, 1.5f * scale);
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const bool is_selected = (static_cast<int>(i) == selected);
+        draw_list->AddCircleFilled(box.to_screen(points[i].x, points[i].y), (is_selected ? 4.5f : 3.5f) * scale, is_selected ? c_selected_color : c_point_color);
+    }
+
+    storage->SetInt(sel_key, selected);
+    ImGui::PopID();
+    return changed;
+}
+
+auto texture_splines_editor(
+    const char*                id,
+    std::vector<Spline_point>& points,
+    const float                scale
+) -> bool
+{
+    bool changed = false;
+    ImGui::PushID(id);
+    ImDrawList*   draw_list = ImGui::GetWindowDrawList();
+    ImGuiStorage* storage   = ImGui::GetStateStorage();
+    const ImGuiID sel_key   = ImGui::GetID("##sel");
+    int selected = storage->GetInt(sel_key, -1);
+
+    const Point_box box = begin_point_box(scale);
+    const bool double_clicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    if (double_clicked) {
+        const int picked = pick_point(points, box, scale);
+        if (picked >= 0) {
+            const std::ptrdiff_t first = static_cast<std::ptrdiff_t>((picked / 4) * 4);
+            points.erase(points.begin() + first, points.begin() + first + 4);
+        } else {
+            // A straight bezier across the click, its handles at the thirds.
+            const ImVec2 uv = box.to_uv(ImGui::GetIO().MousePos);
+            const float  y  = clamp01(uv.y);
+            const float  x0 = clamp01(uv.x - 0.1f);
+            const float  x3 = clamp01(uv.x + 0.1f);
+            for (int i = 0; i < 4; ++i) {
+                const float t = static_cast<float>(i) / 3.0f;
+                points.push_back(Spline_point{.x = x0 + ((x3 - x0) * t), .y = y});
+            }
+        }
+        selected = -1;
+        changed  = true;
+    }
+    if (drag_point(points, box, double_clicked, selected, scale)) {
+        changed = true;
+    }
+
+    const std::size_t bezier_count = points.size() / 4;
+    for (std::size_t b = 0; b < bezier_count; ++b) {
+        const Spline_point* p = &points[b * 4];
+        draw_list->AddLine(box.to_screen(p[0].x, p[0].y), box.to_screen(p[1].x, p[1].y), c_handle_color, 1.0f * scale);
+        draw_list->AddLine(box.to_screen(p[3].x, p[3].y), box.to_screen(p[2].x, p[2].y), c_handle_color, 1.0f * scale);
+        constexpr int segments = 24;
+        ImVec2 previous = box.to_screen(p[0].x, p[0].y);
+        for (int i = 1; i <= segments; ++i) {
+            const ImVec2 xy     = bezier_point(p, static_cast<float>(i) / static_cast<float>(segments));
+            const ImVec2 screen = box.to_screen(xy.x, xy.y);
+            draw_list->AddLine(previous, screen, c_line_color, 1.5f * scale);
+            previous = screen;
+        }
+    }
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const bool   is_selected = (static_cast<int>(i) == selected);
+        const bool   is_end      = ((i % 4) == 0) || ((i % 4) == 3);
+        const ImVec2 screen      = box.to_screen(points[i].x, points[i].y);
+        const ImU32  color       = is_selected ? c_selected_color : c_point_color;
+        if (is_end) {
+            draw_list->AddCircleFilled(screen, (is_selected ? 4.5f : 3.5f) * scale, color);
+        } else {
+            draw_list->AddCircle(screen, (is_selected ? 4.5f : 3.5f) * scale, color, 0, 1.5f * scale);
+        }
+    }
+
+    if ((selected >= 0) && (selected < static_cast<int>(points.size()))) {
+        Spline_point& point = points[static_cast<std::size_t>(selected)];
+        ImGui::SetNextItemWidth(100.0f * scale);
+        if (ImGui::DragFloat("Width", &point.width, 0.001f, 0.0f, 0.5f)) {
+            changed = true;
+        }
+        ImGui::SetNextItemWidth(100.0f * scale);
+        if (ImGui::DragFloat("Offset", &point.offset, 0.01f)) {
+            changed = true;
+        }
+    }
+
+    storage->SetInt(sel_key, selected);
+    ImGui::PopID();
+    return changed;
+}
+
+auto texture_lattice_editor(
+    const char*            id,
+    int&                   size_x,
+    int&                   size_y,
+    std::vector<Point_2d>& points,
+    const float            scale
+) -> bool
+{
+    bool changed = false;
+    ImGui::PushID(id);
+    ImDrawList*   draw_list = ImGui::GetWindowDrawList();
+    ImGuiStorage* storage   = ImGui::GetStateStorage();
+    const ImGuiID sel_key   = ImGui::GetID("##sel");
+    int selected = storage->GetInt(sel_key, -1);
+
+    const Point_box box = begin_point_box(scale);
+    if (drag_point(points, box, false, selected, scale)) {
+        changed = true;
+    }
+
+    const int columns = size_x + 1;
+    const int rows    = size_y + 1;
+    const bool complete = (static_cast<int>(points.size()) == (columns * rows));
+    for (int y = 0; complete && (y < rows); ++y) {
+        for (int x = 0; x < columns; ++x) {
+            const Point_2d& p = points[static_cast<std::size_t>(x + (columns * y))];
+            if ((x + 1) < columns) {
+                const Point_2d& q = points[static_cast<std::size_t>(x + 1 + (columns * y))];
+                draw_list->AddLine(box.to_screen(p.x, p.y), box.to_screen(q.x, q.y), c_line_color, 1.5f * scale);
+            }
+            if ((y + 1) < rows) {
+                const Point_2d& q = points[static_cast<std::size_t>(x + (columns * (y + 1)))];
+                draw_list->AddLine(box.to_screen(p.x, p.y), box.to_screen(q.x, q.y), c_line_color, 1.5f * scale);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const bool is_selected = (static_cast<int>(i) == selected);
+        draw_list->AddCircleFilled(box.to_screen(points[i].x, points[i].y), (is_selected ? 4.5f : 3.5f) * scale, is_selected ? c_selected_color : c_point_color);
+    }
+
+    // Material Maker's lattice editor offers sizes 1 - 8.
+    int new_size_x = size_x;
+    int new_size_y = size_y;
+    ImGui::SetNextItemWidth(70.0f * scale);
+    const bool x_changed = ImGui::DragInt("##size_x", &new_size_x, 0.05f, 1, 8);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(70.0f * scale);
+    const bool y_changed = ImGui::DragInt("Size##size_y", &new_size_y, 0.05f, 1, 8);
+    new_size_x = std::clamp(new_size_x, 1, 8);
+    new_size_y = std::clamp(new_size_y, 1, 8);
+    if ((x_changed || y_changed) && complete && ((new_size_x != size_x) || (new_size_y != size_y))) {
+        std::vector<Point_2d> resized;
+        resized.reserve(static_cast<std::size_t>((new_size_x + 1) * (new_size_y + 1)));
+        for (int y = 0; y <= new_size_y; ++y) {
+            for (int x = 0; x <= new_size_x; ++x) {
+                const float u = static_cast<float>(x) / static_cast<float>(new_size_x);
+                const float v = static_cast<float>(y) / static_cast<float>(new_size_y);
+                resized.push_back(lattice_point_at(u, v, size_x, size_y, points));
+            }
+        }
+        points   = std::move(resized);
+        size_x   = new_size_x;
+        size_y   = new_size_y;
+        selected = -1;
+        changed  = true;
     }
 
     storage->SetInt(sel_key, selected);

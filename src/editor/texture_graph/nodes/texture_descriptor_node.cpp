@@ -4,6 +4,7 @@
 #include "texture_graph/texture_graph_widgets.hpp"
 
 #include "graph_editor/graph_editor_widgets.hpp"
+#include "editor_log.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
 
@@ -11,9 +12,114 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <initializer_list>
+#include <string>
 #include <vector>
 
 namespace editor {
+
+namespace {
+
+[[nodiscard]] auto read_points(const nlohmann::json& array) -> std::vector<erhe::texgen::Point_2d>
+{
+    std::vector<erhe::texgen::Point_2d> points;
+    points.reserve(array.size());
+    for (const nlohmann::json& point_json : array) {
+        points.push_back(erhe::texgen::Point_2d{.x = point_json.value("x", 0.0f), .y = point_json.value("y", 0.0f)});
+    }
+    return points;
+}
+
+// An array of objects whose listed keys are numbers; the reason when it is not.
+[[nodiscard]] auto refuse_point_array(const nlohmann::json& array, std::initializer_list<const char*> keys) -> std::string
+{
+    if (!array.is_array()) {
+        return "not an array of points";
+    }
+    for (const nlohmann::json& point_json : array) {
+        if (!point_json.is_object()) {
+            return "a point is not an object";
+        }
+        for (const char* key : keys) {
+            if (point_json.contains(key) && !point_json[key].is_number()) {
+                return std::string{"a point's '"} + key + "' is not a number";
+            }
+        }
+        if (!point_json.contains("x") || !point_json.contains("y")) {
+            return "a point lacks 'x' or 'y'";
+        }
+    }
+    return {};
+}
+
+// The reason a point-list value has the wrong shape, empty when it is fine or not a point list.
+[[nodiscard]] auto refuse_point_list(const erhe::texgen::Parameter_descriptor& parameter, const nlohmann::json& entry) -> std::string
+{
+    switch (parameter.kind) {
+        case erhe::texgen::Parameter_kind::polygon_parameter: {
+            const std::string reason = refuse_point_array(entry, {"x", "y"});
+            if (!reason.empty()) {
+                return reason;
+            }
+            return (entry.size() < 3) ? "fewer than 3 points" : "";
+        }
+        case erhe::texgen::Parameter_kind::splines_parameter: {
+            const std::string reason = refuse_point_array(entry, {"x", "y", "width", "offset"});
+            if (!reason.empty()) {
+                return reason;
+            }
+            return ((entry.size() % 4) != 0) ? "the point count is not a multiple of 4 (four points per bezier)" : "";
+        }
+        case erhe::texgen::Parameter_kind::lattice_parameter: {
+            if (!entry.is_object() || !entry.contains("size") || !entry.contains("points")) {
+                return "not an object with 'size' and 'points'";
+            }
+            const nlohmann::json& size = entry["size"];
+            if (!size.is_array() || (size.size() != 2) || !size[0].is_number_integer() || !size[1].is_number_integer() || (size[0].get<int>() < 1) || (size[1].get<int>() < 1)) {
+                return "'size' is not [x, y] of integers of at least 1";
+            }
+            const std::string reason = refuse_point_array(entry["points"], {"x", "y"});
+            if (!reason.empty()) {
+                return reason;
+            }
+            const int         size_x   = size[0].get<int>();
+            const int         size_y   = size[1].get<int>();
+            const std::size_t expected = static_cast<std::size_t>((size_x + 1) * (size_y + 1));
+            if (entry["points"].size() != expected) {
+                return "a lattice of size " + std::to_string(size_x) + " x " + std::to_string(size_y) + " needs " + std::to_string(expected) + " points";
+            }
+            return {};
+        }
+        default: {
+            return {};
+        }
+    }
+}
+
+} // anonymous namespace
+
+auto texture_points_json(const std::vector<erhe::texgen::Point_2d>& points) -> nlohmann::json
+{
+    nlohmann::json array = nlohmann::json::array();
+    for (const erhe::texgen::Point_2d& point : points) {
+        array.push_back({{"x", point.x}, {"y", point.y}});
+    }
+    return array;
+}
+
+auto texture_splines_json(const std::vector<erhe::texgen::Spline_point>& points) -> nlohmann::json
+{
+    nlohmann::json array = nlohmann::json::array();
+    for (const erhe::texgen::Spline_point& point : points) {
+        array.push_back({{"x", point.x}, {"y", point.y}, {"width", point.width}, {"offset", point.offset}});
+    }
+    return array;
+}
+
+auto texture_lattice_json(const int size_x, const int size_y, const std::vector<erhe::texgen::Point_2d>& points) -> nlohmann::json
+{
+    return nlohmann::json{{"size", {size_x, size_y}}, {"points", texture_points_json(points)}};
+}
 
 // Deterministic reseed source: a monotonic counter mixed with the node id gives
 // a fresh, visibly different pattern on each click without touching the C++ RNG
@@ -55,6 +161,23 @@ Texture_descriptor_node::Texture_descriptor_node(const erhe::texgen::Node_descri
             }
             case erhe::texgen::Parameter_kind::curve_parameter: {
                 value.curve_points = parameter.default_curve_points;
+                break;
+            }
+            default: break;
+        }
+    }
+    // Point lists start as Compose_node normalizes them (Material Maker's triangle, the regular lattice grid).
+    const erhe::texgen::Compose_node defaults{descriptor, 0};
+    for (std::size_t i = 0, end = descriptor.parameters.size(); i < end; ++i) {
+        const erhe::texgen::Parameter_value& normalized = defaults.get_parameter_value(i);
+        erhe::texgen::Parameter_value&       value      = m_parameter_values[i];
+        switch (descriptor.parameters[i].kind) {
+            case erhe::texgen::Parameter_kind::polygon_parameter: value.polygon_points = normalized.polygon_points; break;
+            case erhe::texgen::Parameter_kind::splines_parameter: value.splines_points = normalized.splines_points; break;
+            case erhe::texgen::Parameter_kind::lattice_parameter: {
+                value.lattice_size_x = normalized.lattice_size_x;
+                value.lattice_size_y = normalized.lattice_size_y;
+                value.lattice_points = normalized.lattice_points;
                 break;
             }
             default: break;
@@ -148,6 +271,28 @@ auto texture_parameter_widget(
             }
             break;
         }
+        case erhe::texgen::Parameter_kind::polygon_parameter: {
+            ImGui::TextUnformatted(label);
+            const Polygon_shape shape = parameter.polygon_closed ? Polygon_shape::closed : Polygon_shape::open;
+            if (texture_polygon_editor("##polygon", value.polygon_points, shape, content_scale)) {
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::splines_parameter: {
+            ImGui::TextUnformatted(label);
+            if (texture_splines_editor("##splines", value.splines_points, content_scale)) {
+                changed = true;
+            }
+            break;
+        }
+        case erhe::texgen::Parameter_kind::lattice_parameter: {
+            ImGui::TextUnformatted(label);
+            if (texture_lattice_editor("##lattice", value.lattice_size_x, value.lattice_size_y, value.lattice_points, content_scale)) {
+                changed = true;
+            }
+            break;
+        }
         default: break;
     }
     return changed;
@@ -179,6 +324,36 @@ void Texture_descriptor_node::imgui()
     }
 }
 
+auto Texture_descriptor_node::has_unregistered_parameters() const -> bool
+{
+    for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor.parameters) {
+        if (!texture_parameter_has_property(parameter.kind)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Texture_descriptor_node::unregistered_parameters_imgui(App_context& context)
+{
+    // The edit gesture of properties_imgui(): one undoable operation when the widget deactivates.
+    if (m_committed_parameters.empty()) {
+        m_committed_parameters = dump_parameters();
+    }
+    for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
+        if (texture_parameter_has_property(m_descriptor.parameters[i].kind)) {
+            continue;
+        }
+        ImGui::PushID(static_cast<int>(i));
+        if (texture_parameter_widget(m_descriptor.parameters[i], m_parameter_values[i], 1.0f)) {
+            mark_dirty();
+            m_parameter_edit_in_progress = true;
+        }
+        ImGui::PopID();
+    }
+    commit_parameter_edit(context);
+}
+
 auto Texture_descriptor_node::descriptor() const -> const erhe::texgen::Node_descriptor*
 {
     return &m_descriptor;
@@ -204,6 +379,20 @@ auto Texture_descriptor_node::is_seeded() const -> bool
     return m_descriptor.uses_seed();
 }
 
+auto Texture_descriptor_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    for (const erhe::texgen::Parameter_descriptor& parameter : m_descriptor.parameters) {
+        if (!in.contains(parameter.name)) {
+            continue;
+        }
+        const std::string reason = refuse_point_list(parameter, in[parameter.name]);
+        if (!reason.empty()) {
+            return "parameter '" + parameter.name + "': " + reason;
+        }
+    }
+    return {};
+}
+
 void Texture_descriptor_node::configure(erhe::texgen::Compose_node& compose_node) const
 {
     for (std::size_t i = 0, end = m_descriptor.parameters.size(); i < end; ++i) {
@@ -217,6 +406,9 @@ void Texture_descriptor_node::configure(erhe::texgen::Compose_node& compose_node
             case erhe::texgen::Parameter_kind::size_parameter:  compose_node.set_size_exponent(parameter.name, value.size_exponent); break;
             case erhe::texgen::Parameter_kind::gradient_parameter: compose_node.set_gradient(parameter.name, value.gradient_stops, value.gradient_interpolation); break;
             case erhe::texgen::Parameter_kind::curve_parameter:    compose_node.set_curve   (parameter.name, value.curve_points); break;
+            case erhe::texgen::Parameter_kind::polygon_parameter:  compose_node.set_polygon (parameter.name, value.polygon_points); break;
+            case erhe::texgen::Parameter_kind::splines_parameter:  compose_node.set_splines (parameter.name, value.splines_points); break;
+            case erhe::texgen::Parameter_kind::lattice_parameter:  compose_node.set_lattice (parameter.name, value.lattice_size_x, value.lattice_size_y, value.lattice_points); break;
             default: break;
         }
     }
@@ -264,6 +456,9 @@ void Texture_descriptor_node::write_parameters(nlohmann::json& out) const
                 out[name] = curve;
                 break;
             }
+            case erhe::texgen::Parameter_kind::polygon_parameter: out[name] = texture_points_json (value.polygon_points); break;
+            case erhe::texgen::Parameter_kind::splines_parameter: out[name] = texture_splines_json(value.splines_points); break;
+            case erhe::texgen::Parameter_kind::lattice_parameter: out[name] = texture_lattice_json(value.lattice_size_x, value.lattice_size_y, value.lattice_points); break;
             default: break;
         }
     }
@@ -305,6 +500,11 @@ void Texture_descriptor_node::read_parameters(const nlohmann::json& in)
             continue;
         }
         const nlohmann::json& entry = in[name];
+        // A malformed point list (a hand-edited file; MCP refuses it first) keeps the current points.
+        if (const std::string reason = refuse_point_list(parameter, entry); !reason.empty()) {
+            log_graph_editor->warn("Texture graph: node '{}' parameter '{}' ignored: {}", get_name(), name, reason);
+            continue;
+        }
         switch (parameter.kind) {
             case erhe::texgen::Parameter_kind::float_parameter: {
                 value.float_value = entry.get<float>();
@@ -366,6 +566,28 @@ void Texture_descriptor_node::read_parameters(const nlohmann::json& in)
                         value.curve_points = std::move(points);
                     }
                 }
+                break;
+            }
+            case erhe::texgen::Parameter_kind::polygon_parameter: {
+                value.polygon_points = read_points(entry);
+                break;
+            }
+            case erhe::texgen::Parameter_kind::splines_parameter: {
+                value.splines_points.clear();
+                for (const nlohmann::json& point_json : entry) {
+                    value.splines_points.push_back(erhe::texgen::Spline_point{
+                        .x      = point_json.value("x", 0.0f),
+                        .y      = point_json.value("y", 0.0f),
+                        .width  = point_json.value("width", 0.01f),
+                        .offset = point_json.value("offset", 0.0f)
+                    });
+                }
+                break;
+            }
+            case erhe::texgen::Parameter_kind::lattice_parameter: {
+                value.lattice_size_x = entry["size"][0].get<int>();
+                value.lattice_size_y = entry["size"][1].get<int>();
+                value.lattice_points = read_points(entry["points"]);
                 break;
             }
             default: break;

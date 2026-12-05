@@ -48,7 +48,7 @@ auto state() -> Registration_state&
                 case erhe::texgen::Parameter_kind::enum_parameter:  return erhe::property::Enum_value{static_cast<int32_t>(value.enum_index)};
                 case erhe::texgen::Parameter_kind::bool_parameter:  return value.bool_value;
                 case erhe::texgen::Parameter_kind::size_parameter:  return value.size_exponent;
-                default:                                            return false; // unreachable: gradient / curve are not registered
+                default:                                            return false; // unreachable: texture_parameter_has_property()
             }
         },
         .set = [parameter_index, kind](erhe::property::Dependency_object& object, const erhe::property::Property_value& incoming) {
@@ -154,10 +154,7 @@ void register_descriptor_parameter(const erhe::texgen::Parameter_descriptor& par
             ));
             break;
         }
-        // Gradient and curve parameters have no Property_value form; they
-        // stay in the node's imgui().
-        case erhe::texgen::Parameter_kind::gradient_parameter:
-        case erhe::texgen::Parameter_kind::curve_parameter:
+        // texture_parameter_has_property(): the other kinds have no Property_value form.
         default: {
             break;
         }
@@ -198,6 +195,18 @@ void register_texture_graph_properties()
                 }
             ));
         }
+    }
+}
+
+auto texture_parameter_has_property(const erhe::texgen::Parameter_kind kind) -> bool
+{
+    switch (kind) {
+        case erhe::texgen::Parameter_kind::float_parameter:
+        case erhe::texgen::Parameter_kind::color_parameter:
+        case erhe::texgen::Parameter_kind::enum_parameter:
+        case erhe::texgen::Parameter_kind::bool_parameter:
+        case erhe::texgen::Parameter_kind::size_parameter: return true;
+        default:                                           return false;
     }
 }
 

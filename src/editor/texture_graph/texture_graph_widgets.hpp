@@ -48,4 +48,38 @@ namespace editor {
     float                                   scale = 1.0f
 ) -> bool;
 
+enum class Polygon_shape : unsigned int {
+    closed = 0,
+    open   = 1
+};
+
+// Point-list editors (doc/editor/texture_graph.md "Point-list parameters"): a
+// square of uv space, y down as in the image. Drag a point to move it.
+
+// Double-click empty space inserts a point at the nearest edge, double-click a
+// point removes it (three points stay).
+[[nodiscard]] auto texture_polygon_editor(
+    const char*                           id,
+    std::vector<erhe::texgen::Point_2d>&  points,
+    Polygon_shape                         shape,
+    float                                 scale = 1.0f
+) -> bool;
+
+// Double-click empty space adds a straight bezier, double-click a point removes
+// its bezier; the selected point's width and offset are edited below the box.
+[[nodiscard]] auto texture_splines_editor(
+    const char*                               id,
+    std::vector<erhe::texgen::Spline_point>&  points,
+    float                                     scale = 1.0f
+) -> bool;
+
+// Grid points move; a size change resamples the grid as Material Maker's lattice resize().
+[[nodiscard]] auto texture_lattice_editor(
+    const char*                           id,
+    int&                                  size_x,
+    int&                                  size_y,
+    std::vector<erhe::texgen::Point_2d>&  points,
+    float                                 scale = 1.0f
+) -> bool;
+
 } // namespace editor

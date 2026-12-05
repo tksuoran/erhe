@@ -23,6 +23,8 @@ using erhe::texgen::Value_type;
 using erhe::texgen::Gradient_stop;
 using erhe::texgen::Curve_point;
 using erhe::texgen::Gradient_interpolation;
+using erhe::texgen::Point_2d;
+using erhe::texgen::Spline_point;
 
 // Collects node descriptors in registration order (doc/editor/texture_graph.md "Node descriptor sources").
 class Texture_node_registry
@@ -156,6 +158,51 @@ inline void add_curve(
     descriptor.parameters.push_back(parameter);
 }
 
+
+inline void add_polygon(Node_descriptor& descriptor, const char* name, const char* label, std::vector<Point_2d> points)
+{
+    Parameter_descriptor parameter{};
+    parameter.name                   = name;
+    parameter.label                  = label;
+    parameter.kind                   = Parameter_kind::polygon_parameter;
+    parameter.polygon_closed         = true;
+    parameter.default_polygon_points = std::move(points);
+    descriptor.parameters.push_back(parameter);
+}
+
+// A polygon parameter edited as an open polyline (Material Maker's "polyline").
+inline void add_polyline(Node_descriptor& descriptor, const char* name, const char* label, std::vector<Point_2d> points)
+{
+    Parameter_descriptor parameter{};
+    parameter.name                   = name;
+    parameter.label                  = label;
+    parameter.kind                   = Parameter_kind::polygon_parameter;
+    parameter.polygon_closed         = false;
+    parameter.default_polygon_points = std::move(points);
+    descriptor.parameters.push_back(parameter);
+}
+
+inline void add_splines(Node_descriptor& descriptor, const char* name, const char* label, std::vector<Spline_point> points)
+{
+    Parameter_descriptor parameter{};
+    parameter.name                   = name;
+    parameter.label                  = label;
+    parameter.kind                   = Parameter_kind::splines_parameter;
+    parameter.default_splines_points = std::move(points);
+    descriptor.parameters.push_back(parameter);
+}
+
+inline void add_lattice(Node_descriptor& descriptor, const char* name, const char* label, int size_x, int size_y, std::vector<Point_2d> points)
+{
+    Parameter_descriptor parameter{};
+    parameter.name                   = name;
+    parameter.label                  = label;
+    parameter.kind                   = Parameter_kind::lattice_parameter;
+    parameter.default_lattice_size_x = size_x;
+    parameter.default_lattice_size_y = size_y;
+    parameter.default_lattice_points = std::move(points);
+    descriptor.parameters.push_back(parameter);
+}
 
 // The black@0 -> white@1 linear ramp every gradient node defaults to (the same
 // default gradient colorize uses).

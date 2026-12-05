@@ -12834,7 +12834,7 @@
     "name": "texture_graph_remove_node"
   },
   {
-    "description": "Set parameters of a texture graph node. Takes the same JSON object shape as the graph file's per-node 'parameters' (see get_texture_graph); partial updates are allowed - omitted keys keep their current values. Undoable.",
+    "description": "Set parameters of a texture graph node. Takes the same JSON object shape as the graph file's per-node 'parameters' (see get_texture_graph); partial updates are allowed - omitted keys keep their current values. A polygon or polyline is [{x, y}, ...] (3 points or more), splines [{x, y, width, offset}, ...] (four points per bezier), a lattice {size: [x, y], points: [{x, y}, ...]} with (x+1)*(y+1) points, row major; a malformed point list is refused. Undoable.",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -12855,7 +12855,7 @@
     "name": "texture_graph_set_parameter"
   },
   {
-    "description": "List every texture graph node type the factory creates, in registration order: type (the name texture_graph_add_node takes), label, category, stem (the descriptor source file texture_nodes_<stem>.cpp; empty for the descriptor-less output, material_output and buffer nodes), palette ('visible' or 'hidden'), descriptor (false for the descriptor-less nodes), seeded (whether the node has a per-node seed, set as parameter 'seed'), inputs (name, type f / rgb / rgba, function flag), outputs (type) and parameters (name, label, kind float / color / enum / bool / size / gradient / curve, default, min / max / step for float, min / max exponent for size, enum_labels for enum).",
+    "description": "List every texture graph node type the factory creates, in registration order: type (the name texture_graph_add_node takes), label, category, stem (the descriptor source file texture_nodes_<stem>.cpp; empty for the descriptor-less output, material_output and buffer nodes), palette ('visible' or 'hidden'), descriptor (false for the descriptor-less nodes), seeded (whether the node has a per-node seed, set as parameter 'seed'), inputs (name, type f / rgb / rgba, function flag), outputs (type) and parameters (name, label, kind float / color / enum / bool / size / gradient / curve / polygon / polyline / splines / lattice, default, min / max / step for float, min / max exponent for size, enum_labels for enum).",
     "inputSchema": {
       "properties": {},
       "type": "object"
