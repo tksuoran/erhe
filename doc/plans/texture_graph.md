@@ -461,7 +461,6 @@ above; generated descriptor text and group assets are not counted.
 |---|---|---|---|---|---|
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | - |
 | K3a | K3 findings 1 - 4: a group whose asset pins differ from the saved `interface`, or a missing library type, loads as a failed group with the saved pins (the graph is never dropped); undo records survive an asset reload; compose ids relative to the group instance, stable across reload; removed buffer, iteration and group nodes release their targets | `texture_group_node.*`, `texture_group_library.*`, `graph_editor/graph_serialization.*`, `graph_editor/graph_operations.*`, `texture_buffer_node.*`, `texture_iterate_node.*`, `texture_graph_compose.*` | M | `opus` | - |
-| K3b | K3 findings 5, 6, 7, 13: the image node refreshes its texture name on removal; `erhe::texgen` derives "input needs a sampler source" (`$x.texture`, `$x.size`), the descriptor check uses it and a node fed otherwise reports the error; a smoke section for an iteration zone with `init` unlinked; explicit types and one shared size / format / filter table | `texture_image_node.*`, `src/erhe/texgen`, `texture_node_descriptors.cpp`, `texture_graph_node.*` (the node error only), `scripts/texture_graph_smoke_test.py`, a new shared table header | M | `opus` | - |
 | N17 - N18 | Compounds as library groups | one asset per node; companion stems `groups_height`, `groups_warp`; N17 also removes `normal_map` from stem `filters` (D15) | M each | `sonnet` | inside a unit `dilate` before `bevel`; `smooth_curvature` uses N16's `fast_blur`, `anisotropic_kuwahara` N16's `gaussian_blur` |
 | N19 | Noise composites | assets; companion stem `groups_noise` | M | `opus` | N16 |
 | N20 | Iterating compounds | assets; companion stem `groups_iterate` | M | `opus` | E6, E3, N9 |
@@ -479,7 +478,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 16 | K3a | K3b | |
+| 16 | K3a | | |
 | 17 | N17 | N18 | |
 | 18 | | N19 | |
 | 19 | E8 | N20 | K4, final pass |
@@ -656,7 +655,7 @@ status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
 Built: H1 - H5, T1 - T6, K1 with its fixes K1a - K1c, K2 with K2a, E1 -
-E6a, E7 with N14, K3, M1, N1 - N13, N15, N15a, N16, N21, G1 (202 node types; the stems of N5 - N13 and N21
+E6a, E7 with N14, K3, K3b, M1, N1 - N13, N15, N15a, N16, N21, G1 (202 node types; the stems of N5 - N13 and N21
 pass their checks on the Metal headless tree). E6 reads each library file
 once when the library is listed, since the palette needs its label, where
 D13 says at first use. E6a's dry runs over the 36 compounds: 28 convert
@@ -674,7 +673,11 @@ graph per frame and relies on buffer destruction being deferred like
 texture destruction; the image node saves the texture's name where D16
 says its path; the library parses every file at startup. Material Maker
 creates every buffer texture with one mip level whatever `mipmap` says
-(N15a). In progress: K3a (lane A) and K3b (lane B); N17 and N18 follow. Open points for the user, not blocking: leaving a group asset open in
+(N15a). One gate run of `texture_graph_node_verify.py` after K3b
+stopped on "texture_graph_remove_node failed: Node not found" and passed
+when run again; unexplained (a hypothesis: an editor of the other lane
+started during it, since the lanes' wait loops do not match the main
+clone's editor). In progress: K3a (lane A); N17 and N18 follow. Open points for the user, not blocking: leaving a group asset open in
 the window (Close, Scene Graph, a new target) drops its unsaved edits
 without asking (E5); an iteration zone in 16-bit
 float drifts on Metal, whose float16 writes round toward zero (50
