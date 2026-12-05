@@ -87,6 +87,11 @@ def noise_parameters(variant):
     return {"scale_x": scale, "scale_y": scale, "iterations": 1.0, "persistence": 0.5, "seed": round((0.137 * variant) % 1.0, 3)}
 
 
+def sdf2d_parameters(variant):
+    """Variant k of an off-center circle (a rotation about the center changes it): another radius and center per input."""
+    return {"r": 0.3 + (0.04 * (variant % 4)), "cx": 0.15 - (0.2 * (variant % 3)), "cy": -0.1 + (0.12 * (variant % 4))}
+
+
 # Input value type -> (source node type, output value type, parameters of
 # variant k or None for a single variant). One octave at scale 16 - 32 spans
 # nearly the full range and has gradients steep enough for edge_detect's 0.4
@@ -95,7 +100,7 @@ STANDARD_SOURCES = {
     "f":     ("perlin",       "f",     noise_parameters),
     "rgb":   ("perlin_color", "rgb",   noise_parameters),
     "rgba":  ("perlin_color", "rgb",   noise_parameters),
-    "sdf2d": ("sdcircle",     "sdf2d", None),
+    "sdf2d": ("sdcircle",     "sdf2d", sdf2d_parameters),
     "fill":  ("bricks",       "fill",  None),
 }
 
