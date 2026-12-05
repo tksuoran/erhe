@@ -609,7 +609,7 @@ void Texture_graph_window::build_palette()
     for (const char* name : category_order) {
         find_or_add_category(name);
     }
-    for (const erhe::texgen::Node_descriptor* descriptor : all_texture_node_descriptors()) {
+    for (const erhe::texgen::Node_descriptor* descriptor : palette_texture_node_descriptors()) {
         const std::string category_name = descriptor->category.empty() ? std::string{"Other"} : descriptor->category;
         Palette_category& category = find_or_add_category(category_name);
         const std::string label = descriptor->label.empty() ? descriptor->name : descriptor->label;

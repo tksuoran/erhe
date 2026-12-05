@@ -30,7 +30,7 @@ Compared against Material Maker master: 392 `.mmg` node definitions under
 `addons/material_maker/nodes/` plus ~19 engine-level node types in
 `engine/nodes/gen_*.gd` (buffer, switch, image, text, graph/group, remote,
 comment, export, iterate_buffer, ...). erhe has 82 node types: 79 descriptors
-in `src/editor/texture_graph/nodes/texture_node_descriptors.cpp` plus the
+in `src/editor/texture_graph/nodes/descriptors/` plus the
 descriptor-less `output`, `material_output` and `buffer` nodes
 (`texture_graph_node_factory.cpp`). The 392 count includes internal companion
 sub-nodes of compound graphs (`edge_detect_1..3`, `fill_preprocess`, ...), so
@@ -371,6 +371,19 @@ precedent; it is unrelated to this feature despite the name.
    not a bespoke class. This keeps the door open for loading
    `.mmg`-compatible JSON later without committing to it now.
 
+   **Node descriptor sources.** `nodes/texture_node_builder.hpp` holds the
+   builder helpers (`add_input`, `add_output`, `add_float`, `add_color`,
+   `add_enum`, `add_bool`, `add_size`, `add_gradient`, `add_curve`) and
+   `Texture_node_registry`. Each family is one file
+   `nodes/descriptors/texture_nodes_<stem>.cpp` defining
+   `register_texture_nodes_<stem>(Texture_node_registry&)`, which calls
+   `registry.add(descriptor, Palette_visibility, stem)`; a `hidden` node is
+   known to the factory and absent from the palette.
+   `nodes/texture_node_descriptors.cpp` calls every register function in a
+   fixed order, owns the lookup and the self-check; registration order is
+   the order within a palette category. `nodes/texture_node_includes.cpp`
+   holds the shared GLSL chunks.
+
 5. **Editor integration copies the geometry-graph pattern**
    (`src/editor/texture_graph/`): `Texture_payload` + `Texture_pin_key`,
    `Texture_graph_node` base, factory, `Texture_graph_window`, the four undo
@@ -455,6 +468,9 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   descriptor standalone at `Texture_graph_window` construction and logs
   "Texture graph: all N node descriptors compose cleanly" - the cheapest
   confirmation that a newly added descriptor's GLSL substitutes and assembles.
+  The check also reports a function name that two different `global` texts (or
+  a `global` and the common library) define at brace depth 0, since globals
+  are de-duplicated by exact text.
 
 ---
 

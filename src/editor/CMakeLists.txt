@@ -922,6 +922,33 @@ erhe_target_sources_grouped(
     texture_graph/nodes/texture_descriptor_node.hpp
     texture_graph/nodes/texture_material_output_node.cpp
     texture_graph/nodes/texture_material_output_node.hpp
+    texture_graph/nodes/texture_node_builder.hpp
+    texture_graph/nodes/texture_node_includes.cpp
+    texture_graph/nodes/descriptors/texture_nodes_generators.cpp
+    texture_graph/nodes/descriptors/texture_nodes_gradients.cpp
+    texture_graph/nodes/descriptors/texture_nodes_patterns.cpp
+    texture_graph/nodes/descriptors/texture_nodes_filters.cpp
+    texture_graph/nodes/descriptors/texture_nodes_transforms.cpp
+    texture_graph/nodes/descriptors/texture_nodes_color.cpp
+    texture_graph/nodes/descriptors/texture_nodes_channels.cpp
+    texture_graph/nodes/descriptors/texture_nodes_utility.cpp
+    texture_graph/nodes/descriptors/texture_nodes_filters_small.cpp
+    texture_graph/nodes/descriptors/texture_nodes_filters_sampling.cpp
+    texture_graph/nodes/descriptors/texture_nodes_patterns_more.cpp
+    texture_graph/nodes/descriptors/texture_nodes_sdf_shapes_a.cpp
+    texture_graph/nodes/descriptors/texture_nodes_sdf_shapes_b.cpp
+    texture_graph/nodes/descriptors/texture_nodes_sdf_operators.cpp
+    texture_graph/nodes/descriptors/texture_nodes_fill.cpp
+    texture_graph/nodes/descriptors/texture_nodes_bricks_more.cpp
+    texture_graph/nodes/descriptors/texture_nodes_tilers.cpp
+    texture_graph/nodes/descriptors/texture_nodes_variations.cpp
+    texture_graph/nodes/descriptors/texture_nodes_point_lists.cpp
+    texture_graph/nodes/descriptors/texture_nodes_groups_plain.cpp
+    texture_graph/nodes/descriptors/texture_nodes_groups_blur.cpp
+    texture_graph/nodes/descriptors/texture_nodes_groups_height.cpp
+    texture_graph/nodes/descriptors/texture_nodes_groups_warp.cpp
+    texture_graph/nodes/descriptors/texture_nodes_groups_noise.cpp
+    texture_graph/nodes/descriptors/texture_nodes_groups_iterate.cpp
     texture_graph/nodes/texture_node_descriptors.cpp
     texture_graph/nodes/texture_node_descriptors.hpp
     texture_graph/nodes/texture_output_node.cpp

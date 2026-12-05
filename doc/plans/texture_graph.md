@@ -1,6 +1,6 @@
 # Texture graph: the remaining Material Maker features
 
-Status: proposed
+Status: in progress (H1 done)
 
 Written 2026-12-05. The user ruled on its decisions the same day (R1 -
 R10). Nothing of this plan is built; the first unit is H1.
@@ -421,7 +421,6 @@ above; generated descriptor text and group assets are not counted.
 
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
-| H1 | D1 - D3: split the descriptor file, the registry, every stem's empty file, the include file, the name-collision check | `nodes/descriptors/`, `texture_node_builder.hpp`, `texture_node_includes.cpp`, `texture_node_descriptors.*`, `src/editor/CMakeLists.txt` | L | `sonnet` | - |
 | H2 | D19, D20 | `src/editor/mcp/`, `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_reference/` (recorded for the 79 nodes) | L | `opus` | H1 |
 | H3 | D21 | `scripts/texture_graph_smoke_test.py` | M | `sonnet` | H2 |
 | H4 | D14 `--descriptor`, `--includes`, `--check`; D2's chunks and the ported nodes moved onto them | `scripts/mmg_convert.py`, `texture_node_includes.cpp`, the existing stems | L | `opus` | H2, T1 |
@@ -462,7 +461,6 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 1 | H1 | - | |
 | 2 | H2 | T1 | |
 | 3 | H4 | T2 | |
 | 4 | H3 | N1 | |
@@ -500,7 +498,6 @@ generator reads the source.
 
 | Unit | Model | Question |
 |---|---|---|
-| H1 | `haiku` | The line range and category of each `build_*` function, of the helpers and of the registry in `texture_node_descriptors.cpp` |
 | H2 | `sonnet` | What `texture_graph_export_png` does when the composed shader fails to compile, and the calls `scripts/sdf_function_verify.py` makes on `prepared_asset_verify.Editor` to launch, wait and stop |
 | T2 | `sonnet` | How `composer.cpp` emits a function-form input helper and the once-per-composition declarations: the functions, their order, the line ranges |
 | T3 | `haiku` | Every use of `Value_type::`, `value_type_count` and `Texture_pin_key` outside `src/erhe/texgen/erhe_texgen/` |
@@ -533,7 +530,6 @@ generator reads the source.
 
 | When | What runs |
 |---|---|
-| H1 | The editor log line "all 79 node descriptors compose cleanly"; `texture_graph_smoke_test.py --only every_node_type,add_all` |
 | H2 | D20 over the 79 nodes, then `--record`, then again without it; a scratch descriptor with a GLSL error in a non-default enum value fails check 3 and one with a constant output fails check 1 (both removed again) |
 | H3 | Every section of `texture_graph_smoke_test.py`, once; `scripts/check_doc_links.py` |
 | H4 | `mmg_convert.py --check` for `perlin`, `warp`, `tones`, `beehive`; the generated `math_v3` and `pixelize` pass D20 in a scratch stem (removed again); D20 over the 79 nodes without `--record` (the moved nodes render as recorded); the self-check reports no collision |
