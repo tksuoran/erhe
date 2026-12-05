@@ -382,8 +382,9 @@ headless verification. Per editor: `get_*_graph`, `set_*_graph_target`,
 tool (`set_material_texture_source` / `set_node_graph_mesh`), and
 `open_*_graph_window`. Geometry adds `geometry_graph_set_view` (canvas zoom);
 texture adds `texture_graph_export_png` / `export_material`, `reseed_all` and
-`texture_graph_list_node_types` (every factory type with its descriptor's pins
-and parameters, stem and palette visibility).
+`texture_graph_list_node_types` (every factory type with its descriptor's pins,
+input default expressions and parameters, stem and palette visibility, and the
+descriptor self-check's failures).
 Graph-mutation tools target the window's current target asset; asset-scoped tools
 resolve by `scene_name` + `name` via the shared `find_library_item` /
 `find_content_library_asset` helpers. Implementations are in

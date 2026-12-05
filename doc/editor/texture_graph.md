@@ -563,46 +563,71 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   parameters of the nodes it listed before the descriptor nodes and gains no row.
 - **Per-node checks**: `scripts/texture_graph_node_verify.py --editor <path>`
   launches its own headless editor (`doc/testing.md` "Verify scripts"), lists
-  the node types with the MCP tool `texture_graph_list_node_types` and checks
-  every descriptor node, or those of `--only-stem <stem>[,...]` /
-  `--only-nodes <type>[,...]`:
-  0. each standard source in use spans the value range (minimum at most
-     0.1, maximum at least 0.9, standard deviation at least 0.15) and a
+  the node types with the MCP tool `texture_graph_list_node_types`, fails
+  when its `self_check_failures` is not empty, and checks every descriptor
+  node, or those of `--only-stem <stem>[,...]` / `--only-nodes <type>[,...]`:
+  0. each standard source variant in use spans the value range (minimum at
+     most 0.1, maximum at least 0.9, standard deviation at least 0.15) and a
      tenth of its texels step by more than 0.15 to the next texel, so a
      filter linked to it has detail and edges to act on. The sources are
-     `perlin` for `f` and `perlin_color` for `rgb` and `rgba`, both at
-     scale 16 with one octave; `sdcircle` for `sdf2d` and the fill output
-     of `bricks` for `fill` take part once those exist, and until then an
-     input of such a type fails check 2 naming the missing source;
+     `perlin` for `f` and `perlin_color` for `rgb` and `rgba`, one octave;
+     variant k has its own seed and a scale of 16 to 32, and the k-th input
+     of a type links to variant k. `sdcircle` for `sdf2d` and the fill
+     output of `bricks` for `fill` take part once those exist, and until
+     then an input of such a type fails check 2 naming the missing source;
   1. the node alone, each output exported at 64 x 64: the export succeeds,
      the export's `count_nonfinite` mask finds no NaN or infinite value, and
-     the image is not one constant unless the node is in `CONSTANT_OK`
-     (generators of one color, and filters whose every input defaults to a
-     constant);
-  2. every input linked to the standard source of its type: the export
-     succeeds, and an output differs from check 1 exactly when the node is
-     not in `CONNECTED_SAME_OK` (a listed node whose output changes fails,
-     so the list holds only nodes that need it);
-  3. from the connected state, each enum value and each bool state, one at
-     a time: every output exports (a value whose GLSL does not compile fails
-     here, since `texture_graph_export_png` answers a failed compile with the
-     compiler's message);
-  4. a seeded node's image changes after a reseed (`RESEED_SAME_OK` lists
-     the seeded nodes whose seed does not reach the image);
-  5. the mean and standard deviation per channel of the check 1 and the
-     check 2 images match `scripts/texture_graph_reference/<stem>.json`
-     within 0.05, and for an unseeded node the 4 x 4 block averages within
-     0.08, which catches a flipped image. The file carries `"format": 2`
-     and per node a `default` and, for a node with inputs, a `connected`
-     entry per output; a missing entry or another format fails the check.
-     `--record` writes the entries of the nodes it ran instead.
+     the image is not one constant unless every input's default expression
+     (from the list tool) is constant, that is, reads no `$uv` other than
+     through another input (`$in($uv)`), or the node
+     is in `CONSTANT_BY_DEFINITION` (`uniform`, `uniform_greyscale`);
+  2. the connected state: the node's `CONNECTED_PARAMETERS` are set first
+     (for example `mesh` Shape = Input, a nonzero bevel for the digit
+     nodes, without which the input does not reach the image). Each input
+     linked alone to its source changes some output, and each output is
+     changed by some input; then every input is linked at once, each to its
+     own variant, and every output exports finite with a standard deviation
+     of at least 2 / 255 in some channel (rounding around one constant stays
+     below 0.5 / 255). An image changes when some channel moves by more
+     than 2 LSB, so a rounding difference does not count;
+  3. from the connected state, each enum value, each bool state, each
+     float at the list tool's minimum and maximum and at 30 % of its range
+     (an angle or a shift repeats the state at its extremes, not there), and
+     each color and size parameter at its extremes (all channels 0 and 1
+     for a color), one at a time at 18 x 18 (no noise scale divides it, so
+     texel centers do not all fall on noise cell centers): every output
+     exports finite (a value whose GLSL does not compile fails here, since
+     `texture_graph_export_png` answers a failed compile with the
+     compiler's message); an enum gives at least two distinct images, and
+     every value for one in `ENUM_ALL_DISTINCT` (the switches); the values
+     of a float, color or size parameter and the connected state are not
+     all one image, except for a parameter an input default expression
+     reads (`$name`), which cannot reach the image with the input linked;
+  4. a seeded node's image changes after a reseed in the connected state;
+  5. the mean and standard deviation per channel of the check 1, check 2
+     and check 3 images match `scripts/texture_graph_reference/<stem>.json`
+     within 0.05, and the 4 x 4 block averages of the check 1 and check 2
+     images within 0.08, which catches a flipped image (new nodes have seed
+     0, so seeded nodes render the same every run). The file carries
+     `"format": 3` and per node a `default`, for a node with inputs a
+     `connected` entry per output, and a `sweep` entry per sweep state; a
+     missing entry, an entry for a node the list does not report under the
+     stem, or another format fails the check. `--record` writes the entries
+     of the nodes it ran instead and drops the entries of nodes the stem no
+     longer has.
 
-  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, per node output
-  the check 1 render and the check 2 render side by side at 128 x 128 in
-  registration order (four pairs per row; a node without inputs leaves its
-  connected cell black), with `<stem>.txt` naming the node, output and state
-  of each cell. Since most filters render a constant with their inputs
-  unconnected, the connected cell is the one that shows what a filter does.
+  The exceptions to checks 2 - 4 are per node (`INPUT_SAME_OK`,
+  `OUTPUT_SAME_OK`, `FLAT_OK`, `ENUM_SAME_OK`, `EXTREME_SAME_OK`,
+  `NONFINITE_OK` for a sweep state whose non-finite values Material Maker
+  has too, `RESEED_SAME_OK`), each with its reason, and a table entry
+  naming a node type the list does not report fails; a listed case that holds without
+  the exception fails, so the lists hold only what they must.
+  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, per node output a
+  row of 128 x 128 cells in registration order: the check 1 render, the
+  check 2 render, then each sweep state (a row wraps at 16 cells), with
+  `<stem>.txt` naming the node, output and state of each cell. Since most
+  filters render a constant with their inputs unconnected, the connected
+  cell is the one that shows what a filter does.
   The script prints one line per failed check and the summary
   `nodes=<n> checks=<n> pass=<n> fail=<n>`.
 - **Compile failures are results**: `Texture_renderer` builds a composed
@@ -616,6 +641,8 @@ factory or palette. The `greyscale` (weightings) and `ensure_greyscale`
   descriptor standalone at `Texture_graph_window` construction and logs
   "Texture graph: all N node descriptors compose cleanly" - the cheapest
   confirmation that a newly added descriptor's GLSL substitutes and assembles.
+  `texture_graph_list_node_types` returns its failures as
+  `self_check_failures`, and the per-node checks fail on any.
   The check also reports a function name that two different texts among the
   `global`s, the include chunks and the common library define at brace
   depth 0, since globals are de-duplicated by exact text.

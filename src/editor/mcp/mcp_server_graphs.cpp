@@ -1831,7 +1831,8 @@ namespace {
         inputs.push_back({
             {"name",     input.name},
             {"type",     erhe::texgen::value_type_name(input.type)},
-            {"function", input.function}
+            {"function", input.function},
+            {"default",  input.default_expression}
         });
     }
     json outputs = json::array();
@@ -1936,8 +1937,13 @@ auto Mcp_server::query_texture_graph_list_node_types(const json& args) -> std::s
             }
         }
     }
+    json self_check_failures = json::array();
+    for (const std::string& failure : check_texture_node_descriptors()) {
+        self_check_failures.push_back(failure);
+    }
     json result;
-    result["types"] = types;
+    result["types"]               = types;
+    result["self_check_failures"] = self_check_failures;
     return make_json_content(result).dump();
 }
 

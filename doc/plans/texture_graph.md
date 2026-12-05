@@ -359,36 +359,55 @@ That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
 
 - D19 `texture_graph_list_node_types` (MCP): every factory type with its
   label, category, stem, palette visibility, whether it is seeded, its
-  inputs (name, type, function flag), outputs (type) and parameters (name,
-  kind, default, range, enum labels). `texture_graph_export_png` answers a
-  failed compile with an error.
+  inputs (name, type, function flag, default expression), outputs (type)
+  and parameters (name, kind, default, range, enum labels); beside the
+  types, `self_check_failures` lists what `check_texture_node_descriptors()`
+  reports (D3). `texture_graph_export_png` answers a failed compile with an
+  error.
 - D20 `scripts/texture_graph_node_verify.py --editor <path>` launches its
   own headless editor through `prepared_asset_verify.Editor`
-  (`doc/testing.md` "Verify scripts") and checks every node type the list
-  tool reports, or those of `--only-stem <stem>[,...]` or `--only-nodes`:
-  0. source: each standard source in use spans the value range and has
-     steep steps, so a filter has detail and edges to act on;
+  (`doc/testing.md` "Verify scripts"), fails when the list tool reports a
+  self-check failure, and checks every node type the list tool reports, or
+  those of `--only-stem <stem>[,...]` or `--only-nodes`:
+  0. source: each standard source variant in use spans the value range and
+     has steep steps, so a filter has detail and edges to act on;
   1. default: the node alone, each output exported at 64 x 64: the export
      succeeds, every value is finite, and the image is not one constant
-     unless the node is in the script's `CONSTANT_OK` list;
-  2. connected: every input linked to the standard source of its type
-     (`perlin`, `perlin_color` at scale 16 with one octave, `sdcircle`, the
-     fill output of `bricks`): the export succeeds and an output differs
-     from check 1 exactly when the node is not in `CONNECTED_SAME_OK`;
-  3. sweep: from the connected state, each enum value and each state of
-     each bool, one at a time: the export succeeds;
-  4. seed: a seeded node gives a different image after a reseed;
-  5. reference: the mean and standard deviation per channel of the check 1
-     and the check 2 images against
-     `scripts/texture_graph_reference/<stem>.json` (format 2: a `default`
-     and a `connected` entry per node; tolerance 0.05), and for an unseeded
-     node a 4 x 4 block average (tolerance 0.08). `--record` writes the file
-     of the stems it ran.
-  `--sheet` writes `logs/texture_graph_nodes/<stem>.png`, per node output
-  the check 1 and the check 2 render side by side at 128 x 128 in table
-  order, and `<stem>.txt`, which names the node, output and state of each
-  cell. The script prints one line per failed check and the summary
-  `nodes=<n> checks=<n> pass=<n> fail=<n>`.
+     unless every input's default expression is constant (from D19) or the
+     node is `uniform` / `uniform_greyscale`;
+  2. connected: with the node's `CONNECTED_PARAMETERS` set (parameters
+     without which the inputs do not reach the image), each input linked
+     alone to its standard source (`perlin`, `perlin_color` at one octave,
+     `sdcircle`, the fill output of `bricks`) changes an output, and every
+     output is changed by some input; then input i linked to variant i of
+     its source (seed and scale differ per variant, so swapped inputs
+     change the result): every value is finite and every output has a
+     standard deviation of at least 2 / 255. "Changes" means a channel
+     moves by more than 2 LSB;
+  3. sweep: from the connected state, each enum value, each bool state,
+     each float at its minimum, maximum and an inner value (30 % of the
+     range, which a periodic parameter does not repeat) and each color and
+     size parameter at its extremes, one at a time, at 18 x 18: every value
+     is finite, an enum gives at least two distinct images, and those
+     values of a parameter and the connected state are not all one image
+     (a parameter that only an input default reads is exempt);
+  4. seed: a seeded node gives a different image after a reseed in the
+     connected state;
+  5. reference: the mean and standard deviation per channel of the check 1,
+     2 and 3 images and the 4 x 4 block averages of the check 1 and 2
+     images against `scripts/texture_graph_reference/<stem>.json` (format 3:
+     a `default`, a `connected` and a `sweep` entry per node; tolerance 0.05,
+     blocks 0.08); an entry of a node the list does not report under that
+     stem fails. `--record` writes the file of the stems it ran.
+  Each exception (an input, output, enum or parameter that does not change
+  the image, a flat connected render, a sweep state with non-finite values
+  Material Maker has too, a seed that does not reach the image) is listed
+  per node in the script with a reason, and a listed case that passes
+  without its exception fails. `--sheet` writes
+  `logs/texture_graph_nodes/<stem>.png`, per node output one row of
+  128 x 128 cells (default, connected, each sweep state), and `<stem>.txt`,
+  which names each cell. The script prints one line per failed check and
+  the summary `nodes=<n> checks=<n> pass=<n> fail=<n>`.
 - D21 `scripts/texture_graph_smoke_test.py` launches its editor the same
   way and waits on conditions. Its "all node types present" check compares
   with the list tool; `NODE_SPECS` stays for the default-parameter checks
@@ -524,7 +543,7 @@ generator reads the source.
 | When | What runs |
 |---|---|
 | T1, T2, T5 | `erhe_texgen_tests --gtest_filter=` the unit's suite (`Includes.*`, `Instance.*`, `Point_parameters.*`) |
-| N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names; a node whose every input defaults to a constant joins `CONSTANT_OK` in `texture_graph_node_verify.py` (`math_v3` and `pixelize` in N1), the only edit a node unit makes to that script; `mmg_convert.py --check` and `--diff` over the unit's nodes, and the orchestrator reviews the `--diff` list, not the coder's |
+| N1 - N14 | D20 `--only-stem <the unit's stems> --sheet`, `--record` after the coder's comparison, then once more without it; for N4, N5, N11, N13 also the smoke test sections D15 names; the only edits a node unit makes to `texture_graph_node_verify.py` are its exception rows, each with a reason; `mmg_convert.py --check` and `--diff` over the unit's nodes, and the orchestrator reviews the `--diff` list, not the coder's |
 | E1 | `texture_graph_smoke_test.py --only buffer,blur`; a buffer of each format exported over MCP |
 | E2 | A scene texture read through `image` and exported: the center pixels equal the source's; save and load of the scene keeps the reference |
 | E3 | Over MCP: a zone whose loop adds 0.1 gives `0.1 * iterations` after 1, 5 and 50 iterations; `shrink` ends at 1 x 1; undo of a zone removal restores both nodes |

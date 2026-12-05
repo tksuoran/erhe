@@ -4,38 +4,46 @@
 
 Launches its own headless editor through prepared_asset_verify.Editor
 (doc/testing.md "Verify scripts"), lists the node types with
-texture_graph_list_node_types and checks every descriptor node, or those of
---only-stem / --only-nodes:
+texture_graph_list_node_types, fails on a descriptor self-check failure the
+list reports, and checks every descriptor node, or those of --only-stem /
+--only-nodes:
 
-0. source: each standard source (STANDARD_SOURCES) spans the value range and
-   varies, so the filters linked to it in check 2 have something to act on;
+0. source: each standard source variant spans the value range and has steep
+   steps, so the filters linked to it in check 2 have something to act on;
 1. default: the node alone, each output exported at 64 x 64: the export
-   succeeds, no value is NaN or infinite (the export's nonfinite_texels),
-   and the image is not one constant unless the node is in CONSTANT_OK;
-2. connected: every input linked to the standard source of its type: the
-   export succeeds and at least one output differs from check 1 exactly
-   when the node is not in CONNECTED_SAME_OK;
-3. sweep: from the connected state, each enum value and each state of each
-   bool, one at a time: the export of every output succeeds;
-4. seed: a seeded node gives a different image after a reseed, unless it is
-   in RESEED_SAME_OK;
-5. reference: mean and standard deviation per channel of the check 1 and the
-   check 2 images against scripts/texture_graph_reference/<stem>.json
-   (tolerance 0.05), and for an unseeded node the 4 x 4 block averages
-   (tolerance 0.08). --record writes the entries of the nodes it ran into
-   those files instead.
+   succeeds, no value is NaN or infinite, and the image is not one constant
+   unless constant is allowed (CONSTANT_BY_DEFINITION, or every input's
+   default expression is constant, which the list tool reports);
+2. connected: with the node's CONNECTED_PARAMETERS applied, each input linked
+   alone to its source changes an output and each output is changed by some
+   input; then every input linked at once, input i to source variant i: the
+   exports are finite and every output has content;
+3. sweep: from the connected state, each enum value, each bool state, each
+   float at its extremes and an inner value, each color and size parameter
+   at its extremes, one at a time: every output exports finite; an enum
+   gives at least two distinct images, and a parameter's values and the
+   connected state are not all one image;
+4. seed: a seeded node's image changes after a reseed in the connected state;
+5. reference: per channel mean and standard deviation of the check 1, check 2
+   and sweep images, and the 4 x 4 block averages of the check 1 and 2 images,
+   against scripts/texture_graph_reference/<stem>.json; an entry of a node the
+   list no longer has under that stem fails. --record writes the entries of
+   the nodes it ran into those files instead.
 
---sheet writes logs/texture_graph_nodes/<stem>.png, per node output the
-check 1 render and the check 2 render side by side at 128 x 128, and
-<stem>.txt naming the node, output and state of each cell. One line is
-printed per failed check, then the summary
-"nodes=<n> checks=<n> pass=<n> fail=<n>".
+Every exception list below is two-sided: a listed case that no longer needs
+its exception fails, so the lists hold only what they must.
+
+--sheet writes logs/texture_graph_nodes/<stem>.png, per node output one row
+of 128 x 128 cells (default, connected, then each sweep state) and
+<stem>.txt naming each cell. One line is printed per failed check, then the
+summary "nodes=<n> checks=<n> pass=<n> fail=<n>".
 """
 
 import argparse
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -51,27 +59,44 @@ DEFAULT_EDITOR = "build_vs2026_vulkan_headless/bin/Debug/editor.exe" if sys.plat
 REFERENCE_DIR  = os.path.join(REPO_ROOT, "scripts", "texture_graph_reference")
 SHEET_DIR      = os.path.join(REPO_ROOT, "logs", "texture_graph_nodes")
 CHECK_SIZE     = 64
-SWEEP_SIZE     = 16
+# Not a divisor or multiple of a noise source scale (16 - 32): at 16 x 16 every texel center sits at the
+# center of a scale-16 noise cell, where a symmetric filter of the noise returns the point value.
+SWEEP_SIZE     = 18
 SHEET_SIZE     = 128
-SHEET_COLUMNS  = 8
+SHEET_COLUMNS  = 16
 BLOCKS         = 4
 STAT_TOLERANCE  = 0.05
 BLOCK_TOLERANCE = 0.08
 RESEED_VALUE   = 0.5
+INNER_FRACTION = 0.3
 EXPORT_TIMEOUT = 300.0
 
-REFERENCE_FORMAT = 2
+REFERENCE_FORMAT = 3
 
-# Input value type -> (source node type, output value type, parameters) linked
-# to it by check 2. One octave at scale 16 spans nearly the full range and has
-# gradients steep enough for edge_detect's 0.4 threshold; check 0 tests both.
-NOISE_SOURCE = {"scale_x": 16.0, "scale_y": 16.0, "iterations": 1.0, "persistence": 0.5, "seed": 0.0}
+# Two renders of one value through different shader paths round to at most
+# 1 LSB apart; an image "differs" when some channel moves by more than this.
+DIFF_LSB = 2
+# A connected render has content when some channel's standard deviation
+# reaches 2 LSB: rounding noise around one constant stays below 0.5 LSB.
+CONTENT_STD_AT_LEAST = 2.0 / 255.0
+
+
+def noise_parameters(variant):
+    """Variant k of the noise sources: seed and scale differ per input, so swapped inputs change the result."""
+    scale = 16.0 + (4.0 * (variant % 5))
+    return {"scale_x": scale, "scale_y": scale, "iterations": 1.0, "persistence": 0.5, "seed": round((0.137 * variant) % 1.0, 3)}
+
+
+# Input value type -> (source node type, output value type, parameters of
+# variant k or None for a single variant). One octave at scale 16 - 32 spans
+# nearly the full range and has gradients steep enough for edge_detect's 0.4
+# threshold; check 0 tests both.
 STANDARD_SOURCES = {
-    "f":     ("perlin",       "f",     NOISE_SOURCE),
-    "rgb":   ("perlin_color", "rgb",   NOISE_SOURCE),
-    "rgba":  ("perlin_color", "rgb",   NOISE_SOURCE),
-    "sdf2d": ("sdcircle",     "sdf2d", {}),
-    "fill":  ("bricks",       "fill",  {}),
+    "f":     ("perlin",       "f",     noise_parameters),
+    "rgb":   ("perlin_color", "rgb",   noise_parameters),
+    "rgba":  ("perlin_color", "rgb",   noise_parameters),
+    "sdf2d": ("sdcircle",     "sdf2d", None),
+    "fill":  ("bricks",       "fill",  None),
 }
 # Check 0: the first channel of a standard source's 64 x 64 export.
 SOURCE_MIN_AT_MOST  = 0.1
@@ -82,36 +107,96 @@ SOURCE_STD_AT_LEAST = 0.15
 SOURCE_EDGE_STEP     = 0.15
 SOURCE_EDGE_FRACTION = 0.1
 
-# Outputs that are one constant when the node stands alone with its default
-# parameters and unconnected inputs: "<type>" (every output) or "<type>:<slot>".
-CONSTANT_OK = {
-    "uniform",            # a single color by definition
-    "uniform_greyscale",  # a single value by definition
-    # Every input defaults to a constant expression.
-    "brightness_contrast", "normal_map", "math", "invert", "shear", "tones_map", "tones_step",
-    "convert_colorspace", "default_color", "compare", "combine", "decompose", "swap_channels",
-    "switch", "switch_grayscale", "switch_rgb",
-    "math_v3", "smooth_minmax", "set_alpha", "color_conversion", "normal_map_convert", "pixelize",
-    "color_pick", "normal_blend2", "randomize", "pack_1x32_to_2x16", "pack_2x16_to_1x32",
-    "pack_2x32_to_4x16", "pack_4x16_to_2x32",
-    "edge_detect", "edge_detect_1", "edge_detect_2", "edge_detect_3", "sharpen", "make_tileable",
-    "supersample", "normal2height_simple", "height_to_angle", "height_to_offset", "crop",
-    "tile2x2",
+# Nodes that are one constant by definition. Any other node may render a
+# constant alone only when every input's default expression is constant.
+CONSTANT_BY_DEFINITION = {
+    "uniform":           "a single color",
+    "uniform_greyscale": "a single value",
 }
 
-# Nodes whose outputs stay the same with every input linked to its standard source.
-CONNECTED_SAME_OK = {
-    "compare",         # both inputs get the same source, and the node measures their difference
-    "roman_numerals",  # bevel_map scales Bevel, whose default is 0
-    "seven_segment",   # bevel_map scales Bevel, whose default is 0
-    "sixteen_segment", # bevel_map scales Bevel, whose default is 0
-    "mesh",            # the default Shape 1 (instance block) does not read the input
+# Parameters set for checks 2 - 4 (enum values by label), so the inputs and the other parameters reach the image.
+CONNECTED_PARAMETERS = {
+    "mesh":             ({"shape": "Input"}, "Shape 1 and Shape 2 draw a built-in block and do not read the input"),
+    "roman_numerals":   ({"bevel": 0.1, "n": 8.0}, "bevel_map scales Bevel (default 0); the default number 5 is one numeral, which has no spacing"),
+    "seven_segment":    ({"bevel": 0.1, "digits": 3.0}, "bevel_map scales Bevel (default 0); one digit has no spacing"),
+    "sixteen_segment":  ({"b": 0.1, "dp": True}, "bevel_map scales Bevel (default 0); the decimal point parameters need Decimal Point"),
+    "shear":            ({"amount": 0.5}, "Amount 0 is the identity"),
+    "skew":             ({"amount": 0.5}, "Amount 0 is the identity"),
+    "swirl":            ({"angle": 180.0}, "Angle 0 is the identity"),
+    "magnify":          ({"scale": 2.0}, "Scale 1 is the identity, whatever the s map"),
+    "warp":             ({"amount": 0.5}, "Amount 0 is the identity, whatever the height and strength maps"),
+    "directional_warp": ({"angle": 90.0}, "anglemap scales Angle, whose default is 0"),
+    "refract":          ({"refract": 1.5}, "a refraction index of 1 does not bend, whatever the height map"),
+    "smooth_minmax":    ({"default_in1": 0.5, "default_in2": 0.5, "k": 0.1}, "an input linked alone meets the other's default 0, min(noise, 0) = 0"),
+    "alter_hsv":        ({"all": 1.0}, "at All 0.2 the maps move a channel by under 3 LSB"),
+    "color_pick":       ({"threshold": 0.3, "falloff": 0.2}, "at threshold 0.01 and falloff 0 no noise texel is near the picked color"),
+    "shape":            ({"shape": "Polygon"}, "the default Circle has no sides"),
+    "rotate":           ({"rotate": 45.0}, "the center does not matter at rotation 0"),
+    "transform":        ({"rotate": 45.0}, "the extremes of Rotate, +-720 degrees, repeat rotation 0"),
+    "scale":            ({"scale_x": 2.0, "scale_y": 2.0}, "the center does not matter at scale 1"),
+    "supersample":      ({"size": 4}, "at the default size 2^9 the window is under a texel, so Count changes the average by under 3 LSB"),
+    "crop":             ({"x1": -0.25, "x2": 0.25, "keep_aspect": True}, "the full default rectangle samples only inside, so the edge modes and the preview are unseen"),
 }
 
-# Seeded nodes whose seed does not reach the image.
-# kaleidoscope: the seed feeds only the variation of its input, and the
-# unconnected default ignores the variation.
-RESEED_SAME_OK = {"kaleidoscope"}
+# "<node>:<input>": linking the input alone changes no output.
+INPUT_SAME_OK = {
+    "switch:in2":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch:in3":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch:in4":           "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch_grayscale:in2": "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch_grayscale:in3": "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch_grayscale:in4": "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch_rgb:in2":       "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch_rgb:in3":       "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "switch_rgb:in4":       "Source = Input 1 reads in1 only; check 3 selects each input (ENUM_ALL_DISTINCT)",
+    "normal_blend2:a1":     "b and l1 default to the same flat normal, so the opacity has nothing to blend",
+    "warp:strength_map":    "it scales the slope of d, which is flat while d is unconnected",
+}
+# "<node>:<slot>": no input linked alone changes the output.
+OUTPUT_SAME_OK = {
+    "spherize:1":        "the inside mask depends on the center and radius only",
+    "spherize:2":        "the r - f field depends on the center and radius only",
+    "sixteen_segment:1": "the display mask does not read bevel_map",
+    "decompose:3":       "the alpha of the rgb standard source is 1",
+}
+# "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
+FLAT_OK = {
+    "decompose:3":     "the alpha of the rgb standard source is 1",
+    "edge_detect_1:0": "saturates on the smooth noise source; N6 - N8 add a sharp-edged source (doc/plans/texture_graph.md)",
+}
+# "<node>:<parameter>": every value of the enum gives the same image in the connected state.
+ENUM_SAME_OK = {
+}
+# "<node>:<parameter>": every value of the enum gives a different image in the connected state.
+ENUM_ALL_DISTINCT = {
+    "switch:source":           "each value selects another input, linked to its own source variant",
+    "switch_grayscale:source": "each value selects another input, linked to its own source variant",
+    "switch_rgb:source":       "each value selects another input, linked to its own source variant",
+}
+# "<node>:<parameter>": the parameter's extremes and inner value give the image of the connected state.
+EXTREME_SAME_OK = {
+}
+# "<node>:<sweep state>": the sweep state has non-finite values, as in Material Maker.
+NONFINITE_OK = {
+    "voronoi_triangle:randomness=min": "on the regular grid of randomness 0 the normal output normalizes a zero corner, as in Material Maker",
+    "pattern:mix=Pow": "pow() of the sine wave 0.5 - 0.5 cos, which rounds below 0 at its minimum, as in Material Maker",
+    "tones:in_min=max": "In Black = In White divides by zero in Material Maker's adjust_levels",
+    "tones:in_max=min": "In White = In Black divides by zero in Material Maker's adjust_levels",
+    "tones:in_mid=min": "In Mid = In Black divides by zero in Material Maker's adjust_levels",
+    "tones:in_mid=max": "In Mid = In White divides by zero in Material Maker's adjust_levels",
+}
+# Seeded nodes whose seed does not reach the image in the connected state.
+RESEED_SAME_OK = {
+    "kaleidoscope": "the seed reaches only the sector index for Material Maker's input variations, which the port drops",
+}
+
+
+EXCEPTION_TABLES = {
+    "CONSTANT_BY_DEFINITION": CONSTANT_BY_DEFINITION, "CONNECTED_PARAMETERS": CONNECTED_PARAMETERS,
+    "INPUT_SAME_OK": INPUT_SAME_OK, "OUTPUT_SAME_OK": OUTPUT_SAME_OK, "FLAT_OK": FLAT_OK,
+    "ENUM_SAME_OK": ENUM_SAME_OK, "ENUM_ALL_DISTINCT": ENUM_ALL_DISTINCT, "EXTREME_SAME_OK": EXTREME_SAME_OK,
+    "NONFINITE_OK": NONFINITE_OK, "RESEED_SAME_OK": RESEED_SAME_OK,
+}
 
 
 class Results:
@@ -119,12 +204,12 @@ class Results:
         self.checks = 0
         self.failed = 0
 
-    def record(self, node_type, number, failures):
+    def record(self, name, number, failures):
         self.checks += 1
         if failures:
             self.failed += 1
             text = " ".join("; ".join(failures).split())
-            print(f"FAIL {node_type} check {number}: {text}", flush=True)
+            print(f"FAIL {name} check {number}: {text}", flush=True)
 
 
 # --- PNG -----------------------------------------------------------------------
@@ -204,13 +289,13 @@ def encode_png(path, width, height, rows):
 
 # --- Image statistics ---------------------------------------------------------
 
-def image_stats(width, height, rows):
+def image_stats(width, height, rows, with_blocks=True):
     """Mean and standard deviation per channel, and BLOCKS x BLOCKS block averages, in [0, 1]."""
     count = width * height
     sums  = [0.0] * 4
     sq    = [0.0] * 4
-    block_w = width // BLOCKS
-    block_h = height // BLOCKS
+    block_w = max(1, width // BLOCKS)
+    block_h = max(1, height // BLOCKS)
     blocks = [[[0.0] * 4 for _ in range(BLOCKS)] for _ in range(BLOCKS)]
     for y, row in enumerate(rows):
         by = min(y // block_h, BLOCKS - 1)
@@ -224,18 +309,31 @@ def image_stats(width, height, rows):
                 blocks[by][bx][c] += value
     mean = [s / count for s in sums]
     std  = [math.sqrt(max(0.0, (q / count) - (m * m))) for q, m in zip(sq, mean)]
-    per_block = block_w * block_h
-    block_means = [[[round(v / per_block, 4) for v in cell] for cell in row] for row in blocks]
-    return {
-        "mean":   [round(v, 4) for v in mean],
-        "std":    [round(v, 4) for v in std],
-        "blocks": block_means,
+    stats = {
+        "mean": [round(v, 4) for v in mean],
+        "std":  [round(v, 4) for v in std],
     }
+    if with_blocks:
+        per_block = block_w * block_h
+        stats["blocks"] = [[[round(v / per_block, 4) for v in cell] for cell in row] for row in blocks]
+    return stats
 
 
 def is_constant(rows):
     first = rows[0][0:4]
     return all(row == first * (len(row) // 4) for row in rows)
+
+
+def images_differ(rows_a, rows_b):
+    """True when some channel of some texel moves by more than DIFF_LSB."""
+    for row_a, row_b in zip(rows_a, rows_b):
+        if row_a != row_b and any(abs(a - b) > DIFF_LSB for a, b in zip(row_a, row_b)):
+            return True
+    return False
+
+
+def any_output_differs(images_a, images_b):
+    return any((slot in images_b) and images_differ(images_a[slot][2], images_b[slot][2]) for slot in images_a)
 
 
 # --- Editor driving -------------------------------------------------------------
@@ -273,19 +371,60 @@ class Session:
         os.remove(path)
         return width, height, rows, reply
 
+    def export_all(self, node_id, output_count, size, label, failures, nonfinite_ok=False):
+        """{slot: (width, height, rows)} of the outputs that export; a failure per error, and per non-finite
+        output unless nonfinite_ok. self.nonfinite tells whether some output had a non-finite value."""
+        images = {}
+        self.nonfinite = False
+        for slot in range(output_count):
+            exported = self.export(node_id, slot, size, count_nonfinite=True)
+            if isinstance(exported, str):
+                failures.append(f"{label}output {slot}: {exported}")
+                continue
+            width, height, rows, reply = exported
+            images[slot] = (width, height, rows)
+            if reply.get("nonfinite_texels", 0) != 0:
+                self.nonfinite = True
+                if not nonfinite_ok:
+                    failures.append(f"{label}output {slot}: {reply['nonfinite_texels']} non-finite texels")
+        return images
+
+    def export_sheet(self, node_id, output_count):
+        images = {}
+        for slot in range(output_count):
+            exported = self.export(node_id, slot, SHEET_SIZE)
+            images[slot] = None if isinstance(exported, str) else exported[2]
+        return images
+
     def add(self, node_type):
         return self.call("texture_graph_add_node", {"type": node_type})["id"]
 
-    def source(self, value_type):
-        """(node id, output slot) of the standard source of value_type, or an error text."""
+    def connect(self, source, node_id, slot):
+        _, error = self.try_call("texture_graph_connect", {
+            "source_node_id": source[0], "source_slot": source[1], "sink_node_id": node_id, "sink_slot": slot
+        })
+        return error
+
+    def disconnect(self, source, node_id, slot):
+        _, error = self.try_call("texture_graph_disconnect", {
+            "source_node_id": source[0], "source_slot": source[1], "sink_node_id": node_id, "sink_slot": slot
+        })
+        return error
+
+    def source(self, value_type, variant):
+        """(node id, output slot) of variant `variant` of the standard source of value_type, or an error text."""
         if value_type not in STANDARD_SOURCES:
             return f"no standard source for type {value_type}"
-        node_type, output_type, parameters = STANDARD_SOURCES[value_type]
-        if node_type not in self.sources:
-            self.sources[node_type] = self.make_source(node_type, output_type, parameters)
-        return self.sources[node_type]
+        node_type, output_type, make_parameters = STANDARD_SOURCES[value_type]
+        if (make_parameters is None) and (variant > 0):
+            return f"standard source {node_type} has one variant, and the node has a second {value_type} input"
+        key = (node_type, variant)
+        if key not in self.sources:
+            parameters = make_parameters(variant) if (make_parameters is not None) else {}
+            self.sources[key] = self.make_source(node_type, variant, output_type, parameters)
+        return self.sources[key]
 
-    def make_source(self, node_type, output_type, parameters):
+    def make_source(self, node_type, variant, output_type, parameters):
         info = self.types.get(node_type)
         if info is None:
             return f"standard source {node_type} is not a node type of this build"
@@ -298,9 +437,9 @@ class Session:
             if error is not None:
                 return f"standard source {node_type}: {error}"
         failures = check_source(self, node_id, slots[0], output_type)
-        self.results.record(f"{node_type} (standard source)", 0, failures)
+        self.results.record(f"{node_type} variant {variant} (standard source)", 0, failures)
         if failures:
-            return f"standard source {node_type} failed check 0"
+            return f"standard source {node_type} variant {variant} failed check 0"
         return node_id, slots[0]
 
     def set_parameters(self, node_id, parameters):
@@ -350,28 +489,71 @@ def new_scene(editor):
     raise RuntimeError("create_scene: no new scene")
 
 
-def parameter_default(parameter):
-    return parameter.get("default")
+# --- Parameters ------------------------------------------------------------------
+
+def resolve_value(parameter, value):
+    """An enum value given by label -> its index."""
+    if (parameter["kind"] == "enum") and isinstance(value, str):
+        return parameter["enum_labels"].index(value)
+    return value
 
 
 def sweep_values(parameter):
-    """(value, label) for each enum value and each bool state."""
-    if parameter["kind"] == "enum":
-        return [(index, f"{parameter['name']}={label}") for index, label in enumerate(parameter["enum_labels"])]
-    if parameter["kind"] == "bool":
-        return [(state, f"{parameter['name']}={'true' if state else 'false'}") for state in (False, True)]
+    """(value, label) per sweep state: each enum value, each bool state, the extremes of a float, color or size."""
+    name = parameter["name"]
+    kind = parameter["kind"]
+    if kind == "enum":
+        return [(index, f"{name}={label}") for index, label in enumerate(parameter["enum_labels"])]
+    if kind == "bool":
+        return [(state, f"{name}={'true' if state else 'false'}") for state in (False, True)]
+    if kind == "float":
+        # The inner value catches a periodic parameter (an angle, a shift) whose extremes repeat the state.
+        inner = parameter["min"] + (INNER_FRACTION * (parameter["max"] - parameter["min"]))
+        return [(parameter["min"], f"{name}=min"), (parameter["max"], f"{name}=max"), (inner, f"{name}=inner")]
+    if kind == "size":
+        return [(parameter["min"], f"{name}=min"), (parameter["max"], f"{name}=max")]
+    if kind == "color":
+        return [([0.0, 0.0, 0.0, 0.0], f"{name}=min"), ([1.0, 1.0, 1.0, 1.0], f"{name}=max")]
     return []
+
+
+def constant_allowed(info):
+    """Constant by definition, or every input default is constant: it reads no $uv other than through another input."""
+    if info["type"] in CONSTANT_BY_DEFINITION:
+        return True
+    if not info["inputs"]:
+        return False
+    input_call = re.compile(r"\$(" + "|".join(re.escape(pin["name"]) for pin in info["inputs"]) + r")\(\$uv\)")
+    return all("$uv" not in input_call.sub("", pin["default"]) for pin in info["inputs"])
+
+
+def default_only_parameters(info):
+    """Parameters an input default expression reads ($name): with the inputs connected they cannot reach the image."""
+    names = set()
+    for parameter in info["parameters"]:
+        pattern = re.compile(r"\$" + re.escape(parameter["name"]) + r"\b")
+        if any(pattern.search(pin["default"]) for pin in info["inputs"]):
+            names.add(parameter["name"])
+    return names
+
+
+def two_sided(failures, listed, holds, listed_text, unlisted_text):
+    """An exception is needed exactly when the condition holds."""
+    if holds and not listed:
+        failures.append(unlisted_text)
+    elif listed and not holds:
+        failures.append(listed_text)
 
 
 # --- Checks ----------------------------------------------------------------------
 
-def compare_reference(entry, stats, unseeded):
+def compare_reference(entry, stats):
     failures = []
     for key in ("mean", "std"):
         for c, (expected, actual) in enumerate(zip(entry[key], stats[key])):
             if abs(expected - actual) > STAT_TOLERANCE:
                 failures.append(f"{key}[{'rgba'[c]}] {actual:.3f} vs {expected:.3f}")
-    if unseeded:
+    if "blocks" in stats:
         worst = 0.0
         worst_at = None
         for y, (row_e, row_a) in enumerate(zip(entry["blocks"], stats["blocks"])):
@@ -386,159 +568,245 @@ def compare_reference(entry, stats, unseeded):
     return failures
 
 
-def constant_ok(node_type, slot):
-    return (node_type in CONSTANT_OK) or (f"{node_type}:{slot}" in CONSTANT_OK)
-
-
-def compare_stats(label, reference, images, unseeded):
+def compare_stats(label, reference, images, with_blocks):
     """Check 5 for one state: failures, and the stats per slot for --record."""
     failures = []
     stats_by_slot = {}
     for slot, (width, height, rows) in images.items():
-        stats = image_stats(width, height, rows)
+        stats = image_stats(width, height, rows, with_blocks)
         stats_by_slot[str(slot)] = stats
         entry = (reference or {}).get(str(slot))
         if entry is None:
             failures.append(f"{label} output {slot}: no reference recorded")
         else:
-            failures += [f"{label} output {slot}: {text}" for text in compare_reference(entry, stats, unseeded)]
+            failures += [f"{label} output {slot}: {text}" for text in compare_reference(entry, stats)]
     return failures, stats_by_slot
 
 
-def run_node(session, info, results, references, recorded, sheet_cells, record):
-    node_type = info["type"]
-    outputs   = info["outputs"]
-    inputs    = info["inputs"]
-    added     = session.call("texture_graph_add_node", {"type": node_type})
-    node_id   = added["id"]
+def run_node(session, info, results, reference, recorded, sheet_rows):
+    """Checks 1 - 5 of one node. reference: its entry, or an error text; recorded: the dict --record fills, or None."""
+    node_type   = info["type"]
+    outputs     = info["outputs"]
+    inputs      = info["inputs"]
+    parameters  = {p["name"]: p for p in info["parameters"]}
+    added       = session.call("texture_graph_add_node", {"type": node_type})
+    node_id     = added["id"]
+    with_sheet  = sheet_rows is not None
+    sheet_cells = {slot: [] for slot in range(len(outputs))}
+    complete    = True
 
     # 1. default
     failures = []
-    default_images = {}
-    for slot in range(len(outputs)):
-        exported = session.export(node_id, slot, CHECK_SIZE, count_nonfinite=True)
-        if isinstance(exported, str):
-            failures.append(f"output {slot}: {exported}")
-            continue
-        width, height, rows, reply = exported
-        default_images[slot] = (width, height, rows)
-        if reply.get("nonfinite_texels", 0) != 0:
-            failures.append(f"output {slot}: {reply['nonfinite_texels']} non-finite texels")
-        if is_constant(rows) and not constant_ok(node_type, slot):
-            failures.append(f"output {slot}: constant image {list(rows[0][0:4])}")
+    default_images = session.export_all(node_id, len(outputs), CHECK_SIZE, "", failures)
+    for slot, (_, _, rows) in default_images.items():
+        if is_constant(rows) and not constant_allowed(info):
+            failures.append(f"output {slot}: constant image {list(rows[0][0:4])}, and an input default reads $uv")
+    complete = complete and (len(default_images) == len(outputs))
     results.record(node_type, 1, failures)
+    if with_sheet:
+        for slot, rows in session.export_sheet(node_id, len(outputs)).items():
+            sheet_cells[slot].append(("default", rows))
 
-    sheet_default = {}
-    if sheet_cells is not None:
+    # The connected state: parameter overrides, then every input linked.
+    state_values = {name: p.get("default") for name, p in parameters.items()}
+    overrides, _ = CONNECTED_PARAMETERS.get(node_type, ({}, ""))
+    state_images = default_images
+    if overrides:
+        failures = []
+        values = {}
+        for name, value in overrides.items():
+            if name not in parameters:
+                failures.append(f"CONNECTED_PARAMETERS names a parameter {name} the node does not have")
+                continue
+            values[name] = resolve_value(parameters[name], value)
+        _, error = session.set_parameters(node_id, values)
+        if error is not None:
+            failures.append(f"CONNECTED_PARAMETERS: {error}")
+        state_values.update(values)
+        state_images = session.export_all(node_id, len(outputs), CHECK_SIZE, "overridden, unconnected: ", failures)
+        if failures:
+            results.record(node_type, 2, failures)
+
+    # 2. connected
+    connected_images = {}
+    if inputs:
+        failures = []
+        sources = []
+        variant_count = {}
+        for pin in inputs:
+            source_type = STANDARD_SOURCES.get(pin["type"], (pin["type"],))[0]
+            variant = variant_count.get(source_type, 0)
+            variant_count[source_type] = variant + 1
+            sources.append(session.source(pin["type"], variant))
+        changed_outputs = set()
+        for slot, pin in enumerate(inputs):
+            source = sources[slot]
+            if isinstance(source, str):
+                failures.append(f"input {pin['name']}: {source}")
+                continue
+            error = session.connect(source, node_id, slot)
+            if error is not None:
+                failures.append(f"input {pin['name']}: {error}")
+                continue
+            label = f"input {pin['name']} alone: "
+            images = session.export_all(node_id, len(outputs), CHECK_SIZE, label, failures)
+            error = session.disconnect(source, node_id, slot)
+            if error is not None:
+                failures.append(f"input {pin['name']}: disconnect: {error}")
+            changed = {s for s in images if (s in state_images) and images_differ(images[s][2], state_images[s][2])}
+            changed_outputs |= changed
+            key = f"{node_type}:{pin['name']}"
+            two_sided(failures, key in INPUT_SAME_OK, not changed,
+                      f"input {pin['name']} alone changes an output, but {key} is in INPUT_SAME_OK",
+                      f"linking input {pin['name']} alone changes no output")
         for slot in range(len(outputs)):
-            exported = session.export(node_id, slot, SHEET_SIZE)
-            sheet_default[slot] = None if isinstance(exported, str) else exported[2]
+            key = f"{node_type}:{slot}"
+            two_sided(failures, key in OUTPUT_SAME_OK, slot not in changed_outputs,
+                      f"output {slot} changes with an input linked, but {key} is in OUTPUT_SAME_OK",
+                      f"output {slot} changes with no input linked alone")
+        for slot, pin in enumerate(inputs):
+            source = sources[slot]
+            if isinstance(source, str):
+                continue
+            error = session.connect(source, node_id, slot)
+            if error is not None:
+                failures.append(f"input {pin['name']}: {error}")
+        connected_images = session.export_all(node_id, len(outputs), CHECK_SIZE, "connected: ", failures)
+        for slot, (width, height, rows) in connected_images.items():
+            std = max(image_stats(width, height, rows, False)["std"])
+            key = f"{node_type}:{slot}"
+            two_sided(failures, key in FLAT_OK, std < CONTENT_STD_AT_LEAST,
+                      f"output {slot} has content (std {std:.4f}), but {key} is in FLAT_OK",
+                      f"output {slot}: connected render is flat (std {std:.4f} below {CONTENT_STD_AT_LEAST:.4f})")
+        complete = complete and (len(connected_images) == len(outputs))
+        results.record(node_type, 2, failures)
+        state_images = connected_images
+        if with_sheet:
+            for slot, rows in session.export_sheet(node_id, len(outputs)).items():
+                sheet_cells[slot].append(("connected", rows))
 
-    # 4. seed
+    # 4. seed, in the connected state
     if info["seeded"]:
         failures = []
+        seed = added["parameters"]["seed"]
         _, error = session.set_parameters(node_id, {"seed": RESEED_VALUE})
         if error is not None:
             failures.append(error)
         else:
-            differs = False
-            for slot, (_, _, rows) in default_images.items():
-                exported = session.export(node_id, slot, CHECK_SIZE)
-                if isinstance(exported, str):
-                    failures.append(f"output {slot}: {exported}")
-                elif exported[2] != rows:
-                    differs = True
-            if not differs and not failures and (node_type not in RESEED_SAME_OK):
-                failures.append("no output changed after a reseed")
-            session.set_parameters(node_id, {"seed": added["parameters"]["seed"]})
+            reseeded = session.export_all(node_id, len(outputs), CHECK_SIZE, "reseeded: ", failures)
+            differs = any_output_differs(reseeded, state_images)
+            if not failures:
+                two_sided(failures, node_type in RESEED_SAME_OK, not differs,
+                          f"an output changed after a reseed, but {node_type} is in RESEED_SAME_OK",
+                          "no output changed after a reseed")
+            session.set_parameters(node_id, {"seed": seed})
         results.record(node_type, 4, failures)
 
-    # 2. connected
-    connected_images = {}
-    sheet_connected = {}
-    if inputs:
-        failures = []
-        for slot, pin in enumerate(inputs):
-            source = session.source(pin["type"])
-            if isinstance(source, str):
-                failures.append(f"input {pin['name']}: {source}")
-                continue
-            _, error = session.try_call("texture_graph_connect", {
-                "source_node_id": source[0], "source_slot": source[1], "sink_node_id": node_id, "sink_slot": slot
-            })
+    # 3. sweep
+    sweep_stats = {}
+    sweep_images = {}
+    failures = []
+    swept = False
+    # A periodic parameter (an angle, a phase) renders the same at both extremes, so each extreme is also compared with the state.
+    default_only = default_only_parameters(info)
+    state_sweep_images = session.export_all(node_id, len(outputs), SWEEP_SIZE, "sweep state: ", failures) if any(sweep_values(p) for p in parameters.values()) else {}
+    for name, parameter in parameters.items():
+        values = sweep_values(parameter)
+        if not values:
+            continue
+        swept = True
+        images_per_value = []
+        for value, label in values:
+            _, error = session.set_parameters(node_id, {name: value})
             if error is not None:
-                failures.append(f"input {pin['name']}: {error}")
-        differs = False
-        for slot in range(len(outputs)):
-            exported = session.export(node_id, slot, CHECK_SIZE)
-            if isinstance(exported, str):
-                failures.append(f"output {slot}: {exported}")
+                failures.append(f"{label}: {error}")
+                complete = False
                 continue
-            connected_images[slot] = (exported[0], exported[1], exported[2])
-            if (slot in default_images) and (exported[2] != default_images[slot][2]):
-                differs = True
-        if not failures:
-            if (not differs) and (node_type not in CONNECTED_SAME_OK):
-                failures.append("no output changed with the inputs connected")
-            elif differs and (node_type in CONNECTED_SAME_OK):
-                failures.append("an output changed with the inputs connected, but the node is in CONNECTED_SAME_OK")
-        results.record(node_type, 2, failures)
-        if sheet_cells is not None:
-            for slot in range(len(outputs)):
-                exported = session.export(node_id, slot, SHEET_SIZE)
-                sheet_connected[slot] = None if isinstance(exported, str) else exported[2]
-
-    if sheet_cells is not None:
-        for slot in range(len(outputs)):
-            sheet_cells.append((node_type, slot, sheet_default.get(slot), bool(inputs), sheet_connected.get(slot)))
+            nonfinite_key = f"{node_type}:{label}"
+            images = session.export_all(node_id, len(outputs), SWEEP_SIZE, f"{label} ", failures, nonfinite_key in NONFINITE_OK)
+            if (nonfinite_key in NONFINITE_OK) and not session.nonfinite:
+                failures.append(f"{label}: every value is finite, but {nonfinite_key} is in NONFINITE_OK")
+            images_per_value.append(images)
+            sweep_images[label] = images
+            if len(images) != len(outputs):
+                complete = False
+            if with_sheet:
+                for slot, rows in session.export_sheet(node_id, len(outputs)).items():
+                    sheet_cells[slot].append((label, rows))
+        _, error = session.set_parameters(node_id, {name: state_values[name]})
+        if error is not None:
+            failures.append(f"{name}: restore: {error}")
+        if len(images_per_value) != len(values):
+            continue
+        key = f"{node_type}:{name}"
+        if parameter["kind"] == "enum":
+            if len(values) >= 2:
+                same = not any(any_output_differs(images, images_per_value[0]) for images in images_per_value[1:])
+                two_sided(failures, key in ENUM_SAME_OK, same,
+                          f"{name}: the values give different images, but {key} is in ENUM_SAME_OK",
+                          f"{name}: every value gives the same image")
+            if key in ENUM_ALL_DISTINCT:
+                for i in range(len(images_per_value)):
+                    for j in range(i):
+                        if not any_output_differs(images_per_value[i], images_per_value[j]):
+                            failures.append(f"{values[i][1]} and {values[j][1]} give the same image, and {key} is in ENUM_ALL_DISTINCT")
+        elif (parameter["kind"] in ("float", "size", "color")) and ((not inputs) or (name not in default_only)):
+            compared = images_per_value + [state_sweep_images]
+            same = not any(any_output_differs(compared[i], compared[j]) for i in range(len(compared)) for j in range(i))
+            two_sided(failures, key in EXTREME_SAME_OK, same,
+                      f"{name}: the extremes change the image, but {key} is in EXTREME_SAME_OK",
+                      f"{name}: the extremes and the inner value give the image of the connected state")
+    if swept:
+        results.record(node_type, 3, failures)
 
     # 5. reference
-    stem      = info["stem"]
-    unseeded  = not info["seeded"]
-    reference = references.get(stem, {})
     format_error = reference if isinstance(reference, str) else None
-    reference = {} if (format_error is not None) else reference.get(node_type, {})
-    failures, default_stats = compare_stats("default", reference.get("default"), default_images, unseeded)
+    entry = {} if (format_error is not None) else (reference or {})
+    failures, default_stats = compare_stats("default", entry.get("default"), default_images, True)
     connected_stats = {}
     if inputs:
-        connected_failures, connected_stats = compare_stats("connected", reference.get("connected"), connected_images, unseeded)
-        failures += connected_failures
+        state_failures, connected_stats = compare_stats("connected", entry.get("connected"), connected_images, True)
+        failures += state_failures
+    sweep_reference = entry.get("sweep", {})
+    for label, images in sweep_images.items():
+        state_failures, sweep_stats[label] = compare_stats(f"sweep {label}", sweep_reference.get(label), images, False)
+        failures += state_failures
+    for label in sorted(set(sweep_reference) - set(sweep_images)):
+        failures.append(f"sweep {label}: the reference has a state the node no longer sweeps")
     if format_error is not None:
         failures = [format_error]
-    if record:
-        complete = (len(default_images) == len(outputs)) and ((not inputs) or (len(connected_images) == len(outputs)))
+    if recorded is not None:
         if complete:
-            entry = {"default": default_stats}
+            new_entry = {"default": default_stats}
             if inputs:
-                entry["connected"] = connected_stats
-            recorded.setdefault(stem, {})[node_type] = entry
+                new_entry["connected"] = connected_stats
+            if sweep_stats:
+                new_entry["sweep"] = sweep_stats
+            recorded.setdefault(info["stem"], {})[node_type] = new_entry
+        else:
+            print(f"{node_type}: not recorded, an export failed")
     else:
         results.record(node_type, 5, failures)
 
-    # 3. sweep
-    swept = [p for p in info["parameters"] if p["kind"] in ("enum", "bool")]
-    if swept:
-        failures = []
-        for parameter in swept:
-            for value, label in sweep_values(parameter):
-                _, error = session.set_parameters(node_id, {parameter["name"]: value})
-                if error is not None:
-                    failures.append(f"{label}: {error}")
-                    continue
-                for slot in range(len(outputs)):
-                    exported = session.export(node_id, slot, SWEEP_SIZE)
-                    if isinstance(exported, str):
-                        failures.append(f"{label} output {slot}: {exported}")
-            session.set_parameters(node_id, {parameter["name"]: parameter_default(parameter)})
-        results.record(node_type, 3, failures)
+    if with_sheet:
+        for slot in range(len(outputs)):
+            sheet_rows.append((node_type, slot, sheet_cells[slot]))
 
     session.call("texture_graph_remove_node", {"node_id": node_id})
+
+
+def check_stale_references(stem, reference, listed, results):
+    """Check 5 over a stem's file: an entry of a node the list does not report under this stem fails."""
+    if isinstance(reference, str):
+        return
+    failures = [f"{name} is no longer a node type of stem {stem}; re-record with --record" for name in sorted(set(reference) - listed)]
+    results.record(f"{stem}.json", 5, failures)
 
 
 # --- Reference files and sheets ---------------------------------------------------
 
 def load_references(stems, record):
-    """{stem: {node type: {"default": {slot: stats}, "connected": {slot: stats}}}}, or an error text per stem."""
+    """{stem: {node type: entry}}, or an error text per stem."""
     references = {}
     for stem in stems:
         path = os.path.join(REFERENCE_DIR, f"{stem}.json")
@@ -549,21 +817,27 @@ def load_references(stems, record):
                 references[stem] = content["nodes"]
             elif record:
                 print(f"{os.path.relpath(path, REPO_ROOT)}: format {content.get('format')} replaced by format {REFERENCE_FORMAT}")
+                references[stem] = {}
             else:
                 references[stem] = (
                     f"{os.path.relpath(path, REPO_ROOT)} has reference format {content.get('format')}, "
                     f"expected {REFERENCE_FORMAT}; re-record with --record"
                 )
+        else:
+            references[stem] = {}
     return references
 
 
-def write_references(references, recorded):
+def write_references(references, recorded, listed_by_stem):
     os.makedirs(REFERENCE_DIR, exist_ok=True)
     for stem, nodes in recorded.items():
         merged = dict(references.get(stem, {}))
+        for name in sorted(set(merged) - listed_by_stem[stem]):
+            print(f"{stem}.json: dropped {name}, no longer a node type of the stem")
+            del merged[name]
         merged.update(nodes)
         path = os.path.join(REFERENCE_DIR, f"{stem}.json")
-        # One line per output and state, so a re-record diffs per output.
+        # One line per output and state (per sweep state), so a re-record diffs per output.
         node_texts = []
         for node_type in sorted(merged):
             state_texts = []
@@ -573,39 +847,36 @@ def write_references(references, recorded):
                     continue
                 slot_lines = [f'        "{slot}": {json.dumps(slots[slot], sort_keys=True)}' for slot in sorted(slots, key=int)]
                 state_texts.append(f'      "{state}": {{\n' + ",\n".join(slot_lines) + "\n      }")
+            sweep = merged[node_type].get("sweep")
+            if sweep:
+                label_lines = [f'        {json.dumps(label)}: {json.dumps(sweep[label], sort_keys=True)}' for label in sorted(sweep)]
+                state_texts.append('      "sweep": {\n' + ",\n".join(label_lines) + "\n      }")
             node_texts.append(f'    "{node_type}": {{\n' + ",\n".join(state_texts) + "\n    }")
         with open(path, "w", encoding="utf-8", newline="\n") as file:
             file.write(f'{{\n  "format": {REFERENCE_FORMAT},\n  "nodes": {{\n' + ",\n".join(node_texts) + "\n  }\n}\n")
         print(f"recorded {len(nodes)} node(s) into {os.path.relpath(path, REPO_ROOT)}")
 
 
-def write_sheet(stem, cells):
-    """Per node output a pair of cells: the default render, then the connected one."""
+def write_sheet(stem, sheet_rows):
+    """Per node output one or more sheet rows of cells: default, connected, then each sweep state."""
     os.makedirs(SHEET_DIR, exist_ok=True)
-    pairs_per_row = SHEET_COLUMNS // 2
-    columns = 2 * min(pairs_per_row, len(cells))
-    rows_of_cells = (len(cells) + pairs_per_row - 1) // pairs_per_row
-    width  = columns * SHEET_SIZE
-    height = rows_of_cells * SHEET_SIZE
+    layout = []  # (cell row, cell column, node type, slot, label, rows)
+    cell_row = 0
+    for node_type, slot, cells in sheet_rows:
+        for index, (label, rows) in enumerate(cells):
+            layout.append((cell_row + (index // SHEET_COLUMNS), index % SHEET_COLUMNS, node_type, slot, label, rows))
+        cell_row += max(1, (len(cells) + SHEET_COLUMNS - 1) // SHEET_COLUMNS)
+    width  = SHEET_COLUMNS * SHEET_SIZE
+    height = max(1, cell_row) * SHEET_SIZE
     failed = b"\x40\x00\x40\xff" * SHEET_SIZE  # dark magenta marks a failed export
     rows   = [bytearray(b"\x00\x00\x00\xff" * width) for _ in range(height)]
     lines  = []
-
-    def place(cell_x, cell_y, image_rows):
+    for cell_y, cell_x, node_type, slot, label, image_rows in layout:
+        lines.append(f"row {cell_y} column {cell_x}: {node_type} output {slot} {label}" + ("" if image_rows else " (export failed)"))
         start = cell_x * SHEET_SIZE * 4
         for y in range(SHEET_SIZE):
             source = image_rows[y] if image_rows else failed
             rows[(cell_y * SHEET_SIZE) + y][start:start + (SHEET_SIZE * 4)] = source
-
-    for index, (node_type, slot, default_rows, has_inputs, connected_rows) in enumerate(cells):
-        cell_x, cell_y = 2 * (index % pairs_per_row), index // pairs_per_row
-        lines.append(f"row {cell_y} column {cell_x}: {node_type} output {slot} default" + ("" if default_rows else " (export failed)"))
-        place(cell_x, cell_y, default_rows)
-        if has_inputs:
-            lines.append(f"row {cell_y} column {cell_x + 1}: {node_type} output {slot} connected" + ("" if connected_rows else " (export failed)"))
-            place(cell_x + 1, cell_y, connected_rows)
-        else:
-            lines.append(f"row {cell_y} column {cell_x + 1}: {node_type} output {slot} connected (no inputs, left black)")
     encode_png(os.path.join(SHEET_DIR, f"{stem}.png"), width, height, [bytes(r) for r in rows])
     with open(os.path.join(SHEET_DIR, f"{stem}.txt"), "w", encoding="utf-8", newline="\n") as file:
         file.write("\n".join(lines) + "\n")
@@ -618,7 +889,7 @@ def main():
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
     parser.add_argument("--only-stem", default="", help="comma-separated stems to check")
     parser.add_argument("--only-nodes", default="", help="comma-separated node types to check")
-    parser.add_argument("--record", action="store_true", help="write the check 1 and check 2 statistics as the reference")
+    parser.add_argument("--record", action="store_true", help="write the check 1, 2 and 3 statistics as the reference")
     parser.add_argument("--sheet", action="store_true", help="write logs/texture_graph_nodes/<stem>.png and .txt")
     parser.add_argument("--keep", action="store_true", help="keep the temporary export directory")
     args = parser.parse_args()
@@ -631,8 +902,14 @@ def main():
     results = Results()
     node_count = 0
     try:
-        types = [t for t in editor.call("texture_graph_list_node_types")["types"] if t["descriptor"]]
+        listing = editor.call("texture_graph_list_node_types")
+        results.record("descriptor self-check", "D19", list(listing["self_check_failures"]))
+        types = [t for t in listing["types"] if t["descriptor"]]
         known = {t["type"] for t in types}
+        results.record("exception lists", "-", [
+            f"{table_name} names {key}, and {key.split(':')[0]} is not a node type"
+            for table_name, table in EXCEPTION_TABLES.items() for key in sorted(table) if key.split(":")[0] not in known
+        ])
         for name in sorted(only_nodes - known):
             raise RuntimeError(f"--only-nodes: unknown node type {name}")
         selected = [
@@ -645,21 +922,27 @@ def main():
         for t in selected:
             if t["stem"] not in stems:
                 stems.append(t["stem"])
+        listed_by_stem = {stem: {t["type"] for t in types if t["stem"] == stem} for stem in stems}
         references = load_references(stems, args.record)
-        recorded = {}
+        recorded = {} if args.record else None
+        if not args.record:
+            for stem in stems:
+                check_stale_references(stem, references[stem], listed_by_stem[stem], results)
 
         scene = new_scene(editor)
         editor.call("create_graph_texture", {"name": "Node verify", "scene_name": scene})
         session = Session(editor, work_dir, types, results)
         for stem in stems:
-            cells = [] if args.sheet else None
+            sheet_rows = [] if args.sheet else None
+            stem_reference = references[stem]
             for info in (t for t in selected if t["stem"] == stem):
                 node_count += 1
-                run_node(session, info, results, references, recorded, cells, args.record)
+                reference = stem_reference if isinstance(stem_reference, str) else stem_reference.get(info["type"])
+                run_node(session, info, results, reference, recorded, sheet_rows)
             if args.sheet:
-                write_sheet(stem, cells)
+                write_sheet(stem, sheet_rows)
         if args.record:
-            write_references(references, recorded)
+            write_references(references, recorded, listed_by_stem)
     finally:
         editor.stop()
         if not args.keep:
