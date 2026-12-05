@@ -159,7 +159,6 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| 2D SDF shapes (15) | `sdheart`, `sdhexagram`, `sdisoscelestriangle`, `sdmoon`, `sdparallelogram`, `sdpie`, `sdroundedbox`, `sdroundedcross`, `sdroundedx`, `sdstar`, `sdstar5`, `sdtrapezoid`, `sdtriangle`, `sdunevencapsule`, `sdvesica` (N7) | `sdf2d` | N7 |
 | 2D SDF operators (11) | `sdboolean_v`, `sdsmoothboolean_v`, `sdroundedshape`, `sdannularshape`, `sdmorph`, `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `sdshow`, `sdshow2` | `sdf2d`; arity 1 | N8 |
 | Fill consumers (11) | `fill_to_position2`, `fill_to_size2`, `fill_to_color2`, `fill_to_random_grey2`, `fill_to_random_color3`, `fill_to_uv2`, `fill_to_orientation2`, `fill_to_gradient2`, `fill_select`, `fill_to_rgba`, `rgba_to_fill` | `fill` | N9 |
 | Brick variants (6) | `bricks_uneven2_2`, `bricks_uneven3_2`, `bricks_uneven4`, `skewed_bricks`, `skewed_uneven_bricks`, `custom_tiles` | `fill`; `sdf2d` and `instance` (`custom_tiles`) | N10 |
@@ -451,7 +450,7 @@ above; generated descriptor text and group assets are not counted.
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N7, N8 | 2D SDF | stems `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3 |
+| N8 | 2D SDF operators | stem `sdf_operators` | M | `sonnet` | T3 |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
 | N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
 | N12, N13 | Tilers, variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stems `tilers`, `variations` (`kaleidoscope2` in `transforms`) | M each | `sonnet` | T4 |
@@ -473,7 +472,6 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 9 | - | N7 | |
 | 10 | E3 | N8 | |
 | 11 | E4 | N9 | |
 | 12 | E5 | N10 | |
@@ -656,11 +654,11 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, E2, N1 - N6, G1 (129
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, E2, N1 - N7, G1 (144
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; the stems of N5 and N6 pass
-their checks). Next: E3 (lane A) and N7 (lane B), both running, then the
-lanes from step 10; T5 has every dependency met and can start beside
+of 651 on the Metal headless tree before N5; the stems of N5 - N7 pass
+their checks). Next: E3 (lane A) and N8 (lane B), both running, then the
+lanes from step 11; T5 has every dependency met and can start beside
 them. Open points for the user, not blocking: the image node samples an sRGB
 texture decoded to linear, as a material slot reads it, where Material
 Maker reads an image's stored values (E2); an image node whose texture
