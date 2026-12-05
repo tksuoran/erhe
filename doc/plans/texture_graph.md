@@ -308,8 +308,12 @@ That is 171 entries to port: 169 in the 21 node units and 2 engine nodes.
   `map`, the name of a conversion applied to the value written to it (R11):
   `pow2` (a size exponent to pixels) and `f32_format` (a bool to the
   `float32` or `float16` format), from a table in the group node that the
-  converter shares; the parameter's kind and range come from the first
-  target, which has no map.
+  converter shares. A linked parameter may state its own `kind` (`bool`,
+  `float`, `size`), `default` and, for `float` and `size`, `min` and `max`;
+  it must when every target carries a map, and then no target gives the
+  kind. Otherwise the kind and range come from the first target, which has
+  no map; load refuses a parameter whose first target has a map and that
+  states no kind.
 - D13 Library groups. `res/editor/texture_graph/library/<name>.json` is a
   group asset with a `category` and a `label`. The directory is listed at
   startup and each file registers as factory type `<name>`, a

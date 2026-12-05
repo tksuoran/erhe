@@ -19,8 +19,9 @@ class Texture_graph_node;
 class Texture_group_document_target
 {
 public:
-    std::size_t node_id{0};
-    std::string parameter{};
+    std::size_t              node_id{0};
+    std::string              parameter{};
+    Texture_group_target_map map{Texture_group_target_map::none};
 };
 
 class Texture_group_document_value
@@ -45,6 +46,7 @@ public:
     std::string                                       label{};
     Texture_group_parameter_kind                      kind{Texture_group_parameter_kind::linked};
     std::vector<Texture_group_document_target>        targets{};
+    nlohmann::json                                    statement{}; // a linked parameter's own kind and default, or null
     std::vector<Texture_group_document_configuration> configurations{};
     int                                               default_index{0};
 };

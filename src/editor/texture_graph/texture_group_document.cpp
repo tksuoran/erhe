@@ -42,11 +42,18 @@ namespace {
         parameter.label = entry.value("label", parameter.name);
         if (entry.contains("targets") && entry["targets"].is_array()) {
             parameter.kind = Texture_group_parameter_kind::linked;
+            const std::string statement_error = read_texture_group_parameter_statement(entry, parameter.statement);
+            if (!statement_error.empty()) {
+                return fmt::format("parameter '{}': {}", parameter.name, statement_error);
+            }
             for (const nlohmann::json& target_json : entry["targets"]) {
                 Texture_group_document_target target{};
                 const std::string error = read_node_reference(target_json, nodes, target.node_id, target.parameter);
                 if (!error.empty()) {
                     return fmt::format("parameter '{}': {}", parameter.name, error);
+                }
+                if (target_json.contains("map") && (!target_json["map"].is_string() || !texture_group_target_map_from_name(target_json["map"].get<std::string>(), target.map))) {
+                    return fmt::format("parameter '{}': unknown target map {}", parameter.name, target_json["map"].dump());
                 }
                 parameter.targets.push_back(std::move(target));
             }
@@ -152,9 +159,21 @@ auto write_texture_group_document(Texture_group_document& document, std::string&
                     out_error = fmt::format("parameter '{}': {}", parameter.name, error);
                     return {};
                 }
+                if (target.map != Texture_group_target_map::none) {
+                    if (targets.empty() && parameter.statement.is_null()) {
+                        out_error = fmt::format("parameter '{}': its first target carries the map {}; the first target gives the kind and range", parameter.name, texture_group_target_map_name(target.map));
+                        return {};
+                    }
+                    target_json["map"] = texture_group_target_map_name(target.map);
+                }
                 targets.push_back(std::move(target_json));
             }
             entry["targets"] = std::move(targets);
+            if (parameter.statement.is_object()) {
+                for (const auto& [key, value] : parameter.statement.items()) {
+                    entry[key] = value;
+                }
+            }
         } else {
             nlohmann::json configurations = nlohmann::json::array();
             for (const Texture_group_document_configuration& configuration : parameter.configurations) {

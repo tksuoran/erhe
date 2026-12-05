@@ -1008,9 +1008,22 @@ namespace {
                 entry["kind"] = "linked";
                 json targets = json::array();
                 for (const Texture_group_parameter_target& target : parameter.targets) {
-                    targets.push_back({{"node", target.node}, {"parameter", target.parameter}});
+                    json target_json{{"node", target.node}, {"parameter", target.parameter}};
+                    if (target.map != Texture_group_target_map::none) {
+                        target_json["map"] = texture_group_target_map_name(target.map);
+                    }
+                    // The value the target holds, after its map.
+                    if (group->get_subgraph() && (target.node < group->get_subgraph()->nodes().size())) {
+                        json inner_parameters = json::object();
+                        group->get_subgraph()->nodes()[target.node]->write_parameters(inner_parameters);
+                        target_json["value"] = inner_parameters.value(target.parameter, json{});
+                    }
+                    targets.push_back(std::move(target_json));
                 }
                 entry["targets"] = targets;
+                if (parameter.statement.is_object()) {
+                    entry["statement"] = parameter.statement;
+                }
             } else {
                 entry["kind"]           = "configuration";
                 entry["configurations"] = parameter.configuration_labels;
@@ -1959,6 +1972,9 @@ namespace {
         json j;
         if (parameter.kind == Texture_group_parameter_kind::configuration) {
             j = json{{"kind", "enum"}, {"enum_labels", parameter.configuration_labels}};
+        } else if (parameter.statement.is_object()) {
+            j = parameter.statement;
+            j.erase("default");
         } else if (parameter.widget.has_value()) {
             j = texture_parameter_json(parameter.widget.value());
         } else {
@@ -2325,9 +2341,16 @@ auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::stri
                 parameter_json["kind"] = "linked";
                 json targets = json::array();
                 for (const Texture_group_document_target& target : entry.targets) {
-                    targets.push_back(json{{"node_id", target.node_id}, {"parameter", target.parameter}});
+                    json target_json{{"node_id", target.node_id}, {"parameter", target.parameter}};
+                    if (target.map != Texture_group_target_map::none) {
+                        target_json["map"] = texture_group_target_map_name(target.map);
+                    }
+                    targets.push_back(std::move(target_json));
                 }
                 parameter_json["targets"] = std::move(targets);
+                if (entry.statement.is_object()) {
+                    parameter_json["statement"] = entry.statement;
+                }
             } else {
                 parameter_json["kind"]    = "configuration";
                 parameter_json["default"] = entry.default_index;

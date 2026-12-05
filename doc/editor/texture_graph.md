@@ -794,14 +794,40 @@ array, the group's exposed parameters (replacing Material Maker's
 
 | Entry | Keys |
 |---|---|
-| linked parameter | `name`, `label`, `targets`: `[{node, parameter}]` |
+| linked parameter | `name`, `label`, `targets`: `[{node, parameter, map}]` (`map` optional); optional `kind`, `default`, `min`, `max` |
 | configuration | `name`, `label`, `default` (an index, 0 when absent), `configurations`: `[{label, values: [{node, parameter, value}]}]` |
 
 `node` is an index into `nodes`, `parameter` a key of that node's
 parameters. A linked parameter takes its value, and its widget (kind, range,
 enum labels) when the first target is a descriptor node, from its first
 target; its value is written to every target when the asset loads and at
-each edit. A configuration is an enum of the configuration labels; its
+each edit. A target whose node holds the value in another form names a
+`map`, a conversion of the value written to it
+(`Texture_group_target_map`, `apply_texture_group_target_map()`):
+
+| `map` | Takes | Writes |
+|---|---|---|
+| `pow2` | a size exponent, an integer 7 - 11 | the target size 2^n in pixels (a buffer's or an iteration zone's `size`, 128 - 2048) |
+| `f32_format` | a bool | the target `format`: `float32` for true, `float16` for false |
+
+A linked parameter may state its own `kind` (`bool`, `float` or `size`),
+`default` and, for `float` and `size`, `min` and `max`
+(`read_texture_group_parameter_statement()`); then those give its value,
+widget and range, and no target does. It must state them when every target
+carries a map (Material Maker's "32 bits", a bool written to buffer formats
+only). Otherwise the first target gives the kind and range, so it carries
+no map; an asset whose first target has a map and that states no kind, or
+that names an unknown map, is refused at load. A value a target's map does not take (an exponent outside 7 - 11)
+is refused (`texture_graph_set_parameter` answers with the reason), and the
+widget of a size parameter that also sizes a target through `pow2` spans
+the exponents 7 - 11 only, so the inner shader and the buffer always agree
+on the resolution. The map is part of the asset: the window's document
+keeps it, `Save` writes it (and refuses a parameter whose first target has
+one and states no kind), the panel shows it after the target and the stated
+kind above the targets, and the MCP node listing and
+`texture_graph_group_asset` report the map per target and the stated kind as
+`statement`; the node listing also
+reports each target's current `value`, after its map. A configuration is an enum of the configuration labels; its
 value writes the configuration's values to their targets, at load and at
 each edit. Parameters apply in their order in the array.
 
@@ -865,7 +891,8 @@ so the nodes it feeds preview their inputs' defaults.
 
 The panel left of the canvas lists the interface nodes (direction, name,
 type, order; an edit is the node's parameter edit) and the exposed
-parameters: name, label, the targets of a linked parameter, and the
+parameters: name, label, the targets of a linked parameter (with their
+map, read-only), and the
 default, the configurations and their values of a configuration
 parameter, each removable; `New Configuration Parameter` adds one with one
 empty configuration. A node's context menu adds to the list: `Expose
@@ -947,18 +974,28 @@ the `.mmg`, so a re-run writes the same file. An inner node maps to:
 | Material Maker | erhe |
 |---|---|
 | a node erhe has (`REPLACEMENTS` renames newer versions) | that type, its parameter values converted to erhe's JSON |
-| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`) |
+| an older version erhe has only as the newer one | the newer type through the `INNER_TYPES` port and parameter map (`blend`; `voronoi` keeps its first two outputs, a link from the others is a `lacks` line) |
 | a shader `.mmg` the library does not name | a hidden companion descriptor of the `.mmg`'s own name |
 | an inline `shader`, or a node whose float parameter is an expression (`"1.0+$fw"`, `"$uv.x"`) | a hidden companion descriptor `<group>_<inner name>`; the expression is substituted for the parameter in its GLSL and each `$name` of a named parameter becomes a float parameter |
 | another compound | the library group of that name |
 | `ios` | one `group_input` / `group_output` per port, `order` the port index |
-| `buffer`, `iterate_buffer` | `buffer` and an iteration zone (`size` 2^n clamped to 128 - 2048, `float16` or `float32` by `f32`) |
+| `buffer`, `iterate_buffer` | `buffer` and an iteration zone (`size` 2^n with n clamped to 7 - 11 and a finding, since erhe has no other target size; `float16` or `float32` by `f32`) |
 | `switch` with one output | `switch`, `switch_grayscale` or `switch_rgb` by its producer's type |
-| `remote` | the asset's `parameters`: `linked_control` and `named_parameter` as linked parameters, `config_control` as a configuration |
+| `remote` | the asset's `parameters`: `linked_control` and `named_parameter` as linked parameters, `config_control` as a configuration; a linked target that holds a size in pixels or a format takes the map `pow2` or `f32_format`, after the targets without a map |
 
-Seeds of inner nodes are not written. A missing kind (an inline graph, a
-switch of several outputs, a linked parameter whose targets hold one value
-in different units) is a `lacks` line.
+A linked parameter whose targets are all buffer sizes holds pixels and
+needs no map; one whose targets are all buffer formats states `kind: bool`.
+An enum value is matched to erhe's list by its code, then by its label,
+since erhe's list may differ from the `.mmg`'s (`math` has 18 of Material
+Maker's 37 operations, in another order); a value erhe lacks is a `lacks`
+line. An inner node whose GLSL reads its seed gets erhe's `seed` from
+Material Maker's (`gen_base.gd` `_deserialize()`: `seed_int` / 2^32,
+`seed`, `seed_value`, else from the node's position), so two noise nodes of
+one compound differ as in Material Maker; the compound's own seed, which
+Material Maker adds to an unlocked inner seed, has no erhe counterpart, so
+an instance cannot be reseeded. A missing kind (an
+inline graph, a switch of several outputs, a linked parameter whose every
+target needs a map and no stated kind fits them) is a `lacks` line.
 
 ---
 

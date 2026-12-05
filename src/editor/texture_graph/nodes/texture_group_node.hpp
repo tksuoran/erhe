@@ -105,11 +105,34 @@ public:
     erhe::texgen::Value_type type{erhe::texgen::Value_type::rgba};
 };
 
+// The size exponents of buffer and iteration targets (128 - 2048 pixels).
+inline constexpr int texture_group_min_size_exponent = 7;
+inline constexpr int texture_group_max_size_exponent = 11;
+
+// A conversion of the value a linked parameter writes to one target (D12, R11); mmg_convert.py TARGET_MAPS mirrors the names.
+enum class Texture_group_target_map : unsigned int
+{
+    none       = 0,
+    pow2       = 1, // a size exponent 7 - 11 to a target size in pixels
+    f32_format = 2  // a bool to the target format float32 (true) or float16 (false)
+};
+
+// The map of a name ("pow2", "f32_format"); false for an unknown name.
+[[nodiscard]] auto texture_group_target_map_from_name(std::string_view name, Texture_group_target_map& out_map) -> bool;
+[[nodiscard]] auto texture_group_target_map_name     (Texture_group_target_map map) -> const char*;
+// The value written to a target with the map; false when the value is not of the map's input kind.
+[[nodiscard]] auto apply_texture_group_target_map    (Texture_group_target_map map, const nlohmann::json& value, nlohmann::json& out_value) -> bool;
+
+// Reads the kind a linked parameter states (kind bool, float or size; default; min and max for float and size)
+// into out_statement, null when the entry states none; returns the reason when the statement is malformed.
+[[nodiscard]] auto read_texture_group_parameter_statement(const nlohmann::json& entry, nlohmann::json& out_statement) -> std::string;
+
 class Texture_group_parameter_target
 {
 public:
-    std::size_t node{0};      // index into the asset's nodes
-    std::string parameter{};
+    std::size_t              node{0};      // index into the asset's nodes
+    std::string              parameter{};
+    Texture_group_target_map map{Texture_group_target_map::none};
 };
 
 class Texture_group_configuration_value
@@ -144,6 +167,8 @@ public:
     std::vector<Texture_group_configuration>            configurations{};
     std::vector<std::string>                            configuration_labels{};
     nlohmann::json                                      value{};
+    // The asset's own kind, default and range ({kind, default, min, max}); null when the first target gives them.
+    nlohmann::json                                      statement{};
     // The first target's descriptor parameter, relabeled; empty when that target has no descriptor.
     std::optional<erhe::texgen::Parameter_descriptor>   widget{};
     std::size_t                                         widget_parameter_index{0};

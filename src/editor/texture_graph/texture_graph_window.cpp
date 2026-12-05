@@ -1431,6 +1431,9 @@ auto Texture_graph_window::group_parameter_imgui(const std::size_t index) -> boo
         changed = true;
     }
     if (linked) {
+        if (parameter.statement.is_object()) {
+            ImGui::TextDisabled("Own kind: %s", parameter.statement.dump().c_str());
+        }
         for (std::size_t i = 0, end = parameter.targets.size(); !changed && (i < end); ++i) {
             const Texture_group_document_target& target = parameter.targets[i];
             const std::shared_ptr<Texture_graph_node> node = find_texture_group_document_node(*m_group_document, target.node_id);
@@ -1443,6 +1446,10 @@ auto Texture_graph_window::group_parameter_imgui(const std::size_t index) -> boo
             ImGui::SetItemTooltip("Remove the target");
             ImGui::SameLine();
             ImGui::Text("%s #%zu . %s", node ? node->get_factory_type_name().c_str() : "(removed node)", target.node_id, target.parameter.c_str());
+            if (target.map != Texture_group_target_map::none) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("map %s", texture_group_target_map_name(target.map));
+            }
             ImGui::PopID();
         }
     } else {

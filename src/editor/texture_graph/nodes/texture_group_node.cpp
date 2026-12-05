@@ -151,6 +151,90 @@ public:
 
 } // namespace
 
+auto texture_group_target_map_from_name(const std::string_view name, Texture_group_target_map& out_map) -> bool
+{
+    for (const Texture_group_target_map map : {Texture_group_target_map::none, Texture_group_target_map::pow2, Texture_group_target_map::f32_format}) {
+        if (name == texture_group_target_map_name(map)) {
+            out_map = map;
+            return true;
+        }
+    }
+    return false;
+}
+
+auto texture_group_target_map_name(const Texture_group_target_map map) -> const char*
+{
+    switch (map) {
+        case Texture_group_target_map::none:       return "";
+        case Texture_group_target_map::pow2:       return "pow2";
+        case Texture_group_target_map::f32_format: return "f32_format";
+        default:                                   return "";
+    }
+}
+
+auto apply_texture_group_target_map(const Texture_group_target_map map, const nlohmann::json& value, nlohmann::json& out_value) -> bool
+{
+    switch (map) {
+        case Texture_group_target_map::none: {
+            out_value = value;
+            return true;
+        }
+        case Texture_group_target_map::pow2: {
+            // Target sizes are 2^7 - 2^11 (Texture_buffer_node, Texture_iterate_end_node); Material Maker's reach 2^4 - 2^13.
+            if (!value.is_number_integer() || (value.get<int>() < texture_group_min_size_exponent) || (value.get<int>() > texture_group_max_size_exponent)) {
+                return false;
+            }
+            out_value = 1 << value.get<int>();
+            return true;
+        }
+        case Texture_group_target_map::f32_format: {
+            if (!value.is_boolean()) {
+                return false;
+            }
+            out_value = value.get<bool>() ? "float32" : "float16";
+            return true;
+        }
+        default: {
+            return false;
+        }
+    }
+}
+
+auto read_texture_group_parameter_statement(const nlohmann::json& entry, nlohmann::json& out_statement) -> std::string
+{
+    out_statement = nlohmann::json{};
+    if (!entry.contains("kind")) {
+        return {};
+    }
+    const nlohmann::json& kind = entry["kind"];
+    if (!kind.is_string() || ((kind != "bool") && (kind != "float") && (kind != "size"))) {
+        return fmt::format("kind {} is not bool, float or size", kind.dump());
+    }
+    if (!entry.contains("default")) {
+        return "a stated kind needs a default";
+    }
+    const nlohmann::json& value = entry["default"];
+    const bool valid_default =
+        (kind == "bool")  ? value.is_boolean() :
+        (kind == "float") ? value.is_number() :
+                            value.is_number_integer();
+    if (!valid_default) {
+        return fmt::format("default {} is not a {}", value.dump(), kind.get<std::string>());
+    }
+    out_statement = nlohmann::json{{"kind", kind}, {"default", value}};
+    if (kind != "bool") {
+        for (const char* key : {"min", "max"}) {
+            if (entry.contains(key)) {
+                if (!entry[key].is_number()) {
+                    return fmt::format("'{}' is not a number", key);
+                }
+                out_statement[key] = entry[key];
+            }
+        }
+    }
+    return {};
+}
+
 auto texture_group_asset_key(const std::string& path) -> std::string
 {
     std::error_code error_code;
@@ -577,11 +661,24 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
             if (!targets.is_array() || targets.empty()) {
                 return fmt::format("parameter '{}' has no targets", parameter.name);
             }
+            const std::string statement_error = read_texture_group_parameter_statement(parameter_json, parameter.statement);
+            if (!statement_error.empty()) {
+                return fmt::format("parameter '{}': {}", parameter.name, statement_error);
+            }
             for (const nlohmann::json& target_json : targets) {
                 Texture_group_parameter_target target{};
                 const std::string error = node_parameter_error(target_json, target.node, target.parameter);
                 if (!error.empty()) {
                     return fmt::format("parameter '{}': {}", parameter.name, error);
+                }
+                if (target_json.contains("map")) {
+                    const nlohmann::json& map = target_json["map"];
+                    if (!map.is_string() || !texture_group_target_map_from_name(map.get<std::string>(), target.map) || (target.map == Texture_group_target_map::none)) {
+                        return fmt::format("parameter '{}': unknown target map {} (pow2, f32_format)", parameter.name, map.dump());
+                    }
+                    if (parameter.targets.empty() && parameter.statement.is_null()) {
+                        return fmt::format("parameter '{}': the first target gives the kind and range and carries no map; a parameter whose targets all carry one states its kind and default", parameter.name);
+                    }
                 }
                 parameter.targets.push_back(std::move(target));
             }
@@ -650,7 +747,10 @@ void Texture_group_node::commit_asset(Texture_group_prepared_asset&& prepared, c
     }
     m_parameters = std::move(prepared.parameters);
     for (Texture_group_parameter& parameter : m_parameters) {
-        if (parameter.kind == Texture_group_parameter_kind::linked) {
+        if ((parameter.kind == Texture_group_parameter_kind::linked) && !parameter.statement.is_null()) {
+            const nlohmann::json default_value = parameter.statement["default"];
+            set_parameter_value(parameter, default_value);
+        } else if (parameter.kind == Texture_group_parameter_kind::linked) {
             const Texture_group_parameter_target& first = parameter.targets.front();
             Texture_graph_node& first_node = *m_subgraph->nodes()[first.node];
             nlohmann::json first_parameters = nlohmann::json::object();
@@ -662,6 +762,15 @@ void Texture_group_node::commit_asset(Texture_group_prepared_asset&& prepared, c
                     if (descriptor->parameters[i].name == first.parameter) {
                         parameter.widget = descriptor->parameters[i];
                         parameter.widget->label = parameter.label;
+                        // A size exponent that also sizes a target stays within the target sizes.
+                        const bool sizes_target = std::any_of(
+                            parameter.targets.begin(), parameter.targets.end(),
+                            [](const Texture_group_parameter_target& target) { return target.map == Texture_group_target_map::pow2; }
+                        );
+                        if (sizes_target && (parameter.widget->kind == erhe::texgen::Parameter_kind::size_parameter)) {
+                            parameter.widget->min_size_exponent = std::max(parameter.widget->min_size_exponent, texture_group_min_size_exponent);
+                            parameter.widget->max_size_exponent = std::min(parameter.widget->max_size_exponent, texture_group_max_size_exponent);
+                        }
                         parameter.widget_parameter_index = i;
                         break;
                     }
@@ -723,7 +832,10 @@ void Texture_group_node::set_parameter_value(Texture_group_parameter& parameter,
         parameter.value = value;
         for (const Texture_group_parameter_target& target : parameter.targets) {
             nlohmann::json in = nlohmann::json::object();
-            in[target.parameter] = value;
+            if (!apply_texture_group_target_map(target.map, value, in[target.parameter])) {
+                log_graph_editor->warn("Texture group '{}': {} does not take map {} of '{}'", m_asset_key, value.dump(), texture_group_target_map_name(target.map), parameter.name);
+                continue;
+            }
             m_subgraph->nodes()[target.node]->read_parameters(in);
         }
         return;
@@ -747,6 +859,23 @@ auto Texture_group_node::parameter_value_refusal(const Texture_group_parameter& 
     }
     if (!same_json_kind(parameter.value, value)) {
         return fmt::format("'{}' takes a value like {}", parameter.name, parameter.value.dump());
+    }
+    if (!parameter.statement.is_null()) {
+        if ((parameter.statement["kind"] == "size") && !value.is_number_integer()) {
+            return fmt::format("'{}' takes an integer", parameter.name);
+        }
+        if (value.is_number() && (
+            (parameter.statement.contains("min") && (value.get<double>() < parameter.statement["min"].get<double>())) ||
+            (parameter.statement.contains("max") && (value.get<double>() > parameter.statement["max"].get<double>()))
+        )) {
+            return fmt::format("'{}' takes a value in [{}, {}]", parameter.name, parameter.statement.value("min", nlohmann::json{}).dump(), parameter.statement.value("max", nlohmann::json{}).dump());
+        }
+    }
+    nlohmann::json mapped;
+    for (const Texture_group_parameter_target& target : parameter.targets) {
+        if (!apply_texture_group_target_map(target.map, value, mapped)) {
+            return fmt::format("'{}': {} does not take the target map {}", parameter.name, value.dump(), texture_group_target_map_name(target.map));
+        }
     }
     return {};
 }
@@ -967,15 +1096,19 @@ void Texture_group_node::imgui()
         } else if (parameter.value.is_number_integer()) {
             ImGui::TextUnformatted(parameter.label.c_str());
             int value = parameter.value.get<int>();
+            const int min_value = parameter.statement.is_object() ? parameter.statement.value("min", 0) : 0;
+            const int max_value = parameter.statement.is_object() ? parameter.statement.value("max", 0) : 0;
             ImGui::SetNextItemWidth(140.0f * content_scale());
-            if (ImGui::DragInt("##int", &value)) {
+            if (ImGui::DragInt("##int", &value, 0.1f, min_value, max_value) && parameter_value_refusal(parameter, nlohmann::json(value)).empty()) {
                 set_parameter_value(parameter, nlohmann::json(value));
             }
         } else if (parameter.value.is_number()) {
             ImGui::TextUnformatted(parameter.label.c_str());
             float value = parameter.value.get<float>();
+            const float min_value = parameter.statement.is_object() ? parameter.statement.value("min", 0.0f) : 0.0f;
+            const float max_value = parameter.statement.is_object() ? parameter.statement.value("max", 0.0f) : 0.0f;
             ImGui::SetNextItemWidth(140.0f * content_scale());
-            if (ImGui::DragFloat("##float", &value, 0.01f)) {
+            if (ImGui::DragFloat("##float", &value, 0.01f, min_value, max_value) && parameter_value_refusal(parameter, nlohmann::json(value)).empty()) {
                 set_parameter_value(parameter, nlohmann::json(value));
             }
         } else {

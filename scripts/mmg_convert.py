@@ -33,8 +33,13 @@ commits, never a build step.
       res/editor/texture_graph/library/<name>.json (doc/editor/texture_graph.md
       "Library groups"): ios ports become group_input / group_output nodes,
       buffer and iterate_buffer the buffer node and an iteration zone, the
-      remote's widgets the asset's exposed parameters, a node erhe has keeps
-      its type (INNER_TYPES maps an older version to the newer erhe node).
+      remote's widgets the asset's exposed parameters (a target holding a
+      size in pixels or a buffer format gets the map pow2 or f32_format,
+      after the targets without one: TARGET_MAPS), a node erhe has keeps its
+      type (INNER_TYPES maps an older version to the newer erhe node), an
+      enum value is matched to erhe's list by code, and a seeded inner node
+      gets Material Maker's seed (seed_int / 2^32, seed, or its position). A
+      linked parameter whose targets all need a map states its own kind.
       An inline shader, a node whose float parameter is an expression, and a
       shader .mmg the library does not name become hidden companion
       descriptors, written with their register lines for
@@ -59,6 +64,7 @@ import argparse
 import ast
 import difflib
 import json
+import math
 import os
 import re
 import sys
@@ -986,20 +992,39 @@ BESPOKE_TYPES = ("output", "material_output", "buffer", "image", "group", "group
 
 
 class Inner_map:
-    """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames."""
+    """An older .mmg version erhe has only as its newer version: the erhe type, port and parameter renames.
+    outputs: None keeps every output port; a dict lists the ports the newer node has, a link from another fails."""
 
     def __init__(self, erhe_type, inputs=None, outputs=None, parameters=None):
         self.erhe_type  = erhe_type
         self.inputs     = inputs or {}
-        self.outputs    = outputs or {}
+        self.outputs    = outputs
         self.parameters = parameters or {}
+
+    def output_slot(self, port):
+        if self.outputs is None:
+            return port
+        return self.outputs.get(port)
 
 
 # Inner node types of compounds whose erhe node is a newer version with other ports or parameters.
 # blend.mmg: s1 (layer), s2 (base), a; blend2.mmg at arity 1: b (base), l1 (layer), a1.
 INNER_TYPES = {
     "blend": Inner_map("blend", inputs={0: 1, 1: 0, 2: 2}, parameters={"blend_type": "blend_type1", "amount": "amount1"}),
+    # voronoi.mmg: f nodes, f borders, rgb random color, rgba fill; voronoi2.mmg drops the color and outputs a fill.
+    "voronoi": Inner_map("voronoi", outputs={0: 0, 1: 1}),
 }
+
+# Conversions of a linked parameter's value per target (D12, R11); the names and the exponent range mirror
+# Texture_group_target_map and apply_texture_group_target_map() in texture_group_node.cpp, which refuses
+# an exponent outside the range.
+TARGET_SIZE_EXPONENTS = (7, 11)
+TARGET_MAPS = {
+    "pow2":       lambda value: 1 << int(value),
+    "f32_format": lambda value: "float32" if value else "float16",
+}
+# param_map kinds whose value a target map converts.
+MAP_OF_KIND = {"target_size": "pow2", "target_f32": "f32_format"}
 
 # Buffer and iteration target sizes erhe offers (Texture_buffer_node).
 TARGET_SIZES = (128, 256, 512, 1024, 2048)
@@ -1025,6 +1050,18 @@ class Erhe_types:
 
     def has(self, name):
         return (name in self.names) or (name in self.library)
+
+    def enum_values(self, erhe_type, parameter):
+        """[(label, code)] of an enum parameter in the committed build_<erhe_type>(), or None."""
+        _, function = committed_function(erhe_type)
+        if function is None:
+            return None
+        literal = r'"(?:[^"\\\n]|\\.)*"'
+        block = re.search(r'add_enum\(\s*d,\s*"' + re.escape(parameter) + r'".*?\n\s*\}', function, re.S)
+        if block is None:
+            return None
+        values = re.findall(r"Enum_value\{\s*(?:\.label\s*=\s*)?(" + literal + r")\s*,\s*(?:\.code\s*=\s*)?((?:\s*" + literal + r")+)\s*\}", block.group(0))
+        return [(cpp_concatenation(label), cpp_concatenation(code)) for label, code in values]
 
 
 def category_of_entry(entry):
@@ -1065,6 +1102,19 @@ def convert_value(record, value, findings, where):
     if record is None:
         findings.add(where, f"value {format_value(value)} of a parameter whose kind the script does not know, written as is")
     return value
+
+
+# gen_base.gd MAX_SEED: seed_int is the seed in [0, 1) times this.
+MAX_SEED = 4294967296
+
+
+def model_uses_seed(model):
+    """Whether a node's GLSL reads its seed ($seed, $(seed), $rnd, $rndi), as Node_descriptor::uses_seed() decides."""
+    texts = [model.global_text, model.code, model.instance]
+    texts += [multiline(o.get(o.get("type"), "")) for o in model.outputs]
+    texts += [multiline(i.get("default", "")) for i in model.inputs]
+    texts += [v.get("value", "") for p in model.parameters for v in (p.get("values") or [])]
+    return any(re.search(r"\$\(?seed\b|\$rndi?\(", t) for t in texts)
 
 
 class Group_converter:
@@ -1190,7 +1240,8 @@ class Group_converter:
         self.out_map[(node["name"], 0)] = (index, 0)
         self.out_types[(node["name"], 0)] = "rgba"
         self.param_map[(node["name"], "size")] = (index, "size", {"kind": "target_size"})
-        for key in ("f32", "filter", "mipmap"):
+        self.param_map[(node["name"], "f32")] = (index, "format", {"kind": "target_f32"})
+        for key in ("filter", "mipmap"):
             self.param_map[(node["name"], key)] = (index, key, {"kind": "target_" + key})
 
     def convert_iterate(self, node):
@@ -1212,6 +1263,10 @@ class Group_converter:
         self.out_types[(node["name"], 1)] = "rgba"
         self.param_map[(node["name"], "size")] = (end, "size", {"kind": "target_size"})
         self.param_map[(node["name"], "iterations")] = (end, "iterations", {"kind": "int"})
+        self.param_map[(node["name"], "f32")] = (end, "format", {"kind": "target_f32"})
+        self.param_map[(node["name"], "shrink")] = (end, "shrink", {"kind": "bool"})
+        for key in ("filter", "mipmap"):
+            self.param_map[(node["name"], key)] = (end, key, {"kind": "target_" + key})
 
     def convert_switch(self, node):
         parameters = node.get("parameters") or {}
@@ -1309,24 +1364,69 @@ class Group_converter:
                     continue
                 value = self.remote_values[named]
             parameters[erhe_key] = convert_value(record, value, self.findings, f"{self.name} node {name} '{key}'")
-        self.note_seed(node)
+            if (record or {}).get("kind") == "enum":
+                enum_index = self.enum_index(mm_type, key, erhe_type, erhe_key, parameters[erhe_key], name)
+                if enum_index is None:
+                    return
+                parameters[erhe_key] = enum_index
+        self.write_seed(node, model, parameters)
         self.add_node(erhe_type, parameters, node)
         mm_outputs = model.outputs if model else []
         port_count = max([len(mm_outputs)] + [c["from_port"] + 1 for c in self.data.get("connections", []) if c["from"] == name])
         for port in range(port_count):
-            slot = inner.outputs.get(port, port) if inner else port
+            slot = inner.output_slot(port) if inner else port
+            if slot is None:
+                if any((c["from"] == name) and (c["from_port"] == port) for c in self.data.get("connections", [])):
+                    self.lack(mm_type, f"node {name}: output {port} of {mm_type}.mmg has no counterpart on erhe's {erhe_type}")
+                continue
             self.out_map[(name, port)] = (index, slot)
-            if port < len(mm_outputs):
-                self.out_types[(name, port)] = mm_outputs[port].get("type")
+            if slot < len(mm_outputs):
+                self.out_types[(name, port)] = mm_outputs[slot].get("type")
         for connection in self.data.get("connections", []):
             if connection["to"] == name:
                 port = connection["to_port"]
                 self.in_map[(name, port)] = (index, inner.inputs.get(port, port) if inner else port)
 
-    def note_seed(self, node):
-        for key in ("seed", "seed_int"):
-            if node.get(key):
-                self.findings.add(self.name, f"node {node['name']}: {key} {node[key]} is not written; the erhe node keeps its own seed")
+    def enum_index(self, mm_type, mm_key, erhe_type, erhe_key, mm_index, node_name):
+        """The erhe index of the enum value mm_index of mm_type.mmg: erhe's list may hold other values in another order
+        (math); matched by code, then by label. None, with a lacks line, when erhe has no such value."""
+        mm_model = self.model_of(mm_type)
+        erhe_values = self.erhe.enum_values(erhe_type, erhe_key)
+        if (mm_model is None) or (erhe_values is None):
+            return mm_index
+        mm_parameter = next((p for p in mm_model.parameters if p["name"] == mm_key), None)
+        if (mm_parameter is None) or not (0 <= mm_index < len(mm_parameter.get("values") or [])):
+            return mm_index
+        mm_value = mm_parameter["values"][mm_index]
+        for i, (label, code) in enumerate(erhe_values):
+            if code == mm_value.get("value"):
+                return i
+        for i, (label, code) in enumerate(erhe_values):
+            if label == mm_value.get("name"):
+                self.findings.add(self.name, f"node {node_name}: {mm_key} '{label}' matched by label; the codes differ")
+                return i
+        self.lack(mm_type, f"node {node_name}: {mm_key} value {mm_index} '{mm_value.get('name')}' is not among the values of erhe's {erhe_type}.{erhe_key}")
+        return None
+
+    @staticmethod
+    def seed_value(node):
+        """The node's seed as gen_base.gd _deserialize() reads it: seed_int / 2^32, seed, seed_value, else from its position."""
+        if "seed_int" in node:
+            return float(node["seed_int"]) / MAX_SEED
+        if "seed" in node:
+            return float(node["seed"])
+        if "seed_value" in node:
+            return float(node["seed_value"])
+        position = node.get("node_position") or {}
+        # get_seed_from_position(): GDScript's % truncates toward zero, as math.fmod does.
+        return float(int(math.fmod((int(position.get("x", 0)) * 0x1f1f1f1f) ^ int(position.get("y", 0)), 65536)))
+
+    def write_seed(self, node, model, parameters):
+        """erhe's seed parameter takes the value of Material Maker's seed_o<id> uniform. The compound's own seed, which
+        Material Maker adds to an unlocked inner node's seed (gen_base.gd get_seed()), has no erhe counterpart."""
+        if (model is None) or not model_uses_seed(model):
+            return
+        parameters["seed"] = self.seed_value(node)
 
     def add_companion(self, model, node, what):
         """A hidden descriptor <group>_<inner name> (D13): an inline shader, or a typed node whose expression parameters are substituted."""
@@ -1378,7 +1478,7 @@ class Group_converter:
             if record.get("kind") is not None:
                 self.param_map[(name, key)] = (index, key, record)
                 parameters[key] = record["default"]
-        self.note_seed(node)
+        self.write_seed(node, model, parameters)
         self.add_node(companion, parameters, node)
         for port, output in enumerate(model.outputs):
             self.out_map[(name, port)] = (index, port)
@@ -1406,12 +1506,19 @@ class Group_converter:
             self.findings.add(self.name, f"{where}: the target {node}.{widget} has no erhe parameter, dropped")
         return mapped
 
+    def size_exponent(self, value, where):
+        """A size exponent within the target sizes: erhe has no target outside 2^7 - 2^11, so the value is clamped."""
+        exponent = min(max(int(value), TARGET_SIZE_EXPONENTS[0]), TARGET_SIZE_EXPONENTS[1])
+        if exponent != int(value):
+            self.findings.add(self.name, f"{where}: size exponent {value} clamped to {exponent} (target sizes 2^7 - 2^11)")
+        return exponent
+
     def target_value(self, record, value, where):
         kind = record.get("kind") if record else None
         if kind == "target_size":
-            return min(max(1 << int(value), TARGET_SIZES[0]), TARGET_SIZES[-1])
-        if kind == "target_f32":
-            return "float32" if value else "float16"
+            return TARGET_MAPS["pow2"](self.size_exponent(value, where))
+        if kind in MAP_OF_KIND:
+            return TARGET_MAPS[MAP_OF_KIND[kind]](value)
         if kind == "target_filter":
             return "linear" if value else "nearest"
         if kind == "target_mipmap":
@@ -1430,25 +1537,44 @@ class Group_converter:
                 where = f"remote parameter {name}"
                 value = self.remote_values.get(name, widget.get("default"))
                 if widget["type"] == "linked_control":
-                    targets, kinds = [], set()
+                    resolved = []
                     for linked in widget.get("linked_widgets") or []:
                         mapped = self.target(linked["node"], linked["widget"], where)
-                        if mapped is None:
+                        if mapped is not None:
+                            resolved.append(mapped)
+                    # The targets that take the value as it is come first: the first gives the kind and range.
+                    plain = [m for m in resolved if (m[2] or {}).get("kind") not in MAP_OF_KIND]
+                    to_map = [m for m in resolved if (m[2] or {}).get("kind") in MAP_OF_KIND]
+                    statement = None
+                    if to_map and not plain:
+                        kinds = sorted({m[2]["kind"] for m in to_map})
+                        if kinds == ["target_size"]:
+                            plain, to_map = to_map, []  # buffer sizes only: the parameter holds pixels, no map
+                        elif kinds == ["target_f32"]:
+                            statement = {"kind": "bool", "default": bool(value)}  # every target is mapped: the parameter states its kind
+                        else:
+                            self.lack("remote", f"{where} ('{label}'): every target needs a map ({', '.join(kinds)}) and no kind fits them all")
                             continue
-                        index, parameter, record = mapped
-                        kinds.add((record or {}).get("kind"))
-                        if (record or {}).get("kind") == "target_f32":
-                            parameter = "format"
+                    if to_map and plain and ((plain[0][2] or {}).get("kind") == "size"):
+                        record = plain[0][2]
+                        if (record.get("min", 0) < TARGET_SIZE_EXPONENTS[0]) or (record.get("max", 99) > TARGET_SIZE_EXPONENTS[1]):
+                            self.findings.add(self.name, f"{where}: the size range 2^{record.get('min')} - 2^{record.get('max')} reaches past "
+                                                         f"the target sizes 2^{TARGET_SIZE_EXPONENTS[0]} - 2^{TARGET_SIZE_EXPONENTS[1]}; the group node narrows it")
+                    if any(MAP_OF_KIND[m[2]["kind"]] == "pow2" for m in to_map):
+                        value = self.size_exponent(value, where)
+                    targets = []
+                    for index, parameter, record in plain:
                         self.nodes[index]["parameters"][parameter] = self.target_value(record, value, where)
                         targets.append({"node": index, "parameter": parameter})
-                    if "target_f32" in kinds:
-                        self.lack("remote", f"{where} ('{label}') writes a bool to buffer 'f32', which erhe holds as the enum 'format'")
-                        continue
-                    if ("target_size" in kinds) and ("size" in kinds):
-                        self.lack("remote", f"{where} ('{label}') links a buffer size (pixels) with size parameters (exponents)")
-                        continue
+                    for index, parameter, record in to_map:
+                        self.nodes[index]["parameters"][parameter] = self.target_value(record, value, where)
+                        targets.append({"node": index, "parameter": parameter, "map": MAP_OF_KIND[record["kind"]]})
                     if targets:
-                        self.parameters.append({"name": name, "label": label, "targets": targets})
+                        entry = {"name": name, "label": label}
+                        if statement is not None:
+                            entry.update(statement)
+                        entry["targets"] = targets
+                        self.parameters.append(entry)
                 elif widget["type"] == "config_control":
                     configurations = []
                     for configuration_label, entries in (widget.get("configurations") or {}).items():
