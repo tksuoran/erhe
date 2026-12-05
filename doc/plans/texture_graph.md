@@ -159,7 +159,7 @@ unit of "Units" that ports the entry.
 
 | Family | Entries | Needs | Unit |
 |---|---|---|---|
-| 2D SDF shapes (30) | `sdcircle`, `sdbox`, `sdline2`, `sdrhombus`, `sdarc`, `sdngon`, `sdarrow`, `sdellipse`, `sdtunnel`, `sdstairs`, `sdkite`, `sdcross`, `sdcutdisk`, `sdegg`, `sdequilateraltriangle` (N6); `sdheart`, `sdhexagram`, `sdisoscelestriangle`, `sdmoon`, `sdparallelogram`, `sdpie`, `sdroundedbox`, `sdroundedcross`, `sdroundedx`, `sdstar`, `sdstar5`, `sdtrapezoid`, `sdtriangle`, `sdunevencapsule`, `sdvesica` (N7) | `sdf2d` | N6, N7 |
+| 2D SDF shapes (15) | `sdheart`, `sdhexagram`, `sdisoscelestriangle`, `sdmoon`, `sdparallelogram`, `sdpie`, `sdroundedbox`, `sdroundedcross`, `sdroundedx`, `sdstar`, `sdstar5`, `sdtrapezoid`, `sdtriangle`, `sdunevencapsule`, `sdvesica` (N7) | `sdf2d` | N7 |
 | 2D SDF operators (11) | `sdboolean_v`, `sdsmoothboolean_v`, `sdroundedshape`, `sdannularshape`, `sdmorph`, `sdtranslate`, `sdrotate`, `sdscale`, `sdscalexy`, `sdshow`, `sdshow2` | `sdf2d`; arity 1 | N8 |
 | Fill consumers (11) | `fill_to_position2`, `fill_to_size2`, `fill_to_color2`, `fill_to_random_grey2`, `fill_to_random_color3`, `fill_to_uv2`, `fill_to_orientation2`, `fill_to_gradient2`, `fill_select`, `fill_to_rgba`, `rgba_to_fill` | `fill` | N9 |
 | Brick variants (6) | `bricks_uneven2_2`, `bricks_uneven3_2`, `bricks_uneven4`, `skewed_bricks`, `skewed_uneven_bricks`, `custom_tiles` | `fill`; `sdf2d` and `instance` (`custom_tiles`) | N10 |
@@ -173,7 +173,7 @@ unit of "Units" that ports the entry.
 | Warp, morphology and Kuwahara compounds (6) | `warp_dilation3`, `multi_warp2`, `morphology3`, `classic_kuwahara`, `anisotropic_kuwahara`, `generalized_kuwahara` | groups, buffer options; N1's `pack_*`, N16's blurs | N18 |
 | Noise composites (3) | `dirt`, `directional_noise`, `clouds_noise2` (26, 53 and 63 inner nodes) | groups, buffer options, variations; N5's `fbm` bases | N19 |
 | Iterating compounds (5) | `fill2`, `fill_from_colors`, `sd_mask_to_sdf`, `auto_tones`, `symmetric_nearest_neighbor` | iteration, groups, `fill`, `sdf2d`, float buffers | N20 |
-| Engine nodes (2) | `image`; `iterate_buffer` | asset reference; iteration | E2, E3 |
+| Engine nodes (1) | `iterate_buffer` | iteration | E3 |
 | Deferred or left out by R1 (17) | `text`, `custom`, `pixels`, `pixels_smooth`, `controlled_variations`; `remote`, `comment`, `comment_line`, `export`, `autoexport`, `debug`, `portal`, `meshmap`, `mesh_triplanar`, `sdf`, `variations_sdf3dc`, `variations_tex3d` | - | - |
 
 That is 170 entries to port: 168 in the 20 node units and 2 engine nodes.
@@ -445,14 +445,13 @@ above; generated descriptor text and group assets are not counted.
 | Unit | Content | Stem or files | Size | Coder | Needs |
 |---|---|---|---|---|---|
 | T5 | D8 | `node_descriptor.hpp`, `compose_node.*`, `composer.cpp`, `test_point_parameters.cpp` | M | `sonnet` | T4 |
-| E2 | D16 | `nodes/texture_image_node.*`, the factory, `texture_renderer.*` | M | `opus` | E1 |
 | E3 | D10 | `nodes/texture_iterate_node.*`, the factory, `texture_graph_compose.*`, `texture_renderer.*`, the window's remove path | L | `opus` | E2 |
 | E4 | D11, D12 without the window UI: the nodes, the asset format, flattening, MCP, serialization, undo | `nodes/texture_group_node.*`, `texture_graph_compose.*`, `graph_texture_serialization.*`, the factory, `src/editor/mcp/` | L | `opus` | E3 |
 | E5 | The group UI: the file toolbar for group assets, "Expose parameter" on a node parameter, the interface and parameter list panel | `texture_graph_window.*`, `texture_graph_properties.*` | M | `opus` | E4 |
 | E6 | D13, D14 `--group`, `--dry-run` | the factory, the registry, `scripts/mmg_convert.py`, `res/editor/texture_graph/library/` (the license file, one converted group as the test: `make_tileable_square`) | L | `opus` | E5, H4 |
 | E7 | D17 | `texture_graph_widgets.*`, `texture_graph_properties.*`, `texture_descriptor_node.*`, `src/editor/mcp/` | M | `opus` | T5 |
 | E8 | D18 | `texture_renderer.*`, `texture_graph_window.*`, the `get_async_status` action | L | `opus` | E3, E6 |
-| N6 - N8 | 2D SDF | stems `sdf_shapes_a`, `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3; once `sdcircle` exists, D20 gains a sharp-edged standard source for `edge_detect_1` - `_3` (they saturate on perlin) and their connected references are re-recorded |
+| N7, N8 | 2D SDF | stems `sdf_shapes_b`, `sdf_operators` | M each | `sonnet` | T3 |
 | N9, N10 | Fill consumers, brick variants | stems `fill`, `bricks_more` | M each | `sonnet` | T3 |
 | N11 | Replacements with fill outputs by D15 | stems `generators`, `patterns` (existing files) | M | `sonnet` | T3, N4, N5 |
 | N12, N13 | Tilers, variations; `kaleidoscope2` replaces `kaleidoscope` (the first port dropped its input variation, so its seed has no effect) and leaves `RESEED_SAME_OK` | stems `tilers`, `variations` (`kaleidoscope2` in `transforms`) | M each | `sonnet` | T4 |
@@ -474,8 +473,7 @@ at most two coders at once):
 
 | Step | Lane A | Lane B | Then |
 |---|---|---|---|
-| 8 | - | N6 | |
-| 9 | E2 | N7 | |
+| 9 | - | N7 | |
 | 10 | E3 | N8 | |
 | 11 | E4 | N9 | |
 | 12 | E5 | N10 | |
@@ -505,7 +503,6 @@ generator reads the source.
 
 | Unit | Model | Question |
 |---|---|---|
-| E2 | `sonnet` | Which editor node or part holds a content library texture by the scene-hosted reference rule, and how the buffer node hands its texture to `Texture_renderer` as a sampler |
 | E4 | `sonnet` | The geometry graph's group: classes and files, the asset load and private subgraph, the depth guard, how the file toolbar edits a group asset |
 | E8 | `sonnet` | The pending-program model of `Sdf_raymarch_renderer`: the functions, the lists and their guards, the hand-off to the main thread, how `get_async_status` counts it |
 
@@ -659,11 +656,17 @@ After each commit the orchestrator removes the done unit's row from
 status line current. A ruling changes "Rulings" and the D sections it names
 in one commit, before the units it gates.
 
-Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, N1 - N5, G1 (113
+Built: H1 - H5, T1 - T4, K1 with its fixes K1a - K1c, E1, E2, N1 - N6, G1 (129
 node types; the per-node check passes 447 of 447 and the smoke test 651
-of 651 on the Metal headless tree before N5; N5's stems pass 115 of 115).
-Next: E2 (lane A, running) and N6 (lane B), then the lanes from step 9; T5 has every dependency met and can start beside
-them. Open points for the user, not blocking: a new buffer
+of 651 on the Metal headless tree before N5; the stems of N5 and N6 pass
+their checks). Next: E3 (lane A) and N7 (lane B), both running, then the
+lanes from step 10; T5 has every dependency met and can start beside
+them. Open points for the user, not blocking: the image node samples an sRGB
+texture decoded to linear, as a material slot reads it, where Material
+Maker reads an image's stored values (E2); an image node whose texture
+comes back to the library (a redo, an import) while the node is not drawn
+stays unresolved until it is drawn or edited, since the content library
+announces no additions; a new buffer
 defaults to mipmap off where Material Maker defaults it on (E1 kept off
 so existing graphs sample as before); the buffer node's own preview is
 drawn with linear filtering, which a device without 32-bit float

@@ -166,6 +166,21 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `inverse_circle_map`  | Transform  | `inverse_circle_map.mmg`     | Full; Godot's built-in `TAU` written as a literal. |
 | `tile2x2`             | Transform  | `tile2x2.mmg`                | Full. |
 | `trimsheet`           | Transform  | `trimsheet.mmg`              | Full. |
+| `sdcircle`            | SDF        | `sdcircle.mmg`               | Full. |
+| `sdbox`               | SDF        | `sdbox.mmg`                  | Full. |
+| `sdline2`             | SDF        | `sdline2.mmg`                | Full. |
+| `sdrhombus`           | SDF        | `sdrhombus.mmg`              | Full. |
+| `sdarc`               | SDF        | `sdarc.mmg`                  | Full. |
+| `sdngon`              | SDF        | `sdngon.mmg`                 | Full. |
+| `sdarrow`             | SDF        | `sdarrow.mmg`                | Full. |
+| `sdellipse`           | SDF        | `sdellipse.mmg`              | Full. |
+| `sdtunnel`            | SDF        | `sdtunnel.mmg`               | Full. |
+| `sdstairs`            | SDF        | `sdstairs.mmg`               | Full. |
+| `sdkite`              | SDF        | `sdkite.mmg`                 | Full. |
+| `sdcross`             | SDF        | `sdcross.mmg`                | Full. |
+| `sdcutdisk`           | SDF        | `sdcutdisk.mmg`              | Full. |
+| `sdegg`               | SDF        | `sdegg.mmg`                  | Full. |
+| `sdequilateraltriangle` | SDF        | `sdequilateraltriangle.mmg`  | Full. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
@@ -200,7 +215,7 @@ ones still missing are the backlog, prioritized in
 | Color / tone filters         | 18     | `auto_tones`, `tonality`, `tones`, `tones_map/range/step`, `palettize`, `colormap`, `convert_colorspace`, `greyscale`, `ensure_greyscale`, `ensure_rgba`, `default_color`, `compare` | 2 | 4 | 2.0 | 14 nodes ported. Still missing: `auto_tones` (no shader_model - needs a min/max reduction over the whole image, which the composer cannot express). `tones` needed no levels widget after all: it is five color parameters. |
 | Noise variants               | 15     | `voronoi2`, `voronoi_triangle`, `clouds_noise`, `wavelet_noise`, `noise_anisotropic`, `noise_white`, `directional_noise`, `perlin_color`, `crystal`, `shard_fbm`, `fbm2..4` | 2 | 3 | 1.5 | 6 nodes ported. Deliberately not ported: `voronoi2` (byte-identical to `voronoi.mmg`, which the existing `voronoi` node already is - only its `fill` output differs, and that needs the Fill family's iterate-buffer machinery), `clouds_noise` / `directional_noise` / `crystal` (compound nodes, no shader_model). `fbm4` replaces the `fbm` node with all its bases; `fbm2` and `fbm3` are its older versions. |
 | Deterministic patterns       | 20     | `pattern`, `arc_pavement`, `beehive`, `cairo`, `iching`, `runes`, `japanese_glyphs`, `roman_numerals`, `seven_segment`, `scratches`, `splines`, `polycurve`, `profile`, `dirt` | 2 | 3 | 1.5 | 11 nodes ported. Deliberately not ported: `splines` and `polycurve` (both driven by a Material Maker point-list parameter widget - "splines" / "polyline" - whose GLSL is generated per instance from the edited points; erhe has no such `Parameter_kind`, and adding one is a widget + parameter-codegen feature rather than a GLSL port), and `dirt` (a compound graph node, 26 sub-nodes, no `shader_model`). `cairo`'s `fill` output was dropped for the same reason as the Fill family generally. |
-| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | Missing; needs an `sdf2d` value type plus shape / ops / stroke / fill nodes. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
+| 2D SDF                       | 51     | `sdcircle`, `sdbox`, `sdline`, `sdpolygon`, `sdstar`, `sdboolean`, `sdsmoothboolean`, `sdrepeat`, `sdmorph`, `sdshow` | 3 | 4 | 1.3 | In progress: the `sdf2d` value type and 15 shapes (N6 of `doc/plans/texture_graph.md`); the other shapes and the operators follow. New value type up front, then many tiny nodes; crisp resolution-independent shape authoring. |
 | Height / normal / AO         | 12     | `normal2height`, `normal_blend`, `normal_map2`, `normal_map_convert`, `height_to_angle`, `height_to_offset`, `occlusion`, `hbao`, `slope`, `smooth_curvature` | 3 | 4 | 1.3 | Only `normal_map` covered. Key for PBR authoring; several need buffers (exist). |
 | Brick / weave variants       | 13     | `bricks2`, `bricks3`, `bricks_uneven*`, `skewed_bricks`, `weave2`, `diagonal_weave`, `weave_random` | 2 | 2 | 1.0 | Base `bricks`/`weave` covered; variants are straight ports with diminishing returns. |
 | Tiling / splatter            | 10     | `tiler`, `tiler_advanced`, `splatter`, `circle_splatter`, `tile2x2`, `make_tileable` | 4 | 4 | 1.0 | Missing. Signature MM feature for organic materials, but `tiler`/`splatter` are complex compound nodes. |
