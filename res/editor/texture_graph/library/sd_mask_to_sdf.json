@@ -1,0 +1,265 @@
+{
+    "version": 1,
+    "label": "Mask to SDF",
+    "category": "SDF",
+    "stem": "groups_iterate",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker sd_mask_to_sdf.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "iterate_begin",
+            "parameters": {
+                "zone": 1
+            },
+            "x": 9.70000457763672,
+            "y": -328.817047119141
+        },
+        {
+            "type": "iterate_end",
+            "parameters": {
+                "zone": 1,
+                "size": 1024,
+                "iterations": 30,
+                "shrink": false,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false
+            },
+            "x": 9.70000457763672,
+            "y": -248.81704711914102
+        },
+        {
+            "type": "sd_mask_to_sdf_2434_8",
+            "parameters": {
+                "size": 10,
+                "distance": 0
+            },
+            "x": 91.0999908447266,
+            "y": -9.03147888183594
+        },
+        {
+            "type": "sd_mask_to_sdf_1823",
+            "parameters": {},
+            "x": -269.899871826172,
+            "y": -18.7417659759521
+        },
+        {
+            "type": "edge_detect",
+            "parameters": {
+                "size": 10,
+                "threshold": 0.4,
+                "width": 1.0
+            },
+            "x": -286.951446533203,
+            "y": -137.078964233398
+        },
+        {
+            "type": "sd_mask_to_sdf_6520",
+            "parameters": {
+                "tiled": true,
+                "distance": 0
+            },
+            "x": 290.156524658203,
+            "y": -232.873168945312
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "mask",
+                "type": "f",
+                "order": 0
+            },
+            "x": -735.851440429688,
+            "y": -352.006774902344
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "sdf",
+                "type": "sdf2d",
+                "order": 0
+            },
+            "x": 568.25634765625,
+            "y": -246.285461425781
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -297.702789306641,
+            "y": -348.413909912109
+        },
+        {
+            "type": "tones_step",
+            "parameters": {
+                "invert": false,
+                "value": 0.5,
+                "width": 0.0
+            },
+            "x": -294.947967529297,
+            "y": -258.845489501953
+        },
+        {
+            "type": "sd_mask_to_sdf_24282_2",
+            "parameters": {
+                "tiled": true
+            },
+            "x": 114.391708374023,
+            "y": -90.7657318115234
+        },
+        {
+            "type": "sd_mask_to_sdf_shader_2",
+            "parameters": {
+                "tiled": true
+            },
+            "x": 265.37158203125,
+            "y": -316.934143066406
+        }
+    ],
+    "links": [
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 8,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 8,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 8,
+            "source_slot": 2,
+            "sink_node": 9,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 9,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 10,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 10,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 11,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 11,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "param0",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "size"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size"
+                },
+                {
+                    "node": 1,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 8,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "param1",
+            "label": "Iterations",
+            "targets": [
+                {
+                    "node": 1,
+                    "parameter": "iterations"
+                }
+            ]
+        },
+        {
+            "name": "param2",
+            "label": "Tiled",
+            "targets": [
+                {
+                    "node": 10,
+                    "parameter": "tiled"
+                },
+                {
+                    "node": 5,
+                    "parameter": "tiled"
+                },
+                {
+                    "node": 11,
+                    "parameter": "tiled"
+                }
+            ]
+        },
+        {
+            "name": "param3",
+            "label": "Distance",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "distance"
+                },
+                {
+                    "node": 5,
+                    "parameter": "distance"
+                }
+            ]
+        }
+    ]
+}

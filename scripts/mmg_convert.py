@@ -741,6 +741,10 @@ def emit_descriptor(model, findings, erhe_globals):
             # A vec4 default of an rgb input does not compile in the vec3 position of the node's code.
             default_text = "vec3" + default_text.strip()[4:]
             findings.add(name, f"input '{record['name']}': rgb default {record['default']} written as {default_text}")
+        elif (record["type"] == "rgba") and re.fullmatch(r"vec3\(\s*[-+0-9.eE]+\s*\)", default_text.strip()):
+            # A vec3 default of an rgba input does not compile in the vec4 position of the node's code.
+            default_text = "vec4" + default_text.strip()[4:]
+            findings.add(name, f"input '{record['name']}': rgba default {record['default']} written as {default_text}")
         default = cpp_string(default_text, findings, name, f"input '{record['name']}'")
         function = ", true" if record["function"] else ""
         out.append(f"    add_input(d, {cpp_string(record['name'])}, Value_type::{value_type}, {default}{function});")

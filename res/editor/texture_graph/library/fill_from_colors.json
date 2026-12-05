@@ -1,0 +1,161 @@
+{
+    "version": 1,
+    "label": "Fill from Colors",
+    "category": "Fill",
+    "stem": "groups_iterate",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker fill_from_colors.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "iterate_begin",
+            "parameters": {
+                "zone": 1
+            },
+            "x": -132.86264,
+            "y": -341.841705
+        },
+        {
+            "type": "iterate_end",
+            "parameters": {
+                "zone": 1,
+                "size": 256,
+                "iterations": 50,
+                "shrink": false,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false
+            },
+            "x": -132.86264,
+            "y": -261.841705
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "port0",
+                "type": "rgba",
+                "order": 0
+            },
+            "x": -812.307068,
+            "y": -366.662445
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "port0",
+                "type": "fill",
+                "order": 0
+            },
+            "x": 398.267273,
+            "y": -401.662445
+        },
+        {
+            "type": "fill_from_colors_fill_iterate",
+            "parameters": {
+                "s": 8
+            },
+            "x": -89.524506,
+            "y": -203.609192
+        },
+        {
+            "type": "fill_from_colors_fill_preprocess",
+            "parameters": {
+                "s": 8
+            },
+            "x": -107.443481,
+            "y": -429.202026
+        },
+        {
+            "type": "fill_from_colors_shape",
+            "parameters": {},
+            "x": 176.919922,
+            "y": -400.122955
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 256,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -407.640808,
+            "y": -328.542969
+        }
+    ],
+    "links": [
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 1,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 2
+        },
+        {
+            "source_node": 7,
+            "source_slot": 2,
+            "sink_node": 4,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 7,
+            "source_slot": 2,
+            "sink_node": 5,
+            "sink_slot": 0
+        }
+    ],
+    "parameters": [
+        {
+            "name": "size",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 5,
+                    "parameter": "s"
+                },
+                {
+                    "node": 4,
+                    "parameter": "s"
+                },
+                {
+                    "node": 1,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 7,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        }
+    ]
+}

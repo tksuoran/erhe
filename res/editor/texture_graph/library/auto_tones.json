@@ -1,0 +1,156 @@
+{
+    "version": 1,
+    "label": "Auto Tones",
+    "category": "Color",
+    "stem": "groups_iterate",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker auto_tones.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "auto_tones_tones_map",
+            "parameters": {},
+            "x": 1552.52844238281,
+            "y": -98.2698974609375
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "f",
+                "order": 0
+            },
+            "x": 439.528564453125,
+            "y": -98.5357208251953
+        },
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "f",
+                "order": 0
+            },
+            "x": 1747.40002441406,
+            "y": -97.5357208251953
+        },
+        {
+            "type": "decompose",
+            "parameters": {},
+            "x": 1355.62927246094,
+            "y": -50.0531921386719
+        },
+        {
+            "type": "combine",
+            "parameters": {},
+            "x": 907.629272460938,
+            "y": -50.0531921386719
+        },
+        {
+            "type": "iterate_begin",
+            "parameters": {
+                "zone": 1
+            },
+            "x": 1077.62927246094,
+            "y": -50.0531921386719
+        },
+        {
+            "type": "iterate_end",
+            "parameters": {
+                "zone": 1,
+                "size": 2048,
+                "iterations": 13,
+                "shrink": true,
+                "format": "float16",
+                "filter": "nearest",
+                "mipmap": false
+            },
+            "x": 1077.62927246094,
+            "y": 29.946807861328097
+        },
+        {
+            "type": "auto_tones_14423",
+            "parameters": {
+                "size": 11
+            },
+            "x": 1087.62927246094,
+            "y": 164.946807861328
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 0,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 3,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 5,
+            "source_slot": 0,
+            "sink_node": 7,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 7,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 3,
+            "source_slot": 1,
+            "sink_node": 0,
+            "sink_slot": 2
+        }
+    ],
+    "parameters": [
+        {
+            "name": "size",
+            "label": "size",
+            "targets": [
+                {
+                    "node": 7,
+                    "parameter": "size"
+                },
+                {
+                    "node": 6,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        }
+    ]
+}

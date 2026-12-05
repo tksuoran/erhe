@@ -1,0 +1,193 @@
+{
+    "version": 1,
+    "label": "Symmetric Nearest Neighbor",
+    "category": "Filters",
+    "stem": "groups_iterate",
+    "attribution": "Converted by scripts/mmg_convert.py from Material Maker symmetric_nearest_neighbor.mmg (MIT license, LICENSE.md in this directory)",
+    "nodes": [
+        {
+            "type": "group_output",
+            "parameters": {
+                "name": "out",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -193.81379699707,
+            "y": 19.1073608398438
+        },
+        {
+            "type": "group_input",
+            "parameters": {
+                "name": "in",
+                "type": "rgb",
+                "order": 0
+            },
+            "x": -1098.91015625,
+            "y": 18.04736328125
+        },
+        {
+            "type": "symmetric_nearest_neighbor_shader_1",
+            "parameters": {
+                "size": 10,
+                "kernel_size": 6.0
+            },
+            "x": -450.362731933594,
+            "y": 247.702178955078
+        },
+        {
+            "type": "iterate_begin",
+            "parameters": {
+                "zone": 1
+            },
+            "x": -479.833770751953,
+            "y": 22.0710678100586
+        },
+        {
+            "type": "iterate_end",
+            "parameters": {
+                "zone": 1,
+                "size": 1024,
+                "iterations": 1,
+                "shrink": false,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false
+            },
+            "x": -479.833770751953,
+            "y": 102.0710678100586
+        },
+        {
+            "type": "buffer",
+            "parameters": {
+                "size": 1024,
+                "format": "float16",
+                "filter": "linear",
+                "mipmap": false,
+                "pause": false
+            },
+            "x": -939.553833007812,
+            "y": 156.022216796875
+        },
+        {
+            "type": "switch_rgb",
+            "parameters": {
+                "source": 1
+            },
+            "x": -689.5,
+            "y": 75.29736328125
+        }
+    ],
+    "links": [
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 6,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 3,
+            "source_slot": 0,
+            "sink_node": 2,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 2,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 4,
+            "source_slot": 0,
+            "sink_node": 0,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 6,
+            "source_slot": 0,
+            "sink_node": 4,
+            "sink_slot": 0
+        },
+        {
+            "source_node": 1,
+            "source_slot": 0,
+            "sink_node": 5,
+            "sink_slot": 1
+        },
+        {
+            "source_node": 5,
+            "source_slot": 2,
+            "sink_node": 6,
+            "sink_slot": 1
+        }
+    ],
+    "parameters": [
+        {
+            "name": "resolution",
+            "label": "Resolution",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "size"
+                },
+                {
+                    "node": 4,
+                    "parameter": "size",
+                    "map": "pow2"
+                },
+                {
+                    "node": 5,
+                    "parameter": "size",
+                    "map": "pow2"
+                }
+            ]
+        },
+        {
+            "name": "buffer",
+            "label": "Buffer",
+            "default": 1,
+            "configurations": [
+                {
+                    "label": "False",
+                    "values": [
+                        {
+                            "node": 6,
+                            "parameter": "source",
+                            "value": 0
+                        }
+                    ]
+                },
+                {
+                    "label": "True",
+                    "values": [
+                        {
+                            "node": 6,
+                            "parameter": "source",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "filter_size",
+            "label": "Size",
+            "targets": [
+                {
+                    "node": 2,
+                    "parameter": "kernel_size"
+                }
+            ]
+        },
+        {
+            "name": "iterations",
+            "label": "Iterations",
+            "targets": [
+                {
+                    "node": 4,
+                    "parameter": "iterations"
+                }
+            ]
+        }
+    ]
+}

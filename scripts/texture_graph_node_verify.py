@@ -239,6 +239,10 @@ INPUT_SAME_OK = {
     "circle_splatter:mask": "the input default is 0, so no splat draws anything whatever the mask",
     "layer_variations:mask": "the unconnected input in is the constant 1, and mix(1, 1, mask) is 1 whatever the mask",
     "custom_uv2:map": "the unconnected input in1 is the constant vec4(1.0), so the sampling coordinate does not matter",
+    "fill2_dilate_pass_3:distance": "the unconnected source is the constant vec4(1.0) and Amount 1 makes the distance factor 1, so the distance changes nothing",
+    "fill_from_colors_fill_iterate:colors": "the unconnected in input is the zero-size fill vec4(0.0), for which the code returns before it reads colors",
+    "fill_from_colors_fill_preprocess:trigger": "Material Maker's code does not read trigger; the link only orders the preprocess after the input buffer",
+    "sd_mask_to_sdf_6520:mask": "the unconnected in input gives the distance sqrt(2), which the SDF preview draws black (1 - d * d < 0) whatever sign the mask gives it",
 }
 # "<node>:<slot>": no input linked alone changes the output.
 OUTPUT_SAME_OK = {
@@ -259,6 +263,7 @@ OUTPUT_SAME_OK = {
     "skewed_uneven_bricks:2":     "the skewed corner uv depends on the brick geometry only, not the maps",
     "skewed_uneven_bricks:3":     "the brick fill depends on the brick geometry only, not the maps",
     "skewed_uneven_bricks:4":     "the corner fill depends on the brick geometry only, not the maps",
+    "fill_from_colors_fill_preprocess:0": "the output is the fill of the cell grid, which reads $uv and the size only; trigger is not read",
 }
 # "<node>:<slot>": the connected render is flat (standard deviation below CONTENT_STD_AT_LEAST).
 FLAT_OK = {
@@ -267,6 +272,8 @@ FLAT_OK = {
     "smooth_curvature_598_2:0": "at Size 2^12 and Width 2 the emboss steps two texels of a 4096 grid, below 2 LSB of the smooth source in an 18 x 18 export",
     "decompose:3":     "the alpha of the rgb standard source is 1",
     "colorspace_roundtrip:4": "the source alpha, as decompose:3",
+    "fill2_shader_1:0": "the sign of the channel sum of the rgba standard source, whose alpha is 1, is 1 everywhere",
+    "fill_iterate:0": "the rgba standard source is no preprocessed fill grid, so every merge spans more than the unit square and writes the one fill (0, 0, 1, 1)",
 }
 # "<node>:<parameter>": every value of the enum gives the same image in the connected state.
 ENUM_SAME_OK = {
@@ -277,6 +284,7 @@ ENUM_SAME_OK = {
     "iterate_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
     "layer_variations:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
     "layer_variations_color:variable": "the standard source reads no controlled variation (only these four nodes do), so Variable and the value do not change the image",
+    "symmetric_nearest_neighbor:buffer": "the buffer only caches the input at the filter's resolution, so sampling it or the input directly gives the same image",
 }
 # "<node>:<parameter>": every value of the enum gives a different image in the connected state.
 ENUM_ALL_DISTINCT = {
@@ -300,6 +308,7 @@ EXTREME_SAME_OK = {
     "variations_sdf2d:v3": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
     "variations_sdf2d:v4": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
     "variations_sdf2d:v5": "the sdcircle standard source reads no seed, so the seed modifier does not change the image",
+    "auto_tones:size": "the minimum and maximum of the input do not depend on the resolution the zone reduces them at",
 }
 # "<node>:<sweep state>": the sweep state has non-finite values, as in Material Maker.
 NONFINITE_OK = {
@@ -337,6 +346,7 @@ NOT_STANDALONE = {
 # "<node>:<slot>": the output of the node alone (check 1) has non-finite values, as in Material Maker.
 DEFAULT_NONFINITE_OK = {
     "fill_to_uv2:0": "the default fill vec4(0.0) has zero size, and stretch divides by it, as in Material Maker",
+    "auto_tones:0": "the unconnected input is the constant 0.5, so its minimum equals its maximum and tones_map divides 0 by 0, as in Material Maker",
 }
 # Seeded nodes whose seed does not reach the image in the connected state.
 RESEED_SAME_OK = {
