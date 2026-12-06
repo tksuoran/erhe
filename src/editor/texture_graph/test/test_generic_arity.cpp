@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -247,6 +248,34 @@ TEST(Generic_arity, embedded_names_of_a_larger_arity_are_checked)
     );
     EXPECT_FALSE(result.embedded);
     EXPECT_NE(result.refusal.find("a11"), std::string::npos) << result.refusal;
+}
+
+TEST(Generic_arity, embedded_glsl_limit_is_measured_on_the_largest_expansion)
+{
+    // A 8 KB #for block is 8 KB in the template and 128 KB at arity 16.
+    json node = generic_shader_node(json::parse(R"([{"name": "in#", "type": "f", "default": "0.0"}])"));
+    node["shader_model"]["code"] = "float $(name_uv)_v = 0.0;\n#for\n$(name_uv)_v += $k# * $in#($uv); // " + std::string(8 * 1024, 'x') + "\n#end";
+    const Embedded_descriptor_result result = make_embedded_descriptor("big", node);
+    EXPECT_FALSE(result.embedded);
+    EXPECT_NE(result.refusal.find("bytes of GLSL"), std::string::npos) << result.refusal;
+}
+
+TEST(Generic_arity, arity_is_a_reserved_parameter_name)
+{
+    json node = generic_shader_node(json::parse(R"([{"name": "in#", "type": "f", "default": "0.0"}])"));
+    node["shader_model"]["parameters"].push_back(json::parse(R"({"name": "arity", "label": "", "type": "float", "default": 1.0, "min": 0, "max": 1, "step": 0.01})"));
+    const Embedded_descriptor_result result = make_embedded_descriptor("reserved", node);
+    EXPECT_FALSE(result.embedded);
+    EXPECT_NE(result.refusal.find("'arity' is reserved"), std::string::npos) << result.refusal;
+    // Nor does a registered descriptor, at any arity, have one: the node saves its arity under that key.
+    for (const Node_descriptor* descriptor : all_texture_node_descriptors()) {
+        const std::vector<std::string> names = parameter_names(*descriptor);
+        EXPECT_EQ(std::count(names.begin(), names.end(), "arity"), 0) << descriptor->name;
+    }
+    for (const Node_descriptor* descriptor : all_texture_node_descriptors_above_arity_1()) {
+        const std::vector<std::string> names = parameter_names(*descriptor);
+        EXPECT_EQ(std::count(names.begin(), names.end(), "arity"), 0) << descriptor->name;
+    }
 }
 
 } // namespace

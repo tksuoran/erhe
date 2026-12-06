@@ -1,4 +1,5 @@
 #include "texture_graph/embedded_descriptor.hpp"
+#include "texture_graph/nodes/texture_node_descriptors.hpp"
 #include "texture_graph/nodes/texture_node_includes.hpp"
 
 #include <fmt/format.h>
@@ -715,6 +716,9 @@ template <typename T>
         if (!is_identifier(item.name)) {
             return fmt::format("{} name '{}' is not an identifier (a letter or _, then letters, digits or _)", what, item.name);
         }
+        if ((what == "parameter") && (item.name == "arity")) {
+            return "the parameter name 'arity' is reserved for the node's arity";
+        }
         if (!seen.insert(item.name).second) {
             return fmt::format("the {} name '{}' is taken by an earlier input or parameter", what, item.name);
         }
@@ -902,7 +906,8 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
     if (std::string reason = rename_global_functions(descriptor, glsl_texts); !reason.empty()) {
         return refused(name, std::move(reason));
     }
-    if (const std::size_t bytes = glsl_bytes(descriptor); bytes > embedded_descriptor_max_glsl_bytes) {
+    // A #for block repeats per arity: the limit is measured on the largest expansion.
+    if (const std::size_t bytes = glsl_bytes(erhe::texgen::expand_generic(descriptor, texture_node_max_arity(descriptor))); bytes > embedded_descriptor_max_glsl_bytes) {
         return refused(name, fmt::format("{} bytes of GLSL, over the limit of {}", bytes, embedded_descriptor_max_glsl_bytes));
     }
     embedded.descriptor = erhe::texgen::expand_generic(descriptor, 1);
