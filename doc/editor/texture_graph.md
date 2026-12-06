@@ -1531,11 +1531,8 @@ erhe node except those "Scope" leaves out and these:
 - A library group's own seed: Material Maker adds the compound's seed to
   every unlocked inner seed, so reseeding an instance varies it; the
   converter writes the inner seeds and a group node has no seed.
-- Import of Material Maker graphs (`.ptex`) in the editor (user,
-  2026-12-05). `scripts/mmg_convert.py` is a porting tool, not a build
-  step; an importer carries its node type, parameter and enum mapping
-  (`--group`) into the editor in C++, maps each node to its erhe port or
-  library group, and reports the nodes left out.
+- Import of Material Maker graphs (`.ptex`) in the editor, from a file and
+  from materialmaker.org: `doc/plans/material_maker_import.md`.
 - Edit cost: a drag upstream of an iteration zone restarts its run each
   frame, so a zone beyond the per-frame texel budget shows its last
   completed result until the drag stops (a zone within the budget still
