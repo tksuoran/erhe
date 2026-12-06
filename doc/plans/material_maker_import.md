@@ -3,8 +3,8 @@
 Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
-unit up to B4, G1, G2 and F5 is built and the reviews K1 - K3 are closed; F4,
-the K4 fixes and the final pass of "Verification" remain ("State").
+unit up to B4, G1, G2, F4, F5 and K4F is built and the reviews K1 - K3 are closed; F6,
+F6b, F7 and the final pass of "Verification" remain ("State").
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -541,27 +541,21 @@ After each commit the orchestrator removes the done unit's row from
 
 Next, in this order:
 
-1. F4 (`opus`, in progress in the main clone): 14 of the 200 sampled site materials
-   import but `texture_graph_export_material` fails with "Render /
-   readback failed for channel ... a sampled buffer has not rendered yet".
-   Find whether the export reads a buffer before its render pass ran
-   (an ordering bug in the export) or the survey exports too early; fix
-   the cause.
-2. K4 is done (no blocking finding). Its fixes: K4F (`sonnet`, in
-   progress in the worker worktree): the embedded GLSL size limit measured
-   at the largest arity, a parameter named `arity` refused in an embedded
-   descriptor, a test that an expression on a parameter after the repeated
-   run (`color_pick` `threshold`) survives an arity change. After F4
-   integrates (it changes `texture_group_node.cpp`): a group parameter
-   target or configuration value named `arity` is refused
-   (`texture_group_node.cpp` ~669, ~906; today it reaches
-   `set_arity()` on a linked node and its `ERHE_VERIFY`).
+1. F6 (`opus`, main clone): the texgen composer substitutes `$name`
+   inside GLSL comments, so Material Maker's Mingle nodes fail with
+   `(error: mingle_strength not found)` (16 of the 21 failed programs in
+   the sample); F6b: a group parameter target named `arity` is refused.
+   F7 (`sonnet`, worker worktree): compile errors in imported buffers,
+   `PI` undeclared (1205, 1683), `uvmirror_h` / `uvmirror_v` overloads
+   (170, 269), an inline `voronoi` overload (77).
+2. K4 is done and its fixes K4F are in; the group target fix is F6b.
 3. The final pass of "Verification", including the survey over the
    stored sample, whose table replaces S7's. Survey at G2 (0bab7bda1): 104 of
    200 whole, 91 partial, 5 timed out (`get_async_status` request timeout:
    1105, 1181, 1217, 1595, 170; GPU-bound Debug frames,
    `doc/plans/open_items.md`), 1 failed program (1064, fixed by F5), 23 export
-   readback failures (F4); left out: unported 44, engine 34, 3d 32,
+   readback failures (F4: each a buffer whose own composition or compile
+   failed; at ed0f27712 they count as 21 failed programs, F6 and F7); left out: unported 44, engine 34, 3d 32,
    inline_shader 24, website 16, profile 5, generic_arity 2, switch_arity
    1. Examples: 33 of 43 whole, 10 partial, 0 failed programs. (At
    d64059063: 82 whole, 116 partial, 2 timed out.)
@@ -605,3 +599,10 @@ Next, in this order:
 - `text`, `image`, Easy SDF, a switch of more than 4 choices, ports that
   grow beyond arity 1 (`doc/editor/texture_graph.md` "Future work").
 - Export of a Graph Texture as `.ptex`.
+- An expression or value source on a parameter of a generic node survives
+  an arity change: each arity registers its own property owner type, so an
+  entry keyed by the old property index is orphaned (K4). No editor path
+  sets an expression on a texture graph node yet; `set_arity()` would move
+  the entries by name and keep the dropped ones for undo.
+- A node whose latest render failed still exports the older texture it
+  holds.

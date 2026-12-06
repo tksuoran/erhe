@@ -1289,6 +1289,14 @@ the compiles and the runs. A deferred export marks its request as making
 progress while either is nonzero, so a run of many frames does not expire
 the MCP request timeout.
 
+A node whose `render_dag()` rendered nothing keeps the reason in
+`get_render_error()`: the composition error marker, the compile error, or
+the sampled texture that has no image; it is empty after a render and while
+its program is pending. An export whose sampled texture is current but has
+no image answers `Sampled texture failed` with
+`describe_missing_sampled_texture()`, which names the node, its group and
+that reason, through chains of buffers.
+
 
 ### Following Material Maker upstream
 
@@ -1368,9 +1376,11 @@ undo stack stays valid after the table changes.
   text as `erhe:graph:descriptors`. A refused entry fails the graph load.
 - Refused: an unknown include, an io type outside `f`, `rgb`, `rgba`,
   `sdf2d`, `fill`, a field of `UNSUPPORTED_MODEL_FIELDS`, an unknown
-  parameter type, an enum with no values, no output, over 64 KiB of GLSL,
-  over 20000 entries, an input or parameter name that is no identifier
-  (`[A-Za-z_][A-Za-z0-9_]*`) or that another input or parameter holds.
+  parameter type, an enum with no values, no output, over 64 KiB of GLSL
+  (measured on the expansion at the largest arity), over 20000 entries, an
+  input or parameter name that is no identifier (`[A-Za-z_][A-Za-z0-9_]*`)
+  or that another input or parameter holds, a parameter named `arity` (the
+  node saves its arity under that key).
 - A GLSL keyword or reserved word that Godot takes as an identifier
   (`input`, `output`, `sample`, `filter`, `this`, ...;
   `c_glsl_reserved_words`) is renamed `mm_<word>` in the GLSL texts, token
