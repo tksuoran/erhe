@@ -236,7 +236,7 @@ TEST(Embedded_descriptor, glsl_reserved_words_renamed)
     EXPECT_EQ(d.global, "vec4 adjust_inline_node(vec4 mm_input, float sample1) {\n\tmm_input = mm_input * 2.0e1;\n\treturn mm_input;\n}");
     EXPECT_EQ(d.code, "vec4 $(name_uv)_output = adjust_inline_node($input($uv), 1.0);");
     EXPECT_EQ(d.inputs[2].name, "input");
-    EXPECT_EQ(d.outputs[1].expression, "$(name_uv)_output + vec4($tint.rgb, $(input)(0.0).r) /* mm_this */");
+    EXPECT_EQ(d.outputs[1].expression, "$(name_uv)_output + vec4($tint.rgb, $(input)(0.0).r) /* this */"); // a comment keeps its words
     EXPECT_EQ(d.parameters[1].enum_values[0].code, "mm_filter(x)");
     // The saved source keeps Material Maker's text.
     EXPECT_EQ(result.embedded->source["shader_model"]["global"].get<std::string>().find("mm_"), std::string::npos);
@@ -270,6 +270,35 @@ TEST(Embedded_descriptor, global_functions_renamed)
     const Embedded_descriptor_result taken = make_embedded_descriptor("mm_inline_0123:x", node);
     EXPECT_FALSE(taken.embedded);
     EXPECT_NE(taken.refusal.find("cannot be renamed 'adjust_levels_mm_inline_0123_x'"), std::string::npos) << taken.refusal;
+}
+
+TEST(Embedded_descriptor, global_function_scan_ignores_comments)
+{
+    json node = shader_node();
+    node["shader_model"]["global"] =
+        "// float foo(float a) {\n"
+        "/* float foo2(float a); */\n"
+        "float bar(float a) {\n"
+        "    // find the root\n"
+        "    if (a > 0.0) {\n"
+        "        return a;\n"
+        "    }\n"
+        "    /* a comment\n"
+        "       ending in a word */ if (a < 0.0) {\n"
+        "        return -a;\n"
+        "    }\n"
+        "    return 0.0;\n"
+        "}";
+    node["shader_model"]["code"] = "float $(name_uv)_f = bar(1.0) + foo + foo2;";
+    const Embedded_descriptor_result result = make_embedded_descriptor("mm_inline_0123:x", node);
+    ASSERT_TRUE(result.embedded) << result.refusal;
+    const erhe::texgen::Node_descriptor& d = result.embedded->descriptor;
+    // Only bar is a function; no word before an if is one, and a comment's foo is no definition.
+    EXPECT_NE(d.global.find("float bar_mm_inline_0123_x(float a) {"), std::string::npos) << d.global;
+    EXPECT_EQ(d.global.find("if_mm_inline"), std::string::npos) << d.global;
+    EXPECT_EQ(d.global.find("foo_mm_inline"), std::string::npos) << d.global;
+    EXPECT_EQ(d.global.find("foo2_mm_inline"), std::string::npos) << d.global;
+    EXPECT_EQ(d.code, "float $(name_uv)_f = bar_mm_inline_0123_x(1.0) + foo + foo2;");
 }
 
 TEST(Embedded_descriptor, shadowed_builtins_renamed)

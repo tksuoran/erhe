@@ -157,14 +157,35 @@ constexpr std::string_view c_glsl_reserved_words[] = {
     return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_');
 }
 
+// The position after the comment that starts at position, or position when none starts there.
+[[nodiscard]] auto skip_comment(const std::string_view text, const std::size_t position) -> std::size_t
+{
+    if (((position + 1) >= text.size()) || (text[position] != '/')) {
+        return position;
+    }
+    if (text[position + 1] == '/') {
+        const std::size_t end = text.find('\n', position);
+        return (end == std::string_view::npos) ? text.size() : end;
+    }
+    if (text[position + 1] == '*') {
+        const std::size_t end = text.find("*/", position + 2);
+        return (end == std::string_view::npos) ? text.size() : (end + 2);
+    }
+    return position;
+}
+
 // Calls visit(position, length) for each identifier token of GLSL text that is no
-// $placeholder ($name, $(name)) and no part of a number literal.
+// $placeholder ($name, $(name)), no part of a number literal and not inside a comment.
 template <typename Visit>
 void for_each_plain_identifier(const std::string_view text, Visit&& visit)
 {
     std::size_t i = 0;
     while (i < text.size()) {
         const char c = text[i];
+        if (const std::size_t after = skip_comment(text, i); after != i) {
+            i = after;
+            continue;
+        }
         if (!is_word_char(c)) {
             ++i;
             continue;
@@ -341,14 +362,43 @@ void rename_tokens(const std::vector<std::string*>& texts, New_name&& new_name)
     return {};
 }
 
+// The text with each comment replaced by spaces (newlines kept), for scans that read code only.
+[[nodiscard]] auto blank_comments(const std::string_view text) -> std::string
+{
+    std::string result{text};
+    for (std::size_t i = 0; i < result.size();) {
+        const std::size_t after = skip_comment(result, i);
+        if (after == i) {
+            ++i;
+            continue;
+        }
+        for (std::size_t j = i; j < after; ++j) {
+            if (result[j] != '\n') {
+                result[j] = ' ';
+            }
+        }
+        i = after;
+    }
+    return result;
+}
+
+// Words that precede '(' without naming a function.
+[[nodiscard]] auto is_control_word(const std::string_view word) -> bool
+{
+    static constexpr std::string_view c_control_words[] = {
+        "if", "for", "while", "switch", "return", "else", "do", "case", "default", "break", "continue", "discard", "define"
+    };
+    return std::find(std::begin(c_control_words), std::end(c_control_words), word) != std::end(c_control_words);
+}
+
 // The functions GLSL text defines or declares, by name.
 [[nodiscard]] auto function_definitions(const std::string& text) -> std::unordered_set<std::string>
 {
     static const std::regex definition{R"((\w+)\s+(\w+)\s*\([^()]*\)\s*[{;])"};
+    const std::string code = blank_comments(text);
     std::unordered_set<std::string> names;
-    for (std::sregex_iterator i{text.begin(), text.end(), definition}, end{}; i != end; ++i) {
-        const std::string keyword = (*i).str(1);
-        if ((keyword != "return") && (keyword != "else") && (keyword != "define")) {
+    for (std::sregex_iterator i{code.begin(), code.end(), definition}, end{}; i != end; ++i) {
+        if (!is_control_word((*i).str(1)) && !is_control_word((*i).str(2))) {
             names.insert((*i).str(2));
         }
     }
