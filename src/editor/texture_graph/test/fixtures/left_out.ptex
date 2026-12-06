@@ -22,7 +22,7 @@
 		{ "name": "raymarching", "type": "raymarching", "node_position": { "x": 100, "y": 100 }, "parameters": {} },
 		{ "name": "colorize2", "type": "colorize", "node_position": { "x": 200, "y": 100 }, "parameters": {} },
 		{ "name": "inline_shader", "type": "shader", "node_position": { "x": 0, "y": 200 },
-		  "shader_model": { "code": "", "global": "", "inputs": [], "instance": "", "name": "Inline", "outputs": [ { "rgb": "vec3($uv, 0.0)", "type": "rgb" } ], "parameters": [] } },
+		  "shader_model": { "code": "", "global": "", "includes": ["no_such_include"], "inputs": [], "instance": "", "name": "Inline", "outputs": [ { "rgb": "vec3($uv, 0.0)", "type": "rgb" } ], "parameters": [] } },
 		{ "name": "image", "type": "image", "node_position": { "x": 0, "y": 250 }, "parameters": { "image": "C:/somewhere/file.png" } },
 		{ "name": "unknown", "type": "no_such_node_type", "node_position": { "x": 0, "y": 300 }, "parameters": {} },
 		{ "name": "voronoi_old", "type": "voronoi", "node_position": { "x": 0, "y": 400 }, "parameters": {} },

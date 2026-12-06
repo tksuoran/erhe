@@ -312,6 +312,43 @@ TEST(Material_maker_import, reroute)
     EXPECT_EQ(find_link(result.report, "reroute_fill2", "fill_to_uv2"), nullptr);
 }
 
+TEST(Material_maker_import, inline_shader_nodes)
+{
+    const Material_maker_import_result result = import_fixture("inline.ptex");
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    expect_loadable(result.texture_graph, "inline");
+    EXPECT_TRUE(result.report.left_out.empty());
+    // Two nodes with one shader model share one descriptor, named from the first node.
+    ASSERT_TRUE(result.texture_graph.contains("descriptors"));
+    ASSERT_EQ(result.texture_graph.at("descriptors").size(), 1u);
+    EXPECT_EQ(result.texture_graph.at("descriptors")[0].at("name"), "mm_inline_inline_a");
+    EXPECT_EQ(count_type(result.texture_graph, "mm_inline_inline_a"), 2);
+    const int inline_node = find_node(result.texture_graph, "mm_inline_inline_a", 0, 0);
+    ASSERT_GE(inline_node, 0);
+    EXPECT_EQ(parameters_of(result.texture_graph, inline_node).at("gain"), 0.75);
+    const int material = find_node(result.texture_graph, "material_output", 400, 0);
+    ASSERT_GE(material, 0);
+    EXPECT_EQ(source_of(result.texture_graph, material, 1), inline_node); // albedo, the rgba slot of its pair
+
+    // A model the limits refuse is left out with the refusal, and its consumer reads the default.
+    const Material_maker_import_result refused = import_fixture("left_out.ptex");
+    const Material_maker_left_out_node* node = find_left_out(refused.report, "inline_shader");
+    ASSERT_NE(node, nullptr);
+    EXPECT_EQ(node->reason, Material_maker_left_out_reason::inline_shader);
+    EXPECT_NE(node->detail.find("no_such_include"), std::string::npos) << node->detail;
+}
+
+TEST(Material_maker_import, node_count_limit)
+{
+    nlohmann::json ptex = nlohmann::json{{"nodes", nlohmann::json::array()}, {"connections", nlohmann::json::array()}};
+    for (int i = 0; i <= 20000; ++i) {
+        ptex["nodes"].push_back(nlohmann::json{{"name", fmt::format("n{}", i)}, {"type", "uniform"}, {"parameters", nlohmann::json::object()}});
+    }
+    const Material_maker_import_result result = import_material_maker_graph(ptex, options());
+    EXPECT_FALSE(result.error.empty());
+    EXPECT_NE(result.error.find("20000"), std::string::npos) << result.error;
+}
+
 TEST(Material_maker_import, dropped_and_left_out_nodes)
 {
     const Material_maker_import_result result = import_fixture("left_out.ptex");

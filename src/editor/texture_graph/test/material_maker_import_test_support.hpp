@@ -1,5 +1,6 @@
 #pragma once
 
+#include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/material_maker_import.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
@@ -167,6 +168,23 @@ inline auto value_type_of(const std::string& name) -> erhe::texgen::Value_type
     return erhe::texgen::Value_type::rgba;
 }
 
+inline auto pins_of(const std::string& type) -> std::optional<Pins>;
+
+inline auto pins_of(const std::string& type, const Embedded_descriptor_table& embedded) -> std::optional<Pins>
+{
+    if (const std::shared_ptr<const Embedded_descriptor> held = embedded.find(type); held) {
+        Pins pins;
+        for (const erhe::texgen::Input_descriptor& input : held->descriptor.inputs) {
+            pins.inputs.push_back(input.type);
+        }
+        for (const erhe::texgen::Output_descriptor& output : held->descriptor.outputs) {
+            pins.outputs.push_back(output.type);
+        }
+        return pins;
+    }
+    return pins_of(type);
+}
+
 inline auto pins_of(const std::string& type) -> std::optional<Pins>
 {
     if (const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(type); descriptor != nullptr) {
@@ -226,9 +244,14 @@ inline void expect_loadable(const nlohmann::json& graph, const std::string& what
 {
     ASSERT_EQ(graph.at("version"), 1) << what;
     const nlohmann::json& nodes = graph.at("nodes");
+    Embedded_descriptor_table embedded;
+    if (graph.contains("descriptors")) {
+        const std::string refusal = embedded.read_json(graph.at("descriptors"));
+        ASSERT_TRUE(refusal.empty()) << what << ": " << refusal;
+    }
     std::vector<Pins> pins;
     for (const nlohmann::json& node : nodes) {
-        const std::optional<Pins> node_pins = pins_of(node.at("type").get<std::string>());
+        const std::optional<Pins> node_pins = pins_of(node.at("type").get<std::string>(), embedded);
         ASSERT_TRUE(node_pins.has_value()) << what << ": unknown type " << node.at("type");
         ASSERT_TRUE(node.at("parameters").is_object()) << what;
         pins.push_back(node_pins.value());

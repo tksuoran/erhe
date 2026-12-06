@@ -1,6 +1,7 @@
 #include "texture_graph/material_maker_import.hpp"
 #include "texture_graph/material_maker_import_structure.hpp"
 #include "texture_graph/material_maker_type_map.hpp"
+#include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
 #include "erhe_texgen/node_descriptor.hpp"
@@ -9,11 +10,13 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -707,6 +710,10 @@ public:
             return std::move(m_result);
         }
         m_flat = flatten_material_maker_graph(m_root, report());
+        if (m_flat.nodes.size() > embedded_descriptor_max_count) {
+            m_result.error = fmt::format("the file has {} nodes, over the limit of {}", m_flat.nodes.size(), embedded_descriptor_max_count);
+            return std::move(m_result);
+        }
         read_nodes();
         read_connections();
         convert_switches();
@@ -790,7 +797,11 @@ private:
         const nlohmann::json& json = *node.json;
         if (json.contains("shader_model")) {
             const bool material = json["shader_model"].is_object() && json["shader_model"].contains("preview_shader");
-            leave_out(node, Material_maker_left_out_reason::inline_shader, material ? "inline material node" : "inline shader node");
+            if (material) {
+                leave_out(node, Material_maker_left_out_reason::inline_shader, "inline material node");
+            } else {
+                convert_inline_shader(node);
+            }
             return;
         }
         if (json.contains("nodes") || json.contains("connections")) {
@@ -1075,7 +1086,46 @@ private:
         }
     }
 
-    void convert_typed(Mm_node& node)
+    // D9: the node's shader_model becomes a descriptor the graph owns; the node then imports as any descriptor node.
+    void convert_inline_shader(Mm_node& node)
+    {
+        std::string base = "mm_inline_";
+        for (const char c : node.name) {
+            const bool plain = (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_') || (c == '-') || (c == '.');
+            base.push_back(plain ? c : '_');
+        }
+        if (base.size() > (embedded_descriptor_max_name_bytes - 16)) {
+            base.resize(embedded_descriptor_max_name_bytes - 16);
+        }
+        std::string name = base;
+        for (int suffix = 2; m_embedded.find(name); ++suffix) {
+            name = fmt::format("{}_{}", base, suffix);
+        }
+        const Embedded_descriptor_result made = make_embedded_descriptor(name, *node.json);
+        if (!made.embedded) {
+            leave_out(node, Material_maker_left_out_reason::inline_shader, std::string{made.refusal});
+            return;
+        }
+        // An identical shader model shares the entry of the first node that had it.
+        std::shared_ptr<const Embedded_descriptor> shared;
+        for (const std::shared_ptr<const Embedded_descriptor>& held : m_embedded.get_entries()) {
+            if (held->source == made.embedded->source) {
+                shared = held;
+                break;
+            }
+        }
+        if (!shared) {
+            std::string refusal;
+            shared = m_embedded.add(made.embedded, refusal);
+            if (!shared) {
+                leave_out(node, Material_maker_left_out_reason::inline_shader, std::move(refusal));
+                return;
+            }
+        }
+        convert_typed(node, shared.get());
+    }
+
+    void convert_typed(Mm_node& node, const Embedded_descriptor* embedded = nullptr)
     {
         const nlohmann::json& json = *node.json;
         const Note_sink notes{report(), node.name};
@@ -1085,14 +1135,14 @@ private:
             return;
         }
 
-        const Material_maker_type_row* row = find_material_maker_type_row(node.mm_type);
+        const Material_maker_type_row* row = (embedded != nullptr) ? nullptr : find_material_maker_type_row(node.mm_type);
         if ((row != nullptr) && (row->graph == Material_maker_graph::geometry)) {
             leave_out(node, Material_maker_left_out_reason::three_d, "3D node");
             return;
         }
-        const std::string erhe_name = (row != nullptr) ? std::string{row->erhe_type} : node.mm_type;
+        const std::string erhe_name = (embedded != nullptr) ? embedded->name : ((row != nullptr) ? std::string{row->erhe_type} : node.mm_type);
         std::string type_error;
-        const std::optional<Erhe_type> type = find_erhe_type(erhe_name, type_error);
+        const std::optional<Erhe_type> type = (embedded != nullptr) ? std::optional<Erhe_type>{descriptor_type(embedded->descriptor)} : find_erhe_type(erhe_name, type_error);
         if (!type.has_value()) {
             leave_out(
                 node, Material_maker_left_out_reason::unported,
@@ -1666,6 +1716,13 @@ private:
         report().node_count = nodes.size();
         report().link_count = links.size();
         m_result.texture_graph = nlohmann::json{{"version", 1}, {"nodes", std::move(nodes)}, {"links", std::move(links)}};
+        if (!m_embedded.get_entries().empty()) {
+            nlohmann::json descriptors = nlohmann::json::array();
+            for (const std::shared_ptr<const Embedded_descriptor>& embedded : m_embedded.get_entries()) {
+                descriptors.push_back(embedded_descriptor_json(*embedded));
+            }
+            m_result.texture_graph["descriptors"] = std::move(descriptors);
+        }
         if (!m_options.attribution.is_empty()) {
             m_result.texture_graph["attribution"] = m_options.attribution.to_json();
         }
@@ -1688,6 +1745,7 @@ private:
     std::map<std::pair<std::string, int>, std::size_t>         m_incoming;
     std::vector<Out_node>                                      m_out_nodes;
     std::vector<Pending_link>                                  m_pending;
+    Embedded_descriptor_table                                  m_embedded;
 };
 
 // Godot's JSON accepts a comma before a closing bracket (S1); nlohmann does not.

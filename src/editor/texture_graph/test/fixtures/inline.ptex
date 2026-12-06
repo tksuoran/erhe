@@ -1,0 +1,20 @@
+{
+	"connections": [
+		{ "from": "inline_a", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "perlin", "from_port": 0, "to": "Material", "to_port": 2 }
+	],
+	"label": "inline",
+	"name": "inline",
+	"nodes": [
+		{ "name": "Material", "type": "material", "node_position": { "x": 400, "y": 0 }, "parameters": { "size": 8 } },
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": 0, "y": 100 }, "seed_int": 2147483648, "parameters": { "iterations": 3, "persistence": 0.5, "scale_x": 4, "scale_y": 4 } },
+		{ "name": "inline_a", "type": "shader", "node_position": { "x": 0, "y": 0 }, "parameters": { "gain": 0.75 },
+		  "shader_model": { "code": "", "global": "", "inputs": [], "instance": "", "name": "Inline", "outputs": [ { "rgba": "vec4($uv.x * $gain, $uv.y, 0.25, 1.0)", "type": "rgba" } ],
+		                    "parameters": [ { "name": "gain", "label": "Gain", "type": "float", "default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01 } ] } },
+		{ "name": "inline_b", "type": "shader", "node_position": { "x": 0, "y": -100 }, "parameters": { "gain": 0.75 },
+		  "shader_model": { "code": "", "global": "", "inputs": [], "instance": "", "name": "Inline", "outputs": [ { "rgba": "vec4($uv.x * $gain, $uv.y, 0.25, 1.0)", "type": "rgba" } ],
+		                    "parameters": [ { "name": "gain", "label": "Gain", "type": "float", "default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01 } ] } }
+	],
+	"parameters": {},
+	"type": "graph"
+}

@@ -23,6 +23,14 @@ ones named by --only-<group>):
   (texture_graph_clipboard), survives undo and redo of the paste, and
   keeps both graphs' descriptors and nodes through a .glb save and load; the
   node pasted into a USD scene keeps them through a .usda save and load.
+- inline: a graph with inline shader nodes (inline.ptex: two nodes of one
+  shader model, one node of another file; inline_bad.ptex: GLSL that does
+  not compile) imports with the node of its own type and the graph owning
+  one shared descriptor; the channel images exported with
+  texture_graph_export_material have content, and the descriptor survives
+  a .glb save and load. With the bad GLSL the node still imports, the
+  export of the channel that needs it fails with the compile error, and
+  another node of the graph still renders (S6).
 - render: <material-maker>/material_maker/examples/rusted_metal.ptex (or,
   without a Material Maker checkout, the basic fixture) imported and
   exported with texture_graph_export_material: every channel image has
@@ -58,7 +66,7 @@ from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
 REPO_ROOT    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE_DIR  = os.path.join(REPO_ROOT, "src", "editor", "texture_graph", "test", "fixtures")
 FIXTURES     = ("basic", "conversions", "engine_nodes", "left_out", "nested")
-GROUPS       = ("import", "undo", "roundtrip", "render")
+GROUPS       = ("import", "undo", "roundtrip", "inline", "render")
 RENDER_SIZE  = 256
 
 if sys.platform == "win32":
@@ -494,6 +502,53 @@ def run_roundtrip_embedded(editor, work_dir):
     editor.close(reloaded)
 
 
+def export_material_images(editor, reply, out_dir):
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    export = editor.call("texture_graph_export_material",
+                         {"node_id": reply["material_output_node_id"], "dir": out_dir, "width": 64, "height": 64}, timeout_s=300.0)
+    return {os.path.basename(path): distinct_colors(path) for path in export.get("files", [])}
+
+
+def run_inline(editor, work_dir):
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("inline"), name="Inline")
+    check("inline: imported whole, nothing left out", (reply["status"] == "complete") and (len(reply["report"]["left_out"]) == 0),
+          json.dumps(reply["report"]["left_out"])[:200])
+    graph = editor.node_graph(scene, "Inline")
+    types = [n.get("type") for n in (graph or {"nodes": []})["nodes"]]
+    check("inline: both inline nodes are in the graph with their own type", types.count("mm_inline_inline_a") == 2, str(types))
+    descriptors = editor.graph_textures(scene).get("Inline", {}).get("embedded_descriptors")
+    check("inline: the graph owns one descriptor, shared by both nodes", descriptors == ["mm_inline_inline_a"], json.dumps(descriptors))
+    images = export_material_images(editor, reply, os.path.join(work_dir, "inline_images"))
+    check("inline: the exported channel images have content", len(images) > 0 and all(c > 1 for c in images.values()), json.dumps(images))
+    check("inline: the albedo of the inline node is exported", any("albedo" in name.lower() for name in images), json.dumps(images))
+
+    # The imported graph survives a .glb save and load: the descriptor travels with the graph.
+    glb_path = os.path.join(work_dir, "inline.glb")
+    editor.save(scene, glb_path)
+    editor.close(scene)
+    loaded = editor.load(glb_path)
+    check("inline: a saved and loaded scene still owns the descriptor",
+          editor.graph_textures(loaded).get("Inline", {}).get("embedded_descriptors") == ["mm_inline_inline_a"])
+    editor.close(loaded)
+
+    scene = editor.new_scene()
+    reply = editor.import_ptex(scene, fixture("inline_bad"), name="InlineBad")
+    check("inline bad: the node imports (it is only left out when the model is refused)",
+          len(reply["report"]["left_out"]) == 0, json.dumps(reply["report"]["left_out"])[:200])
+    error = editor.refusal("texture_graph_export_material", {
+        "node_id": reply["material_output_node_id"], "dir": os.path.join(work_dir, "inline_bad_images"), "width": 64, "height": 64})
+    check("inline bad: the export of the channel that needs it fails with the compile error, no crash",
+          (error is not None) and ("no_such_function" in error), (error or "succeeded")[:200])
+    nodes = texture_graph_nodes(editor, scene, "InlineBad")
+    perlin = next((n for n in nodes if n.get("type") == "perlin"), None)
+    if check("inline bad: the window shows the graph's other node", perlin is not None):
+        ok, detail = export_has_content(editor, perlin["id"], os.path.join(work_dir, "inline_bad_perlin.png"))
+        check("inline bad: the rest of the graph still renders with content", ok, detail)
+    editor.close(scene)
+
+
 def run_render(editor, material_maker_dir, out_dir):
     source = os.path.join(material_maker_dir, "material_maker", "examples", "rusted_metal.ptex")
     if not os.path.isfile(source):
@@ -553,6 +608,8 @@ def main():
         if "roundtrip" in selected:
             run_roundtrip(editor, work_dir)
             run_roundtrip_embedded(editor, work_dir)
+        if "inline" in selected:
+            run_inline(editor, work_dir)
         if "render" in selected:
             run_render(editor, args.material_maker, os.path.abspath(args.out))
     finally:

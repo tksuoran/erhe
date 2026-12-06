@@ -1387,6 +1387,13 @@ state, and library groups arrive through
   Maker Import window. A graph's `attribution` {name, author, license, url}
   is saved in its graph JSON, shown in the window, and written as
   `<base>_attribution.txt` by `texture_graph_export_material`.
+- An inline shader node imports as an embedded descriptor ("Embedded
+  descriptors") named `mm_inline_<node name>`; nodes with identical shader
+  models share one entry. A refused model is left out with reason
+  `inline_shader` and the refusal as detail; inline material nodes stay
+  left out. A file with over 20000 nodes, or over 16 MiB, is refused. A
+  channel whose program includes an inline node that fails to compile
+  fails to export; channels without that node render.
 - The report lists left-out nodes (with the inputs they fed), left-out
   links (cycle, duplicate input, dangling end, old output, incompatible
   pins), the approximate type map rows used, and notes.
