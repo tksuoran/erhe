@@ -3,8 +3,8 @@
 Status: in progress
 
 Written 2026-12-06, revised the same day after the user's rulings. Every
-unit up to B4, G1 and G2 is built and the reviews K1 - K3 are closed; F4,
-F5, the review K4 and the final pass of "Verification" remain ("State").
+unit up to B4, G1, G2 and F5 is built and the reviews K1 - K3 are closed; F4,
+the review K4 and the final pass of "Verification" remain ("State").
 
 This plan extends `doc/editor/texture_graph.md` ("Library groups",
 "Following Material Maker upstream", "Known gaps"),
@@ -545,18 +545,12 @@ Next, in this order:
    Find whether the export reads a buffer before its render pass ran
    (an ordering bug in the export) or the survey exports too early; fix
    the cause.
-2. F5 (`sonnet`): `function_definitions()` in `embedded_descriptor.cpp`
-   (regex `(\w+)\s+(\w+)\s*\(...\)\s*[{;]`) does not strip comments and
-   takes `root\n if(dis > 0.0) {` (a comment word, then an `if`) for a
-   definition of `if`, so the renamed `if_mm_inline_<hash>` fails to
-   compile (sample `1064.json`). Strip comments before matching and never
-   take a keyword as a function name; an `Embedded_descriptor.*` case.
-3. K4 (Fable, medium), per "Review".
-4. The final pass of "Verification", including the survey over the
+2. K4 (Fable, medium), per "Review".
+3. The final pass of "Verification", including the survey over the
    stored sample, whose table replaces S7's. Survey at G2 (0bab7bda1): 104 of
    200 whole, 91 partial, 5 timed out (`get_async_status` request timeout:
    1105, 1181, 1217, 1595, 170; GPU-bound Debug frames,
-   `doc/plans/open_items.md`), 1 failed program (1064, F5), 23 export
+   `doc/plans/open_items.md`), 1 failed program (1064, fixed by F5), 23 export
    readback failures (F4); left out: unported 44, engine 34, 3d 32,
    inline_shader 24, website 16, profile 5, generic_arity 2, switch_arity
    1. Examples: 33 of 43 whole, 10 partial, 0 failed programs. (At

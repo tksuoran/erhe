@@ -1387,6 +1387,10 @@ undo stack stays valid after the table changes.
   (`adjust_levels` of an older `tones`) does not collide with another text;
   built-in functions and the functions of the model's includes keep their
   names.
+- The renames read code only: the identifier scan skips `//` and `/* */`
+  comments, the function-definition scan reads the text with its comments
+  blanked, and a control-flow word (`if`, `for`, `return`, ...) is never a
+  function name.
 - The clipboard carries the descriptors of the copied nodes; a paste with a
   different descriptor under a name a live node of the target uses is
   refused. The paste rebuilds the target's table from its live nodes, so an
