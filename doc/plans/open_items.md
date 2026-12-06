@@ -19,7 +19,7 @@ for the user's test. Item 26 waits for the user's ruling. Item 27 waits for
 the user's review. Item 30 waits for the user's test. Items 31 and 32 are
 being built and wait for the user's review of their rulings. Item 33
 is being built and waits for the user's review of its rulings. Item 34
-waits for the user's HDR decisions. Item 36 is ready to build.
+waits for the user's HDR decisions.
 
 1. Quest session follow-ups: "Quest session follow-ups" below
    (`doc/agents/quest.md` "Bistro scene data on the device").

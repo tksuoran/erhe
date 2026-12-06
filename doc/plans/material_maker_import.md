@@ -332,7 +332,7 @@ site on 2026-12-06.
   parameters `graph_mesh` (the name of a Graph Mesh of the hosting scene's
   content library) and `output` (the name of D14), the outputs of
   `raymarching.mmg` (height, normal, color index) and the parameters of
-  U7 and U8. Its GLSL is the emitted function plus the march and normal
+  R8 and R9. Its GLSL is the emitted function plus the march and normal
   functions of `raymarching.mmg` with `sdf_map` in the place of `$sdf`. It
   holds the Graph Mesh under the scene-hosted reference rules, as `image`
   holds its texture, and it subscribes to the message of D14 and to
@@ -363,7 +363,7 @@ site on 2026-12-06.
   `sdf3d_color_v` as a chain of `sdf3d_color`. Each `raymarching` node
   becomes an `sdf_function_output` named after it in the geometry graph
   and an `sdf_render` in the texture graph. The distinct color index
-  values get the ids of U8. The Graph Mesh is named `<name> SDF` and is
+  values get the ids of R9. The Graph Mesh is named `<name> SDF` and is
   not placed in the scene.
 - D18 A revolution or extrusion profile is imported when it is `sdcircle`,
   `sdbox` or `sdngon`, as erhe's `sdf2d_circle`, `sdf2d_box` and
