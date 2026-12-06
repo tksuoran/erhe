@@ -276,30 +276,21 @@ window closes.
 
 ## State
 
-Next step: E1, pinning `tksuoran/mango` branch `erhe` at `ceea768e`
-(M7: upstream `941e326c`, which carries #60 - #64 and the B7 header
-fix, plus the open #65; every phase M gate passed on its tree). Once
-upstream merges #65, erhe pins upstream `main` instead. The maintainer
-updates a PR branch with a merge commit ("Update branch") at times;
-such a branch is not force-pushed over. The
-user gave a standing OK to force-push `erhe` (and the open PR branches)
-after each upstream merge rebuild. Phase M is done: M1 - M6, R1 and R2. While
-phase E runs, the orchestrator checks the open PRs at each step
-(`gh pr list -R t0rakka/mango`); a merge or a requested change
-rebuilds `erhe` and moves the pin. Upstream squash-merged
-t0rakka/mango#60 (#53), #61 (#54), #62 (#55), #63 (#56) and #64
-(#57) into `main`; open is #65 (#58, approved), from fork branch
-`pr-58-submit-hook` (which the maintainer updated with a merge of
-`main`); the clone's local `erhe-58-submit-hook` tracks it; `erhe-baseline` is
-`erhe-58-submit-hook` plus the local `tests/encode` commits (M0 tools,
-`fileset.py`, the volk, own VMA and `--hook` modes of the check). After
-an upstream merge, the remaining branches are rebased onto the new
-`upstream/main` and force-pushed (the user approved this for the PR
-branches on 2026-12-06).
+Next step: E1, pinning upstream `t0rakka/mango` at `5a5a66e9`. Phase
+M is done: upstream merged all six PRs (#60 - #65, squashed), and
+`main` at `5a5a66e9` has the tree every phase M gate passed on. The
+fork branch `erhe` is no longer needed for the pin. B1 - B6 are
+resolved upstream, and so is the `block_image.hpp` header of B7.
 
-- The fork also holds stale first pushes `erhe-53-cmake-options`,
-  `erhe-54-explicit-sources`, `erhe-55-codec-target`; they can be
-  deleted.
+- The clone's local branch `erhe-baseline` is upstream `main` plus the
+  local `tests/encode` commits (M0 tools, `fileset.py`, the volk, own
+  VMA and `--hook` modes of `mango_encode_check`); G-encode builds from
+  it.
+- The fork holds branches that are no longer needed: the stale first
+  pushes `erhe-53-cmake-options`, `erhe-54-explicit-sources`,
+  `erhe-55-codec-target`, the merged `pr-*` branches and `erhe`. The
+  user gave a standing OK to force-push `erhe` after an upstream change,
+  should a later mango change need an integration branch again.
 - Commits in the mango clone use the repo-local `user.email` of the
   erhe clone; before it was set, the clone had none and git used a
   host-derived address.
