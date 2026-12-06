@@ -276,9 +276,27 @@ window closes.
 
 ## State
 
-Next step: M1. M0 is committed as `f7d518ab` on branch `erhe-baseline`
-of the mango fork clone (based on upstream `9cc6fbfe`, not pushed); M1
-branches from it.
+Next step: M4. M1 - M3 and R1 are done: the CMake stack is open
+upstream as t0rakka/mango#60 (#53), #61 (#54, stacked on #60) and #62
+(#55, stacked on #61), from fork branches `pr-53-cmake-options`,
+`pr-54-explicit-sources`, `pr-55-codec-target`, G-ci green on all
+three. The local branches of the same commits in the clone are
+`erhe-53-cmake-options`, `erhe-54-explicit-sources`,
+`erhe-55-codec-target`; `erhe-baseline` is `erhe-55-codec-target` plus
+the `tests/encode` commits (M0 tools, `fileset.py compare --union` and
+`moved`), which stay local. M4 branches from `erhe-55-codec-target`.
+
+- The fork also holds the first pushes `erhe-53-cmake-options`,
+  `erhe-54-explicit-sources`, `erhe-55-codec-target`, which predate a fix
+  (replacing them would have needed a force push); they can be deleted.
+- Codec target: `mango-vulkan-codec`, option `MANGO_BUILD_VULKAN_CODEC`
+  (default OFF; `MANGO_BUILD_VULKAN` turns it on). A consumer sets
+  `MANGO_BUILD_VULKAN_CODEC ON` and links `mango-vulkan-codec`.
+  `compiler.cpp` includes `GlslangToSpv.h` in the installed or the build
+  tree layout of glslang (`__has_include`). mango skips
+  `find_package(Vulkan)` only when the consumer defines `Vulkan::Vulkan`.
+- `tests/consumer` fetches KhronosGroup/glslang 15.1.0; `tests/encode`
+  fetches the erhe glslang pin.
 
 - M0 outputs, untracked, in the mango work directory `mango_work/`
   beside the mango fork clone: reference bytes
@@ -312,8 +330,9 @@ branches from it.
 - Per-machine facts (mango fork clone, Vulkan SDK, Ninja) are in
   `memory-bank/local/context.md` of the main erhe clone under `mango`;
   a worktree has no `memory-bank/local/`, so read that file there.
-- Unverified: whether the fork's `ci.yml` runs on pushed branches or
-  only on pull requests (G-ci).
+- G-ci: `ci.yml` triggers on pushes and pull requests to `main` /
+  `master` and on `workflow_dispatch`; a pushed step branch is run with
+  `gh workflow run ci.yml -R tksuoran/mango --ref <branch>`.
 - A git command a worktree session runs in the mango clone is a single
   plain `git -C <mango clone> ...`: the session guard refuses command
   substitution, heredocs and chained commands that name another
