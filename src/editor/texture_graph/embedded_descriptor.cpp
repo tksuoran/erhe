@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <string_view>
+#include <unordered_set>
 
 namespace editor {
 
@@ -156,6 +158,13 @@ void replace_all(std::string& text, const std::string_view from, const std::stri
     return result;
 }
 
+// Which text of an item generic_range() reads.
+enum class Generic_text : unsigned int
+{
+    name,       // inputs and parameters
+    output_text // outputs: the text under the item's type key
+};
+
 // The working copy of a shader_model (mmg_convert.py Node_model).
 class Model
 {
@@ -174,12 +183,12 @@ public:
     }
 
     // gen_shader.gd get_generic_range: the first run of items whose text holds '#'.
-    [[nodiscard]] static auto generic_range(const std::vector<json>& items, const bool outputs) -> std::pair<int, int>
+    [[nodiscard]] static auto generic_range(const std::vector<json>& items, const Generic_text generic_text) -> std::pair<int, int>
     {
         int first = -1;
         int last  = -1;
         for (std::size_t i = 0, end = items.size(); i < end; ++i) {
-            const std::string text = outputs ? output_text(items[i]) : string_member(items[i], "name");
+            const std::string text = (generic_text == Generic_text::output_text) ? output_text(items[i]) : string_member(items[i], "name");
             if (text.find('#') != std::string::npos) {
                 if (first == -1) {
                     first = static_cast<int>(i);
@@ -198,9 +207,9 @@ public:
 
     void expand_generic()
     {
-        const std::pair<int, int> input_range     = generic_range(inputs, false);
-        const std::pair<int, int> parameter_range = generic_range(parameters, false);
-        const std::pair<int, int> output_range    = generic_range(outputs, true);
+        const std::pair<int, int> input_range     = generic_range(inputs, Generic_text::name);
+        const std::pair<int, int> parameter_range = generic_range(parameters, Generic_text::name);
+        const std::pair<int, int> output_range    = generic_range(outputs, Generic_text::output_text);
         if ((input_range.first == -1) && (parameter_range.first == -1)) {
             return;
         }
@@ -483,6 +492,32 @@ public:
     return {};
 }
 
+// An input or parameter name goes into GLSL identifiers (p_<genname>_<name>) and keys the node's values.
+[[nodiscard]] auto is_identifier(const std::string_view name) -> bool
+{
+    if (name.empty() || (std::isdigit(static_cast<unsigned char>(name.front())) != 0)) {
+        return false;
+    }
+    return std::all_of(name.begin(), name.end(), [](const char c) {
+        return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_');
+    });
+}
+
+// Refuses a name that is no identifier or that an earlier input or parameter holds ($a and $a(uv) resolve inputs first).
+template <typename T>
+[[nodiscard]] auto check_item_names(const std::vector<T>& items, const std::string_view what, std::unordered_set<std::string_view>& seen) -> std::string
+{
+    for (const T& item : items) {
+        if (!is_identifier(item.name)) {
+            return fmt::format("{} name '{}' is not an identifier (a letter or _, then letters, digits or _)", what, item.name);
+        }
+        if (!seen.insert(item.name).second) {
+            return fmt::format("the {} name '{}' is taken by an earlier input or parameter", what, item.name);
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] auto check_name(const std::string_view name) -> std::string
 {
     if (name.empty()) {
@@ -608,6 +643,14 @@ auto make_embedded_descriptor(const std::string_view name, const json& shader_no
         if (std::string reason = read_parameter(item, instance_values, descriptor); !reason.empty()) {
             return refused(name, std::move(reason));
         }
+    }
+    std::unordered_set<std::string_view> item_names;
+    item_names.reserve(descriptor.inputs.size() + descriptor.parameters.size());
+    if (std::string reason = check_item_names(descriptor.inputs, "input", item_names); !reason.empty()) {
+        return refused(name, std::move(reason));
+    }
+    if (std::string reason = check_item_names(descriptor.parameters, "parameter", item_names); !reason.empty()) {
+        return refused(name, std::move(reason));
     }
     for (const json& item : model.outputs) {
         const std::string type_name = string_member(item, "type");

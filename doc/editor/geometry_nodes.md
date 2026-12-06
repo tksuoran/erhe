@@ -776,9 +776,11 @@ object or none, the Graph Mesh queues `Graph_mesh_sdf_function_message
 on the evaluation worker and published and read on the main thread. A Graph
 Mesh in a scene's content library evaluates when it is loaded or edited,
 whether or not a scene node uses it or the window is open.
-`get_graph_meshes` (MCP) reports `sdf_function_outputs` and
-`sdf_function_output_revision`. A Graph Mesh that enters a host (also by
-undo) queues the message again for each published name.
+`get_graph_meshes` (MCP) reports `sdf_function_outputs`,
+`sdf_function_output_revision` and `baked_material` (the name of the
+material of the bake, or empty). A Graph Mesh that enters a host (also by
+undo) or whose rename is committed (also by undo) queues the message again
+for each published name (`Graph_mesh::announce_sdf_function_outputs()`).
 
 ### Raymarched SDF shading
 

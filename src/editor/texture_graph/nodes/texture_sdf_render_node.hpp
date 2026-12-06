@@ -59,8 +59,8 @@ public:
 
 private:
     void subscribe();
-    // Finds the named Graph Mesh in the hosting scene's library; main thread.
-    void resolve();
+    // The held Graph Mesh, else the named one of the hosting scene's library; main thread.
+    [[nodiscard]] auto resolve() -> std::shared_ptr<Graph_mesh>;
     // Emits m_function; a new source builds a new descriptor, the same source keeps it.
     void update_program();
     // Drops the Graph Mesh (keeping its current name), the function and the program.
@@ -75,7 +75,7 @@ private:
     std::vector<erhe::texgen::Parameter_value>                       m_parameter_values; // parallel to sdf_render_parameters()
     std::string                                                      m_name_suffix;
     std::string                                                      m_slot_uniform_name;
-    std::shared_ptr<Graph_mesh>                                      m_graph_mesh;
+    std::weak_ptr<Graph_mesh>                                        m_graph_mesh; // weak: its output material may sample this graph
     std::shared_ptr<const erhe::sdf::Sdf_function>                   m_function;
     std::shared_ptr<const Sdf_render_program>                        m_program;
     std::vector<std::array<float, 4>>                                m_slots;

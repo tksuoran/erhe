@@ -50,6 +50,7 @@ target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 target_link_libraries(${_target}
     PRIVATE
+        erhe::hash
         erhe::sdf
         erhe::texgen
         fmt::fmt

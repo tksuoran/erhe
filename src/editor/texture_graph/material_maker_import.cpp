@@ -4,6 +4,7 @@
 #include "texture_graph/embedded_descriptor.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
+#include "erhe_hash/content_hash.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_texgen/node_descriptor.hpp"
 #include "erhe_texgen/value_type.hpp"
@@ -1919,40 +1920,28 @@ private:
     }
 
     // D9: the node's shader_model becomes a descriptor the graph owns; the node then imports as any descriptor node.
+    // The name is a hash of the source, so one model has one name in every graph and a paste between graphs merges.
     void convert_inline_shader(Mm_node& node)
     {
-        std::string base = "mm_inline_";
-        for (const char c : node.name) {
-            const bool plain = (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_') || (c == '-') || (c == '.');
-            base.push_back(plain ? c : '_');
+        const Embedded_descriptor_result probe = make_embedded_descriptor("mm_inline", *node.json);
+        if (!probe.embedded) {
+            leave_out(node, Material_maker_left_out_reason::inline_shader, std::string{probe.refusal});
+            return;
         }
-        if (base.size() > (embedded_descriptor_max_name_bytes - 16)) {
-            base.resize(embedded_descriptor_max_name_bytes - 16);
-        }
-        std::string name = base;
-        for (int suffix = 2; m_embedded.find(name); ++suffix) {
-            name = fmt::format("{}_{}", base, suffix);
-        }
+        const std::string source = probe.embedded->source.dump();
+        const std::string hash   = erhe::hash::Xxh3_128_hasher::hash(std::as_bytes(std::span{source.data(), source.size()})).to_hex();
+        const std::string name   = "mm_inline_" + hash.substr(0, 16);
         const Embedded_descriptor_result made = make_embedded_descriptor(name, *node.json);
         if (!made.embedded) {
             leave_out(node, Material_maker_left_out_reason::inline_shader, std::string{made.refusal});
             return;
         }
         // An identical shader model shares the entry of the first node that had it.
-        std::shared_ptr<const Embedded_descriptor> shared;
-        for (const std::shared_ptr<const Embedded_descriptor>& held : m_embedded.get_entries()) {
-            if (held->source == made.embedded->source) {
-                shared = held;
-                break;
-            }
-        }
+        std::string refusal;
+        const std::shared_ptr<const Embedded_descriptor> shared = m_embedded.add(made.embedded, refusal);
         if (!shared) {
-            std::string refusal;
-            shared = m_embedded.add(made.embedded, refusal);
-            if (!shared) {
-                leave_out(node, Material_maker_left_out_reason::inline_shader, std::move(refusal));
-                return;
-            }
+            leave_out(node, Material_maker_left_out_reason::inline_shader, std::move(refusal));
+            return;
         }
         convert_typed(node, shared.get());
     }

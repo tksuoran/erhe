@@ -236,8 +236,9 @@ void Texture_sdf_render_node::on_sdf_function(Graph_mesh_sdf_function_message& m
     if (!graph_mesh) {
         return;
     }
-    if (m_graph_mesh) {
-        if (graph_mesh != m_graph_mesh) {
+    const std::shared_ptr<Graph_mesh> held = m_graph_mesh.lock();
+    if (held) {
+        if (graph_mesh != held) {
             return;
         }
     } else {
@@ -258,7 +259,8 @@ void Texture_sdf_render_node::on_sdf_function(Graph_mesh_sdf_function_message& m
 
 void Texture_sdf_render_node::on_items_removed(Items_removed_message& message)
 {
-    if (m_graph_mesh && message.removed->lookup.contains(m_graph_mesh.get())) {
+    const std::shared_ptr<Graph_mesh> held = m_graph_mesh.lock();
+    if (held && message.removed->lookup.contains(held.get())) {
         release();
         mark_dirty();
     }
@@ -266,8 +268,8 @@ void Texture_sdf_render_node::on_items_removed(Items_removed_message& message)
 
 void Texture_sdf_render_node::release()
 {
-    if (m_graph_mesh) {
-        m_graph_mesh_name = m_graph_mesh->get_name(); // the current name (a rename follows), so it resolves again
+    if (const std::shared_ptr<Graph_mesh> held = m_graph_mesh.lock(); held) {
+        m_graph_mesh_name = held->get_name(); // the current name (a rename follows), so it resolves again
     }
     m_graph_mesh.reset();
     m_function.reset();
@@ -286,28 +288,32 @@ void Texture_sdf_render_node::on_removed_from_graph()
     m_preview_texture.reset();
 }
 
-void Texture_sdf_render_node::resolve()
+auto Texture_sdf_render_node::resolve() -> std::shared_ptr<Graph_mesh>
 {
-    if (m_graph_mesh || m_graph_mesh_name.empty() || (m_context.app_scenes == nullptr)) {
-        return;
+    if (std::shared_ptr<Graph_mesh> held = m_graph_mesh.lock(); held) {
+        return held;
+    }
+    if (m_graph_mesh_name.empty() || (m_context.app_scenes == nullptr)) {
+        return {};
     }
     // Only the hosting scene's library, and only while that scene is open (doc/editor/coding_rules.md).
     erhe::Item_host* const host = get_item_host();
     if ((host == nullptr) || !m_context.app_scenes->is_host_registered(host)) {
-        return;
+        return {};
     }
     const std::shared_ptr<Scene_root> scene_root = get_hosting_scene_root(this);
     const std::shared_ptr<Content_library> library = scene_root ? scene_root->get_content_library() : std::shared_ptr<Content_library>{};
     if (!library) {
-        return;
+        return {};
     }
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
     for (const std::shared_ptr<Graph_mesh>& graph_mesh : library->get_all<Graph_mesh>()) {
         if (graph_mesh->get_name() == m_graph_mesh_name) {
             m_graph_mesh = graph_mesh;
-            return;
+            return graph_mesh;
         }
     }
+    return {};
 }
 
 void Texture_sdf_render_node::set_missing(std::string&& error)
@@ -367,15 +373,15 @@ void Texture_sdf_render_node::update_program()
 void Texture_sdf_render_node::evaluate(Texture_graph&)
 {
     subscribe();
-    resolve();
-    if (m_graph_mesh_name.empty()) {
+    const std::shared_ptr<Graph_mesh> graph_mesh = resolve();
+    if (m_graph_mesh_name.empty() && !graph_mesh) {
         set_missing("no Graph Mesh");
-    } else if (!m_graph_mesh) {
+    } else if (!graph_mesh) {
         set_missing(fmt::format("the scene's library has no Graph Mesh '{}'", m_graph_mesh_name));
     } else {
-        const std::shared_ptr<const erhe::sdf::Sdf_function> function = m_graph_mesh->get_sdf_function_output(m_output_name);
+        const std::shared_ptr<const erhe::sdf::Sdf_function> function = graph_mesh->get_sdf_function_output(m_output_name);
         if (!function) {
-            set_missing(fmt::format("Graph Mesh '{}' publishes no function '{}'", m_graph_mesh->get_name(), m_output_name));
+            set_missing(fmt::format("Graph Mesh '{}' publishes no function '{}'", graph_mesh->get_name(), m_output_name));
         } else if (function != m_function) {
             m_function = function;
             update_program();
@@ -383,7 +389,7 @@ void Texture_sdf_render_node::evaluate(Texture_graph&)
     }
 
     // Without a program the outputs have no producer: links from them read as unconnected.
-    const std::vector<erhe::texgen::Value_type> types{
+    static constexpr std::array<erhe::texgen::Value_type, 3> types{
         erhe::texgen::Value_type::grayscale, erhe::texgen::Value_type::rgb, erhe::texgen::Value_type::grayscale
     };
     for (std::size_t i = 0, end = types.size(); i < end; ++i) {
@@ -409,7 +415,7 @@ void Texture_sdf_render_node::imgui()
         return;
     }
     ImGui::TextUnformatted("Graph Mesh");
-    std::shared_ptr<Graph_mesh> selected = m_graph_mesh;
+    std::shared_ptr<Graph_mesh> selected = m_graph_mesh.lock();
     ImGui::SetNextItemWidth(160.0f * content_scale());
     if (library->combo<Graph_mesh>(m_context, "##graph_mesh", selected, true)) {
         m_graph_mesh_name = selected ? selected->get_name() : std::string{};
@@ -441,7 +447,8 @@ void Texture_sdf_render_node::imgui()
 void Texture_sdf_render_node::write_parameters(nlohmann::json& out) const
 {
     // The name is the Graph Mesh's key in the scene's library: its current name (a rename follows), or the missing one's.
-    out["graph_mesh"] = m_graph_mesh ? m_graph_mesh->get_name() : m_graph_mesh_name;
+    const std::shared_ptr<Graph_mesh> held = m_graph_mesh.lock();
+    out["graph_mesh"] = held ? held->get_name() : m_graph_mesh_name;
     out["output"]     = m_output_name;
     const std::vector<erhe::texgen::Parameter_descriptor>& parameters = sdf_render_parameters();
     for (std::size_t i = 0, end = parameters.size(); i < end; ++i) {
@@ -457,7 +464,8 @@ void Texture_sdf_render_node::read_parameters(const nlohmann::json& in)
 {
     if (in.contains("graph_mesh") && in["graph_mesh"].is_string()) {
         const std::string name = in["graph_mesh"].get<std::string>();
-        const std::string current = m_graph_mesh ? m_graph_mesh->get_name() : m_graph_mesh_name;
+        const std::shared_ptr<Graph_mesh> held = m_graph_mesh.lock();
+        const std::string current = held ? held->get_name() : m_graph_mesh_name;
         if (name != current) {
             m_graph_mesh_name = name;
             m_graph_mesh.reset(); // resolved in the next evaluation, on the main thread
@@ -496,7 +504,7 @@ auto Texture_sdf_render_node::get_error() const -> const std::string&
 
 auto Texture_sdf_render_node::is_graph_mesh_resolved() const -> bool
 {
-    return static_cast<bool>(m_graph_mesh);
+    return !m_graph_mesh.expired();
 }
 
 auto Texture_sdf_render_node::get_source_hash() const -> std::uint64_t

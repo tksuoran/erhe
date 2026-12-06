@@ -127,6 +127,10 @@ public:
     // message for each name it publishes, so a renderer that dropped it on removal resolves it again.
     void set_item_host(erhe::Item_host* item_host) override;
 
+    // Main thread: queues the message for each name it publishes; on entering a host and on a
+    // committed rename (App_context::on_item_property_changed()), so a renderer waiting for the name resolves it.
+    void announce_sdf_function_outputs();
+
     // Per-node mesh preview thumbnails are an editor-global setting now
     // (Editor_settings_config::graph_node_previews); see
     // Geometry_graph_window::set_node_previews_enabled.

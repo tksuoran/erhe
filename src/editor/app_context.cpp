@@ -4,6 +4,7 @@
 #include "app_scenes.hpp"
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
+#include "geometry_graph/graph_mesh.hpp"
 #include "level/kit_layout.hpp"
 #include "level/kit_piece.hpp"
 #include "level/level_kits.hpp"
@@ -76,6 +77,13 @@ void App_context::on_item_property_changed(erhe::Item_base& item, const erhe::pr
     if ((app_message_bus != nullptr) && is_kit_layout_property(property)) {
         const erhe::scene::Node* const layout = dynamic_cast<const erhe::scene::Node*>(&item);
         app_message_bus->kit_layout_changed.queue_message(Kit_layout_changed_message{.node_id = (layout != nullptr) ? static_cast<uint64_t>(layout->get_id()) : 0});
+    }
+
+    // A Graph Mesh renamed to the name an sdf_render node waits for: its publications are announced again.
+    if (&property == &erhe::Item_base::name_property.get()) {
+        if (Graph_mesh* const graph_mesh = dynamic_cast<Graph_mesh*>(&item); graph_mesh != nullptr) {
+            graph_mesh->announce_sdf_function_outputs();
+        }
     }
 
     // A raw write of a piece record (a developer-mode row, set_item_property) or a connector switch: the connector frames are read again.

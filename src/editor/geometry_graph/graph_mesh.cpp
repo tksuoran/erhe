@@ -159,10 +159,17 @@ void Graph_mesh::set_item_host(erhe::Item_host* const item_host)
 {
     const bool arrives = (get_item_host() == nullptr) && (item_host != nullptr);
     Graph_asset<Graph_mesh, Geometry_graph, Geometry_graph_node>::set_item_host(item_host);
-    if (!arrives || (m_sdf_function_message_bus == nullptr)) {
+    if (arrives) {
+        announce_sdf_function_outputs();
+    }
+}
+
+void Graph_mesh::announce_sdf_function_outputs()
+{
+    // The publications are main-thread state; only a Graph Mesh that published has the bus.
+    if (m_sdf_function_message_bus == nullptr) {
         return;
     }
-    // The publications are main-thread state; only a Graph Mesh that published has the bus.
     const std::shared_ptr<Graph_mesh> self = std::static_pointer_cast<Graph_mesh>(shared_from_this());
     for (const Graph_mesh_sdf_function_output& entry : m_sdf_function_outputs) {
         m_sdf_function_message_bus->graph_mesh_sdf_function.queue_message(

@@ -35,6 +35,33 @@ auto write_embedded_descriptors_json(const std::vector<std::shared_ptr<Texture_g
     return descriptors;
 }
 
+auto make_live_embedded_descriptors(
+    const Graph_texture&             graph_texture,
+    const Unused_embedded_descriptors unused,
+    Embedded_descriptor_table&       out_table,
+    std::string&                     out_refusal
+) -> bool
+{
+    out_table = Embedded_descriptor_table{};
+    for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
+        const Texture_descriptor_node* descriptor_node = dynamic_cast<const Texture_descriptor_node*>(node.get());
+        if ((descriptor_node == nullptr) || !descriptor_node->get_embedded_descriptor()) {
+            continue;
+        }
+        if (!out_table.add(descriptor_node->get_embedded_descriptor(), out_refusal)) {
+            return false;
+        }
+    }
+    if (unused == Unused_embedded_descriptors::keep) {
+        for (const std::shared_ptr<const Embedded_descriptor>& entry : graph_texture.get_embedded_descriptors().get_entries()) {
+            if (!out_table.find(entry->name)) {
+                static_cast<void>(out_table.add(entry, out_refusal));
+            }
+        }
+    }
+    return true;
+}
+
 auto write_graph_texture_graph(Graph_texture& graph_texture) -> nlohmann::json
 {
     nlohmann::json root = write_graph_asset_json<Texture_graph_node>(graph_texture.nodes(), graph_texture.graph());

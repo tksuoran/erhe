@@ -179,6 +179,46 @@ TEST(Embedded_descriptor, limits_refused_with_reason)
     EXPECT_NE(make_embedded_descriptor(std::string(embedded_descriptor_max_name_bytes + 1, 'a'), shader_node()).refusal.find("over"), std::string::npos);
 }
 
+TEST(Embedded_descriptor, item_names_refused_with_reason)
+{
+    {
+        // Two parameters of different kinds under one name would reach Compose_node::set_color("a") on a float.
+        json node = shader_node();
+        node["shader_model"]["parameters"][0]["name"] = "tint";
+        EXPECT_NE(refusal_of(node).find("the parameter name 'tint' is taken"), std::string::npos) << refusal_of(node);
+    }
+    {
+        json node = shader_node();
+        node["shader_model"]["inputs"][2]["name"] = "mask";
+        EXPECT_NE(refusal_of(node).find("the input name 'mask' is taken"), std::string::npos) << refusal_of(node);
+    }
+    for (const char* bad : {"a b", "a;}", "1st", "", "x-y", "p.q"}) {
+        json node = shader_node();
+        node["shader_model"]["parameters"][0]["name"] = bad;
+        EXPECT_NE(refusal_of(node).find("parameter name '" + std::string{bad} + "' is not an identifier"), std::string::npos) << bad;
+    }
+    for (const char* bad : {"in put", "m)ask", "9"}) {
+        json node = shader_node();
+        node["shader_model"]["inputs"][1]["name"] = bad;
+        EXPECT_NE(refusal_of(node).find("input name '" + std::string{bad} + "' is not an identifier"), std::string::npos) << bad;
+    }
+    {
+        // $amount would resolve to the input, so an input and a parameter do not share a name either.
+        json node = shader_node();
+        node["shader_model"]["inputs"][1]["name"] = "amount";
+        EXPECT_NE(refusal_of(node).find("the parameter name 'amount' is taken"), std::string::npos) << refusal_of(node);
+    }
+    {
+        // The graph JSON form refuses the entry, so the graph load fails instead of aborting.
+        json entry = shader_node();
+        entry["shader_model"]["parameters"][2]["name"] = "amount";
+        entry["name"] = "dup";
+        Embedded_descriptor_table table;
+        EXPECT_NE(table.read_json(json::array({entry})).find("the parameter name 'amount' is taken"), std::string::npos);
+        EXPECT_TRUE(table.get_entries().empty());
+    }
+}
+
 TEST(Embedded_descriptor, graph_json_roundtrip)
 {
     const Embedded_descriptor_result result = make_embedded_descriptor("G/inline_node", shader_node());

@@ -318,12 +318,37 @@ TEST(Material_maker_import, inline_shader_nodes)
     ASSERT_TRUE(result.error.empty()) << result.error;
     expect_loadable(result.texture_graph, "inline");
     EXPECT_TRUE(result.report.left_out.empty());
-    // Two nodes with one shader model share one descriptor, named from the first node.
+    // Two nodes with one shader model share one descriptor, named by a hash of its source.
     ASSERT_TRUE(result.texture_graph.contains("descriptors"));
     ASSERT_EQ(result.texture_graph.at("descriptors").size(), 1u);
-    EXPECT_EQ(result.texture_graph.at("descriptors")[0].at("name"), "mm_inline_inline_a");
-    EXPECT_EQ(count_type(result.texture_graph, "mm_inline_inline_a"), 2);
-    const int inline_node = find_node(result.texture_graph, "mm_inline_inline_a", 0, 0);
+    const std::string inline_name = result.texture_graph.at("descriptors")[0].at("name").get<std::string>();
+    ASSERT_EQ(inline_name.size(), std::string_view{"mm_inline_"}.size() + 16u) << inline_name;
+    EXPECT_EQ(inline_name.rfind("mm_inline_", 0), 0u) << inline_name;
+    EXPECT_EQ(inline_name.find_first_not_of("0123456789abcdef", std::string_view{"mm_inline_"}.size()), std::string::npos) << inline_name;
+    EXPECT_EQ(count_type(result.texture_graph, inline_name), 2);
+
+    // The name follows the source, not the node or the file: the same model in another graph gets the same name.
+    nlohmann::json renamed = nlohmann::json::parse(read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / "inline.ptex"));
+    for (nlohmann::json& node : renamed.at("nodes")) {
+        if (node.value("name", std::string{}) == "inline_a") {
+            node["name"] = "shader_1";
+        }
+    }
+    const Material_maker_import_result other_file = import_json(renamed.dump());
+    ASSERT_TRUE(other_file.error.empty()) << other_file.error;
+    ASSERT_EQ(other_file.texture_graph.at("descriptors").size(), 1u);
+    EXPECT_EQ(other_file.texture_graph.at("descriptors")[0].at("name"), inline_name);
+    for (nlohmann::json& node : renamed.at("nodes")) {
+        if (node.value("name", std::string{}) == "shader_1") {
+            node["shader_model"]["code"] = "float $(name_uv)_changed = 0.0;";
+        }
+    }
+    const Material_maker_import_result other_model = import_json(renamed.dump());
+    ASSERT_TRUE(other_model.error.empty()) << other_model.error;
+    ASSERT_EQ(other_model.texture_graph.at("descriptors").size(), 2u);
+    EXPECT_NE(other_model.texture_graph.at("descriptors")[0].at("name"), other_model.texture_graph.at("descriptors")[1].at("name"));
+
+    const int inline_node = find_node(result.texture_graph, inline_name, 0, 0);
     ASSERT_GE(inline_node, 0);
     EXPECT_EQ(parameters_of(result.texture_graph, inline_node).at("gain"), 0.75);
     const int material = find_node(result.texture_graph, "material_output", 400, 0);

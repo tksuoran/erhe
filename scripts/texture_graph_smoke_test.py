@@ -2996,6 +2996,8 @@ def section_export_pending_render():
 
 
 SDF_RENDER_MESH = "SDF Render Mesh"
+SDF_LOOP_MATERIAL = "SDF Loop Material"
+SDF_RENAMED_MESH = "SDF Renamed Mesh"
 
 
 def sdf_render_entry(node_id):
@@ -3007,11 +3009,16 @@ def geometry(tool, args):
     return call(tool, args)
 
 
-def graph_mesh_publications(scene):
+def graph_mesh_entry(scene):
     for entry in call("get_graph_meshes", {"scene_name": scene}).get("graph_meshes", []):
         if entry["name"] == SDF_RENDER_MESH:
-            return {output["name"] for output in entry.get("sdf_function_outputs", [])}
+            return entry
     return None
+
+
+def graph_mesh_publications(scene):
+    entry = graph_mesh_entry(scene)
+    return None if (entry is None) else {output["name"] for output in entry.get("sdf_function_outputs", [])}
 
 
 def wait_publication(scene, condition, timeout_s=120.0):
@@ -3055,7 +3062,8 @@ def section_sdf_render():
     """sdf_render renders a function a Graph Mesh publishes (doc/editor/texture_graph.md "SDF render node"):
     the height of a sphere against its analytic value, a float edit in the geometry graph changes the image
     with no new program, a topology edit re-emits, two functions in one program, removal and undo of the
-    node and of the Graph Mesh, and a scene close that leaves nothing alive."""
+    node and of the Graph Mesh, a rename to the wanted name, and a scene close that leaves nothing alive,
+    also with a Graph Mesh -> material -> Graph Texture -> sdf_render -> Graph Mesh loop."""
     S = "sdf-render"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     before = {scene["name"] for scene in call("list_scenes")["scenes"]}
@@ -3183,6 +3191,42 @@ def section_sdf_render():
     center = sdf_render_center(r1, "sdf_render_undo.png")
     check(S, "after the undo the box renders again", abs(center - 64) <= 3, f"center={center}")
 
+    # A Graph Mesh renamed to the name a node waits for resolves with no publication change; the held one follows.
+    r3 = add_node("sdf_render")["id"]
+    set_param(r3, {"graph_mesh": SDF_RENAMED_MESH, "output": "shape"})
+    entry3 = wait_sdf_render(r3, lambda e: e.get("state") == "missing")
+    check(S, "a node waiting for another name is missing", entry3.get("state") == "missing", str(entry3))
+    mesh_id = (graph_mesh_entry(scene) or {}).get("id")
+    mutate("set_item_property", {"scene_name": scene, "item_id": mesh_id, "property": "name", "value": SDF_RENAMED_MESH})
+    entry3 = wait_sdf_render(r3, lambda e: e.get("state") == "rendering")
+    check(S, "renaming the Graph Mesh to the wanted name resolves the waiting node", entry3.get("state") == "rendering", str(entry3))
+    check(S, "the node holding the Graph Mesh follows the rename", params_of(r1).get("graph_mesh") == SDF_RENAMED_MESH, str(params_of(r1)))
+    mutate("set_item_property", {"scene_name": scene, "item_id": mesh_id, "property": "name", "value": SDF_RENDER_MESH})
+    wait_frames(2)
+    check(S, "renamed back, the nodes follow", (params_of(r1).get("graph_mesh") == SDF_RENDER_MESH) and (params_of(r3).get("graph_mesh") == SDF_RENDER_MESH),
+          f"{params_of(r1)} {params_of(r3)}")
+
+    # A Graph Mesh -> material -> Graph Texture -> sdf_render -> Graph Mesh loop: the close below frees it.
+    mutate("create_material", {"scene_name": scene, "name": SDF_LOOP_MATERIAL})
+    bound = mutate("set_material_texture_source",
+                   {"material_name": SDF_LOOP_MATERIAL, "slot": "base_color", "graph_texture": "SDF Render Texture", "scene_name": scene})
+    check(S, "the loop material samples the SDF Render Texture", bool(bound) and bound.get("bound"), str(bound))
+    call("set_geometry_graph_target", {"graph_mesh": SDF_RENDER_MESH, "scene_name": scene})
+    loop_box = geometry("geometry_graph_add_node", {"type": "box"})["id"]
+    loop_output = geometry("geometry_graph_add_node", {"type": "output"})["id"]
+    geometry("geometry_graph_set_parameter", {"node_id": loop_output, "parameters": {"material": SDF_LOOP_MATERIAL}})
+    geometry("geometry_graph_connect", {"source_node_id": loop_box, "source_slot": 0, "sink_node_id": loop_output, "sink_slot": 0})
+    call("get_geometry_graph", timeout=600)
+    deadline = time.monotonic() + 120.0
+    baked = graph_mesh_entry(scene)
+    while ((baked or {}).get("baked_material") != SDF_LOOP_MATERIAL) and (time.monotonic() < deadline):
+        wait_frames(1)
+        baked = graph_mesh_entry(scene)
+    check(S, "the Graph Mesh bakes with the loop material", (baked or {}).get("baked_material") == SDF_LOOP_MATERIAL, str(baked))
+    call("set_texture_graph_target", {"graph_texture": "SDF Render Texture", "scene_name": scene})
+    entry = wait_sdf_render(r1, lambda e: (e.get("state") == "rendering") and e.get("graph_mesh_resolved"))
+    check(S, "the node in the loop holds the Graph Mesh", (entry.get("state") == "rendering") and entry.get("graph_mesh_resolved"), str(entry))
+
     leaks_before = log_count("scene-close leak")
     released_before = log_count("tracked items of closed scene")
     check(S, "close_scene closes the scene", close_scene_and_wait(scene))
@@ -3190,6 +3234,9 @@ def section_sdf_render():
     while (log_count("tracked items of closed scene") == released_before) and (log_count("scene-close leak") == leaks_before) and (time.monotonic() < deadline):
         wait_frames(10)
     leak_lines = [line for line in LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines() if "scene-close leak" in line]
+    new_leaks = leak_lines[leaks_before:]
+    check(S, "the loop's Graph Mesh and Graph Texture do not survive the close",
+          not any(("Graph_mesh" in line) or ("Graph_texture" in line) for line in new_leaks), "\n".join(new_leaks[-5:]))
     check(S, "the scene close leaves no item alive", log_count("scene-close leak") == leaks_before, "\n".join(leak_lines[-5:]))
     check(S, "the leak watchdog reports all released", log_count("tracked items of closed scene") > released_before)
 

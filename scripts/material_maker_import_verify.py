@@ -22,11 +22,15 @@ ones named by --only-<group>):
   node, exports an image of it, is copied into a second Graph Texture
   (texture_graph_clipboard), survives undo and redo of the paste, and
   keeps both graphs' descriptors and nodes through a .glb save and load; the
-  node pasted into a USD scene keeps them through a .usda save and load.
+  node pasted into a USD scene keeps them through a .usda save and load. A
+  paste of a different descriptor under a name a live node uses is
+  refused, and succeeds once that node is deleted.
 - inline: a graph with inline shader nodes (inline.ptex: two nodes of one
   shader model, one node of another file; inline_bad.ptex: GLSL that does
   not compile) imports with the node of its own type and the graph owning
-  one shared descriptor; the channel images exported with
+  one shared descriptor named by its source hash; a node pastes into a
+  graph imported from a file whose same-named node has another model; the
+  channel images exported with
   texture_graph_export_material have content, and the descriptor survives
   a .glb save and load. With the bad GLSL the node still imports, the
   export of the channel that needs it fails with the compile error, and
@@ -415,6 +419,49 @@ def export_material_images(editor, reply, out_dir):
     return {os.path.basename(path): distinct_colors(path) for path in export.get("files", [])}
 
 
+def run_paste_unused_descriptor(editor, work_dir):
+    """A descriptor no live node uses (its nodes deleted) does not block a paste of another one of its name."""
+    scene = editor.new_scene()
+    editor.import_ptex(scene, fixture("basic"), name="PasteA")
+    editor.import_ptex(scene, fixture("basic"), name="PasteB")
+    gltf_path = os.path.join(work_dir, "paste_unused.gltf")
+    editor.save(scene, gltf_path)
+    editor.close(scene)
+    with open(gltf_path, "r", encoding="utf-8") as handle:
+        gltf = json.load(handle)
+    graph_textures = find_key(gltf, "graph_textures") or []
+    variant = json.loads(json.dumps(EMBEDDED_DESCRIPTOR))
+    variant["shader_model"]["parameters"][0]["default"] = 1.5
+    for name, descriptor in (("PasteA", EMBEDDED_DESCRIPTOR), ("PasteB", variant)):
+        entry = next((g for g in graph_textures if g.get("name") == name), None)
+        if not check(f"paste unused: the saved .gltf carries '{name}'", entry is not None):
+            return
+        entry["graph"]["descriptors"] = [descriptor]
+        entry["graph"]["nodes"].append({"type": EMBEDDED_TYPE, "parameters": {"gain": 0.5}, "x": 0.0, "y": -400.0})
+    with open(gltf_path, "w", encoding="utf-8") as handle:
+        json.dump(gltf, handle)
+    loaded = editor.load(gltf_path)
+    source = next((n for n in texture_graph_nodes(editor, loaded, "PasteA") if n.get("type") == EMBEDDED_TYPE), None)
+    if not check("paste unused: 'PasteA' shows its embedded node", source is not None):
+        editor.close(loaded)
+        return
+    editor.call("texture_graph_clipboard", {"action": "copy", "node_ids": [source["id"]]})
+    held = next((n for n in texture_graph_nodes(editor, loaded, "PasteB") if n.get("type") == EMBEDDED_TYPE), None)
+    if not check("paste unused: 'PasteB' shows its embedded node", held is not None):
+        editor.close(loaded)
+        return
+    error = editor.refusal("texture_graph_clipboard", {"action": "paste", "position": [0.0, 0.0]})
+    check("paste unused: a different descriptor under a name a live node uses is refused", error is not None, str(error))
+    editor.call("texture_graph_remove_node", {"node_id": held["id"]})
+    editor.wait_idle()
+    pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [0.0, 0.0]})
+    editor.wait_idle()
+    target = editor.graph_textures(loaded).get("PasteB", {})
+    check("paste unused: with the user's node deleted the paste succeeds",
+          (len(pasted.get("node_ids", [])) == 1) and (target.get("embedded_descriptors") == [EMBEDDED_TYPE]), json.dumps(target)[:300])
+    editor.close(loaded)
+
+
 def run_inline(editor, work_dir):
     scene = editor.new_scene()
     reply = editor.import_ptex(scene, fixture("inline"), name="Inline")
@@ -422,12 +469,37 @@ def run_inline(editor, work_dir):
           json.dumps(reply["report"]["left_out"])[:200])
     graph = editor.node_graph(scene, "Inline")
     types = [n.get("type") for n in (graph or {"nodes": []})["nodes"]]
-    check("inline: both inline nodes are in the graph with their own type", types.count("mm_inline_inline_a") == 2, str(types))
-    descriptors = editor.graph_textures(scene).get("Inline", {}).get("embedded_descriptors")
-    check("inline: the graph owns one descriptor, shared by both nodes", descriptors == ["mm_inline_inline_a"], json.dumps(descriptors))
+    descriptors = editor.graph_textures(scene).get("Inline", {}).get("embedded_descriptors") or []
+    inline_type = descriptors[0] if len(descriptors) == 1 else None
+    check("inline: the graph owns one descriptor, shared by both nodes, named by its source hash",
+          (inline_type is not None) and re.fullmatch(r"mm_inline_[0-9a-f]{16}", inline_type) is not None, json.dumps(descriptors))
+    check("inline: both inline nodes are in the graph with their own type", types.count(inline_type) == 2, str(types))
+
     images = export_material_images(editor, reply, os.path.join(work_dir, "inline_images"))
     check("inline: the exported channel images have content", len(images) > 0 and all(c > 1 for c in images.values()), json.dumps(images))
     check("inline: the albedo of the inline node is exported", any("albedo" in name.lower() for name in images), json.dumps(images))
+
+    # Another file whose node of the same name has another model: a node copied across pastes, the shared model merging.
+    other = read_ptex(fixture("inline"))
+    for node in other["nodes"]:
+        if node.get("name") == "inline_a":
+            node["shader_model"]["code"] = "float $(name_uv)_changed = 0.0;"
+    other_path = os.path.join(work_dir, "inline_other.ptex")
+    with open(other_path, "w", encoding="utf-8") as handle:
+        json.dump(other, handle)
+    editor.import_ptex(scene, other_path, name="InlineOther")
+    other_descriptors = editor.graph_textures(scene).get("InlineOther", {}).get("embedded_descriptors") or []
+    check("inline: a node of the same name with another model gets another descriptor name",
+          (len(other_descriptors) == 2) and (inline_type in other_descriptors), json.dumps(other_descriptors))
+    source = next((n for n in texture_graph_nodes(editor, scene, "Inline") if n.get("type") == inline_type), None)
+    if check("inline: the window shows an inline node", source is not None):
+        editor.call("texture_graph_clipboard", {"action": "copy", "node_ids": [source["id"]]})
+        texture_graph_nodes(editor, scene, "InlineOther")
+        pasted = editor.call("texture_graph_clipboard", {"action": "paste", "position": [0.0, -600.0]})
+        editor.wait_idle()
+        after = editor.graph_textures(scene).get("InlineOther", {}).get("embedded_descriptors") or []
+        check("inline: an inline node pastes into a graph imported from another file",
+              (len(pasted.get("node_ids", [])) == 1) and (sorted(after) == sorted(other_descriptors)), json.dumps(after))
 
     # The imported graph survives a .glb save and load: the descriptor travels with the graph.
     glb_path = os.path.join(work_dir, "inline.glb")
@@ -435,7 +507,7 @@ def run_inline(editor, work_dir):
     editor.close(scene)
     loaded = editor.load(glb_path)
     check("inline: a saved and loaded scene still owns the descriptor",
-          editor.graph_textures(loaded).get("Inline", {}).get("embedded_descriptors") == ["mm_inline_inline_a"])
+          editor.graph_textures(loaded).get("Inline", {}).get("embedded_descriptors") == [inline_type])
     editor.close(loaded)
 
     scene = editor.new_scene()
@@ -646,6 +718,7 @@ def main():
         if "roundtrip" in selected:
             run_roundtrip(editor, work_dir)
             run_roundtrip_embedded(editor, work_dir)
+            run_paste_unused_descriptor(editor, work_dir)
         if "inline" in selected:
             run_inline(editor, work_dir)
         if "sdf" in selected:

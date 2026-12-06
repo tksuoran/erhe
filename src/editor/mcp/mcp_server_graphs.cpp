@@ -1583,6 +1583,7 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
                 {"node_count",     graph_mesh->nodes().size()},
                 {"baked_revision", graph_mesh->get_baked_revision()},
                 {"has_bake",       static_cast<bool>(graph_mesh->get_baked_products().primitive)},
+                {"baked_material", graph_mesh->get_baked_products().material ? graph_mesh->get_baked_products().material->get_name() : std::string{}},
                 {"sdf_function_outputs",         sdf_function_outputs},
                 {"sdf_function_output_revision", graph_mesh->get_sdf_function_output_revision()}
             });

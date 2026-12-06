@@ -492,7 +492,12 @@ auto Texture_graph_window::make_node(const std::string& type_name) -> std::share
     if (!graph_texture) {
         return make_texture_graph_node(m_app_context, type_name);
     }
-    return make_texture_graph_node(m_app_context, graph_texture->get_embedded_descriptors(), type_name);
+    Embedded_descriptor_table embedded;
+    if (std::string refusal; !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::keep, embedded, refusal)) {
+        log_graph_editor->error("Texture graph: no node of type '{}': {}", type_name, refusal);
+        return {};
+    }
+    return make_texture_graph_node(m_app_context, embedded, type_name);
 }
 
 void Texture_graph_window::write_clipboard_extras(nlohmann::json& root, const std::vector<std::shared_ptr<Graph_editor_node>>& nodes)
@@ -537,8 +542,13 @@ auto Texture_graph_window::paste_nodes(const nlohmann::json& clipboard, const Im
         return {}; // empty state - no asset selected
     }
     // The clipboard carries the embedded descriptors of its nodes; the target graph takes those it lacks
-    // when the paste succeeds. A different descriptor under a name the target holds refuses the paste.
-    Embedded_descriptor_table embedded = graph_texture->get_embedded_descriptors();
+    // when the paste succeeds. A different descriptor under a name a live node of the target uses refuses
+    // the paste; entries no live node uses are dropped here (nodes in the undo history hold their own).
+    Embedded_descriptor_table embedded;
+    if (std::string refusal; !make_live_embedded_descriptors(*graph_texture, Unused_embedded_descriptors::drop, embedded, refusal)) {
+        log_graph_editor->error("Texture graph paste: {}; nothing was pasted", refusal);
+        return {};
+    }
     if (clipboard.is_object() && clipboard.contains("descriptors")) {
         Embedded_descriptor_table pasted_descriptors;
         std::string refusal = pasted_descriptors.read_json(clipboard["descriptors"]);

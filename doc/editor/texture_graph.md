@@ -1343,7 +1343,9 @@ function output"). It has no input; its outputs are height (`f`), normal
   topology edit builds a new program.
 - It resolves the Graph Mesh by name in its scene's library when it
   evaluates, and `Graph_mesh_sdf_function_message` marks it dirty. A Graph
-  Mesh that enters a host (also by undo) re-announces its published names.
+  Mesh that enters a host (also by undo) or is renamed re-announces its
+  published names. The node holds the Graph Mesh by `weak_ptr`: a Graph
+  Mesh whose material samples this Graph Texture closes no ownership loop.
   On `items_removed` and on leaving the graph the node drops the Graph Mesh
   and keeps the name.
 - Failed states: an unsupported node, over 256 slots, a grid function.
@@ -1366,9 +1368,13 @@ undo stack stays valid after the table changes.
 - Refused: an unknown include, an io type outside `f`, `rgb`, `rgba`,
   `sdf2d`, `fill`, a field of `UNSUPPORTED_MODEL_FIELDS`, an unknown
   parameter type, an enum with no values, no output, over 64 KiB of GLSL,
-  over 20000 entries.
+  over 20000 entries, an input or parameter name that is no identifier
+  (`[A-Za-z_][A-Za-z0-9_]*`) or that another input or parameter holds.
 - The clipboard carries the descriptors of the copied nodes; a paste with a
-  different descriptor under a name the target already holds is refused.
+  different descriptor under a name a live node of the target uses is
+  refused. The paste rebuilds the target's table from its live nodes, so an
+  entry whose nodes are all deleted blocks nothing; a node made by type
+  name resolves a live node's descriptor before the table's.
 - MCP: `texture_graph_clipboard {action: copy|paste, node_ids, position}`;
   `get_graph_textures` lists `embedded_descriptors`.
 - An embedded node has no registered properties, so Node Properties draws
@@ -1417,8 +1423,10 @@ state, and library groups arrive through
   is saved in its graph JSON, shown in the window, and written as
   `<base>_attribution.txt` by `texture_graph_export_material`.
 - An inline shader node imports as an embedded descriptor ("Embedded
-  descriptors") named `mm_inline_<node name>`; nodes with identical shader
-  models share one entry. A refused model is left out with reason
+  descriptors") named `mm_inline_<hash>`, the first 16 hex digits of the
+  XXH3-128 hash of its source (`shader_model` and `parameters`); identical
+  models share one name in every graph, so a paste between imported graphs
+  merges. A refused model is left out with reason
   `inline_shader` and the refusal as detail; inline material nodes stay
   left out. A file with over 20000 nodes (inline graphs included), over
   16 MiB, or JSON nested over 256 levels deep is refused. A
