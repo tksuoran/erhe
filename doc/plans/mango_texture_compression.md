@@ -198,10 +198,35 @@ upstream `main` carries everything, then pins upstream.
 
 ## Measurements
 
-Filled by M0 and E5.
+M0, Apple M4 Pro, `mango_encode_bench` on the 1024 x 1024 gradient,
+`Blocks` output from host pixels, mean of 3 runs. First use is the wall
+time of the first call (shader compile + pipeline); BC4 and BC5 reuse a
+pipeline built earlier, so their first use is not shown.
 
-| Codec | First use (ms) | 1024 x 1024 encode (ms) | Driver |
-|---|---|---|---|
+| Codec | MoltenVK first use / encode (ms) | KosmicKrisp first use / encode (ms) |
+|---|---|---|
+| BC1 | 50 / 0.29 | 360 / 0.66 |
+| BC3 | 49 / 0.39 | 1049 / 0.78 |
+| BC4 | - / 0.34 | - / 0.31 |
+| BC5 | - / 0.49 | - / 0.50 |
+| BC6H | 40 / 0.19 | 200 / 0.49 |
+| BC7 | 42 / 0.52 | 246 / 0.57 |
+| ETC2 RGB | 44 / 2.57 | 539 / 2.87 |
+| ETC2 RGBA | 42 / 0.91 | 529 / 1.18 |
+| EAC R11 | 41 / 0.98 | 234 / 0.97 |
+| EAC RG11 | 40 / 1.53 | 302 / 1.27 |
+| ASTC 4x4 Fast | 45 / 0.23 | 296 / 0.49 |
+| ASTC 4x4 High | 93 / 3.08 | 1955 / 4.47 |
+
+The wall time of one 1024 x 1024 call is 0.5 - 1.4 ms above the encode
+time. Quality, `mango_encode_quality` on the 1024 x 1024 two channel
+normal map, PSNR over RGB against the source: ASTC `High` 68.55 dB,
+`Fast` 59.37 dB, CPU astc-encoder 5.3.0 (medium, no normal map flag)
+59.66 dB. `High` writes dual plane blocks for 85.9 % of the non void
+extent blocks; `Fast` and the CPU encoder write none. Same figures on
+both drivers.
+
+E5 adds the Sponza load times.
 
 ## Decisions
 
@@ -251,9 +276,34 @@ window closes.
 
 ## State
 
-Next step: M0. Nothing is built; no branch exists in the mango fork clone
-beyond `main`, which is at upstream `9cc6fbfe`.
+Next step: M1. M0 is committed as `f7d518ab` on branch `erhe-baseline`
+of the mango fork clone (based on upstream `9cc6fbfe`, not pushed); M1
+branches from it.
 
+- M0 outputs, untracked, in the mango work directory `mango_work/`
+  beside the mango fork clone: reference bytes
+  `ref_m0/` (MoltenVK) and `ref_m0_kosmickrisp/`; file sets
+  `filesets_m0/top_static.json` and `top_shared.json` (identical, 65
+  targets, 300 files); build trees `build_encode`, `build_top_static`,
+  `build_top_shared`. The block bytes of 3 of the 8 reference files
+  differ between the drivers, so G-encode compares against the reference
+  of the driver it runs on.
+- G-encode: configure `tests/encode` (Ninja, `CMAKE_PREFIX_PATH` of the
+  Vulkan SDK and `/opt/homebrew`, `LCMS2_LIBRARIES` /
+  `LCMS2_INCLUDE_DIRS` given explicitly where pkg-config is absent;
+  mango's configure needs libdeflate and little-cms2 installed), build
+  the three tools, run `mango_encode_check --compare <ref>`; KosmicKrisp
+  through `VK_DRIVER_FILES`. G-fileset: `tests/encode/fileset.py write
+  <build tree> <out.json> --root <mango>`, then `fileset.py compare
+  <filesets_m0 json> <out.json>` (empty output, exit 0 passes).
+- Every codec compiles and encodes on MoltenVK and on KosmicKrisp.
+  mango's compiler needs no SPIR-V optimizer: glslang is fetched with
+  `ENABLE_OPT OFF`. The `glslang-config.cmake` redirect works, but only
+  with `GLSLANG_ENABLE_INSTALL ON` in the fetched glslang, because
+  mango's install export names glslang; M1's optional install rules
+  remove that need. `tests/encode` builds the CPU astc-encoder into a
+  shared library of its own, since mango-image vendors astcenc and a
+  static link of both duplicates symbols.
 - The seven upstream issues are filed (t0rakka/mango 53 - 59) and the
   user has ruled on D1 - D4. B8 (ASTC alpha) is recorded here only; the
   user has not decided whether it becomes an upstream issue.
@@ -262,14 +312,15 @@ beyond `main`, which is at upstream `9cc6fbfe`.
 - Per-machine facts (mango fork clone, Vulkan SDK, Ninja) are in
   `memory-bank/local/context.md` of the main erhe clone under `mango`;
   a worktree has no `memory-bank/local/`, so read that file there.
-- Unverified before M0: the `glslang-config.cmake` redirect against
-  unmodified mango; whether the ASTC `High` shader compiles and runs on
-  MoltenVK (KosmicKrisp is the second driver to try); whether the fork's
-  `ci.yml` runs on pushed branches or only on pull requests (G-ci).
+- Unverified: whether the fork's `ci.yml` runs on pushed branches or
+  only on pull requests (G-ci).
 - A git command a worktree session runs in the mango clone is a single
   plain `git -C <mango clone> ...`: the session guard refuses command
   substitution, heredocs and chained commands that name another
-  repository. Commit messages go through `-F <file>`.
+  repository. Commit messages go through `-F <file>`. The guard also
+  refuses a `cd`, a pipe or a redirection in a command that names a path
+  in another clone or the mango work directory; run such a program as one
+  plain command with absolute paths.
 - The mango clone's checkout moves between the step branches; the user
   has been told and has not asked for a separate mango worktree.
 - Pull requests to t0rakka/mango are opened at R1 and R2, and the plan is
