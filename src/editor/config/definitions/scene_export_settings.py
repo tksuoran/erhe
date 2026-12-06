@@ -6,7 +6,7 @@ from erhe_codegen import *
 # (present or absent) and, as the editor's defaults that adding them copies,
 # of Editor_settings_config.
 struct("Scene_export_settings",
-    version=6,
+    version=7,
     short_desc="Export",
     long_desc="Settings Export and Prepare (PC / Quest) write the scene with.",
     fields=[
@@ -25,5 +25,6 @@ struct("Scene_export_settings",
         field("world_piece_extent", Float, added_in=5, default="0.0f", short_desc="World Piece Extent (m)", long_desc="The world-space bake splits each baked primitive into spatial pieces no wider than this on any axis (doc/erhe/primitive.md 'Pieces'): one draw-list entry per piece, so frustum, occlusion and PVS culling work per piece. 0 keeps every primitive whole.", ui_min="0.0", ui_max="64.0", hard_min="0.0"),
         field("texture_encoding", EnumRef("Texture_encoding"), added_in=4, default="Texture_encoding::target", short_desc="Texture Encoding", long_desc="What the Texture item of a PNG / JPEG image holds: target encodes it to the target's block format by way of a Basis Universal texture item of the editor asset; source keeps the image bytes as they are and the prepared run decodes them at load. A Basis Universal image is transcoded either way."),
         field("navigation", StructRef("Navigation_settings"), added_in=6, short_desc="Navigation", long_desc="Settings the navigation mesh of the scene is built with (doc/editor/navigation.md)."),
+        field("graph_textures", EnumRef("Graph_texture_export"), added_in=7, default="Graph_texture_export::prepare", short_desc="Graph Textures", long_desc="What Export does with the texture graph bakes bound to material slots: prepare encodes each to the target's block format as a Texture item the slot binds, and writes no graph textures; load writes the graph textures and their bindings, and the device bakes and compresses them at load."),
     ],
 )

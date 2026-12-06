@@ -117,13 +117,14 @@ public:
 
 // What a Texture item is made from (R7.5): a Basis Universal source
 // transcoded, a PNG / JPEG image transcoded from its Basis texture item
-// (texture_encoding target), or a PNG / JPEG image's bytes as they are
-// (texture_encoding source).
+// (texture_encoding target), a PNG / JPEG image's bytes as they are
+// (texture_encoding source), or a texture graph bake encoded (graph_textures prepare).
 enum class Texture_item_source : unsigned int
 {
     basis_source = 0,
     basis_texture_item,
-    source_bytes
+    source_bytes,
+    graph_bake
 };
 
 // What a Texture item depends on beside its code version (R4.1, R3.2): the
@@ -139,6 +140,11 @@ public:
     erhe::graphics::Texture_normal_encoding     normal_encoding  {erhe::graphics::Texture_normal_encoding::none};
     erhe::graphics::Ktx2_supercompression       supercompression {erhe::graphics::Ktx2_supercompression::zstd};
     std::string                                 stamp;
+    // graph_bake: content_hash is of the encoder input (the bake in its slot's layout).
+    erhe::dataformat::Format                    block_format{erhe::dataformat::Format::format_undefined};
+    std::uint32_t                               width {0};
+    std::uint32_t                               height{0};
+    std::string                                 encoder; // "gpu" or "cpu"
 };
 
 [[nodiscard]] auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Key;

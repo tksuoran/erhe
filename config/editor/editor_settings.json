@@ -413,7 +413,7 @@
         "palette": ""
     },
     "export_settings": {
-        "_version": 6,
+        "_version": 7,
         "lod": {
             "level_count": 6,
             "ratio": 0.5,
@@ -457,7 +457,8 @@
             "region_max": [0,0,0],
             "seed_search_radius": 1,
             "seed_search_height": 3
-        }
+        },
+        "graph_textures": "prepare"
     },
     "load": {
         "_version": 11,

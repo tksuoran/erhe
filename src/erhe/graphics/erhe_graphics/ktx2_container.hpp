@@ -29,6 +29,7 @@ enum class Ktx2_supercompression : unsigned int
 constexpr std::uint32_t ktx2_vk_format_undefined        = 0;   // Basis Universal payload
 constexpr std::uint32_t ktx2_vk_format_astc_4x4_unorm   = 157; // VK_FORMAT_ASTC_4x4_UNORM_BLOCK
 constexpr std::uint32_t ktx2_vk_format_astc_4x4_srgb    = 158; // VK_FORMAT_ASTC_4x4_SRGB_BLOCK
+constexpr std::uint32_t ktx2_vk_format_bc4_unorm        = 139; // VK_FORMAT_BC4_UNORM_BLOCK
 constexpr std::uint32_t ktx2_vk_format_bc5_unorm        = 141; // VK_FORMAT_BC5_UNORM_BLOCK
 constexpr std::uint32_t ktx2_vk_format_bc7_unorm        = 145; // VK_FORMAT_BC7_UNORM_BLOCK
 constexpr std::uint32_t ktx2_vk_format_bc7_srgb         = 146; // VK_FORMAT_BC7_SRGB_BLOCK
@@ -104,7 +105,7 @@ enum class Ktx2_prefix_result : unsigned int
 class Ktx2_raw_blocks_image
 {
 public:
-    erhe::dataformat::Format                   format{erhe::dataformat::Format::format_astc_4x4_srgb}; // astc_4x4 / bc7 unorm / srgb, bc5 unorm
+    erhe::dataformat::Format                   format{erhe::dataformat::Format::format_astc_4x4_srgb}; // astc_4x4 / bc7 unorm / srgb, bc5 / bc4 unorm
     std::uint32_t                              width {0};
     std::uint32_t                              height{0};
     std::vector<std::span<const std::uint8_t>> levels; // level 0 (largest) first, tightly packed blocks

@@ -459,6 +459,12 @@ the rule for adding entries is in `doc/README.md` ("Changelog").
   `get_color_blend()`, `has_color_blend_attachments()` and the `color_blend_attachments` argument of
   `Base_render_pipeline::get_pipeline_for()`; `device.hpp` - `Device_info::independent_blend`
   (`doc/erhe/graphics.md`).
+- `erhe::gltf`: `Gltf_export_arguments::material_override` with `Gltf_material_override` and
+  `Gltf_slot_texture_item` - per material, the channel layout and slot Texture items an export writes in
+  place of the material's own (`doc/erhe/gltf.md` "Material overrides"); `ERHE_material` carries
+  `metallic_channel`, `roughness_channel` and `occlusion_channel`.
+- `erhe::graphics`: `ktx2_container.hpp` - `ktx2_vk_format_bc4_unorm`; `write_ktx2_raw_blocks()` and
+  `get_ktx2_raw_block_format()` handle BC4.
 - `erhe::primitive`: `enums.hpp` - `Bxdf_model::leaf`; `material.hpp` - the leaf BxDF values of
   `Material` and `Material_values` (`back_base_color`, `back_roughness`, `back_reflectance`,
   `diffuse_transmission`, `diffuse_transmission_color`, `thickness`, each with its `*_property`, getter and

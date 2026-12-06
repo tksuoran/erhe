@@ -647,6 +647,21 @@ the resolver's reader when the image is decoded (Image source streams,
 above), and the KTX2 file uploads as a raw block image does. Test:
 `test_gltf_texture_properties.cpp` `named_buffer_image_is_read_by_range`.
 
+## Material overrides
+
+`Gltf_export_arguments::material_override` is asked once per material the
+export writes. A `Gltf_material_override` it returns replaces, in what is
+written, the material's normal map encoding and its metallic, roughness and
+occlusion channels (`ERHE_material`), and each PBR slot (`base_color`,
+`metallic_roughness`, `normal`, `occlusion`, `emissive`) that has a value: a
+`Gltf_slot_texture_item` with a `uri` writes the slot against that Texture
+item as `texture_item_provider` does, one image per `uri`, named
+`image_name` and carrying `properties` in `ERHE_texture_properties`, with the
+slot's own sampler, texture coordinates and transform; an empty `uri`
+writes the slot empty. A slot without a value is written from the texture
+it holds. The editor writes the slots of texture graph bakes this way
+(`doc/editor/graph_texture.md` "Saving and Export").
+
 ## Export progress
 
 `Gltf_export_arguments::progress`, when not null, receives the export's

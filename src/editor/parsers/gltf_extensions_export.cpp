@@ -20,6 +20,7 @@
 #include "scene/variant_table.hpp"
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_system.hpp"
+#include "texture_graph/graph_bake_export.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 
@@ -412,10 +413,12 @@ void add_gltf_editor_state(
     const std::filesystem::path&       export_path,
     const Physics_description_items&   physics_items,
     const Gltf_editor_state_scope      scope,
+    const Gltf_texture_graph_state     texture_graph_state,
     const std::string_view             editor_asset_record
 )
 {
-    const bool scene_file = (scope == Gltf_editor_state_scope::scene_file);
+    const bool scene_file     = (scope == Gltf_editor_state_scope::scene_file);
+    const bool texture_graphs = (texture_graph_state == Gltf_texture_graph_state::written);
     // A Scene item is flat (R10.3): a material another container defines is written in full.
     if (scene_file) {
         add_material_asset_references(arguments, scene_root, scene_root.get_content_library(), export_path);
@@ -752,7 +755,7 @@ void add_gltf_editor_state(
 
     // ERHE_node_graphs: graph assets embed their node-graph JSON natively
     // (no string-in-string escaping, unlike scene.json).
-    if (content_library) {
+    if (content_library && texture_graphs) {
         for (const std::shared_ptr<Graph_texture>& graph_texture : content_library->get_all<Graph_texture>()) {
             data->graph_textures.push_back(
                 nlohmann::json{
@@ -785,7 +788,7 @@ void add_gltf_editor_state(
         }
     };
 
-    if (content_library) {
+    if (content_library && texture_graphs) {
         const auto add_binding = [&data](const erhe::primitive::Material& material, const char* slot, const erhe::primitive::Material_texture_sampler& sampler) {
             const Graph_texture* graph_texture = dynamic_cast<const Graph_texture*>(sampler.texture_reference.get());
             if (graph_texture != nullptr) {
@@ -816,6 +819,34 @@ void add_gltf_editor_state(
             if (data->material_bindings.size() != bindings_before) {
                 add_extra_material(material);
             }
+        }
+
+        // A graph bake has no image: its slots are written empty, the graph bakes again at load.
+        using Override_map = std::unordered_map<const erhe::primitive::Material*, erhe::gltf::Gltf_material_override>;
+        const std::shared_ptr<Override_map> overrides = std::make_shared<Override_map>();
+        const std::vector<std::shared_ptr<Graph_texture>> graph_textures = content_library->get_all<Graph_texture>();
+        std::vector<Graph_bake_slot> graph_slots;
+        erhe::primitive::Material_values source_values;
+        for (const std::shared_ptr<erhe::primitive::Material>& material : content_library->get_all<erhe::primitive::Material>()) {
+            graph_slots.clear();
+            collect_graph_bake_slots(*material, graph_textures, graph_slots, source_values);
+            if (graph_slots.empty()) {
+                continue;
+            }
+            erhe::gltf::Gltf_material_override& material_override = (*overrides)[material.get()];
+            material_override.normalmap_encoding = source_values.normalmap_encoding;
+            material_override.metallic_channel   = source_values.metallic_channel;
+            material_override.roughness_channel  = source_values.roughness_channel;
+            material_override.occlusion_channel  = source_values.occlusion_channel;
+            for (const Graph_bake_slot& graph_slot : graph_slots) {
+                get_gltf_override_slot(material_override, graph_slot.slot) = erhe::gltf::Gltf_slot_texture_item{};
+            }
+        }
+        if (!overrides->empty()) {
+            arguments.material_override = [overrides](const erhe::primitive::Material& material) -> std::optional<erhe::gltf::Gltf_material_override> {
+                const auto i = overrides->find(&material);
+                return (i != overrides->end()) ? std::optional<erhe::gltf::Gltf_material_override>{i->second} : std::nullopt;
+            };
         }
     }
 

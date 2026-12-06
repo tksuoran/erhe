@@ -2,6 +2,7 @@
 
 #include "gltf_export_progress.hpp"
 #include "gltf_item_flags.hpp"
+#include "erhe_primitive/enums.hpp"
 #include "erhe_primitive/lod.hpp"
 #include "erhe_hash/content_hash.hpp"
 #include "erhe_scene/physics_description.hpp"
@@ -1019,6 +1020,32 @@ public:
     std::string meta;
 };
 
+// A material slot written against a Texture item in place of the texture the
+// slot holds (doc/erhe/gltf.md "Material overrides"); an empty uri writes the slot empty.
+class Gltf_slot_texture_item
+{
+public:
+    Gltf_item_reference                item;
+    std::string                        image_name;
+    erhe::graphics::Texture_properties properties; // its image's ERHE_texture_properties
+};
+
+// What an export writes for a material in place of its own channel layout and
+// slot textures; a slot without a value is written as the material holds it.
+class Gltf_material_override
+{
+public:
+    erhe::primitive::Normalmap_encoding   normalmap_encoding{erhe::primitive::Normalmap_encoding::right_handed_three_channel};
+    erhe::primitive::Texture_channel      metallic_channel  {erhe::primitive::Texture_channel::b};
+    erhe::primitive::Texture_channel      roughness_channel {erhe::primitive::Texture_channel::g};
+    erhe::primitive::Texture_channel      occlusion_channel {erhe::primitive::Texture_channel::r};
+    std::optional<Gltf_slot_texture_item> base_color;
+    std::optional<Gltf_slot_texture_item> metallic_roughness;
+    std::optional<Gltf_slot_texture_item> normal;
+    std::optional<Gltf_slot_texture_item> occlusion;
+    std::optional<Gltf_slot_texture_item> emissive;
+};
+
 // A mesh item an export writes a primitive against, with the BVH item its
 // ERHE_raytrace_bvh reads (none: the primitive is written without one).
 class Gltf_mesh_item_reference
@@ -1162,6 +1189,8 @@ public:
     // source image, doc/erhe/gltf.md "Texture items") its image is written
     // against, with no bytes; nullopt writes the image as texture_export says.
     std::function<std::optional<Gltf_item_reference>(const erhe::graphics::Texture&)> texture_item_provider{};
+    // Per material, what is written in place of its channel layout and slot textures, or nullopt.
+    std::function<std::optional<Gltf_material_override>(const erhe::primitive::Material&)> material_override{};
     // Per primitive of a world_bake mesh, the World-space mesh item to write it
     // against, or nullopt; a baked mesh with an item for every primitive is
     // written from them and prepares nothing (doc/erhe/gltf.md "Mesh items").

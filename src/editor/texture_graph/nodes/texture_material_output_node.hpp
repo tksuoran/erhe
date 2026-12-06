@@ -99,6 +99,15 @@ public:
     // slots (doc/editor/graph_texture.md "Compressed bakes").
     void compress(Bake_compressor& compressor);
 
+    // The uncompressed bake material's slot samples (the bake or its compressed copy bound); false for none.
+    [[nodiscard]] auto get_export_bake(
+        const erhe::primitive::Material&          material,
+        Bake_slot                                 slot,
+        std::shared_ptr<erhe::graphics::Texture>& out_bake
+    ) const -> bool;
+    // Puts back into values the layout settings a compression changed on material.
+    void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
+
 private:
     // The bake a material slot of this node samples, null when that channel has none.
     [[nodiscard]] auto get_slot_bake(Bake_slot slot) const -> const std::shared_ptr<erhe::graphics::Texture>&;

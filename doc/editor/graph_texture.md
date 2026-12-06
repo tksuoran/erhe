@@ -161,6 +161,28 @@ the CPU (`reduce_rgba8_image`), since the GPU ASTC encoders write no alpha.
   `Item_flags::show_in_ui`, like the bake it replaces.
 - Off Vulkan the compressor is unavailable: the command reports so, and the
   bakes stay uncompressed.
+- Each output node keeps the material settings the compression changed
+  (`Material_layout_snapshot`), so a save writes the uncompressed layout
+  ("Saving and Export").
+
+The encoding is `make_bake_layout_pixels()` (the bake in its slot's layout)
+and `encode_bake()` (the GPU compressor, or the CPU astc-encoder), which the
+compress command and an Export share.
+
+## Saving and Export
+
+A bake has no image, so no save writes one: `collect_graph_bake_slots()`
+(`texture_graph/graph_bake_export.hpp`) finds the material slots that sample
+a bake - bound to a `Graph_texture`, or holding a bake (or its compressed
+copy) of a Material output node - and the material's values with its bakes
+uncompressed. A scene save and a Scene item of `graph_textures` `load` write
+those slots empty and the material with that layout
+(`Gltf_export_arguments::material_override`, `doc/erhe/gltf.md` "Material
+overrides"); the graph textures and their bindings rebuild the slots at
+load. A Scene item of `graph_textures` `prepare` (the default) writes each
+slot against a Texture item of the bake encoded to the target's block
+family, with the policy's layout, and holds no graph texture
+(`doc/editor/prepared_assets.md` "Graph textures").
 
 ## Persistence
 
@@ -179,6 +201,9 @@ stored in the texture-graph JSON format.
 
 ## Verification
 
+- `scripts/prepared_asset_verify.py --only-graph-textures` exports a Material
+  output node's bakes under both `graph_textures` values
+  (`doc/editor/prepared_assets.md` "Verification").
 - `scripts/texture_graph_smoke_test.py` creates and selects a named
   `Graph_texture` per section and threads that selector through its mutation
   and query helpers, and it covers material binding and the save/reload round
@@ -198,4 +223,4 @@ stored in the texture-graph JSON format.
   shared `Texture_renderer`; both run whether or not the window is open and
   belong in a dedicated non-window part.
 - [plans/mango_texture_compression.md](../plans/mango_texture_compression.md) -
-  the Quest prepared assets store the bakes ASTC compressed (step E4q).
+  the remaining steps of block-compressed bakes.

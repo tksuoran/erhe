@@ -1155,7 +1155,7 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
         // Full scene persistence: editor-domain ERHE_* extensions + baked
         // graph-mesh exclusion (doc/editor/gltf_scene_roundtrip.md phase 3).
         // The default export stays plain interchange.
-        add_gltf_editor_state(export_arguments, *sr, export_path, physics_items, Gltf_editor_state_scope::scene_file);
+        add_gltf_editor_state(export_arguments, *sr, export_path, physics_items, Gltf_editor_state_scope::scene_file, Gltf_texture_graph_state::written);
     }
     const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(export_arguments, export_path);
     if (document.empty()) {

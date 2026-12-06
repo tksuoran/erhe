@@ -220,6 +220,13 @@ auto make_texture_key(const Texture_key_inputs& inputs) -> erhe::asset_store::Ke
     if (inputs.source == Texture_item_source::basis_texture_item) {
         builder.add_text_setting("texture_encoding", "target");
     }
+    if (inputs.source == Texture_item_source::graph_bake) {
+        builder.add_text_setting("source",       "graph_bake");
+        builder.add_text_setting("block_format", erhe::dataformat::c_str(inputs.block_format));
+        builder.add_uint_setting("width",        inputs.width);
+        builder.add_uint_setting("height",       inputs.height);
+        builder.add_text_setting("encoder",      inputs.encoder);
+    }
     builder.add_text_setting("transfer_function", erhe::graphics::c_str(inputs.transfer_function));
     builder.add_text_setting("normal_encoding",   erhe::graphics::c_str(inputs.normal_encoding));
     builder.add_uint_setting("supercompression",  static_cast<std::uint64_t>(inputs.supercompression));

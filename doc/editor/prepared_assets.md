@@ -154,6 +154,12 @@ Records (`doc/erhe/asset_store.md` "Container"):
   - `source_bytes` (a PNG / JPEG image under `texture_encoding` `source`):
     the content hash and a `texture_encoding` = `source` field alone; the
     item holds the bytes, which no property changes.
+  - `graph_bake` (a texture graph bake under `graph_textures` `prepare`):
+    the XXH3-128 of the encoder input (the bake's level 0 read back and put
+    into its slot's layout, so the material's channels are in it), a
+    `source` = `graph_bake` field, the block format, width and height, the
+    encoder (`gpu`: `erhe::graphics::Block_compressor`; `cpu`: the
+    astc-encoder) and the same transcode inputs.
 - Basis texture key (`make_basis_texture_key`, `Basis_texture_key_inputs`):
   kind `basis_texture`, code version `c_basis_texture_code_version`, the
   format stamp, the content hash of the source image, all five texture
@@ -292,7 +298,8 @@ follow it.
    the exporter visits with their LOD requests - soup shapes and
    geometry-normative ones, a Geometry without facets being one the exporter
    writes nothing for -, the primitives of the baked meshes with their
-   transforms and node records, and the textures of their materials
+   transforms and node records, the material slots that sample a texture
+   graph bake ("Graph textures" below), and the textures of their materials
    ("Ensure, Texture items" below), and installs the mesh item, World-space
    mesh item and Texture item providers.
 2. Ensure, mesh items (worker; the executor runs the per-shape tasks):
@@ -347,7 +354,10 @@ follow it.
    (a raw block KTX2 source, DDS) and a texture whose item was not made (a
    failed encode or transcode, a build without the encoder) are written
    inside the Scene item as the source bytes (logged with the reason and
-   counted as `inline_image_count`).
+   counted as `inline_image_count`). A graph bake's missing Texture item is
+   its encoded blocks (from the GPU at step 1, else the CPU astc-encoder
+   here) as a raw block KTX2 file of one level, supercompressed as
+   `texture_supercompression` says, `put` like a transcoded one.
 4. With `pvs_mode` `rebake`, the PVS bake ("PVS" below): the worker loads
    the world-space form from the World-space mesh items, the main thread
    installs it and bakes the PVS on it over frames, and the bake stores the
@@ -363,7 +373,8 @@ follow it.
    inside the Scene item. The Scene item is written with
    `Gltf_editor_state_scope::scene_item` (R4.9): no `ERHE_brushes`, no
    geometry graphs (`graph_meshes` and `node_bindings` of
-   `ERHE_node_graphs`; texture graphs stay), and a graph's mesh is written as
+   `ERHE_node_graphs`; texture graphs stay under `graph_textures` `load`,
+   "Graph textures" below), and a graph's mesh is written as
    a mesh (its derived triangles) where a scene file leaves it to the graph
    to rebuild; the ghost mesh is left out of both. Its key is computed from
    its target, stamp and bytes; it is `put` (kind `scene`, the target, the
@@ -407,6 +418,47 @@ from one export to the next. They are: every node has its glTF `uid` from
 its creation, an imported glTF's derived from the file the same in every
 session, and an Export assigns none (R6.2, `doc/editor/scene_serialization.md`
 "Unique IDs"); every node is written with its own local transform (R6.1).
+
+### Graph textures
+
+A texture graph bake (doc/editor/graph_texture.md) has no image: a material
+slot that samples one - bound to a `Graph_texture`, or holding a bake of a
+Material output node - is never an image of the Scene item. Step 1 finds
+these slots (`collect_graph_bake_slots()`) and the material's channel layout
+with its bakes uncompressed (a compression on the device, "Compressed bakes"
+of doc/editor/graph_texture.md, is undone in what is written). The export
+setting `graph_textures` (D5 of doc/plans/mango_texture_compression.md)
+says what Export does with them:
+
+- `prepare` (the default): step 1, on the main thread, reads each bake back
+  (`Texture_renderer::read_level_0()`), puts it into the layout of its slot's
+  policy for the target's block family - ASTC 4x4 for `quest`, BC for `pc`,
+  whatever the device samples (`get_bake_slot_policy()`, decision D2) - and
+  keys it ("Keys"); an Export encodes it there on the GPU, except an ASTC
+  bake with alpha or one on a backend without the GPU compressor, which the
+  CPU astc-encoder encodes at step 3 when its item is missing. A BC bake on
+  a backend without the GPU compressor fails the Export ("... needs the GPU
+  block compressor, unavailable on this graphics backend - export on Vulkan,
+  or choose graph_textures load"). Each slot is written against its Texture
+  item (stamp `ktx2;blocks=astc_4x4` or `ktx2;blocks=bc`; the ORM bake of a
+  Material output node is two items, metallic-roughness and occlusion), its
+  image carrying the policy's texture properties (transfer function sRGB
+  for base color and emissive, else linear; normal encoding two component
+  for the normal map; no mip generation), and the material with the
+  policy's normal map encoding (X / Y from R / G) and channels (metallic R,
+  roughness G, occlusion R) in `ERHE_material`
+  (`Gltf_export_arguments::material_override`). The Scene item holds no
+  `Graph_texture` and no `material_bindings`. A graph that has not baked
+  leaves its slots empty (logged "graph texture '<name>' has not baked - the
+  <slot> slot of material '<material>' is written empty").
+- `load`: the Scene item holds the texture graphs and their bindings, the
+  graph bake slots written empty with the uncompressed layout; the device
+  bakes them at load and compresses them as a scene load does.
+
+Each Export with such slots logs "<verb> of '<scene>': graph_textures
+<value>: <n> material slot(s) sample graph bakes; <k> Texture item key(s),
+<e> slot(s) written empty". A status job reads the bakes back to key them;
+it encodes nothing.
 
 ## PVS
 
@@ -540,6 +592,7 @@ The fields beside the world-space bake's (`doc/editor/world_space_bake.md`
 | `world_piece_extent` | `Float` | 0 | The world-space bake's piece extent (`doc/editor/world_space_bake.md` "Export settings", `doc/erhe/primitive.md` "Pieces"); a World-space mesh key input when set |
 | `navigation` | `Navigation_settings` | `mode` `off` | The navigation mesh build settings (`doc/editor/navigation.md` "Settings"); no key input |
 | `raytrace_bvh` | `Bool` | true | Each mesh item has a Raytrace BVH item, which the Scene item names and Copy puts into the prepared asset; off makes no BVH items and names none, and a prepared run builds the BVHs in memory ("Format stamps") |
+| `graph_textures` | `Graph_texture_export` | `prepare` | What Export does with the texture graph bakes bound to material slots ("Graph textures" under "Export"): `prepare` - each is encoded to the target's block family and written as a Texture item the slot binds, and the Scene item holds no graph textures; `load` - the Scene item holds the graph textures and their bindings, and the device bakes and compresses them at load |
 
 `raytrace_bvh` is no key input: turning it off or on exports the same mesh
 items and another Scene item; the BVH items an Export with it on made stay
@@ -625,10 +678,10 @@ build's side is `get_prepared_build_formats()` (`scene_export`): the
 platform's target (`quest` on Android, else `pc`), the mesh item stamp of
 the running `Mesh_memory` and BVH library, and the Scene item stamps whose
 images it reads (`source` and `astc_4x4` everywhere - a device without ASTC
-decodes the blocks on the CPU - and `bc` where the device samples BC7 and
-BC5), and the Texture item stamps of the same block families
-(`ktx2;blocks=astc_4x4` everywhere, `ktx2;blocks=bc` where BC7 and BC5 are
-sampled), and `source` everywhere.
+decodes the blocks on the CPU - and `bc` where the device samples BC7, BC5
+and BC4), and the Texture item stamps of the same block families
+(`ktx2;blocks=astc_4x4` everywhere, `ktx2;blocks=bc` where BC7, BC5 and BC4
+are sampled), and `source` everywhere.
 
 - A recorded mesh stamp that differs fails the open: a prepared asset holds
   nothing to rebuild GPU streams from.
@@ -1205,6 +1258,24 @@ any failure:
   most 9 / 255, mean 0.31 / 255), and the `source` prepared run renders
   pixel for pixel; both retain no source image bytes
   (`cpu_images.retained_source_bytes` 0).
+- `graph_textures` (`--only-graph-textures` runs these alone), on the
+  `texture_encoding` scene with a `Graph_texture` whose Material output node
+  bakes albedo, normal, metallic, roughness and occlusion (256 x 256) into
+  its material, saved and reopened in a new process (a material name
+  resolves to the first scene naming it, so each scene that binds the
+  material runs in a process of its own): under `prepare` the quest Export
+  makes and writes four Texture items (target quest, stamp
+  `ktx2;blocks=astc_4x4`, one ASTC 4x4 sRGB and three UNORM, one level) the
+  Scene item's four images name, logs four slots, four keys and none
+  written empty, and its Scene item holds no graph textures and no
+  `material_bindings` and a material reading metallic R, roughness G,
+  occlusion R and the normal map's X / Y from R / G; a second Export makes
+  nothing; the prepared run (source away, ASTC decoded on the host) holds no
+  graph texture and renders within a mean 3 / 255 of the source scene from
+  two cameras. Under `load` the Export makes no Texture item, the Scene item
+  holds the graph texture and a material without slot textures in glTF's
+  channel packing, and its prepared run holds the graph texture, binds its
+  bakes into the material's slots and renders within the same bound.
 - Identities (R6.1, R6.2): `small` opened as a foreign glTF in two
   processes has the same node uids and bit-identical world transforms
   (`get_scene_nodes` `world_from_node_hex`), and its Export in the second

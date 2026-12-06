@@ -898,6 +898,8 @@ erhe_target_sources_grouped(
     texture_graph/bake_compression.cpp
     texture_graph/bake_compression.hpp
     texture_graph/graph_attribution.hpp
+    texture_graph/graph_bake_export.cpp
+    texture_graph/graph_bake_export.hpp
     texture_graph/graph_texture.cpp
     texture_graph/graph_texture.hpp
     texture_graph/graph_texture_serialization.cpp
@@ -1434,6 +1436,8 @@ set(_config_sources
     ${_config_out}/texture_encoding.cpp
     ${_config_out}/pvs_mode.hpp
     ${_config_out}/pvs_mode.cpp
+    ${_config_out}/graph_texture_export.hpp
+    ${_config_out}/graph_texture_export.cpp
     ${_config_out}/navigation_mode.hpp
     ${_config_out}/navigation_mode.cpp
     ${_config_out}/navigation_partitioning.hpp

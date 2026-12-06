@@ -24,6 +24,7 @@ constexpr std::size_t c_level_index_byte_count = 24;
 // Khronos Data Format Specification 1.3 constants used by the block
 // format descriptors.
 constexpr std::uint32_t c_khr_df_version_number    = 2;
+constexpr std::uint32_t c_khr_df_model_bc4         = 131;
 constexpr std::uint32_t c_khr_df_model_bc5         = 132;
 constexpr std::uint32_t c_khr_df_model_bc7         = 134;
 constexpr std::uint32_t c_khr_df_model_astc        = 162;
@@ -32,6 +33,7 @@ constexpr std::uint32_t c_khr_df_transfer_linear   = 1;
 constexpr std::uint32_t c_khr_df_transfer_srgb     = 2;
 constexpr std::uint32_t c_khr_df_channel_astc_data = 0;
 constexpr std::uint32_t c_khr_df_channel_bc7_color = 0;
+constexpr std::uint32_t c_khr_df_channel_bc4_red   = 0;
 constexpr std::uint32_t c_khr_df_channel_bc5_red   = 0;
 constexpr std::uint32_t c_khr_df_channel_bc5_green = 1;
 
@@ -84,6 +86,7 @@ void write_u64(std::vector<std::uint8_t>& out, const std::size_t offset, const s
     switch (format) {
         case erhe::dataformat::Format::format_astc_4x4_unorm: return ktx2_vk_format_astc_4x4_unorm;
         case erhe::dataformat::Format::format_astc_4x4_srgb:  return ktx2_vk_format_astc_4x4_srgb;
+        case erhe::dataformat::Format::format_bc4_unorm:      return ktx2_vk_format_bc4_unorm;
         case erhe::dataformat::Format::format_bc5_unorm:      return ktx2_vk_format_bc5_unorm;
         case erhe::dataformat::Format::format_bc7_unorm:      return ktx2_vk_format_bc7_unorm;
         case erhe::dataformat::Format::format_bc7_srgb:       return ktx2_vk_format_bc7_srgb;
@@ -256,6 +259,7 @@ auto get_ktx2_raw_block_format(const std::uint32_t vk_format) -> erhe::dataforma
     switch (vk_format) {
         case ktx2_vk_format_astc_4x4_unorm: return erhe::dataformat::Format::format_astc_4x4_unorm;
         case ktx2_vk_format_astc_4x4_srgb:  return erhe::dataformat::Format::format_astc_4x4_srgb;
+        case ktx2_vk_format_bc4_unorm:      return erhe::dataformat::Format::format_bc4_unorm;
         case ktx2_vk_format_bc5_unorm:      return erhe::dataformat::Format::format_bc5_unorm;
         case ktx2_vk_format_bc7_unorm:      return erhe::dataformat::Format::format_bc7_unorm;
         case ktx2_vk_format_bc7_srgb:       return erhe::dataformat::Format::format_bc7_srgb;
@@ -316,7 +320,7 @@ auto write_ktx2_raw_blocks(const Ktx2_raw_blocks_image& image) -> std::vector<st
             : image.levels[level];
     };
 
-    // Data format descriptor: dfdTotalSize + one basic block. ASTC and BC7
+    // Data format descriptor: dfdTotalSize + one basic block. ASTC, BC7 and BC4
     // blocks are one sample (the whole block); a BC5 block is two, the red
     // and green BC4 halves.
     class Dfd_sample
@@ -336,6 +340,9 @@ auto write_ktx2_raw_blocks(const Ktx2_raw_blocks_image& image) -> std::vector<st
     if ((image.format == erhe::dataformat::Format::format_bc7_unorm) || (image.format == erhe::dataformat::Format::format_bc7_srgb)) {
         color_model = c_khr_df_model_bc7;
         samples     = {Dfd_sample{.bit_offset = 0, .bit_length = 128, .channel = c_khr_df_channel_bc7_color}};
+    } else if (image.format == erhe::dataformat::Format::format_bc4_unorm) {
+        color_model = c_khr_df_model_bc4;
+        samples     = {Dfd_sample{.bit_offset = 0, .bit_length = 64, .channel = c_khr_df_channel_bc4_red}};
     } else if (image.format == erhe::dataformat::Format::format_bc5_unorm) {
         color_model = c_khr_df_model_bc5;
         samples     = {

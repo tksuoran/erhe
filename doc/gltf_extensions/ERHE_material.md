@@ -67,6 +67,11 @@ no divergent fields gets no extension at all. `unlit` rides the standard
   Direct3D Y convention (the shader flips Y). A KTX2 normal-mode texture
   overrides the channel layout at render time; the handedness is always
   honored.
+- `metallic_channel`, `roughness_channel`, `occlusion_channel`: the channel
+  (`r`, `g`, `b`, `a`) of the bound texture each scalar input reads; all
+  three are emitted when any differs from glTF's packing (occlusion `r`,
+  roughness `g`, metallic `b`). A two channel metallic-roughness texture
+  (BC5, dual plane ASTC) reads metallic `r` and roughness `g`.
 - `style`: the name of the style item the material uses
   (`doc/editor/style_library.md` D4), one of the scene's `ERHE_scene` `styles`;
   emitted only when the material has a style. Assigned on load once the

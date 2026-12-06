@@ -60,6 +60,11 @@ public:
     // slots bound to the owning Graph_texture (doc/editor/graph_texture.md "Compressed bakes").
     void compress(Bake_compressor& compressor);
 
+    // The uncompressed bake; null when the graph has not baked.
+    [[nodiscard]] auto get_export_bake() const -> const std::shared_ptr<erhe::graphics::Texture>&;
+    // Puts back into values the layout settings a compression changed on material.
+    void apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
+
 private:
     // Index (0..3) of the connected input pin to bake, preferring the highest
     // channel count (rgba > rgb > f); -1 when nothing is connected.

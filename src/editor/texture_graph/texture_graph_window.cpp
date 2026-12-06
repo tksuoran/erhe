@@ -770,6 +770,17 @@ auto Texture_graph_window::get_renderer() -> Texture_renderer*
     return m_renderer.get();
 }
 
+auto Texture_graph_window::get_block_compressor() -> erhe::graphics::Block_compressor*
+{
+    erhe::utility::Thread_roles::assert_main_thread();
+    if (!m_block_compressor && (m_app_context.graphics_device != nullptr)) {
+        m_block_compressor = std::make_unique<erhe::graphics::Block_compressor>(
+            erhe::graphics::Block_compressor_create_info{.device = *m_app_context.graphics_device}
+        );
+    }
+    return m_block_compressor.get();
+}
+
 void Texture_graph_window::compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report)
 {
     erhe::utility::Thread_roles::assert_main_thread();
@@ -778,12 +789,8 @@ void Texture_graph_window::compress_graph_texture(Graph_texture& graph_texture, 
         report.error = "no graphics device";
         return;
     }
-    if (!m_block_compressor) {
-        m_block_compressor = std::make_unique<erhe::graphics::Block_compressor>(
-            erhe::graphics::Block_compressor_create_info{.device = *m_app_context.graphics_device}
-        );
-    }
-    if (!m_block_compressor->is_available()) {
+    erhe::graphics::Block_compressor* const block_compressor = get_block_compressor();
+    if ((block_compressor == nullptr) || !block_compressor->is_available()) {
         report.error = "the GPU block compressor is unavailable on this graphics backend; the bakes stay uncompressed";
         return;
     }
@@ -794,7 +801,7 @@ void Texture_graph_window::compress_graph_texture(Graph_texture& graph_texture, 
     }
     report.family = family.value();
 
-    Bake_compressor compressor{*renderer, *m_block_compressor, family.value(), report};
+    Bake_compressor compressor{*renderer, *block_compressor, family.value(), report};
     for (const std::shared_ptr<Texture_graph_node>& node : graph_texture.nodes()) {
         if (Texture_output_node* output = dynamic_cast<Texture_output_node*>(node.get()); output != nullptr) {
             output->compress(compressor);

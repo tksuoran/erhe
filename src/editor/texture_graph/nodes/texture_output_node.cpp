@@ -198,6 +198,18 @@ void Texture_output_node::unregister_texture()
     }
 }
 
+auto Texture_output_node::get_export_bake() const -> const std::shared_ptr<erhe::graphics::Texture>&
+{
+    return m_registered_texture;
+}
+
+void Texture_output_node::apply_source_layout(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const
+{
+    for (const Material_layout_snapshot& snapshot : m_layout_snapshots) {
+        snapshot.apply_captured(material, values);
+    }
+}
+
 void Texture_output_node::compress(Bake_compressor& compressor)
 {
     drop_compression();
@@ -248,13 +260,7 @@ void Texture_output_node::compress(Bake_compressor& compressor)
     // The bake channels the bound materials read; they must agree.
     std::array<erhe::primitive::Texture_channel, 2> channels{erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
     for (std::size_t i = 0, end = materials.size(); i < end; ++i) {
-        const erhe::primitive::Material& material = *materials[i];
-        std::array<erhe::primitive::Texture_channel, 2> material_channels = channels;
-        if (bake_slot == Bake_slot::metallic_roughness) {
-            material_channels = {material.get_metallic_channel(), material.get_roughness_channel()};
-        } else if (bake_slot == Bake_slot::occlusion) {
-            material_channels = {material.get_occlusion_channel(), material.get_occlusion_channel()};
-        }
+        const std::array<erhe::primitive::Texture_channel, 2> material_channels = get_bake_source_channels(*materials[i], bake_slot);
         if ((i > 0) && (material_channels != channels)) {
             log_textures->warn("Texture graph compression: materials bound to '{}' read different channels; left uncompressed", owning->get_name());
             return;

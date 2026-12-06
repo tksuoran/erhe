@@ -8883,6 +8883,17 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
                         material->set_normalmap_encoding(parsed.value());
                     }
                 }
+                const auto read_channel = [&extension_object, &material](const char* key, const erhe::property::Property<erhe::primitive::Texture_channel>& property) {
+                    std::string_view channel_value;
+                    if (extension_object.at_key(key).get_string().get(channel_value) == simdjson::SUCCESS) {
+                        if (const auto parsed = texture_channel_from_string(channel_value); parsed.has_value()) {
+                            material->set_value(property, parsed.value());
+                        }
+                    }
+                };
+                read_channel("metallic_channel",  erhe::primitive::Material::metallic_channel_property);
+                read_channel("roughness_channel", erhe::primitive::Material::roughness_channel_property);
+                read_channel("occlusion_channel", erhe::primitive::Material::occlusion_channel_property);
                 if (extension_object.at_key("use_circular_brushed_metal").get_bool().get(bool_value) == simdjson::SUCCESS) {
                     material->set_use_circular_brushed_metal(bool_value);
                 }
@@ -11519,7 +11530,19 @@ private:
             return stub_material_index;
         }
 
-        const erhe::primitive::Material_values data = material->get_values();
+        const std::optional<Gltf_material_override> material_override = m_arguments.material_override
+            ? m_arguments.material_override(*material)
+            : std::optional<Gltf_material_override>{};
+        erhe::primitive::Material_values data = material->get_values();
+        if (material_override.has_value()) {
+            data.normalmap_encoding = material_override->normalmap_encoding;
+            data.metallic_channel   = material_override->metallic_channel;
+            data.roughness_channel  = material_override->roughness_channel;
+            data.occlusion_channel  = material_override->occlusion_channel;
+        }
+        const auto slot_item = [&material_override](const std::optional<Gltf_slot_texture_item> Gltf_material_override::* const member) -> const std::optional<Gltf_slot_texture_item>* {
+            return material_override.has_value() ? &(material_override.value().*member) : nullptr;
+        };
         const size_t gltf_material_index = m_gltf_asset.materials.size();
         {
             fastgltf::Material gltf_material{
@@ -11620,31 +11643,31 @@ private:
             {
                 const erhe::primitive::Material_texture_samplers& slots = material->get_data().texture_samplers;
                 fastgltf::TextureInfo base_color_texture{};
-                if (fill_texture_info(slots.base_color, base_color_texture)) {
+                if (fill_texture_info(slots.base_color, slot_item(&Gltf_material_override::base_color), base_color_texture)) {
                     gltf_material.pbrData.baseColorTexture = std::move(base_color_texture);
                 }
                 fastgltf::TextureInfo metallic_roughness_texture{};
-                if (fill_texture_info(slots.metallic_roughness, metallic_roughness_texture)) {
+                if (fill_texture_info(slots.metallic_roughness, slot_item(&Gltf_material_override::metallic_roughness), metallic_roughness_texture)) {
                     gltf_material.pbrData.metallicRoughnessTexture = std::move(metallic_roughness_texture);
                 }
                 fastgltf::NormalTextureInfo normal_texture{};
-                if (fill_texture_info(slots.normal, normal_texture)) {
+                if (fill_texture_info(slots.normal, slot_item(&Gltf_material_override::normal), normal_texture)) {
                     normal_texture.scale = data.normal_texture_scale;
                     gltf_material.normalTexture = std::move(normal_texture);
                 }
                 fastgltf::OcclusionTextureInfo occlusion_texture{};
-                if (fill_texture_info(slots.occlusion, occlusion_texture)) {
+                if (fill_texture_info(slots.occlusion, slot_item(&Gltf_material_override::occlusion), occlusion_texture)) {
                     occlusion_texture.strength = data.occlusion_texture_strength;
                     gltf_material.occlusionTexture = std::move(occlusion_texture);
                 }
                 fastgltf::TextureInfo emissive_texture{};
-                if (fill_texture_info(slots.emissive, emissive_texture)) {
+                if (fill_texture_info(slots.emissive, slot_item(&Gltf_material_override::emissive), emissive_texture)) {
                     gltf_material.emissiveTexture = std::move(emissive_texture);
                 }
             }
             m_gltf_asset.materials.push_back(std::move(gltf_material));
         }
-        record_material_extensions(*material, gltf_material_index);
+        record_material_extensions(*material, data, gltf_material_index);
         m_exported_materials.insert({material, gltf_material_index});
         return gltf_material_index;
     }
@@ -11655,9 +11678,8 @@ private:
     // Migrates the legacy material extras writer (same conditional field
     // set); the extras remain parsed for older files.
     std::unordered_map<std::size_t, std::string> m_internal_material_extensions;
-    void record_material_extensions(const erhe::primitive::Material& material, const std::size_t gltf_material_index)
+    void record_material_extensions(const erhe::primitive::Material& material, const erhe::primitive::Material_values& data, const std::size_t gltf_material_index)
     {
-        const erhe::primitive::Material_values data = material.get_values();
 
         // Skip fields at their round-trip defaults; unlit rides on
         // KHR_materials_unlit and OPAQUE/BLEND/MASK on alphaMode.
@@ -11687,6 +11709,12 @@ private:
             sampler_emits_texgen(material.get_data().texture_samplers.emissive);
         const bool emit_normalmap_encoding =
             data.normalmap_encoding != erhe::primitive::Normalmap_encoding::right_handed_three_channel;
+        // glTF's packing is the default: occlusion R, roughness G, metallic B.
+        const erhe::primitive::Material_values channel_defaults{};
+        const bool emit_channels =
+            (data.metallic_channel  != channel_defaults.metallic_channel ) ||
+            (data.roughness_channel != channel_defaults.roughness_channel) ||
+            (data.occlusion_channel != channel_defaults.occlusion_channel);
 
         const bool emit_style = static_cast<bool>(material.get_style());
 
@@ -11720,6 +11748,7 @@ private:
             !emit_blending_mode &&
             !emit_sampler_texgen &&
             !emit_normalmap_encoding &&
+            !emit_channels &&
             !data.use_circular_brushed_metal &&
             !data.use_aniso_control &&
             !emit_style &&
@@ -11763,6 +11792,16 @@ private:
         }
         if (emit_normalmap_encoding) {
             fields += fmt::format("{}\"normalmap_encoding\":\"{}\"", separator, normalmap_encoding_to_c_str(data.normalmap_encoding));
+            separator = ",";
+        }
+        if (emit_channels) {
+            fields += fmt::format(
+                "{}\"metallic_channel\":\"{}\",\"roughness_channel\":\"{}\",\"occlusion_channel\":\"{}\"",
+                separator,
+                texture_channel_to_c_str(data.metallic_channel),
+                texture_channel_to_c_str(data.roughness_channel),
+                texture_channel_to_c_str(data.occlusion_channel)
+            );
             separator = ",";
         }
         if (emit_reflectance) {
@@ -12511,13 +12550,19 @@ private:
     // nullopt (the export fails) for a meta that does not parse.
     [[nodiscard]] auto write_texture_item_image(const erhe::graphics::Texture& texture, const Gltf_item_reference& item) -> std::optional<std::size_t>
     {
+        const std::optional<std::size_t> image_index = write_item_image(texture.get_name(), texture.get_texture_properties(), item);
+        m_exported_images.insert({&texture, image_index});
+        return image_index;
+    }
+
+    [[nodiscard]] auto write_item_image(const std::string_view name, const erhe::graphics::Texture_properties& properties, const Gltf_item_reference& item) -> std::optional<std::size_t>
+    {
         const std::optional<Gltf_texture_item_meta> meta = parse_texture_item_meta(item.meta);
         const fastgltf::MimeType mime_type = meta.has_value() ? mime_type_from_string(meta->mime_type) : fastgltf::MimeType::None;
         const bool ktx2 = (mime_type == fastgltf::MimeType::KTX2);
         if (!meta.has_value() || (meta->byte_length == 0) || (!ktx2 && (mime_type != fastgltf::MimeType::PNG) && (mime_type != fastgltf::MimeType::JPEG))) {
-            log_gltf->error("glTF export: Texture item '{}' of texture '{}' has a malformed meta - export failed", item.uri, texture.get_name());
+            log_gltf->error("glTF export: Texture item '{}' of texture '{}' has a malformed meta - export failed", item.uri, name);
             m_export_failed = true;
-            m_exported_images.insert({&texture, std::nullopt});
             return std::nullopt;
         }
         const std::size_t byte_length  = static_cast<std::size_t>(meta->byte_length);
@@ -12546,11 +12591,10 @@ private:
             .bufferViewIndex = buffer_view_index,
             .mimeType        = mime_type
         };
-        gltf_image.name = std::string{texture.get_name()};
+        gltf_image.name = std::string{name};
         const std::size_t image_index = m_gltf_asset.images.size();
         m_gltf_asset.images.emplace_back(std::move(gltf_image));
-        m_exported_images.insert({&texture, image_index});
-        m_image_texture_properties.emplace_back(image_index, texture.get_texture_properties());
+        m_image_texture_properties.emplace_back(image_index, properties);
         if (ktx2) {
             m_raw_ktx2_images.insert(image_index);
         }
@@ -12716,26 +12760,44 @@ private:
         if (!image_index.has_value()) {
             return std::nullopt;
         }
+        return process_image_texture(image_index.value(), sampler);
+    }
+
+    // The image of a material override's slot item, one per item uri.
+    std::unordered_map<std::string, std::optional<std::size_t>> m_exported_slot_item_images;
+    [[nodiscard]] auto process_slot_item_image(const Gltf_slot_texture_item& slot_item) -> std::optional<std::size_t>
+    {
+        const auto fi = m_exported_slot_item_images.find(slot_item.item.uri);
+        if (fi != m_exported_slot_item_images.end()) {
+            return fi->second;
+        }
+        const std::optional<std::size_t> image_index = write_item_image(slot_item.image_name, slot_item.properties, slot_item.item);
+        m_exported_slot_item_images.emplace(slot_item.item.uri, image_index);
+        return image_index;
+    }
+
+    [[nodiscard]] auto process_image_texture(const std::size_t image_index, const erhe::primitive::Material_sampler_state& sampler) -> std::optional<std::size_t>
+    {
         const std::optional<std::size_t> sampler_index = process_sampler(sampler);
-        const std::pair<std::size_t, std::optional<std::size_t>> key{image_index.value(), sampler_index};
+        const std::pair<std::size_t, std::optional<std::size_t>> key{image_index, sampler_index};
         const auto fi = m_exported_textures.find(key);
         if (fi != m_exported_textures.end()) {
             return fi->second;
         }
         fastgltf::Texture gltf_texture{};
-        if (m_raw_ktx2_images.contains(image_index.value())) {
+        if (m_raw_ktx2_images.contains(image_index)) {
             // Raw block KTX2 (ERHE_texture_ktx2): no core source and no
             // KHR_texture_basisu; the asset-root extension names the image.
-            m_texture_ktx2_entries.emplace_back(m_gltf_asset.textures.size(), image_index.value());
-        } else if (is_ktx2_image(image_index.value())) {
+            m_texture_ktx2_entries.emplace_back(m_gltf_asset.textures.size(), image_index);
+        } else if (is_ktx2_image(image_index)) {
             // KTX2 (Basis Universal) images are written through
             // KHR_texture_basisu; core `source` only names PNG / JPEG. There
             // is no fallback image, so the extension is also required.
-            gltf_texture.basisuImageIndex = image_index.value();
+            gltf_texture.basisuImageIndex = image_index;
             declare_extension_used    ("KHR_texture_basisu");
             declare_extension_required("KHR_texture_basisu");
         } else {
-            gltf_texture.imageIndex = image_index.value();
+            gltf_texture.imageIndex = image_index;
         }
         if (sampler_index.has_value()) {
             gltf_texture.samplerIndex = sampler_index.value();
@@ -12751,17 +12813,30 @@ private:
     // no exportable source. Writes KHR_texture_transform when the slot's UV
     // transform is non-default.
     bool m_uses_texture_transform{false};
+    // slot_item: a material override's value for the slot, or null.
     template <typename Texture_info>
-    [[nodiscard]] auto fill_texture_info(const erhe::primitive::Material_texture_sampler& slot, Texture_info& out) -> bool
+    [[nodiscard]] auto fill_texture_info(const erhe::primitive::Material_texture_sampler& slot, const std::optional<Gltf_slot_texture_item>* const slot_item, Texture_info& out) -> bool
     {
-        if (!slot.texture_reference) {
-            return false;
+        std::optional<std::size_t> texture_index{};
+        if ((slot_item != nullptr) && slot_item->has_value()) {
+            if (slot_item->value().item.uri.empty()) {
+                return false;
+            }
+            const std::optional<std::size_t> image_index = process_slot_item_image(slot_item->value());
+            if (!image_index.has_value()) {
+                return false;
+            }
+            texture_index = process_image_texture(image_index.value(), slot.sampler);
+        } else {
+            if (!slot.texture_reference) {
+                return false;
+            }
+            const erhe::graphics::Texture* texture = slot.texture_reference->get_referenced_texture();
+            if (texture == nullptr) {
+                return false;
+            }
+            texture_index = process_texture(texture, slot.sampler);
         }
-        const erhe::graphics::Texture* texture = slot.texture_reference->get_referenced_texture();
-        if (texture == nullptr) {
-            return false;
-        }
-        const std::optional<std::size_t> texture_index = process_texture(texture, slot.sampler);
         if (!texture_index.has_value()) {
             return false;
         }

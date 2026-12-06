@@ -155,6 +155,8 @@ public:
     // Imgui_windows queue entry. report.error is set when nothing could be compressed.
     void compress_graph_texture(Graph_texture& graph_texture, Bake_compression_report& report);
 
+    // Created lazily; null without a graphics device. Main thread.
+    [[nodiscard]] auto get_block_compressor() -> erhe::graphics::Block_compressor*;
     // The renderer's compile tasks whose programs are not installed yet; a term of get_async_status.
     [[nodiscard]] auto get_pending_program_count() const -> std::size_t;
     // Iteration zones whose run continued in the last rendered frame; a term of get_async_status.

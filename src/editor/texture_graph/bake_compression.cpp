@@ -8,6 +8,9 @@
 #include "erhe_graphics/image_encoder.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +55,37 @@ using erhe::dataformat::Format;
 }
 
 } // anonymous namespace
+
+auto get_bake_slot_sampler(const erhe::primitive::Material& material, const Bake_slot slot) -> const erhe::primitive::Material_texture_sampler&
+{
+    const erhe::primitive::Material_texture_samplers& samplers = material.get_data().texture_samplers;
+    switch (slot) {
+        case Bake_slot::emissive:           return samplers.emissive;
+        case Bake_slot::normal:             return samplers.normal;
+        case Bake_slot::metallic_roughness: return samplers.metallic_roughness;
+        case Bake_slot::occlusion:          return samplers.occlusion;
+        case Bake_slot::base_color:
+        default:                            return samplers.base_color;
+    }
+}
+
+auto get_bake_source_channels(const erhe::primitive::Material& material, const Bake_slot slot) -> std::array<erhe::primitive::Texture_channel, 2>
+{
+    switch (slot) {
+        case Bake_slot::metallic_roughness: return {material.get_metallic_channel(), material.get_roughness_channel()};
+        case Bake_slot::occlusion:          return {material.get_occlusion_channel(), material.get_occlusion_channel()};
+        default:                            return {erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
+    }
+}
+
+auto get_bake_source_channels(const erhe::primitive::Material_values& values, const Bake_slot slot) -> std::array<erhe::primitive::Texture_channel, 2>
+{
+    switch (slot) {
+        case Bake_slot::metallic_roughness: return {values.metallic_channel, values.roughness_channel};
+        case Bake_slot::occlusion:          return {values.occlusion_channel, values.occlusion_channel};
+        default:                            return {erhe::primitive::Texture_channel::r, erhe::primitive::Texture_channel::g};
+    }
+}
 
 auto c_str(const Bake_slot slot) -> const char*
 {
@@ -166,6 +200,27 @@ void Material_layout_snapshot::restore()
     m_captured = false;
 }
 
+void Material_layout_snapshot::apply_captured(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const
+{
+    const std::shared_ptr<erhe::primitive::Material> captured = m_material.lock();
+    if (!m_captured || (captured.get() != &material)) {
+        return;
+    }
+    const erhe::primitive::Material_values defaults{};
+    const auto read = [this](const std::size_t i, auto fallback) {
+        using T = decltype(fallback);
+        if (!m_values[i].has_value()) {
+            return fallback;
+        }
+        const erhe::property::Enum_value* const value = std::get_if<erhe::property::Enum_value>(&m_values[i].value());
+        return (value != nullptr) ? static_cast<T>(value->value) : fallback;
+    };
+    values.normalmap_encoding = read(0, defaults.normalmap_encoding);
+    values.metallic_channel   = read(1, defaults.metallic_channel);
+    values.roughness_channel  = read(2, defaults.roughness_channel);
+    values.occlusion_channel  = read(3, defaults.occlusion_channel);
+}
+
 Bake_compressor::Bake_compressor(
     Texture_renderer&                 renderer,
     erhe::graphics::Block_compressor& block_compressor,
@@ -204,20 +259,84 @@ auto Bake_compressor::compress(
     const std::string&                                      name
 ) -> std::shared_ptr<erhe::graphics::Texture>
 {
-    const Bake_slot_policy policy = get_bake_slot_policy(slot, m_family);
     if (!read_source(source)) {
         return {};
     }
-    const int         width       = source.get_width();
-    const int         height      = source.get_height();
-    const std::size_t pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    make_bake_layout_pixels(m_source_pixels, source.get_width(), source.get_height(), slot, m_family, source_channels, m_layout);
+    std::string error;
+    if (!encode_bake(m_layout, &m_block_compressor, m_blocks, error)) {
+        log_textures->warn("Texture graph compression: '{}' to {} failed: {}", name, erhe::dataformat::c_str(m_layout.policy.format), error);
+        return {};
+    }
+    std::shared_ptr<erhe::graphics::Texture> texture = m_renderer.make_texture(
+        m_layout.policy.format, m_layout.width, m_layout.height, std::span<const std::uint8_t>{m_blocks.data(), m_blocks.size()}, name
+    );
+    if (!texture) {
+        return {};
+    }
+    texture->set_texture_properties(get_bake_texture_properties(slot, m_family));
+    m_report.compressed.push_back(Compressed_bake{.slot = slot, .format = texture->get_pixelformat(), .texture_name = name});
+    log_textures->info("Texture graph compression: '{}' as {} ({})", name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(slot));
+    return texture;
+}
 
-    // Host pixels in the policy's layout: the encoder takes sRGB codes as stored, and the rg / r
-    // layouts take their channels from the bake channels the material reads.
-    m_encoder_pixels.resize(pixel_count * 4);
+void apply_compressed_layout(erhe::primitive::Material_values& values, const Bake_slot slot)
+{
+    using erhe::primitive::Normalmap_encoding;
+    using erhe::primitive::Texture_channel;
+    switch (slot) {
+        case Bake_slot::normal: {
+            const bool left_handed = is_left_handed(values.normalmap_encoding);
+            values.normalmap_encoding = left_handed ? Normalmap_encoding::left_handed_two_channel_rg : Normalmap_encoding::right_handed_two_channel_rg;
+            break;
+        }
+        case Bake_slot::metallic_roughness: {
+            values.metallic_channel  = Texture_channel::r;
+            values.roughness_channel = Texture_channel::g;
+            break;
+        }
+        case Bake_slot::occlusion: {
+            values.occlusion_channel = Texture_channel::r;
+            break;
+        }
+        default: {
+            break;
+        }
+    }
+}
+
+auto get_bake_texture_properties(const Bake_slot slot, const Block_family family) -> erhe::graphics::Texture_properties
+{
+    const bool srgb = erhe::dataformat::is_srgb(get_bake_slot_policy(slot, family).format);
+    return erhe::graphics::Texture_properties{
+        .transfer_function = srgb ? erhe::graphics::Texture_transfer_function::srgb : erhe::graphics::Texture_transfer_function::linear,
+        .normal_encoding   = (slot == Bake_slot::normal) ? erhe::graphics::Texture_normal_encoding::two_component : erhe::graphics::Texture_normal_encoding::none,
+        .generate_mipmaps  = false
+    };
+}
+
+void make_bake_layout_pixels(
+    const std::span<const std::uint8_t>                     bake_pixels,
+    const int                                               width,
+    const int                                               height,
+    const Bake_slot                                         slot,
+    const Block_family                                      family,
+    const std::span<const erhe::primitive::Texture_channel> source_channels,
+    Bake_layout_pixels&                                     out
+)
+{
+    out.policy    = get_bake_slot_policy(slot, family);
+    out.width     = width;
+    out.height    = height;
+    out.has_alpha = false;
+    const std::size_t pixel_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    ERHE_VERIFY(bake_pixels.size() >= (pixel_count * 4));
+
+    // The encoder takes sRGB codes as stored, and the rg / r layouts take their
+    // channels from the bake channels the material reads.
+    out.pixels.resize(pixel_count * 4);
     const std::array<std::uint8_t, 256>& to_srgb = linear_to_srgb_codes();
-    const bool srgb      = erhe::dataformat::is_srgb(policy.format);
-    bool       has_alpha = false;
+    const bool srgb = erhe::dataformat::is_srgb(out.policy.format);
     const auto channel_index = [&source_channels](const std::size_t i) -> std::size_t {
         const erhe::primitive::Texture_channel channel = (i < source_channels.size()) ? source_channels[i] : erhe::primitive::Texture_channel::r;
         return (channel == erhe::primitive::Texture_channel::none) ? 0 : static_cast<std::size_t>(channel);
@@ -225,84 +344,101 @@ auto Bake_compressor::compress(
     const std::size_t first  = channel_index(0);
     const std::size_t second = channel_index(1);
     for (std::size_t p = 0; p < pixel_count; ++p) {
-        const std::uint8_t* const in  = &m_source_pixels[p * 4];
-        std::uint8_t* const       out = &m_encoder_pixels[p * 4];
-        switch (policy.layout) {
+        const std::uint8_t* const in  = &bake_pixels[p * 4];
+        std::uint8_t* const       pixel = &out.pixels[p * 4];
+        switch (out.policy.layout) {
             case Bake_channel_layout::rgba: {
                 for (std::size_t c = 0; c < 3; ++c) {
-                    out[c] = srgb ? to_srgb[in[c]] : in[c];
+                    pixel[c] = srgb ? to_srgb[in[c]] : in[c];
                 }
-                out[3] = in[3];
-                has_alpha = has_alpha || (in[3] != 255);
+                pixel[3] = in[3];
+                out.has_alpha = out.has_alpha || (in[3] != 255);
                 break;
             }
             case Bake_channel_layout::rg: {
-                out[0] = in[first];
-                out[1] = in[second];
-                out[2] = 0;
-                out[3] = 255;
+                pixel[0] = in[first];
+                pixel[1] = in[second];
+                pixel[2] = 0;
+                pixel[3] = 255;
                 break;
             }
             case Bake_channel_layout::r:
             default: {
-                out[0] = in[first];
-                out[1] = in[first];
-                out[2] = in[first];
-                out[3] = 255;
+                pixel[0] = in[first];
+                pixel[1] = in[first];
+                pixel[2] = in[first];
+                pixel[3] = 255;
                 break;
             }
         }
     }
+}
 
-    const std::span<const std::uint8_t> pixels{m_encoder_pixels.data(), m_encoder_pixels.size()};
-    std::shared_ptr<erhe::graphics::Texture> texture;
-    const bool astc = (policy.format == Format::format_astc_4x4_srgb) || (policy.format == Format::format_astc_4x4_unorm);
-    if (astc && has_alpha) {
-        // The GPU ASTC encoders write no alpha (B8 of doc/plans/mango_texture_compression.md).
+auto is_cpu_bake_encode(const Bake_layout_pixels& layout, const bool gpu_compressor_available) -> bool
+{
+    const bool astc = (layout.policy.format == Format::format_astc_4x4_srgb) || (layout.policy.format == Format::format_astc_4x4_unorm);
+    return astc && (layout.has_alpha || !gpu_compressor_available);
+}
+
+auto encode_bake(
+    const Bake_layout_pixels&         layout,
+    erhe::graphics::Block_compressor* block_compressor,
+    std::vector<std::uint8_t>&        out_blocks,
+    std::string&                      out_error
+) -> bool
+{
+    out_blocks.clear();
+    const std::span<const std::uint8_t> pixels{layout.pixels.data(), layout.pixels.size()};
+    const bool gpu_available = (block_compressor != nullptr) && block_compressor->is_available();
+    if (is_cpu_bake_encode(layout, gpu_available)) {
+        const bool srgb = erhe::dataformat::is_srgb(layout.policy.format);
         const erhe::graphics::Image_info source_info{
-            .width       = width,
-            .height      = height,
+            .width       = layout.width,
+            .height      = layout.height,
             .depth       = 1,
             .level_count = 1,
-            .row_stride  = width * 4,
+            .row_stride  = layout.width * 4,
             .format      = srgb ? Format::format_8_vec4_srgb : Format::format_8_vec4_unorm
         };
         erhe::graphics::Image_info out_info{};
-        std::vector<std::uint8_t>  out_blocks;
         const erhe::graphics::Image_reduction reduction{.encode_format = erhe::graphics::Block_encode_format::astc_4x4, .downscale_levels = 0};
         if (!erhe::graphics::reduce_rgba8_image(source_info, pixels, reduction, out_info, out_blocks)) {
-            log_textures->warn("Texture graph compression: CPU ASTC encode of '{}' failed", name);
-            return {};
+            out_error = "the CPU ASTC encode failed";
+            return false;
         }
-        // The reduction writes the mip chain; the bake has one level.
-        texture = m_renderer.make_texture(out_info.format, width, height, std::span<const std::uint8_t>{out_blocks.data(), out_blocks.size()}, name);
-    } else {
-        const erhe::graphics::Block_compression_result result = m_block_compressor.compress(
-            erhe::graphics::Block_compression_request{
-                .pixels = pixels,
-                .width  = width,
-                .height = height,
-                .format = policy.format,
-                .effort = erhe::graphics::Block_compression_effort::high
-            }
-        );
-        if (result.status != erhe::graphics::Block_compression_status::ready) {
-            log_textures->warn("Texture graph compression: '{}' to {} failed: {} {}", name, erhe::dataformat::c_str(policy.format), erhe::graphics::c_str(result.status), result.error);
-            return {};
+        // The reduction writes the mip chain; a bake has one level.
+        const std::size_t extent      = erhe::dataformat::get_block_extent(layout.policy.format);
+        const std::size_t level_bytes =
+            ((static_cast<std::size_t>(layout.width)  + extent - 1) / extent) *
+            ((static_cast<std::size_t>(layout.height) + extent - 1) / extent) *
+            erhe::dataformat::get_block_size_bytes(layout.policy.format);
+        if ((out_info.format != layout.policy.format) || (out_blocks.size() < level_bytes)) {
+            out_error = fmt::format("the CPU ASTC encode wrote {} bytes of {}", out_blocks.size(), erhe::dataformat::c_str(out_info.format));
+            out_blocks.clear();
+            return false;
         }
-        texture = m_renderer.make_texture(result.format, width, height, std::span<const std::uint8_t>{result.blocks.data(), result.blocks.size()}, name);
+        out_blocks.resize(level_bytes);
+        return true;
     }
-    if (!texture) {
-        return {};
+    if (!gpu_available) {
+        out_error = fmt::format("{} needs the GPU block compressor, which is unavailable on this graphics backend (the CPU encoder writes ASTC only)", erhe::dataformat::c_str(layout.policy.format));
+        return false;
     }
-    texture->set_texture_properties(erhe::graphics::Texture_properties{
-        .transfer_function = srgb ? erhe::graphics::Texture_transfer_function::srgb : erhe::graphics::Texture_transfer_function::linear,
-        .normal_encoding   = (slot == Bake_slot::normal) ? erhe::graphics::Texture_normal_encoding::two_component : erhe::graphics::Texture_normal_encoding::none,
-        .generate_mipmaps  = false
-    });
-    m_report.compressed.push_back(Compressed_bake{.slot = slot, .format = texture->get_pixelformat(), .texture_name = name});
-    log_textures->info("Texture graph compression: '{}' as {} ({})", name, erhe::dataformat::c_str(texture->get_pixelformat()), c_str(slot));
-    return texture;
+    erhe::graphics::Block_compression_result result = block_compressor->compress(
+        erhe::graphics::Block_compression_request{
+            .pixels = pixels,
+            .width  = layout.width,
+            .height = layout.height,
+            .format = layout.policy.format,
+            .effort = erhe::graphics::Block_compression_effort::high
+        }
+    );
+    if ((result.status != erhe::graphics::Block_compression_status::ready) || (result.format != layout.policy.format)) {
+        out_error = fmt::format("{} {}", erhe::graphics::c_str(result.status), result.error);
+        return false;
+    }
+    out_blocks = std::move(result.blocks);
+    return true;
 }
 
 } // namespace editor

@@ -23,6 +23,12 @@
 #include "scene/scene_root.hpp"
 #include "scene/world_space_form.hpp"
 #include "renderers/pvs_baker.hpp"
+#include "texture_graph/bake_compression.hpp"
+#include "texture_graph/graph_bake_export.hpp"
+#include "texture_graph/graph_texture.hpp"
+#include "texture_graph/texture_graph_window.hpp"
+#include "texture_graph/texture_renderer.hpp"
+#include "config/generated/graph_texture_export.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_dataformat/dataformat.hpp"
@@ -31,6 +37,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_gltf/gltf_fastgltf.hpp"
+#include "erhe_graphics/block_compressor.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -188,6 +195,10 @@ public:
     bool                                                 has_item{false};
     std::string                                          skip_reason{};
     std::size_t                                          file_index{0}; // R10.2: the file that defines its material
+    // graph_bake: the bake in its slot's layout, its blocks where the GPU encoded them at begin, the image name.
+    std::shared_ptr<const Bake_layout_pixels>            bake_layout{};
+    std::vector<std::uint8_t>                            bake_blocks{};
+    std::string                                          image_name{};
 };
 
 [[nodiscard]] auto relative_path_text(const std::filesystem::path& path, const std::filesystem::path& base_directory) -> std::string
@@ -296,9 +307,11 @@ void collect_export_shapes(
 }
 
 // The textures of the materials' five slots, each once, in slot order; a texture is in its material's file.
+// A texture graph bake is no image (graph_bakes).
 void collect_export_textures(
     const std::vector<const erhe::primitive::Material*>&                     materials,
     const std::vector<std::size_t>&                                          material_files,
+    const std::unordered_set<const erhe::graphics::Texture*>&                graph_bakes,
     std::vector<Export_texture>&                                             out_textures,
     std::unordered_map<const erhe::graphics::Texture*, std::size_t>&         texture_indices
 )
@@ -311,7 +324,7 @@ void collect_export_textures(
                 continue;
             }
             const erhe::graphics::Texture* const texture = slot->texture_reference->get_referenced_texture();
-            if ((texture == nullptr) || !texture_indices.try_emplace(texture, out_textures.size()).second) {
+            if ((texture == nullptr) || graph_bakes.contains(texture) || !texture_indices.try_emplace(texture, out_textures.size()).second) {
                 continue;
             }
             out_textures.push_back(Export_texture{.texture = texture, .properties = texture->get_texture_properties(), .file_index = material_files[m]});
@@ -512,7 +525,8 @@ auto get_prepared_build_formats(const App_context& context) -> Prepared_build_fo
         if (
             device.get_format_properties(erhe::dataformat::Format::format_bc7_srgb).supported &&
             device.get_format_properties(erhe::dataformat::Format::format_bc7_unorm).supported &&
-            device.get_format_properties(erhe::dataformat::Format::format_bc5_unorm).supported
+            device.get_format_properties(erhe::dataformat::Format::format_bc5_unorm).supported &&
+            device.get_format_properties(erhe::dataformat::Format::format_bc4_unorm).supported
         ) {
             build.scene_stamps.push_back(make_scene_item_stamp(Scene_item_textures::bc));
             build.texture_stamps.push_back(make_texture_stamp(erhe::graphics::Ktx2_block_target::bc));
@@ -595,6 +609,12 @@ public:
     erhe::graphics::Basis_encode_settings                                    basis_settings{};
     std::string                                                              basis_stamp;
     std::map<Key, std::vector<std::size_t>>                                  textures_by_basis_key;
+    // The material slots that sample a texture graph bake: under graph_textures prepare the
+    // Texture item each is written against (nullopt: written empty), and each material's
+    // values with its bakes uncompressed (doc/editor/prepared_assets.md "Export").
+    Graph_texture_export                                                     graph_texture_export{Graph_texture_export::prepare};
+    std::map<std::pair<const erhe::primitive::Material*, Bake_slot>, std::optional<std::size_t>> graph_slots;
+    std::map<const erhe::primitive::Material*, erhe::primitive::Material_values> graph_source_values;
     // One build of a Geometry at a time: the content build writes its facet ids.
     std::unordered_map<const erhe::geometry::Geometry*, std::unique_ptr<std::mutex>> geometry_mutexes;
     Scene_export_report                                                      report;
@@ -654,6 +674,10 @@ public:
     [[nodiscard]] auto copy(const std::string& scene_item, const Key& scene_key) -> bool;
     // The PVS item pvs_mode names, set on the Scene item's export arguments.
     [[nodiscard]] auto resolve_pvs_item(Scene_export_mode job) -> bool;
+    // Main thread: the graph bake slots of materials; under prepare their bakes read back, keyed
+    // and (export_items, GPU) encoded. Sets error on failure.
+    void collect_graph_bakes(App_context& context, const std::vector<const erhe::primitive::Material*>& materials, std::unordered_set<const erhe::graphics::Texture*>& out_bakes);
+    [[nodiscard]] auto make_material_override(const erhe::primitive::Material& material) const -> std::optional<erhe::gltf::Gltf_material_override>;
     // Main thread: the loaded form replaces the scene's; the admitted nodes it draws.
     auto install_form() -> std::size_t;
 };
@@ -848,7 +872,11 @@ auto begin_scene_export(
             ));
         }
     }
-    collect_export_textures(materials, material_files, impl.textures, impl.texture_indices);
+    std::unordered_set<const erhe::graphics::Texture*> graph_bakes;
+    if (mode != Scene_export_mode::bake_world_meshes) {
+        impl.collect_graph_bakes(context, materials, graph_bakes);
+    }
+    collect_export_textures(materials, material_files, graph_bakes, impl.textures, impl.texture_indices);
     if (impl.load_form) {
         ERHE_VERIFY((context.graphics_device != nullptr) && (context.mesh_memory != nullptr));
         impl.graphics_device = context.graphics_device;
@@ -988,6 +1016,12 @@ auto begin_scene_export(
         }
         return erhe::gltf::Gltf_item_reference{.uri = make_item_uri(entry.key), .meta = entry.meta};
     };
+    // graph_textures load: add_gltf_editor_state() writes the graph bake slots empty.
+    if ((impl.graph_texture_export == Graph_texture_export::prepare) && !impl.graph_slots.empty()) {
+        arguments.material_override = [impl_pointer](const erhe::primitive::Material& material) -> std::optional<erhe::gltf::Gltf_material_override> {
+            return impl_pointer->make_material_override(material);
+        };
+    }
     impl.report.editor_asset_path   = impl.editor_asset ? impl.editor_asset->get_asset_path() : std::filesystem::path{};
     impl.report.prepared_asset_path = impl.prepared_asset_path;
     impl.report.target              = impl.target;
@@ -1392,12 +1426,166 @@ auto Scene_export::Impl::ensure_world_mesh_items() -> bool
 
 // The keys of the Basis Universal and PNG / JPEG sources from their content
 // hashes (R3.5); a source loaded without one is read and hashed once.
+void Scene_export::Impl::collect_graph_bakes(
+    App_context&                                          context,
+    const std::vector<const erhe::primitive::Material*>&  materials,
+    std::unordered_set<const erhe::graphics::Texture*>&   out_bakes
+)
+{
+    const std::shared_ptr<Content_library>& content_library = scene_root.get_content_library();
+    if (!content_library) {
+        return;
+    }
+    const std::vector<std::shared_ptr<Graph_texture>> graph_textures = content_library->get_all<Graph_texture>();
+    if (graph_textures.empty()) {
+        return;
+    }
+    const char* const verb = get_scene_export_verb(mode);
+    graph_texture_export = settings.graph_textures;
+    const bool prepare = (graph_texture_export == Graph_texture_export::prepare);
+    Texture_renderer*                       renderer         = nullptr;
+    erhe::graphics::Block_compressor*       block_compressor = nullptr;
+    if (prepare && (context.texture_graph_window != nullptr)) {
+        renderer         = context.texture_graph_window->get_renderer();
+        block_compressor = context.texture_graph_window->get_block_compressor();
+    }
+    const bool         gpu_available = (block_compressor != nullptr) && block_compressor->is_available();
+    const bool         encode_now    = (mode == Scene_export_mode::export_items);
+    const Block_family family        = (block_target == erhe::graphics::Ktx2_block_target::astc_4x4) ? Block_family::astc_4x4 : Block_family::bc;
+
+    std::vector<Graph_bake_slot> slots;
+    std::unordered_map<const erhe::graphics::Texture*, std::vector<std::uint8_t>> bake_pixels; // one read back per bake
+    std::map<Key, std::size_t> texture_of_key;
+    std::size_t slot_count  = 0;
+    std::size_t empty_count = 0;
+    for (const erhe::primitive::Material* const material : materials) {
+        slots.clear();
+        erhe::primitive::Material_values source_values;
+        collect_graph_bake_slots(*material, graph_textures, slots, source_values);
+        if (slots.empty()) {
+            continue;
+        }
+        graph_source_values.emplace(material, source_values);
+        for (const Graph_bake_slot& slot : slots) {
+            ++slot_count;
+            const erhe::graphics::Texture* const bound = get_bake_slot_sampler(*material, slot.slot).texture_reference->get_referenced_texture();
+            if (bound != nullptr) {
+                out_bakes.insert(bound);
+            }
+            std::optional<std::size_t>& texture_index = graph_slots[{material, slot.slot}];
+            if (!prepare) {
+                continue;
+            }
+            if (!slot.bake) {
+                log_export->warn(
+                    "{} of '{}': graph texture '{}' has not baked - the {} slot of material '{}' is written empty",
+                    verb, scene_name, slot.graph_texture_name, c_str(slot.slot), material->get_name()
+                );
+                ++empty_count;
+                continue;
+            }
+            if (renderer == nullptr) {
+                error = fmt::format("{} of '{}' failed: graph_textures prepare reads the texture graph bakes back, and this editor has no texture renderer", verb, scene_name);
+                return;
+            }
+            const auto [pixels, read] = bake_pixels.try_emplace(slot.bake.get());
+            if (read && ((slot.bake->get_pixelformat() != Texture_renderer::color_format()) || !renderer->read_level_0(*slot.bake, pixels->second))) {
+                error = fmt::format("{} of '{}' failed: the bake of graph texture '{}' could not be read back", verb, scene_name, slot.graph_texture_name);
+                return;
+            }
+            const std::shared_ptr<Bake_layout_pixels> layout = std::make_shared<Bake_layout_pixels>();
+            make_bake_layout_pixels(pixels->second, slot.bake->get_width(), slot.bake->get_height(), slot.slot, family, slot.channels, *layout);
+            const bool cpu_encode = is_cpu_bake_encode(*layout, gpu_available);
+            if (encode_now && !cpu_encode && !gpu_available) {
+                error = fmt::format(
+                    "{} of '{}' failed: graph_textures prepare encodes the bake of graph texture '{}' to {}, which needs the GPU block compressor, "
+                    "unavailable on this graphics backend - export on Vulkan, or choose graph_textures load",
+                    verb, scene_name, slot.graph_texture_name, erhe::dataformat::c_str(layout->policy.format)
+                );
+                return;
+            }
+            const erhe::graphics::Texture_properties properties = get_bake_texture_properties(slot.slot, family);
+            const Key key = make_texture_key(Texture_key_inputs{
+                .source            = Texture_item_source::graph_bake,
+                .content_hash      = to_key(erhe::hash::Xxh3_128_hasher::hash(std::as_bytes(std::span<const std::uint8_t>{layout->pixels}))),
+                .transfer_function = properties.transfer_function,
+                .normal_encoding   = properties.normal_encoding,
+                .supercompression  = supercompression,
+                .stamp             = texture_stamp,
+                .block_format      = layout->policy.format,
+                .width             = static_cast<std::uint32_t>(layout->width),
+                .height            = static_cast<std::uint32_t>(layout->height),
+                .encoder           = cpu_encode ? "cpu" : "gpu"
+            });
+            const auto [known, added] = texture_of_key.try_emplace(key, textures.size());
+            if (added) {
+                Export_texture entry{
+                    .texture     = slot.bake.get(),
+                    .properties  = properties,
+                    .keyed       = true,
+                    .item_source = Texture_item_source::graph_bake,
+                    .key         = key,
+                    .file_index  = 0 // the graph textures are the scene's own content
+                };
+                entry.image_name = fmt::format("{} {}", slot.graph_texture_name, c_str(slot.slot));
+                if (encode_now && !cpu_encode) {
+                    std::string encode_error;
+                    if (!encode_bake(*layout, block_compressor, entry.bake_blocks, encode_error)) {
+                        error = fmt::format("{} of '{}' failed: the bake of graph texture '{}' was not encoded: {}", verb, scene_name, slot.graph_texture_name, encode_error);
+                        return;
+                    }
+                }
+                entry.bake_layout = layout;
+                textures.push_back(std::move(entry));
+            }
+            texture_index = known->second;
+        }
+    }
+    if (slot_count > 0) {
+        log_export->info(
+            "{} of '{}': graph_textures {}: {} material slot(s) sample graph bakes; {} Texture item key(s), {} slot(s) written empty",
+            verb, scene_name, to_string(graph_texture_export), slot_count, texture_of_key.size(), prepare ? empty_count : slot_count
+        );
+    }
+}
+
+auto Scene_export::Impl::make_material_override(const erhe::primitive::Material& material) const -> std::optional<erhe::gltf::Gltf_material_override>
+{
+    const auto source_values = graph_source_values.find(&material);
+    if (source_values == graph_source_values.end()) {
+        return std::nullopt;
+    }
+    erhe::primitive::Material_values values = source_values->second;
+    erhe::gltf::Gltf_material_override result{};
+    for (auto i = graph_slots.lower_bound({&material, Bake_slot::base_color}); (i != graph_slots.end()) && (i->first.first == &material); ++i) {
+        std::optional<erhe::gltf::Gltf_slot_texture_item>& slot_item = get_gltf_override_slot(result, i->first.second);
+        slot_item = erhe::gltf::Gltf_slot_texture_item{};
+        if (!i->second.has_value() || !textures[i->second.value()].has_item) {
+            continue; // written empty (logged)
+        }
+        const Export_texture& entry = textures[i->second.value()];
+        slot_item->item       = erhe::gltf::Gltf_item_reference{.uri = make_item_uri(entry.key), .meta = entry.meta};
+        slot_item->image_name = entry.image_name;
+        slot_item->properties = entry.properties;
+        apply_compressed_layout(values, i->first.second);
+    }
+    result.normalmap_encoding = values.normalmap_encoding;
+    result.metallic_channel   = values.metallic_channel;
+    result.roughness_channel  = values.roughness_channel;
+    result.occlusion_channel  = values.occlusion_channel;
+    return result;
+}
+
 void Scene_export::Impl::compute_texture_keys()
 {
     ERHE_PROFILE_FUNCTION();
     begin_stage(Scene_export_stage::texture_keys, textures.size());
     run_parallel(executor, textures.size(), [this](const std::size_t i) {
         Export_texture& entry = textures[i];
+        if (entry.item_source == Texture_item_source::graph_bake) {
+            advance(); // keyed at begin (collect_graph_bakes())
+            return;
+        }
         entry.keyed = false;
         // The header tells the kind of image (KTX2: 80 bytes; PNG / JPEG: their signatures).
         constexpr std::size_t header_byte_count = 128;
@@ -1574,6 +1762,28 @@ auto Scene_export::Impl::make_texture_payload(const Asset_store& store, const Ex
             }
             break;
         }
+        case Texture_item_source::graph_bake: {
+            // Encoded at begin on the GPU, else here by the CPU astc-encoder.
+            std::vector<std::uint8_t> cpu_blocks;
+            const std::vector<std::uint8_t>* blocks = &first.bake_blocks;
+            if (blocks->empty()) {
+                std::string encode_error;
+                if (!first.bake_layout || !encode_bake(*first.bake_layout, nullptr, cpu_blocks, encode_error)) {
+                    log_export->warn("Export: the bake '{}' was not encoded: {}", first.image_name, encode_error);
+                    break;
+                }
+                blocks = &cpu_blocks;
+            }
+            payload = erhe::graphics::write_ktx2_raw_blocks(erhe::graphics::Ktx2_raw_blocks_image{
+                .format               = first.bake_layout->policy.format,
+                .width                = static_cast<std::uint32_t>(first.bake_layout->width),
+                .height               = static_cast<std::uint32_t>(first.bake_layout->height),
+                .levels               = {std::span<const std::uint8_t>{blocks->data(), blocks->size()}},
+                .two_component_normal = false, // X in R, Y in G: the material's normal map encoding says so
+                .supercompression     = supercompression
+            });
+            break;
+        }
         case Texture_item_source::source_bytes: {
             std::vector<std::byte> bytes;
             if (first.source->read(bytes)) {
@@ -1649,7 +1859,8 @@ void Scene_export::Impl::ensure_file_texture_items(const std::size_t file_index)
                 textures[i].skip_reason =
                     !meta.empty() ? "the editor asset did not store the item" :
                     (first.item_source == Texture_item_source::basis_texture_item) ? "its Basis texture item was not made or did not transcode" :
-                    (first.item_source == Texture_item_source::source_bytes) ? "the source image could not be read" : "the transcode failed";
+                    (first.item_source == Texture_item_source::source_bytes) ? "the source image could not be read" :
+                    (first.item_source == Texture_item_source::graph_bake) ? "the bake encode failed" : "the transcode failed";
             }
         }
         made[m] = stored ? 1 : 0;
@@ -2638,7 +2849,7 @@ auto run_scene_export(Scene_export& scene_export) -> bool
 {
     ERHE_PROFILE_FUNCTION();
     Scene_export::Impl& impl = *scene_export.impl;
-    if (!impl.editor_asset) {
+    if (!impl.editor_asset || !impl.error.empty()) {
         log_export->error("{}", impl.error);
         return false;
     }

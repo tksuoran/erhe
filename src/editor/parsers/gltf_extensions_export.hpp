@@ -54,12 +54,24 @@ enum class Gltf_editor_state_scope : unsigned int
     scene_item
 };
 
+// Whether the texture graphs (graph_textures and material_bindings of
+// ERHE_node_graphs) are written. Written, every material slot that samples a
+// graph bake is written empty and the material with the layout settings of its
+// uncompressed bakes (doc/editor/graph_texture.md "Saving and Export"); left
+// out (a Scene item of graph_textures prepare), the Export writes the slots.
+enum class Gltf_texture_graph_state : unsigned int
+{
+    written = 0,
+    left_out
+};
+
 void add_gltf_editor_state(
     erhe::gltf::Gltf_export_arguments& arguments,
     Scene_root&                        scene_root,
     const std::filesystem::path&       export_path,
     const Physics_description_items&   physics_items,
     Gltf_editor_state_scope            scope,
+    Gltf_texture_graph_state           texture_graph_state,
     std::string_view                   editor_asset_record = {} // R2.2: ERHE_scene editor_asset, empty for none
 );
 

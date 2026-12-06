@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_dataformat/dataformat.hpp"
+#include "erhe_graphics/texture_properties.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_property/property_value.hpp"
 
@@ -13,7 +14,7 @@
 #include <vector>
 
 namespace erhe::graphics  { class Block_compressor; class Device; class Texture; }
-namespace erhe::primitive { class Material; }
+namespace erhe::primitive { class Material; class Material_texture_sampler; class Material_values; }
 
 namespace editor {
 
@@ -47,6 +48,14 @@ public:
     Bake_channel_layout      layout{Bake_channel_layout::rgba};
 };
 
+inline constexpr std::array<Bake_slot, 5> c_bake_slots{Bake_slot::base_color, Bake_slot::emissive, Bake_slot::normal, Bake_slot::metallic_roughness, Bake_slot::occlusion};
+
+[[nodiscard]] auto get_bake_slot_sampler(const erhe::primitive::Material& material, Bake_slot slot) -> const erhe::primitive::Material_texture_sampler&;
+
+// The bake channels material reads in slot: metallic and roughness, occlusion twice, else R and G.
+[[nodiscard]] auto get_bake_source_channels(const erhe::primitive::Material& material, Bake_slot slot) -> std::array<erhe::primitive::Texture_channel, 2>;
+[[nodiscard]] auto get_bake_source_channels(const erhe::primitive::Material_values& values, Bake_slot slot) -> std::array<erhe::primitive::Texture_channel, 2>;
+
 [[nodiscard]] auto c_str(Bake_slot slot) -> const char*;
 [[nodiscard]] auto c_str(Block_family family) -> const char*;
 
@@ -58,6 +67,46 @@ public:
 
 // The material settings that read a compressed slot in the policy's layout.
 void apply_compressed_layout(erhe::primitive::Material& material, Bake_slot slot);
+void apply_compressed_layout(erhe::primitive::Material_values& values, Bake_slot slot);
+
+// The texture properties of a bake encoded in the policy of slot and family.
+[[nodiscard]] auto get_bake_texture_properties(Bake_slot slot, Block_family family) -> erhe::graphics::Texture_properties;
+
+// A bake's level 0 in its slot's policy layout: the encoders' input.
+class Bake_layout_pixels
+{
+public:
+    Bake_slot_policy          policy;
+    int                       width    {0};
+    int                       height   {0};
+    bool                      has_alpha{false}; // an alpha below one (rgba layout)
+    std::vector<std::uint8_t> pixels;           // RGBA8; sRGB codes for an sRGB policy format
+};
+
+// bake_pixels: RGBA8 UNORM level 0 (Texture_renderer::read_level_0()); source_channels: one per
+// layout channel, the bake channels the material reads (rgba ignores them).
+void make_bake_layout_pixels(
+    std::span<const std::uint8_t>                     bake_pixels,
+    int                                               width,
+    int                                               height,
+    Bake_slot                                         slot,
+    Block_family                                      family,
+    std::span<const erhe::primitive::Texture_channel> source_channels,
+    Bake_layout_pixels&                               out
+);
+
+// True where encode_bake() runs the CPU astc-encoder: ASTC with alpha (B8 of
+// doc/plans/mango_texture_compression.md), or ASTC without a GPU compressor.
+[[nodiscard]] auto is_cpu_bake_encode(const Bake_layout_pixels& layout, bool gpu_compressor_available) -> bool;
+
+// Level 0 blocks in the policy format; block_compressor null or unavailable leaves the CPU
+// astc-encoder, which writes ASTC only. Thread-safe on the CPU path.
+[[nodiscard]] auto encode_bake(
+    const Bake_layout_pixels&         layout,
+    erhe::graphics::Block_compressor* block_compressor,
+    std::vector<std::uint8_t>&        out_blocks,
+    std::string&                      out_error
+) -> bool;
 
 // The material's local values of the settings apply_compressed_layout() writes, put back by restore().
 class Material_layout_snapshot
@@ -66,6 +115,8 @@ public:
     // No-op once captured, so the state before the first apply_compressed_layout() is kept.
     void capture(const std::shared_ptr<erhe::primitive::Material>& material);
     void restore();
+    // Writes the captured settings into values (a setting not set locally as its default) when material is the captured one.
+    void apply_captured(const erhe::primitive::Material& material, erhe::primitive::Material_values& values) const;
 
 private:
     std::weak_ptr<erhe::primitive::Material>                        m_material;
@@ -118,7 +169,8 @@ private:
     Bake_compression_report&          m_report;
     const erhe::graphics::Texture*    m_read_source{nullptr}; // whose pixels m_source_pixels holds
     std::vector<std::uint8_t>         m_source_pixels;
-    std::vector<std::uint8_t>         m_encoder_pixels;
+    Bake_layout_pixels                m_layout;
+    std::vector<std::uint8_t>         m_blocks;
 };
 
 } // namespace editor

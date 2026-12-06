@@ -2097,9 +2097,13 @@ auto begin_scene_save_gltf(
     // Editor-domain ERHE_* extensions + baked graph-mesh exclusion: this is
     // what makes the file a full scene save instead of an interchange export
     // (ERHE_scene in extensionsUsed is the erhe-authored marker).
+    // graph_textures prepare: the Export writes each bound bake as a Texture item (doc/editor/prepared_assets.md "Export").
+    const bool prepared_graph_textures =
+        (kind == Gltf_scene_save_kind::scene_item) && (export_settings != nullptr) && (export_settings->graph_textures == Graph_texture_export::prepare);
     add_gltf_editor_state(
         export_arguments, scene_root, path, impl.physics_items,
         (kind == Gltf_scene_save_kind::scene_item) ? Gltf_editor_state_scope::scene_item : Gltf_editor_state_scope::scene_file,
+        prepared_graph_textures ? Gltf_texture_graph_state::left_out : Gltf_texture_graph_state::written,
         impl.editor_asset_record
     );
 

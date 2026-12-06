@@ -27,6 +27,9 @@
             "type": "string",
             "enum": ["right_handed_three_channel", "right_handed_two_channel_ga", "left_handed_three_channel", "left_handed_two_channel_ga", "right_handed_two_channel_rg", "left_handed_two_channel_rg"]
         },
+        "metallic_channel":                   {"type": "string", "enum": ["r", "g", "b", "a"]},
+        "roughness_channel":                  {"type": "string", "enum": ["r", "g", "b", "a"]},
+        "occlusion_channel":                  {"type": "string", "enum": ["r", "g", "b", "a"]},
         "use_circular_brushed_metal":         {"type": "boolean"},
         "use_aniso_control":                  {"type": "boolean"},
         "style":                              {"type": "string"},

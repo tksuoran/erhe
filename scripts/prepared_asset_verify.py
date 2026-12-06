@@ -95,6 +95,15 @@ Checks (one PASS / FAIL line each):
    prepared run renders pixel for pixel; switching back makes nothing; a
    second Export in a new process makes and copies nothing. The other
    checks export with texture_encoding source (NO_BAKE).
+8c. graph_textures (doc/editor/prepared_assets.md "Export settings";
+   --only-graph-textures runs it alone): a Material output node's bakes bound
+   to a material; the quest Export under prepare makes one ASTC 4x4 Texture
+   item per bound slot (the ORM bake twice), its Scene item holds no graph
+   texture and no binding and its material reads the policy's channels, a
+   second Export makes nothing, and the prepared run renders within a mean
+   bound of the source scene; under load the Scene item holds the graph
+   texture and no slot texture, and its prepared run bakes it into the slots
+   and renders within the same bound.
 9. Identities (doc/plans/prepared_assets.md R6.1, R6.2): "small" opened as a
    foreign glTF in two processes has the same node uids and bit-identical
    world transforms (get_scene_nodes world_from_node_hex), and its Export in
@@ -135,7 +144,7 @@ Checks (one PASS / FAIL line each):
    byte-identical. No Export leaves a temporary file.
 
 Usage: python3 scripts/prepared_asset_verify.py --editor <headless editor>
-       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-status]
+       [--mesh-count N] [--keep] [--negative-control image|items|drop|multi] [--skip-kill] [--only-world] [--only-pvs] [--only-pvs-bodies] [--only-encoding] [--only-multi] [--only-navigation] [--only-graph-textures] [--only-status]
 Exit code 0 = every check passed.
 """
 
@@ -2182,6 +2191,199 @@ def phase_texture_encoding(args, work):
         editor.stop()
 
 
+
+# graph_textures (doc/editor/prepared_assets.md "Export settings", D5 of doc/plans/mango_texture_compression.md):
+# mean absolute RGB difference (0..255) a prepared run may have against the source scene's render.
+GRAPH_RENDER_MEAN_THRESHOLD = 3.0
+GRAPH_MATERIAL   = "patterned"
+GRAPH_NAME       = "Verify Graph"
+GRAPH_BAKES      = {"base_color": "Verify Mat Albedo", "normal": "Verify Mat Normal",
+                    "metallic_roughness": "Verify Mat ORM", "occlusion": "Verify Mat ORM"}
+GRAPH_ASTC_FORMATS = {"base_color": "format_astc_4x4_srgb", "normal": "format_astc_4x4_unorm",
+                      "metallic_roughness": "format_astc_4x4_unorm", "occlusion": "format_astc_4x4_unorm"}
+
+
+def build_material_graph(editor, scene):
+    """A Graph_texture whose Material output node bakes albedo, normal, metallic, roughness and occlusion into GRAPH_MATERIAL."""
+    editor.call("create_graph_texture", {"name": GRAPH_NAME, "scene_name": scene})
+    editor.call("set_texture_graph_target", {"graph_texture": GRAPH_NAME, "scene_name": scene})
+
+    def add(type_name):
+        return editor.call("texture_graph_add_node", {"type": type_name})["id"]
+
+    def connect(source, source_slot, sink, sink_slot):
+        editor.call("texture_graph_connect", {"source_node_id": source, "source_slot": source_slot, "sink_node_id": sink, "sink_slot": sink_slot})
+
+    material_output = add("material_output")
+    perlin   = add("perlin")
+    colorize = add("colorize")
+    editor.call("texture_graph_set_parameter", {"node_id": colorize, "parameters": {"gradient": {"interpolation": 1, "stops": [
+        {"pos": 0.0, "color": [0.1, 0.2, 0.5, 1.0]}, {"pos": 1.0, "color": [0.9, 0.6, 0.2, 1.0]}]}}})
+    connect(perlin, 0, colorize, 0)
+    connect(colorize, 0, material_output, 0)      # albedo
+    connect(add("shape"), 0, material_output, 4)   # roughness
+    connect(add("bricks"), 0, material_output, 2)  # metallic
+    connect(add("voronoi"), 0, material_output, 8) # occlusion
+    normal_map = add("normal_map")
+    connect(add("perlin"), 0, normal_map, 0)
+    connect(normal_map, 0, material_output, 6)     # normal
+    editor.call("texture_graph_set_parameter", {"node_id": material_output, "parameters": {"name": "Verify Mat", "size": 256, "assign": True, "material": GRAPH_MATERIAL}})
+    editor.wait_idle()
+
+
+def graph_slot_names(editor, scene):
+    samplers = editor.call("get_material_details", {"scene_name": scene, "material_name": GRAPH_MATERIAL}).get("texture_samplers", {})
+    return {slot: samplers.get(slot, {}).get("texture_name") for slot in GRAPH_BAKES}
+
+
+def wait_graph_bakes(editor, scene, timeout=120.0):
+    """True once each slot of GRAPH_MATERIAL holds the graph's bake or its compressed copy."""
+    deadline = time.monotonic() + timeout
+    names = {}
+    while time.monotonic() < deadline:
+        names = graph_slot_names(editor, scene)
+        # A load on a device with the GPU compressor binds the compressed copies (doc/editor/graph_texture.md "Compressed bakes").
+        if all((names.get(slot) or "") in (bake, f"Verify Mat {slot} compressed") for slot, bake in GRAPH_BAKES.items()):
+            return True, names
+        editor.wait_frames()
+    return False, names
+
+
+def mean_rgb_difference(path_a, path_b):
+    wa, ha, a = decode_png(path_a)
+    wb, hb, b = decode_png(path_b)
+    if (wa, ha) != (wb, hb):
+        return None
+    total = 0
+    for i in range(0, len(a), 4):
+        total += abs(a[i] - b[i]) + abs(a[i + 1] - b[i + 1]) + abs(a[i + 2] - b[i + 2])
+    return total / (3.0 * wa * ha)
+
+
+def check_graph_renders(label, source_images, run_images):
+    results = {key: mean_rgb_difference(source_images[key], path) for key, path in run_images.items()}
+    check(f"{label}: each render within a mean {GRAPH_RENDER_MEAN_THRESHOLD}/255 of the source scene's",
+          all((mean is not None) and (mean <= GRAPH_RENDER_MEAN_THRESHOLD) for mean in results.values()),
+          "; ".join(f"{key} mean {mean if mean is None else round(mean, 3)}" for key, mean in sorted(results.items())))
+
+
+def phase_graph_textures(args, work):
+    """graph_textures prepare and load on the quest target (--only-graph-textures runs these alone). A
+    material name resolves to the first scene naming it, closed ones included, so each scene that
+    binds the graph's material runs in an editor process of its own."""
+    foreign_dir = os.path.join(work, "graph_foreign")
+    source_dir  = os.path.join(work, "graph_source")
+    prepare_dir = os.path.join(work, "graph_moved_prepare")
+    load_dir    = os.path.join(work, "graph_moved_load")
+    images_dir  = os.path.join(work, "graph_images")
+    for directory in (foreign_dir, source_dir, prepare_dir, load_dir, images_dir):
+        os.makedirs(directory, exist_ok=True)
+    foreign, _ = write_png_scene(foreign_dir)
+    source = os.path.join(source_dir, "graph.glb")
+    quest  = os.path.join(source_dir, "graph.quest.erhe_prepared")
+
+    editor = Editor(args.editor)
+    try:
+        name = editor.open_foreign(foreign)
+        editor.set_export_settings(name, {"bake_static_to_world_space": False})
+        build_material_graph(editor, name)
+        baked, names = wait_graph_bakes(editor, name)
+        check("graph_textures: the Material output node binds its bakes into the material's slots", baked, json.dumps(names))
+        editor.save(name, source)
+    finally:
+        editor.stop()
+
+    editor = Editor(args.editor)
+    try:
+        scene = editor.load(source)
+        baked, names = wait_graph_bakes(editor, scene)
+        check("graph_textures: the loaded source scene binds the graph's bakes again", baked, json.dumps(names))
+        check("graph_textures: the export setting defaults to prepare",
+              (editor.scene_settings(scene).get("export_settings") or {}).get("graph_textures") == "prepare",
+              json.dumps(editor.scene_settings(scene).get("export_settings"))[:300])
+        source_images = render_textures(editor, scene, images_dir, "graph_source")
+
+        # prepare: one ASTC 4x4 Texture item per bound slot, no graph textures in the Scene item.
+        log_mark = len(read_log())
+        status = editor.export(scene, "quest")
+        textures = export_counts(status, "texture")
+        summary = [line for line in read_log()[log_mark:].splitlines() if "graph_textures prepare:" in line]
+        check("prepare: the quest Export makes and writes four Texture items (the ORM bake as metallic-roughness and as occlusion)",
+              (status.get("state") == "done") and (textures.get("made") == 4) and (textures.get("written") == 4) and
+              (status.get("export", {}).get("inline_image_count") == 0),
+              counts_text(status) + " " + str(status.get("error", "")))
+        check("prepare: the Export logs four graph bake slots, four keys, none written empty",
+              bool(summary) and ("4 material slot(s) sample graph bakes; 4 Texture item key(s), 0 slot(s) written empty" in summary[-1]),
+              summary[-1].strip() if summary else "no graph_textures line")
+        items, records = read_store(quest)
+        texture_items = {key: value for key, value in items.items() if value[0] == KIND_TEXTURE}
+        metas = {key: json.loads(value[3]) for key, value in texture_items.items()}
+        check("prepare: the Texture items are target quest, stamp ktx2;blocks=astc_4x4: one ASTC 4x4 sRGB and three UNORM, one 256x256 level",
+              (len(texture_items) == 4) and all((value[1] == "quest") and (value[2] == "ktx2;blocks=astc_4x4") for value in texture_items.values()) and
+              (sorted(meta.get("format") for meta in metas.values()) == sorted(GRAPH_ASTC_FORMATS.values())) and
+              all((meta.get("levelCount") == 1) and (meta.get("width") == 256) and (meta.get("height") == 256) for meta in metas.values()),
+              json.dumps([(value[1], value[2], metas[key].get("format"), metas[key].get("width"), metas[key].get("levelCount")) for key, value in texture_items.items()]))
+        scene_item = items[records["prepared.scene_key"]][4]
+        document = scene_item_document(scene_item)
+        node_graphs = document.get("extensions", {}).get("ERHE_node_graphs", {})
+        check("prepare: the Scene item holds no graph textures and no material bindings",
+              ("graph_textures" not in node_graphs) and ("material_bindings" not in node_graphs), json.dumps(node_graphs)[:300])
+        material = next((m for m in document.get("materials", []) if m.get("name") == GRAPH_MATERIAL), {})
+        erhe_material = material.get("extensions", {}).get("ERHE_material", {})
+        check("prepare: the Scene item's material reads metallic from R, roughness from G, occlusion from R, the normal map's X / Y from R / G",
+              (erhe_material.get("metallic_channel") == "r") and (erhe_material.get("roughness_channel") == "g") and
+              (erhe_material.get("occlusion_channel") == "r") and ("two_channel_rg" in str(erhe_material.get("normalmap_encoding"))),
+              json.dumps(erhe_material))
+        buffers = scene_item_image_buffers(scene_item)
+        check("prepare: the Scene item's four images are views of the Texture items' erhe-item: buffers",
+              (len(buffers) == 4) and all(uri.startswith(ITEM_URI) and (uri[len(ITEM_URI):] in texture_items) for uri in buffers), json.dumps(buffers))
+        status = editor.export(scene, "quest")
+        check("prepare: a second Export makes nothing",
+              (status.get("state") == "done") and all(made == 0 for made, _, _ in kind_counts(status).values()), counts_text(status))
+        shutil.copyfile(quest, os.path.join(prepare_dir, "graph.quest.erhe_prepared"))
+
+        # load: the Scene item keeps the graph textures; the device bakes them.
+        editor.set_export_settings(scene, {"graph_textures": "load"})
+        status = editor.export(scene, "quest")
+        textures = export_counts(status, "texture")
+        check("load: the quest Export makes no Texture item",
+              (status.get("state") == "done") and (textures.get("made", 0) == 0) and (textures.get("written", 0) == 0), counts_text(status))
+        items, records = read_store(quest)
+        document = scene_item_document(items[records["prepared.scene_key"]][4])
+        node_graphs = document.get("extensions", {}).get("ERHE_node_graphs", {})
+        check("load: the Scene item holds the graph texture",
+              [entry.get("name") for entry in node_graphs.get("graph_textures", [])] == [GRAPH_NAME], json.dumps(node_graphs)[:300])
+        material = next((m for m in document.get("materials", []) if m.get("name") == GRAPH_MATERIAL), {})
+        check("load: the Scene item's material has no slot texture and glTF's channel packing",
+              not any(key in material.get("pbrMetallicRoughness", {}) for key in ("baseColorTexture", "metallicRoughnessTexture")) and
+              ("normalTexture" not in material) and ("occlusionTexture" not in material) and
+              ("metallic_channel" not in material.get("extensions", {}).get("ERHE_material", {})),
+              json.dumps(material)[:400])
+        shutil.copyfile(quest, os.path.join(load_dir, "graph.quest.erhe_prepared"))
+    finally:
+        editor.stop()
+
+    editor = Editor(args.editor)
+    try:
+        run = editor.load(os.path.join(prepare_dir, "graph.quest.erhe_prepared"))
+        graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
+        check("prepare: the prepared run holds no graph texture", GRAPH_NAME not in graphs, json.dumps(graphs))
+        check_graph_renders("prepare: the quest prepared run on the host (ASTC decoded)", source_images, render_textures(editor, run, images_dir, "graph_prepare_run"))
+    finally:
+        editor.stop()
+
+    editor = Editor(args.editor)
+    try:
+        run = editor.load(os.path.join(load_dir, "graph.quest.erhe_prepared"))
+        graphs = [entry.get("name") for entry in editor.call("get_graph_textures").get("graph_textures", [])]
+        check("load: the prepared run holds the graph texture", GRAPH_NAME in graphs, json.dumps(graphs))
+        baked, names = wait_graph_bakes(editor, run)
+        check("load: the prepared run's material slots hold the graph's bakes", baked, json.dumps(names))
+        check_graph_renders("load: the quest prepared run (the device bakes)", source_images, render_textures(editor, run, images_dir, "graph_load_run"))
+    finally:
+        editor.stop()
+
+
 def scene_identities(editor, scene):
     """name -> get_scene_nodes entry of every content prim but the session-only default camera, the animation paused at 0.
     The other prims (bone proxies, library scopes) are editor furniture that is never saved."""
@@ -3753,6 +3955,7 @@ def main():
     parser.add_argument("--only-encoding", action="store_true", help="run the texture_encoding checks alone")
     parser.add_argument("--only-multi", action="store_true", help="run the several-files checks alone")
     parser.add_argument("--only-navigation", action="store_true", help="run the navigation checks alone")
+    parser.add_argument("--only-graph-textures", action="store_true", help="run the graph_textures checks alone")
     parser.add_argument("--only-status", action="store_true", help="run the first Export and the re-export, status and open checks alone")
     args = parser.parse_args()
 
@@ -3780,6 +3983,9 @@ def main():
         if args.only_navigation:
             phase_navigation(args, work)
             raise SystemExit
+        if args.only_graph_textures:
+            phase_graph_textures(args, work)
+            raise SystemExit
         source, images, status, _ = phase_export(args, work)
         source_hit = phase_reexport_and_open(args, work, source, images, status)
         if args.only_status:
@@ -3789,6 +3995,7 @@ def main():
         phase_default_scene(args, work)
         phase_textures(args, work)
         phase_texture_encoding(args, work)
+        phase_graph_textures(args, work)
         phase_identities(args, work)
         phase_world_space(args, work)
         phase_pvs(args, work)
