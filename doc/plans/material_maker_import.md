@@ -424,8 +424,7 @@ above (generated descriptor and table text is not counted).
 
 | Unit | Content | Size | Coder | Needs |
 |---|---|---|---|---|
-| N2 | D20: the five `mwf_*` descriptors and the `mwf_output` library group; reference statistics | M | `sonnet` | I0 |
-| M2 | D8 rows for the rest of S8, following M1's rows: `occlusion`, the old `voronoi` and `bricks` outputs, `sdsmoothboolean`, `sdboolean`, `directional_blur`, `emboss`, `warp_dilation`, `warp_dilation2`, `kaleidoscope`, `wavelet_noise`, `morphology2`, `normal_blend`, `bricks2`, `noise`, `japanese_glyphs`, `roman_numerals2`, `weave`, `sdline`, `bricks_uneven`, `bricks_uneven3`, `beehive` | M | `sonnet` | M1 |
+| M3 | The rest of M1 - M2: a float value map and a one-to-many parameter map in the type map (`warp_dilation` enum `mode` to the float `angle`; `weave` `width` to `width_x` and `width_y`); `texture_graph_node_verify.py` support for a group output that passes a group input through, and the `mwf_output` library group (`--group mwf_output --stem workflow`; its constants in `CONSTANT_BY_DEFINITION`) | S | `sonnet` | M2 |
 | I2 | D1, D3, D4 (`buffer`, `reroute`, the dropped nodes), D6, D7, the row fields of D8 applied, for a graph without inline graphs; fixtures written by the coder under `src/editor/texture_graph/test/fixtures/`; `Material_maker_import.*` | L | `opus` | I1 |
 | I3 | D5, and of D4 `switch`, `iterate_buffer` and `portal`; the seed sum of D3; `Material_maker_import_structure.*` | M | `opus` | I2 |
 | I4 | D10, D11: the MCP tool, the undo entry, node positions, the menu item, the report window; `scripts/material_maker_import_verify.py` (groups `import`, `undo`, `roundtrip`, `render`) | M | `opus` | I3 |
