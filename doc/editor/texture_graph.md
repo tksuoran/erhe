@@ -304,6 +304,11 @@ mapping, and that a Buffer node round-trips it unchanged.
 | `box`                 | Generators | `box.mmg`                    | Full (`shapes_3d`); global `box` renamed `mm_box_3d`, since `japanese_glyphs` has a different `box`. |
 | `optional`            | Utility    | `optional.mmg`               | Full. |
 | `bezier_curve`        | Generators | `curve.mmg`                  | Full; erhe name `bezier_curve` (`curve` is erhe's tone curve), shares the `curve` include chunk. |
+| `mwf_create_map`      | Workflow   | `mwf_create_map.mmg`         | Full. |
+| `mwf_map`             | Workflow   | `mwf_map.mmg`                | Full. |
+| `mwf_mix`             | Workflow   | `mwf_mix.mmg`                | Full at arity 1. |
+| `mwf_mix_smooth`      | Workflow   | `mwf_mix_smooth.mmg`         | Full. |
+| `mwf_mix_maps`        | Workflow   | `mwf_mix_maps.mmg`           | Full at arity 1. |
 | `output`              | Output     | (none)                       | erhe-specific: bakes one texture into `Content_library`, optional assign-to-material. MM's nearest concept is the material node. |
 | `material_output`     | Output     | `material.mmg`               | PBR channel bake. MM also has `material_3d`, `material_unlit`, `material_dynamic`, `material_tesselated`, `material_raymarching` variants. |
 
