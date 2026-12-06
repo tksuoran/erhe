@@ -248,11 +248,12 @@ def read_glb_json(path):
     raise RuntimeError(f"no JSON chunk in GLB: {path}")
 
 
-def close_scene_and_wait(scene_name, tries=100):
+def close_scene_and_wait(scene_name, timeout_s=600.0):
     """close_scene is queued; poll list_scenes until the scene is gone, so a
     later section sees only the scenes it created."""
     mutate("close_scene", {"scene_name": scene_name})
-    for _ in range(tries):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
         scenes = call("list_scenes").get("scenes", [])
         if not any(s.get("name") == scene_name for s in scenes):
             return True
@@ -260,9 +261,10 @@ def close_scene_and_wait(scene_name, tries=100):
     return False
 
 
-def wait_for_scene(scene_name, tries=50):
-    """load_scene is queued; poll list_scenes until the scene appears."""
-    for _ in range(tries):
+def wait_for_scene(scene_name, timeout_s=600.0):
+    """load_scene is a background job; poll list_scenes until the scene appears."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
         scenes = call("list_scenes").get("scenes", [])
         if any(s.get("name") == scene_name for s in scenes):
             return True
@@ -1201,10 +1203,9 @@ def section_deterministic_patterns():
     S = "patterns"
     TMP_DIR.mkdir(parents=True, exist_ok=True)
 
-    def image(node_id, name, output_slot=0, size=64, retry=False):
+    def image(node_id, name, output_slot=0, size=64):
         path = TMP_DIR / f"pattern_{name}_{output_slot}.png"
-        export = export_png_retry if retry else export_png
-        result = export(node_id, path, size=size, output_slot=output_slot)
+        result = export_png(node_id, path, size=size, output_slot=output_slot)
         if not (isinstance(result, dict) and result.get("width") == size):
             return None
         w, h, ch, buf = decode_png(path)
@@ -1269,7 +1270,7 @@ def section_deterministic_patterns():
     # one side of that pair cannot silently mirror buffered subtrees.
     buffered = add_node("buffer")["id"]
     connect(pattern, 0, buffered, 0)
-    got_buffered = image(buffered, "orientation_buffered", size=8, retry=True)
+    got_buffered = image(buffered, "orientation_buffered", size=8)
     if (got is None) or (got_buffered is None):
         check(S, "buffered y-ramp exports", False)
     else:
@@ -1775,22 +1776,6 @@ def section_new_filters():
           f"min={min(reds)} max={max(reds)} mean={sum(reds) / len(reds):.1f}")
 
 
-def export_png_retry(node_id, path, size=16, output_slot=0, tries=120, frames=5):
-    """Export, retrying while a sampled buffer has not produced its texture yet.
-
-    A buffer renders its texture during the editor frame; the first export right
-    after wiring can race that first render. The renderer reports this as a
-    non-busy error, so retry it for a few seconds rather than failing."""
-    last = None
-    for _ in range(tries):
-        try:
-            return export_png(node_id, path, size=size, output_slot=output_slot)
-        except RuntimeError as error:
-            last = error
-            wait_frames(frames)
-    raise last
-
-
 def section_nonfinite_mask():
     """Positive and negative control of export_png's count_nonfinite mask.
 
@@ -1853,7 +1838,7 @@ def section_buffer():
     get_graph()
 
     rer_png = TMP_DIR / "buffer_reroute.png"
-    result = export_png_retry(rer, rer_png, size=16)
+    result = export_png(rer, rer_png, size=16)
     check(S, "reroute-over-buffer export returns dims",
           isinstance(result, dict) and result.get("width") == 16, f"result={result}")
     w, h, ch, rbuf = decode_png(rer_png)
@@ -1868,7 +1853,7 @@ def section_buffer():
     check(S, "buffer -> second reroute connects", connect(buf, 2, rer2, 0))
     get_graph()
     rer2_png = TMP_DIR / "buffer_reroute2.png"
-    export_png_retry(rer2, rer2_png, size=16)
+    export_png(rer2, rer2_png, size=16)
     _, _, _, rbuf2 = decode_png(rer2_png)
     c2 = pixel(w, ch, rbuf2, 8, 8)
     same = all(abs(c2[i] - rc[i]) <= 2 for i in range(4))
@@ -1881,7 +1866,7 @@ def section_buffer():
     connect(lonely_buf, 2, lonely_rer, 0)
     get_graph()
     lonely_png = TMP_DIR / "buffer_lonely.png"
-    result = export_png_retry(lonely_rer, lonely_png, size=8)
+    result = export_png(lonely_rer, lonely_png, size=8)
     check(S, "export of reroute over an unfed buffer succeeds", isinstance(result, dict) and result.get("width") == 8, f"result={result}")
     lw, lh, lch, lbuf = decode_png(lonely_png)
     check(S, "an unfed buffer is transparent black", all(lbuf[i] == 0 for i in range(lw * lh * lch)), f"first={list(lbuf[:8])}")
@@ -1900,7 +1885,7 @@ def section_iterate_unsourced_init():
     check(S, "begin -> end loop connects", connect(begin, 0, end, 1))
     get_graph()
     png = TMP_DIR / "iterate_unsourced_init.png"
-    result = export_png_retry(end, png, size=8)
+    result = export_png(end, png, size=8)
     check(S, "export of the end succeeds", isinstance(result, dict) and result.get("width") == 8, f"result={result}")
     w, h, ch, buf = decode_png(png)
     check(S, "an unsourced init iterates to transparent black", ch == 4 and all(buf[i] == 0 for i in range(w * h * ch)), f"channels={ch} first={list(buf[:8])}")
@@ -1962,7 +1947,7 @@ def section_buffer_format():
     def reds_of(node_id, name, size=32):
         wait_frames(3)  # the edited buffer re-renders in the next editor frame
         path = TMP_DIR / f"buffer_format_{name}.png"
-        export_png_retry(node_id, path, size=size)
+        export_png(node_id, path, size=size)
         w, h, ch, data = decode_png(path)
         return [data[i * ch] for i in range(w * h)], w, h, ch, data
 
@@ -2070,7 +2055,7 @@ def section_blur():
     size = 64
     blur_png  = TMP_DIR / "blur_blurred.png"
     noise_png = TMP_DIR / "blur_noise.png"
-    result = export_png_retry(blur, blur_png, size=size)
+    result = export_png(blur, blur_png, size=size)
     check(S, "blur export returns dims", isinstance(result, dict) and result.get("width") == size, f"result={result}")
     export_png(perlin, noise_png, size=size)
 
@@ -2245,13 +2230,10 @@ def section_material_output():
     set_param(mat3, {"name": "Buffer Mat", "size": 256, "assign": False})
     export3 = None
     last_error = None
-    for _ in range(120):
-        try:
-            export3 = call("texture_graph_export_material", {"node_id": mat3, "dir": str(TMP_DIR / "buffered"), "width": 16, "height": 16})
-            break
-        except RuntimeError as error:
-            last_error = error  # a sampled buffer renders on a frame tick
-            wait_frames(5)
+    try:
+        export3 = call("texture_graph_export_material", {"node_id": mat3, "dir": str(TMP_DIR / "buffered"), "width": 16, "height": 16})
+    except RuntimeError as error:
+        last_error = error
     files3 = export3.get("files", []) if isinstance(export3, dict) else []
     check(S, "export of channels with buffers behind them succeeds", bool(files3), f"error={last_error}")
     normal_png = next((f for f in files3 if f.endswith("_normal.png")), None)
@@ -2539,11 +2521,11 @@ def section_group_robustness():
     group = add_node("group")["id"]
     set_param(group, {"path": str(asset)})
     connect(uni, 0, group, 0)
-    export_png_retry(group, TMP_DIR / "robust_reload_a.png", size=16)
+    export_png(group, TMP_DIR / "robust_reload_a.png", size=16)
     before = log_count("'texture_graph_fragment'")
     reload_group_asset(asset)
     mutate("set_texture_graph_target", {"graph_texture": graph_name, "scene_name": scene_name})
-    export_png_retry(group, TMP_DIR / "robust_reload_b.png", size=16)
+    export_png(group, TMP_DIR / "robust_reload_b.png", size=16)
     wait_frames(3)
     after = log_count("'texture_graph_fragment'")
     check(S, "a reload creates no shader program", after == before, f"{after - before} new program log lines")
@@ -2553,7 +2535,7 @@ def section_group_robustness():
     count = log_count(released)
     buf = add_node("buffer")["id"]
     connect(uni, 0, buf, 2)
-    export_png_retry(buf, TMP_DIR / "robust_buffer.png", size=16)
+    export_png(buf, TMP_DIR / "robust_buffer.png", size=16)
     wait_frames(3)
     mutate("texture_graph_remove_node", {"node_id": buf})
     mutate("texture_graph_remove_node", {"node_id": group})
@@ -2562,7 +2544,7 @@ def section_group_robustness():
     wait_frames(3)
     node = node_by_id(get_graph(), buf)
     check(S, "undo renders the buffer again", bool(node) and bool(node.get("sampled_texture")), str(node)[:200])
-    result = export_png_retry(group, TMP_DIR / "robust_group_undo.png", size=16)
+    result = export_png(group, TMP_DIR / "robust_group_undo.png", size=16)
     check(S, "undo renders the group's inner buffer again", isinstance(result, dict) and result.get("width") == 16, str(result))
 
 
@@ -2584,9 +2566,10 @@ def section_lattice_bounds():
     check(S, "an 8 x 8 lattice is taken", after.get("size") == [8, 8], str(after.get("size")))
 
 
-def wait_programs_idle(tries=1200):
+def wait_programs_idle(timeout_s=600.0):
     """Frames until no compile job is pending (get_async_status texture_programs)."""
-    for _ in range(tries):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
         if call("get_async_status").get("texture_programs", 0) == 0:
             return True
         wait_frames(1)
@@ -2603,7 +2586,7 @@ def settle(frames=4):
 
 def center_rgb(node_id, name, output_slot=0):
     path = TMP_DIR / name
-    export_png_retry(node_id, path, size=8, output_slot=output_slot)
+    export_png(node_id, path, size=8, output_slot=output_slot)
     w, h, ch, buf = decode_png(path)
     return pixel(w, ch, buf, w // 2, h // 2)[:3]
 
