@@ -1,0 +1,41 @@
+{
+	"name": "engine_nodes",
+	"type": "graph",
+	"nodes": [
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": 0, "y": 0 }, "parameters": {} },
+		{ "name": "uniform", "type": "uniform", "node_position": { "x": 0, "y": 100 }, "parameters": {} },
+		{ "name": "voronoi", "type": "voronoi2", "node_position": { "x": 0, "y": 200 }, "parameters": {} },
+		{ "name": "switch", "type": "switch", "node_position": { "x": 200, "y": 0 }, "parameters": { "outputs": 2, "choices": 2, "source": 1 } },
+		{ "name": "colorize", "type": "colorize", "node_position": { "x": 400, "y": 0 }, "parameters": {} },
+		{ "name": "blend", "type": "blend2", "node_position": { "x": 400, "y": 100 }, "parameters": {} },
+		{ "name": "switch_fill", "type": "switch", "node_position": { "x": 200, "y": 300 }, "parameters": { "outputs": 1, "choices": 2 } },
+		{ "name": "fill_to_uv", "type": "fill_to_uv2", "node_position": { "x": 400, "y": 300 }, "parameters": {} },
+		{ "name": "switch_wide", "type": "switch", "node_position": { "x": 200, "y": 400 }, "parameters": { "outputs": 1, "choices": 5 } },
+		{ "name": "iterate", "type": "iterate_buffer", "node_position": { "x": 0, "y": 600 },
+		  "parameters": { "size": 12, "iterations": 60, "f32": true, "shrink": true, "filter": false, "autostop": true } },
+		{ "name": "transform", "type": "transform2", "node_position": { "x": 200, "y": 600 }, "parameters": {} },
+		{ "name": "portal_in", "type": "portal", "io": 0, "node_position": { "x": 0, "y": 800 }, "parameters": { "link": "a" } },
+		{ "name": "portal_out", "type": "portal", "io": 1, "node_position": { "x": 200, "y": 800 }, "parameters": { "link": "a" } },
+		{ "name": "portal_lonely", "type": "portal", "io": 1, "node_position": { "x": 200, "y": 900 }, "parameters": { "link": "b" } },
+		{ "name": "colorize_portal", "type": "colorize", "node_position": { "x": 400, "y": 800 }, "parameters": {} },
+		{ "name": "colorize_lonely", "type": "colorize", "node_position": { "x": 400, "y": 900 }, "parameters": {} },
+		{ "name": "Material", "type": "material", "node_position": { "x": 600, "y": 0 }, "parameters": {} }
+	],
+	"connections": [
+		{ "from": "perlin", "from_port": 0, "to": "switch", "to_port": 0 },
+		{ "from": "uniform", "from_port": 0, "to": "switch", "to_port": 1 },
+		{ "from": "perlin", "from_port": 0, "to": "switch", "to_port": 2 },
+		{ "from": "uniform", "from_port": 0, "to": "switch", "to_port": 3 },
+		{ "from": "switch", "from_port": 0, "to": "colorize", "to_port": 0 },
+		{ "from": "switch", "from_port": 1, "to": "blend", "to_port": 0 },
+		{ "from": "voronoi", "from_port": 2, "to": "switch_fill", "to_port": 0 },
+		{ "from": "switch_fill", "from_port": 0, "to": "fill_to_uv", "to_port": 0 },
+		{ "from": "uniform", "from_port": 0, "to": "iterate", "to_port": 0 },
+		{ "from": "iterate", "from_port": 1, "to": "transform", "to_port": 0 },
+		{ "from": "transform", "from_port": 0, "to": "iterate", "to_port": 1 },
+		{ "from": "iterate", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "perlin", "from_port": 0, "to": "portal_in", "to_port": 0 },
+		{ "from": "portal_out", "from_port": 0, "to": "colorize_portal", "to_port": 0 },
+		{ "from": "portal_lonely", "from_port": 0, "to": "colorize_lonely", "to_port": 0 }
+	]
+}

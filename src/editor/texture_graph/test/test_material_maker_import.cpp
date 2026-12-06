@@ -1,290 +1,16 @@
-#include "texture_graph/material_maker_import.hpp"
-#include "texture_graph/nodes/texture_node_descriptors.hpp"
-
-#include "erhe_texgen/node_descriptor.hpp"
-#include "erhe_texgen/value_type.hpp"
+#include "material_maker_import_test_support.hpp"
 
 #include <fmt/format.h>
 #include <gtest/gtest.h>
-#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <map>
-#include <memory>
-#include <optional>
-#include <sstream>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace editor {
-
-namespace {
-
-using erhe::texgen::Value_type;
-
-auto read_text(const std::filesystem::path& path) -> std::string
-{
-    std::ifstream file{path, std::ios::binary};
-    std::stringstream stream;
-    stream << file.rdbuf();
-    return stream.str();
-}
-
-// The library groups, read from the repository's library directory.
-auto library_lookup() -> std::function<const nlohmann::json*(std::string_view)>
-{
-    std::shared_ptr<std::map<std::string, nlohmann::json>> cache = std::make_shared<std::map<std::string, nlohmann::json>>();
-    return [cache](const std::string_view name) -> const nlohmann::json* {
-        const std::string key{name};
-        std::map<std::string, nlohmann::json>::iterator i = cache->find(key);
-        if (i == cache->end()) {
-            const std::filesystem::path path = std::filesystem::path{ERHE_TEXTURE_LIBRARY_DIR} / (key + ".json");
-            nlohmann::json asset = std::filesystem::exists(path) ? nlohmann::json::parse(read_text(path), nullptr, false) : nlohmann::json{};
-            i = cache->emplace(key, std::move(asset)).first;
-        }
-        return (i->second.is_object()) ? &i->second : nullptr;
-    };
-}
-
-auto options() -> Material_maker_import_options
-{
-    Material_maker_import_options result;
-    result.name               = "Imported";
-    result.find_library_group = library_lookup();
-    return result;
-}
-
-auto import_fixture(const std::string& name) -> Material_maker_import_result
-{
-    return import_material_maker_graph_text(read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / name), options());
-}
-
-auto import_json(const std::string& text) -> Material_maker_import_result
-{
-    return import_material_maker_graph_text(text, options());
-}
-
-// Index of the node of a type at a canvas position, or -1.
-auto find_node(const nlohmann::json& graph, const std::string& type, const double x, const double y) -> int
-{
-    const nlohmann::json& nodes = graph.at("nodes");
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        if ((nodes[i].at("type") == type) && (nodes[i].at("x").get<double>() == x) && (nodes[i].at("y").get<double>() == y)) {
-            return static_cast<int>(i);
-        }
-    }
-    return -1;
-}
-
-auto count_type(const nlohmann::json& graph, const std::string& type) -> int
-{
-    const nlohmann::json& nodes = graph.at("nodes");
-    return static_cast<int>(std::count_if(nodes.begin(), nodes.end(), [&type](const nlohmann::json& node) { return node.at("type") == type; }));
-}
-
-auto has_link(const nlohmann::json& graph, const int source, const int source_slot, const int sink, const int sink_slot) -> bool
-{
-    for (const nlohmann::json& link : graph.at("links")) {
-        if (
-            (link.at("source_node") == source) && (link.at("source_slot") == source_slot) &&
-            (link.at("sink_node") == sink) && (link.at("sink_slot") == sink_slot)
-        ) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// The node that the link into (sink, sink_slot) comes from, or -1.
-auto source_of(const nlohmann::json& graph, const int sink, const int sink_slot) -> int
-{
-    for (const nlohmann::json& link : graph.at("links")) {
-        if ((link.at("sink_node") == sink) && (link.at("sink_slot") == sink_slot)) {
-            return link.at("source_node").get<int>();
-        }
-    }
-    return -1;
-}
-
-auto parameters_of(const nlohmann::json& graph, const int node) -> const nlohmann::json&
-{
-    return graph.at("nodes").at(static_cast<std::size_t>(node)).at("parameters");
-}
-
-auto find_left_out(const Material_maker_import_report& report, const std::string& name) -> const Material_maker_left_out_node*
-{
-    for (const Material_maker_left_out_node& node : report.left_out) {
-        if (node.name == name) {
-            return &node;
-        }
-    }
-    return nullptr;
-}
-
-auto find_link(const Material_maker_import_report& report, const std::string& from, const std::string& to) -> const Material_maker_left_out_link*
-{
-    for (const Material_maker_left_out_link& link : report.left_out_links) {
-        if ((link.from == from) && (link.to == to)) {
-            return &link;
-        }
-    }
-    return nullptr;
-}
-
-auto has_note(const Material_maker_import_report& report, const std::string& node, const std::string& text_part) -> bool
-{
-    return std::any_of(report.notes.begin(), report.notes.end(), [&](const Material_maker_note& note) {
-        return (note.node == node) && (note.text.find(text_part) != std::string::npos);
-    });
-}
-
-auto is_approximate(const Material_maker_import_report& report, const std::string& name) -> bool
-{
-    return std::any_of(report.approximate.begin(), report.approximate.end(), [&name](const Material_maker_approximate_node& node) {
-        return (node.name == name) && !node.reason.empty();
-    });
-}
-
-class Pins
-{
-public:
-    std::vector<Value_type> inputs;
-    std::vector<Value_type> outputs;
-};
-
-auto value_type_of(const std::string& name) -> Value_type
-{
-    for (unsigned int i = 0; i < erhe::texgen::value_type_count; ++i) {
-        if (name == erhe::texgen::value_type_name(static_cast<Value_type>(i))) {
-            return static_cast<Value_type>(i);
-        }
-    }
-    return Value_type::rgba;
-}
-
-auto pins_of(const std::string& type) -> std::optional<Pins>
-{
-    if (const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(type); descriptor != nullptr) {
-        Pins pins;
-        for (const erhe::texgen::Input_descriptor& input : descriptor->inputs) {
-            pins.inputs.push_back(input.type);
-        }
-        for (const erhe::texgen::Output_descriptor& output : descriptor->outputs) {
-            pins.outputs.push_back(output.type);
-        }
-        return pins;
-    }
-    if (type == "material_output") {
-        return Pins{.inputs = {
-            Value_type::rgba, Value_type::rgb, Value_type::grayscale, Value_type::rgba, Value_type::grayscale, Value_type::rgba,
-            Value_type::rgb, Value_type::rgba, Value_type::grayscale, Value_type::rgba, Value_type::rgb, Value_type::rgba
-        }};
-    }
-    if (type == "buffer") {
-        return Pins{.inputs = {Value_type::grayscale, Value_type::rgb, Value_type::rgba}, .outputs = {Value_type::grayscale, Value_type::rgb, Value_type::rgba}};
-    }
-    const std::filesystem::path path = std::filesystem::path{ERHE_TEXTURE_LIBRARY_DIR} / (type + ".json");
-    if (!std::filesystem::exists(path)) {
-        return std::nullopt;
-    }
-    const nlohmann::json asset = nlohmann::json::parse(read_text(path));
-    std::vector<std::pair<int, Value_type>> inputs;
-    std::vector<std::pair<int, Value_type>> outputs;
-    for (const nlohmann::json& node : asset.at("nodes")) {
-        const std::string node_type = node.at("type").get<std::string>();
-        if ((node_type == "group_input") || (node_type == "group_output")) {
-            const nlohmann::json& parameters = node.at("parameters");
-            ((node_type == "group_input") ? inputs : outputs).emplace_back(parameters.value("order", 0), value_type_of(parameters.value("type", std::string{"rgba"})));
-        }
-    }
-    const auto by_order = [](const std::pair<int, Value_type>& lhs, const std::pair<int, Value_type>& rhs) { return lhs.first < rhs.first; };
-    std::stable_sort(inputs.begin(), inputs.end(), by_order);
-    std::stable_sort(outputs.begin(), outputs.end(), by_order);
-    Pins pins;
-    for (const std::pair<int, Value_type>& entry : inputs) {
-        pins.inputs.push_back(entry.second);
-    }
-    for (const std::pair<int, Value_type>& entry : outputs) {
-        pins.outputs.push_back(entry.second);
-    }
-    return pins;
-}
-
-// What read_graph_texture_graph() checks: known types, pin slots in range, compatible pin types, one link per input, no cycle.
-void expect_loadable(const nlohmann::json& graph, const std::string& what)
-{
-    ASSERT_EQ(graph.at("version"), 1) << what;
-    const nlohmann::json& nodes = graph.at("nodes");
-    std::vector<Pins> pins;
-    for (const nlohmann::json& node : nodes) {
-        const std::optional<Pins> node_pins = pins_of(node.at("type").get<std::string>());
-        ASSERT_TRUE(node_pins.has_value()) << what << ": unknown type " << node.at("type");
-        ASSERT_TRUE(node.at("parameters").is_object()) << what;
-        pins.push_back(node_pins.value());
-    }
-    std::map<std::pair<int, int>, int> sinks;
-    std::vector<std::vector<int>> successors(nodes.size());
-    for (const nlohmann::json& link : graph.at("links")) {
-        const int source      = link.at("source_node").get<int>();
-        const int source_slot = link.at("source_slot").get<int>();
-        const int sink        = link.at("sink_node").get<int>();
-        const int sink_slot   = link.at("sink_slot").get<int>();
-        ASSERT_GE(source, 0) << what;
-        ASSERT_GE(sink, 0) << what;
-        ASSERT_LT(static_cast<std::size_t>(source), nodes.size()) << what;
-        ASSERT_LT(static_cast<std::size_t>(sink), nodes.size()) << what;
-        ASSERT_LT(static_cast<std::size_t>(source_slot), pins[source].outputs.size()) << what << " " << link.dump();
-        ASSERT_LT(static_cast<std::size_t>(sink_slot), pins[sink].inputs.size()) << what << " " << link.dump();
-        EXPECT_TRUE(erhe::texgen::is_link_compatible(pins[source].outputs[source_slot], pins[sink].inputs[sink_slot])) << what << " " << link.dump();
-        EXPECT_TRUE(sinks.emplace(std::make_pair(sink, sink_slot), source).second) << what << " two links into " << link.dump();
-        successors[source].push_back(sink);
-    }
-    // Kahn: every node is reached when there is no cycle.
-    std::vector<int> in_degree(nodes.size(), 0);
-    for (const std::vector<int>& next : successors) {
-        for (const int sink : next) {
-            ++in_degree[sink];
-        }
-    }
-    std::vector<int> ready;
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        if (in_degree[i] == 0) {
-            ready.push_back(static_cast<int>(i));
-        }
-    }
-    std::size_t visited = 0;
-    while (!ready.empty()) {
-        const int node = ready.back();
-        ready.pop_back();
-        ++visited;
-        for (const int next : successors[node]) {
-            if (--in_degree[next] == 0) {
-                ready.push_back(next);
-            }
-        }
-    }
-    EXPECT_EQ(visited, nodes.size()) << what << ": the links form a cycle";
-}
-
-auto descriptor_parameter(const std::string& type, const std::string& name) -> const erhe::texgen::Parameter_descriptor*
-{
-    const erhe::texgen::Node_descriptor* descriptor = get_texture_node_descriptor(type);
-    if (descriptor == nullptr) {
-        return nullptr;
-    }
-    for (const erhe::texgen::Parameter_descriptor& parameter : descriptor->parameters) {
-        if (parameter.name == name) {
-            return &parameter;
-        }
-    }
-    return nullptr;
-}
-
-} // namespace
 
 TEST(Material_maker_import, identity_map)
 {
@@ -571,7 +297,6 @@ TEST(Material_maker_import, dropped_and_left_out_nodes)
         {"image",         Material_maker_left_out_reason::engine,        {"Material:3"}},
         {"unknown",       Material_maker_left_out_reason::unported,      {"Material:1"}},
         {"mix",           Material_maker_left_out_reason::unported,      {}},
-        {"inline_graph",  Material_maker_left_out_reason::unported,      {"Material:4"}},
     };
     EXPECT_EQ(report.left_out.size(), std::size(expected));
     for (const Expected& entry : expected) {
@@ -585,6 +310,8 @@ TEST(Material_maker_import, dropped_and_left_out_nodes)
     const int colorize = find_node(result.texture_graph, "colorize", 200, 0);
     ASSERT_GE(colorize, 0);
     EXPECT_EQ(source_of(result.texture_graph, colorize, 0), -1);
+    // An empty inline graph is flattened: its output is unlinked, so the normal input reads its default.
+    EXPECT_EQ(source_of(result.texture_graph, find_node(result.texture_graph, "material_output", 400, 0), 6), -1);
     // fbm2 lost its consumer: a node left out loses its own inputs without an entry.
     EXPECT_EQ(find_link(report, "fbm2", "mix"), nullptr);
 

@@ -1,0 +1,57 @@
+{
+	"name": "nested",
+	"type": "graph",
+	"node_position": { "x": 0, "y": 0 },
+	"seed": 0.125,
+	"parameters": {},
+	"nodes": [
+		{ "name": "remote", "type": "remote", "node_position": { "x": 0, "y": -300 }, "parameters": { "outer": 0.75 },
+		  "widgets": [ { "name": "outer", "label": "Outer", "type": "named_parameter", "default": 0.5, "min": 0, "max": 1 } ] },
+		{ "name": "perlin", "type": "perlin", "node_position": { "x": -400, "y": 0 }, "seed": 0.5, "parameters": {} },
+		{ "name": "colorize", "type": "colorize", "node_position": { "x": -400, "y": 200 }, "parameters": {} },
+		{ "name": "G", "type": "graph", "node_position": { "x": 1000, "y": 2000 }, "seed": 0.25,
+		  "parameters": { "amount": "$outer" },
+		  "nodes": [
+			{ "name": "gen_inputs", "type": "ios", "node_position": { "x": -200, "y": 0 }, "parameters": {},
+			  "ports": [ { "name": "in", "type": "f" }, { "name": "unlinked", "type": "rgba" } ] },
+			{ "name": "gen_outputs", "type": "ios", "node_position": { "x": 400, "y": 0 }, "parameters": {},
+			  "ports": [ { "name": "out", "type": "rgba" }, { "name": "passthrough", "type": "f" }, { "name": "empty", "type": "rgba" } ] },
+			{ "name": "remote", "type": "remote", "node_position": { "x": 0, "y": -200 }, "parameters": { "amount": 0.1 },
+			  "widgets": [ { "name": "amount", "label": "Amount", "type": "named_parameter", "default": 0.5, "min": 0, "max": 1 } ] },
+			{ "name": "colorize", "type": "colorize", "node_position": { "x": 0, "y": 0 }, "parameters": {} },
+			{ "name": "perlin", "type": "perlin", "node_position": { "x": 0, "y": 100 }, "seed": 0.0625, "parameters": {} },
+			{ "name": "perlin_locked", "type": "perlin", "node_position": { "x": 0, "y": 200 }, "seed": 0.375, "seed_locked": true, "parameters": {} },
+			{ "name": "blend", "type": "blend2", "node_position": { "x": 200, "y": 0 }, "parameters": { "amount1": "$amount" } },
+			{ "name": "H", "type": "graph", "node_position": { "x": 100, "y": 300 }, "seed": 0.5, "seed_locked": true,
+			  "parameters": { "hval": "$amount" },
+			  "nodes": [
+				{ "name": "gen_inputs", "type": "ios", "parameters": {}, "ports": [ { "name": "in", "type": "rgba" } ] },
+				{ "name": "gen_outputs", "type": "ios", "parameters": {}, "ports": [ { "name": "out", "type": "rgba" } ] },
+				{ "name": "colorize", "type": "colorize", "node_position": { "x": 10, "y": 20 }, "parameters": {} },
+				{ "name": "perlin", "type": "perlin", "node_position": { "x": 10, "y": 40 }, "seed": 0.03125, "parameters": {} },
+				{ "name": "blend", "type": "blend2", "node_position": { "x": 10, "y": 60 }, "parameters": { "amount1": "$hval" } }
+			  ],
+			  "connections": {
+				"blend": { "0": { "node": "gen_inputs", "port": 0 }, "1": { "node": "perlin", "port": 0 } },
+				"gen_outputs": { "0": { "node": "blend", "port": 0 } }
+			  } }
+		  ],
+		  "connections": [
+			{ "from": "gen_inputs", "from_port": 0, "to": "colorize", "to_port": 0 },
+			{ "from": "colorize", "from_port": 0, "to": "H", "to_port": 0 },
+			{ "from": "H", "from_port": 0, "to": "blend", "to_port": 0 },
+			{ "from": "gen_inputs", "from_port": 1, "to": "blend", "to_port": 1 },
+			{ "from": "perlin", "from_port": 0, "to": "blend", "to_port": 2 },
+			{ "from": "blend", "from_port": 0, "to": "gen_outputs", "to_port": 0 },
+			{ "from": "gen_inputs", "from_port": 0, "to": "gen_outputs", "to_port": 1 }
+		  ] },
+		{ "name": "Material", "type": "material", "node_position": { "x": 2000, "y": 0 }, "parameters": {} }
+	],
+	"connections": [
+		{ "from": "perlin", "from_port": 0, "to": "G", "to_port": 0 },
+		{ "from": "G", "from_port": 0, "to": "Material", "to_port": 0 },
+		{ "from": "G", "from_port": 1, "to": "Material", "to_port": 2 },
+		{ "from": "G", "from_port": 2, "to": "Material", "to_port": 3 },
+		{ "from": "G", "from_port": 1, "to": "colorize", "to_port": 0 }
+	]
+}

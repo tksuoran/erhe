@@ -1,4 +1,5 @@
 #include "texture_graph/material_maker_import.hpp"
+#include "texture_graph/material_maker_import_structure.hpp"
 #include "texture_graph/material_maker_type_map.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
 
@@ -156,7 +157,7 @@ constexpr Material_factor c_material_factors[] = {
 
 constexpr const char* c_silently_dropped_types[] = { "comment", "comment_line", "debug", "export", "autoexport", "remote" };
 constexpr const char* c_engine_types[] = {
-    "material_export", "iterate_buffer", "switch", "ios", "image", "text", "portal", "meshmap", "sdf", "webcam"
+    "material_export", "image", "text", "meshmap", "sdf", "webcam"
 };
 constexpr const char* c_three_d_types[] = { "raymarching", "raymarching_preview", "variations_sdf3dc", "material_raymarching" };
 
@@ -180,42 +181,6 @@ template <std::size_t N>
         }
     }
     return std::nullopt;
-}
-
-[[nodiscard]] auto number_or(const nlohmann::json& object, const char* key, const double fallback) -> double
-{
-    if (!object.is_object()) {
-        return fallback;
-    }
-    const nlohmann::json::const_iterator i = object.find(key);
-    if ((i == object.end()) || !i->is_number()) {
-        return fallback;
-    }
-    return i->get<double>();
-}
-
-[[nodiscard]] auto string_or(const nlohmann::json& object, const char* key, const char* fallback) -> std::string
-{
-    if (!object.is_object()) {
-        return fallback;
-    }
-    const nlohmann::json::const_iterator i = object.find(key);
-    return ((i != object.end()) && i->is_string()) ? i->get<std::string>() : std::string{fallback};
-}
-
-// A port index: a non-negative integral number.
-[[nodiscard]] auto read_port(const nlohmann::json& object, const char* key, int& out) -> bool
-{
-    const nlohmann::json::const_iterator i = object.find(key);
-    if ((i == object.end()) || !i->is_number()) {
-        return false;
-    }
-    const double value = i->get<double>();
-    if (!(value >= 0.0) || (value > 65535.0) || (std::floor(value) != value)) {
-        return false;
-    }
-    out = static_cast<int>(value);
-    return true;
 }
 
 // A value Material Maker writes as a number; a bool counts as 0 or 1.
@@ -250,27 +215,6 @@ template <std::size_t N>
     return text;
 }
 
-// gen_base.gd _deserialize(): seed_int / 2^32, seed, seed_value, else from the node's position.
-[[nodiscard]] auto seed_value(const nlohmann::json& node) -> double
-{
-    if (node.contains("seed_int") && node["seed_int"].is_number()) {
-        return node["seed_int"].get<double>() / c_max_seed;
-    }
-    if (node.contains("seed") && node["seed"].is_number()) {
-        return node["seed"].get<double>();
-    }
-    if (node.contains("seed_value") && node["seed_value"].is_number()) {
-        return node["seed_value"].get<double>();
-    }
-    const nlohmann::json position = node.value("node_position", nlohmann::json::object());
-    const double x = std::clamp(number_or(position, "x", 0.0), -1.0e9, 1.0e9);
-    const double y = std::clamp(number_or(position, "y", 0.0), -1.0e9, 1.0e9);
-    // get_seed_from_position(): % truncates toward zero, as in GDScript; 64-bit wrapping as GDScript's int.
-    const std::uint64_t product = static_cast<std::uint64_t>(static_cast<std::int64_t>(x)) * std::uint64_t{0x1f1f1f1f};
-    const std::int64_t  mixed   = static_cast<std::int64_t>(product ^ static_cast<std::uint64_t>(static_cast<std::int64_t>(y)));
-    return static_cast<double>(mixed % 65536);
-}
-
 // --- Parameter conversion (D3: by the erhe parameter's kind, as mmg_convert.py convert_value()) ---
 
 class Note_sink
@@ -289,7 +233,7 @@ public:
 {
     if (value.is_object()) {
         return nlohmann::json::array({
-            number_or(value, "r", 0.0), number_or(value, "g", 0.0), number_or(value, "b", 0.0), number_or(value, "a", 1.0)
+            material_maker_number(value, "r", 0.0), material_maker_number(value, "g", 0.0), material_maker_number(value, "b", 0.0), material_maker_number(value, "a", 1.0)
         });
     }
     if (value.is_array() && (value.size() == 4) && std::all_of(value.begin(), value.end(), [](const nlohmann::json& c) { return c.is_number(); })) {
@@ -303,7 +247,7 @@ public:
     nlohmann::json points = nlohmann::json::array();
     const nlohmann::json source = (value.is_object() && value.contains("points") && value["points"].is_array()) ? value["points"] : nlohmann::json::array();
     for (const nlohmann::json& point : source) {
-        points.push_back({{"x", number_or(point, "x", 0.0)}, {"y", number_or(point, "y", 0.0)}});
+        points.push_back({{"x", material_maker_number(point, "x", 0.0)}, {"y", material_maker_number(point, "y", 0.0)}});
     }
     return points;
 }
@@ -381,12 +325,12 @@ public:
             if (value.contains("points") && value["points"].is_array()) {
                 for (const nlohmann::json& point : value["points"]) {
                     stops.push_back({
-                        {"pos",   number_or(point, "pos", 0.0)},
-                        {"color", {number_or(point, "r", 0.0), number_or(point, "g", 0.0), number_or(point, "b", 0.0), number_or(point, "a", 1.0)}}
+                        {"pos",   material_maker_number(point, "pos", 0.0)},
+                        {"color", {material_maker_number(point, "r", 0.0), material_maker_number(point, "g", 0.0), material_maker_number(point, "b", 0.0), material_maker_number(point, "a", 1.0)}}
                     });
                 }
             }
-            const int interpolation = std::clamp(static_cast<int>(number_or(value, "interpolation", 1.0)), 0, 3);
+            const int interpolation = std::clamp(static_cast<int>(material_maker_number(value, "interpolation", 1.0)), 0, 3);
             return nlohmann::json{{"interpolation", interpolation}, {"stops", stops}};
         }
         case Parameter_kind::curve_parameter: {
@@ -397,8 +341,8 @@ public:
             if (value.contains("points") && value["points"].is_array()) {
                 for (const nlohmann::json& point : value["points"]) {
                     curve.push_back({
-                        {"x", number_or(point, "x", 0.0)}, {"y", number_or(point, "y", 0.0)},
-                        {"l", number_or(point, "ls", 0.0)}, {"r", number_or(point, "rs", 0.0)}
+                        {"x", material_maker_number(point, "x", 0.0)}, {"y", material_maker_number(point, "y", 0.0)},
+                        {"l", material_maker_number(point, "ls", 0.0)}, {"r", material_maker_number(point, "rs", 0.0)}
                     });
                 }
             }
@@ -434,7 +378,7 @@ public:
             }
             const nlohmann::json size = value.value("size", nlohmann::json::object());
             return nlohmann::json{
-                {"size",   {static_cast<int>(number_or(size, "x", 1.0)), static_cast<int>(number_or(size, "y", 1.0))}},
+                {"size",   {static_cast<int>(material_maker_number(size, "x", 1.0)), static_cast<int>(material_maker_number(size, "y", 1.0))}},
                 {"points", points_json(value)}
             };
         }
@@ -530,17 +474,17 @@ public:
     std::vector<Interface_entry> inputs;
     std::vector<Interface_entry> outputs;
     for (const nlohmann::json& node : nodes) {
-        const std::string node_type = string_or(node, "type", "");
+        const std::string node_type = material_maker_string(node, "type", "");
         if ((node_type != "group_input") && (node_type != "group_output")) {
             continue;
         }
         const nlohmann::json parameters = node.value("parameters", nlohmann::json::object());
-        const std::optional<Value_type> value_type = value_type_from_name(string_or(parameters, "type", "rgba"));
+        const std::optional<Value_type> value_type = value_type_from_name(material_maker_string(parameters, "type", "rgba"));
         if (!value_type.has_value()) {
             out_error = "the library asset has an interface node of an unknown type";
             return std::nullopt;
         }
-        const int order = static_cast<int>(number_or(parameters, "order", 0.0));
+        const int order = static_cast<int>(material_maker_number(parameters, "order", 0.0));
         ((node_type == "group_input") ? inputs : outputs).push_back(Interface_entry{.order = order, .type = value_type.value()});
     }
     const auto by_order = [](const Interface_entry& lhs, const Interface_entry& rhs) { return lhs.order < rhs.order; };
@@ -574,12 +518,12 @@ public:
                 if (!target.is_object() || target.contains("map")) {
                     continue;
                 }
-                const int index = static_cast<int>(number_or(target, "node", -1.0));
+                const int index = static_cast<int>(material_maker_number(target, "node", -1.0));
                 if ((index < 0) || (static_cast<std::size_t>(index) >= nodes.size()) || !nodes[index].is_object()) {
                     break;
                 }
-                const std::string target_type      = string_or(nodes[index], "type", "");
-                const std::string target_parameter = string_or(target, "parameter", "");
+                const std::string target_type      = material_maker_string(nodes[index], "type", "");
+                const std::string target_parameter = material_maker_string(target, "parameter", "");
                 if (((target_type == "buffer") || (target_type == "iterate_end")) && (target_parameter == "size")) {
                     record.form = Group_parameter_form::target_size;
                 } else if (const Node_descriptor* descriptor = get_texture_node_descriptor(target_type); descriptor != nullptr) {
@@ -665,7 +609,9 @@ enum class Mm_node_kind : unsigned int
     typed,    // a descriptor or library group, possibly through a type map row
     material,
     buffer,
-    reroute
+    reroute,
+    switch_node, // one erhe switch per output
+    iterate      // an iterate_begin / iterate_end zone
 };
 
 // Where a Material Maker port lands.
@@ -676,7 +622,8 @@ enum class Port_status : unsigned int
     out_of_range, // the node has no such port
     no_channel,   // a material input erhe's material_output has no pin for
     unlinked,     // a bypassed reroute with nothing linked into it
-    left_out      // a bypassed reroute fed by a left-out node
+    left_out,     // a bypassed reroute fed by a left-out node
+    no_switch     // a switch output erhe's switch cannot carry (fill, sdf2d)
 };
 
 class Port_end
@@ -709,6 +656,10 @@ public:
     std::vector<Inserted_port>     inserted;
     bool                           material_unlit{false};
     bool                           bypassed      {false}; // a reroute replaced by direct links
+    int                            switch_outputs{0};
+    int                            switch_choices{0};
+    std::vector<std::optional<std::size_t>> switch_nodes; // the erhe switch of each output; nullopt: left out
+    std::size_t                    iterate_begin {0};     // erhe_index is the zone's iterate_end
 };
 
 class Out_node
@@ -732,15 +683,6 @@ public:
     std::size_t connection {std::numeric_limits<std::size_t>::max()}; // max: an inserted node's own link
 };
 
-class Connection
-{
-public:
-    std::string from;
-    int         from_port{0};
-    std::string to;
-    int         to_port{0};
-};
-
 class Importer
 {
 public:
@@ -760,13 +702,14 @@ public:
             m_result.error = "the file has no 'nodes' array";
             return std::move(m_result);
         }
-        if (m_root.contains("connections") && !m_root["connections"].is_array()) {
-            m_result.error = "'connections' is not an array";
+        if (m_root.contains("connections") && !m_root["connections"].is_array() && !m_root["connections"].is_object()) {
+            m_result.error = "'connections' is neither an array nor an object";
             return std::move(m_result);
         }
-        collect_remote_values();
+        m_flat = flatten_material_maker_graph(m_root, report());
         read_nodes();
         read_connections();
+        convert_switches();
         decide_reroutes();
         convert_links();
         write_graph();
@@ -775,21 +718,6 @@ public:
 
 private:
     [[nodiscard]] auto report() -> Material_maker_import_report& { return m_result.report; }
-
-    void collect_remote_values()
-    {
-        for (const nlohmann::json& node : m_root["nodes"]) {
-            if (!node.is_object()) {
-                continue;
-            }
-            const bool remote = node.contains("widgets") || (string_or(node, "type", "") == "remote");
-            if (remote && node.contains("parameters") && node["parameters"].is_object()) {
-                for (const auto& [key, value] : node["parameters"].items()) {
-                    m_remote_values[key] = value;
-                }
-            }
-        }
-    }
 
     void leave_out(Mm_node& node, const Material_maker_left_out_reason reason, std::string&& detail)
     {
@@ -804,8 +732,8 @@ private:
     {
         const nlohmann::json position = mm_node.value("node_position", nlohmann::json::object());
         Out_node node{.type = type};
-        node.x = number_or(position, "x", 0.0);
-        node.y = number_or(position, "y", 0.0) + y_offset;
+        node.x = material_maker_number(position, "x", 0.0);
+        node.y = material_maker_number(position, "y", 0.0) + y_offset;
         m_out_nodes.push_back(std::move(node));
         return m_out_nodes.size() - 1;
     }
@@ -828,10 +756,9 @@ private:
 
     void read_nodes()
     {
-        const nlohmann::json& nodes = m_root["nodes"];
-        report().source_node_count = nodes.size();
-        m_mm_nodes.reserve(nodes.size());
-        for (const nlohmann::json& node_json : nodes) {
+        m_mm_nodes.reserve(m_flat.nodes.size());
+        for (const Material_maker_flat_node& flat_node : m_flat.nodes) {
+            const nlohmann::json& node_json = flat_node.json;
             Mm_node& node = m_mm_nodes.emplace_back();
             node.json = &node_json;
             if (!node_json.is_object()) {
@@ -867,7 +794,8 @@ private:
             return;
         }
         if (json.contains("nodes") || json.contains("connections")) {
-            leave_out(node, Material_maker_left_out_reason::unported, "inline graph (flattening is not imported yet)");
+            // flatten_material_maker_graph() flattened every well-formed one.
+            leave_out(node, Material_maker_left_out_reason::malformed, "inline graph whose 'nodes' or 'connections' is malformed, or that nests too deep");
             return;
         }
         if (json.contains("widgets") || is_one_of(node.mm_type, c_silently_dropped_types)) {
@@ -898,13 +826,16 @@ private:
             node.kind = Mm_node_kind::reroute; // decide_reroutes() emits it once the value through it is known
             return;
         }
-        if (is_one_of(node.mm_type, c_engine_types)) {
-            const bool later = (node.mm_type == "switch") || (node.mm_type == "iterate_buffer") || (node.mm_type == "portal");
-            leave_out(node, Material_maker_left_out_reason::engine, later ? "engine node not imported yet" : "engine node erhe has no counterpart for");
+        if (node.mm_type == "iterate_buffer") {
+            convert_iterate(node);
             return;
         }
-        if (node.mm_type == "graph") {
-            leave_out(node, Material_maker_left_out_reason::unported, "inline graph (flattening is not imported yet)");
+        if (node.mm_type == "switch") {
+            node.kind = Mm_node_kind::switch_node; // convert_switches() after the other nodes: its types follow its producers
+            return;
+        }
+        if (is_one_of(node.mm_type, c_engine_types)) {
+            leave_out(node, Material_maker_left_out_reason::engine, "engine node erhe has no counterpart for");
             return;
         }
         convert_typed(node);
@@ -977,27 +908,171 @@ private:
             notes.add("'parameters' is not an object; Material Maker's defaults are used");
             parameters = nlohmann::json::object();
         }
-        // gen_buffer.gd: size 9 when absent; version 2 buffers create mipmaps by default (mmg_convert.py target_options()).
-        const double version  = number_or(json, "version", 0.0);
-        const double exponent = std::clamp(as_number(parameters.value("size", nlohmann::json(9))).value_or(9.0), 0.0, 30.0);
-        const int    size     = 1 << static_cast<int>(exponent);
-        const int    clamped  = std::clamp(size, c_buffer_min_size, c_buffer_max_size);
-        if (clamped != size) {
-            notes.add(fmt::format("buffer size {} is outside erhe's {} - {}, imported as {}", size, c_buffer_min_size, c_buffer_max_size, clamped));
-        }
-        const bool f32    = as_number(parameters.value("f32",    nlohmann::json(false))).value_or(0.0) != 0.0;
-        const bool filter = as_number(parameters.value("filter", nlohmann::json(true))).value_or(1.0) != 0.0;
-        const bool mipmap = as_number(parameters.value("mipmap", nlohmann::json(version == 2.0))).value_or(0.0) != 0.0;
+        // gen_buffer.gd: version 2 buffers create mipmaps by default (mmg_convert.py target_options()).
+        nlohmann::json options = target_options(parameters, material_maker_number(json, "version", 0.0) == 2.0, notes);
+        options["pause"] = false;
 
         node.kind       = Mm_node_kind::buffer;
         node.erhe_index = add_out_node("buffer", json, 0.0);
         Out_node& out = m_out_nodes[node.erhe_index];
-        out.parameters = {
-            {"size", clamped}, {"format", f32 ? "float32" : "float16"}, {"filter", filter ? "linear" : "nearest"}, {"mipmap", mipmap}, {"pause", false}
-        };
+        out.parameters = std::move(options);
         // Texture_buffer_node: one input and one output pin per f, rgb, rgba.
         out.inputs  = {Value_type::grayscale, Value_type::rgb, Value_type::rgba};
         out.outputs = {Value_type::grayscale, Value_type::rgb, Value_type::rgba};
+    }
+
+    // The size, format, filter and mipmap of a Material Maker buffer (gen_buffer.gd): size 2^9 when absent, 16-bit unless f32.
+    [[nodiscard]] static auto target_options(const nlohmann::json& parameters, const bool mipmap_default, const Note_sink& notes) -> nlohmann::json
+    {
+        const double exponent = std::clamp(as_number(parameters.value("size", nlohmann::json(9))).value_or(9.0), 0.0, 30.0);
+        const int    size     = 1 << static_cast<int>(exponent);
+        const int    clamped  = std::clamp(size, c_buffer_min_size, c_buffer_max_size);
+        if (clamped != size) {
+            notes.add(fmt::format("size {} is outside erhe's target sizes {} - {}, imported as {}", size, c_buffer_min_size, c_buffer_max_size, clamped));
+        }
+        const bool f32    = as_number(parameters.value("f32",    nlohmann::json(false))).value_or(0.0) != 0.0;
+        const bool filter = as_number(parameters.value("filter", nlohmann::json(true))).value_or(1.0) != 0.0;
+        const bool mipmap = as_number(parameters.value("mipmap", nlohmann::json(mipmap_default))).value_or(0.0) != 0.0;
+        nlohmann::json options = nlohmann::json::object();
+        options["size"]   = clamped;
+        options["format"] = f32 ? "float32" : "float16";
+        options["filter"] = filter ? "linear" : "nearest";
+        options["mipmap"] = mipmap;
+        return options;
+    }
+
+    // iterate_buffer as an iteration zone, as mmg_convert.py convert_iterate().
+    void convert_iterate(Mm_node& node)
+    {
+        const nlohmann::json& json = *node.json;
+        const Note_sink notes{report(), node.name};
+        nlohmann::json parameters = json.value("parameters", nlohmann::json::object());
+        if (!parameters.is_object()) {
+            notes.add("'parameters' is not an object; Material Maker's defaults are used");
+            parameters = nlohmann::json::object();
+        }
+        if (as_number(parameters.value("autostop", nlohmann::json(false))).value_or(0.0) != 0.0) {
+            notes.add("autostop is not imported; the zone runs every iteration");
+        }
+        // Unsigned: read_zone() of texture_iterate_node.cpp takes only an unsigned zone.
+        const std::size_t zone = 1 + static_cast<std::size_t>(std::count_if(m_out_nodes.begin(), m_out_nodes.end(), [](const Out_node& out) { return out.type == "iterate_begin"; }));
+        const nlohmann::json options = target_options(parameters, false, notes);
+        const int iterations = static_cast<int>(std::clamp(as_number(parameters.value("iterations", nlohmann::json(5))).value_or(5.0), -1.0e6, 1.0e6));
+        if ((iterations < 1) || (iterations > 50)) {
+            notes.add(fmt::format("iterations {} is outside erhe's 1 - 50; erhe runs the nearest count", iterations));
+        }
+
+        node.kind          = Mm_node_kind::iterate;
+        node.iterate_begin = add_out_node("iterate_begin", json, 0.0);
+        m_out_nodes[node.iterate_begin].parameters["zone"] = zone;
+        m_out_nodes[node.iterate_begin].outputs = {Value_type::rgba};
+        node.erhe_index = add_out_node("iterate_end", json, 80.0);
+        Out_node& end = m_out_nodes[node.erhe_index];
+        end.parameters["zone"]       = zone;
+        end.parameters["size"]       = options["size"];
+        end.parameters["iterations"] = iterations;
+        end.parameters["shrink"]     = as_number(parameters.value("shrink", nlohmann::json(false))).value_or(0.0) != 0.0;
+        end.parameters["format"]     = options["format"];
+        end.parameters["filter"]     = options["filter"];
+        end.parameters["mipmap"]     = options["mipmap"];
+        end.inputs  = {Value_type::rgba, Value_type::rgba}; // init, loop
+        end.outputs = {Value_type::rgba};
+    }
+
+    // The type a connection's producer outputs, through reroutes; nullopt when not known yet.
+    [[nodiscard]] auto producer_type(const Material_maker_connection& connection) -> std::optional<Value_type>
+    {
+        const Mm_node* producer = find_mm_node(connection.from);
+        int port = connection.from_port;
+        for (std::size_t steps = 0; (producer != nullptr) && (producer->kind == Mm_node_kind::reroute) && (steps <= m_mm_nodes.size()); ++steps) {
+            const std::map<std::pair<std::string, int>, std::size_t>::const_iterator i = m_incoming.find(std::make_pair(producer->name, 0));
+            if (i == m_incoming.end()) {
+                return std::nullopt;
+            }
+            port     = m_connections[i->second].from_port;
+            producer = find_mm_node(m_connections[i->second].from);
+        }
+        if ((producer == nullptr) || (producer->kind == Mm_node_kind::reroute)) {
+            return std::nullopt;
+        }
+        const Port_end end = output_end(*producer, port);
+        if (end.status != Port_status::ok) {
+            return std::nullopt;
+        }
+        return m_out_nodes[end.node].outputs[end.slot];
+    }
+
+    void convert_switches()
+    {
+        for (Mm_node& node : m_mm_nodes) {
+            if (node.kind == Mm_node_kind::switch_node) {
+                convert_switch(node);
+            }
+        }
+    }
+
+    // gen_switch.gd: input c * outputs + o feeds output o when source is c. One erhe switch per output, all with the
+    // one source, as mmg_convert.py convert_switch().
+    void convert_switch(Mm_node& node)
+    {
+        const nlohmann::json& json = *node.json;
+        const Note_sink notes{report(), node.name};
+        nlohmann::json parameters = json.value("parameters", nlohmann::json::object());
+        if (!parameters.is_object()) {
+            notes.add("'parameters' is not an object; Material Maker's defaults are used");
+            parameters = nlohmann::json::object();
+        }
+        const std::optional<double> outputs = as_number(parameters.value("outputs", nlohmann::json(2)));
+        const std::optional<double> choices = as_number(parameters.value("choices", nlohmann::json(2)));
+        const std::optional<double> source  = as_number(parameters.value("source",  nlohmann::json(0)));
+        const bool valid =
+            outputs.has_value() && choices.has_value() &&
+            (outputs.value() >= 1.0) && (outputs.value() <= 16.0) && (std::floor(outputs.value()) == outputs.value()) &&
+            (choices.value() >= 1.0) && (std::floor(choices.value()) == choices.value());
+        if (!valid) {
+            leave_out(node, Material_maker_left_out_reason::malformed, "'outputs' or 'choices' is not a count");
+            return;
+        }
+        if (choices.value() > 4.0) {
+            leave_out(node, Material_maker_left_out_reason::switch_arity, fmt::format("{} choices (erhe's switch has 4)", choices.value()));
+            return;
+        }
+        node.switch_outputs = static_cast<int>(outputs.value());
+        node.switch_choices = static_cast<int>(choices.value());
+        const bool source_valid = source.has_value() && (source.value() >= 0.0) && (source.value() < 4.0) && (std::floor(source.value()) == source.value());
+        if (!source_valid) {
+            notes.add(fmt::format("source {} is not one of erhe's 4 switch inputs; erhe's default is kept", format_value(parameters.value("source", nlohmann::json{}))));
+        }
+        for (int output = 0; output < node.switch_outputs; ++output) {
+            std::optional<Value_type> type;
+            for (const Material_maker_connection& connection : m_connections) {
+                if ((connection.to == node.name) && ((connection.to_port % node.switch_outputs) == output)) {
+                    type = producer_type(connection);
+                    if (type.has_value()) {
+                        break;
+                    }
+                }
+            }
+            if (type.has_value() && !is_slot0(type.value())) {
+                notes.add(fmt::format("output {} carries {}, which erhe's switch has no form for; it is left out", output, erhe::texgen::value_type_name(type.value())));
+                node.switch_nodes.push_back(std::nullopt);
+                continue;
+            }
+            const char* erhe_type =
+                !type.has_value()                     ? "switch" :
+                (type.value() == Value_type::grayscale) ? "switch_grayscale" :
+                (type.value() == Value_type::rgb)       ? "switch_rgb" : "switch";
+            const Node_descriptor* descriptor = get_texture_node_descriptor(erhe_type);
+            const std::size_t index = add_out_node(erhe_type, json, 80.0 * output);
+            Out_node& out = m_out_nodes[index];
+            if (source_valid) {
+                out.parameters["source"] = static_cast<int>(source.value());
+            }
+            const Erhe_type pins = descriptor_type(*descriptor);
+            out.inputs  = pins.inputs;
+            out.outputs = pins.outputs;
+            node.switch_nodes.push_back(index);
+        }
     }
 
     void convert_typed(Mm_node& node)
@@ -1005,7 +1080,7 @@ private:
         const nlohmann::json& json = *node.json;
         const Note_sink notes{report(), node.name};
 
-        if (json.contains("generic_size") && (number_or(json, "generic_size", 1.0) != 1.0)) {
+        if (json.contains("generic_size") && (material_maker_number(json, "generic_size", 1.0) != 1.0)) {
             leave_out(node, Material_maker_left_out_reason::unported, fmt::format("generic_size {} (erhe ports have arity 1)", format_value(json["generic_size"])));
             return;
         }
@@ -1047,7 +1122,7 @@ private:
             }
         }
         if ((type->descriptor != nullptr) && type->descriptor->uses_seed()) {
-            parameters["seed"] = seed_value(json);
+            parameters["seed"] = material_maker_own_seed(json);
         }
 
         node.kind       = Mm_node_kind::typed;
@@ -1074,7 +1149,7 @@ private:
                 out.inputs  = inserted_type.inputs;
                 out.outputs = inserted_type.outputs;
                 if (inserted->uses_seed()) {
-                    out.parameters["seed"] = seed_value(json);
+                    out.parameters["seed"] = material_maker_own_seed(json);
                 }
                 m_pending.push_back(Pending_link{
                     .source_node = node.erhe_index, .source_slot = static_cast<std::size_t>(output.slot),
@@ -1110,17 +1185,7 @@ private:
                 }
             }
         }
-        // A named parameter of the graph's remote ("$name") holds the value the remote wrote (S3).
-        nlohmann::json mm_value = mm_value_in;
-        if (mm_value.is_string()) {
-            const std::string& text = mm_value.get_ref<const std::string&>();
-            if (text.starts_with("$")) {
-                const std::map<std::string, nlohmann::json>::const_iterator i = m_remote_values.find(text.substr(1));
-                if (i != m_remote_values.end()) {
-                    mm_value = i->second;
-                }
-            }
-        }
+        const nlohmann::json& mm_value = mm_value_in; // "$name" values are resolved by flatten_material_maker_graph()
         if (row != nullptr) {
             for (const Material_maker_value_map& value_map : row->values) {
                 if (value_map.parameter != mm_key) {
@@ -1165,26 +1230,7 @@ private:
 
     void read_connections()
     {
-        const nlohmann::json connections = m_root.value("connections", nlohmann::json::array());
-        report().source_link_count = connections.size();
-        for (const nlohmann::json& json : connections) {
-            Connection connection{};
-            const bool valid =
-                json.is_object() &&
-                json.contains("from") && json["from"].is_string() &&
-                json.contains("to")   && json["to"].is_string() &&
-                read_port(json, "from_port", connection.from_port) &&
-                read_port(json, "to_port",   connection.to_port);
-            if (!valid) {
-                report().left_out_links.push_back(Material_maker_left_out_link{
-                    .reason = Material_maker_link_reason::malformed, .detail = fmt::format("connection {}", format_value(json))
-                });
-                continue;
-            }
-            connection.from = json["from"].get<std::string>();
-            connection.to   = json["to"].get<std::string>();
-            m_connections.push_back(std::move(connection));
-        }
+        m_connections = std::move(m_flat.connections);
         for (std::size_t i = 0; i < m_connections.size(); ++i) {
             m_incoming.emplace(std::make_pair(m_connections[i].to, m_connections[i].to_port), i); // the first one wins
         }
@@ -1205,7 +1251,7 @@ private:
             if (i == m_incoming.end()) {
                 return std::nullopt;
             }
-            const Connection& connection = m_connections[i->second];
+            const Material_maker_connection& connection = m_connections[i->second];
             const Mm_node* producer = find_mm_node(connection.from);
             if (producer == nullptr) {
                 return std::nullopt;
@@ -1250,6 +1296,17 @@ private:
             }
             case Mm_node_kind::reroute: {
                 return (port == 0) ? Port_end{.status = Port_status::ok, .node = node.erhe_index, .slot = 0} : Port_end{};
+            }
+            case Mm_node_kind::iterate: {
+                return (port == 0) ? Port_end{.status = Port_status::ok, .node = node.erhe_index,    .slot = 0} :
+                       (port == 1) ? Port_end{.status = Port_status::ok, .node = node.iterate_begin, .slot = 0} : Port_end{};
+            }
+            case Mm_node_kind::switch_node: {
+                if (static_cast<std::size_t>(port) >= node.switch_nodes.size()) {
+                    return Port_end{};
+                }
+                const std::optional<std::size_t> index = node.switch_nodes[port];
+                return index.has_value() ? Port_end{.status = Port_status::ok, .node = index.value(), .slot = 0} : Port_end{.status = Port_status::no_switch};
             }
             case Mm_node_kind::typed: {
                 for (const Inserted_port& inserted : node.inserted) {
@@ -1317,6 +1374,19 @@ private:
             case Mm_node_kind::reroute: {
                 return (port == 0) ? Port_end{.status = Port_status::ok, .node = node.erhe_index, .slot = 0} : Port_end{};
             }
+            case Mm_node_kind::iterate: {
+                return (port <= 1) ? Port_end{.status = Port_status::ok, .node = node.erhe_index, .slot = static_cast<std::size_t>(port)} : Port_end{};
+            }
+            case Mm_node_kind::switch_node: {
+                if ((node.switch_outputs == 0) || ((port / node.switch_outputs) >= node.switch_choices)) {
+                    return Port_end{};
+                }
+                const std::optional<std::size_t> index = node.switch_nodes[static_cast<std::size_t>(port % node.switch_outputs)];
+                if (!index.has_value()) {
+                    return Port_end{.status = Port_status::no_switch};
+                }
+                return Port_end{.status = Port_status::ok, .node = index.value(), .slot = static_cast<std::size_t>(port / node.switch_outputs)};
+            }
             case Mm_node_kind::material: {
                 if (node.material_unlit) {
                     return (port == 0) ? Port_end{.status = Port_status::ok, .node = node.erhe_index, .slot = 0} : Port_end{};
@@ -1350,7 +1420,7 @@ private:
         }
     }
 
-    void leave_out_link(const Connection& connection, const Material_maker_link_reason reason, std::string&& detail)
+    void leave_out_link(const Material_maker_connection& connection, const Material_maker_link_reason reason, std::string&& detail)
     {
         report().left_out_links.push_back(Material_maker_left_out_link{
             .from = connection.from, .from_port = connection.from_port, .to = connection.to, .to_port = connection.to_port,
@@ -1362,7 +1432,7 @@ private:
     {
         std::map<std::pair<std::size_t, std::size_t>, std::size_t> linked_sinks;
         for (std::size_t connection_index = 0; connection_index < m_connections.size(); ++connection_index) {
-            const Connection& connection = m_connections[connection_index];
+            const Material_maker_connection& connection = m_connections[connection_index];
             Mm_node* from = find_mm_node(connection.from);
             Mm_node* to   = find_mm_node(connection.to);
             if ((from == nullptr) || (to == nullptr)) {
@@ -1391,6 +1461,10 @@ private:
                 });
                 continue;
             }
+            if (sink.status == Port_status::no_switch) {
+                leave_out_link(connection, Material_maker_link_reason::incompatible, fmt::format("the output of '{}' it feeds carries fill or sdf2d, which erhe's switch has no form for", to->name));
+                continue;
+            }
             if (sink.status != Port_status::ok) {
                 leave_out_link(connection, Material_maker_link_reason::dangling, fmt::format("'{}' ({}) has no input {}", to->name, to->mm_type, connection.to_port));
                 continue;
@@ -1402,6 +1476,10 @@ private:
             }
             if (source.status == Port_status::unlinked) {
                 continue; // an empty reroute: the consumer reads its default, as in Material Maker
+            }
+            if (source.status == Port_status::no_switch) {
+                leave_out_link(connection, Material_maker_link_reason::incompatible, fmt::format("output {} of '{}' carries fill or sdf2d, which erhe's switch has no form for", connection.from_port, from->name));
+                continue;
             }
             if (source.status == Port_status::old_output) {
                 leave_out_link(connection, Material_maker_link_reason::old_output, fmt::format("output {} of {} has no counterpart on erhe's {}", connection.from_port, from->mm_type, m_out_nodes[from->erhe_index].type));
@@ -1565,11 +1643,11 @@ private:
 
     const nlohmann::json&                                      m_root;
     const Material_maker_import_options&                       m_options;
+    Material_maker_flat_graph                                  m_flat;
     Material_maker_import_result                               m_result;
-    std::map<std::string, nlohmann::json>                      m_remote_values;
     std::vector<Mm_node>                                       m_mm_nodes;
     std::map<std::string, std::size_t>                         m_by_name;
-    std::vector<Connection>                                    m_connections;
+    std::vector<Material_maker_connection>                                    m_connections;
     std::map<std::pair<std::string, int>, std::size_t>         m_incoming;
     std::vector<Out_node>                                      m_out_nodes;
     std::vector<Pending_link>                                  m_pending;

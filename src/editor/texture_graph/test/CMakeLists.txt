@@ -3,8 +3,10 @@ add_executable(${_target}
     main.cpp
     test_material_maker_placeholder.cpp
     test_material_maker_import.cpp
+    test_material_maker_import_structure.cpp
     test_material_maker_type_map.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_import_structure.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../material_maker_type_map.cpp
     # The editor sources under test are compiled directly into the test executable (the editor is an executable, not a library).
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/texture_node_descriptors.cpp

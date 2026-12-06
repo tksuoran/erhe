@@ -1343,6 +1343,18 @@ state, and library groups arrive through
   or `rgba_to_fill`. Material Maker's buffer becomes erhe's buffer: the
   input pin follows the producer's type and the output is `rgba`. A
   reroute that carries `fill` or `sdf2d` becomes a direct link.
+- `flatten_material_maker_graph()` flattens inline graphs into one level:
+  inner nodes are named by their group path (`G/H/node`), and links
+  through `gen_inputs`, `gen_outputs` and portal pairs (matched by `link`
+  within one graph) become direct links. An unlinked group input or portal
+  leaves the consumer's input unlinked.
+- A node's seed is its own plus its enclosing graphs', root included, up to
+  a `seed_locked` one (`gen_base.gd` `get_seed()`). A `"$name"` parameter
+  takes the value of the enclosing graph's named parameter, following a
+  value that is itself `"$name"` up one level per step.
+- `switch` becomes one erhe switch per output, typed by its producers, all
+  sharing one `source`. `iterate_buffer` becomes an iteration zone
+  (`iterate_begin` / `iterate_end`).
 - The report lists left-out nodes (with the inputs they fed), left-out
   links (cycle, duplicate input, dangling end, old output, incompatible
   pins), the approximate type map rows used, and notes.
